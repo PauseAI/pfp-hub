@@ -31,9 +31,11 @@ function respond(req: Request, status: number, body: Record<string, unknown>): R
   return Response.json(body, { status });
 }
 
+// Sent only once the hub is live (Spec 5): HUB_LIVE gates it, so that setting
+// RESEND_API_KEY for sign-in mails does not start welcome mails early.
 async function sendWelcome(email: string, name: string): Promise<void> {
   const key = Deno.env.get("RESEND_API_KEY");
-  if (!key) return;
+  if (!key || Deno.env.get("HUB_LIVE") !== "true") return;
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },

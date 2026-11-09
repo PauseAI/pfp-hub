@@ -5,7 +5,7 @@ People for a Pause volunteer hub: the Supabase backend (Postgres, Auth, Edge Fun
 ## Layout
 
 - `supabase/migrations/` — the schema. `profiles`: one row per person who signed up, keyed by the auth user id, created by trigger when an auth user is created. RLS on, no policies: only server code (service role) reads and writes.
-- `supabase/functions/join/` — the website's signup endpoint. `POST` with `name`, `email`, `zip`, `_gotcha` (honeypot), optional `src`, as form data or JSON. Creates the auth user (which creates the profile) or updates the existing profile; sends the welcome email once `RESEND_API_KEY` is set. Public (`verify_jwt = false` in `config.toml`); the honeypot is the only spam protection so far. Answers `{"ok":true}`, or a 303 to `/join#joined` for a plain HTML form post.
+- `supabase/functions/join/` — the website's signup endpoint. `POST` with `name`, `email`, `zip`, `_gotcha` (honeypot), optional `src`, as form data or JSON. Creates the auth user (which creates the profile) or updates the existing profile; sends the welcome email once `RESEND_API_KEY` is set and `HUB_LIVE=true` (set when the hub is live, Spec 5). Public (`verify_jwt = false` in `config.toml`); the honeypot is the only spam protection so far. Answers `{"ok":true}`, or a 303 to `/join#joined` for a plain HTML form post.
 - `supabase/config.toml` — the local stack.
 
 ## Local development (Docker)
