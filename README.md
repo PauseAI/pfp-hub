@@ -1,5 +1,7 @@
 # pfp-hub
 
+> **Status, 2026-11-10:** the hub is being rebuilt on the stack in `CLAUDE.md` (Next.js, Prisma and Postgres on Railway, Better Auth). Everything below describes the Supabase signup backend, which stays live until the switch.
+
 People for a Pause volunteer hub: the Supabase backend (Postgres, Auth, Edge Functions); the hub front end joins this repo later. Design: the shared vault's project `,create onboarding flow for PFP` and its note `infrastructure evaluation for the volunteer hub`.
 
 ## Layout
