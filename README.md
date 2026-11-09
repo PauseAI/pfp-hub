@@ -49,4 +49,4 @@ The website repo (`PauseAI/P4P`) proxies the form's target to the function, in `
   force = true
 ```
 
-Secrets (database password, service role key, Resend key) never go into git or the vault: `~/.config/pfp-hub/.env` (chmod 600) and a password manager.
+Secrets (database password, service role key, Resend key) never go into git or the vault: `~/.config/pfp-hub/.env` (chmod 600) and a password manager. That file holds, one `NAME=value` per line: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_PASSWORD`, `RESEND_API_KEY`, `MAILERLITE_API_KEY`; load it with `set -a; . ~/.config/pfp-hub/.env; set +a`.
