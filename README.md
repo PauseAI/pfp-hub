@@ -27,12 +27,15 @@ Once, after `npx supabase login`:
 npx supabase orgs list
 npx supabase projects create pfp-hub --org-id <org id> --region us-east-1 --db-password '<generated password>'
 npx supabase link --project-ref <ref>
-npx supabase db push
-npx supabase functions deploy join
+npx supabase db push --remote                       # without --remote the CLI targets the local Docker stack
+npx supabase functions deploy join --use-api        # --use-api bundles server-side, no Docker needed
+npx supabase config push                            # auth settings from config.toml ([remotes.production] overrides)
 npx supabase secrets set RESEND_API_KEY=<key>       # later, for the welcome email
 ```
 
-Then: `npx supabase migration new <name>` + `npx supabase db push` for schema changes, `npx supabase functions deploy join` for function changes.
+Then: `npx supabase migration new <name>` + `npx supabase db push --remote` for schema changes, `npx supabase functions deploy join --use-api` for function changes, `npx supabase config diff` / `config push` for settings. In agent runs the CLI needs `--yes` for hosted changes.
+
+Live: project `ortbbdgpyfgaupyvwjht` (us-east-1, org "People for a Pause", Pro), function `https://ortbbdgpyfgaupyvwjht.supabase.co/functions/v1/join`, proxied from `https://peopleforapause.org/api/join` (website branch `cta-join`).
 
 ## Website
 

@@ -175,7 +175,7 @@ enable_refresh_token_rotation = true
 # Requires enable_refresh_token_rotation = true.
 refresh_token_reuse_interval = 10
 # Allow/disallow new user signups to your project. Existing users can still sign in.
-enable_signup = true
+enable_signup = false
 # Allow/disallow anonymous sign-ins to your project.
 enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
@@ -429,3 +429,36 @@ enabled = true
 # only protection for now.
 [functions.join]
 verify_jwt = false
+
+# Production overrides (applied by `supabase config push` to the linked project).
+[remotes.production]
+project_id = "ortbbdgpyfgaupyvwjht"
+
+[remotes.production.auth]
+site_url = "https://hub.peopleforapause.org"
+additional_redirect_urls = ["http://localhost:3000/**", "http://127.0.0.1:3000/**"]
+
+# Production keeps Supabase's hosted defaults where they differ from the local stack
+# (mirrored here so that `supabase config diff` shows only intended changes).
+[remotes.production.auth.email]
+enable_confirmations = true
+max_frequency = "1m0s"
+otp_length = 8
+
+[remotes.production.auth.sms]
+enable_confirmations = true
+
+[remotes.production.auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[remotes.production.db.pooler]
+default_pool_size = 15
+max_client_conn = 200
+
+[remotes.production.storage.analytics]
+enabled = true
+max_namespaces = 10
+
+[remotes.production.storage.vector]
+enabled = false
