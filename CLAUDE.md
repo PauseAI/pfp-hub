@@ -5,7 +5,7 @@ People for a Pause volunteer hub. What to build and why: the shared vault's proj
 ## Layout
 
 - `supabase/migrations/` — the schema. `supabase/functions/` — Edge Functions (Deno).
-- Front end: set when the framework is chosen (Spec 3).
+- Front end: React Router 8 in **framework mode** (route modules with loaders and actions; `react-router` packages only, never `@remix-run/*`), React, TypeScript, Tailwind 4, `@supabase/ssr` for the cookie session, Netlify via `@netlify/vite-plugin-react-router`. In-app writes are route actions; endpoints other services call (the website's form, webhooks) are Edge Functions.
 
 ## Rules
 
