@@ -1,0 +1,13 @@
+{
+  "name": "pfp-hub",
+  "version": "1.0.0",
+  "description": "People for a Pause volunteer hub: Supabase backend (later also the hub front end)",
+  "scripts": {
+    "supabase": "supabase"
+  },
+  "type": "commonjs",
+  "devDependencies": {
+    "supabase": "^3.1.0"
+  },
+  "private": true
+}
