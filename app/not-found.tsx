@@ -1,0 +1,14 @@
+import { HubFrame } from '@/components/hub-frame'
+import { Crumb, PageHead } from '@/components/ui'
+import { currentPerson } from '@/lib/session'
+
+// An address the hub has nothing at: a stream, group, vacancy, step or person that does not
+// exist, or that this person may not see.
+export default async function NotFound() {
+  return (
+    <HubFrame person={await currentPerson()}>
+      <Crumb href="/">Your hub</Crumb>
+      <PageHead eyebrow="404" title="Page not found" />
+    </HubFrame>
+  )
+}

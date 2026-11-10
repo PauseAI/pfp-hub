@@ -1,21 +1,109 @@
-import { requirePerson } from '@/lib/session'
-import { signOut } from './sign-in/actions'
+import Link from 'next/link'
+import { LocalGroupCard, milesTo, OwnCard, StreamCard } from '@/components/group-cards'
+import { HubFrame } from '@/components/hub-frame'
+import { Empty, Grid, PageHead, Section } from '@/components/ui'
+import { listGroups, listOwnGroups } from '@/data/groups'
+import { firstNameOf } from '@/lib/format'
+import { groupPath, NEARBY_MILES, START_A_GROUP_SLUG } from '@/lib/links'
+import { requireOnboarded } from '@/lib/session'
 
-// Stands in for the main page (Spec 7–10) until it is built.
-export default async function Home() {
-  const person = await requirePerson()
+// The order of your cards, and of the streams to join: Quick actions last (Spec 10).
+const ORDER = ['local_group', 'stream', 'quick_actions', 'vacancy']
+const byKind = (a: { kind: string }, b: { kind: string }) =>
+  ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)
+
+// The main page (Spec 7–10), top to bottom: what you are in, wait on or lead; the local groups
+// near you, while you are in none and wait on none; the streams you are not in, Quick actions
+// last; and in every state the quiet last line.
+export default async function MainPage() {
+  const person = await requireOnboarded()
+  const [groups, own] = await Promise.all([listGroups(person), listOwnGroups(person)])
+
+  // A vacancy is nothing you are in: an application to one shows on the vacancies page.
+  const yours = own.filter((group) => group.kind !== 'vacancy').sort(byKind)
+  const isYours = new Set(yours.map((group) => group.id))
+  const inLocalGroup = yours.some((group) => group.kind === 'local_group')
+
+  const nearby = groups
+    .filter((group) => group.kind === 'local_group')
+    .map((group) => ({ group, miles: milesTo(person, group) ?? Infinity }))
+    .filter(({ miles }) => miles <= NEARBY_MILES)
+    .sort((a, b) => a.miles - b.miles)
+  const streams = groups
+    .filter((group) => group.kind === 'stream' || group.kind === 'quick_actions')
+    .filter((group) => !isYours.has(group.id))
+    .sort(byKind)
+  const startAGroup = groups.find(
+    (group) => group.kind === 'vacancy' && group.slug === START_A_GROUP_SLUG,
+  )
+
+  const first = firstNameOf(person.name)
+  const browse = (color: string) => (
+    <p className="mt-4 text-[15px]">
+      <Link href="/groups" className={`underline ${color}`} data-testid="browse-groups">
+        Browse all local groups
+      </Link>
+    </p>
+  )
+  const more = 'inline-block text-red underline hover:text-red-deep'
+
   return (
-    <main className="mx-auto max-w-sm px-6 py-12">
-      <p className="border-t-4 border-red pt-4 text-sm font-bold tracking-wide uppercase">
-        People for a Pause
+    <HubFrame person={person} wide>
+      <PageHead title={first ? `Hi ${first}` : 'Hi'} />
+
+      <Section title="Your groups and streams" testId="yours">
+        {yours.length > 0 ? (
+          <Grid>
+            {yours.map((group) => (
+              <OwnCard key={group.id} group={group} />
+            ))}
+          </Grid>
+        ) : (
+          <Empty testId="yours-empty">You’re in no group or stream yet.</Empty>
+        )}
+        {inLocalGroup && browse('text-blue hover:text-blue-deep')}
+      </Section>
+
+      {!inLocalGroup && (
+        <Section title="Join a local group" testId="join-group">
+          {nearby.length > 0 ? (
+            <Grid>
+              {nearby.map(({ group, miles }) => (
+                <LocalGroupCard key={group.id} group={group} miles={miles} />
+              ))}
+            </Grid>
+          ) : (
+            <Empty testId="none-nearby">No local groups nearby.</Empty>
+          )}
+          {browse('text-red hover:text-red-deep')}
+        </Section>
+      )}
+
+      {streams.length > 0 && (
+        <Section title="Join a stream" testId="join-stream">
+          <Grid>
+            {streams.map((group) => (
+              <StreamCard key={group.id} group={group} />
+            ))}
+          </Grid>
+        </Section>
+      )}
+
+      <p className="mt-9 text-muted sm:mt-11" data-testid="do-more">
+        Want to do more?{' '}
+        <Link
+          href={startAGroup ? groupPath(startAGroup) : '/vacancies'}
+          className={more}
+          data-testid="start-a-group"
+        >
+          Apply to lead a local group
+        </Link>{' '}
+        or{' '}
+        <Link href="/vacancies" className={more} data-testid="vacancies-link">
+          check out our volunteer vacancies
+        </Link>
+        .
       </p>
-      <h1 className="mt-6 text-3xl font-bold">{person.name || person.email}</h1>
-      <p className="mt-2 text-muted">{person.email}</p>
-      <form action={signOut} className="mt-8">
-        <button className="border-2 border-blue px-6 py-3 font-bold text-blue hover:bg-blue hover:text-white">
-          Sign out
-        </button>
-      </form>
-    </main>
+    </HubFrame>
   )
 }

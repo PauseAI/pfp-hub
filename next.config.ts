@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
   // deploy reloads instead of running against code it was not built with.
   ...(commit ? { deploymentId: commit } : {}),
   poweredByHeader: false,
+  // Next's badge in a corner of every page in development: it would be in every screenshot.
+  devIndicators: false,
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }]
   },

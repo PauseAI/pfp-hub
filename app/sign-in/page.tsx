@@ -13,7 +13,7 @@ export default async function SignInPage({ searchParams }: PageProps<'/sign-in'>
   if (sent) {
     return (
       <SignInFrame>
-        <p role="status" className="mt-4 text-lg">
+        <p role="status" className="text-lg">
           Check your inbox.
         </p>
       </SignInFrame>

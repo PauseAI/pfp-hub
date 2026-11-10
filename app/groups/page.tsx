@@ -1,0 +1,29 @@
+import { LocalGroupCard, milesTo } from '@/components/group-cards'
+import { HubFrame } from '@/components/hub-frame'
+import { Crumb, Empty, Grid, PageHead } from '@/components/ui'
+import { listGroups } from '@/data/groups'
+import { requireOnboarded } from '@/lib/session'
+
+// Every local group (Spec 9), nearest first, each with its distance and your standing in it.
+export default async function AllLocalGroupsPage() {
+  const person = await requireOnboarded()
+  const groups = (await listGroups(person, 'local_group'))
+    .map((group) => ({ group, miles: milesTo(person, group) }))
+    .sort((a, b) => (a.miles ?? Infinity) - (b.miles ?? Infinity))
+
+  return (
+    <HubFrame person={person} wide>
+      <Crumb href="/">Your hub</Crumb>
+      <PageHead eyebrow="Join a local group" title="All local groups" />
+      {groups.length > 0 ? (
+        <Grid>
+          {groups.map(({ group, miles }) => (
+            <LocalGroupCard key={group.id} group={group} miles={miles} standing />
+          ))}
+        </Grid>
+      ) : (
+        <Empty testId="no-groups">No local groups yet.</Empty>
+      )}
+    </HubFrame>
+  )
+}

@@ -1,6 +1,7 @@
 // `npm run smoke`: builds the Docker image as Railway does and proves it against a throwaway
-// Postgres in Docker. The container has to migrate and start; then the health check, a signup
-// and a whole sign-in are run against it over HTTP. Needs Docker and Node, nothing installed.
+// Postgres in Docker. The container has to migrate and start; then the health check, a signup,
+// a whole sign-in and a first visit to the hub (the onboarding, Quick actions, a step marked
+// done) are run against it over HTTP. Needs Docker and Node, nothing installed.
 // Every item ends with this passing on `main` (CLAUDE.md, rule 7).
 import { execFileSync, spawnSync } from 'node:child_process'
 
@@ -188,9 +189,93 @@ async function main() {
     attributes,
   )
 
-  const home = await get('/', { cookie })
-  const homeHtml = await home.text()
-  check('the hub knows who is signed in', home.status === 200 && homeHtml.includes('Smoke Test'))
+  /** A page as the signed-in person gets it; React's markers between pieces of text removed. */
+  const page = async (path) => {
+    const response = await get(path, { cookie })
+    return { status: response.status, html: (await response.text()).replaceAll('<!-- -->', '') }
+  }
+
+  console.log('The first visit')
+  const first = await get('/', { cookie })
+  check(
+    'a first visit goes to the onboarding',
+    first.status === 307 && first.headers.get('location') === '/welcome',
+  )
+  const welcome = await page('/welcome')
+  check(
+    'which greets the person',
+    welcome.status === 200 && welcome.html.includes('Welcome, Smoke'),
+  )
+  const answers = formOf(welcome.html)
+  answers.set('about', 'I am the smoke test.')
+  answers.set('hours', 'from_1_to_2')
+  const onboarded = await post('/welcome', answers, { cookie })
+  check(
+    'both answers open the hub and are on the profile',
+    onboarded.status === 303 &&
+      onboarded.headers.get('location') === '/' &&
+      sql("select about, hours from users where email = 'smoke@example.com'") ===
+        'I am the smoke test.|from_1_to_2',
+  )
+  const home = await page('/')
+  check('the hub knows who is signed in', home.status === 200 && home.html.includes('Hi Smoke'))
+
+  console.log('The pages')
+  sql(
+    "insert into groups (id, kind, name, slug, description, resources, updated_at) values ('g1', 'quick_actions', 'Quick actions', 'quick-actions', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)', 'Kept for members', now())",
+  )
+  sql(
+    "insert into steps (id, group_id, position, title, minutes, action_url) values ('s1', 'g1', 1, 'Message your representatives', 2, 'https://example.org/tool')",
+  )
+  const outside = await page('/s/quick-actions')
+  check(
+    'a page renders its markdown, and none of its HTML',
+    outside.status === 200 &&
+      outside.html.includes('<strong>now</strong>') &&
+      outside.html.includes('href="https://example.org/tool"') &&
+      outside.html.includes('&lt;b&gt;raw&lt;/b&gt;'),
+  )
+  check('what is kept for members is not on it', !outside.html.includes('Kept for members'))
+  const joining = await post('/s/quick-actions', formOf(outside.html), { cookie })
+  check(
+    'Join makes a member at once',
+    joining.status === 303 &&
+      joining.headers.get('location') === '/s/quick-actions' &&
+      sql('select status from memberships') === 'member',
+  )
+  const inside = await page('/s/quick-actions')
+  check(
+    'a member gets the member parts and their progress',
+    inside.html.includes('Kept for members') && inside.html.includes('0 of 1 done'),
+  )
+  const step = await page('/s/quick-actions/1')
+  check(
+    'a step’s page has its action and Mark done',
+    step.status === 200 &&
+      step.html.includes('Open example.org') &&
+      step.html.includes('Mark done'),
+  )
+  const marked = await post('/s/quick-actions/1', formOf(step.html), { cookie })
+  check(
+    'Mark done is recorded',
+    marked.status === 303 &&
+      marked.headers.get('location') === '/s/quick-actions/1' &&
+      sql('select count(*) from step_progress') === '1',
+  )
+  check('the main page shows it', (await page('/')).html.includes('All steps done'))
+  for (const [path, text] of [
+    ['/groups', 'No local groups yet.'],
+    ['/vacancies', 'No vacancies open at the moment'],
+    ['/me/edit', 'ZIP code'],
+  ]) {
+    const { status, html } = await page(path)
+    check(`${path} is served`, status === 200 && html.includes(text))
+  }
+  check('an address nobody has answers 404', (await page('/s/no-such-stream')).status === 404)
+  const me = await page('/me')
+  check('/me is the person’s profile', me.status === 200 && me.html.includes('Smoke Test'))
+
+  console.log('The session')
 
   sql("update sessions set expires_at = now() + interval '88 days'")
   const later = await get('/', { cookie })
@@ -225,7 +310,7 @@ async function main() {
   )
   check('no sign-in link is written to the log', !appLog().includes('token='))
 
-  const out = await post('/', formOf(homeHtml), { cookie })
+  const out = await post('/me', formOf(me.html), { cookie })
   check(
     'signing out goes to /sign-in',
     out.status === 303 && out.headers.get('location') === '/sign-in',

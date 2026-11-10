@@ -1,4 +1,5 @@
-import type { Prisma } from '@/generated/prisma/client'
+import type { Hours, Prisma } from '@/generated/prisma/client'
+import { stateOfZip } from '@/lib/zip'
 import type { Person } from './people'
 import { prisma } from './prisma'
 
@@ -26,7 +27,11 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
       memberships: {
         some: {
           status: 'member',
-          group: { memberships: { some: { userId: viewer.id, status: 'member' } } },
+          group: {
+            // Everyone joins Quick actions, alone: it shows nobody to anybody.
+            kind: { not: 'quick_actions' },
+            memberships: { some: { userId: viewer.id, status: 'member' } },
+          },
         },
       },
     },
@@ -39,4 +44,19 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
   if (!profile) return null
   const seesDiscord = own || viewer.isAdmin || viewer.discordUserId !== null
   return seesDiscord ? profile : { ...profile, discordName: null }
+}
+
+export type ProfileChanges = { name?: string; zip?: string; about?: string; hours?: Hours }
+
+/**
+ * Rule 9: a person changes their own profile, and of it only their name, their ZIP code (the
+ * state follows from it), their about text and their hours. The caller has checked the values
+ * (lib/profile.ts).
+ */
+export async function updateOwnProfile(person: Person, changes: ProfileChanges): Promise<void> {
+  const { name, zip, about, hours } = changes
+  await prisma.user.update({
+    where: { id: person.id },
+    data: { name, zip, state: zip === undefined ? undefined : stateOfZip(zip), about, hours },
+  })
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isZip, stateOfZip } from './zip'
+import { isZip, milesBetween, stateName, stateOfZip } from './zip'
 
 describe('isZip', () => {
   it('accepts five digits and nothing else', () => {
@@ -30,5 +30,34 @@ describe('stateOfZip', () => {
   it('has no state for a region the Census lists nothing in', () => {
     expect(stateOfZip('00000')).toBeNull()
     expect(stateOfZip('09012')).toBeNull()
+  })
+})
+
+describe('stateName', () => {
+  it('names a state by its code', () => {
+    expect(stateName('MI')).toBe('Michigan')
+    expect(stateName('DC')).toBe('Washington, DC')
+    expect(stateName('PR')).toBe('Puerto Rico')
+  })
+})
+
+describe('milesBetween', () => {
+  it('measures from the middle of one ZIP code area to the middle of the other', () => {
+    // Ann Arbor to Royal Oak, to Chicago's Loop and to Austin.
+    expect(milesBetween('48104', '48067')).toBeCloseTo(33.5, 0)
+    expect(milesBetween('48104', '60605')).toBeCloseTo(202, 0)
+    expect(milesBetween('48104', '78701')).toBeCloseTo(1136, 0)
+    expect(milesBetween('48104', '48104')).toBe(0)
+    expect(milesBetween('60605', '48104')).toBe(milesBetween('48104', '60605'))
+  })
+
+  it('places a ZIP code without an area of its own where its region is', () => {
+    // 10118 is the Empire State Building, 10001 the area around it.
+    expect(milesBetween('10118', '10001')).toBeLessThan(5)
+  })
+
+  it('has no distance for a ZIP code in no region the Census knows', () => {
+    expect(milesBetween('00000', '48104')).toBeNull()
+    expect(milesBetween('48104', '')).toBeNull()
   })
 })

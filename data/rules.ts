@@ -9,7 +9,7 @@ import type { Person } from './people'
  * 2. A person reads their own rows: their profile, their memberships with what they wrote
  *    when applying, their progress.
  * 3. A member reads what their group keeps for members: instructions, resources, the next
- *    meeting, the Discord channel, and who else is a member.
+ *    meeting, the Discord channel, and who else is a member (not of Quick actions: 7).
  * 4. A lead also reads every membership of their groups: the applications, whatever came of
  *    them, with what a lead reviews of each applicant.
  * 5. Admins read and manage everything.
@@ -17,8 +17,17 @@ import type { Person } from './people'
  *    pages; by the members of a group the person is a member of; by the lead of a group they
  *    are in or applied to (Spec 17).
  *
- * A read that is not allowed returns null, exactly like a row that does not exist. Functions
- * without a `Person` serve what happens before sign-in (the signup form, sign-in links).
+ * 7. Anyone signed in joins Quick actions, at once. Everything else is joined by an application
+ *    that its lead accepts. Having joined Quick actions shows nobody to anybody: not in a list
+ *    of its members, not by opening a profile to those who joined it too.
+ * 8. A member marks their own progress on the steps of their group: nobody else's, and not on
+ *    the steps of a group they are not a member of.
+ * 9. A person changes their own profile, and of it only their name, ZIP code, about text and
+ *    hours.
+ *
+ * A read that is not allowed returns null, exactly like a row that does not exist; a write
+ * that is not allowed changes nothing. Functions without a `Person` serve what happens before
+ * sign-in (the signup form, sign-in links).
  * Each rule has a test in rules.test.ts; a new rule gets a line here and a test there.
  */
 

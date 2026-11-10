@@ -2,6 +2,7 @@ import { recordSignup } from '@/data/signups'
 import { callerOf } from './client-ip'
 import { normalizeEmail } from './email-address'
 import { allow } from './rate-limit'
+import { oneLine } from './text'
 import { isZip, stateOfZip } from './zip'
 
 // The website's signup form posts here through Netlify's proxy (Spec 4): name, email, zip,
@@ -66,17 +67,7 @@ async function readFields(request: Request): Promise<Fields | null> {
         )
     if (typeof raw !== 'object' || raw === null) return null
     const sent = new Map(Object.entries(raw))
-    const line = (name: string) => {
-      const value: unknown = sent.get(name)
-      if (typeof value !== 'string' && typeof value !== 'number') return ''
-      // One line of sound text: no line breaks, control characters or broken code points
-      // reach the database.
-      return String(value)
-        .toWellFormed()
-        .replace(/[\s\p{Cc}]+/gu, ' ')
-        .trim()
-    }
-    return Object.fromEntries(FIELDS.map((name) => [name, line(name)])) as Fields
+    return Object.fromEntries(FIELDS.map((name) => [name, oneLine(sent.get(name))])) as Fields
   } catch {
     return null
   }
