@@ -9,6 +9,11 @@ import { ExternalMark } from './ui'
 // text stays text. Links go to the web (a new tab, marked), to a page of the hub, or to an
 // email address, and nowhere else; images are not loaded, their description stands instead.
 
+// A page of the hub, as the hub writes its addresses: /s/town-halls, /groups, /s/town-halls/2.
+// Nothing with dots, backslashes, empty segments or escapes, which a browser may read as
+// another site (/..//example.org).
+const HUB_PATH = /^(\/[A-Za-z0-9_-]+)+\/?$|^\/$/
+
 function MarkdownLink({ href = '', children }: { href?: string; children?: ReactNode }) {
   const web = webLink(href)
   if (web) {
@@ -19,7 +24,7 @@ function MarkdownLink({ href = '', children }: { href?: string; children?: React
       </a>
     )
   }
-  if (/^\/(?![/\\])/.test(href)) return <Link href={href}>{children}</Link>
+  if (HUB_PATH.test(href)) return <Link href={href}>{children}</Link>
   if (/^mailto:[^\s?]+$/i.test(href)) return <a href={href}>{children}</a>
   return <>{children}</>
 }

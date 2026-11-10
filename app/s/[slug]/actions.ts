@@ -6,6 +6,7 @@ import { joinQuickActions } from '@/data/memberships'
 import { setStepDone } from '@/data/progress'
 import { groupPath, stepPath } from '@/lib/links'
 import { requireOnboarded } from '@/lib/session'
+import { oneLine } from '@/lib/text'
 
 // Each action changes what other pages show too (the main page's cards): `revalidatePath`
 // makes the browser fetch every page afresh, also on the way back.
@@ -13,7 +14,7 @@ import { requireOnboarded } from '@/lib/session'
 /** The Join button of Quick actions (Spec 13): in at once, no application. */
 export async function join(formData: FormData): Promise<void> {
   const person = await requireOnboarded()
-  const slug = String(formData.get('slug') ?? '')
+  const slug = oneLine(formData.get('slug'))
   const joined = await joinQuickActions(person, slug)
   revalidatePath('/', 'layout')
   redirect(joined ? groupPath({ kind: 'quick_actions', slug }) : '/')
@@ -21,7 +22,7 @@ export async function join(formData: FormData): Promise<void> {
 
 async function mark(formData: FormData, done: boolean): Promise<never> {
   const person = await requireOnboarded()
-  const step = await setStepDone(person, String(formData.get('step') ?? ''), done)
+  const step = await setStepDone(person, oneLine(formData.get('step')), done)
   revalidatePath('/', 'layout')
   redirect(step ? stepPath(step, step.number) : '/')
 }

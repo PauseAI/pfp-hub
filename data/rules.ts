@@ -9,7 +9,7 @@ import type { Person } from './people'
  * 2. A person reads their own rows: their profile, their memberships with what they wrote
  *    when applying, their progress.
  * 3. A member reads what their group keeps for members: instructions, resources, the next
- *    meeting, the Discord channel, and who else is a member.
+ *    meeting, the Discord channel, and who else is a member (not of Quick actions: 7).
  * 4. A lead also reads every membership of their groups: the applications, whatever came of
  *    them, with what a lead reviews of each applicant.
  * 5. Admins read and manage everything.
@@ -18,7 +18,8 @@ import type { Person } from './people'
  *    are in or applied to (Spec 17).
  *
  * 7. Anyone signed in joins Quick actions, at once. Everything else is joined by an application
- *    that its lead accepts.
+ *    that its lead accepts. Having joined Quick actions shows nobody to anybody: not in a list
+ *    of its members, not by opening a profile to those who joined it too.
  * 8. A member marks their own progress on the steps of their group: nobody else's, and not on
  *    the steps of a group they are not a member of.
  * 9. A person changes their own profile, and of it only their name, ZIP code, about text and

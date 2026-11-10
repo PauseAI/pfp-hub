@@ -28,10 +28,10 @@ export async function setStepDone(
   })
   if (!step || step.group.memberships.length === 0) return null
   if (done) {
-    await prisma.stepProgress.upsert({
-      where: { userId_stepId: { userId: person.id, stepId } },
-      create: { userId: person.id, stepId },
-      update: {},
+    // ON CONFLICT DO NOTHING: a second click on Mark done finds the step done already.
+    await prisma.stepProgress.createMany({
+      data: [{ userId: person.id, stepId }],
+      skipDuplicates: true,
     })
   } else {
     await prisma.stepProgress.deleteMany({ where: { userId: person.id, stepId } })

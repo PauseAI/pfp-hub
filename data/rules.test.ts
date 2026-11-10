@@ -324,6 +324,18 @@ describe('rule 7: anyone signed in joins Quick actions, and nothing else, withou
     })
   })
 
+  it('shows nobody who else joined it, and opens nobody’s profile to those who did', async () => {
+    const quick = await createGroup({ kind: 'quick_actions', slug: 'quick-actions' })
+    await joinQuickActions(stranger, 'quick-actions')
+    await joinQuickActions(applicant, 'quick-actions')
+
+    expect(await listMembers(stranger, quick.id)).toBeNull()
+    expect(await getProfile(stranger, applicant.id)).toBeNull()
+    expect(await getProfile(applicant, stranger.id)).toBeNull()
+    // Whoever manages it still sees who is in it.
+    expect(await listMembers(admin, quick.id)).toHaveLength(2)
+  })
+
   it('lets nobody into a stream, a local group or a vacancy that way', async () => {
     await createGroup({ kind: 'vacancy', slug: 'media' })
 
@@ -356,6 +368,10 @@ describe('rule 8: a member marks their own progress on the steps of their group'
 
     expect(await setStepDone(member, first.id, false)).toMatchObject({ number: 1 })
     expect(await prisma.stepProgress.count()).toBe(1)
+    // A double click: both answer, one mark.
+    await Promise.all([1, 2, 3, 4].map(() => setStepDone(member, first.id, true)))
+    expect(await prisma.stepProgress.count()).toBe(2)
+    await setStepDone(member, first.id, false)
     await setStepDone(member, second.id, false)
     expect(await prisma.stepProgress.count()).toBe(0)
   })

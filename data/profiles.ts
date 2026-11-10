@@ -27,7 +27,11 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
       memberships: {
         some: {
           status: 'member',
-          group: { memberships: { some: { userId: viewer.id, status: 'member' } } },
+          group: {
+            // Everyone joins Quick actions, alone: it shows nobody to anybody.
+            kind: { not: 'quick_actions' },
+            memberships: { some: { userId: viewer.id, status: 'member' } },
+          },
         },
       },
     },

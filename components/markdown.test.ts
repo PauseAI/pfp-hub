@@ -33,6 +33,8 @@ describe('Markdown', () => {
 
   it('links a page of the hub and an email address', () => {
     expect(html('[Quick actions](/s/quick-actions)')).toContain('href="/s/quick-actions"')
+    expect(html('[Step 2](/s/town-halls/2)')).toContain('href="/s/town-halls/2"')
+    expect(html('[Your hub](/)')).toContain('href="/"')
     expect(html('[Write us](mailto:hello@pfpai.org)')).toContain('href="mailto:hello@pfpai.org"')
   })
 
@@ -43,6 +45,10 @@ describe('Markdown', () => {
       'data:text/html,<script>alert(1)</script>',
       'vbscript:msgbox(1)',
       '//evil.example/path',
+      '/..//evil.example/path',
+      '/./evil.example',
+      '/s//evil.example',
+      '/%2F/evil.example',
       'ftp://example.org/file',
     ]) {
       const out = html(`[click me](${target})`)
@@ -50,8 +56,8 @@ describe('Markdown', () => {
       expect(out).not.toContain('<a')
       expect(out).not.toContain('href')
     }
-    // A backslash a browser might read as a slash arrives encoded: a path of the hub.
-    expect(html('[click me](/\\evil.example)')).toContain('href="/%5Cevil.example"')
+    // A backslash, which a browser may read as a slash.
+    expect(html('[click me](/\\evil.example)')).not.toContain('<a')
   })
 
   it('shows raw HTML as the text it is', () => {
