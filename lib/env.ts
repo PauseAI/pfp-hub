@@ -37,4 +37,9 @@ export function validateEnv(): void {
   )
   if (missing.length > 0) throw new Error(`Missing environment variables: ${missing.join(', ')}`)
   if (!env.RESEND_API_KEY) console.warn('[env] RESEND_API_KEY is not set: no email will be sent')
+  if (!process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) {
+    console.warn(
+      '[env] NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is not set: each deploy breaks the forms open at that moment',
+    )
+  }
 }

@@ -1,18 +1,27 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import type { MembershipStatus } from '@/generated/prisma/client'
-import { PRIVACY_URL } from '@/lib/links'
+import { MARKDOWN_URL, PRIVACY_URL } from '@/lib/links'
 import { Icon, type IconName } from './icon'
 
 // The pieces the pages are built from. Colors follow the roles in app/globals.css.
 
-const BUTTON =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 border-2 px-[18px] py-2.5 text-center text-base leading-tight font-bold'
+const SHAPE =
+  'inline-flex cursor-pointer items-center justify-center gap-2 border-2 text-center leading-tight font-bold'
+const BUTTON = `${SHAPE} min-h-11 px-[18px] py-2.5 text-base`
 
-/** A page's one main action is `primary`, red; an action beside it `secondary`, blue. */
+/**
+ * A page's one main action is `primary`, red; an action beside it `secondary`, blue. What only
+ * leads and admins get is ink, so that their tools tip no screen's balance of red and blue:
+ * `ink` saves a form of Manage, `tool` is every smaller one (Manage itself, Edit, Add, a step's
+ * way up and down). `danger` takes something out of the hub.
+ */
 export const button = {
   primary: `${BUTTON} border-red bg-red text-white hover:border-red-deep hover:bg-red-deep`,
   secondary: `${BUTTON} border-blue bg-white text-blue hover:bg-blue-tint`,
+  ink: `${BUTTON} border-ink bg-ink text-white hover:border-[#3a3e46] hover:bg-[#3a3e46]`,
+  tool: `${SHAPE} min-h-9 border-ink bg-white px-3 py-1 text-[15px] text-ink hover:bg-paper-2`,
+  danger: `${BUTTON} border-red bg-white text-red hover:bg-red hover:text-white`,
 }
 
 /** A link in a line of text: in the color of the text around it, underlined in blue. */
@@ -22,23 +31,39 @@ export const textLink =
 /** A small action that should not draw the eye: Cancel, Undo, Sign out. */
 export const quietAction = 'cursor-pointer text-[15px] font-semibold underline'
 
-/** The link back, above a page's head. */
-export function Crumb({ href, children }: { href: string; children: ReactNode }) {
+/**
+ * The link back, above a page's head. `aside` stands at the other end of its row: the tool a
+ * lead or an admin has for this page (Manage, Edit).
+ */
+export function Crumb({
+  href,
+  aside,
+  children,
+}: {
+  href: string
+  aside?: ReactNode
+  children: ReactNode
+}) {
   return (
-    <Link
-      href={href}
-      className="mb-6 inline-flex items-center gap-1.5 text-[15px] font-semibold hover:underline"
-      data-testid="back"
-    >
-      <Icon name="left" /> {children}
-    </Link>
+    <div className="mb-6 flex items-center justify-between gap-4">
+      <Link
+        href={href}
+        className="inline-flex items-center gap-1.5 text-[15px] font-semibold hover:underline"
+        data-testid="back"
+      >
+        <Icon name="left" /> {children}
+      </Link>
+      {aside}
+    </div>
   )
 }
 
 /**
  * A page's head: the red chip, the blue title with a badge, and beside the title (on a phone
  * right below it) the page's call to action, so that both colors stand in the first screen.
- * `before` stands left of it all: a profile's initials.
+ * `before` stands left of it all: a profile's initials. A `tool` page, which only leads and
+ * admins get, has both in ink: no red call to action stands beside its title, and a long
+ * name in blue would tip the screen.
  */
 export function PageHead({
   eyebrow,
@@ -46,6 +71,7 @@ export function PageHead({
   badge,
   action,
   before,
+  tool = false,
   children,
 }: {
   eyebrow?: ReactNode
@@ -53,6 +79,7 @@ export function PageHead({
   badge?: ReactNode
   action?: ReactNode
   before?: ReactNode
+  tool?: boolean
   children?: ReactNode
 }) {
   return (
@@ -60,12 +87,16 @@ export function PageHead({
       {before}
       <div className="min-w-0 flex-1">
         {eyebrow && (
-          <p className="mb-2.5 inline-block bg-red px-2 py-[3px] text-[13px] font-extrabold tracking-[0.07em] text-white uppercase">
+          <p
+            className={`mb-2.5 inline-block px-2 py-[3px] text-[13px] font-extrabold tracking-[0.07em] text-white uppercase ${tool ? 'bg-ink' : 'bg-red'}`}
+          >
             {eyebrow}
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5">
-          <h1 className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[34px] leading-[1.05] font-black tracking-[-0.035em] text-blue sm:text-[44px]">
+          <h1
+            className={`flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[34px] leading-[1.05] font-black tracking-[-0.035em] sm:text-[44px] ${tool ? 'text-ink' : 'text-blue'}`}
+          >
             {title}
             {badge}
           </h1>
@@ -114,18 +145,20 @@ export function Section({
   )
 }
 
-/** A block of a reading page. */
+/** A block of a reading page. With an `id` a link can end at it, below the sticky top bar. */
 export function Block({
   title,
+  id,
   testId,
   children,
 }: {
   title: string
+  id?: string
   testId?: string
   children: ReactNode
 }) {
   return (
-    <section className="mt-9" data-testid={testId}>
+    <section id={id} className="mt-9 scroll-mt-24" data-testid={testId}>
       <h2 className="mb-3 text-2xl leading-[1.2] font-extrabold tracking-[-0.02em]">{title}</h2>
       {children}
     </section>
@@ -243,18 +276,36 @@ export function ExternalMark() {
   return <Icon name="external" className="ml-1 text-red" />
 }
 
-/** Stands wherever the hub asks for data: the website's privacy page. */
-export function PrivacyLink() {
+/** A link at the end of a form's last row, to a page outside the hub. */
+function FormLink({ href, testId, children }: { href: string; testId: string; children: string }) {
   return (
     <a
-      href={PRIVACY_URL}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
       className={`${textLink} ml-auto text-[15px]`}
-      data-testid="privacy"
+      data-testid={testId}
     >
-      Privacy
+      {children}
       <ExternalMark />
     </a>
+  )
+}
+
+/** Stands wherever the hub asks for data: the website's privacy page. */
+export function PrivacyLink() {
+  return (
+    <FormLink href={PRIVACY_URL} testId="privacy">
+      Privacy
+    </FormLink>
+  )
+}
+
+/** Stands where a form's texts are markdown: how to write it. */
+export function MarkdownLink() {
+  return (
+    <FormLink href={MARKDOWN_URL} testId="markdown">
+      Markdown
+    </FormLink>
   )
 }

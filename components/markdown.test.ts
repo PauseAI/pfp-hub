@@ -79,4 +79,58 @@ describe('Markdown', () => {
     expect(out).not.toContain('<img')
     expect(out).toContain('A group photo')
   })
+
+  it('gives an element nothing a writer set: not what follows a code block’s language', () => {
+    // The library makes attributes of <code> of these: a style of the writer's own on the
+    // page, and with a lower-case `style` a page that fails to render.
+    for (const opening of [
+      '~~~x STYLE="position:fixed;inset:0;background:url(https://evil.example/seen)"',
+      '```js style="color:red"',
+      '```js style=""',
+      '```js title="a" data-x="1" class="k" id="steps" onclick="x()"',
+    ]) {
+      const fence = opening.slice(0, 3)
+      expect(html(`${opening}\nthe code\n${fence}`)).toBe(
+        '<div class="prose"><pre><code>the code</code></pre></div>',
+      )
+    }
+  })
+
+  it('keeps what the library itself gives: a list’s start, check marks, a cell’s alignment', () => {
+    expect(html('3. Three\n4. Four')).toContain('<ol start="3">')
+    expect(html('- [x] Done\n- [ ] Open')).toContain(
+      '<input type="checkbox" readOnly="" checked=""/>',
+    )
+    expect(html('| a | b |\n|:--|--:|\n| 1 | 2 |')).toContain('<td style="text-align:right">2</td>')
+    // And no ids, which a page's own links end at.
+    expect(html('# Steps\n\nText[^1]\n\n[^1]: A note')).not.toContain('id=')
+  })
+
+  it('shows lines between two --- at the top instead of dropping them', () => {
+    const out = html('---\nWhen: Thursdays, 7 pm\nWhere: the library\n---\n\nCome by.')
+
+    expect(out).toContain('When: Thursdays, 7 pm')
+    expect(out).toContain('<p>Come by.</p>')
+  })
+
+  it('carries no attribute but those it is known for, whatever the text', () => {
+    const known = /^(class|href|target|rel|start|type|checked|readOnly|style)$/
+    const texts = [
+      '# T {#id .class key=value}\n\n[a](https://example.org "title"){target=_self}',
+      '```js {style="color:red"} onclick=alert(1)\nx\n```',
+      '~~~ x y="1" z=\'2\' w=3\nx\n~~~',
+      '| a |\n|:-:|\n| <td style="position:fixed"> |',
+      '<p style="position:fixed">x</p>\n\n<Foo bar="1" />\n\n<a href="https://example.org" onclick="x()">y</a>',
+      '[x]: https://example.org "title"\n\n[x] and ![i](https://example.org/i.png "t")',
+      '- [x] <input type="text" value="x">',
+    ]
+    for (const text of texts) {
+      // The icon after a link to the web is ours, not the text's.
+      const out = html(text).replace(/<svg[^]*?<\/svg>/g, '')
+      const tags = (out.match(/<[a-z][^>]*>/g) ?? []).join(' ')
+      const names = [...tags.matchAll(/\s([A-Za-z:-]+)=/g)].map((match) => match[1])
+      expect(names.filter((name) => !known.test(name))).toEqual([])
+      expect(tags).not.toMatch(/style="(?!text-align:(left|center|right)")/)
+    }
+  })
 })

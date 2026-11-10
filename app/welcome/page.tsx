@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
+import { FormActions, FormCard } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
-import { AboutField, FormActions, FormCard, HoursField } from '@/components/profile'
+import { AboutField, HoursField } from '@/components/profile'
 import { button, PageHead, PrivacyLink } from '@/components/ui'
 import { firstNameOf } from '@/lib/format'
 import { isOnboarded, requirePerson } from '@/lib/session'

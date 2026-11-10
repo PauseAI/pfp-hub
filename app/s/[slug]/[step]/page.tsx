@@ -6,13 +6,14 @@ import { Markdown } from '@/components/markdown'
 import { button, Crumb, PageHead, quietAction } from '@/components/ui'
 import { getGroup } from '@/data/groups'
 import { minutesLabel, webLink } from '@/lib/format'
-import { groupPath, stepPath } from '@/lib/links'
+import { groupPath, stepFormPath, stepPath } from '@/lib/links'
 import { requireOnboarded } from '@/lib/session'
 import { markDone, undoDone } from '../actions'
 
 // A step's page (Spec 11): the how-to with its links, the step's action button where it has
 // one, and for a member Mark done; a step marked done offers the next one. The address is the
-// step's number among its stream's steps, from 1.
+// step's number among its stream's steps, from 1. Whoever manages the stream gets Edit, the
+// step's form in Manage.
 export default async function StepPage({ params }: PageProps<'/s/[slug]/[step]'>) {
   const person = await requireOnboarded()
   const { slug, step: number } = await params
@@ -28,7 +29,18 @@ export default async function StepPage({ params }: PageProps<'/s/[slug]/[step]'>
 
   return (
     <HubFrame person={person}>
-      <Crumb href={groupPath(group)}>{group.name}</Crumb>
+      <Crumb
+        href={groupPath(group)}
+        aside={
+          group.canManage && (
+            <Link href={stepFormPath(group, step.id)} className={button.tool} data-testid="edit">
+              Edit
+            </Link>
+          )
+        }
+      >
+        {group.name}
+      </Crumb>
       <PageHead
         eyebrow={
           <>

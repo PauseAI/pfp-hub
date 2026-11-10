@@ -5,7 +5,8 @@ import { listGroups, type GroupPage } from '@/data/groups'
 import { listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
 import { firstNameOf, initialsOf, milesLabel, minutesLabel, webLink } from '@/lib/format'
-import { groupPath, stepPath } from '@/lib/links'
+import { groupPath, managePath, stepPath } from '@/lib/links'
+import { hasSteps } from '@/lib/manage'
 import { KIND, milesTo } from './group-cards'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
@@ -28,14 +29,14 @@ import {
 // alone: `group.memberContent` is there for a member and for whoever manages the group,
 // `group.membership` says where the person stands. Nothing here asks who the person is.
 //
+// Its lead and admins get Manage beside the link back (Spec 18; `group.canManage`), where they
+// change all of it (app/manage/).
+//
 // Where the later slices attach:
 // - `CallToAction`: "Apply to join" and "Apply" stand here and do nothing yet (slice 2 links
 //   its apply page); for a member, Discord's button comes here (slice 3).
-// - Next to the link back, above the head: the Manage button of leads and admins
-//   (`group.canManage`).
+// - `ManageLink`: the number of applications that wait (slice 2).
 // - `MemberParts`: the Discord channel line, between the instructions and the resources.
-
-const hasSteps = (group: GroupPage) => group.kind === 'stream' || group.kind === 'quick_actions'
 
 export async function GroupView({ person, group }: { person: Person; group: GroupPage }) {
   const isVacancy = group.kind === 'vacancy'
@@ -45,11 +46,12 @@ export async function GroupView({ person, group }: { person: Person; group: Grou
 
   return (
     <HubFrame person={person}>
-      {isVacancy ? (
-        <Crumb href="/vacancies">Volunteer vacancies</Crumb>
-      ) : (
-        <Crumb href="/">Your hub</Crumb>
-      )}
+      <Crumb
+        href={isVacancy ? '/vacancies' : '/'}
+        aside={group.canManage && <ManageLink group={group} />}
+      >
+        {isVacancy ? 'Volunteer vacancies' : 'Your hub'}
+      </Crumb>
       <PageHead
         eyebrow={KIND[group.kind]}
         title={group.name}
@@ -94,8 +96,17 @@ export async function GroupView({ person, group }: { person: Person; group: Grou
       {group.memberContent && (
         <MemberParts group={group} content={group.memberContent} members={members} />
       )}
-      {!group.memberContent && hasSteps(group) && <Steps group={group} />}
+      {!group.memberContent && hasSteps(group.kind) && <Steps group={group} />}
     </HubFrame>
+  )
+}
+
+/** The way to Manage, for the group's lead and for admins (Spec 18). */
+function ManageLink({ group }: { group: GroupPage }) {
+  return (
+    <Link href={managePath(group)} className={button.tool} data-testid="manage">
+      Manage
+    </Link>
   )
 }
 
@@ -235,31 +246,44 @@ function MemberParts({
         </Block>
       )}
       {!stepsFirst && resources}
-      {hasSteps(group) && <Steps group={group} />}
+      {hasSteps(group.kind) && <Steps group={group} />}
       {stepsFirst && resources}
       {members && members.length > 0 && (
         <Block title="Members" testId="members">
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-4 gap-y-2.5 text-[15px]">
-            {members.map((member) => (
-              <li key={member.id} className="flex items-center gap-2">
-                <span
-                  className="grid size-[26px] flex-none place-items-center border border-line bg-paper text-[11px] font-extrabold"
-                  aria-hidden="true"
-                >
-                  {initialsOf(member.name)}
-                </span>
-                <span>
-                  <Link href={`/p/${member.id}`} className="hover:underline">
-                    {member.name}
-                  </Link>
-                  {member.id === group.lead?.id && <span className="text-muted"> · lead</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <MemberList members={members} leadId={group.lead?.id} />
         </Block>
       )}
     </>
+  )
+}
+
+/** The members of a group by name, each opening their profile (Spec 12, 17, 18). */
+export function MemberList({
+  members,
+  leadId,
+}: {
+  members: { id: string; name: string }[]
+  leadId?: string
+}) {
+  return (
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-4 gap-y-2.5 text-[15px]">
+      {members.map((member) => (
+        <li key={member.id} className="flex items-center gap-2">
+          <span
+            className="grid size-[26px] flex-none place-items-center border border-line bg-paper text-[11px] font-extrabold"
+            aria-hidden="true"
+          >
+            {initialsOf(member.name)}
+          </span>
+          <span>
+            <Link href={`/p/${member.id}`} className="hover:underline">
+              {member.name}
+            </Link>
+            {member.id === leadId && <span className="text-muted"> · lead</span>}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 

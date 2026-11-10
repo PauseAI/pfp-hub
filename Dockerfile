@@ -20,8 +20,11 @@ RUN npm ci
 COPY --chown=node:node . .
 
 # Railway passes a variable to the build only if it is declared here. The commit becomes
-# Next's deploymentId; the build needs nothing else from the environment.
+# Next's deploymentId. The key names the server actions: with the same key in every build, a
+# form that was opened before a deploy can still be saved after it (README, Environment);
+# without one, Next makes a new key for each build.
 ARG RAILWAY_GIT_COMMIT_SHA
+ARG NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 RUN npm run build
 
 ENV NODE_ENV=production

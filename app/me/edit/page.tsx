@@ -1,13 +1,7 @@
 import Link from 'next/link'
+import { FormActions, FormCard } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
-import {
-  AboutField,
-  FormActions,
-  FormCard,
-  HoursField,
-  NameField,
-  ZipField,
-} from '@/components/profile'
+import { AboutField, HoursField, NameField, ZipField } from '@/components/profile'
 import { button, Crumb, PageHead, PrivacyLink, quietAction } from '@/components/ui'
 import { requireOnboarded } from '@/lib/session'
 import { saveProfile } from '../actions'

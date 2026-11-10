@@ -47,6 +47,7 @@ const PATHS = {
     </>
   ),
   down: <path d="m6 9 6 6 6-6" />,
+  up: <path d="m18 15-6-6-6 6" />,
 }
 
 export type IconName = keyof typeof PATHS

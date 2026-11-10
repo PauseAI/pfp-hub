@@ -1,4 +1,4 @@
-import type { Group, MembershipStatus } from '@/generated/prisma/client'
+import type { Group, MembershipStatus, Prisma } from '@/generated/prisma/client'
 import type { Person } from './people'
 
 /**
@@ -24,6 +24,11 @@ import type { Person } from './people'
  *    the steps of a group they are not a member of.
  * 9. A person changes their own profile, and of it only their name, ZIP code, about text and
  *    hours.
+ * 10. The lead of a group and admins change what its pages show: its name, lines and texts,
+ *     and the steps of a stream or of Quick actions. Nobody else changes any of it, and a lead
+ *     nothing of a group that is not theirs.
+ * 11. Admins alone add a group to the hub, name or change its lead (who becomes a member with
+ *     that), change its page's address, and take it out of the hub again.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
@@ -33,9 +38,17 @@ import type { Person } from './people'
 
 type Led = Pick<Group, 'leadId'>
 
-/** Rules 4 and 5: the group's lead, or an admin. */
+/** Rules 4, 5 and 10: the group's lead, or an admin. */
 export function canManage(person: Person, group: Led): boolean {
   return person.isAdmin || group.leadId === person.id
+}
+
+/**
+ * The same as a filter: the groups the person manages. A write that carries it changes
+ * nothing for anybody else, whatever happened between the page and the click.
+ */
+export function managedBy(person: Person): Prisma.GroupWhereInput {
+  return person.isAdmin ? {} : { leadId: person.id }
 }
 
 /** Rule 3: `membership` is the person's own status in the group, null if they have none. */

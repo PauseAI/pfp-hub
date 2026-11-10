@@ -1,0 +1,196 @@
+import { createHash } from 'node:crypto'
+import type { GroupKind } from '@/generated/prisma/client'
+import { normalizeEmail } from './email-address'
+import { webLink } from './format'
+import { markdown, oneLine } from './text'
+import { isZip } from './zip'
+
+// What Manage saves (Spec 18, 20): which fields a stream, a local group, Quick actions and a
+// vacancy have, and what each may hold. The forms of app/manage/ are built from this, and
+// their actions read them with it; a field a kind does not have is never read.
+
+/** The texts: markdown, rendered by components/markdown.tsx. */
+const TEXTS = ['description', 'expectations', 'instructions', 'resources'] as const
+
+/** Besides the texts: a line each, of a card and a page's head; a ZIP code; a link. */
+export type ContentField =
+  (typeof TEXTS)[number] | 'name' | 'commitment' | 'place' | 'meetingLine' | 'zip' | 'lumaUrl'
+
+/** What a group keeps for its members (data/rules.ts, rule 3): the form sets them apart. */
+export const FOR_MEMBERS: readonly ContentField[] = [
+  'meetingLine',
+  'lumaUrl',
+  'instructions',
+  'resources',
+]
+
+/** A kind's fields, in the order of its form: first what everyone reads, then the members'. */
+export const FIELDS: Record<GroupKind, readonly ContentField[]> = {
+  stream: [
+    'name',
+    'commitment',
+    'place',
+    'description',
+    'expectations',
+    'instructions',
+    'resources',
+  ],
+  quick_actions: ['name', 'commitment', 'description', 'instructions', 'resources'],
+  local_group: [
+    'name',
+    'place',
+    'zip',
+    'commitment',
+    'description',
+    'expectations',
+    'meetingLine',
+    'lumaUrl',
+    'instructions',
+    'resources',
+  ],
+  vacancy: ['name', 'commitment', 'place', 'description'],
+}
+
+/** A stream and Quick actions have steps (Spec 11, 13). */
+export function hasSteps(kind: GroupKind): boolean {
+  return kind === 'stream' || kind === 'quick_actions'
+}
+
+/** A stream and a local group have a lead; the core team answers for the rest (Spec 13, 16). */
+export function hasLead(kind: GroupKind): boolean {
+  return kind === 'stream' || kind === 'local_group'
+}
+
+export const NAME_MAX = 100
+export const LINE_MAX = 200
+// Far above any real text: the browser cuts what is pasted beyond it, without a word.
+export const TEXT_MAX = 20_000
+export const URL_MAX = 500
+export const SLUG_MAX = 60
+export const MINUTES_MAX = 10_000
+
+const length = (text: string) => Array.from(text).length
+
+/**
+ * A link somebody typed into a form: null for none, undefined for one no page may link. Kept
+ * as it was typed (a page links what `webLink` makes of it), so that what was saved once is
+ * no longer when its form is saved again.
+ */
+function readLink(value: unknown): string | null | undefined {
+  const typed = oneLine(value)
+  if (!typed) return null
+  return typed.length <= URL_MAX && webLink(typed) ? typed : undefined
+}
+
+export type GroupContent = { name: string } & Partial<
+  Record<Exclude<ContentField, 'name' | 'lumaUrl'>, string> & { lumaUrl: string | null }
+>
+
+/**
+ * The fields of a kind's form (Spec 11–13, 16); null unless all of it is sound: a name, a
+ * local group's ZIP code (its distances are measured from it), a link that is one.
+ */
+export function readContent(kind: GroupKind, form: FormData): GroupContent | null {
+  const content: GroupContent = { name: '' }
+  for (const field of FIELDS[kind]) {
+    if (field === 'lumaUrl') {
+      const link = readLink(form.get(field))
+      if (link === undefined) return null
+      content.lumaUrl = link
+      continue
+    }
+    const isText = (TEXTS as readonly string[]).includes(field)
+    const value = isText ? markdown(form.get(field)) : oneLine(form.get(field))
+    const max = isText ? TEXT_MAX : field === 'name' ? NAME_MAX : LINE_MAX
+    if (length(value) > max || (field === 'zip' && !isZip(value))) return null
+    content[field] = value
+  }
+  return content.name ? content : null
+}
+
+export type StepContent = {
+  title: string
+  minutes: number | null
+  body: string
+  actionUrl: string | null
+}
+
+/** A step's form (Spec 11, 18): a title; the minutes it takes, its how-to and its link if any. */
+export function readStep(form: FormData): StepContent | null {
+  const title = oneLine(form.get('title'))
+  const typed = oneLine(form.get('minutes'))
+  // Whatever a number field sends for a whole number: 5, 05, 5.0.
+  const minutes = typed ? Number(typed) : null
+  const body = markdown(form.get('body'))
+  const actionUrl = readLink(form.get('actionUrl'))
+  if (!title || length(title) > LINE_MAX || length(body) > TEXT_MAX) return null
+  if (actionUrl === undefined) return null
+  if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= MINUTES_MAX)) {
+    return null
+  }
+  return { title, minutes, body, actionUrl }
+}
+
+/** The last part of a page's address: lower-case letters and digits, joined by hyphens. */
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+export function isSlug(value: string): boolean {
+  return value.length <= SLUG_MAX && SLUG.test(value)
+}
+
+/** The address a name gives its page: "Op-eds & letters" is op-eds-letters. May be empty. */
+export function slugOf(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, SLUG_MAX)
+    .replace(/^-+|-+$/g, '')
+}
+
+export type Settings = { slug: string; leadEmail: string | null }
+
+/**
+ * What only admins set (Spec 15): the page's address, and the lead by their email address,
+ * none for no lead. Null unless both are sound.
+ */
+export function readSettings(form: FormData): Settings | null {
+  const slug = oneLine(form.get('slug'))
+  const typed = oneLine(form.get('leadEmail'))
+  const leadEmail = typed ? normalizeEmail(typed) : null
+  if (!isSlug(slug) || (typed && !leadEmail)) return null
+  return { slug, leadEmail }
+}
+
+/** What a form shows of a value, to tell on Save whether its user changed it. */
+export function mark(value: string | number | null | undefined): string {
+  return createHash('sha256')
+    .update(String(value ?? ''))
+    .digest('base64url')
+    .slice(0, 16)
+}
+
+/**
+ * Of what a form sent, what its user changed. A form of Manage carries, as `was.<field>`, the
+ * mark of every value it showed when it was opened (`Marks` in components/form.tsx), and its
+ * action writes only the fields that differ from it: whoever saves a form that stood open for
+ * an hour takes back nothing another has saved in the meantime. Two who change the same field:
+ * the later one stands. A request without marks changes all it holds.
+ */
+export function changed<Read extends object>(read: Read, form: FormData): Partial<Read> {
+  const fields = Object.entries(read).filter(
+    ([field, value]) => oneLine(form.get(`was.${field}`)) !== mark(value),
+  )
+  return Object.fromEntries(fields) as Partial<Read>
+}
+
+const KINDS: readonly GroupKind[] = ['stream', 'local_group', 'vacancy', 'quick_actions']
+
+/** The form that adds a stream, a local group, a vacancy or Quick actions: its kind and name. */
+export function readNew(form: FormData): { kind: GroupKind; name: string } | null {
+  const kind = oneLine(form.get('kind')) as GroupKind
+  const name = oneLine(form.get('name'))
+  if (!KINDS.includes(kind) || !name || length(name) > NAME_MAX) return null
+  return { kind, name }
+}

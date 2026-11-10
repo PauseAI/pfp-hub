@@ -1,0 +1,296 @@
+import { describe, expect, it } from 'vitest'
+import {
+  changed,
+  FIELDS,
+  isSlug,
+  LINE_MAX,
+  mark,
+  NAME_MAX,
+  readContent,
+  readNew,
+  readSettings,
+  readStep,
+  slugOf,
+  TEXT_MAX,
+  URL_MAX,
+} from './manage'
+
+function form(fields: Record<string, string>): FormData {
+  const data = new FormData()
+  for (const [name, value] of Object.entries(fields)) data.set(name, value)
+  return data
+}
+
+// Everything a form of Manage could send, whatever the kind.
+const typed = {
+  name: ' Detroit  area ',
+  commitment: 'Every other Thursday, 7 pm',
+  place: 'Royal Oak, MI',
+  zip: '48067',
+  meetingLine: 'Thu Nov 12, 7 pm',
+  lumaUrl: ' https://lu.ma/pfp-detroit ',
+  description: 'We meet.\r\n\r\n- One\r\n  - Inside',
+  expectations: 'Come **once**.',
+  instructions: 'Say hi.',
+  resources: '- [Notes](https://example.com/notes)',
+  // What no form of Manage holds.
+  slug: 'taken-over',
+  kind: 'vacancy',
+  leadId: 'somebody',
+}
+
+describe('readContent', () => {
+  it('reads a local group’s fields: lines as one line, texts as markdown', () => {
+    expect(readContent('local_group', form(typed))).toEqual({
+      name: 'Detroit area',
+      commitment: 'Every other Thursday, 7 pm',
+      place: 'Royal Oak, MI',
+      zip: '48067',
+      meetingLine: 'Thu Nov 12, 7 pm',
+      lumaUrl: 'https://lu.ma/pfp-detroit',
+      description: 'We meet.\n\n- One\n  - Inside',
+      expectations: 'Come **once**.',
+      instructions: 'Say hi.',
+      resources: '- [Notes](https://example.com/notes)',
+    })
+  })
+
+  it('reads of each kind its own fields and no others', () => {
+    for (const kind of ['stream', 'quick_actions', 'local_group', 'vacancy'] as const) {
+      expect(Object.keys(readContent(kind, form(typed))!).sort()).toEqual([...FIELDS[kind]].sort())
+    }
+    expect(readContent('vacancy', form(typed))).toEqual({
+      name: 'Detroit area',
+      commitment: 'Every other Thursday, 7 pm',
+      place: 'Royal Oak, MI',
+      description: 'We meet.\n\n- One\n  - Inside',
+    })
+    expect(FIELDS.quick_actions).not.toContain('expectations')
+  })
+
+  it('empties what is left empty', () => {
+    expect(readContent('local_group', form({ name: 'Detroit area', zip: '48067' }))).toEqual({
+      name: 'Detroit area',
+      commitment: '',
+      place: '',
+      zip: '48067',
+      meetingLine: '',
+      lumaUrl: null,
+      description: '',
+      expectations: '',
+      instructions: '',
+      resources: '',
+    })
+  })
+
+  it('wants a name, and of a local group its ZIP code', () => {
+    expect(readContent('stream', form({ ...typed, name: ' ' }))).toBeNull()
+    expect(readContent('stream', form({}))).toBeNull()
+    for (const zip of ['', '4806', '48067-1234', 'abcde']) {
+      expect(readContent('local_group', form({ ...typed, zip }))).toBeNull()
+      // Nothing else has a ZIP code to get wrong.
+      expect(readContent('stream', form({ ...typed, zip }))).not.toBeNull()
+    }
+  })
+
+  it('takes a Luma link that a page may link, and nothing else for one', () => {
+    for (const lumaUrl of [
+      'lu.ma/pfp-detroit',
+      'javascript:alert(1)',
+      '/groups',
+      'ftp://lu.ma/x',
+    ]) {
+      expect(readContent('local_group', form({ ...typed, lumaUrl }))).toBeNull()
+    }
+    const long = `https://lu.ma/${'x'.repeat(URL_MAX)}`
+    expect(readContent('local_group', form({ ...typed, lumaUrl: long }))).toBeNull()
+  })
+
+  it('reads again what it has read once: a saved form can be saved again', () => {
+    // A link is kept as typed: written out for a browser it would be longer than a link may be.
+    const lumaUrl = `https://lu.ma/pfp?text=${'a b é '.repeat(70)}`
+    const once = readContent('local_group', form({ ...typed, lumaUrl }))!
+    expect(once.lumaUrl).toBe(lumaUrl.trim())
+    expect(readContent('local_group', form(once as Record<string, string>))).toEqual(once)
+
+    const step = readStep(form({ title: 'Tweet it', minutes: '05', actionUrl: lumaUrl }))!
+    expect(readStep(form({ ...step, minutes: String(step.minutes) } as never))).toEqual(step)
+  })
+
+  it('takes no more than a field holds', () => {
+    const fits = { ...typed, name: 'n'.repeat(NAME_MAX), place: 'p'.repeat(LINE_MAX) }
+    expect(
+      readContent('stream', form({ ...fits, description: 'd'.repeat(TEXT_MAX) })),
+    ).not.toBeNull()
+    expect(readContent('stream', form({ ...typed, name: 'n'.repeat(NAME_MAX + 1) }))).toBeNull()
+    expect(readContent('stream', form({ ...typed, place: 'p'.repeat(LINE_MAX + 1) }))).toBeNull()
+    expect(
+      readContent('stream', form({ ...typed, resources: 'r'.repeat(TEXT_MAX + 1) })),
+    ).toBeNull()
+  })
+})
+
+describe('readStep', () => {
+  it('reads a step: its title, minutes, how-to and link', () => {
+    expect(
+      readStep(
+        form({
+          title: ' Message your  representatives ',
+          minutes: '2',
+          body: '1. Open the tool.\r\n2. Send.',
+          actionUrl: 'https://act.controlai.org',
+        }),
+      ),
+    ).toEqual({
+      title: 'Message your representatives',
+      minutes: 2,
+      body: '1. Open the tool.\n2. Send.',
+      actionUrl: 'https://act.controlai.org',
+    })
+    expect(readStep(form({ title: 'Report back' }))).toEqual({
+      title: 'Report back',
+      minutes: null,
+      body: '',
+      actionUrl: null,
+    })
+  })
+
+  it('wants a title, whole minutes and a link that is one', () => {
+    expect(readStep(form({ title: ' ' }))).toBeNull()
+    expect(readStep(form({ title: 't'.repeat(LINE_MAX + 1) }))).toBeNull()
+    for (const minutes of ['0', '-5', '1.5', 'ten', '5 min', '100000', '10001', 'Infinity']) {
+      expect(readStep(form({ title: 'Report back', minutes }))).toBeNull()
+    }
+    // What a number field may send for a whole number.
+    for (const [minutes, read] of [
+      ['10000', 10000],
+      ['05', 5],
+      ['5.0', 5],
+      ['1e3', 1000],
+    ] as const) {
+      expect(readStep(form({ title: 'Report back', minutes }))).toMatchObject({ minutes: read })
+    }
+    for (const actionUrl of ['act.controlai.org', 'javascript:alert(1)', 'mailto:a@example.org']) {
+      expect(readStep(form({ title: 'Report back', actionUrl }))).toBeNull()
+    }
+    expect(readStep(form({ title: 'Report back', body: 'b'.repeat(TEXT_MAX + 1) }))).toBeNull()
+  })
+})
+
+describe('slugOf', () => {
+  it('makes the last part of an address of a name', () => {
+    expect(slugOf('Town halls')).toBe('town-halls')
+    expect(slugOf('  Op-eds & letters!  ')).toBe('op-eds-letters')
+    expect(slugOf('Start a local group')).toBe('start-a-local-group')
+    expect(slugOf('Café São Paulo №5')).toBe('cafe-sao-paulo-no5')
+    expect(slugOf('…')).toBe('')
+  })
+
+  it('makes one that is an address, however long the name', () => {
+    for (const name of ['Town halls', 'x'.repeat(200), `${'word '.repeat(11)}words and more`]) {
+      expect(isSlug(slugOf(name))).toBe(true)
+    }
+  })
+})
+
+describe('readSettings', () => {
+  it('reads the address and the lead’s email address, none for no lead', () => {
+    expect(readSettings(form({ slug: 'town-halls', leadEmail: ' Dana@Example.org ' }))).toEqual({
+      slug: 'town-halls',
+      leadEmail: 'dana@example.org',
+    })
+    expect(readSettings(form({ slug: 'town-halls-2', leadEmail: '' }))).toEqual({
+      slug: 'town-halls-2',
+      leadEmail: null,
+    })
+    expect(readSettings(form({ slug: 'quick-actions' }))).toEqual({
+      slug: 'quick-actions',
+      leadEmail: null,
+    })
+  })
+
+  it('wants an address of lower-case letters, digits and hyphens, and an email address', () => {
+    for (const slug of [
+      '',
+      'Town-Halls',
+      'town halls',
+      'town_halls',
+      '-town',
+      'town-',
+      'town--halls',
+      'town/halls',
+      '..',
+      'x'.repeat(61),
+    ]) {
+      expect(readSettings(form({ slug }))).toBeNull()
+    }
+    expect(readSettings(form({ slug: 'town-halls', leadEmail: 'Dana Whitfield' }))).toBeNull()
+  })
+})
+
+describe('readNew', () => {
+  it('reads the kind and the name of what is added', () => {
+    expect(readNew(form({ kind: 'local_group', name: ' Detroit  area ' }))).toEqual({
+      kind: 'local_group',
+      name: 'Detroit area',
+    })
+  })
+
+  it('wants one of the four kinds, and a name', () => {
+    for (const kind of ['', 'group', 'constructor', 'STREAM']) {
+      expect(readNew(form({ kind, name: 'Detroit area' }))).toBeNull()
+    }
+    expect(readNew(form({ kind: 'stream', name: ' ' }))).toBeNull()
+    expect(readNew(form({ kind: 'stream', name: 'n'.repeat(NAME_MAX + 1) }))).toBeNull()
+  })
+})
+
+describe('changed', () => {
+  // The stream as its form showed it, and what the form sends back.
+  const shown = {
+    name: 'Town halls',
+    commitment: '',
+    place: '',
+    description: 'We ask.\n\n- One',
+    expectations: 'Come **once**.',
+    instructions: '',
+    resources: '',
+  }
+  const marks = Object.fromEntries(
+    Object.entries(shown).map(([field, value]) => [`was.${field}`, mark(value)]),
+  )
+  const sent = (fields: Record<string, string>) =>
+    form({ ...shown, description: 'We ask.\r\n\r\n- One', ...fields, ...marks })
+
+  it('finds the fields a form’s user changed, and no others', () => {
+    expect(changed(readContent('stream', sent({}))!, sent({}))).toEqual({})
+    expect(changed(readContent('stream', sent({ resources: '- A link' }))!, sent({}))).toEqual({
+      resources: '- A link',
+    })
+    const emptied = sent({ description: '', place: 'From home' })
+    expect(changed(readContent('stream', emptied)!, emptied)).toEqual({
+      description: '',
+      place: 'From home',
+    })
+  })
+
+  it('tells none from empty, and a number from its digits', () => {
+    const step = { title: 'Report back', minutes: null, body: '', actionUrl: null }
+    const asShown = form({
+      title: 'Report back',
+      'was.title': mark('Report back'),
+      'was.minutes': mark(null),
+      'was.body': mark(''),
+      'was.actionUrl': mark(null),
+    })
+    expect(changed(step, asShown)).toEqual({})
+    expect(changed({ ...step, minutes: 5 }, asShown)).toEqual({ minutes: 5 })
+    expect(mark(5)).toBe(mark('5'))
+  })
+
+  it('takes a request without marks, or with wrong ones, as changing all it holds', () => {
+    const settings = { slug: 'town-halls', leadEmail: null }
+    expect(changed(settings, form({ slug: 'town-halls' }))).toEqual(settings)
+    expect(changed(settings, form({ 'was.slug': 'x', 'was.leadEmail': '' }))).toEqual(settings)
+  })
+})
