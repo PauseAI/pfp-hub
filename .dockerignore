@@ -7,6 +7,5 @@ node_modules
 generated
 coverage
 tmp
-supabase
 *.tsbuildinfo
 .eslintcache

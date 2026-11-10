@@ -42,7 +42,7 @@ const eslintConfig = defineConfig([
       '@typescript-eslint/no-restricted-imports': ['error', { patterns: [prismaClient] }],
     },
   },
-  globalIgnores(['.next/**', 'next-env.d.ts', 'generated/**', 'supabase/**']),
+  globalIgnores(['.next/**', 'next-env.d.ts', 'generated/**']),
 ])
 
 export default eslintConfig

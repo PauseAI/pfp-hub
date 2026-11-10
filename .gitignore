@@ -18,8 +18,5 @@ next-env.d.ts
 /coverage
 /tmp/
 
-# Supabase CLI state (the signup backend until the switch)
-supabase/.temp
-supabase/.branches
 
 .DS_Store

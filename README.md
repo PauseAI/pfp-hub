@@ -2,7 +2,7 @@
 
 People for a Pause volunteer hub: a Next.js app with Prisma on Postgres and Better Auth, one Docker service on Railway. What it has to do and why: the shared vault's project `,create onboarding flow for PFP` (its Spec). How we code here: `CLAUDE.md`.
 
-> **Status, 2026-11-10:** built: the platform (schema, access rules, `/api/join`, sign-in), the pages a volunteer sees, and Manage (leads and admins enter the content; admins add and remove streams, local groups and vacancies). Not yet: applying and its review ("Apply to join" and "Apply" stand on their pages and do nothing), Discord. The website's signups still go to the Supabase function (last section) until the hub is live on Railway.
+> **Status, 2026-11-10:** built: the platform (schema, access rules, `/api/join`, sign-in), the pages a volunteer sees, and Manage (leads and admins enter the content; admins add and remove streams, local groups and vacancies). Not yet: applying and its review ("Apply to join" and "Apply" stand on their pages and do nothing), Discord. Live on Railway since 2026-11-10, and the website's signups land here (Production, last section); no email goes out to them yet.
 
 ## Run it locally
 
@@ -119,22 +119,12 @@ DATABASE_URL="$DATABASE_PUBLIC_URL" BETTER_AUTH_URL=https://<the hub's address> 
 
 The limits are in `lib/join.ts` and `lib/sign-in.ts`; the counts live in the server's memory and start again on every deploy.
 
-1. A caller is the first address in `X-Forwarded-For`, which Railway's edge writes itself (an IPv6 address counts as its /64). To check on production: post the sign-in page's form 31 times within ten minutes for an address nobody has, each time with another made-up `X-Forwarded-For` header. The 31st has to be refused (a redirect to `/sign-in?error=rate-limited`); if it is not, the header can be forged and `lib/client-ip.ts` has to read another one.
-2. The website's form reaches `/api/join` through Netlify's proxy, so its caller is Netlify for every visitor. Netlify names the visitor in `X-Nf-Client-Connection-Ip`, and `join` counts that. Someone who calls `/api/join` without Netlify can write anything into that header: what holds them back is the limit on the caller itself, which is high, because all of the website's visitors share it. The server logs `through Netlify` or `not through Netlify` with every signup, and `rate-limited by peer` when the shared limit is hit: that line during a mailing means honest signups are being refused.
+1. A caller is the first address in `X-Forwarded-For`, which Railway's edge writes itself (measured 2026-11-10: a forged header did not reset the count) (an IPv6 address counts as its /64). To check on production: post the sign-in page's form 31 times within ten minutes for an address nobody has, each time with another made-up `X-Forwarded-For` header. The 31st has to be refused (a redirect to `/sign-in?error=rate-limited`); if it is not, the header can be forged and `lib/client-ip.ts` has to read another one.
+2. The website's form reaches `/api/join` through Netlify's proxy, so its caller is Netlify for every visitor. Netlify names the visitor in `X-Nf-Client-Connection-Ip` (measured on production, 2026-11-10), and `join` counts that. Someone who calls `/api/join` without Netlify can write anything into that header: what holds them back is the limit on the caller itself, which is high, because all of the website's visitors share it. The server logs `through Netlify` or `not through Netlify` with every signup, and `rate-limited by peer` when the shared limit is hit: that line during a mailing means honest signups are being refused.
 3. Tighter is possible once Netlify signs its requests (`signed = "<variable>"` on the redirect in the website's `netlify.toml`, checked here before the visitor header is believed): then the shared limit is not needed.
 
-## The signup backend until the switch (Supabase)
+## Production
 
-Until the website's proxy points at the hub, signups go to the Supabase project `ortbbdgpyfgaupyvwjht` (us-east-1, org "People for a Pause"): the Edge Function `join` (`supabase/functions/join/`, `https://ortbbdgpyfgaupyvwjht.supabase.co/functions/v1/join`) writes them into its table `profiles` (`supabase/migrations/`). It is live: do not change it. The switch copies its rows into the hub and removes `supabase/` from this repository.
+The hub runs on Railway (workspace `PauseAI`, project `pfp-hub`, environment `production`): the service `hub` (this repository's `main`, deployed once CI is green), `Postgres`, and the cron service `backup` (Backups). Address: https://hub-production-0884.up.railway.app until the record for hub.peopleforapause.org exists (then change `BETTER_AUTH_URL`). The website (`PauseAI/P4P`) proxies its form to `/api/join` in its `netlify.toml`. Values for working against production (`DATABASE_PUBLIC_URL`, `HUB_URL`, the secrets) are in `~/.config/pfp-hub/.env`.
 
-The website (`PauseAI/P4P`) proxies the form's target in `netlify.toml`:
-
-```toml
-[[redirects]]
-  from = "/api/join"
-  to = "https://ortbbdgpyfgaupyvwjht.supabase.co/functions/v1/join"
-  status = 200
-  force = true
-```
-
-The Supabase CLI is no longer a dependency of this repository: `npx supabase@3 <command>`, after `npx supabase@3 login` (in agent runs with `--yes` for hosted changes). Its values are in `~/.config/pfp-hub/.env`: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_PASSWORD`; beside them `RESEND_API_KEY` and `MAILERLITE_API_KEY`. Load the file with `set -a; . ~/.config/pfp-hub/.env; set +a`.
+Signups before 2026-11-10 went to a Supabase project; its rows were copied into `users` on 2026-11-10 (an export lies beside the `.env`).
