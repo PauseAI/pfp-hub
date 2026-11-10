@@ -232,6 +232,22 @@ async function main() {
   )
   check('and ends the session', (await get('/', { cookie })).status === 307)
 
+  console.log('A deploy that cannot work')
+  const broken = spawnSync(
+    'docker',
+    [
+      ...['run', '--rm', '--network', run],
+      ...['-e', `DATABASE_URL=postgresql://postgres:postgres@${db}:5432/pfp_hub`],
+      ...['-e', 'BETTER_AUTH_URL=http://localhost:3000', image],
+    ],
+    { encoding: 'utf8', timeout: 60_000 },
+  )
+  check(
+    'the server stops at start when a variable it needs is missing',
+    broken.status === 1 && `${broken.stdout}${broken.stderr}`.includes('BETTER_AUTH_SECRET'),
+    `exit ${broken.status}\n${broken.stderr}`,
+  )
+
   console.log(`\nSmoke test passed: ${passed} checks on ${commit.slice(0, 7)}.`)
 }
 
