@@ -5,8 +5,8 @@ import { listGroups, type GroupPage } from '@/data/groups'
 import { listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
 import { firstNameOf, initialsOf, milesLabel, minutesLabel, webLink } from '@/lib/format'
-import { groupPath, managePath, stepPath } from '@/lib/links'
-import { hasSteps } from '@/lib/manage'
+import { groupPath, managePath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
+import { FIELDS, hasSteps } from '@/lib/manage'
 import { KIND, milesTo } from './group-cards'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
@@ -40,6 +40,8 @@ import {
 
 export async function GroupView({ person, group }: { person: Person; group: GroupPage }) {
   const isVacancy = group.kind === 'vacancy'
+  // Start a local group is no volunteer vacancy (Spec 16): it leads back to the main page.
+  const isListed = isVacancy && group.slug !== START_A_GROUP_SLUG
   const miles = group.kind === 'local_group' ? milesTo(person, group) : null
   const members = group.kind === 'local_group' ? await listMembers(person, group.id) : null
   const about = <About group={group} />
@@ -47,13 +49,13 @@ export async function GroupView({ person, group }: { person: Person; group: Grou
   return (
     <HubFrame person={person}>
       <Crumb
-        href={isVacancy ? '/vacancies' : '/'}
+        href={isListed ? '/vacancies' : '/'}
         aside={group.canManage && <ManageLink group={group} />}
       >
-        {isVacancy ? 'Volunteer vacancies' : 'Your hub'}
+        {isListed ? 'Volunteer vacancies' : 'Your hub'}
       </Crumb>
       <PageHead
-        eyebrow={KIND[group.kind]}
+        eyebrow={isVacancy && !isListed ? 'Local groups' : KIND[group.kind]}
         title={group.name}
         badge={<StatusBadge status={group.membership} vacancy={isVacancy} />}
         action={<CallToAction person={person} group={group} />}
@@ -194,9 +196,9 @@ async function Pending({ person, group }: { person: Person; group: GroupPage }) 
 }
 
 /**
- * What a member gets (Spec 11, 12): a local group's next meeting; the instructions and the
- * resources, above a stream's steps (Quick actions: the steps first, the resources below, 13);
- * a local group's members.
+ * What a member gets (Spec 11–13): a local group's next meeting; the steps, first, since they
+ * are what a member comes for; below them a stream's instructions and the resources; a local
+ * group's members.
  */
 function MemberParts({
   group,
@@ -208,12 +210,6 @@ function MemberParts({
   members: { id: string; name: string }[] | null
 }) {
   const luma = webLink(content.lumaUrl)
-  const resources = content.resources && (
-    <Block title="Resources" testId="resources">
-      <Markdown>{content.resources}</Markdown>
-    </Block>
-  )
-  const stepsFirst = group.kind === 'quick_actions'
   return (
     <>
       {group.kind === 'local_group' && (content.meetingLine || luma) && (
@@ -240,14 +236,18 @@ function MemberParts({
           </div>
         </div>
       )}
-      {content.instructions && (
+      {hasSteps(group.kind) && <Steps group={group} />}
+      {/* A local group has no instructions (Spec 12): what may be left from before stays unshown. */}
+      {content.instructions && FIELDS[group.kind].includes('instructions') && (
         <Block title="Instructions" testId="instructions">
           <Markdown>{content.instructions}</Markdown>
         </Block>
       )}
-      {!stepsFirst && resources}
-      {hasSteps(group.kind) && <Steps group={group} />}
-      {stepsFirst && resources}
+      {content.resources && (
+        <Block title="Resources" testId="resources">
+          <Markdown>{content.resources}</Markdown>
+        </Block>
+      )}
       {members && members.length > 0 && (
         <Block title="Members" testId="members">
           <MemberList members={members} leadId={group.lead?.id} />

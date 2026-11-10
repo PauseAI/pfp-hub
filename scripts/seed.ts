@@ -62,8 +62,6 @@ const localGroup = (
   description,
   expectations:
     'Tell us a little about yourself and which of our meetings you could make. Before your first meeting, I’ll invite you to a 15-minute video call to say hi.',
-  instructions:
-    'New here? Come to the next meeting, in person or on Zoom, and say hi in our channel first.\n\nWe plan one public event a month; everybody takes a part of it.',
   resources:
     '- [Meeting notes](https://example.com/notes): what we decided, meeting by meeting\n- [Tabling kit](https://example.com/tabling): banner, flyers and the sign-up sheet',
 })

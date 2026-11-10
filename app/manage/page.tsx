@@ -8,7 +8,7 @@ import { requireOnboarded } from '@/lib/session'
 import { add } from './actions'
 
 // Where an admin adds a stream, a local group, a vacancy or Quick actions to the hub (Spec 15):
-// its kind and its name, then the form of its content, where the rest is filled in. From the
+// its kind and its name, then its Manage, where the rest is filled in. From the
 // main page's "Add to the hub", which only admins have; anybody else finds nothing here.
 export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
   const person = await requireOnboarded()

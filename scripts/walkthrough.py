@@ -146,9 +146,11 @@ def newcomer(w):
     expect(tid("apply")).to_have_text("Apply")
     expect(tid("apply")).to_be_disabled()
     w.shot("vacancy")
-    tid("back").click()
+    tid("back").click()  # Start a local group is no volunteer vacancy: back to the main page
+    expect(tid("start-a-group")).to_be_visible()
+    tid("vacancies-link").click()
     expect(tid("page-head")).to_contain_text("Volunteer vacancies")
-    assert w.cards() == ["card-media-outreach", "card-start-a-local-group"], w.cards()
+    assert w.cards() == ["card-media-outreach"], w.cards()
     w.shot("vacancies")
 
     # All local groups, nearest first, each with its distance (Spec 9); a group's page from outside (Spec 12).
@@ -314,8 +316,8 @@ def member(w):
     expect(tid("progress")).to_have_text("1 of 4 done")
     expect(tid("step-done")).to_contain_text("Find a town hall near you")
     expect(tid("step-next")).to_contain_text("Prepare your question")
-    order = [tid(part).bounding_box()["y"] for part in ("about", "instructions", "resources", "steps")]
-    assert order == sorted(order), order  # the instructions and the resources stand above the steps
+    order = [tid(part).bounding_box()["y"] for part in ("about", "steps", "instructions", "resources")]
+    assert order == sorted(order), order  # the steps first, the instructions and the resources below
     w.shot("stream-member")
     tid("about").locator("summary").click()
     expect(tid("about")).to_contain_text("where elected officials face their voters")
@@ -339,7 +341,7 @@ def member(w):
     expect(tid("luma")).to_contain_text("lu.ma/pfp-detroit-area")
     expect(tid("members").locator("li")).to_have_count(5)
     expect(tid("members")).to_contain_text("Maya Johnson · lead")
-    expect(tid("instructions")).to_be_visible()
+    expect(tid("instructions")).to_have_count(0)  # a local group has none (Spec 12)
     w.shot("group-member")
     tid("members").get_by_role("link", name="Chris Patel").click()
     expect(tid("page-head")).to_contain_text("Chris Patel")
@@ -391,26 +393,28 @@ def lead(w):
     expect(tid("manage-step").last.get_by_test_id("move-down")).to_be_disabled()
     w.shot("manage-stream")
 
-    # The content, in a form of its own: saved, it is on the page, its markdown rendered.
-    tid("edit-content").click()
-    expect(tid("page-head")).to_contain_text("Content")
+    # The content, on the same page: saved, it is on the group's page, its markdown rendered.
     expect(page.get_by_label("Name")).to_have_value("Town halls")
     expect(page.get_by_label("Expectations")).to_have_value(re.compile("town hall workshops"))
     expect(page.get_by_label("ZIP code")).to_have_count(0)  # a stream has none
     expect(tid("markdown")).to_have_attribute("href", "https://commonmark.org/help/")
-    expect(page.locator("main form")).to_have_count(1)  # nothing else to press that would lose what is typed
+    expect(page.locator("main form")).to_have_count(1)  # one form: no button loses what is typed
     w.shot("manage-content")
     page.get_by_label("Commitment").fill("About 5 hours a month")
     page.get_by_label("Description").fill("We ask **one question** at every town hall.\n\n- At the microphone\n  - Or in writing")
-    tid("save-content").click()
+    page.get_by_label("Commitment").press("Enter")  # Enter in a field is Save
+    expect(tid("saved")).to_be_visible()
+    w.shot("manage-saved")
+    tid("back").click()
     expect(tid("page-head")).to_contain_text("About 5 hours a month")
     tid("about").locator("summary").click()
     expect(tid("about").locator("strong")).to_have_text("one question")
     expect(tid("about").locator("ul ul li")).to_have_text("Or in writing")
     expect(tid("expectations")).to_contain_text("What Dana expects")  # what the form held unchanged stays
 
-    # The steps: a new one goes to the end of the list, the arrows move it.
+    # The steps: a new one goes to the end of the list, the arrows move it; each button saves what was typed.
     tid("manage").click()
+    page.get_by_label("Commitment").fill("About 6 hours a month")
     tid("add-step").click()
     expect(tid("page-head")).to_contain_text("New step")
     expect(tid("remove")).to_have_count(0)
@@ -429,13 +433,16 @@ def lead(w):
     expect(tid("manage-step").last).to_contain_text("Report back")
     tid("manage-step").nth(3).get_by_test_id("move-down").click()
     expect(tid("manage-step").last).to_contain_text("Thank the staff")
+    expect(page.get_by_label("Commitment")).to_have_value("About 6 hours a month")  # saved by "Add a step"
+    page.get_by_label("Commitment").fill("About 5 hours a month")
     tid("manage-step").first.get_by_test_id("move-down").click()
     expect(tid("manage-step").first).to_contain_text("Prepare your question")
     expect(tid("manage-step").nth(1)).to_contain_text("Find a town hall near you")
+    expect(page.get_by_label("Commitment")).to_have_value("About 5 hours a month")  # saved by the arrow
     w.shot("manage-steps-moved")
 
     # A step that was changed is shown on its page; from there, Edit; and out of the list again.
-    tid("manage-step").last.locator("a").click()
+    tid("manage-step").last.get_by_test_id("open-step").click()
     expect(tid("page-head")).to_contain_text("Step 5 of 5")
     expect(page.get_by_label("Minutes")).to_have_value("5")
     page.get_by_label("Title").fill("Thank the office")
@@ -456,7 +463,7 @@ def lead(w):
 
     # Nothing of a group that is not theirs, and nothing of what admins do.
     w.lost = True
-    for path in ("/manage/op-eds", "/manage/op-eds/content", "/manage/op-eds/step", "/manage/detroit-area", "/manage", "/manage/no-such-group"):
+    for path in ("/manage/op-eds", "/manage/op-eds/step", "/manage/detroit-area", "/manage", "/manage/no-such-group"):
         w.goto(path)
         expect(tid("page-head")).to_contain_text("Page not found")
     w.lost = False
@@ -492,15 +499,17 @@ def admin(w):
     expect(page.get_by_label("Address", exact=True)).to_have_value("detroit-area")
     tid("remove").locator("summary").click()
     expect(tid("remove-what")).to_have_text("Detroit area, with its members and applications.")
+    expect(page.get_by_label("Instructions")).to_have_count(0)  # a local group has none (Spec 12)
     w.shot("manage-group")
-    tid("edit-content").click()
     expect(page.get_by_label("Meeting rhythm")).to_have_value("Every other Thursday, 7 pm")
     expect(page.get_by_label("ZIP code")).to_have_value("48067")
     expect(page.get_by_label("Luma link")).to_have_value("https://lu.ma/pfp-detroit-area")
     w.shot("manage-content-group")
     page.get_by_label("Next meeting").fill("Thu Nov 26, 7 pm · Zoom")
     page.get_by_label("Luma link").fill("https://lu.ma/pfp-detroit-zoom")
-    tid("save-content").click()
+    tid("save").click()
+    expect(tid("saved")).to_be_visible()
+    tid("back").click()
     expect(tid("next-meeting")).to_contain_text("Thu Nov 26, 7 pm · Zoom")
     expect(tid("luma")).to_have_attribute("href", "https://lu.ma/pfp-detroit-zoom")
 
@@ -512,10 +521,12 @@ def admin(w):
     page.get_by_label("Name").fill("Phone banking")
     w.shot("add")
     tid("add").click()
-    expect(page).to_have_url(re.compile(r"/manage/phone-banking/content$"))
+    expect(page).to_have_url(re.compile(r"/manage/phone-banking$"))
     expect(page.get_by_label("Name")).to_have_value("Phone banking")
     page.get_by_label("Commitment").fill("An evening a week")
-    tid("save-content").click()
+    tid("save").click()
+    expect(tid("saved")).to_be_visible()
+    tid("back").click()
     expect(page).to_have_url(re.compile(r"/s/phone-banking$"))
     expect(tid("page-head")).to_contain_text("An evening a week")
     tid("manage").click()
@@ -526,16 +537,18 @@ def admin(w):
 
     # Its lead, by their address: nobody the hub has not heard of; whoever it is becomes a member.
     page.get_by_label("Lead’s email").fill("nobody@seed.example")
-    tid("save-settings").click()
+    tid("save").click()
     expect(tid("notice")).to_have_text("Nobody has signed up with that email.")
     w.shot("manage-unknown-lead")
     page.get_by_label("Lead’s email").fill("Member@seed.example")
     page.get_by_label("Address", exact=True).fill("town-halls")
-    tid("save-settings").click()
+    tid("save").click()
     expect(tid("notice")).to_have_text("Another page has that address.")
     page.get_by_label("Lead’s email").fill("Member@seed.example")
     page.get_by_label("Address", exact=True).fill("phones")
-    tid("save-settings").click()
+    tid("save").click()
+    expect(page).to_have_url(re.compile(r"/manage/phones\?saved=1$"))
+    tid("back").click()
     expect(page).to_have_url(re.compile(r"/s/phones$"))
     expect(tid("page-head")).to_contain_text("Phone banking")
     expect(tid("lead")).to_have_text("Morgan Lee")
@@ -549,13 +562,15 @@ def admin(w):
     tid("kind").get_by_text("Local group").click()
     page.get_by_label("Name").fill("Ann Arbor")
     tid("add").click()
-    expect(page).to_have_url(re.compile(r"/manage/ann-arbor/content$"))
+    expect(page).to_have_url(re.compile(r"/manage/ann-arbor$"))
     page.get_by_label("Place").fill("Ann Arbor, MI")
-    tid("save-content").click()
-    expect(tid("content-form")).to_be_visible()  # the browser keeps the form until the ZIP code is there
+    tid("save").click()
+    expect(tid("saved")).to_have_count(0)  # the browser keeps the form until the ZIP code is there
     page.get_by_label("ZIP code").fill("48104")
     page.get_by_label("Meeting rhythm").fill("First Monday of the month, 7 pm")
-    tid("save-content").click()
+    tid("save").click()
+    expect(tid("saved")).to_be_visible()
+    tid("back").click()
     expect(page).to_have_url(re.compile(r"/g/ann-arbor$"))
     expect(tid("page-head")).to_contain_text("First Monday of the month, 7 pm")
     w.goto("/groups")
@@ -567,21 +582,19 @@ def admin(w):
     tid("kind").get_by_text("Vacancy").click()
     page.get_by_label("Name").fill("Volunteer onboarding")
     tid("add").click()
-    expect(page).to_have_url(re.compile(r"/manage/volunteer-onboarding/content$"))
+    expect(page).to_have_url(re.compile(r"/manage/volunteer-onboarding$"))
     for absent in ("ZIP code", "Expectations", "Instructions"):
         expect(page.get_by_label(absent)).to_have_count(0)
     page.get_by_label("Commitment").fill("10+ hours a week")
     page.get_by_label("Description").fill("Welcome new volunteers on a call.")
-    w.shot("manage-content-vacancy")
-    tid("save-content").click()
-    expect(page).to_have_url(re.compile(r"/v/volunteer-onboarding$"))
-    tid("manage").click()
+    tid("save").click()
+    expect(tid("saved")).to_be_visible()
     for absent in ("manage-members", "manage-steps"):
         expect(tid(absent)).to_have_count(0)
     expect(page.get_by_label("Lead’s email")).to_have_count(0)
     w.shot("manage-vacancy")
     w.goto("/vacancies")
-    assert w.cards() == ["card-media-outreach", "card-start-a-local-group", "card-volunteer-onboarding"], w.cards()
+    assert w.cards() == ["card-media-outreach", "card-volunteer-onboarding"], w.cards()
 
     # And out of the hub again, each to the list it was on.
     for path, back, gone in (
