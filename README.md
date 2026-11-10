@@ -117,7 +117,7 @@ DATABASE_URL="$DATABASE_PUBLIC_URL" BETTER_AUTH_URL=https://<the hub's address> 
 
 ## Backups
 
-1. Nightly: the Railway service `backup` (image `curlimages/curl`, cron `0 8 * * *`, UTC) posts to `/api/cron/backup` with `CRON_SECRET`. The route (`lib/backup.ts`, after Catalyse's backup job) runs `pg_dump --format=custom`, uploads the dump to B2 as `backups/pfp-hub-<time>.dump` and deletes every dump there older than 30 days, so that whom the hub deletes is gone from the backups within 30 days. The cron service's log shows each answer (`{"ok":true,"dumpKb":…,"uploaded":…,"expired":…}`).
+1. Nightly: the Railway service `backup` (image `alpine:3.22`, which calls the route with `wget`, cron `0 8 * * *`, UTC) posts to `/api/cron/backup` with `CRON_SECRET`. The route (`lib/backup.ts`, after Catalyse's backup job) runs `pg_dump --format=custom`, uploads the dump to B2 as `backups/pfp-hub-<time>.dump` and deletes every dump there older than 30 days, so that whom the hub deletes is gone from the backups within 30 days. The cron service's log shows each answer (`{"ok":true,"dumpKb":…,"uploaded":…,"expired":…}`).
 2. By hand: `curl -X POST -H "Authorization: Bearer $CRON_SECRET" "$HUB_URL/api/cron/backup"` (both in `~/.config/pfp-hub/.env`), or `railway cron` on the service `backup`.
 3. Besides: Railway's volume backups of the Postgres service, daily (kept 6 days) and weekly (kept 27 days), restorable in Railway's dashboard (Postgres → Backups).
 4. Restore a dump: `pg_restore --clean --if-exists --no-owner -d "$DATABASE_PUBLIC_URL" <file>.dump` with a `pg_restore` of the server's major version (18).
@@ -142,5 +142,7 @@ The limits are in `lib/join.ts` and `lib/sign-in.ts`; the counts live in the ser
 ## Production
 
 The hub runs on Railway (workspace `PauseAI`, project `pfp-hub`, environment `production`): the service `hub` (this repository's `main`, deployed once CI is green), `Postgres`, and the cron service `backup` (Backups). Address: https://hub-production-0884.up.railway.app until the record for hub.peopleforapause.org exists (then change `BETTER_AUTH_URL`). The website (`PauseAI/P4P`) proxies its form to `/api/join` in its `netlify.toml`. Values for working against production (`DATABASE_PUBLIC_URL`, `HUB_URL`, the secrets) are in `~/.config/pfp-hub/.env`.
+
+The repository is private since 2026-11-10 (Who a limit counts describes a weakness that is still open; visibility is revisited after the pre-launch review). On GitHub Free that means: Actions minutes come from the org's shared 2,000 a month (CI takes about 2 minutes a run); the ruleset on `main` (no deletion, no force push) is no longer enforced, so nothing but rule 7 of `CLAUDE.md` keeps pushes off `main`; no code scanning and no secret scanning.
 
 Signups before 2026-11-10 went to a Supabase project; its rows were copied into `users` on 2026-11-10 (an export lies beside the `.env`).
