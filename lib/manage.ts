@@ -45,7 +45,6 @@ export const FIELDS: Record<GroupKind, readonly ContentField[]> = {
     'expectations',
     'meetingLine',
     'lumaUrl',
-    'instructions',
     'resources',
   ],
   vacancy: ['name', 'commitment', 'place', 'description'],

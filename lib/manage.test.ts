@@ -50,7 +50,6 @@ describe('readContent', () => {
       lumaUrl: 'https://lu.ma/pfp-detroit',
       description: 'We meet.\n\n- One\n  - Inside',
       expectations: 'Come **once**.',
-      instructions: 'Say hi.',
       resources: '- [Notes](https://example.com/notes)',
     })
   })
@@ -78,7 +77,6 @@ describe('readContent', () => {
       lumaUrl: null,
       description: '',
       expectations: '',
-      instructions: '',
       resources: '',
     })
   })

@@ -9,7 +9,11 @@ export const MARKDOWN_URL = 'https://commonmark.org/help/'
 /** The main page lists the local groups within this many miles (Spec 9). */
 export const NEARBY_MILES = 50
 
-/** The vacancy the main page's last line links (Spec 7, 16): its slug is fixed. */
+/**
+ * The page the main page's last line links to lead a local group (Spec 7, 16): a vacancy at a
+ * fixed address, but not one of the volunteer vacancies, which are national roles: it is not
+ * on their list, and its page leads back to the main page.
+ */
 export const START_A_GROUP_SLUG = 'start-a-local-group'
 
 const PREFIX: Record<GroupKind, string> = {
@@ -32,11 +36,6 @@ export function stepPath(group: { kind: GroupKind; slug: string }, number: numbe
 /** Manage, the page of a group's lead and of admins (Spec 18); one address for every kind. */
 export function managePath(group: { slug: string }): string {
   return `/manage/${encodeURIComponent(group.slug)}`
-}
-
-/** The form of a group's content in Manage. */
-export function contentFormPath(group: { slug: string }): string {
-  return `${managePath(group)}/content`
 }
 
 /** The form of a step in Manage: of the step with this id, or of a new one. */

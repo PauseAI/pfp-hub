@@ -52,9 +52,9 @@ What is served:
 | `/` | The main page: your groups and streams, local groups near you, streams to join. |
 | `/s/<slug>`, `/s/<slug>/<n>` | A stream, or Quick actions; its n-th step. |
 | `/g/<slug>`, `/groups` | A local group; all local groups, nearest first. |
-| `/v/<slug>`, `/vacancies` | A vacancy; the open vacancies. The main page's last line links the vacancy with the slug `start-a-local-group`. |
+| `/v/<slug>`, `/vacancies` | A vacancy; the open vacancies (national roles). The main page's last line links the vacancy with the slug `start-a-local-group`, which the list leaves out. |
 | `/me`, `/me/edit`, `/p/<id>` | Your profile, its form, somebody else's profile. |
-| `/manage/<slug>`, `/manage/<slug>/content`, `/manage/<slug>/step`, `/manage/<slug>/step?id=<id>` | Manage, for the lead of a stream or local group and for admins: its members, its steps and what admins set; the form of its content; the form of a new step, and of an existing one. |
+| `/manage/<slug>`, `/manage/<slug>/step`, `/manage/<slug>/step?id=<id>` | Manage, for the lead of a stream or local group and for admins: its members, its content, its steps and what admins set, one form; the form of a new step, and of an existing one. |
 | `/manage` | "Add to the hub", for admins: a new stream, local group, vacancy or roadmap (Quick actions). |
 
 ## Manage
@@ -62,10 +62,10 @@ What is served:
 How the content gets into the hub (Spec 15, 18): no seed and no script, the core team types it in.
 
 1. An admin is whoever has `is_admin` on their row: `npm run sign-in-link -- <email> --admin` sets it (with `--create` for somebody who has not signed up). There is no page for it.
-2. Admins have "Add to the hub" on the main page: a kind and a name make an empty stream, local group, vacancy or roadmap at an address taken from the name ("Town halls" is `/s/town-halls`), and open the form of its content.
-3. Manage is behind the Manage button on every such page, for its lead and for admins: the members; for a stream and a roadmap the steps, as a list to add to, reorder and open; for admins also the lead (by email address: somebody who has signed up, and a member from then on), the page's address, and "Remove from the hub", which deletes the group with its steps, members and applications. "Edit content" there opens the content's form (each kind its own fields: `FIELDS` in `lib/manage.ts`); a step's form is behind its line in the list and behind Edit on the step's own page. A form with long texts is alone on its page, so that no other button takes away what is typed; and it writes only the fields that were changed in it, so that it takes back nothing somebody else saved while it stood open.
+2. Admins have "Add to the hub" on the main page: a kind and a name make an empty stream, local group, vacancy or roadmap at an address taken from the name ("Town halls" is `/s/town-halls`), and open its Manage.
+3. Manage is behind the Manage button on every such page, for its lead and for admins, one page and one form with Save at its foot: the members; the content (each kind its own fields: `FIELDS` in `lib/manage.ts`), then what members get; for a stream and a roadmap the steps, as a list to add to, reorder and open; for admins also the lead (by email address: somebody who has signed up, and a member from then on), the page's address, and "Remove from the hub", which deletes the group with its steps, members and applications. Every button of the form saves what was typed before doing its own part. A step's form is behind its line in the list and behind Edit on the step's own page. A form writes only the fields that were changed in it, so that it takes back nothing somebody else saved while it stood open.
 4. The texts (description, expectations, instructions, resources, a step's how-to) are markdown: no HTML, no images, nothing after a code block's language; a link goes to the web, to a page of the hub (`/s/quick-actions`) or to an email address. The other fields are one line each; a step's and a local group's link is an `https://` address. A local group needs its ZIP code: distances are measured from it.
-5. The main page's last line links the vacancy at `/v/start-a-local-group`: name the vacancy "Start a local group", or give it that address.
+5. The main page's last line links the vacancy at `/v/start-a-local-group`: name the vacancy "Start a local group", or give it that address. It is no volunteer vacancy (those are national roles): the vacancies page leaves it out.
 
 ## The look check
 

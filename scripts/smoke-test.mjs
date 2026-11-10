@@ -252,19 +252,19 @@ async function main() {
   adding.set('name', 'Quick actions')
   const added = await post('/manage', adding, { cookie })
   check(
-    'adding Quick actions opens the form of its content',
-    added.status === 303 && added.headers.get('location') === '/manage/quick-actions/content',
+    'adding Quick actions opens its Manage',
+    added.status === 303 && added.headers.get('location') === '/manage/quick-actions',
   )
-  const contentForm = await page('/manage/quick-actions/content')
-  const content = formOf(contentForm.html, 'content-form')
+  const contentForm = await page('/manage/quick-actions')
+  const content = formOf(contentForm.html, 'manage-form')
   content.set('name', 'Quick actions')
   content.set('description', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)')
   content.set('resources', 'Kept for members')
-  const filled = await post('/manage/quick-actions/content', content, { cookie })
+  const filled = await post('/manage/quick-actions', content, { cookie })
   check(
-    'Save goes to its page, with the content in the database',
+    'Save comes back to Manage, with the content in the database',
     filled.status === 303 &&
-      filled.headers.get('location') === '/s/quick-actions' &&
+      filled.headers.get('location') === '/manage/quick-actions?saved=1' &&
       sql('select kind, resources from groups') === 'quick_actions|Kept for members',
   )
   const stepForm = await page('/manage/quick-actions/step')
@@ -287,11 +287,11 @@ async function main() {
   )
   // A form that stands open while somebody else saves takes nothing back: of what it sends,
   // only what its user changed is written.
-  const reopened = formOf((await page('/manage/quick-actions/content')).html, 'content-form')
+  const reopened = formOf((await page('/manage/quick-actions')).html, 'manage-form')
   sql("update groups set resources = 'Saved by somebody else'")
   reopened.set('description', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)!')
   reopened.set('resources', 'Kept for members')
-  await post('/manage/quick-actions/content', reopened, { cookie })
+  await post('/manage/quick-actions', reopened, { cookie })
   check(
     'a form opened earlier writes what was changed in it, and nothing else',
     sql('select resources, right(description, 6) from groups') === 'Saved by somebody else|tool)!',
@@ -299,11 +299,10 @@ async function main() {
   sql("update groups set resources = 'Kept for members'")
   asAdmin(false)
   content.set('name', 'Taken over')
-  const refused = await post('/manage/quick-actions/content', content, { cookie })
+  const refused = await post('/manage/quick-actions', content, { cookie })
   check(
     'Manage is closed to a volunteer, and what they post changes nothing',
     (await page('/manage/quick-actions')).status === 404 &&
-      (await page('/manage/quick-actions/content')).status === 404 &&
       refused.headers.get('location') === '/' &&
       sql('select name from groups') === 'Quick actions',
   )
