@@ -106,6 +106,9 @@ export async function handleNewsletterWebhook(request: Request): Promise<Respons
   }
   const raw = await request.text()
   if (!validSignature(raw, request.headers.get('signature'))) {
+    // Signed but refused: the secret or the way MailerLite signs has changed, and every
+    // unsubscribe is lost until it is fixed (`npm run mirror-newsletter` catches them up).
+    if (request.headers.get('signature')) console.warn('[newsletter] webhook signature refused')
     return Response.json({ ok: false }, { status: 401 })
   }
   let payload: unknown
