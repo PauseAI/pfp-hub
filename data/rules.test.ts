@@ -23,6 +23,7 @@ import {
 } from './memberships'
 import type { Person } from './people'
 import { prisma } from './prisma'
+import { canConnectDiscord, linkDiscord } from './discord'
 import { getProfile, updateOwnProfile } from './profiles'
 import { setStepDone } from './progress'
 
@@ -203,7 +204,9 @@ describe('rule 3: a member reads what their group keeps for members', () => {
   })
 
   it('shows a member who else is a member, and no applicants', async () => {
-    expect(await listMembers(member, stream.id)).toEqual([{ id: member.id, name: 'Member' }])
+    expect(await listMembers(member, stream.id)).toEqual([
+      { id: member.id, name: 'Member', discord: false },
+    ])
   })
 
   it('shows none of it to an applicant, a rejected applicant or a stranger', async () => {
@@ -913,7 +916,7 @@ describe('rule 13: the lead of a group and admins decide its applications', () =
     expect(decision).toEqual({
       status: 'member',
       group: { kind: 'stream', name: 'Town halls', slug: 'town-halls' },
-      applicant: { email: applicant.email },
+      applicant: { id: applicant.id, email: applicant.email },
       decider: { email: lead.email, name: 'Lead' },
     })
     expect(await getGroup(applicant, 'town-halls')).toMatchObject({
@@ -934,7 +937,11 @@ describe('rule 13: the lead of a group and admins decide its applications', () =
 
   it('undoes a decision: the application waits again, and a member is one no more', async () => {
     const id = await idOf(member)
-    expect(await undoDecision(lead, id)).toEqual({ kind: 'stream', slug: 'town-halls' })
+    expect(await undoDecision(lead, id)).toEqual({
+      kind: 'stream',
+      slug: 'town-halls',
+      userId: member.id,
+    })
 
     expect(await getGroup(member, 'town-halls')).toMatchObject({
       membership: 'pending',
@@ -994,5 +1001,30 @@ describe('rule 14: a hidden group is for those who manage it only', () => {
     expect(await getGroup(stranger, 'town-halls')).toBeNull()
     await updateSettings(admin, stream.id, { hidden: false })
     expect(await getGroup(stranger, 'town-halls')).not.toBeNull()
+  })
+})
+
+describe('rule 15: a member of a stream or a local group connects their own Discord', () => {
+  it('lets a member connect, and nobody who is in no stream or local group', async () => {
+    expect(await canConnectDiscord(member)).toBe(true)
+    for (const person of [applicant, rejected, stranger, admin]) {
+      expect(await canConnectDiscord(person)).toBe(false)
+    }
+    const quick = await createGroup({ kind: 'quick_actions' })
+    await createMembership(stranger.id, quick.id, 'member')
+    expect(await canConnectDiscord(stranger)).toBe(false)
+  })
+
+  it('links an account to one person only', async () => {
+    expect(await linkDiscord(member, '111111111111111111', 'member_on_discord')).toBe('linked')
+    expect(await linkDiscord(lead, '111111111111111111', 'someone')).toBe('taken')
+    const rows = await prisma.user.findMany({ where: { discordUserId: { not: null } } })
+    expect(rows).toMatchObject([{ id: member.id, discordName: 'member_on_discord' }])
+  })
+
+  it('shows those who manage the group who of its members has connected', async () => {
+    await linkDiscord(member, '111111111111111111', 'member_on_discord')
+    expect(await listMembers(lead, stream.id)).toMatchObject([{ discord: true }])
+    expect(await listMembers(member, stream.id)).toMatchObject([{ discord: false }])
   })
 })

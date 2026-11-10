@@ -1,0 +1,328 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { prisma } from '@/data/prisma'
+import { createGroup, createMembership, createPerson } from '@/test/factories'
+import {
+  channelIdOf,
+  connectDiscord,
+  ensureGroupDiscord,
+  setDiscordFetch,
+  syncRoles,
+  tieChannel,
+} from './discord'
+
+// Discord stands in as a small fake: a server with roles, channels and members, answering the
+// calls lib/discord.ts makes. Each test sees what the bot did to it.
+
+const GUILD = '900000000000000001'
+const BOT = '900000000000000002'
+const OTHER_ROLE = '900000000000000003'
+const USER = '800000000000000001'
+
+type Channel = {
+  id: string
+  guild_id: string
+  name: string
+  type: number
+  last_message_id: string | null
+  overwrites: Record<string, unknown>
+}
+let roles: Set<string>
+let channels: Map<string, Channel>
+let members: Map<string, string[]>
+let calls: string[]
+let next: number
+
+function fakeDiscord(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const url = new URL(String(input))
+  const method = init?.method ?? 'GET'
+  const path = url.pathname.replace('/api/v10', '')
+  calls.push(`${method} ${path}`)
+  const body = init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : null
+  const json = (data: unknown, status = 200) => Promise.resolve(Response.json(data, { status }))
+  const empty = (status = 204) => Promise.resolve(new Response(null, { status }))
+  const id = () => String(700000000000000000n + BigInt(next++))
+  let m: RegExpExecArray | null
+
+  if (path === '/oauth2/token') return json({ access_token: 'person-token' })
+  if (path === '/users/@me') {
+    const auth = new Headers(init?.headers).get('authorization')
+    return json(auth === 'Bearer person-token' ? { id: USER, username: 'jo_d' } : { id: BOT })
+  }
+  if (path === `/guilds/${GUILD}/roles` && method === 'POST') {
+    const role = id()
+    roles.add(role)
+    return json({ id: role })
+  }
+  if ((m = /^\/guilds\/\d+\/roles\/(\d+)$/.exec(path)) && method === 'DELETE') {
+    roles.delete(m[1])
+    return empty()
+  }
+  if (path === `/guilds/${GUILD}/channels` && method === 'POST') {
+    const overwrites = Object.fromEntries(
+      (body.permission_overwrites ?? []).map(({ id, ...overwrite }: { id: string }) => [
+        id,
+        overwrite,
+      ]),
+    )
+    const channel = {
+      id: id(),
+      guild_id: GUILD,
+      name: body.name,
+      type: body.type,
+      last_message_id: null,
+      overwrites,
+    }
+    channels.set(channel.id, channel)
+    return json(channel)
+  }
+  if ((m = /^\/channels\/(\d+)$/.exec(path))) {
+    const channel = channels.get(m[1])
+    if (!channel) return json({ message: 'Unknown Channel' }, 404)
+    if (method === 'DELETE') {
+      channels.delete(m[1])
+      return json(channel)
+    }
+    return json(channel)
+  }
+  if ((m = /^\/channels\/(\d+)\/permissions\/(\d+)$/.exec(path))) {
+    channels.get(m[1])!.overwrites[m[2]] = body
+    return empty()
+  }
+  if ((m = /^\/guilds\/\d+\/members\/(\d+)$/.exec(path))) {
+    if (method === 'PUT') {
+      if (members.has(m[1])) return empty(204)
+      members.set(m[1], body.roles)
+      return json({}, 201)
+    }
+    const has = members.get(m[1])
+    return has ? json({ roles: has }) : json({ message: 'Unknown Member' }, 404)
+  }
+  if ((m = /^\/guilds\/\d+\/members\/(\d+)\/roles\/(\d+)$/.exec(path))) {
+    const has = members.get(m[1])!
+    members.set(m[1], method === 'PUT' ? [...has, m[2]] : has.filter((r) => r !== m![2]))
+    return empty()
+  }
+  throw new Error(`The fake has no ${method} ${path}`)
+}
+
+beforeEach(() => {
+  process.env.DISCORD_CLIENT_ID = 'client'
+  process.env.DISCORD_CLIENT_SECRET = 'secret'
+  process.env.DISCORD_BOT_TOKEN = 'bot'
+  process.env.DISCORD_GUILD_ID = GUILD
+  roles = new Set([OTHER_ROLE])
+  channels = new Map()
+  members = new Map()
+  calls = []
+  next = 1
+  setDiscordFetch(fakeDiscord as typeof fetch)
+})
+
+afterEach(() => {
+  for (const name of ['CLIENT_ID', 'CLIENT_SECRET', 'BOT_TOKEN', 'GUILD_ID']) {
+    delete process.env[`DISCORD_${name}`]
+  }
+  setDiscordFetch(undefined)
+})
+
+const groupRow = (id: string) => prisma.group.findUniqueOrThrow({ where: { id } })
+
+describe('a group’s role and channel', () => {
+  it('are made for a stream: a role, and a channel named like its page that only the role sees', async () => {
+    const group = await createGroup({ kind: 'stream', name: 'Town halls', slug: 'town-halls' })
+
+    expect(await ensureGroupDiscord(group.id)).toBe(true)
+
+    const { discordRoleId, discordChannelId } = await groupRow(group.id)
+    expect(roles.has(discordRoleId!)).toBe(true)
+    const channel = channels.get(discordChannelId!)!
+    expect(channel.name).toBe('town-halls')
+    expect(channel.overwrites).toEqual({
+      [GUILD]: { type: 0, allow: '0', deny: '1024' },
+      [discordRoleId!]: { type: 0, allow: '1024', deny: '0' },
+      [BOT]: { type: 1, allow: String(1024 + 16), deny: '0' },
+    })
+  })
+
+  it('are made once: a second run changes nothing', async () => {
+    const group = await createGroup({ kind: 'local_group', zip: '52240' })
+    await ensureGroupDiscord(group.id)
+    calls = []
+
+    await ensureGroupDiscord(group.id)
+
+    expect(calls.filter((call) => !call.startsWith('GET'))).toEqual([])
+  })
+
+  it('are not made for Quick actions or a vacancy', async () => {
+    for (const kind of ['quick_actions', 'vacancy'] as const) {
+      const group = await createGroup({ kind })
+      expect(await ensureGroupDiscord(group.id)).toBe(false)
+    }
+    expect(calls).toEqual([])
+  })
+
+  it('give the new role to members who are on Discord already', async () => {
+    const person = await createPerson({ discordUserId: USER })
+    members.set(USER, [])
+    const group = await createGroup()
+    await createMembership(person.id, group.id, 'member')
+
+    await ensureGroupDiscord(group.id)
+
+    expect(members.get(USER)).toEqual([(await groupRow(group.id)).discordRoleId])
+  })
+})
+
+describe('tying an existing channel', () => {
+  it('makes it the group’s, private to its role, and deletes the empty one the hub had made', async () => {
+    const group = await createGroup({ slug: 'op-eds' })
+    await ensureGroupDiscord(group.id)
+    const made = (await groupRow(group.id)).discordChannelId!
+    channels.set('600000000000000001', {
+      id: '600000000000000001',
+      guild_id: GUILD,
+      name: 'write-to-newspapers',
+      type: 0,
+      last_message_id: '5',
+      overwrites: {},
+    })
+
+    expect(await tieChannel(group.id, '600000000000000001')).toBe(true)
+
+    const row = await groupRow(group.id)
+    expect(row.discordChannelId).toBe('600000000000000001')
+    expect(channels.get('600000000000000001')!.overwrites[row.discordRoleId!]).toBeDefined()
+    expect(channels.has(made)).toBe(false)
+  })
+
+  it('keeps a channel somebody wrote in', async () => {
+    const group = await createGroup({ slug: 'op-eds' })
+    await ensureGroupDiscord(group.id)
+    const made = (await groupRow(group.id)).discordChannelId!
+    channels.get(made)!.last_message_id = '9'
+    channels.set('600000000000000001', {
+      id: '600000000000000001',
+      guild_id: GUILD,
+      name: 'x',
+      type: 15,
+      last_message_id: null,
+      overwrites: {},
+    })
+
+    await tieChannel(group.id, '600000000000000001')
+
+    expect(channels.has(made)).toBe(true)
+  })
+
+  it('works for a group that has no role yet, without making a channel of its own', async () => {
+    const group = await createGroup()
+    channels.set('600000000000000001', {
+      id: '600000000000000001',
+      guild_id: GUILD,
+      name: 'x',
+      type: 0,
+      last_message_id: null,
+      overwrites: {},
+    })
+
+    expect(await tieChannel(group.id, '600000000000000001')).toBe(true)
+
+    expect([...channels.keys()]).toEqual(['600000000000000001'])
+    expect((await groupRow(group.id)).discordRoleId).not.toBeNull()
+  })
+
+  it('refuses a channel of another server, a voice channel and one that does not exist', async () => {
+    const group = await createGroup()
+    channels.set('600000000000000001', {
+      id: '600000000000000001',
+      guild_id: '1',
+      name: 'x',
+      type: 0,
+      last_message_id: null,
+      overwrites: {},
+    })
+    channels.set('600000000000000002', {
+      id: '600000000000000002',
+      guild_id: GUILD,
+      name: 'x',
+      type: 2,
+      last_message_id: null,
+      overwrites: {},
+    })
+    for (const id of ['600000000000000001', '600000000000000002', '600000000000000003']) {
+      expect(await tieChannel(group.id, id)).toBe('unknown-channel')
+    }
+    expect((await groupRow(group.id)).discordChannelId).toBeNull()
+  })
+
+  it('reads an id or a link', () => {
+    expect(channelIdOf('600000000000000001')).toBe('600000000000000001')
+    expect(channelIdOf(`https://discord.com/channels/${GUILD}/600000000000000001`)).toBe(
+      '600000000000000001',
+    )
+    expect(channelIdOf('#town-halls')).toBeNull()
+  })
+})
+
+describe('Connect Discord', () => {
+  it('links the account and adds the person to the server with the roles of their groups', async () => {
+    const person = await createPerson()
+    const group = await createGroup({ discordRoleId: '500000000000000001' })
+    const other = await createGroup({ discordRoleId: '500000000000000002' })
+    await createMembership(person.id, group.id, 'member')
+    await createMembership(person.id, other.id, 'pending')
+
+    expect(await connectDiscord(person, 'code')).toBe('connected')
+
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).toMatchObject({
+      discordUserId: USER,
+      discordName: 'jo_d',
+    })
+    expect(members.get(USER)).toEqual(['500000000000000001'])
+  })
+
+  it('gives one who is on the server already the roles, and leaves their others alone', async () => {
+    const person = await createPerson()
+    const group = await createGroup({ discordRoleId: '500000000000000001' })
+    await createGroup({ discordRoleId: '500000000000000002' })
+    await createMembership(person.id, group.id, 'member')
+    members.set(USER, [OTHER_ROLE, '500000000000000002'])
+
+    await connectDiscord(person, 'code')
+
+    expect(members.get(USER)).toEqual([OTHER_ROLE, '500000000000000001'])
+  })
+
+  it('links no account that another person has linked', async () => {
+    await createPerson({ discordUserId: USER })
+    const person = await createPerson()
+
+    expect(await connectDiscord(person, 'code')).toBe('taken')
+    expect(members.has(USER)).toBe(false)
+  })
+})
+
+describe('the roles follow the memberships', () => {
+  it('adds the role of an acceptance and takes away that of an Undo', async () => {
+    const person = await createPerson({ discordUserId: USER })
+    const group = await createGroup({ discordRoleId: '500000000000000001' })
+    const membership = await createMembership(person.id, group.id, 'member')
+    members.set(USER, [OTHER_ROLE])
+
+    await syncRoles(person.id)
+    expect(members.get(USER)).toEqual([OTHER_ROLE, '500000000000000001'])
+
+    await prisma.membership.update({ where: { id: membership.id }, data: { status: 'pending' } })
+    await syncRoles(person.id)
+    expect(members.get(USER)).toEqual([OTHER_ROLE])
+  })
+
+  it('does nothing for one who has not connected or has left the server', async () => {
+    const person = await createPerson()
+    await syncRoles(person.id)
+    const gone = await createPerson({ discordUserId: USER })
+    await syncRoles(gone.id)
+    expect(calls).toEqual([`GET /guilds/${GUILD}/members/${USER}`])
+  })
+})

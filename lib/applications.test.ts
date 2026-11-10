@@ -10,7 +10,7 @@ const form = (fields: Record<string, string>) => {
 
 const group = { id: 'g', kind: 'stream', name: 'Town halls', slug: 'town-halls' } as const
 const decider = { email: 'dana@example.org', name: 'Dana Whitfield' }
-const applicant = { email: 'jo@example.com' }
+const applicant = { id: 'jo', email: 'jo@example.com' }
 
 describe('readApplication', () => {
   it('reads the text as plain lines, and for a stream wants the commitment ticked', () => {

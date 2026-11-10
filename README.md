@@ -33,6 +33,7 @@ npm run dev               # http://localhost:3000
 | `npm run generate` | Regenerates the Prisma client into `generated/` (not in git). |
 | `npm run sign-in-link -- <email> [--create] [--admin] [--name "Full Name"]` | Prints a link that signs that person in: valid 14 days, once. `--create` adds the person if the address is unknown, `--admin` makes them an admin. |
 | `npm run mirror-newsletter` | Mirrors everyone who signed up to MailerLite's group "People for a Pause" (Newsletter, below). Safe to repeat. Against production: `DATABASE_URL="$DATABASE_PUBLIC_URL"` and `MAILERLITE_API_KEY` from `~/.config/pfp-hub/.env`. |
+| `npm run discord-sync` | Gives every stream and local group the Discord role and channel it lacks, and everyone who connected Discord the roles of what they are in (Discord, below). Safe to repeat. Against production: `DATABASE_URL="$DATABASE_PUBLIC_URL"` and the `DISCORD_*` values from `~/.config/pfp-hub/.env`. |
 | `npm run seed` | Replaces every stream, group and vacancy of the local database with made-up ones and adds the people to see them as (above, 3). Local stack only. |
 | `npm run format` | Prettier, over everything. |
 | `npm run generate-zip-states` | Rebuilds `lib/zip3-states.json` (ZIP to state) from the Census Bureau's file. |
@@ -48,6 +49,7 @@ What is served:
 | --- | --- |
 | `/api/join`, `/api/health` | The website's form; the health check. |
 | `/api/newsletter/webhook` | MailerLite's webhook `subscriber.unsubscribed` (Newsletter, below); `POST`, signed. |
+| `/api/discord/connect?back=<page>`, `/api/discord/callback` | "Connect Discord": on to Discord's consent screen, and back (Discord, below). |
 | `/api/cron/backup` | The nightly backup (Backups, below); `POST` with `CRON_SECRET`. |
 | `/sign-in`, `/sign-in/link?token=…` | Asking for a sign-in link; where a link lands (its button signs in). |
 | `/welcome` | The onboarding, once: every page below sends there until its two answers are given. |
@@ -69,12 +71,13 @@ How the content gets into the hub (Spec 15, 18): no seed and no script, the core
 3. Manage is behind the Manage button on every such page, for its lead and for admins, one page and one form with Save at its foot: the members; the content (each kind its own fields: `FIELDS` in `lib/manage.ts`), then what members get; for a stream and a roadmap the steps, as a list to add to, reorder and open; for admins also the lead (by email address: somebody who has signed up, and a member from then on), the page's address, and "Remove from the hub", which deletes the group with its steps, members and applications. Every button of the form saves what was typed before doing its own part. A step's form is behind its line in the list and behind Edit on the step's own page. A form writes only the fields that were changed in it, so that it takes back nothing somebody else saved while it stood open.
 4. The texts (description, expectations, instructions, resources, a step's how-to) are markdown: no HTML, no images, nothing after a code block's language; a link goes to the web, to a page of the hub (`/s/quick-actions`) or to an email address. The other fields are one line each; a step's and a local group's link is an `https://` address. A local group needs its ZIP code: distances are measured from it.
 5. Applications (Spec 14, 18): whoever applies is told on the group's page what follows, and the group's lead gets an email; a vacancy's and a lead-less group's go to every admin, who decide them. Manage lists those that wait, with Accept and Reject, and the decided ones with Undo, which makes one wait again and emails nobody. Accept emails the applicant the way in; for a vacancy it emails "let's set up a call", with replies going to the admin who accepted, and makes nobody a member. Reject emails that they can apply again. The count of those that wait stands on Manage's button and on the lead's card.
-6. Hide from volunteers (Admin, in Manage): the group is gone for everybody but its lead and admins, who see it marked Hidden, and takes no applications. For a stream or group that is not ready yet.
-7. The main page's last line links the vacancy at `/v/start-a-local-group`: name the vacancy "Start a local group", or give it that address. It is no volunteer vacancy (those are national roles): the vacancies page leaves it out.
+6. Discord channel (Admin, in Manage, streams and local groups): the group's channel on the server (Discord, below).
+7. Hide from volunteers (Admin, in Manage): the group is gone for everybody but its lead and admins, who see it marked Hidden, and takes no applications. For a stream or group that is not ready yet.
+8. The main page's last line links the vacancy at `/v/start-a-local-group`: name the vacancy "Start a local group", or give it that address. It is no volunteer vacancy (those are national roles): the vacancies page leaves it out.
 
 ## The look check
 
-Red and blue have to be in balance on every screenful, at desktop and phone width (Spec 27). With the local stack up (`npm run dev`):
+Red and blue have to be in balance on every screenful, at desktop and phone width (Spec 27). With the local stack up (`npm run dev`, with the four `DISCORD_*` set to any values, so that Discord's buttons show):
 
 ```sh
 python3 scripts/walkthrough.py        # seeds anew, signs in as each of the seed's people, screenshots every page in every state
@@ -98,6 +101,7 @@ The names are Railway's service variables. Locally they come from `.env`; real s
 | `B2_KEY_ID`, `B2_APP_KEY`, `B2_BUCKET` | for backups | Backblaze B2: an application key restricted to the bucket, and the bucket's name. Without all three the backup only dumps and uploads nothing. |
 | `MAILERLITE_API_KEY` | set it | Mirrors every new signup to MailerLite. Without it nothing is mirrored; the server says so at start. |
 | `MAILERLITE_WEBHOOK_SECRET` | set it | The secret MailerLite shows for the hub's webhook; `/api/newsletter/webhook` refuses everything while it is unset. |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | set them | The Discord application "PFP Hub Bot" (team "People for a Pause"), its bot, and the volunteer server. Without all four Discord is off: no page offers it, and the server says so at start. The application's OAuth2 redirects must hold `$BETTER_AUTH_URL/api/discord/callback`. |
 | `RAILWAY_GIT_COMMIT_SHA` | set by Railway | The commit the image was built from: `/api/health` reports it. Declared as a build argument in the `Dockerfile`. |
 | `TEST_DATABASE_URL` | tests | The database `npm test` empties; default `postgresql://postgres:postgres@localhost:5443/pfp_hub_test`. |
 
@@ -130,6 +134,17 @@ The newsletter is MailerLite (Spec 25), a mirror of `users`: `lib/newsletter.ts`
 2. Measured on the account (2026-11-10): a subscriber added through the API is active at once and gets no confirmation email, and the account has no automation. If you add an automation on joining the group, it fires for every signup. Someone who unsubscribed in MailerLite cannot be added again through the API, whatever it sends (422 "This subscriber is unsubscribed and cannot be imported"); the mirror sets their flag instead. Only they can resubscribe, through a MailerLite form.
 3. An unsubscribe in MailerLite reaches the hub through the webhook `subscriber.unsubscribed` (MailerLite → Integrations → Webhooks; it signs each request with HMAC-SHA256 of the body in the header `Signature`) and sets `newsletter_unsubscribed_at`. A resubscribe in MailerLite does not clear it. The webhook points at `$HUB_URL/api/newsletter/webhook` (MailerLite id `203755672439882859`): change its address when the hub's address changes. A refused signature is logged as `[newsletter] webhook signature refused`. Unsubscribes the webhook missed are caught up by `npm run mirror-newsletter` (MailerLite refuses those addresses, and the mirror sets their flag).
 4. The group "Journalists" is never touched. Send newsletters to the group, never to all subscribers.
+
+## Discord
+
+Discord is PFP's volunteer server (Spec 23), and the hub is the only way in: `lib/discord.ts`.
+
+1. A member of a stream or a local group gets "Connect Discord" on its page (in the head, and in the line "Discord channel"). It goes through Discord's consent screen (`identify`, `guilds.join`); back in the hub, the person's Discord id and name are stored and the bot adds them to the server with the roles of every stream and local group they are a member of (one who is on the server already just gets the roles). Then the page offers "Open Discord", to the group's channel. Discord never signs anybody in, and the hub keeps no Discord token.
+2. Each stream and local group has a role and a channel. Adding one in the hub makes both: the role named like the group, a text channel named like its address, which `@everyone` does not see and the role does. A Save of Manage by an admin makes what a group lacks.
+3. The roles follow the memberships: Accept gives the role, Undo takes it away, a newly named lead gets it, and a group removed from the hub deletes its role (its channel stays, for the server's admins only). The bot only adds and removes the roles the hub made; roles given on Discord by hand stay. Someone who left the server is not added back until they connect again.
+4. An existing channel (Town halls, Op-eds): in Manage, Admin, "Discord channel", paste the channel's link (right-click the channel → Copy Link) or its id, and Save. The bot makes it private to the group's role, and deletes the channel the hub had made for the group if nobody wrote in it. Who used to see the channel and is not a member in the hub loses it: give them the role on Discord by hand, or have them join through the hub.
+5. On the server, the bot's role "PFP Hub Bot" must stay above every role the hub made (Server Settings → Roles: new roles land below it; don't drag one above it) and keep its permissions (Manage Roles, Manage Channels, View Channels, Create Invite: `268436497`). Roles above it, such as Admin, it cannot give or take, and it never needs to.
+6. When Discord fails an action, the server logs `[discord] …` and the action stands; `npm run discord-sync` catches up.
 
 ## Who a limit counts
 

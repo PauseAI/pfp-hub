@@ -6,7 +6,8 @@ import { canManage, managedBy, seesMemberContent } from './rules'
 // Where a membership begins and ends (Spec 14, 18; for slice 3's Discord roles, Spec 23):
 // it begins in `decide` (Accept) and, for a newly named lead, in `updateSettings` of
 // data/manage.ts; it ends in `undoDecision` (Undo of an acceptance: rejecting someone
-// accepted is Undo, then Reject) and with the group in `removeGroup`. Quick actions, which
+// accepted is Undo, then Reject) and with the group in `removeGroup`. After each the actions
+// bring the person's Discord roles up to date (lib/discord.ts). Quick actions, which
 // has no Discord, begins in `joinQuickActions`; an accepted vacancy makes nobody a member of
 // anything (Spec 16) and has no channel.
 
@@ -56,9 +57,14 @@ export async function listMembers(person: Person, groupId: string) {
   const members = await prisma.membership.findMany({
     where: { groupId, status: 'member' },
     orderBy: { user: { name: 'asc' } },
-    select: { user: { select: { id: true, name: true } } },
+    select: { user: { select: { id: true, name: true, discordUserId: true } } },
   })
-  return members.map(({ user }) => user)
+  // Who has connected Discord: for those who manage the group (Spec 18).
+  const manages = canManage(person, group)
+  return members.map(({ user: { discordUserId, ...user } }) => ({
+    ...user,
+    discord: manages && discordUserId !== null,
+  }))
 }
 
 /**
@@ -173,7 +179,7 @@ export async function applyTo(
 export type Decision = {
   status: 'member' | 'rejected'
   group: { kind: GroupKind; name: string; slug: string }
-  applicant: { email: string }
+  applicant: { id: string; email: string }
   /** Who decided: a vacancy's reply goes out in their name. */
   decider: { email: string; name: string }
 }
@@ -193,7 +199,7 @@ export async function decide(
     where,
     select: {
       group: { select: { kind: true, name: true, slug: true } },
-      user: { select: { email: true } },
+      user: { select: { id: true, email: true } },
     },
   })
   if (!application) return null
@@ -203,8 +209,8 @@ export async function decide(
     data: { status, decidedAt: new Date(), decidedById: person.id },
   })
   if (count === 0) return null
-  // Accepted into a stream or a local group, the person is a member from here on (slice 3:
-  // their Discord role begins here).
+  // Accepted into a stream or a local group, the person is a member from here on, and their
+  // Discord role begins (the caller's `syncRolesLogged`).
   return {
     status,
     group: application.group,
@@ -215,14 +221,14 @@ export async function decide(
 
 /**
  * Rule 13: undoes the decision on an application: it waits again, and an accepted person is
- * a member no more (slice 3: their Discord role ends here). Nothing is emailed. Returns the
- * group; null, changing nothing, for anybody but its lead and admins, for an application that
+ * a member no more, and their Discord role ends (the caller's `syncRolesLogged`). Nothing is
+ * emailed. Returns the group and whose application it is; null, changing nothing, for anybody but its lead and admins, for an application that
  * waits, and for the lead's own membership.
  */
 export async function undoDecision(
   person: Person,
   membershipId: string,
-): Promise<{ kind: GroupKind; slug: string } | null> {
+): Promise<{ kind: GroupKind; slug: string; userId: string } | null> {
   const membership = await prisma.membership.findFirst({
     where: { id: membershipId, status: { in: ['member', 'rejected'] }, group: managedBy(person) },
     select: { userId: true, group: { select: { kind: true, slug: true, leadId: true } } },
@@ -233,5 +239,5 @@ export async function undoDecision(
     data: { status: 'pending', decidedAt: null, decidedById: null },
   })
   const { kind, slug } = membership.group
-  return { kind, slug }
+  return { kind, slug, userId: membership.userId }
 }

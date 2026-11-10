@@ -4,9 +4,9 @@ import { getGroup } from '@/data/groups'
 import { requireOnboarded } from '@/lib/session'
 
 // A stream's page, and that of Quick actions, which is stream-shaped (Spec 11, 13).
-export default async function StreamPage({ params }: PageProps<'/s/[slug]'>) {
+export default async function StreamPage({ params, searchParams }: PageProps<'/s/[slug]'>) {
   const person = await requireOnboarded()
   const group = await getGroup(person, (await params).slug)
   if (!group || (group.kind !== 'stream' && group.kind !== 'quick_actions')) notFound()
-  return <GroupView person={person} group={group} />
+  return <GroupView person={person} group={group} discord={(await searchParams).discord} />
 }

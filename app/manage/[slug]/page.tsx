@@ -18,6 +18,7 @@ import {
 import { getManaged, type ManagedGroup } from '@/data/manage'
 import { listApplications, listMembers } from '@/data/memberships'
 import type { GroupKind } from '@/generated/prisma/client'
+import { discordOn } from '@/lib/discord'
 import { minutesLabel } from '@/lib/format'
 import { groupPath } from '@/lib/links'
 import { HOURS } from '@/lib/profile'
@@ -59,14 +60,16 @@ import {
 // First come the applications that wait, with Accept and Reject, and the decided ones with
 // Undo: buttons of this form like the arrows (Spec 18). Quick actions takes no applications.
 //
-// Where slice 3 attaches: who of the members has connected Discord, and the group's channel,
-// among what admins set.
+// Discord (Spec 23): the members who have connected it are marked; admins tie an existing
+// channel of the server to a stream or a local group by its id or link (lib/discord.ts).
 
 const NOTICES: Record<string, string> = {
   content: 'Check the name, the ZIP code and the link.',
   invalid: 'Check the address and the lead’s email.',
   'unknown-lead': 'Nobody has signed up with that email.',
   'address-taken': 'Another page has that address.',
+  'unknown-channel': 'The server has no such channel.',
+  discord: 'Discord did not answer. Try again.',
 }
 
 const LABELS: Record<ContentField, string> = {
@@ -110,8 +113,14 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
     group.kind === 'quick_actions' ? null : await listApplications(person, group.id)
   const fields = FIELDS[group.kind]
   const settings: Record<string, string | boolean | null> = person.isAdmin
-    ? { slug: group.slug, leadEmail: group.leadEmail, hidden: group.hidden }
+    ? {
+        slug: group.slug,
+        leadEmail: group.leadEmail,
+        hidden: group.hidden,
+        discordChannel: group.discordChannelId,
+      }
     : {}
+  const hasDiscord = discordOn() && (group.kind === 'stream' || group.kind === 'local_group')
 
   return (
     <HubFrame person={person}>
@@ -144,7 +153,11 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         {members && (
           <Block title="Members" testId="manage-members">
             {members.length > 0 ? (
-              <MemberList members={members} leadId={group.leadId ?? undefined} />
+              <MemberList
+                members={members}
+                leadId={group.leadId ?? undefined}
+                showDiscord={hasDiscord}
+              />
             ) : (
               <Empty testId="no-members">No members yet.</Empty>
             )}
@@ -183,6 +196,14 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
                 pattern="[a-z0-9]+(-[a-z0-9]+)*"
                 maxLength={SLUG_MAX}
               />
+              {hasDiscord && (
+                <TextField
+                  name="discordChannel"
+                  label="Discord channel"
+                  defaultValue={group.discordChannelId ?? ''}
+                  maxLength={200}
+                />
+              )}
               <label className="flex cursor-pointer items-center gap-3 text-[17px] font-bold">
                 <input
                   type="checkbox"

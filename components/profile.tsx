@@ -9,7 +9,10 @@ import { Block, MetaItem, MetaList, PageHead } from './ui'
 // A person's profile (Spec 17), yours and anybody's, and the fields you fill it with: the
 // onboarding asks the two of `AboutField` and `HoursField` (Spec 6), your profile's form all.
 
-/** Name, place (the state of their ZIP code), hours a week and what they wrote about themselves. */
+/**
+ * Name, place (the state of their ZIP code), hours a week, the Discord name (shown only to
+ * whom data/profiles.ts gives it, Spec 17) and what they wrote about themselves.
+ */
 export function ProfileView({ profile, own }: { profile: Profile; own: boolean }) {
   return (
     <>
@@ -28,6 +31,11 @@ export function ProfileView({ profile, own }: { profile: Profile; own: boolean }
         <MetaList>
           {profile.state && <MetaItem icon="pin">{stateName(profile.state)}</MetaItem>}
           {profile.hours && <MetaItem icon="clock">{HOURS[profile.hours]} a week</MetaItem>}
+          {profile.discordName && (
+            <MetaItem icon="user">
+              <span data-testid="profile-discord">Discord: {profile.discordName}</span>
+            </MetaItem>
+          )}
         </MetaList>
       </PageHead>
       {profile.about && (
