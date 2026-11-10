@@ -1,0 +1,41 @@
+import type { GroupKind } from '@/generated/prisma/client'
+import { stepOrder } from './groups'
+import type { Person } from './people'
+import { prisma } from './prisma'
+
+/**
+ * Rule 8: a member marks a step of their group as done by them, or as not done again. Returns
+ * where the step is (its group, and its number among the group's steps), or null, changing
+ * nothing, if there is no such step or the person is not a member of its group.
+ */
+export async function setStepDone(
+  person: Person,
+  stepId: string,
+  done: boolean,
+): Promise<{ kind: GroupKind; slug: string; number: number } | null> {
+  const step = await prisma.step.findUnique({
+    where: { id: stepId },
+    select: {
+      group: {
+        select: {
+          kind: true,
+          slug: true,
+          steps: { orderBy: stepOrder, select: { id: true } },
+          memberships: { where: { userId: person.id, status: 'member' }, select: { id: true } },
+        },
+      },
+    },
+  })
+  if (!step || step.group.memberships.length === 0) return null
+  if (done) {
+    await prisma.stepProgress.upsert({
+      where: { userId_stepId: { userId: person.id, stepId } },
+      create: { userId: person.id, stepId },
+      update: {},
+    })
+  } else {
+    await prisma.stepProgress.deleteMany({ where: { userId: person.id, stepId } })
+  }
+  const { kind, slug, steps } = step.group
+  return { kind, slug, number: steps.findIndex(({ id }) => id === stepId) + 1 }
+}

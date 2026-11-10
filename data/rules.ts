@@ -17,8 +17,16 @@ import type { Person } from './people'
  *    pages; by the members of a group the person is a member of; by the lead of a group they
  *    are in or applied to (Spec 17).
  *
- * A read that is not allowed returns null, exactly like a row that does not exist. Functions
- * without a `Person` serve what happens before sign-in (the signup form, sign-in links).
+ * 7. Anyone signed in joins Quick actions, at once. Everything else is joined by an application
+ *    that its lead accepts.
+ * 8. A member marks their own progress on the steps of their group: nobody else's, and not on
+ *    the steps of a group they are not a member of.
+ * 9. A person changes their own profile, and of it only their name, ZIP code, about text and
+ *    hours.
+ *
+ * A read that is not allowed returns null, exactly like a row that does not exist; a write
+ * that is not allowed changes nothing. Functions without a `Person` serve what happens before
+ * sign-in (the signup form, sign-in links).
  * Each rule has a test in rules.test.ts; a new rule gets a line here and a test there.
  */
 

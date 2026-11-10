@@ -1,6 +1,21 @@
 @import 'tailwindcss';
 
-/* The website's palette (peopleforapause.org): red and blue in balance on every screen (Spec 27). */
+/* The look (Spec 27): the website's red, blue and ink and its two fonts, square corners, 2px
+   ink borders. Red and blue are in balance within every screenful, at desktop and phone width
+   (the check: scripts/color_balance.py). Who gets which:
+   - the sticky top bar carries both, in its ribbon;
+   - a page head pairs its blue title with the red chip above it and the red call to action
+     beside it;
+   - red marks what you can do (the main buttons, a card's arrow, the next step's Start, the
+     main page's quiet links, the mark of a link that leaves the hub), blue where you are and
+     what things are (titles, badges, tags, done marks, icons, the second button);
+   - section titles, initials, the progress bar and body text are ink; a link in a text is ink
+     too, underlined in blue, so that a text full of links tips no screen. */
+@theme inline {
+  --font-sans: var(--font-grotesk), 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font-serif: var(--font-source-serif), Georgia, 'Times New Roman', serif;
+}
+
 @theme {
   --color-ink: #0e1116;
   --color-muted: #545861;
@@ -11,10 +26,136 @@
   --color-red-deep: #b01d31;
   --color-blue: #173a8f;
   --color-blue-deep: #0f2a6b;
-  --font-sans: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --color-blue-tint: #e9eef9;
 }
 
 body {
-  background-color: var(--color-paper);
+  background-color: var(--color-paper-2);
   color: var(--color-ink);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-blue);
+  outline-offset: 2px;
+}
+
+@layer components {
+  /* Text written in markdown by a lead or the core team (components/markdown.tsx), and the
+     text people write about themselves. */
+  .prose {
+    max-width: 680px;
+    font-family: var(--font-serif);
+    font-size: 17px;
+    line-height: 1.55;
+  }
+
+  @media (min-width: 640px) {
+    .prose {
+      font-size: 18px;
+    }
+  }
+
+  .prose > * + * {
+    margin-top: 14px;
+  }
+
+  .prose a {
+    font-weight: 600;
+    text-decoration: underline 2px var(--color-blue);
+    text-underline-offset: 2px;
+  }
+
+  .prose a:hover {
+    color: var(--color-blue);
+  }
+
+  .prose strong {
+    font-weight: 700;
+  }
+
+  .prose h3,
+  .prose h4 {
+    font-family: var(--font-sans);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  .prose h3 {
+    font-size: 20px;
+  }
+
+  .prose h4 {
+    font-size: 17px;
+  }
+
+  .prose > * + h3,
+  .prose > * + h4 {
+    margin-top: 24px;
+  }
+
+  .prose ul {
+    padding-left: 22px;
+    list-style: square;
+  }
+
+  .prose ul > li::marker {
+    color: var(--color-blue);
+  }
+
+  .prose li + li,
+  .prose li > ul,
+  .prose li > ol {
+    margin-top: 8px;
+  }
+
+  /* A numbered list is a how-to: its numbers stand in ink squares. */
+  .prose ol {
+    counter-reset: item;
+  }
+
+  .prose ol > li {
+    position: relative;
+    padding-left: 40px;
+    counter-increment: item;
+  }
+
+  .prose ol > li + li {
+    margin-top: 14px;
+  }
+
+  .prose ol > li::before {
+    content: counter(item);
+    position: absolute;
+    top: 1px;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    background: var(--color-ink);
+    color: #fff;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 800;
+  }
+
+  .prose blockquote {
+    padding-left: 18px;
+    border-left: 4px solid var(--color-blue);
+  }
+
+  .prose hr {
+    border-top: 2px solid var(--color-ink);
+  }
+
+  .prose code {
+    font-size: 0.85em;
+  }
+
+  .prose pre {
+    overflow-x: auto;
+  }
 }

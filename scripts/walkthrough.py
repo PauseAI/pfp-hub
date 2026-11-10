@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""Walk through the hub in a browser as each of the seed's people, at desktop and phone width, and screenshot every
+page in every state.
+
+Usage: scripts/walkthrough.py [url] [out_dir]
+  url      default: http://localhost:3000, the local stack (`npm run dev`)
+  out_dir  default: /tmp/pfp-hub-walkthrough (screenshots desktop-NN-name.png, phone-NN-name.png)
+
+Run it from the repository's root, with the local stack up. It seeds the local database anew before each width
+(`npm run seed`: never point it at anything else) and signs in with links from `npm run sign-in-link`.
+Fails (exit 1) on a missing element, a console error or a page error. Needs Python Playwright with Chromium.
+Then scripts/color_balance.py [out_dir] measures red and blue per screenful (Spec 27).
+"""
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+URL = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3000").rstrip("/")
+OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "/tmp/pfp-hub-walkthrough")
+VIEWPORTS = {
+    "desktop": dict(viewport={"width": 1440, "height": 900}),
+    "phone": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True),
+}
+MILES = re.compile(r"\d mi from you")
+
+
+def npm(*args):
+    return subprocess.run(["npm", "run", "-s", *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+class Walk:
+    """One person's browser at one width."""
+
+    def __init__(self, browser, width, options, shots, errors):
+        self.width = width
+        self.context = browser.new_context(**options)
+        self.page = self.context.new_page()
+        self.shots = shots
+        self.lost = False  # while an address is opened that has to answer 404
+        self.page.on("console", lambda msg: errors.append(f"console: {msg.text}") if self.is_error(msg) else None)
+        self.page.on("pageerror", lambda err: errors.append(f"pageerror: {err}"))
+
+    def is_error(self, msg):
+        return msg.type == "error" and not (self.lost and "status of 404" in msg.text)
+
+    def tid(self, test_id):
+        return self.page.get_by_test_id(test_id)
+
+    def goto(self, path):
+        self.page.goto(URL + path)
+
+    def sign_in(self, who, shot=False):
+        link = npm("sign-in-link", "--", f"{who}@seed.example")
+        self.goto(link[link.index("/sign-in/link") :])
+        expect(self.page.get_by_text(f"{who}@seed.example")).to_be_visible()
+        if shot:
+            self.shot("sign-in-link")
+        self.page.get_by_role("button", name="Sign in").click()
+        expect(self.tid("me")).to_be_visible()
+
+    def home(self):
+        self.tid("home").click()
+        expect(self.tid("yours")).to_be_visible()
+
+    def open_card(self, slug):
+        self.tid(f"card-{slug}").locator("h3 a").click()
+        expect(self.tid("page-head")).to_be_visible()
+
+    def shot(self, label):
+        self.shots[0] += 1
+        self.page.evaluate("window.scrollTo(0, 0)")
+        self.page.wait_for_timeout(200)
+        self.page.screenshot(path=OUT / f"{self.width}-{self.shots[0]:02d}-{label}.png", full_page=True)
+
+    def cards(self, section=None):
+        scope = self.tid(section) if section else self.page
+        return scope.locator("[data-testid^=card-]").evaluate_all("cards => cards.map((card) => card.dataset.testid)")
+
+    def close(self):
+        self.context.close()
+
+
+def newcomer(w):
+    """Onboarding, then everything a volunteer who is in nothing can see and do."""
+    page, tid = w.page, w.tid
+
+    # Onboarding (Spec 6): the first visit goes there, every page sends there, both answers are required.
+    w.sign_in("new", shot=True)
+    expect(tid("onboarding-form")).to_be_visible()
+    w.goto("/groups")
+    expect(tid("onboarding-form")).to_be_visible()
+    tid("onboarding-next").click()
+    expect(tid("onboarding-form")).to_be_visible()  # the browser keeps you here until both are filled in
+    tid("about").fill("I'm a nurse in Ann Arbor and a mom of two. AI companies are racing to build superintelligence, and nobody is stopping them.")
+    tid("hours").get_by_text("2–5 hours").click()
+    expect(tid("privacy")).to_have_attribute("href", "https://peopleforapause.org/privacy/")
+    w.shot("onboarding")
+    tid("onboarding-next").click()
+
+    # Main page (Spec 7–10): in nothing yet; one group within 50 miles; Quick actions is the last stream.
+    expect(tid("yours-empty")).to_have_text("You’re in no group or stream yet.")
+    assert w.cards("join-group") == ["card-detroit-area"], w.cards("join-group")
+    expect(tid("card-detroit-area")).to_contain_text("34 mi from you")
+    expect(tid("join-group").get_by_test_id("browse-groups")).to_be_visible()
+    assert w.cards("join-stream") == ["card-op-eds", "card-town-halls", "card-quick-actions"], w.cards("join-stream")
+    expect(tid("card-quick-actions")).to_contain_text("No application required")
+    expect(tid("do-more")).to_have_text("Want to do more? Apply to lead a local group or check out our volunteer vacancies.")
+    expect(page.locator("article button, article form")).to_have_count(0)  # cards have no buttons
+    w.shot("main-in-nothing")
+
+    # Your profile, from your initials (Spec 17); editable.
+    expect(tid("me")).to_have_text("JM")
+    tid("me").click()
+    expect(tid("page-head")).to_contain_text("Jordan Miller")
+    expect(tid("page-head")).to_contain_text("Michigan")
+    expect(tid("page-head")).to_contain_text("2–5 hours a week")
+    expect(tid("profile-about")).to_contain_text("nurse in Ann Arbor")
+    w.shot("profile")
+    tid("edit-profile").click()
+    expect(tid("profile-form")).to_be_visible()
+    page.get_by_label("Name").fill("Jo Miller-Smith")
+    page.get_by_label("ZIP code").fill("60605")
+    tid("hours").get_by_text("Over 10 hours").click()
+    expect(tid("privacy")).to_be_visible()
+    w.shot("profile-edit")
+    tid("save-profile").click()
+    expect(tid("page-head")).to_contain_text("Jo Miller-Smith")
+    expect(tid("page-head")).to_contain_text("Illinois")
+    expect(tid("page-head")).to_contain_text("Over 10 hours a week")
+    expect(tid("me")).to_have_text("JM")
+    tid("edit-profile").click()  # and back to Ann Arbor, for the distances below
+    page.get_by_label("ZIP code").fill("48104")
+    tid("save-profile").click()
+    expect(tid("page-head")).to_contain_text("Michigan")
+
+    # The last line: Start a local group, and the vacancies (Spec 16). Apply stands there, not working yet.
+    w.home()
+    tid("start-a-group").click()
+    expect(tid("page-head")).to_contain_text("Start a local group")
+    expect(page.get_by_text("huge amount of work")).to_be_visible()
+    expect(tid("apply")).to_have_text("Apply")
+    expect(tid("apply")).to_be_disabled()
+    w.shot("vacancy")
+    tid("back").click()
+    expect(tid("page-head")).to_contain_text("Volunteer vacancies")
+    assert w.cards() == ["card-media-outreach", "card-start-a-local-group"], w.cards()
+    w.shot("vacancies")
+
+    # All local groups, nearest first, each with its distance (Spec 9); a group's page from outside (Spec 12).
+    w.home()
+    tid("browse-groups").click()
+    expect(tid("page-head")).to_contain_text("All local groups")
+    assert w.cards() == ["card-detroit-area", "card-chicago", "card-nashville", "card-austin"], w.cards()
+    expect(tid("card-austin")).to_contain_text("1,136 mi from you")
+    expect(tid("badge")).to_have_count(0)
+    w.shot("all-groups")
+    w.open_card("chicago")
+    expect(tid("page-head")).to_contain_text("Chicago, IL · 202 mi from you")
+    expect(tid("page-head")).to_contain_text("Every other Tuesday, 6:30 pm")
+    expect(tid("apply")).to_have_text("Apply to join")
+    expect(tid("apply")).to_be_disabled()
+    expect(tid("expectations")).to_contain_text("What Elena expects")
+    for members_only in ("instructions", "resources", "next-meeting", "members"):
+        expect(tid(members_only)).to_have_count(0)
+    w.shot("group")
+
+    # A stream from outside (Spec 11): Apply to join, description, expectations, the steps with their times.
+    w.home()
+    w.open_card("town-halls")
+    expect(tid("apply")).to_be_disabled()
+    expect(tid("expectations")).to_contain_text("What Dana expects")
+    expect(tid("steps").locator("li")).to_have_count(4)
+    expect(tid("steps")).to_contain_text("1.5 hours")
+    expect(tid("steps").locator("a")).to_have_count(0)
+    for members_only in ("instructions", "resources", "progress"):
+        expect(tid(members_only)).to_have_count(0)
+    w.shot("stream")
+    tid("lead").click()
+    expect(tid("page-head")).to_contain_text("Dana Whitfield")
+    expect(tid("page-head")).to_contain_text("Pennsylvania")
+    w.shot("lead-profile")
+
+    # Quick actions (Spec 13): Join in one click; then the steps, each marked done on its page.
+    w.home()
+    w.open_card("quick-actions")
+    expect(tid("steps").locator("li")).to_have_count(3)
+    expect(tid("resources")).to_have_count(0)
+    w.shot("quick-actions")
+    tid("join").click()
+    expect(tid("progress")).to_have_text("0 of 3 done")
+    expect(tid("badge")).to_have_text("Joined")
+    expect(tid("step-next")).to_contain_text("Message your representatives")
+    expect(tid("step-next")).to_contain_text("Start")
+    expect(tid("resources")).to_contain_text("Statement on Superintelligence")
+    expect(tid("about")).not_to_have_attribute("open", "")
+    w.shot("quick-actions-joined")
+    tid("step-next").locator("a").click()
+    expect(tid("page-head")).to_contain_text("Step 1 of 3")
+    expect(tid("page-head")).to_contain_text("2 min")
+    expect(tid("step-action")).to_have_attribute("href", "https://act.controlai.org/")
+    expect(tid("step-action")).to_contain_text("Open act.controlai.org")
+    w.shot("step")
+    tid("mark-done").click()
+    expect(tid("done")).to_be_visible()
+    expect(tid("next-step")).to_contain_text("Next: Learn why we want a pause")
+    w.shot("step-done")
+    tid("undo").click()
+    expect(tid("mark-done")).to_be_visible()
+    tid("mark-done").click()
+    tid("next-step").click()
+    expect(tid("page-head")).to_contain_text("Step 2 of 3")
+    tid("mark-done").click()
+    tid("next-step").click()
+    expect(tid("page-head")).to_contain_text("Invite two friends")
+    tid("mark-done").click()
+    expect(tid("done")).to_be_visible()
+    expect(tid("next-step")).to_have_count(0)
+    tid("back").click()
+    expect(tid("progress")).to_have_text("3 of 3 done")
+    expect(tid("step-next")).to_have_count(0)
+    expect(tid("step-done")).to_have_count(3)
+    w.shot("quick-actions-done")
+    w.home()
+    assert w.cards("yours") == ["card-quick-actions"], w.cards("yours")
+    expect(tid("card-quick-actions")).to_contain_text("All steps done")
+    assert w.cards("join-stream") == ["card-op-eds", "card-town-halls"], w.cards("join-stream")
+    w.shot("main-in-quick-actions")
+
+    # Nothing at an address nobody has, or at a profile that is not this person's to see.
+    w.lost = True
+    w.goto("/s/no-such-stream")
+    expect(tid("page-head")).to_contain_text("Page not found")
+    w.shot("not-found")
+    for path in ("/g/town-halls", "/s/town-halls/9", "/s/town-halls/x", "/p/no-such-person"):
+        w.goto(path)
+        expect(tid("page-head")).to_contain_text("Page not found")
+    w.lost = False
+
+
+def far_away(w):
+    w.sign_in("far")
+    expect(w.tid("none-nearby")).to_have_text("No local groups nearby.")
+    expect(w.tid("join-group").get_by_test_id("browse-groups")).to_be_visible()
+    w.shot("main-nothing-nearby")
+
+
+def applicant(w):
+    """Applications that wait (Spec 8, 9, 14, 16): there is no way to send one yet, so the seed holds them."""
+    page, tid = w.page, w.tid
+    w.sign_in("applicant")
+    assert w.cards("yours") == ["card-detroit-area", "card-town-halls"], w.cards("yours")
+    expect(tid("yours").get_by_test_id("badge")).to_have_text(["Pending", "Pending"])
+    expect(tid("join-group")).to_have_count(0)  # waits on a group: the section goes, the link stays
+    expect(tid("yours").get_by_test_id("browse-groups")).to_be_visible()
+    assert w.cards("join-stream") == ["card-op-eds", "card-quick-actions"], w.cards("join-stream")  # rejected: again
+    w.shot("main-pending")
+
+    w.open_card("town-halls")
+    expect(tid("page-head").get_by_test_id("badge")).to_have_text("Pending")
+    expect(tid("pending")).to_contain_text("Dana usually reviews applications within two days.")
+    expect(tid("meanwhile")).to_contain_text("Quick actions needs no application.")
+    expect(tid("apply")).to_have_count(0)
+    expect(tid("instructions")).to_have_count(0)
+    w.shot("stream-pending")
+
+    w.home()
+    tid("browse-groups").click()
+    expect(tid("page-head")).to_contain_text("All local groups")
+    expect(tid("card-detroit-area").get_by_test_id("badge")).to_have_text("Pending")
+    expect(tid("badge")).to_have_count(1)
+    w.shot("all-groups-pending")
+    w.open_card("detroit-area")
+    expect(tid("pending")).to_contain_text("Maya usually reviews")
+    expect(tid("members")).to_have_count(0)
+
+    w.goto("/vacancies")
+    expect(tid("card-media-outreach").get_by_test_id("badge")).to_have_text("Sent")
+    w.shot("vacancies-sent")
+    w.open_card("media-outreach")
+    expect(tid("pending")).to_contain_text("We’ll email you within a week to set up a call.")
+    expect(tid("meanwhile")).to_have_count(0)
+    expect(tid("apply")).to_have_count(0)
+    w.shot("vacancy-sent")
+
+    w.goto("/s/op-eds")  # rejected: Apply to join stands there again
+    expect(tid("apply")).to_be_visible()
+    expect(tid("badge")).to_have_count(0)
+
+
+def member(w):
+    """What acceptance opens (Spec 8, 11, 12): the member parts follow the membership alone."""
+    page, tid = w.page, w.tid
+    w.sign_in("member")
+    assert w.cards("yours") == ["card-detroit-area", "card-town-halls", "card-quick-actions"], w.cards("yours")
+    expect(tid("card-detroit-area")).to_contain_text("Next meeting: Thu Nov 12, 7 pm · Royal Oak Public Library")
+    expect(tid("card-town-halls")).to_contain_text("Up next: Prepare your question")
+    expect(tid("card-town-halls")).to_contain_text("1 of 4 steps done")
+    expect(tid("card-quick-actions")).to_contain_text("All steps done")
+    expect(tid("yours").get_by_test_id("badge")).to_have_count(0)
+    expect(tid("join-group")).to_have_count(0)
+    assert w.cards("join-stream") == ["card-op-eds"], w.cards("join-stream")
+    w.shot("main-member")
+
+    w.open_card("town-halls")
+    expect(tid("page-head").get_by_test_id("badge")).to_have_text("Joined")
+    expect(tid("apply")).to_have_count(0)
+    expect(tid("instructions")).to_contain_text("Start a thread in our channel")
+    expect(tid("resources")).to_contain_text("Question bank")
+    expect(tid("progress")).to_have_text("1 of 4 done")
+    expect(tid("step-done")).to_contain_text("Find a town hall near you")
+    expect(tid("step-next")).to_contain_text("Prepare your question")
+    order = [tid(part).bounding_box()["y"] for part in ("about", "instructions", "resources", "steps")]
+    assert order == sorted(order), order  # the instructions and the resources stand above the steps
+    w.shot("stream-member")
+    tid("about").locator("summary").click()
+    expect(tid("about")).to_contain_text("where elected officials face their voters")
+    expect(tid("about").get_by_test_id("expectations")).to_be_visible()
+    w.shot("stream-member-about")
+    tid("step-done").locator("a").click()
+    expect(tid("done")).to_be_visible()
+    expect(tid("next-step")).to_contain_text("Next: Prepare your question")
+    w.shot("step-of-a-stream-done")
+    tid("next-step").click()
+    expect(tid("page-head")).to_contain_text("Step 2 of 4")
+    expect(tid("step-action")).to_have_count(0)
+    expect(tid("mark-done")).to_be_visible()
+    w.shot("step-without-action")
+
+    w.home()
+    w.open_card("detroit-area")
+    expect(tid("page-head").get_by_test_id("badge")).to_have_text("Joined")
+    expect(tid("next-meeting")).to_contain_text("Thu Nov 12, 7 pm · Royal Oak Public Library")
+    expect(tid("luma")).to_have_attribute("href", "https://lu.ma/pfp-detroit-area")
+    expect(tid("luma")).to_contain_text("lu.ma/pfp-detroit-area")
+    expect(tid("members").locator("li")).to_have_count(5)
+    expect(tid("members")).to_contain_text("Maya Johnson · lead")
+    expect(tid("instructions")).to_be_visible()
+    w.shot("group-member")
+    tid("members").get_by_role("link", name="Chris Patel").click()
+    expect(tid("page-head")).to_contain_text("Chris Patel")
+    expect(tid("profile-about")).to_contain_text("Engineer in Royal Oak")
+    w.shot("member-profile")
+
+    # Somebody they share no group with has no profile for them; their own address is /me.
+    w.goto("/s/op-eds")
+    href = tid("lead").get_attribute("href")
+    w.goto("/me")
+    expect(tid("page-head")).to_contain_text("Morgan Lee")
+    expect(tid("sign-out")).to_be_visible()
+    w.goto(href)
+    expect(tid("page-head")).to_contain_text("Sam Okafor")  # a lead's profile is anyone's to read
+
+
+def lead(w):
+    """A lead who is no member: their stream is theirs, its member parts open, nothing to apply to."""
+    tid = w.tid
+    w.sign_in("lead")
+    assert w.cards("yours") == ["card-town-halls"], w.cards("yours")
+    w.shot("main-lead")
+    w.open_card("town-halls")
+    expect(tid("apply")).to_have_count(0)
+    expect(tid("badge")).to_have_count(0)
+    expect(tid("instructions")).to_be_visible()
+    expect(tid("progress")).to_have_count(0)
+    expect(tid("steps").locator("a")).to_have_count(4)
+    w.shot("stream-lead")
+    tid("steps").locator("a").first.click()
+    expect(tid("page-head")).to_contain_text("Step 1 of 4")
+    expect(tid("mark-done")).to_have_count(0)  # no member, no progress
+    expect(tid("step-action")).to_be_visible()
+
+
+def admin(w):
+    """An admin without a ZIP code: no distances, nothing nearby; reads every group's member parts."""
+    tid = w.tid
+    w.sign_in("admin")
+    expect(tid("none-nearby")).to_be_visible()
+    tid("browse-groups").click()
+    expect(tid("page-head")).to_contain_text("All local groups")
+    assert w.cards() == ["card-austin", "card-chicago", "card-detroit-area", "card-nashville"], w.cards()
+    expect(w.page.get_by_text(MILES)).to_have_count(0)
+    w.shot("all-groups-without-zip")
+    w.open_card("detroit-area")
+    expect(tid("apply")).to_be_visible()
+    expect(tid("members").locator("li")).to_have_count(5)
+    expect(tid("page-head")).not_to_contain_text("mi from you")
+
+
+def run(browser, width, options):
+    npm("seed")
+    shots, errors = [0], []
+
+    signed_out = Walk(browser, width, options, shots, errors)
+    signed_out.goto("/")
+    expect(signed_out.page.get_by_role("button", name="Email me a sign-in link")).to_be_visible()
+    signed_out.shot("sign-in")
+    signed_out.close()
+
+    for walk in (newcomer, far_away, applicant, member, lead, admin):
+        w = Walk(browser, width, options, shots, errors)
+        walk(w)
+        w.close()
+
+    if errors:
+        raise AssertionError(f"{width}: " + "; ".join(errors))
+    print(f"{width}: {shots[0]} screenshots")
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    for old in OUT.glob("*.png"):
+        old.unlink()
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        for width, options in VIEWPORTS.items():
+            run(browser, width, options)
+        browser.close()
+    print(f"Screenshots: {OUT}")
+
+
+if __name__ == "__main__":
+    main()

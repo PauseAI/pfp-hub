@@ -73,3 +73,22 @@ export async function listApplications(person: Person, groupId: string) {
     },
   })
 }
+
+/**
+ * Rule 7: joins Quick actions, at once and without an application. Anything else is joined
+ * by an application its lead accepts: for a stream, a local group or a vacancy this returns
+ * false and changes nothing.
+ */
+export async function joinQuickActions(person: Person, slug: string): Promise<boolean> {
+  const group = await prisma.group.findFirst({
+    where: { slug, kind: 'quick_actions' },
+    select: { id: true },
+  })
+  if (!group) return false
+  await prisma.membership.upsert({
+    where: { userId_groupId: { userId: person.id, groupId: group.id } },
+    create: { userId: person.id, groupId: group.id, status: 'member' },
+    update: { status: 'member' },
+  })
+  return true
+}

@@ -2,7 +2,7 @@
 
 People for a Pause volunteer hub: a Next.js app with Prisma on Postgres and Better Auth, one Docker service on Railway. What it has to do and why: the shared vault's project `,create onboarding flow for PFP` (its Spec). How we code here: `CLAUDE.md`.
 
-> **Status, 2026-11-10:** the platform is built: the schema, the access rules, `/api/join`, sign-in. The pages behind sign-in come next. The website's signups still go to the Supabase function (last section) until the hub is live on Railway.
+> **Status, 2026-11-10:** built: the platform (schema, access rules, `/api/join`, sign-in) and the pages a volunteer sees. Not yet: Manage (leads and admins enter the content), applying and its review ("Apply to join" and "Apply" stand on their pages and do nothing), Discord. The website's signups still go to the Supabase function (last section) until the hub is live on Railway.
 
 ## Run it locally
 
@@ -18,6 +18,7 @@ npm run dev               # http://localhost:3000
 
 1. Sign in: `npm run sign-in-link -- you@example.com --create --admin` prints a link. Without `RESEND_API_KEY` no email is sent; the dev server prints each one to its log instead, link included.
 2. Sign up as the website does: `curl -X POST http://localhost:3000/api/join -F name=Test -F email=test@example.com -F zip=52240`.
+3. Something to look at: `npm run seed` fills the local database with made-up streams, local groups, vacancies and people, and lists whom to sign in as (`npm run sign-in-link -- member@seed.example`): one who has not answered the onboarding, one with nothing nearby, an applicant who waits, a member, a lead, an admin. Until Manage and applying exist it is the only way to content, members and applications. It refuses a database that is not on this machine.
 
 ## Commands
 
@@ -30,14 +31,38 @@ npm run dev               # http://localhost:3000
 | `npm run migrate` | Applies the migrations (`prisma migrate deploy`); the container runs it at every start. |
 | `npm run generate` | Regenerates the Prisma client into `generated/` (not in git). |
 | `npm run sign-in-link -- <email> [--create] [--admin] [--name "Full Name"]` | Prints a link that signs that person in: valid 14 days, once. `--create` adds the person if the address is unknown, `--admin` makes them an admin. |
+| `npm run seed` | Replaces every stream, group and vacancy of the local database with made-up ones and adds the people to see them as (above, 3). Local stack only. |
 | `npm run format` | Prettier, over everything. |
 | `npm run generate-zip-states` | Rebuilds `lib/zip3-states.json` (ZIP to state) from the Census Bureau's file. |
+| `npm run generate-zip-centroids` | Rebuilds `lib/zip-centroids.json` (where each ZIP code area lies, for distances) from the Census Bureau's gazetteer. Needs `unzip`. |
 
 ## Layout
 
-`app/` pages, server actions and route handlers · `data/` the data-access module, the only code that queries the database · `lib/` the other server code · `emails/` email templates · `prisma/` schema and migrations · `scripts/` the commands above · `test/` the test harness · `proxy.ts` keeps sessions sliding. More in `CLAUDE.md`.
+`app/` pages, server actions and route handlers · `components/` what pages are built from · `data/` the data-access module, the only code that queries the database · `lib/` the other server code · `emails/` email templates · `prisma/` schema and migrations · `scripts/` the commands above · `test/` the test harness · `proxy.ts` keeps sessions sliding. More in `CLAUDE.md`.
 
-What is served today: `/api/join` (the website's form), `/api/health`, `/sign-in`, `/sign-in/link?token=…` (where a sign-in link lands; its button signs in), and `/`, a stand-in for the main page.
+What is served:
+
+| Address | What |
+| --- | --- |
+| `/api/join`, `/api/health` | The website's form; the health check. |
+| `/sign-in`, `/sign-in/link?token=…` | Asking for a sign-in link; where a link lands (its button signs in). |
+| `/welcome` | The onboarding, once: every page below sends there until its two answers are given. |
+| `/` | The main page: your groups and streams, local groups near you, streams to join. |
+| `/s/<slug>`, `/s/<slug>/<n>` | A stream, or Quick actions; its n-th step. |
+| `/g/<slug>`, `/groups` | A local group; all local groups, nearest first. |
+| `/v/<slug>`, `/vacancies` | A vacancy; the open vacancies. The main page's last line links the vacancy with the slug `start-a-local-group`. |
+| `/me`, `/me/edit`, `/p/<id>` | Your profile, its form, somebody else's profile. |
+
+## The look check
+
+Red and blue have to be in balance on every screenful, at desktop and phone width (Spec 27). With the local stack up (`npm run dev`):
+
+```sh
+python3 scripts/walkthrough.py        # seeds anew, signs in as each of the seed's people, screenshots every page in every state
+python3 scripts/color_balance.py      # fails where one color has over 3 times the other's pixels in a screenful
+```
+
+The screenshots land in `/tmp/pfp-hub-walkthrough` (`desktop-NN-name.png`, `phone-NN-name.png`): look at them. The walkthrough also fails on a missing element, a wrong state or a console error; it needs Python Playwright with Chromium, the color check numpy and Pillow. Neither runs in CI.
 
 ## Environment
 

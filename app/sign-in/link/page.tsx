@@ -14,8 +14,8 @@ export default async function SignInLinkPage({ searchParams }: PageProps<'/sign-
   if (link.status === 'valid') {
     return (
       <SignInFrame>
-        <p className="mt-4 text-lg">{link.email}</p>
-        <form action={redeemLink} className="mt-6">
+        <p className="text-lg">{link.email}</p>
+        <form action={redeemLink} className="mt-5">
           <input type="hidden" name="token" value={token} />
           <SubmitButton>Sign in</SubmitButton>
         </form>

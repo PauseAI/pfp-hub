@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
-import { getGroup, listGroups } from './groups'
-import { listApplications, listMembers, listOwnMemberships } from './memberships'
+import { getGroup, listGroups, listOwnGroups } from './groups'
+import { joinQuickActions, listApplications, listMembers, listOwnMemberships } from './memberships'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { getProfile } from './profiles'
+import { getProfile, updateOwnProfile } from './profiles'
+import { setStepDone } from './progress'
 
 // One test per access rule of data/rules.ts, on the same small world:
 // a stream led by `lead` with a member, an applicant and a rejected applicant; a local group
@@ -123,6 +124,47 @@ describe('rule 2: a person reads their own rows', () => {
       zip: '52240',
       state: 'IA',
     })
+  })
+
+  it('lists what they are in, wait on or lead, with their own progress and nobody else’s', async () => {
+    const [first] = (await getGroup(member, 'town-halls'))!.steps
+    await setStepDone(member, first.id, true)
+
+    expect(await listOwnGroups(member)).toMatchObject([
+      { slug: 'iowa-city', membership: 'member', meetingLine: 'Thursday 7 pm, the library' },
+      {
+        slug: 'town-halls',
+        membership: 'member',
+        steps: [
+          { title: 'First step', done: true },
+          { title: 'Second step', done: false },
+        ],
+      },
+    ])
+    expect((await getGroup(member, 'town-halls'))?.steps.map((step) => step.done)).toEqual([
+      true,
+      false,
+    ])
+    // Somebody else's progress is not theirs.
+    expect((await getGroup(lead, 'town-halls'))?.steps.map((step) => step.done)).toEqual([
+      false,
+      false,
+    ])
+    expect(await listOwnGroups(applicant)).toMatchObject([
+      { slug: 'town-halls', membership: 'pending', meetingLine: null },
+    ])
+    expect(await listOwnGroups(lead)).toMatchObject([{ slug: 'town-halls', membership: null }])
+    expect(await listOwnGroups(rejected)).toEqual([])
+    expect(await listOwnGroups(stranger)).toEqual([])
+  })
+
+  it('keeps a group’s next meeting from an applicant’s list', async () => {
+    await createMembership(applicant.id, localGroup.id, 'pending')
+
+    const own = await listOwnGroups(applicant)
+
+    expect(own.map((group) => group.slug)).toEqual(['iowa-city', 'town-halls'])
+    expect(JSON.stringify(own)).not.toContain('the library')
   })
 })
 
@@ -260,5 +302,127 @@ describe('rule 6: who reads a profile', () => {
     expect((await getProfile(stranger, lead.id))?.discordName).toBeNull()
     expect((await getProfile(admin, lead.id))?.discordName).toBe('discord-1')
     expect((await getProfile(await withDiscord(lead, 1), lead.id))?.discordName).toBe('discord-1')
+  })
+})
+
+describe('rule 7: anyone signed in joins Quick actions, and nothing else, without an application', () => {
+  it('makes them a member of Quick actions at once', async () => {
+    const quick = await createGroup({
+      kind: 'quick_actions',
+      slug: 'quick-actions',
+      resources: 'Resources for members',
+    })
+
+    expect(await joinQuickActions(stranger, 'quick-actions')).toBe(true)
+    expect(await joinQuickActions(stranger, 'quick-actions')).toBe(true)
+
+    expect(await prisma.membership.findMany({ where: { groupId: quick.id } })).toMatchObject([
+      { userId: stranger.id, status: 'member' },
+    ])
+    expect((await getGroup(stranger, 'quick-actions'))?.memberContent).toMatchObject({
+      resources: 'Resources for members',
+    })
+  })
+
+  it('lets nobody into a stream, a local group or a vacancy that way', async () => {
+    await createGroup({ kind: 'vacancy', slug: 'media' })
+
+    for (const slug of ['town-halls', 'iowa-city', 'media', 'no-such-group']) {
+      expect(await joinQuickActions(stranger, slug)).toBe(false)
+    }
+    // Not the applicant who waits, and not the one who was rejected, either.
+    expect(await joinQuickActions(applicant, 'town-halls')).toBe(false)
+    expect(await joinQuickActions(rejected, 'town-halls')).toBe(false)
+
+    expect(await prisma.membership.count({ where: { userId: stranger.id } })).toBe(0)
+    expect(await listOwnMemberships(applicant)).toMatchObject([{ status: 'pending' }])
+    expect(await listOwnMemberships(rejected)).toMatchObject([{ status: 'rejected' }])
+  })
+})
+
+describe('rule 8: a member marks their own progress on the steps of their group', () => {
+  it('marks a step done for the member, once, and not done again', async () => {
+    const [first, second] = (await getGroup(member, 'town-halls'))!.steps
+
+    expect(await setStepDone(member, second.id, true)).toEqual({
+      kind: 'stream',
+      slug: 'town-halls',
+      number: 2,
+    })
+    await setStepDone(member, second.id, true)
+    expect(await prisma.stepProgress.findMany()).toMatchObject([
+      { userId: member.id, stepId: second.id },
+    ])
+
+    expect(await setStepDone(member, first.id, false)).toMatchObject({ number: 1 })
+    expect(await prisma.stepProgress.count()).toBe(1)
+    await setStepDone(member, second.id, false)
+    expect(await prisma.stepProgress.count()).toBe(0)
+  })
+
+  it('changes nothing for whoever is not a member: applicant, rejected, stranger, lead, admin', async () => {
+    const [first] = (await getGroup(member, 'town-halls'))!.steps
+    await setStepDone(member, first.id, true)
+
+    for (const person of [applicant, rejected, stranger, lead, otherLead, admin]) {
+      expect(await setStepDone(person, first.id, true)).toBeNull()
+      expect(await setStepDone(person, first.id, false)).toBeNull()
+    }
+
+    // The member's own mark is the only one, and still there.
+    expect(await prisma.stepProgress.findMany()).toMatchObject([{ userId: member.id }])
+  })
+
+  it('has nothing for a step that does not exist', async () => {
+    expect(await setStepDone(member, 'no-such-step', true)).toBeNull()
+  })
+})
+
+describe('rule 9: a person changes their own profile, and of it only what is theirs to change', () => {
+  it('saves their name, ZIP code with its state, about text and hours', async () => {
+    await updateOwnProfile(stranger, {
+      name: 'No Stranger',
+      zip: '48104',
+      about: 'New text',
+      hours: 'over_10',
+    })
+
+    expect(await getProfile(stranger, stranger.id)).toMatchObject({
+      name: 'No Stranger',
+      zip: '48104',
+      state: 'MI',
+      about: 'New text',
+      hours: 'over_10',
+    })
+  })
+
+  it('leaves alone what it is not given, and everybody else', async () => {
+    await updateOwnProfile(applicant, { about: 'Only this' })
+
+    expect(await getProfile(applicant, applicant.id)).toMatchObject({
+      name: 'Applicant',
+      zip: '52240',
+      state: 'IA',
+      about: 'Only this',
+    })
+    expect(await getProfile(admin, member.id)).toMatchObject({ about: 'About the member' })
+  })
+
+  it('makes nobody an admin, and gives nobody another address', async () => {
+    const sneaky = {
+      name: 'Sneaky',
+      isAdmin: true,
+      email: 'other@example.com',
+      emailVerified: true,
+    }
+
+    await updateOwnProfile(stranger, sneaky)
+
+    expect(await prisma.user.findUnique({ where: { id: stranger.id } })).toMatchObject({
+      name: 'Sneaky',
+      isAdmin: false,
+      email: stranger.email,
+      emailVerified: false,
+    })
   })
 })
