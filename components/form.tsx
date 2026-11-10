@@ -47,7 +47,7 @@ export function FormActions({ children }: { children: ReactNode }) {
  * user changed (`changed` in lib/manage.ts), and takes back nothing that another has saved
  * while the form stood open.
  */
-export function Marks({ of }: { of: Record<string, string | number | null> }) {
+export function Marks({ of }: { of: Record<string, string | number | boolean | null> }) {
   return Object.entries(of).map(([field, value]) => (
     <input key={field} type="hidden" name={`was.${field}`} value={mark(value)} />
   ))

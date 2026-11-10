@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
 import {
   addStep,
   getManaged,
@@ -13,6 +14,8 @@ import {
   updateStep,
   type GroupPlace,
 } from '@/data/manage'
+import { decide, undoDecision } from '@/data/memberships'
+import { notifyApplicant } from '@/lib/applications'
 import { managePath, stepFormPath, stepPath } from '@/lib/links'
 import { changed, readContent, readSettings, readStep } from '@/lib/manage'
 import { requireOnboarded } from '@/lib/session'
@@ -25,7 +28,8 @@ import { oneLine } from '@/lib/text'
 // form that is saved, only what its user changed is written (`changed`).
 //
 // Manage is one form, and every button in it saves what was typed before it does its own
-// part (moving a step, opening a step's form): no button takes typed text away.
+// part (moving a step, opening a step's form, deciding an application): no button takes
+// typed text away.
 
 /**
  * Saves Manage's form: the content, and for admins the lead and the address. Returns where the
@@ -116,4 +120,37 @@ export async function deleteGroup(formData: FormData): Promise<void> {
   const kind = await removeGroup(person, oneLine(formData.get('group')))
   revalidatePath('/', 'layout')
   redirect(kind === 'vacancy' ? '/vacancies' : kind === 'local_group' ? '/groups' : '/')
+}
+
+async function decideApplication(
+  membershipId: string,
+  formData: FormData,
+  status: 'member' | 'rejected',
+): Promise<never> {
+  const saved = await save(formData)
+  const person = await requireOnboarded()
+  const decision = await decide(person, oneLine(membershipId), status)
+  // The applicant is told after the response (Spec 14, 16).
+  if (decision) after(() => notifyApplicant(decision))
+  revalidatePath('/', 'layout')
+  redirect(`${managePath(saved)}#applications`)
+}
+
+/** Accept, of an application that waits. */
+export async function acceptApplication(membershipId: string, formData: FormData): Promise<void> {
+  await decideApplication(membershipId, formData, 'member')
+}
+
+/** Reject, of an application that waits. */
+export async function rejectApplication(membershipId: string, formData: FormData): Promise<void> {
+  await decideApplication(membershipId, formData, 'rejected')
+}
+
+/** Undo, of a decided application: it waits again, and nobody is emailed. */
+export async function undoApplication(membershipId: string, formData: FormData): Promise<void> {
+  const saved = await save(formData)
+  const person = await requireOnboarded()
+  await undoDecision(person, oneLine(membershipId))
+  revalidatePath('/', 'layout')
+  redirect(`${managePath(saved)}#applications`)
 }

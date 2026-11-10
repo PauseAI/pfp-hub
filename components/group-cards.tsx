@@ -4,7 +4,7 @@ import { milesLabel } from '@/lib/format'
 import { groupPath } from '@/lib/links'
 import { milesBetween } from '@/lib/zip'
 import { Icon } from './icon'
-import { Card, CardMeta, StatusBadge } from './ui'
+import { Card, CardMeta, HiddenBadge, StatusBadge, WaitingCount } from './ui'
 
 // The cards of the main page and of the lists (Spec 7–10, 16). A card says what a thing is
 // and where you stand in it; what you can do about it is on its page.
@@ -24,7 +24,8 @@ export function milesTo(person: { zip: string | null }, group: { zip: string | n
 
 /**
  * Something you are in, wait on or lead (Spec 8): a stream shows your next step, a local group
- * its next meeting, an application that waits its badge.
+ * its next meeting, an application that waits its badge, one you lead how many applications
+ * wait.
  */
 export function OwnCard({ group }: { group: OwnGroup }) {
   const next = group.steps.find((step) => !step.done)
@@ -34,7 +35,18 @@ export function OwnCard({ group }: { group: OwnGroup }) {
       href={groupPath(group)}
       title={group.name}
       kind={KIND[group.kind]}
-      badge={group.membership === 'pending' ? <StatusBadge status="pending" /> : undefined}
+      badge={
+        group.membership === 'pending' ? (
+          <StatusBadge status="pending" />
+        ) : (
+          (group.hidden || !!group.waiting) && (
+            <span className="flex gap-2">
+              <HiddenBadge hidden={group.hidden} />
+              <WaitingCount count={group.waiting} label />
+            </span>
+          )
+        )
+      }
       testId={`card-${group.slug}`}
     >
       {group.membership === 'member' && group.kind === 'local_group' && group.meetingLine && (
@@ -88,7 +100,12 @@ export function LocalGroupCard({
 /** A stream to join, or Quick actions, which needs no application (Spec 10). */
 export function StreamCard({ group }: { group: GroupSummary }) {
   return (
-    <Card href={groupPath(group)} title={group.name} testId={`card-${group.slug}`}>
+    <Card
+      href={groupPath(group)}
+      title={group.name}
+      badge={group.hidden ? <HiddenBadge hidden /> : undefined}
+      testId={`card-${group.slug}`}
+    >
       <CardMeta icon="clock" parts={[group.commitment]} />
       <CardMeta icon="pin" parts={[group.place]} />
       <CardMeta icon="user" parts={[group.lead && `Led by ${group.lead.name}`]} />
@@ -112,7 +129,13 @@ export function VacancyCard({ group }: { group: GroupSummary }) {
     <Card
       href={groupPath(group)}
       title={group.name}
-      badge={group.membership === 'pending' ? <StatusBadge status="pending" vacancy /> : undefined}
+      badge={
+        group.membership === 'pending' || group.membership === 'member' ? (
+          <StatusBadge status={group.membership} vacancy />
+        ) : (
+          group.hidden && <HiddenBadge hidden />
+        )
+      }
       testId={`card-${group.slug}`}
     >
       <CardMeta icon="clock" parts={[group.commitment]} />

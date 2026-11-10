@@ -196,15 +196,23 @@ describe('readSettings', () => {
     expect(readSettings(form({ slug: 'town-halls', leadEmail: ' Dana@Example.org ' }))).toEqual({
       slug: 'town-halls',
       leadEmail: 'dana@example.org',
+      hidden: false,
     })
     expect(readSettings(form({ slug: 'town-halls-2', leadEmail: '' }))).toEqual({
       slug: 'town-halls-2',
       leadEmail: null,
+      hidden: false,
     })
     expect(readSettings(form({ slug: 'quick-actions' }))).toEqual({
       slug: 'quick-actions',
       leadEmail: null,
+      hidden: false,
     })
+  })
+
+  it('reads the hidden checkbox: ticked is hidden, absent is shown', () => {
+    expect(readSettings(form({ slug: 'town-halls', hidden: 'on' }))?.hidden).toBe(true)
+    expect(readSettings(form({ slug: 'town-halls' }))?.hidden).toBe(false)
   })
 
   it('wants an address of lower-case letters, digits and hyphens, and an email address', () => {

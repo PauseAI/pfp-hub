@@ -181,6 +181,9 @@ model Group {
   discordChannelId String? @map("discord_channel_id")
   discordRoleId    String? @map("discord_role_id")
 
+  /// Left out of every list and page for whoever does not manage it, until it is ready (rule 14).
+  hidden Boolean @default(false)
+
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 

@@ -245,7 +245,8 @@ const BADGE =
 
 /**
  * A person's standing in a group, next to its name: Joined, or Pending while an application
- * waits (for a vacancy, where nobody becomes a member, Sent). Nothing otherwise.
+ * waits (for a vacancy, where nobody becomes a member, Sent, and Accepted once the core team
+ * wants a call). Nothing otherwise.
  */
 export function StatusBadge({
   status,
@@ -257,7 +258,7 @@ export function StatusBadge({
   if (status === 'member') {
     return (
       <span className={`${BADGE} border-blue text-blue`} data-testid="badge">
-        <Icon name="check" /> Joined
+        <Icon name="check" /> {vacancy ? 'Accepted' : 'Joined'}
       </span>
     )
   }
@@ -269,6 +270,28 @@ export function StatusBadge({
     )
   }
   return null
+}
+
+/** For those who manage a group, in ink: it is hidden (rule 14). */
+export function HiddenBadge({ hidden }: { hidden: boolean }) {
+  return hidden ? (
+    <span className={`${BADGE} border-ink text-ink`} data-testid="hidden">
+      Hidden
+    </span>
+  ) : null
+}
+
+/** How many applications wait, on Manage and on a lead's card (Spec 18); none when none. */
+export function WaitingCount({ count, label = false }: { count: number | null; label?: boolean }) {
+  if (!count) return null
+  return (
+    <span
+      className="inline-grid min-w-6 place-items-center bg-ink px-1.5 text-[13px] leading-6 font-extrabold text-white"
+      data-testid="waiting"
+    >
+      {label ? `${count} to review` : count}
+    </span>
+  )
 }
 
 /** Follows the words of a link that leaves the hub. */

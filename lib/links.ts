@@ -42,3 +42,8 @@ export function managePath(group: { slug: string }): string {
 export function stepFormPath(group: { slug: string }, stepId?: string): string {
   return `${managePath(group)}/step${stepId ? `?id=${encodeURIComponent(stepId)}` : ''}`
 }
+
+/** The apply page of a stream, a local group or a vacancy (Spec 14, 16). */
+export function applyPath(group: { slug: string }): string {
+  return `/apply/${encodeURIComponent(group.slug)}`
+}

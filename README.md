@@ -2,7 +2,7 @@
 
 People for a Pause volunteer hub: a Next.js app with Prisma on Postgres and Better Auth, one Docker service on Railway. What it has to do and why: the shared vault's project `,create onboarding flow for PFP` (its Spec). How we code here: `CLAUDE.md`.
 
-> **Status, 2026-11-10:** built: the platform (schema, access rules, `/api/join`, sign-in), the pages a volunteer sees, and Manage (leads and admins enter the content; admins add and remove streams, local groups and vacancies). Not yet: applying and its review ("Apply to join" and "Apply" stand on their pages and do nothing), Discord. Live on Railway since 2026-11-10, and the website's signups land here (Production, last section); no email goes out to them yet.
+> **Status, 2026-11-10:** built: the platform (schema, access rules, `/api/join`, sign-in), the pages a volunteer sees, Manage (leads and admins enter the content; admins add, hide and remove streams, local groups and vacancies), and applying with its review in Manage and its emails. Not yet: Discord. Live on Railway since 2026-11-10, and the website's signups land here (Production, last section); no email goes out to them yet.
 
 ## Run it locally
 
@@ -18,7 +18,7 @@ npm run dev               # http://localhost:3000
 
 1. Sign in: `npm run sign-in-link -- you@example.com --create --admin` prints a link. Without `RESEND_API_KEY` no email is sent; the dev server prints each one to its log instead, link included.
 2. Sign up as the website does: `curl -X POST http://localhost:3000/api/join -F name=Test -F email=test@example.com -F zip=52240`.
-3. Something to look at: `npm run seed` fills the local database with made-up streams, local groups, vacancies and people, and lists whom to sign in as (`npm run sign-in-link -- member@seed.example`): one who has not answered the onboarding, one with nothing nearby, an applicant who waits, a member, a lead, an admin. Until applying exists it is the only way to members and applications. It refuses a database that is not on this machine.
+3. Something to look at: `npm run seed` fills the local database with made-up streams, local groups, vacancies and people, and lists whom to sign in as (`npm run sign-in-link -- member@seed.example`): one who has not answered the onboarding, one with nothing nearby, an applicant who waits, a member, a lead, an admin; a hidden stream for the admin. It refuses a database that is not on this machine.
 4. Content of your own: sign in as an admin (1, or `admin@seed.example`) and use "Add to the hub" on the main page (Manage, below).
 
 ## Commands
@@ -53,8 +53,9 @@ What is served:
 | `/s/<slug>`, `/s/<slug>/<n>` | A stream, or Quick actions; its n-th step. |
 | `/g/<slug>`, `/groups` | A local group; all local groups, nearest first. |
 | `/v/<slug>`, `/vacancies` | A vacancy; the open vacancies (national roles). The main page's last line links the vacancy with the slug `start-a-local-group`, which the list leaves out. |
+| `/apply/<slug>` | The apply page of a stream, a local group or a vacancy; sent, it goes back to the group's page. |
 | `/me`, `/me/edit`, `/p/<id>` | Your profile, its form, somebody else's profile. |
-| `/manage/<slug>`, `/manage/<slug>/step`, `/manage/<slug>/step?id=<id>` | Manage, for the lead of a stream or local group and for admins: its members, its content, its steps and what admins set, one form; the form of a new step, and of an existing one. |
+| `/manage/<slug>`, `/manage/<slug>/step`, `/manage/<slug>/step?id=<id>` | Manage, for the lead of a stream or local group and for admins: its applications, its members, its content, its steps and what admins set, one form; the form of a new step, and of an existing one. |
 | `/manage` | "Add to the hub", for admins: a new stream, local group, vacancy or roadmap (Quick actions). |
 
 ## Manage
@@ -65,7 +66,9 @@ How the content gets into the hub (Spec 15, 18): no seed and no script, the core
 2. Admins have "Add to the hub" on the main page: a kind and a name make an empty stream, local group, vacancy or roadmap at an address taken from the name ("Town halls" is `/s/town-halls`), and open its Manage.
 3. Manage is behind the Manage button on every such page, for its lead and for admins, one page and one form with Save at its foot: the members; the content (each kind its own fields: `FIELDS` in `lib/manage.ts`), then what members get; for a stream and a roadmap the steps, as a list to add to, reorder and open; for admins also the lead (by email address: somebody who has signed up, and a member from then on), the page's address, and "Remove from the hub", which deletes the group with its steps, members and applications. Every button of the form saves what was typed before doing its own part. A step's form is behind its line in the list and behind Edit on the step's own page. A form writes only the fields that were changed in it, so that it takes back nothing somebody else saved while it stood open.
 4. The texts (description, expectations, instructions, resources, a step's how-to) are markdown: no HTML, no images, nothing after a code block's language; a link goes to the web, to a page of the hub (`/s/quick-actions`) or to an email address. The other fields are one line each; a step's and a local group's link is an `https://` address. A local group needs its ZIP code: distances are measured from it.
-5. The main page's last line links the vacancy at `/v/start-a-local-group`: name the vacancy "Start a local group", or give it that address. It is no volunteer vacancy (those are national roles): the vacancies page leaves it out.
+5. Applications (Spec 14, 18): whoever applies is told on the group's page what follows, and the group's lead gets an email; a vacancy's and a lead-less group's go to every admin, who decide them. Manage lists those that wait, with Accept and Reject, and the decided ones with Undo, which makes one wait again and emails nobody. Accept emails the applicant the way in; for a vacancy it emails "let's set up a call", with replies going to the admin who accepted, and makes nobody a member. Reject emails that they can apply again. The count of those that wait stands on Manage's button and on the lead's card.
+6. Hide from volunteers (Admin, in Manage): the group is gone for everybody but its lead and admins, who see it marked Hidden, and takes no applications. For a stream or group that is not ready yet.
+7. The main page's last line links the vacancy at `/v/start-a-local-group`: name the vacancy "Start a local group", or give it that address. It is no volunteer vacancy (those are national roles): the vacancies page leaves it out.
 
 ## The look check
 

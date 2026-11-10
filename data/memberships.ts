@@ -1,6 +1,14 @@
+import type { GroupKind } from '@/generated/prisma/client'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { canManage, seesMemberContent } from './rules'
+import { canManage, managedBy, seesMemberContent } from './rules'
+
+// Where a membership begins and ends (Spec 14, 18; for slice 3's Discord roles, Spec 23):
+// it begins in `decide` (Accept) and, for a newly named lead, in `updateSettings` of
+// data/manage.ts; it ends in `undoDecision` (Undo of an acceptance: rejecting someone
+// accepted is Undo, then Reject) and with the group in `removeGroup`. Quick actions, which
+// has no Discord, begins in `joinQuickActions`; an accepted vacancy makes nobody a member of
+// anything (Spec 16) and has no channel.
 
 /** The group's lead and the person's own status in it: what rules 3 and 4 are decided on. */
 async function standing(person: Person, groupId: string) {
@@ -102,4 +110,128 @@ export async function joinQuickActions(person: Person, slug: string): Promise<bo
     update: { status: 'member' },
   })
   return true
+}
+
+/** Who reviews applications to a group, and the group as its emails name it. */
+const reviewed = {
+  id: true,
+  kind: true,
+  name: true,
+  slug: true,
+  lead: { select: { email: true } },
+} as const
+
+export type Application = {
+  group: { id: string; kind: GroupKind; name: string; slug: string }
+  /** Whom to tell that it came in: the group's lead, or the admins where it has none. */
+  reviewers: string[]
+}
+
+/**
+ * Rule 12: the person applies to a stream, a local group or a vacancy (Spec 14, 16). One who
+ * was rejected applies again, in the same row. Null, changing nothing, for Quick actions, a
+ * group the person leads, is in or waits on, a hidden one, or one that does not exist.
+ */
+export async function applyTo(
+  person: Person,
+  groupId: string,
+  text: string,
+): Promise<Application | null> {
+  const group = await prisma.group.findFirst({
+    where: {
+      id: groupId,
+      kind: { in: ['stream', 'local_group', 'vacancy'] },
+      // Not hidden (rule 14), whoever the person is; and not their own group.
+      hidden: false,
+      OR: [{ leadId: null }, { leadId: { not: person.id } }],
+    },
+    select: reviewed,
+  })
+  if (!group) return null
+  const application = { status: 'pending', applicationText: text } as const
+  // ON CONFLICT DO NOTHING: whoever has a row already applies again only if it was rejected.
+  const { count } = await prisma.membership.createMany({
+    data: [{ userId: person.id, groupId, ...application }],
+    skipDuplicates: true,
+  })
+  if (count === 0) {
+    const again = await prisma.membership.updateMany({
+      where: { userId: person.id, groupId, status: 'rejected' },
+      data: { ...application, decidedAt: null, decidedById: null, createdAt: new Date() },
+    })
+    if (again.count === 0) return null
+  }
+  const { lead, ...named } = group
+  const reviewers = lead
+    ? [lead.email]
+    : (await prisma.user.findMany({ where: { isAdmin: true }, select: { email: true } })).map(
+        ({ email }) => email,
+      )
+  return { group: named, reviewers }
+}
+
+export type Decision = {
+  status: 'member' | 'rejected'
+  group: { kind: GroupKind; name: string; slug: string }
+  applicant: { email: string }
+  /** Who decided: a vacancy's reply goes out in their name. */
+  decider: { email: string; name: string }
+}
+
+/**
+ * Rule 13: the lead of the group or an admin accepts (`member`) or rejects an application that
+ * waits. Returns what its email needs; null, changing nothing, for anybody else and for one
+ * that waits no more.
+ */
+export async function decide(
+  person: Person,
+  membershipId: string,
+  status: 'member' | 'rejected',
+): Promise<Decision | null> {
+  const where = { id: membershipId, status: 'pending', group: managedBy(person) } as const
+  const application = await prisma.membership.findFirst({
+    where,
+    select: {
+      group: { select: { kind: true, name: true, slug: true } },
+      user: { select: { email: true } },
+    },
+  })
+  if (!application) return null
+  // Only the row that still waits: of two who decide at once, the first one's stands.
+  const { count } = await prisma.membership.updateMany({
+    where,
+    data: { status, decidedAt: new Date(), decidedById: person.id },
+  })
+  if (count === 0) return null
+  // Accepted into a stream or a local group, the person is a member from here on (slice 3:
+  // their Discord role begins here).
+  return {
+    status,
+    group: application.group,
+    applicant: application.user,
+    decider: { email: person.email, name: person.name },
+  }
+}
+
+/**
+ * Rule 13: undoes the decision on an application: it waits again, and an accepted person is
+ * a member no more (slice 3: their Discord role ends here). Nothing is emailed. Returns the
+ * group; null, changing nothing, for anybody but its lead and admins, for an application that
+ * waits, and for the lead's own membership.
+ */
+export async function undoDecision(
+  person: Person,
+  membershipId: string,
+): Promise<{ kind: GroupKind; slug: string } | null> {
+  const membership = await prisma.membership.findFirst({
+    where: { id: membershipId, status: { in: ['member', 'rejected'] }, group: managedBy(person) },
+    select: { userId: true, group: { select: { kind: true, slug: true, leadId: true } } },
+  })
+  if (!membership || membership.userId === membership.group.leadId) return null
+  await prisma.membership.updateMany({
+    where: { id: membershipId, status: { in: ['member', 'rejected'] }, group: managedBy(person) },
+    data: { status: 'pending', decidedAt: null, decidedById: null },
+  })
+  const { kind, slug } = membership.group
+  return { kind, slug }
 }

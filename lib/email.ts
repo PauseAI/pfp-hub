@@ -14,6 +14,8 @@ export type OutgoingEmail = {
   subject: string
   html: string
   text: string
+  /** Where a reply goes, if not to the sender. */
+  replyTo?: string
 }
 
 export interface EmailTransport {
@@ -58,6 +60,7 @@ export async function sendEmail(email: {
   subject: string
   body: ReactElement
   from?: string
+  replyTo?: string
 }): Promise<void> {
   const apiKey = env.RESEND_API_KEY
   transport ??= apiKey ? new ResendTransport(apiKey) : new LogTransport()
@@ -65,6 +68,7 @@ export async function sendEmail(email: {
     from: email.from ?? FROM,
     to: email.to,
     subject: email.subject,
+    ...(email.replyTo && { replyTo: email.replyTo }),
     html: await render(email.body),
     text: await render(email.body, { plainText: true }),
   })

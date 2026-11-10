@@ -3,12 +3,25 @@ import { Marks, NOT_BLANK, TextArea, TextField } from '@/components/form'
 import { MemberList } from '@/components/group-view'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
-import { Block, button, Crumb, Empty, MarkdownLink, PageHead, quietAction } from '@/components/ui'
+import Link from 'next/link'
+import {
+  Block,
+  button,
+  Crumb,
+  Empty,
+  HiddenBadge,
+  MarkdownLink,
+  PageHead,
+  quietAction,
+  textLink,
+} from '@/components/ui'
 import { getManaged, type ManagedGroup } from '@/data/manage'
-import { listMembers } from '@/data/memberships'
+import { listApplications, listMembers } from '@/data/memberships'
 import type { GroupKind } from '@/generated/prisma/client'
 import { minutesLabel } from '@/lib/format'
 import { groupPath } from '@/lib/links'
+import { HOURS } from '@/lib/profile'
+import { stateName } from '@/lib/zip'
 import {
   FIELDS,
   FOR_MEMBERS,
@@ -22,7 +35,16 @@ import {
   type ContentField,
 } from '@/lib/manage'
 import { requireOnboarded } from '@/lib/session'
-import { deleteGroup, moveStepDown, moveStepUp, openStep, saveManage } from './actions'
+import {
+  acceptApplication,
+  deleteGroup,
+  moveStepDown,
+  moveStepUp,
+  openStep,
+  rejectApplication,
+  saveManage,
+  undoApplication,
+} from './actions'
 
 // Manage (Spec 18): the one page of a group's lead and of admins, for a stream, a local group,
 // Quick actions and a vacancy. Top to bottom: the members; what the group's pages show, first
@@ -34,9 +56,11 @@ import { deleteGroup, moveStepDown, moveStepUp, openStep, saveManage } from './a
 // arrows, its line, "Add a step") saves too before doing its part (./actions.ts), so that no
 // button takes typed text away. A step's own texts are in a form of its own, behind its line.
 //
-// Where the later slices attach: the applications that wait and those decided come first, above
-// the members (slice 2), their Accept and Reject buttons of this form like the arrows; who of
-// the members has connected Discord, and the group's channel, among what admins set (slice 3).
+// First come the applications that wait, with Accept and Reject, and the decided ones with
+// Undo: buttons of this form like the arrows (Spec 18). Quick actions takes no applications.
+//
+// Where slice 3 attaches: who of the members has connected Discord, and the group's channel,
+// among what admins set.
 
 const NOTICES: Record<string, string> = {
   content: 'Check the name, the ZIP code and the link.',
@@ -82,15 +106,22 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   const notice = typeof error === 'string' && Object.hasOwn(NOTICES, error) ? NOTICES[error] : null
   // A vacancy has applicants and no members (Spec 16).
   const members = group.kind === 'vacancy' ? null : await listMembers(person, group.id)
+  const applications =
+    group.kind === 'quick_actions' ? null : await listApplications(person, group.id)
   const fields = FIELDS[group.kind]
-  const settings: Record<string, string | null> = person.isAdmin
-    ? { slug: group.slug, leadEmail: group.leadEmail }
+  const settings: Record<string, string | boolean | null> = person.isAdmin
+    ? { slug: group.slug, leadEmail: group.leadEmail, hidden: group.hidden }
     : {}
 
   return (
     <HubFrame person={person}>
       <Crumb href={groupPath(group)}>{group.name}</Crumb>
-      <PageHead tool eyebrow="Manage" title={group.name} />
+      <PageHead
+        tool
+        eyebrow="Manage"
+        title={group.name}
+        badge={<HiddenBadge hidden={group.hidden} />}
+      />
       <form action={saveManage} data-testid="manage-form">
         <input type="hidden" name="group" value={group.id} />
         {/* The first button of a form is what Enter in a field presses: Save, not a step's line. */}
@@ -102,6 +133,12 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           <p role="status" className="border-l-4 border-red pl-3 font-bold" data-testid="notice">
             {notice}
           </p>
+        )}
+
+        {applications && (
+          <Applications
+            applications={applications.filter(({ user }) => user.id !== group.leadId)}
+          />
         )}
 
         {members && (
@@ -146,6 +183,16 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
                 pattern="[a-z0-9]+(-[a-z0-9]+)*"
                 maxLength={SLUG_MAX}
               />
+              <label className="flex cursor-pointer items-center gap-3 text-[17px] font-bold">
+                <input
+                  type="checkbox"
+                  name="hidden"
+                  defaultChecked={group.hidden}
+                  className="size-5 accent-ink"
+                  data-testid="hide"
+                />
+                Hide from volunteers
+              </label>
             </div>
             <details className="mt-5" data-testid="remove">
               <summary className={`${quietAction} text-red`}>Remove from the hub</summary>
@@ -286,5 +333,112 @@ function Move({
     >
       <Icon name={up ? 'up' : 'down'} />
     </button>
+  )
+}
+
+type ApplicationRows = NonNullable<Awaited<ReturnType<typeof listApplications>>>
+
+const dayOf = (date: Date) =>
+  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })
+
+/**
+ * The applications (Spec 17, 18): those that wait, oldest first, each with what the applicant
+ * wrote and what a lead reviews of them, Accept and Reject; below, the decided ones, newest
+ * first, with Undo, which makes one wait again. The lead's own membership is none of them.
+ */
+function Applications({ applications }: { applications: ApplicationRows }) {
+  const waiting = applications.filter(({ status }) => status === 'pending')
+  const decided = applications
+    .filter(({ status, decidedAt }) => status !== 'pending' && decidedAt)
+    .sort((a, b) => Number(b.decidedAt) - Number(a.decidedAt))
+  return (
+    <Block title="Applications" id="applications" testId="applications">
+      {waiting.length > 0 ? (
+        <ul className="flex flex-col gap-4">
+          {waiting.map((application) => (
+            <Waiting key={application.id} application={application} />
+          ))}
+        </ul>
+      ) : (
+        <Empty testId="no-applications">No applications waiting.</Empty>
+      )}
+      {decided.length > 0 && (
+        <>
+          <h3 className="mt-6 mb-2 text-lg font-extrabold">Decided</h3>
+          <ul className="border-2 border-ink bg-paper" data-testid="decided">
+            {decided.map((application) => (
+              <li
+                key={application.id}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 border-line px-4 py-2.5 not-first:border-t"
+                data-testid="decided-application"
+              >
+                <Link href={`/p/${application.user.id}`} className="font-bold hover:underline">
+                  {application.user.name}
+                </Link>
+                <span className="text-[15px] text-muted">
+                  {application.status === 'member' ? 'Accepted' : 'Rejected'}
+                  {application.decidedBy && ` by ${application.decidedBy.name}`}
+                  {application.decidedAt && `, ${dayOf(application.decidedAt)}`}
+                </span>
+                <button
+                  formAction={undoApplication.bind(null, application.id)}
+                  className={`${quietAction} ml-auto`}
+                  data-testid="undo-decision"
+                >
+                  Undo
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Block>
+  )
+}
+
+/** An application that waits: who, from where, how many hours, what they wrote. */
+function Waiting({ application }: { application: ApplicationRows[number] }) {
+  const { user } = application
+  const facts = [
+    user.state && stateName(user.state),
+    user.hours && `${HOURS[user.hours]} a week`,
+    `applied ${dayOf(application.createdAt)}`,
+  ].filter(Boolean)
+  return (
+    <li className="border-2 border-ink bg-paper p-[18px] sm:p-6" data-testid="application">
+      <p className="text-[19px] font-extrabold">
+        <Link href={`/p/${user.id}`} className={textLink}>
+          {user.name}
+        </Link>
+      </p>
+      <p className="mb-3 text-[15px] text-muted">{facts.join(' · ')}</p>
+      {application.applicationText && (
+        <p className="mb-3 whitespace-pre-line" data-testid="application-text">
+          {application.applicationText}
+        </p>
+      )}
+      {user.about && (
+        <div className="mb-4 border-l-4 border-line pl-3 text-[15px]">
+          <p className="font-bold">About</p>
+          <p className="whitespace-pre-line">{user.about}</p>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-3">
+        <button
+          formAction={acceptApplication.bind(null, application.id)}
+          className={button.ink}
+          data-testid="accept"
+        >
+          Accept
+        </button>
+        <button
+          formAction={rejectApplication.bind(null, application.id)}
+          className={button.tool}
+          data-testid="reject"
+        >
+          Reject
+        </button>
+      </div>
+    </li>
   )
 }

@@ -15,11 +15,11 @@ const DOMAIN = 'seed.example'
 // Who to sign in as, and what their hub shows.
 const PERSONAS = [
   ['new', 'Jordan Miller', 'has not answered the onboarding yet; lives near the Detroit group'],
-  ['far', 'Casey Brooks', 'is in nothing and has no local group nearby'],
+  ['far', 'Casey Brooks', 'is in nothing and has no local group nearby; nothing sent yet'],
   ['applicant', 'Alex Rivera', 'waits on a stream, a local group and a vacancy; one rejection'],
   ['member', 'Morgan Lee', 'is in a stream (1 of 4 steps done), Quick actions and a local group'],
-  ['lead', 'Dana Whitfield', 'leads Town halls without being a member; two applications wait'],
-  ['admin', 'Pat Morgan', 'is an admin, without a ZIP code'],
+  ['lead', 'Dana Whitfield', 'leads Town halls without being a member; three applications wait'],
+  ['admin', 'Pat Morgan', 'is an admin, without a ZIP code; sees the hidden Campus groups'],
 ] as const
 
 type Step = { title: string; minutes?: number; body?: string; actionUrl?: string }
@@ -37,6 +37,7 @@ type Group = {
   zip?: string
   meetingLine?: string
   lumaUrl?: string
+  hidden?: boolean
   steps?: Step[]
 }
 
@@ -194,6 +195,16 @@ const GROUPS: Group[] = [
     'Wed Nov 11, 7 pm · Austin Central Library',
     'We’re tech workers, students and parents from Austin and Round Rock. Many of us work in tech, and that’s why we worry about where the race to superintelligence is going.',
   ),
+  {
+    kind: 'stream',
+    name: 'Campus groups',
+    slug: 'campus-groups',
+    hidden: true,
+    commitment: '2–3 hours a week, for a semester',
+    place: 'On your campus',
+    description:
+      'Start a People for a Pause group at your college: a table at the fair, a talk, a petition.',
+  },
   {
     kind: 'vacancy',
     name: 'Start a local group',
@@ -393,6 +404,7 @@ async function main() {
   }
 
   const groups: Record<string, string[]> = {}
+  const leads: Record<string, string | null> = {}
   for (const { lead, steps = [], ...group } of GROUPS) {
     const created = await prisma.group.create({
       data: {
@@ -403,12 +415,21 @@ async function main() {
       select: { id: true, steps: { orderBy: { position: 'asc' }, select: { id: true } } },
     })
     groups[group.slug] = [created.id, ...created.steps.map((step) => step.id)]
+    leads[group.slug] = lead ? people[lead] : null
   }
 
   for (const [person, group, status, applicationText, stepsDone = 0] of MEMBERSHIPS) {
     const [groupId, ...stepIds] = groups[group]
+    // Decided by the group's lead (an admin where it has none), a day ago.
+    const decided =
+      status === 'pending' || leads[group] === people[person]
+        ? {}
+        : {
+            decidedAt: new Date(Date.now() - 86_400_000),
+            decidedById: leads[group] ?? people.admin,
+          }
     await prisma.membership.create({
-      data: { userId: people[person], groupId, status, applicationText },
+      data: { userId: people[person], groupId, status, applicationText, ...decided },
     })
     await prisma.stepProgress.createMany({
       data: stepIds.slice(0, stepsDone).map((stepId) => ({ userId: people[person], stepId })),
