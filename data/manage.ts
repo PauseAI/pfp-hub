@@ -33,6 +33,7 @@ const managedFields = {
   zip: true,
   meetingLine: true,
   lumaUrl: true,
+  hidden: true,
   leadId: true,
   lead: { select: { email: true } },
   steps: {
@@ -239,8 +240,8 @@ export async function addGroup(
 }
 
 /**
- * Rule 11: an admin sets a group's address and its lead, by the lead's email address (null: no
- * lead), of the two what it is given (lib/manage.ts, `changed`). Whoever is newly named lead
+ * Rule 11: an admin sets a group's address, its lead, by the lead's email address (null: no
+ * lead), and whether it is hidden (rule 14), of the three what it is given (lib/manage.ts, `changed`). Whoever is newly named lead
  * becomes a member of the group, whatever they were in it before; a lead who is replaced
  * stays one. Quick actions and a vacancy have no lead. 'unknown-lead' if nobody has that
  * address, 'address-taken' if another group has the address, null for anybody but an admin:
@@ -249,7 +250,7 @@ export async function addGroup(
 export async function updateSettings(
   person: Person,
   groupId: string,
-  { slug, leadEmail }: Partial<Settings>,
+  { slug, leadEmail, hidden }: Partial<Settings>,
 ): Promise<GroupPlace | 'unknown-lead' | 'address-taken' | null> {
   if (!person.isAdmin) return null
   const group = await prisma.group.findUnique({
@@ -284,7 +285,7 @@ export async function updateSettings(
       : []
   try {
     await prisma.$transaction([
-      prisma.group.update({ where: { id: groupId }, data: { slug, leadId } }),
+      prisma.group.update({ where: { id: groupId }, data: { slug, leadId, hidden } }),
       ...admit,
     ])
   } catch (error) {

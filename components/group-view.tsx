@@ -5,7 +5,7 @@ import { listGroups, type GroupPage } from '@/data/groups'
 import { listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
 import { firstNameOf, initialsOf, milesLabel, minutesLabel, webLink } from '@/lib/format'
-import { groupPath, managePath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
+import { applyPath, groupPath, managePath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
 import { FIELDS, hasSteps } from '@/lib/manage'
 import { KIND, milesTo } from './group-cards'
 import { HubFrame } from './hub-frame'
@@ -16,11 +16,13 @@ import {
   button,
   Crumb,
   ExternalMark,
+  HiddenBadge,
   MetaItem,
   MetaList,
   PageHead,
   StatusBadge,
   textLink,
+  WaitingCount,
 } from './ui'
 
 // The page of a stream, of Quick actions, of a local group and of a vacancy: one page in every
@@ -29,14 +31,12 @@ import {
 // alone: `group.memberContent` is there for a member and for whoever manages the group,
 // `group.membership` says where the person stands. Nothing here asks who the person is.
 //
-// Its lead and admins get Manage beside the link back (Spec 18; `group.canManage`), where they
-// change all of it (app/manage/).
+// Its lead and admins get Manage beside the link back (Spec 18; `group.canManage`), with the
+// number of applications that wait, where they change all of it and decide the applications
+// (app/manage/).
 //
-// Where the later slices attach:
-// - `CallToAction`: "Apply to join" and "Apply" stand here and do nothing yet (slice 2 links
-//   its apply page); for a member, Discord's button comes here (slice 3).
-// - `ManageLink`: the number of applications that wait (slice 2).
-// - `MemberParts`: the Discord channel line, between the instructions and the resources.
+// Where slice 3 attaches: for a member, Discord's button comes into `CallToAction`; the
+// Discord channel line into `MemberParts`, between the instructions and the resources.
 
 export async function GroupView({ person, group }: { person: Person; group: GroupPage }) {
   const isVacancy = group.kind === 'vacancy'
@@ -57,7 +57,12 @@ export async function GroupView({ person, group }: { person: Person; group: Grou
       <PageHead
         eyebrow={isVacancy && !isListed ? 'Local groups' : KIND[group.kind]}
         title={group.name}
-        badge={<StatusBadge status={group.membership} vacancy={isVacancy} />}
+        badge={
+          <>
+            <StatusBadge status={group.membership} vacancy={isVacancy} />
+            <HiddenBadge hidden={group.hidden} />
+          </>
+        }
         action={<CallToAction person={person} group={group} />}
       >
         <MetaList>
@@ -103,11 +108,11 @@ export async function GroupView({ person, group }: { person: Person; group: Grou
   )
 }
 
-/** The way to Manage, for the group's lead and for admins (Spec 18). */
+/** The way to Manage, for the group's lead and for admins, with the applications that wait. */
 function ManageLink({ group }: { group: GroupPage }) {
   return (
-    <Link href={managePath(group)} className={button.tool} data-testid="manage">
-      Manage
+    <Link href={managePath(group)} className={`${button.tool} gap-2`} data-testid="manage">
+      Manage <WaitingCount count={group.waiting} />
     </Link>
   )
 }
@@ -133,9 +138,9 @@ function About({ group }: { group: GroupPage }) {
 
 /**
  * The call to action beside the title, while the person is not in and does not wait: Join for
- * Quick actions, which works; "Apply to join" for a stream or a local group and "Apply" for a
- * vacancy, which stand here and do nothing until slice 2 gives them their page. A lead does
- * not apply to their own group.
+ * Quick actions; "Apply to join" for a stream or a local group and "Apply" for a vacancy, to
+ * its apply page (Spec 14, 16), again after a rejection. A lead does not apply to their own
+ * group, and a hidden one takes no applications (rule 14).
  */
 function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
   if (group.membership === 'member' || group.membership === 'pending') return null
@@ -149,16 +154,11 @@ function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
       </form>
     )
   }
-  if (group.lead?.id === person.id) return null
+  if (group.lead?.id === person.id || group.hidden) return null
   return (
-    <button
-      type="button"
-      disabled
-      className={`${button.primary} min-w-[150px] disabled:cursor-not-allowed disabled:hover:border-red disabled:hover:bg-red`}
-      data-testid="apply"
-    >
+    <Link href={applyPath(group)} className={`${button.primary} min-w-[150px]`} data-testid="apply">
       {group.kind === 'vacancy' ? 'Apply' : 'Apply to join'}
-    </button>
+    </Link>
   )
 }
 

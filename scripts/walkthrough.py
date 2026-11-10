@@ -138,13 +138,13 @@ def newcomer(w):
     tid("save-profile").click()
     expect(tid("page-head")).to_contain_text("Michigan")
 
-    # The last line: Start a local group, and the vacancies (Spec 16). Apply stands there, not working yet.
+    # The last line: Start a local group, and the vacancies (Spec 16).
     w.home()
     tid("start-a-group").click()
     expect(tid("page-head")).to_contain_text("Start a local group")
     expect(page.get_by_text("huge amount of work")).to_be_visible()
     expect(tid("apply")).to_have_text("Apply")
-    expect(tid("apply")).to_be_disabled()
+    expect(tid("apply")).to_have_attribute("href", "/apply/start-a-local-group")
     w.shot("vacancy")
     tid("back").click()  # Start a local group is no volunteer vacancy: back to the main page
     expect(tid("start-a-group")).to_be_visible()
@@ -165,7 +165,6 @@ def newcomer(w):
     expect(tid("page-head")).to_contain_text("Chicago, IL · 202 mi from you")
     expect(tid("page-head")).to_contain_text("Every other Tuesday, 6:30 pm")
     expect(tid("apply")).to_have_text("Apply to join")
-    expect(tid("apply")).to_be_disabled()
     expect(tid("expectations")).to_contain_text("What Elena expects")
     for members_only in ("instructions", "resources", "next-meeting", "members"):
         expect(tid(members_only)).to_have_count(0)
@@ -174,7 +173,7 @@ def newcomer(w):
     # A stream from outside (Spec 11): Apply to join, description, expectations, the steps with their times.
     w.home()
     w.open_card("town-halls")
-    expect(tid("apply")).to_be_disabled()
+    expect(tid("apply")).to_be_visible()
     expect(tid("expectations")).to_contain_text("What Dana expects")
     expect(tid("steps").locator("li")).to_have_count(4)
     expect(tid("steps")).to_contain_text("1.5 hours")
@@ -245,14 +244,53 @@ def newcomer(w):
 
 
 def far_away(w):
+    """Nothing nearby; then applying (Spec 14, 16): to a stream, with its commitment ticked, and to a vacancy."""
+    page, tid = w.page, w.tid
     w.sign_in("far")
-    expect(w.tid("none-nearby")).to_have_text("No local groups nearby.")
-    expect(w.tid("join-group").get_by_test_id("browse-groups")).to_be_visible()
+    expect(tid("none-nearby")).to_have_text("No local groups nearby.")
+    expect(tid("join-group").get_by_test_id("browse-groups")).to_be_visible()
     w.shot("main-nothing-nearby")
+
+    w.open_card("op-eds")
+    tid("apply").click()
+    expect(page).to_have_url(re.compile(r"/apply/op-eds$"))
+    expect(tid("expectations")).to_contain_text("What Sam expects")
+    expect(tid("commit")).to_be_visible()
+    expect(page.get_by_text("I can commit a few hours, once")).to_be_visible()
+    w.shot("apply-stream")
+    tid("application-text").fill("The Anchorage Daily News, about what fishing towns stand to lose.")
+    tid("send-application").click()
+    expect(page).to_have_url(re.compile(r"/apply/op-eds$"))  # the browser wants the box ticked
+    tid("commit").check()
+    tid("send-application").click()
+    expect(page).to_have_url(re.compile(r"/s/op-eds$"))
+    expect(tid("page-head").get_by_test_id("badge")).to_have_text("Pending")
+    expect(tid("pending")).to_contain_text("Sam usually reviews applications within two days.")
+    expect(tid("apply")).to_have_count(0)
+    w.goto("/apply/op-eds")  # sent: the apply page leads back
+    expect(page).to_have_url(re.compile(r"/s/op-eds$"))
+    w.home()
+    expect(tid("card-op-eds").get_by_test_id("badge")).to_have_text("Pending")
+
+    w.goto("/v/media-outreach")
+    tid("apply").click()
+    expect(page.get_by_label("Why would you be a good fit?")).to_be_visible()
+    expect(tid("commit")).to_have_count(0)
+    w.shot("apply-vacancy")
+    tid("application-text").fill("I ran the newsletter of our fishermen's union for six years.")
+    tid("send-application").click()
+    expect(tid("pending")).to_contain_text("We’ll email you within a week to set up a call.")
+
+    # Quick actions takes no application; a hidden stream is nowhere (rule 14).
+    w.lost = True
+    for path in ("/apply/quick-actions", "/s/campus-groups", "/apply/campus-groups"):
+        w.goto(path)
+        expect(tid("page-head")).to_contain_text("Page not found")
+    w.lost = False
 
 
 def applicant(w):
-    """Applications that wait (Spec 8, 9, 14, 16): there is no way to send one yet, so the seed holds them."""
+    """Applications that wait (Spec 8, 9, 14, 16), as the seed holds them; one rejected, to apply to again."""
     page, tid = w.page, w.tid
     w.sign_in("applicant")
     assert w.cards("yours") == ["card-detroit-area", "card-town-halls"], w.cards("yours")
@@ -364,6 +402,7 @@ def lead(w):
     page, tid = w.page, w.tid
     w.sign_in("lead")
     assert w.cards("yours") == ["card-town-halls"], w.cards("yours")
+    expect(tid("card-town-halls").get_by_test_id("waiting")).to_have_text("3 to review")
     expect(tid("add-to-hub")).to_have_count(0)
     w.shot("main-lead")
     w.open_card("town-halls")
@@ -372,7 +411,7 @@ def lead(w):
     expect(tid("instructions")).to_be_visible()
     expect(tid("progress")).to_have_count(0)
     expect(tid("steps").locator("a")).to_have_count(4)
-    expect(tid("manage")).to_have_text("Manage")
+    expect(tid("manage")).to_have_text("Manage 3")
     w.shot("stream-lead")
     tid("steps").locator("a").first.click()
     expect(tid("page-head")).to_contain_text("Step 1 of 4")
@@ -392,6 +431,35 @@ def lead(w):
     expect(tid("manage-step").first.get_by_test_id("move-up")).to_be_disabled()
     expect(tid("manage-step").last.get_by_test_id("move-down")).to_be_disabled()
     w.shot("manage-stream")
+
+    # The applications (Spec 17, 18): those that wait, oldest first, with what the lead reviews; Accept, Reject,
+    # and Undo of a decision. Each saves what was typed first.
+    expect(tid("application")).to_have_count(3)
+    expect(tid("application").first).to_contain_text("Alex Rivera")
+    expect(tid("application").first).to_contain_text("Michigan · 2–5 hours a week")
+    expect(tid("application").first).to_contain_text("I’m signed up for the workshop on Nov 10.")
+    expect(tid("application").first).to_contain_text("Pharmacist and parent in Dearborn")
+    expect(tid("decided-application")).to_have_count(1)
+    expect(tid("decided-application")).to_contain_text("Morgan Lee")
+    expect(tid("decided-application")).to_contain_text("Accepted by Dana Whitfield")
+    w.shot("manage-applications")
+    page.get_by_label("Commitment").fill("About 3 hours a month")
+    tid("application").filter(has_text="Maria Gonzalez").get_by_test_id("accept").click()
+    expect(page).to_have_url(re.compile(r"/manage/town-halls#applications$"))
+    expect(page.get_by_label("Commitment")).to_have_value("About 3 hours a month")  # saved by Accept
+    tid("application").filter(has_text="Kevin Doyle").get_by_test_id("reject").click()
+    expect(tid("application")).to_have_count(1)
+    expect(tid("decided-application")).to_have_count(3)
+    expect(tid("decided-application").first).to_contain_text("Kevin Doyle")
+    expect(tid("decided-application").first).to_contain_text("Rejected by Dana Whitfield")
+    expect(tid("manage-members").locator("li")).to_contain_text(["Maria Gonzalez", "Morgan Lee"])
+    w.shot("manage-decided")
+    tid("decided-application").first.get_by_test_id("undo-decision").click()
+    expect(tid("application")).to_have_count(2)
+    expect(tid("application").last).to_contain_text("Kevin Doyle")
+    tid("back").click()
+    expect(tid("manage")).to_have_text("Manage 2")
+    tid("manage").click()
 
     # The content, on the same page: saved, it is on the group's page, its markdown rendered.
     expect(page.get_by_label("Name")).to_have_value("Town halls")
@@ -479,7 +547,35 @@ def admin(w):
     w.sign_in("admin")
     expect(tid("none-nearby")).to_be_visible()
     expect(tid("add-to-hub")).to_have_text("Add to the hub")
+    expect(tid("card-campus-groups").get_by_test_id("hidden")).to_have_text("Hidden")
     w.shot("main-admin")
+
+    # A vacancy's applications are the core team's: Accept sends the call email and makes nobody a member.
+    w.goto("/v/media-outreach")
+    expect(tid("manage")).to_have_text("Manage 2")
+    tid("manage").click()
+    expect(tid("application")).to_have_count(2)
+    expect(tid("manage-members")).to_have_count(0)
+    tid("application").filter(has_text="Casey Brooks").get_by_test_id("accept").click()
+    expect(tid("decided-application")).to_contain_text("Accepted by Pat Morgan")
+    w.shot("manage-vacancy-applications")
+
+    # A hidden stream: its lead and admins see it, marked; the box in Admin hides it and shows it again.
+    w.goto("/s/campus-groups")
+    expect(tid("page-head").get_by_test_id("hidden")).to_be_visible()
+    expect(tid("apply")).to_have_count(0)
+    w.shot("stream-hidden")
+    tid("manage").click()
+    expect(tid("hide")).to_be_checked()
+    tid("hide").uncheck()
+    tid("save").click()
+    expect(tid("saved")).to_be_visible()
+    expect(tid("page-head").get_by_test_id("hidden")).to_have_count(0)
+    tid("hide").check()
+    tid("save").click()
+    expect(tid("page-head").get_by_test_id("hidden")).to_be_visible()
+    w.home()
+
     tid("browse-groups").click()
     expect(tid("page-head")).to_contain_text("All local groups")
     assert w.cards() == ["card-austin", "card-chicago", "card-detroit-area", "card-nashville"], w.cards()
@@ -555,7 +651,7 @@ def admin(w):
     tid("manage").click()
     expect(tid("manage-members").locator("li")).to_contain_text(["Morgan Lee · lead"])
     w.home()
-    assert w.cards("join-stream") == ["card-op-eds", "card-phones", "card-town-halls", "card-quick-actions"], w.cards("join-stream")
+    assert w.cards("join-stream") == ["card-campus-groups", "card-op-eds", "card-phones", "card-town-halls", "card-quick-actions"], w.cards("join-stream")
 
     # A local group needs its ZIP code; with it, it is on the list of all local groups.
     tid("add-to-hub").click()

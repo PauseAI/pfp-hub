@@ -28,7 +28,14 @@ import type { Person } from './people'
  *     and the steps of a stream or of Quick actions. Nobody else changes any of it, and a lead
  *     nothing of a group that is not theirs.
  * 11. Admins alone add a group to the hub, name or change its lead (who becomes a member with
- *     that), change its page's address, and take it out of the hub again.
+ *     that), change its page's address, hide it and show it again, and take it out of the hub.
+ * 12. Anyone signed in applies to a stream, a local group or a vacancy, with a text: not to one
+ *     they lead, are in or wait on already. Whoever was rejected applies again.
+ * 13. The lead of a group and admins decide its applications: accept or reject one that waits,
+ *     and undo a decision, which makes it wait again. Admins alone decide those of a vacancy
+ *     and of a group without a lead. A lead's own membership is nobody's to undo.
+ * 14. A hidden group is left out of every list and page for whoever does not manage it, and
+ *     takes no applications.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
@@ -49,6 +56,11 @@ export function canManage(person: Person, group: Led): boolean {
  */
 export function managedBy(person: Person): Prisma.GroupWhereInput {
   return person.isAdmin ? {} : { leadId: person.id }
+}
+
+/** Rule 14: the groups the person may see at all: every one they manage, and those not hidden. */
+export function visibleTo(person: Person): Prisma.GroupWhereInput {
+  return person.isAdmin ? {} : { OR: [{ hidden: false }, { leadId: person.id }] }
 }
 
 /** Rule 3: `membership` is the person's own status in the group, null if they have none. */

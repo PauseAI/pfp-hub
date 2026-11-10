@@ -12,7 +12,15 @@ import {
   updateSettings,
   updateStep,
 } from './manage'
-import { joinQuickActions, listApplications, listMembers, listOwnMemberships } from './memberships'
+import {
+  applyTo,
+  decide,
+  joinQuickActions,
+  listApplications,
+  listMembers,
+  listOwnMemberships,
+  undoDecision,
+} from './memberships'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { getProfile, updateOwnProfile } from './profiles'
@@ -838,5 +846,153 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       { slug: 'town-halls', leadId: lead.id },
     ])
     expect(await prisma.membership.count()).toBe(4)
+  })
+})
+
+describe('rule 12: anyone signed in applies to a stream, a local group or a vacancy', () => {
+  it('makes an application that waits, which its lead reads, with the lead to tell', async () => {
+    expect(await applyTo(stranger, localGroup.id, 'I live nearby')).toEqual({
+      group: { id: localGroup.id, kind: 'local_group', name: 'Iowa City', slug: 'iowa-city' },
+      reviewers: [otherLead.email],
+    })
+
+    expect(await listOwnMemberships(stranger)).toMatchObject([
+      { status: 'pending', applicationText: 'I live nearby', group: { slug: 'iowa-city' } },
+    ])
+    expect(await listApplications(otherLead, localGroup.id)).toContainEqual(
+      expect.objectContaining({ status: 'pending', applicationText: 'I live nearby' }),
+    )
+    // The applicant sees their own application only; another group's lead none of it.
+    expect(await listApplications(stranger, localGroup.id)).toBeNull()
+    expect(await listApplications(lead, localGroup.id)).toBeNull()
+  })
+
+  it('tells the admins where the group has no lead, as a vacancy has none', async () => {
+    const vacancy = await createGroup({ kind: 'vacancy', slug: 'media' })
+
+    expect(await applyTo(stranger, vacancy.id, 'I did PR')).toMatchObject({
+      reviewers: [admin.email],
+    })
+    expect(await listApplications(admin, vacancy.id)).toMatchObject([{ status: 'pending' }])
+  })
+
+  it('lets one who was rejected apply again, in the same row, which waits anew', async () => {
+    expect(await applyTo(rejected, stream.id, 'Second try')).not.toBeNull()
+
+    expect(await listOwnMemberships(rejected)).toMatchObject([
+      { status: 'pending', applicationText: 'Second try', decidedAt: null },
+    ])
+    expect(await prisma.membership.count({ where: { userId: rejected.id } })).toBe(1)
+  })
+
+  it('changes nothing for whoever is in, waits or leads, for Quick actions and for nothing', async () => {
+    const quick = await createGroup({ kind: 'quick_actions', slug: 'quick-actions' })
+    expect(await applyTo(member, stream.id, 'Again')).toBeNull()
+    expect(await applyTo(applicant, stream.id, 'Again')).toBeNull()
+    expect(await applyTo(lead, stream.id, 'Mine')).toBeNull()
+    expect(await applyTo(stranger, quick.id, 'Let me in')).toBeNull()
+    expect(await applyTo(stranger, 'no-such-group', 'Let me in')).toBeNull()
+
+    expect(await listApplications(lead, stream.id)).toMatchObject([
+      { status: 'member', applicationText: 'I would like to help' },
+      { status: 'pending', applicationText: 'Please let me in' },
+      { status: 'rejected' },
+    ])
+    expect(await listOwnMemberships(stranger)).toEqual([])
+  })
+})
+
+describe('rule 13: the lead of a group and admins decide its applications', () => {
+  const idOf = async (person: Person) =>
+    (await prisma.membership.findFirstOrThrow({ where: { userId: person.id, groupId: stream.id } }))
+      .id
+
+  it('lets the lead accept one that waits, who is a member from then on', async () => {
+    const decision = await decide(lead, await idOf(applicant), 'member')
+
+    expect(decision).toEqual({
+      status: 'member',
+      group: { kind: 'stream', name: 'Town halls', slug: 'town-halls' },
+      applicant: { email: applicant.email },
+      decider: { email: lead.email, name: 'Lead' },
+    })
+    expect(await getGroup(applicant, 'town-halls')).toMatchObject({
+      membership: 'member',
+      memberContent: { instructions: 'Instructions for members' },
+    })
+    expect(await listApplications(lead, stream.id)).toContainEqual(
+      expect.objectContaining({ status: 'member', decidedBy: { id: lead.id, name: 'Lead' } }),
+    )
+  })
+
+  it('lets an admin reject, once: a decided one is not decided again', async () => {
+    const id = await idOf(applicant)
+    expect(await decide(admin, id, 'rejected')).toMatchObject({ status: 'rejected' })
+    expect(await decide(lead, id, 'member')).toBeNull()
+    expect((await getGroup(applicant, 'town-halls'))?.membership).toBe('rejected')
+  })
+
+  it('undoes a decision: the application waits again, and a member is one no more', async () => {
+    const id = await idOf(member)
+    expect(await undoDecision(lead, id)).toEqual({ kind: 'stream', slug: 'town-halls' })
+
+    expect(await getGroup(member, 'town-halls')).toMatchObject({
+      membership: 'pending',
+      memberContent: null,
+    })
+    expect(await undoDecision(lead, id)).toBeNull() // it waits: nothing to undo
+    expect(await undoDecision(admin, await idOf(rejected))).not.toBeNull()
+  })
+
+  it('undoes nobody’s being lead', async () => {
+    const own = await prisma.membership.create({
+      data: { userId: lead.id, groupId: stream.id, status: 'member' },
+    })
+    expect(await undoDecision(lead, own.id)).toBeNull()
+    expect(await undoDecision(admin, own.id)).toBeNull()
+  })
+
+  it('lets nobody else decide: a member, the applicant, a stranger, another group’s lead', async () => {
+    const id = await idOf(applicant)
+    for (const person of [member, applicant, stranger, otherLead]) {
+      expect(await decide(person, id, 'member')).toBeNull()
+      expect(await undoDecision(person, await idOf(member))).toBeNull()
+    }
+    expect(await listApplications(lead, stream.id)).toMatchObject([
+      { status: 'member' },
+      { status: 'pending' },
+      { status: 'rejected' },
+    ])
+  })
+})
+
+describe('rule 14: a hidden group is for those who manage it only', () => {
+  beforeEach(async () => {
+    await updateSettings(admin, stream.id, { hidden: true })
+  })
+
+  it('leaves it out of every list and page for everybody else, its members included', async () => {
+    for (const person of [member, applicant, stranger, otherLead]) {
+      expect(await getGroup(person, 'town-halls')).toBeNull()
+      expect((await listGroups(person)).map(({ slug }) => slug)).toEqual(['iowa-city'])
+      expect((await listOwnGroups(person)).map(({ slug }) => slug)).not.toContain('town-halls')
+    }
+    expect(await applyTo(stranger, stream.id, 'Let me in')).toBeNull()
+  })
+
+  it('shows it to its lead and to admins, marked hidden, with the applications waiting', async () => {
+    for (const person of [lead, admin]) {
+      expect(await getGroup(person, 'town-halls')).toMatchObject({ hidden: true, waiting: 1 })
+      expect((await listGroups(person)).map(({ slug }) => slug)).toContain('town-halls')
+    }
+    expect(await listOwnGroups(lead)).toMatchObject([{ slug: 'town-halls', waiting: 1 }])
+    expect((await getGroup(member, 'iowa-city'))?.waiting).toBeNull()
+  })
+
+  it('is hidden and shown again by admins alone', async () => {
+    expect(await updateSettings(lead, stream.id, { hidden: false })).toBeNull()
+    expect(await getGroup(stranger, 'town-halls')).toBeNull()
+    await updateSettings(admin, stream.id, { hidden: false })
+    expect(await getGroup(stranger, 'town-halls')).not.toBeNull()
   })
 })

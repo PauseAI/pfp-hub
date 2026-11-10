@@ -1,7 +1,7 @@
 import type { GroupKind, MembershipStatus, Prisma, Step } from '@/generated/prisma/client'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { canManage, seesMemberContent } from './rules'
+import { canManage, seesMemberContent, visibleTo } from './rules'
 
 // Rule 1: what anyone signed in may read of a group.
 const publicFields = {
@@ -14,6 +14,8 @@ const publicFields = {
   commitment: true,
   place: true,
   zip: true,
+  /** Only those who manage a hidden group see it at all (rule 14). */
+  hidden: true,
   lead: { select: { id: true, name: true } },
 } satisfies Prisma.GroupSelect
 
@@ -52,14 +54,27 @@ export type GroupPage = GroupSummary & {
   /** Each with whether the person has marked it done. */
   steps: (Step & { done: boolean })[]
   canManage: boolean
-  /** Null unless the person is a member or manages the group. */
+  /** The applications that wait (Spec 18); null unless the person manages the group. */
+  waiting: number | null
+  /** Null unless the person is a member or manages the group; a vacancy keeps nothing for them. */
   memberContent: Prisma.GroupGetPayload<{ select: typeof memberFields }> | null
 }
 
-/** Every group, or those of one kind, by name: the public content. */
+/** Rule 4: how many applications wait in each of these groups. */
+async function countWaiting(groupIds: string[]): Promise<Map<string, number>> {
+  if (groupIds.length === 0) return new Map()
+  const counts = await prisma.membership.groupBy({
+    by: ['groupId'],
+    where: { groupId: { in: groupIds }, status: 'pending' },
+    _count: true,
+  })
+  return new Map(counts.map(({ groupId, _count }) => [groupId, _count]))
+}
+
+/** Every group the person may see, or those of one kind, by name: the public content. */
 export async function listGroups(person: Person, kind?: GroupKind): Promise<GroupSummary[]> {
   const groups = await prisma.group.findMany({
-    where: { kind },
+    where: { kind, ...visibleTo(person) },
     orderBy: { name: 'asc' },
     select: { ...publicFields, ...sizeAndOwnStatus(person) },
   })
@@ -72,8 +87,8 @@ export async function listGroups(person: Person, kind?: GroupKind): Promise<Grou
 
 /** One group's page: the public content, and for members what the group keeps for them. */
 export async function getGroup(person: Person, slug: string): Promise<GroupPage | null> {
-  const group = await prisma.group.findUnique({
-    where: { slug },
+  const group = await prisma.group.findFirst({
+    where: { slug, ...visibleTo(person) },
     select: {
       ...publicFields,
       ...memberFields,
@@ -96,15 +111,18 @@ export async function getGroup(person: Person, slug: string): Promise<GroupPage 
     ...page
   } = group
   const membership = memberships[0]?.status ?? null
+  const manages = canManage(person, { leadId })
   return {
     ...page,
     steps: steps.map(({ progress, ...step }) => ({ ...step, done: progress.length > 0 })),
     memberCount: _count.memberships,
     membership,
-    canManage: canManage(person, { leadId }),
-    memberContent: seesMemberContent(person, { leadId }, membership)
-      ? { instructions, resources, meetingLine, lumaUrl, discordChannelId }
-      : null,
+    canManage: manages,
+    waiting: manages ? ((await countWaiting([page.id])).get(page.id) ?? 0) : null,
+    memberContent:
+      page.kind !== 'vacancy' && seesMemberContent(person, { leadId }, membership)
+        ? { instructions, resources, meetingLine, lumaUrl, discordChannelId }
+        : null,
   }
 }
 
@@ -113,10 +131,12 @@ export type OwnGroup = GroupSummary & {
   steps: { id: string; title: string; done: boolean }[]
   /** A local group's next meeting; null unless the person is a member or manages the group. */
   meetingLine: string | null
+  /** The applications that wait; null unless the person manages the group. */
+  waiting: number | null
 }
 
 /**
- * Rules 2 and 3: the groups the person is a member of, waits on an application to, or leads,
+ * Rules 2, 3 and 4: the groups the person is a member of, waits on an application to, or leads,
  * by name, with their own progress in each.
  */
 export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
@@ -126,6 +146,7 @@ export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
         { memberships: { some: { userId: person.id, status: { in: ['pending', 'member'] } } } },
         { leadId: person.id },
       ],
+      AND: [visibleTo(person)],
     },
     orderBy: { name: 'asc' },
     select: {
@@ -139,6 +160,9 @@ export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
       },
     },
   })
+  const waiting = await countWaiting(
+    groups.filter((group) => canManage(person, group)).map(({ id }) => id),
+  )
   return groups.map(({ _count, memberships, leadId, meetingLine, steps, ...group }) => {
     const membership = memberships[0]?.status ?? null
     return {
@@ -147,6 +171,7 @@ export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
       membership,
       steps: steps.map(({ progress, ...step }) => ({ ...step, done: progress.length > 0 })),
       meetingLine: seesMemberContent(person, { leadId }, membership) ? meetingLine : null,
+      waiting: canManage(person, { leadId }) ? (waiting.get(group.id) ?? 0) : null,
     }
   })
 }

@@ -148,22 +148,23 @@ export function slugOf(name: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
-export type Settings = { slug: string; leadEmail: string | null }
+export type Settings = { slug: string; leadEmail: string | null; hidden: boolean }
 
 /**
- * What only admins set (Spec 15): the page's address, and the lead by their email address,
- * none for no lead. Null unless both are sound.
+ * What only admins set (Spec 15): the page's address, the lead by their email address, none
+ * for no lead, and whether the group is hidden until it is ready (its checkbox). Null unless
+ * the address and the email are sound.
  */
 export function readSettings(form: FormData): Settings | null {
   const slug = oneLine(form.get('slug'))
   const typed = oneLine(form.get('leadEmail'))
   const leadEmail = typed ? normalizeEmail(typed) : null
   if (!isSlug(slug) || (typed && !leadEmail)) return null
-  return { slug, leadEmail }
+  return { slug, leadEmail, hidden: form.get('hidden') === 'on' }
 }
 
 /** What a form shows of a value, to tell on Save whether its user changed it. */
-export function mark(value: string | number | null | undefined): string {
+export function mark(value: string | number | boolean | null | undefined): string {
   return createHash('sha256')
     .update(String(value ?? ''))
     .digest('base64url')
