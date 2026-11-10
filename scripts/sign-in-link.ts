@@ -4,7 +4,7 @@
 // mail can be delivered it is the only way into the hub. `--create` adds the person if nobody
 // has that address; `--admin` makes them an admin. It talks to the database in DATABASE_URL
 // and builds the link from BETTER_AUTH_URL: to act on production, set both to production's
-// (README, Sign-in links).
+// (README, Deploy).
 import './load-env'
 import { parseArgs } from 'node:util'
 import { prisma } from '@/data/prisma'
