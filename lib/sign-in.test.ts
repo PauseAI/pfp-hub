@@ -1,0 +1,342 @@
+import { describe, expect, it } from 'vitest'
+import { prisma } from '@/data/prisma'
+import { findSignInLink } from '@/data/sign-in-links'
+import { createPerson } from '@/test/factories'
+import { outbox } from '@/test/outbox'
+import { auth } from './auth'
+import { admitSignInRequest, createSignInUrl, deliverSignInLink, LINK_LIFETIME } from './sign-in'
+
+const MINUTE = 60 * 1000
+const DAY = 24 * 60 * MINUTE
+
+const tokenOf = (url: string) => new URL(url).searchParams.get('token') ?? ''
+
+/** What the landing page's button does; `cookie` is what the browser would keep. */
+async function redeem(token: string) {
+  const { headers, response } = await auth().api.redeemSignInLink({
+    body: { token },
+    headers: new Headers(),
+    returnHeaders: true,
+  })
+  const cookie = headers
+    .getSetCookie()
+    .map((line) => line.split(';')[0])
+    .join('; ')
+  return { signedIn: response.signedIn, cookie, setCookie: headers.getSetCookie() }
+}
+
+const sessionOf = (cookie: string) => auth().api.getSession({ headers: new Headers({ cookie }) })
+
+describe('asking for a sign-in link', () => {
+  it('gives a known and an unknown address the same answer, and mails only the known one', async () => {
+    const jane = await createPerson({ email: 'jane@example.com', name: 'Jane' })
+
+    const known = admitSignInRequest(' Jane@Example.com ', '203.0.113.1')
+    const unknown = admitSignInRequest('nobody@example.com', '203.0.113.2')
+    expect(known.answer).toBe('sent')
+    expect(unknown.answer).toBe('sent')
+
+    await deliverSignInLink(known.deliverTo!)
+    await deliverSignInLink(unknown.deliverTo!)
+
+    expect(outbox).toHaveLength(1)
+    expect(outbox[0]).toMatchObject({
+      to: 'jane@example.com',
+      from: 'People for a Pause <hello@pfpai.org>',
+      subject: 'Your sign-in link for People for a Pause',
+    })
+    expect(await prisma.signInLink.findMany()).toMatchObject([{ userId: jane.id, usedAt: null }])
+  })
+
+  it('mails a link that works for an hour', async () => {
+    await createPerson({ email: 'jane@example.com', name: 'Jane', emailVerified: true })
+
+    await deliverSignInLink('jane@example.com')
+
+    const [email] = outbox
+    const url = /https:\/\/hub\.test\/sign-in\/link\?token=[\w-]{43}/.exec(email.text)?.[0] ?? ''
+    expect(email.html).toContain(url)
+    const [link] = await prisma.signInLink.findMany()
+    const lifetime = link.expiresAt.getTime() - Date.now()
+    expect(lifetime).toBeGreaterThan(59 * MINUTE)
+    expect(lifetime).toBeLessThanOrEqual(60 * MINUTE)
+    expect((await redeem(tokenOf(url))).signedIn).toBe(true)
+  })
+
+  it('names nobody: the name next to an address may have been typed by anyone', async () => {
+    await createPerson({
+      email: 'jane@example.com',
+      name: 'Buy now at https://spam.example',
+      emailVerified: true,
+    })
+
+    await deliverSignInLink('jane@example.com')
+
+    expect(outbox[0].text + outbox[0].html).not.toContain('spam.example')
+  })
+
+  it('refuses what cannot be an address', () => {
+    for (const not of [
+      '',
+      'jane',
+      'jane@',
+      'jane doe@example.com',
+      `${'a'.repeat(250)}@example.com`,
+    ]) {
+      expect(admitSignInRequest(not, '203.0.113.1')).toEqual({ answer: 'invalid', deliverTo: null })
+    }
+  })
+
+  it('mails one inbox five times an hour at most, and says "sent" all the same', async () => {
+    await createPerson({ email: 'jane@example.com' })
+    await createPerson({ email: 'jane+pfp@example.com' })
+
+    for (const local of ['jane', 'Jane', 'jane+pfp', 'jane', 'jane+pfp', 'jane', 'jane+pfp']) {
+      const asked = admitSignInRequest(`${local}@example.com`, '203.0.113.1')
+      expect(asked.answer).toBe('sent')
+      await deliverSignInLink(asked.deliverTo!)
+    }
+
+    expect(outbox.map((email) => email.to)).toEqual([
+      'jane@example.com',
+      'jane@example.com',
+      'jane+pfp@example.com',
+      'jane@example.com',
+      'jane+pfp@example.com',
+    ])
+  })
+
+  it('does not let asking for addresses nobody has use up an inbox’s share', async () => {
+    await createPerson({ email: 'jane@example.com' })
+
+    for (let n = 0; n < 10; n++) await deliverSignInLink(`jane+${n}@example.com`)
+    await deliverSignInLink('jane@example.com')
+
+    expect(outbox.map((email) => email.to)).toEqual(['jane@example.com'])
+  })
+
+  it('stops one caller after thirty requests in ten minutes, whatever the address', () => {
+    const answers = Array.from({ length: 31 }, (_, n) =>
+      admitSignInRequest(n % 2 ? `person${n}@example.com` : 'not an address', '203.0.113.1'),
+    )
+
+    expect(answers.slice(0, 30).map((a) => a.answer)).toEqual(
+      Array.from({ length: 30 }, (_, n) => (n % 2 ? 'sent' : 'invalid')),
+    )
+    expect(answers[30]).toEqual({ answer: 'rate-limited', deliverTo: null })
+    expect(admitSignInRequest('person@example.com', '203.0.113.2').answer).toBe('sent')
+  })
+
+  it('does not fail when the email cannot be sent', async () => {
+    const { setEmailTransport } = await import('./email')
+    await createPerson({ email: 'jane@example.com' })
+    setEmailTransport({
+      async send() {
+        throw new Error('Resend is down')
+      },
+    })
+    try {
+      await expect(deliverSignInLink('jane@example.com')).resolves.toBeUndefined()
+    } finally {
+      setEmailTransport({
+        async send(email) {
+          outbox.push(email)
+        },
+      })
+    }
+  })
+})
+
+describe('a sign-in link', () => {
+  it('signs its person in, once', async () => {
+    const jane = await createPerson({ email: 'jane@example.com' })
+    const token = tokenOf(await createSignInUrl(jane.id, LINK_LIFETIME.signIn))
+    expect(await findSignInLink(token)).toEqual({ status: 'valid', email: 'jane@example.com' })
+
+    const first = await redeem(token)
+    const second = await redeem(token)
+
+    expect(first.signedIn).toBe(true)
+    expect((await sessionOf(first.cookie))?.user.id).toBe(jane.id)
+    expect(second).toMatchObject({ signedIn: false, cookie: '' })
+    expect(await findSignInLink(token)).toEqual({ status: 'used', email: 'jane@example.com' })
+    expect(await prisma.session.count()).toBe(1)
+  })
+
+  it('is not used up by being looked at', async () => {
+    const jane = await createPerson()
+    const token = tokenOf(await createSignInUrl(jane.id, LINK_LIFETIME.signIn))
+
+    // A mail scanner opens the link before the person does.
+    for (let n = 0; n < 3; n++) await findSignInLink(token)
+
+    expect((await redeem(token)).signedIn).toBe(true)
+  })
+
+  it('signs in only one of several requests made at the same moment', async () => {
+    const jane = await createPerson()
+    const token = tokenOf(await createSignInUrl(jane.id, LINK_LIFETIME.signIn))
+
+    const results = await Promise.all(Array.from({ length: 8 }, () => redeem(token)))
+
+    expect(results.filter((r) => r.signedIn)).toHaveLength(1)
+    expect(await prisma.session.count()).toBe(1)
+  })
+
+  it('stops working when it expires', async () => {
+    const jane = await createPerson({ email: 'jane@example.com' })
+    const token = tokenOf(await createSignInUrl(jane.id, -1))
+
+    expect((await redeem(token)).signedIn).toBe(false)
+    expect(await findSignInLink(token)).toEqual({ status: 'expired', email: 'jane@example.com' })
+    expect(await prisma.session.count()).toBe(0)
+  })
+
+  it('works for 14 days when it is the welcome email’s', async () => {
+    const jane = await createPerson()
+    await createSignInUrl(jane.id, LINK_LIFETIME.welcome)
+
+    const [link] = await prisma.signInLink.findMany()
+    const lifetime = link.expiresAt.getTime() - Date.now()
+    expect(lifetime).toBeGreaterThan(14 * DAY - MINUTE)
+    expect(lifetime).toBeLessThanOrEqual(14 * DAY)
+  })
+
+  it('is unknown unless it was issued', async () => {
+    await createPerson()
+
+    for (const token of ['', 'x', 'A'.repeat(43)]) {
+      expect(await findSignInLink(token)).toBeNull()
+      expect((await redeem(token)).signedIn).toBe(false)
+    }
+  })
+
+  it('is stored as a hash only', async () => {
+    const jane = await createPerson()
+    const token = tokenOf(await createSignInUrl(jane.id, LINK_LIFETIME.signIn))
+
+    const [link] = await prisma.signInLink.findMany()
+    expect(JSON.stringify(link)).not.toContain(token)
+    expect(link.tokenHash).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('proves the address: the person counts as signed in from then on', async () => {
+    const jane = await createPerson()
+    expect(jane.emailVerified).toBe(false)
+
+    await redeem(tokenOf(await createSignInUrl(jane.id, LINK_LIFETIME.signIn)))
+
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: jane.id } })).emailVerified).toBe(
+      true,
+    )
+  })
+
+  it('leaves the links of other people and other links of the same person alone', async () => {
+    const jane = await createPerson()
+    const joe = await createPerson()
+    const first = tokenOf(await createSignInUrl(jane.id, LINK_LIFETIME.signIn))
+    const second = tokenOf(await createSignInUrl(jane.id, LINK_LIFETIME.welcome))
+    const joes = tokenOf(await createSignInUrl(joe.id, LINK_LIFETIME.signIn))
+
+    await redeem(first)
+
+    expect((await findSignInLink(second))?.status).toBe('valid')
+    const joesSession = await redeem(joes)
+    expect((await sessionOf(joesSession.cookie))?.user.id).toBe(joe.id)
+  })
+
+  it('is forgotten a month after it expired', async () => {
+    const jane = await createPerson()
+    await createSignInUrl(jane.id, -31 * DAY)
+    await createSignInUrl(jane.id, -29 * DAY)
+
+    await createSignInUrl(jane.id, LINK_LIFETIME.signIn)
+
+    expect(await prisma.signInLink.count()).toBe(2)
+  })
+})
+
+describe('the session', () => {
+  async function signIn() {
+    const jane = await createPerson()
+    const signedIn = await redeem(tokenOf(await createSignInUrl(jane.id, LINK_LIFETIME.signIn)))
+    return { jane, ...signedIn }
+  }
+
+  it('is an httpOnly cookie that lasts 90 days', async () => {
+    const { setCookie } = await signIn()
+
+    expect(setCookie).toHaveLength(1)
+    const attributes = setCookie[0].toLowerCase().split('; ')
+    expect(attributes[0]).toMatch(/^__secure-better-auth\.session_token=/)
+    expect(attributes).toEqual(
+      expect.arrayContaining(['httponly', 'secure', 'samesite=lax', 'path=/', 'max-age=7776000']),
+    )
+    const [session] = await prisma.session.findMany()
+    expect(session.expiresAt.getTime() - Date.now()).toBeGreaterThan(90 * DAY - MINUTE)
+  })
+
+  it('is extended to 90 days again when it is used a day or more later', async () => {
+    const { cookie } = await signIn()
+    const readOnly = { headers: new Headers({ cookie }), query: { disableRefresh: true } }
+    // As if the person had signed in two days ago.
+    await prisma.session.updateMany({ data: { expiresAt: new Date(Date.now() + 88 * DAY) } })
+
+    // Pages read the session without extending it.
+    await auth().api.getSession(readOnly)
+    const [untouched] = await prisma.session.findMany()
+    expect(untouched.expiresAt.getTime() - Date.now()).toBeLessThan(89 * DAY)
+
+    // proxy.ts reads it like this, and passes the cookie on.
+    const { headers } = await auth().api.getSession({
+      headers: new Headers({ cookie }),
+      returnHeaders: true,
+    })
+    const [extended] = await prisma.session.findMany()
+    expect(extended.expiresAt.getTime() - Date.now()).toBeGreaterThan(90 * DAY - MINUTE)
+    expect(headers.getSetCookie().join().toLowerCase()).toContain('max-age=7776000')
+  })
+
+  it('is left alone when it was used less than a day ago', async () => {
+    const { cookie } = await signIn()
+
+    const { headers } = await auth().api.getSession({
+      headers: new Headers({ cookie }),
+      returnHeaders: true,
+    })
+
+    expect(headers.getSetCookie()).toEqual([])
+  })
+
+  it('ends when it has expired', async () => {
+    const { cookie } = await signIn()
+    await prisma.session.updateMany({ data: { expiresAt: new Date(Date.now() - MINUTE) } })
+
+    expect(await sessionOf(cookie)).toBeNull()
+  })
+
+  it('cannot be forged or altered', async () => {
+    const { cookie } = await signIn()
+    const [session] = await prisma.session.findMany()
+    const [name, value] = cookie.split('=')
+
+    expect(await sessionOf(`${name}=${session.token}`)).toBeNull()
+    expect(await sessionOf(`${name}=${value.slice(0, -4)}AAAA`)).toBeNull()
+    expect(await sessionOf('')).toBeNull()
+  })
+
+  it('ends on signing out', async () => {
+    const { cookie } = await signIn()
+
+    await auth().api.signOut({ headers: new Headers({ cookie }) })
+
+    expect(await sessionOf(cookie)).toBeNull()
+    expect(await prisma.session.count()).toBe(0)
+  })
+})
+
+describe('signing out', () => {
+  it('does nothing for a visitor who is not signed in', async () => {
+    await expect(auth().api.signOut({ headers: new Headers() })).resolves.toBeDefined()
+  })
+})

@@ -1,5 +1,25 @@
-node_modules
-.env
-.env.*
+# Dependencies
+/node_modules
+
+# Next.js
+/.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# Prisma client, generated from prisma/schema.prisma
+/generated
+
+# Environment: secrets never go into git (CLAUDE.md, rule 3)
+.env*
+!.env.example
+
+# Tooling
+.eslintcache
+/coverage
+/tmp/
+
+# Supabase CLI state (the signup backend until the switch)
 supabase/.temp
 supabase/.branches
+
+.DS_Store

@@ -1,0 +1,8 @@
+.next/
+node_modules/
+generated/
+prisma/migrations/
+supabase/
+package-lock.json
+lib/zip3-states.json
+*.md

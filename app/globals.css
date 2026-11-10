@@ -1,0 +1,20 @@
+@import 'tailwindcss';
+
+/* The website's palette (peopleforapause.org): red and blue in balance on every screen (Spec 27). */
+@theme {
+  --color-ink: #0e1116;
+  --color-muted: #545861;
+  --color-paper: #ffffff;
+  --color-paper-2: #f3f3f1;
+  --color-line: #d9d9d5;
+  --color-red: #d7263d;
+  --color-red-deep: #b01d31;
+  --color-blue: #173a8f;
+  --color-blue-deep: #0f2a6b;
+  --font-sans: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+}
+
+body {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+}

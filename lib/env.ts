@@ -1,0 +1,40 @@
+/**
+ * The environment, read at each access so that tests and scripts can set values after import.
+ * The names are Railway's service variables (README, Environment).
+ */
+function required(name: string): string {
+  const value = process.env[name]
+  if (!value) throw new Error(`${name} is not set`)
+  return value
+}
+
+export const env = {
+  /** The hub's public address without a trailing slash, e.g. https://hub.peopleforapause.org. */
+  get BETTER_AUTH_URL(): string {
+    return required('BETTER_AUTH_URL').replace(/\/+$/, '')
+  },
+  /** Signs the session cookie. */
+  get BETTER_AUTH_SECRET(): string {
+    return required('BETTER_AUTH_SECRET')
+  },
+  get RESEND_API_KEY(): string | undefined {
+    return process.env.RESEND_API_KEY || undefined
+  },
+  get isProduction(): boolean {
+    return process.env.NODE_ENV === 'production'
+  },
+  /** The commit Railway built the running image from. */
+  get commit(): string | null {
+    return process.env.RAILWAY_GIT_COMMIT_SHA || null
+  },
+}
+
+/** Called once at server start (instrumentation.ts): a deploy that cannot work fails at boot. */
+export function validateEnv(): void {
+  if (!env.isProduction) return
+  const missing = ['DATABASE_URL', 'BETTER_AUTH_URL', 'BETTER_AUTH_SECRET'].filter(
+    (name) => !process.env[name],
+  )
+  if (missing.length > 0) throw new Error(`Missing environment variables: ${missing.join(', ')}`)
+  if (!env.RESEND_API_KEY) console.warn('[env] RESEND_API_KEY is not set: no email will be sent')
+}

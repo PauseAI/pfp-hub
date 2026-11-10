@@ -1,0 +1,31 @@
+# The hub's one image: Railway builds it from `main`, `npm run smoke` proves it locally.
+# Node is pinned to an exact patch release: a Node security release reaches production by
+# bumping this tag.
+FROM node:24.22.1-bookworm-slim
+
+# openssl for the Prisma engines.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates openssl \
+  && rm -rf /var/lib/apt/lists/*
+
+ENV NEXT_TELEMETRY_DISABLED=1 CHECKPOINT_DISABLE=1
+
+RUN mkdir /app && chown node:node /app
+WORKDIR /app
+USER node
+
+COPY --chown=node:node package.json package-lock.json .npmrc ./
+RUN npm ci
+
+COPY --chown=node:node . .
+
+# Railway passes a variable to the build only if it is declared here. The commit becomes
+# Next's deploymentId; the build needs nothing else from the environment.
+ARG RAILWAY_GIT_COMMIT_SHA
+RUN npm run build
+
+ENV NODE_ENV=production
+
+# Migrations run at every start, before the server takes requests. `prisma` is a dependency
+# for that reason; the scripts in scripts/ run through tsx, so devDependencies stay installed.
+CMD ["sh", "-c", "npm run migrate && exec node_modules/.bin/next start"]

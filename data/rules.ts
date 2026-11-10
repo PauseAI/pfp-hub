@@ -1,0 +1,39 @@
+import type { Group, MembershipStatus } from '@/generated/prisma/client'
+import type { Person } from './people'
+
+/**
+ * The access rules (Spec 21). A function in this folder that takes a `Person` answers for
+ * that signed-in person and gives them no more than these allow:
+ *
+ * 1. Anyone signed in reads the public content: a group's page texts, steps, lead and size.
+ * 2. A person reads their own rows: their profile, their memberships with what they wrote
+ *    when applying, their progress.
+ * 3. A member reads what their group keeps for members: instructions, resources, the next
+ *    meeting, the Discord channel, and who else is a member.
+ * 4. A lead also reads every membership of their groups: the applications, whatever came of
+ *    them, with what a lead reviews of each applicant.
+ * 5. Admins read and manage everything.
+ * 6. A profile is read by its owner; by anyone if it is a lead's, whose name stands on public
+ *    pages; by the members of a group the person is a member of; by the lead of a group they
+ *    are in or applied to (Spec 17).
+ *
+ * A read that is not allowed returns null, exactly like a row that does not exist. Functions
+ * without a `Person` serve what happens before sign-in (the signup form, sign-in links).
+ * Each rule has a test in rules.test.ts; a new rule gets a line here and a test there.
+ */
+
+type Led = Pick<Group, 'leadId'>
+
+/** Rules 4 and 5: the group's lead, or an admin. */
+export function canManage(person: Person, group: Led): boolean {
+  return person.isAdmin || group.leadId === person.id
+}
+
+/** Rule 3: `membership` is the person's own status in the group, null if they have none. */
+export function seesMemberContent(
+  person: Person,
+  group: Led,
+  membership: MembershipStatus | null,
+): boolean {
+  return membership === 'member' || canManage(person, group)
+}
