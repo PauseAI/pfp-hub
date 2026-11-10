@@ -1,54 +1,92 @@
 # pfp-hub
 
-> **Status, 2026-11-10:** the hub is being rebuilt on the stack in `CLAUDE.md` (Next.js, Prisma and Postgres on Railway, Better Auth). Everything below describes the Supabase signup backend, which stays live until the switch.
+People for a Pause volunteer hub: a Next.js app with Prisma on Postgres and Better Auth, one Docker service on Railway. What it has to do and why: the shared vault's project `,create onboarding flow for PFP` (its Spec). How we code here: `CLAUDE.md`.
 
-People for a Pause volunteer hub: the Supabase backend (Postgres, Auth, Edge Functions); the hub front end joins this repo later. Design: the shared vault's project `,create onboarding flow for PFP` and its note `infrastructure evaluation for the volunteer hub`.
+> **Status, 2026-11-10:** the platform is built: the schema, the access rules, `/api/join`, sign-in. The pages behind sign-in come next. The website's signups still go to the Supabase function (last section) until the hub is live on Railway.
 
-## Layout
+## Run it locally
 
-- `supabase/migrations/` — the schema. `profiles`: one row per person who signed up, keyed by the auth user id, created by trigger when an auth user is created. RLS on, no policies: only server code (service role) reads and writes.
-- `supabase/functions/join/` — the website's signup endpoint. `POST` with `name`, `email`, `zip`, `_gotcha` (honeypot), optional `src`, as form data or JSON. Creates the auth user (which creates the profile) or updates the existing profile; sends the welcome email once `RESEND_API_KEY` is set and `HUB_LIVE=true` (set when the hub is live, Spec 5). Public (`verify_jwt = false` in `config.toml`); the honeypot is the only spam protection so far. Answers `{"ok":true}`, or a 303 to `/join#joined` for a plain HTML form post.
-- `supabase/config.toml` — the local stack.
-
-## Local development (Docker)
+Needs Node 24 and Docker.
 
 ```sh
 npm install
-npx supabase start                                  # Studio: http://127.0.0.1:54323
-npx supabase db reset                               # apply the migrations
-npx supabase functions serve join --no-verify-jwt
-curl -X POST http://127.0.0.1:54321/functions/v1/join -F name=Test -F email=test@example.com -F zip=52240
-npx supabase stop
+cp .env.example .env
+docker compose up -d      # Postgres on 127.0.0.1:5442 (development) and :5443 (tests)
+npm run migrate           # bring the development database to the latest migration
+npm run dev               # http://localhost:3000
 ```
+
+1. Sign in: `npm run sign-in-link -- you@example.com --create --admin` prints a link. Without `RESEND_API_KEY` no email is sent; the dev server prints each one to its log instead, link included.
+2. Sign up as the website does: `curl -X POST http://localhost:3000/api/join -F name=Test -F email=test@example.com -F zip=52240`.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run check` | Everything CI checks: Prisma client, types, lint, formatting, tests. Run before a pull request. |
+| `npm test` | The tests (vitest): the access rules, `join`, sign-in. Needs `docker compose up -d`; rebuilds and empties the database in `TEST_DATABASE_URL`, which must be named `…_test`. |
+| `npm run smoke` | The Docker smoke test: builds the image as Railway does, starts it against a throwaway Postgres in Docker and drives it over HTTP: migrations at start, `/api/health`, a signup, a whole sign-in. Needs only Docker and Node. Every item ends with it passing on `main`. |
+| `npm run new-migration <name>` | After editing `prisma/schema.prisma`: writes `prisma/migrations/<time>_<name>/migration.sql`, the step from the local database to the schema. Review it, then `npm run migrate` and `npm run generate`. |
+| `npm run migrate` | Applies the migrations (`prisma migrate deploy`); the container runs it at every start. |
+| `npm run generate` | Regenerates the Prisma client into `generated/` (not in git). |
+| `npm run sign-in-link -- <email> [--create] [--admin] [--name "Full Name"]` | Prints a link that signs that person in: valid 14 days, once. `--create` adds the person if the address is unknown, `--admin` makes them an admin. |
+| `npm run format` | Prettier, over everything. |
+| `npm run generate-zip-states` | Rebuilds `lib/zip3-states.json` (ZIP to state) from the Census Bureau's file. |
+
+## Layout
+
+`app/` pages, server actions and route handlers · `data/` the data-access module, the only code that queries the database · `lib/` the other server code · `emails/` email templates · `prisma/` schema and migrations · `scripts/` the commands above · `test/` the test harness · `proxy.ts` keeps sessions sliding. More in `CLAUDE.md`.
+
+What is served today: `/api/join` (the website's form), `/api/health`, `/sign-in`, `/sign-in/link?token=…` (where a sign-in link lands; its button signs in), and `/`, a stand-in for the main page.
+
+## Environment
+
+The names are Railway's service variables. Locally they come from `.env`; real secrets never go into git or the vault (`~/.config/pfp-hub/.env`, chmod 600).
+
+| Variable | Needed | What |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | Postgres. On Railway `${{Postgres.DATABASE_URL}}`. |
+| `BETTER_AUTH_URL` | yes | The hub's public address, e.g. `https://hub.peopleforapause.org`: sign-in links are built from it, and `https` makes the session cookie `Secure`. Change it when the address changes; everyone signs in again. |
+| `BETTER_AUTH_SECRET` | yes | Signs the session cookie: `openssl rand -base64 32`. Changing it signs everyone out. |
+| `RESEND_API_KEY` | no | Sends the emails. Without it none is sent; the server says so at start. |
+| `CRON_SECRET` | no | Read by nothing yet: for the route that will run the nightly backup. |
+| `RAILWAY_GIT_COMMIT_SHA` | set by Railway | The commit the image was built from: `/api/health` reports it. Declared as a build argument in the `Dockerfile`. |
+| `TEST_DATABASE_URL` | tests | The database `npm test` empties; default `postgresql://postgres:postgres@localhost:5443/pfp_hub_test`. |
+
+In production the server refuses to start without the three needed ones.
 
 ## Deploy
 
-Once, after `npx supabase login`:
+Railway builds the `Dockerfile` from `main` once CI is green on the commit. The container applies the migrations, then starts the server on `$PORT`; `railway.toml` points Railway's health check at `/api/health`, which answers `{"ok":true,"commit":"<sha>"}` while the database is reachable.
+
+A sign-in link for production, from this checkout:
 
 ```sh
-npx supabase orgs list
-npx supabase projects create pfp-hub --org-id <org id> --region us-east-1 --db-password '<generated password>'
-npx supabase link --project-ref <ref>
-npx supabase db push --remote                       # without --remote the CLI targets the local Docker stack
-npx supabase functions deploy join --use-api        # --use-api bundles server-side, no Docker needed
-npx supabase config push                            # auth settings from config.toml ([remotes.production] overrides)
-npx supabase secrets set RESEND_API_KEY=<key>       # later, for the welcome email
+set -a; . ~/.config/pfp-hub/.env; set +a
+DATABASE_URL="$DATABASE_PUBLIC_URL" BETTER_AUTH_URL=https://<the hub's address> \
+  npm run sign-in-link -- you@example.org --create --admin --name "Your Name"
 ```
 
-Then: `npx supabase migration new <name>` + `npx supabase db push --remote` for schema changes, `npx supabase functions deploy join --use-api` for function changes, `npx supabase config diff` / `config push` for settings. In agent runs the CLI needs `--yes` for hosted changes.
+## Who a limit counts
 
-Live: project `ortbbdgpyfgaupyvwjht` (us-east-1, org "People for a Pause", Pro), function `https://ortbbdgpyfgaupyvwjht.supabase.co/functions/v1/join`, proxied from `https://peopleforapause.org/api/join` (website branch `cta-join`).
+The limits are in `lib/join.ts` and `lib/sign-in.ts`; the counts live in the server's memory and start again on every deploy.
 
-## Website
+1. A caller is the first address in `X-Forwarded-For`, which Railway's edge writes itself (an IPv6 address counts as its /64). To check on production: post the sign-in page's form 31 times within ten minutes for an address nobody has, each time with another made-up `X-Forwarded-For` header. The 31st has to be refused (a redirect to `/sign-in?error=rate-limited`); if it is not, the header can be forged and `lib/client-ip.ts` has to read another one.
+2. The website's form reaches `/api/join` through Netlify's proxy, so its caller is Netlify for every visitor. Netlify names the visitor in `X-Nf-Client-Connection-Ip`, and `join` counts that. Someone who calls `/api/join` without Netlify can write anything into that header: what holds them back is the limit on the caller itself, which is high, because all of the website's visitors share it. The server logs `through Netlify` or `not through Netlify` with every signup, and `rate-limited by peer` when the shared limit is hit: that line during a mailing means honest signups are being refused.
+3. Tighter is possible once Netlify signs its requests (`signed = "<variable>"` on the redirect in the website's `netlify.toml`, checked here before the visitor header is believed): then the shared limit is not needed.
 
-The website repo (`PauseAI/P4P`) proxies the form's target to the function, in `netlify.toml`:
+## The signup backend until the switch (Supabase)
+
+Until the website's proxy points at the hub, signups go to the Supabase project `ortbbdgpyfgaupyvwjht` (us-east-1, org "People for a Pause"): the Edge Function `join` (`supabase/functions/join/`, `https://ortbbdgpyfgaupyvwjht.supabase.co/functions/v1/join`) writes them into its table `profiles` (`supabase/migrations/`). It is live: do not change it. The switch copies its rows into the hub and removes `supabase/` from this repository.
+
+The website (`PauseAI/P4P`) proxies the form's target in `netlify.toml`:
 
 ```toml
 [[redirects]]
   from = "/api/join"
-  to = "https://<ref>.supabase.co/functions/v1/join"
+  to = "https://ortbbdgpyfgaupyvwjht.supabase.co/functions/v1/join"
   status = 200
   force = true
 ```
 
-Secrets (database password, service role key, Resend key) never go into git or the vault: `~/.config/pfp-hub/.env` (chmod 600) and a password manager. That file holds, one `NAME=value` per line: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_PASSWORD`, `RESEND_API_KEY`, `MAILERLITE_API_KEY`; load it with `set -a; . ~/.config/pfp-hub/.env; set +a`.
+The Supabase CLI is no longer a dependency of this repository: `npx supabase@3 <command>`, after `npx supabase@3 login` (in agent runs with `--yes` for hosted changes). Its values are in `~/.config/pfp-hub/.env`: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_PASSWORD`; beside them `RESEND_API_KEY` and `MAILERLITE_API_KEY`. Load the file with `set -a; . ~/.config/pfp-hub/.env; set +a`.

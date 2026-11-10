@@ -1,0 +1,122 @@
+import { recordSignup } from '@/data/signups'
+import { callerOf } from './client-ip'
+import { normalizeEmail } from './email-address'
+import { allow } from './rate-limit'
+import { isZip, stateOfZip } from './zip'
+
+// The website's signup form posts here through Netlify's proxy (Spec 4): name, email, zip,
+// _gotcha (a honeypot), optionally src; as form data or JSON. The answers are the contract
+// the website was built against: {"ok":true}, or for a form sent without JavaScript a
+// redirect to the confirmation; {"ok":false,"error":…} with 400, 429 or 500 otherwise.
+
+const CONFIRMATION_URL = 'https://peopleforapause.org/join#joined'
+const MAX_BODY_BYTES = 16 * 1024
+
+const TEN_MINUTES = 10 * 60 * 1000
+// One address that connected to Railway. For the website's form that is Netlify's proxy,
+// which carries every visitor at once: this has to stay far above a mailing's busiest ten
+// minutes. It is also all that holds back a caller who skips Netlify and names a new visitor
+// with every request.
+const PER_PEER = { limit: 1000, windowMs: TEN_MINUTES }
+// One visitor, where Netlify names them. A lecture hall signs up from one address.
+const PER_VISITOR = { limit: 100, windowMs: TEN_MINUTES }
+// Per address there is nothing to count: an address is recorded once (data/signups.ts), and
+// sending it again does nothing.
+
+function answer(request: Request, status: number, body: { ok: boolean; error?: string }) {
+  const wantsPage = (request.headers.get('accept') ?? '').includes('text/html')
+  if (wantsPage && status < 400) {
+    return new Response(null, { status: 303, headers: { Location: CONFIRMATION_URL } })
+  }
+  return Response.json(body, { status })
+}
+
+/** The body, or null if it is longer than a signup can be. */
+async function readBody(request: Request): Promise<Buffer | null> {
+  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return null
+  const chunks: Uint8Array[] = []
+  let size = 0
+  const reader = request.body?.getReader()
+  for (let next = await reader?.read(); next && !next.done; next = await reader?.read()) {
+    size += next.value.length
+    if (size > MAX_BODY_BYTES) {
+      await reader?.cancel()
+      return null
+    }
+    chunks.push(next.value)
+  }
+  return Buffer.concat(chunks)
+}
+
+const FIELDS = ['name', 'email', 'zip', 'src', '_gotcha'] as const
+type Fields = Record<(typeof FIELDS)[number], string>
+
+/** The form's fields, each as one line of text; null if the body cannot be read as a form. */
+async function readFields(request: Request): Promise<Fields | null> {
+  const body = await readBody(request)
+  if (!body) return null
+  const type = request.headers.get('content-type') ?? ''
+  try {
+    const raw: unknown = type.includes('application/json')
+      ? JSON.parse(new TextDecoder().decode(body))
+      : Object.fromEntries(
+          await new Response(new Uint8Array(body), {
+            headers: { 'content-type': type },
+          }).formData(),
+        )
+    if (typeof raw !== 'object' || raw === null) return null
+    const sent = new Map(Object.entries(raw))
+    const line = (name: string) => {
+      const value: unknown = sent.get(name)
+      if (typeof value !== 'string' && typeof value !== 'number') return ''
+      // One line of sound text: no line breaks, control characters or broken code points
+      // reach the database.
+      return String(value)
+        .toWellFormed()
+        .replace(/[\s\p{Cc}]+/gu, ' ')
+        .trim()
+    }
+    return Object.fromEntries(FIELDS.map((name) => [name, line(name)])) as Fields
+  } catch {
+    return null
+  }
+}
+
+export async function handleJoin(request: Request): Promise<Response> {
+  const { peer, visitor } = callerOf(request.headers)
+  // The peer first: it cannot be forged, so a refused caller creates no further counters.
+  const limited =
+    (!allow('join:peer', peer, PER_PEER) && 'peer') ||
+    (visitor !== null && !allow('join:visitor', visitor, PER_VISITOR) && 'visitor')
+  if (limited) {
+    console.warn(`[join] rate-limited by ${limited}`)
+    return answer(request, 429, { ok: false, error: 'rate limited' })
+  }
+
+  const fields = await readFields(request)
+  if (!fields) return answer(request, 400, { ok: false, error: 'bad request' })
+
+  // Honeypot filled in: a bot. Pretend it worked.
+  if (fields._gotcha) return answer(request, 200, { ok: true })
+
+  const email = normalizeEmail(fields.email)
+  const { name, zip, src } = fields
+  if (!email) return answer(request, 400, { ok: false, error: 'invalid email' })
+  if (!isZip(zip)) return answer(request, 400, { ok: false, error: 'invalid zip' })
+  if (name.length > 100) return answer(request, 400, { ok: false, error: 'invalid name' })
+
+  try {
+    const outcome = await recordSignup({
+      email,
+      name,
+      zip,
+      state: stateOfZip(zip),
+      source: Array.from(src).slice(0, 100).join('') || null,
+    })
+    console.log(`[join] ${outcome}, ${visitor ? 'through Netlify' : 'not through Netlify'}`)
+  } catch (error) {
+    console.error('[join] database', error)
+    return answer(request, 500, { ok: false, error: 'database' })
+  }
+  return answer(request, 200, { ok: true })
+}

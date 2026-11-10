@@ -1,0 +1,75 @@
+import type { Person } from './people'
+import { prisma } from './prisma'
+import { canManage, seesMemberContent } from './rules'
+
+/** The group's lead and the person's own status in it: what rules 3 and 4 are decided on. */
+async function standing(person: Person, groupId: string) {
+  const group = await prisma.group.findUnique({
+    where: { id: groupId },
+    select: {
+      leadId: true,
+      memberships: { where: { userId: person.id }, select: { status: true } },
+    },
+  })
+  return group && { leadId: group.leadId, membership: group.memberships[0]?.status ?? null }
+}
+
+/** Rule 2: what the person is in or has applied to, newest first. */
+export function listOwnMemberships(person: Person) {
+  return prisma.membership.findMany({
+    where: { userId: person.id },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      status: true,
+      applicationText: true,
+      createdAt: true,
+      decidedAt: true,
+      group: { select: { id: true, kind: true, name: true, slug: true } },
+    },
+  })
+}
+
+/** Rule 3: who is a member of a group, by name; null unless the person is one or manages it. */
+export async function listMembers(person: Person, groupId: string) {
+  const group = await standing(person, groupId)
+  if (!group || !seesMemberContent(person, group, group.membership)) return null
+  const members = await prisma.membership.findMany({
+    where: { groupId, status: 'member' },
+    orderBy: { user: { name: 'asc' } },
+    select: { user: { select: { id: true, name: true } } },
+  })
+  return members.map(({ user }) => user)
+}
+
+/**
+ * Rule 4: every membership of a group, oldest first: pending applications, members, the
+ * rejected, each with what a lead reviews (Spec 17, 18). Null unless the person manages it.
+ */
+export async function listApplications(person: Person, groupId: string) {
+  const group = await standing(person, groupId)
+  if (!group || !canManage(person, group)) return null
+  return prisma.membership.findMany({
+    where: { groupId },
+    orderBy: { createdAt: 'asc' },
+    select: {
+      id: true,
+      status: true,
+      applicationText: true,
+      createdAt: true,
+      decidedAt: true,
+      decidedBy: { select: { id: true, name: true } },
+      user: {
+        select: {
+          id: true,
+          name: true,
+          zip: true,
+          state: true,
+          hours: true,
+          about: true,
+          discordName: true,
+        },
+      },
+    },
+  })
+}

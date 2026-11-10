@@ -1,13 +1,56 @@
 {
   "name": "pfp-hub",
-  "version": "1.0.0",
-  "description": "People for a Pause volunteer hub: Supabase backend (later also the hub front end)",
+  "version": "0.1.0",
+  "private": true,
+  "description": "People for a Pause volunteer hub",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
-    "supabase": "supabase"
+    "dev": "next dev",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "generate": "prisma generate",
+    "migrate": "prisma migrate deploy",
+    "new-migration": "tsx scripts/new-migration.ts",
+    "sign-in-link": "tsx scripts/sign-in-link.ts",
+    "generate-zip-states": "tsx scripts/generate-zip-states.ts",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "eslint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "check": "npm run generate && npm run typecheck && npm run lint && npm run format:check && npm test",
+    "smoke": "node scripts/smoke-test.mjs"
   },
-  "type": "commonjs",
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "@react-email/components": "^1.0.12",
+    "better-auth": "1.7.19",
+    "next": "16.4.6",
+    "prisma": "6.19.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "resend": "^6.37.0",
+    "zod": "^4.6.7"
+  },
   "devDependencies": {
-    "supabase": "^3.1.0"
+    "@tailwindcss/postcss": "4.3.3",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "prettier": "^3",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4",
+    "typescript": "^5",
+    "vitest": "^5"
   },
-  "private": true
+  "allowScripts": {
+    "@prisma/client@6.19.3": true,
+    "prisma@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "esbuild@0.28.2": true
+  }
 }
