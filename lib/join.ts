@@ -1,6 +1,8 @@
+import { after } from 'next/server'
 import { recordSignup } from '@/data/signups'
 import { callerOf } from './client-ip'
 import { normalizeEmail } from './email-address'
+import { mirrorSignup } from './newsletter'
 import { allow } from './rate-limit'
 import { oneLine } from './text'
 import { isZip, stateOfZip } from './zip'
@@ -73,7 +75,14 @@ async function readFields(request: Request): Promise<Fields | null> {
   }
 }
 
-export async function handleJoin(request: Request): Promise<Response> {
+/**
+ * `later` runs work after the response (`after()`; tests pass their own): here the newsletter
+ * mirror of a new signup, which therefore can neither fail nor slow down the signup.
+ */
+export async function handleJoin(
+  request: Request,
+  later: (task: () => Promise<void>) => void = after,
+): Promise<Response> {
   const { peer, visitor } = callerOf(request.headers)
   // The peer first: it cannot be forged, so a refused caller creates no further counters.
   const limited =
@@ -97,14 +106,17 @@ export async function handleJoin(request: Request): Promise<Response> {
   if (name.length > 100) return answer(request, 400, { ok: false, error: 'invalid name' })
 
   try {
-    const outcome = await recordSignup({
+    const signup = {
       email,
       name,
       zip,
       state: stateOfZip(zip),
       source: Array.from(src).slice(0, 100).join('') || null,
-    })
+    }
+    const outcome = await recordSignup(signup)
     console.log(`[join] ${outcome}, ${visitor ? 'through Netlify' : 'not through Netlify'}`)
+    // A known address changes nothing, in MailerLite neither (rule 8).
+    if (outcome === 'created') later(() => mirrorSignup(signup))
   } catch (error) {
     console.error('[join] database', error)
     return answer(request, 500, { ok: false, error: 'database' })

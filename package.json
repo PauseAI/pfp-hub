@@ -14,6 +14,7 @@
     "migrate": "prisma migrate deploy",
     "new-migration": "tsx scripts/new-migration.ts",
     "sign-in-link": "tsx scripts/sign-in-link.ts",
+    "mirror-newsletter": "tsx scripts/mirror-newsletter.ts",
     "generate-zip-states": "tsx scripts/generate-zip-states.ts",
     "generate-zip-centroids": "tsx scripts/generate-zip-centroids.ts",
     "seed": "tsx scripts/seed.ts",

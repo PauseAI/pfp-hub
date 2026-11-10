@@ -20,6 +20,14 @@ export const env = {
   get RESEND_API_KEY(): string | undefined {
     return process.env.RESEND_API_KEY || undefined
   },
+  /** Mirrors signups to the newsletter (lib/newsletter.ts). */
+  get MAILERLITE_API_KEY(): string | undefined {
+    return process.env.MAILERLITE_API_KEY || undefined
+  },
+  /** Signs MailerLite's webhook requests. */
+  get MAILERLITE_WEBHOOK_SECRET(): string | undefined {
+    return process.env.MAILERLITE_WEBHOOK_SECRET || undefined
+  },
   get isProduction(): boolean {
     return process.env.NODE_ENV === 'production'
   },
@@ -37,6 +45,8 @@ export function validateEnv(): void {
   )
   if (missing.length > 0) throw new Error(`Missing environment variables: ${missing.join(', ')}`)
   if (!env.RESEND_API_KEY) console.warn('[env] RESEND_API_KEY is not set: no email will be sent')
+  if (!env.MAILERLITE_API_KEY)
+    console.warn('[env] MAILERLITE_API_KEY is not set: no signup reaches the newsletter')
   if (!process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) {
     console.warn(
       '[env] NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is not set: each deploy breaks the forms open at that moment',
