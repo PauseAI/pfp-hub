@@ -78,6 +78,7 @@ async function main() {
     ...['-e', `DATABASE_URL=postgresql://postgres:postgres@${db}:5432/pfp_hub`],
     ...['-e', 'BETTER_AUTH_URL=http://localhost:3000'],
     ...['-e', 'BETTER_AUTH_SECRET=only-for-the-smoke-test'],
+    ...['-e', 'CRON_SECRET=only-for-the-smoke-test'],
     ...['-e', `RAILWAY_GIT_COMMIT_SHA=${commit}`, image],
   )
   const base = `http://${docker('port', app, '3000')}`
@@ -104,6 +105,14 @@ async function main() {
     'the migrations ran',
     Number(sql('select count(*) from _prisma_migrations where finished_at is not null')) >= 1,
   )
+
+  console.log('The backup job dumps the database')
+  check('the backup refuses a wrong secret', (await post('/api/cron/backup', null)).status === 401)
+  const backup = await post('/api/cron/backup', null, {
+    authorization: 'Bearer only-for-the-smoke-test',
+  })
+  const dumped = backup.ok ? await backup.json() : { status: backup.status, log: appLog() }
+  check('pg_dump runs in the image', dumped.ok && dumped.dumpKb > 0, JSON.stringify(dumped))
 
   console.log('A signup lands')
   const signup = new FormData()

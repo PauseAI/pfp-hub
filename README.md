@@ -46,6 +46,7 @@ What is served:
 | Address | What |
 | --- | --- |
 | `/api/join`, `/api/health` | The website's form; the health check. |
+| `/api/cron/backup` | The nightly backup (Backups, below); `POST` with `CRON_SECRET`. |
 | `/sign-in`, `/sign-in/link?token=…` | Asking for a sign-in link; where a link lands (its button signs in). |
 | `/welcome` | The onboarding, once: every page below sends there until its two answers are given. |
 | `/` | The main page: your groups and streams, local groups near you, streams to join. |
@@ -88,7 +89,8 @@ The names are Railway's service variables. Locally they come from `.env`; real s
 | `BETTER_AUTH_SECRET` | yes | Signs the session cookie: `openssl rand -base64 32`. Changing it signs everyone out. |
 | `RESEND_API_KEY` | no | Sends the emails. Without it none is sent; the server says so at start. |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | set it | Names the server actions behind every form: `openssl rand -base64 32`, set once and never changed. Next reads it when the image is built (it is declared as a build argument in the `Dockerfile`). With the same key in every build, a form that was opened before a deploy can still be saved after it. Without it each build makes its own key, and every deploy breaks the forms open at that moment: Save answers "This page couldn’t load", and what was typed is gone (measured on two images of the same code, 2026-11-10). |
-| `CRON_SECRET` | no | Read by nothing yet: for the route that will run the nightly backup. |
+| `CRON_SECRET` | for backups | `POST /api/cron/backup` takes `Authorization: Bearer <CRON_SECRET>` and refuses everything while it is unset. The cron service `backup` holds the same value. |
+| `B2_KEY_ID`, `B2_APP_KEY`, `B2_BUCKET` | for backups | Backblaze B2: an application key restricted to the bucket, and the bucket's name. Without all three the backup only dumps and uploads nothing. |
 | `RAILWAY_GIT_COMMIT_SHA` | set by Railway | The commit the image was built from: `/api/health` reports it. Declared as a build argument in the `Dockerfile`. |
 | `TEST_DATABASE_URL` | tests | The database `npm test` empties; default `postgresql://postgres:postgres@localhost:5443/pfp_hub_test`. |
 
@@ -105,6 +107,13 @@ set -a; . ~/.config/pfp-hub/.env; set +a
 DATABASE_URL="$DATABASE_PUBLIC_URL" BETTER_AUTH_URL=https://<the hub's address> \
   npm run sign-in-link -- you@example.org --create --admin --name "Your Name"
 ```
+
+## Backups
+
+1. Nightly: the Railway service `backup` (image `curlimages/curl`, cron `0 8 * * *`, UTC) posts to `/api/cron/backup` with `CRON_SECRET`. The route (`lib/backup.ts`, after Catalyse's backup job) runs `pg_dump --format=custom`, uploads the dump to B2 as `backups/pfp-hub-<time>.dump` and deletes every dump there older than 30 days, so that whom the hub deletes is gone from the backups within 30 days. The cron service's log shows each answer (`{"ok":true,"dumpKb":…,"uploaded":…,"expired":…}`).
+2. By hand: `curl -X POST -H "Authorization: Bearer $CRON_SECRET" "$HUB_URL/api/cron/backup"` (both in `~/.config/pfp-hub/.env`), or `railway cron` on the service `backup`.
+3. Besides: Railway's volume backups of the Postgres service, daily (kept 6 days) and weekly (kept 27 days), restorable in Railway's dashboard (Postgres → Backups).
+4. Restore a dump: `pg_restore --clean --if-exists --no-owner -d "$DATABASE_PUBLIC_URL" <file>.dump` with a `pg_restore` of the server's major version (18).
 
 ## Who a limit counts
 
