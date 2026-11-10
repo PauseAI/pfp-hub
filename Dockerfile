@@ -3,9 +3,20 @@
 # bumping this tag.
 FROM node:24.22.1-bookworm-slim
 
-# openssl for the Prisma engines.
+# openssl for the Prisma engines; pg_dump for the backup job (lib/backup.ts). pg_dump refuses
+# a server newer than itself, and Debian's lags behind Railway's Postgres (18), so it comes
+# from the PostgreSQL apt repository; bump the major with the server's.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates openssl \
+  && apt-get install -y --no-install-recommends ca-certificates curl openssl \
+  && install -d /usr/share/postgresql-common/pgdg \
+  && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+    https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+  && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
+    > /etc/apt/sources.list.d/pgdg.list \
+  && apt-get update \
+  && apt-get install -y --no-install-recommends postgresql-client-18 \
+  && apt-get purge -y curl \
+  && apt-get autoremove -y \
   && rm -rf /var/lib/apt/lists/*
 
 ENV NEXT_TELEMETRY_DISABLED=1 CHECKPOINT_DISABLE=1
