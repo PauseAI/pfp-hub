@@ -14,7 +14,7 @@ const BUTTON = `${SHAPE} min-h-11 px-[18px] py-2.5 text-base`
  * A page's one main action is `primary`, red; an action beside it `secondary`, blue. What only
  * leads and admins get is ink, so that their tools tip no screen's balance of red and blue:
  * `ink` saves a form of Manage, `tool` is every smaller one (Manage itself, Edit, Add, a step's
- * way up and down). `danger` takes something out of the hub.
+ * way up and down). `danger` takes something out of the hub. `discord` is Discord's.
  */
 export const button = {
   primary: `${BUTTON} border-red bg-red text-white hover:border-red-deep hover:bg-red-deep`,
@@ -22,6 +22,8 @@ export const button = {
   ink: `${BUTTON} border-ink bg-ink text-white hover:border-[#3a3e46] hover:bg-[#3a3e46]`,
   tool: `${SHAPE} min-h-9 border-ink bg-white px-3 py-1 text-[15px] text-ink hover:bg-paper-2`,
   danger: `${BUTTON} border-red bg-white text-red hover:bg-red hover:text-white`,
+  /** Discord's own button, in Discord's blurple (Spec 23, 27). */
+  discord: `${BUTTON} border-[#5865F2] bg-[#5865F2] text-white hover:border-[#4752C4] hover:bg-[#4752C4]`,
 }
 
 /** A link in a line of text: in the color of the text around it, underlined in blue. */

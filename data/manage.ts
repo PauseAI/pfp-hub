@@ -34,6 +34,7 @@ const managedFields = {
   meetingLine: true,
   lumaUrl: true,
   hidden: true,
+  discordChannelId: true,
   leadId: true,
   lead: { select: { email: true } },
   steps: {
@@ -212,8 +213,8 @@ const UNNAMED: Record<GroupKind, string> = {
  * but for its name. Its address comes from the name ("Town halls" is town-halls; a second one
  * town-halls-2). One of the same kind and name added within the last minute is the same Add
  * sent twice: that one is returned. Null, adding nothing, for anybody else.
- *
- * Slice 3 (Spec 23): the Discord channel and role of a new stream or local group are made here.
+ * The action then has the bot make the Discord role and channel of a new stream or local
+ * group (lib/discord.ts, `ensureGroupDiscord`).
  */
 export async function addGroup(
   person: Person,
@@ -268,7 +269,7 @@ export async function updateSettings(
     if (leadEmail && !lead) return 'unknown-lead'
     leadId = lead?.id ?? null
   }
-  // A membership that begins without an application. Slice 3: its Discord role begins here too.
+  // A membership that begins without an application; the action gives the Discord role.
   const admitted = { status: 'member', decidedAt: new Date(), decidedById: person.id } as const
   const admit =
     leadId && leadId !== group.leadId
@@ -301,8 +302,7 @@ export async function updateSettings(
  * Rule 11: an admin takes a group out of the hub, with all that hangs on it: its steps, its
  * memberships and applications, its members' progress. Returns its kind; null, removing
  * nothing, for anybody else.
- *
- * Slice 3 (Spec 23): its Discord role ends here.
+ * The action then has the bot delete its Discord role.
  */
 export async function removeGroup(person: Person, groupId: string): Promise<GroupKind | null> {
   if (!person.isAdmin) return null

@@ -36,6 +36,9 @@ import type { Person } from './people'
  *     and of a group without a lead. A lead's own membership is nobody's to undo.
  * 14. A hidden group is left out of every list and page for whoever does not manage it, and
  *     takes no applications.
+ * 15. A member of a stream or a local group connects Discord: links a Discord account to
+ *     themselves, one that no other person has linked. The bot then gives them on the server
+ *     the roles of what they are a member of, and only those of the hub's roles (lib/discord.ts).
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

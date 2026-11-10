@@ -28,6 +28,20 @@ export const env = {
   get MAILERLITE_WEBHOOK_SECRET(): string | undefined {
     return process.env.MAILERLITE_WEBHOOK_SECRET || undefined
   },
+  /** The hub's Discord application (Spec 23): all four, or Discord is off (lib/discord.ts). */
+  get discord(): {
+    clientId: string
+    clientSecret: string
+    botToken: string
+    guildId: string
+  } | null {
+    const clientId = process.env.DISCORD_CLIENT_ID
+    const clientSecret = process.env.DISCORD_CLIENT_SECRET
+    const botToken = process.env.DISCORD_BOT_TOKEN
+    const guildId = process.env.DISCORD_GUILD_ID
+    if (!clientId || !clientSecret || !botToken || !guildId) return null
+    return { clientId, clientSecret, botToken, guildId }
+  },
   get isProduction(): boolean {
     return process.env.NODE_ENV === 'production'
   },
@@ -47,6 +61,7 @@ export function validateEnv(): void {
   if (!env.RESEND_API_KEY) console.warn('[env] RESEND_API_KEY is not set: no email will be sent')
   if (!env.MAILERLITE_API_KEY)
     console.warn('[env] MAILERLITE_API_KEY is not set: no signup reaches the newsletter')
+  if (!env.discord) console.warn('[env] a DISCORD_* variable is not set: Discord is off')
   if (!process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) {
     console.warn(
       '[env] NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is not set: each deploy breaks the forms open at that moment',

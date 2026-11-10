@@ -349,6 +349,10 @@ def member(w):
     w.open_card("town-halls")
     expect(tid("page-head").get_by_test_id("badge")).to_have_text("Joined")
     expect(tid("apply")).to_have_count(0)
+    expect(tid("page-head").get_by_test_id("connect-discord")).to_have_text("Connect Discord")
+    expect(tid("discord-channel").get_by_test_id("connect-discord")).to_have_attribute(
+        "href", "/api/discord/connect?back=%2Fs%2Ftown-halls"
+    )
     expect(tid("instructions")).to_contain_text("Start a thread in our channel")
     expect(tid("resources")).to_contain_text("Question bank")
     expect(tid("progress")).to_have_text("1 of 4 done")

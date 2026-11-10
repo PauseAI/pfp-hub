@@ -15,7 +15,16 @@ import {
   type GroupPlace,
 } from '@/data/manage'
 import { decide, undoDecision } from '@/data/memberships'
+import { discordOfGroup } from '@/data/discord'
 import { notifyApplicant } from '@/lib/applications'
+import {
+  dropGroupRoleLogged,
+  ensureGroupDiscordLogged,
+  readChannel,
+  syncLeadLogged,
+  syncRolesLogged,
+  tieChannel,
+} from '@/lib/discord'
 import { managePath, stepFormPath, stepPath } from '@/lib/links'
 import { changed, readContent, readSettings, readStep } from '@/lib/manage'
 import { requireOnboarded } from '@/lib/session'
@@ -54,9 +63,36 @@ async function save(formData: FormData): Promise<GroupPlace> {
       redirect(`${managePath(group)}?error=${saved}#admin`)
     }
     place = saved
+    const lead = changed(settings!, formData).leadEmail
+    if (lead) after(() => syncLeadLogged(group.id))
+    const channel = await saveChannel(group.id, formData)
+    if (channel) {
+      revalidatePath('/', 'layout')
+      redirect(`${managePath(place)}?error=${channel}#admin`)
+    }
+    // A stream or a local group gets the Discord role and channel it lacks (Spec 23).
+    after(() => ensureGroupDiscordLogged(group.id))
   }
   revalidatePath('/', 'layout')
   return place
+}
+
+/**
+ * The Discord channel an admin typed, if changed: the bot ties it to the group (Spec 23). An
+ * error for the form, or null.
+ */
+async function saveChannel(groupId: string, formData: FormData): Promise<string | null> {
+  const typed = changed({ discordChannel: oneLine(formData.get('discordChannel')) }, formData)
+  if (typed.discordChannel === undefined) return null
+  const channelId = readChannel(typed.discordChannel)
+  if (channelId === null) return 'unknown-channel'
+  if (channelId === '') return null
+  try {
+    return (await tieChannel(groupId, channelId)) === 'unknown-channel' ? 'unknown-channel' : null
+  } catch (error) {
+    console.error('[discord] a channel could not be tied', error)
+    return 'discord'
+  }
 }
 
 /** Save: back to Manage, which says so. */
@@ -117,7 +153,11 @@ export async function deleteStep(formData: FormData): Promise<void> {
 /** Remove from the hub: an admin takes the group out, with all that hangs on it. */
 export async function deleteGroup(formData: FormData): Promise<void> {
   const person = await requireOnboarded()
-  const kind = await removeGroup(person, oneLine(formData.get('group')))
+  const groupId = oneLine(formData.get('group'))
+  const discord = await discordOfGroup(groupId)
+  const kind = await removeGroup(person, groupId)
+  // Its Discord role goes with it; the channel stays, for the server's admins only.
+  if (kind) after(() => dropGroupRoleLogged(discord?.discordRoleId ?? null))
   revalidatePath('/', 'layout')
   redirect(kind === 'vacancy' ? '/vacancies' : kind === 'local_group' ? '/groups' : '/')
 }
@@ -132,6 +172,7 @@ async function decideApplication(
   const decision = await decide(person, oneLine(membershipId), status)
   // The applicant is told after the response (Spec 14, 16).
   if (decision) after(() => notifyApplicant(decision))
+  if (decision?.status === 'member') after(() => syncRolesLogged(decision.applicant.id))
   revalidatePath('/', 'layout')
   redirect(`${managePath(saved)}#applications`)
 }
@@ -150,7 +191,8 @@ export async function rejectApplication(membershipId: string, formData: FormData
 export async function undoApplication(membershipId: string, formData: FormData): Promise<void> {
   const saved = await save(formData)
   const person = await requireOnboarded()
-  await undoDecision(person, oneLine(membershipId))
+  const undone = await undoDecision(person, oneLine(membershipId))
+  if (undone) after(() => syncRolesLogged(undone.userId))
   revalidatePath('/', 'layout')
   redirect(`${managePath(saved)}#applications`)
 }

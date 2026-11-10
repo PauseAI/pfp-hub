@@ -38,6 +38,7 @@ type Group = {
   meetingLine?: string
   lumaUrl?: string
   hidden?: boolean
+  discordChannelId?: string
   steps?: Step[]
 }
 
@@ -101,6 +102,8 @@ const GROUPS: Group[] = [
     name: 'Town halls',
     slug: 'town-halls',
     lead: 'lead',
+    // A made-up channel: Discord's links show with any DISCORD_* values (README, The look check).
+    discordChannelId: '100000000000000001',
     commitment: 'About 4 hours a month',
     place: 'In person, near you',
     description:

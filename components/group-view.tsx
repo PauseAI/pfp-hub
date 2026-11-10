@@ -6,6 +6,7 @@ import { listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
 import { firstNameOf, initialsOf, milesLabel, minutesLabel, webLink } from '@/lib/format'
 import { applyPath, groupPath, managePath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
+import { discordLink, discordOn } from '@/lib/discord'
 import { FIELDS, hasSteps } from '@/lib/manage'
 import { KIND, milesTo } from './group-cards'
 import { HubFrame } from './hub-frame'
@@ -35,10 +36,29 @@ import {
 // number of applications that wait, where they change all of it and decide the applications
 // (app/manage/).
 //
-// Where slice 3 attaches: for a member, Discord's button comes into `CallToAction`; the
-// Discord channel line into `MemberParts`, between the instructions and the resources.
+// Discord (Spec 23): a member of a stream or a local group gets "Connect Discord" as the call
+// to action, "Open Discord" once connected, and the channel's line in `MemberParts`, between
+// the instructions and the resources. The way in is app/api/discord/ (lib/discord.ts).
 
-export async function GroupView({ person, group }: { person: Person; group: GroupPage }) {
+const DISCORD_NOTICES: Record<string, string> = {
+  taken: 'That Discord account is connected to someone else in the hub.',
+  failed: 'Discord could not be connected. Try again.',
+}
+
+export async function GroupView({
+  person,
+  group,
+  discord,
+}: {
+  person: Person
+  group: GroupPage
+  /** How "Connect Discord" ended, from the query. */
+  discord?: string | string[]
+}) {
+  const discordNotice =
+    typeof discord === 'string' && Object.hasOwn(DISCORD_NOTICES, discord)
+      ? DISCORD_NOTICES[discord]
+      : null
   const isVacancy = group.kind === 'vacancy'
   // Start a local group is no volunteer vacancy (Spec 16): it leads back to the main page.
   const isListed = isVacancy && group.slug !== START_A_GROUP_SLUG
@@ -86,6 +106,15 @@ export async function GroupView({ person, group }: { person: Person; group: Grou
           )}
         </MetaList>
         {group.membership === 'pending' && <Pending person={person} group={group} />}
+        {discordNotice && (
+          <p
+            role="status"
+            className="mt-4 border-l-4 border-red pl-3 font-bold"
+            data-testid="discord-notice"
+          >
+            {discordNotice}
+          </p>
+        )}
       </PageHead>
 
       {group.memberContent ? (
@@ -101,7 +130,12 @@ export async function GroupView({ person, group }: { person: Person; group: Grou
       )}
 
       {group.memberContent && (
-        <MemberParts group={group} content={group.memberContent} members={members} />
+        <MemberParts
+          person={person}
+          group={group}
+          content={group.memberContent}
+          members={members}
+        />
       )}
       {!group.memberContent && hasSteps(group.kind) && <Steps group={group} />}
     </HubFrame>
@@ -143,6 +177,7 @@ function About({ group }: { group: GroupPage }) {
  * group, and a hidden one takes no applications (rule 14).
  */
 function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
+  if (hasDiscord(group)) return <DiscordLink person={person} group={group} button />
   if (group.membership === 'member' || group.membership === 'pending') return null
   if (group.kind === 'quick_actions') {
     return (
@@ -159,6 +194,45 @@ function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
     <Link href={applyPath(group)} className={`${button.primary} min-w-[150px]`} data-testid="apply">
       {group.kind === 'vacancy' ? 'Apply' : 'Apply to join'}
     </Link>
+  )
+}
+
+/** Whether the person, as a member of this group, is offered Discord (Spec 23). */
+function hasDiscord(group: GroupPage): boolean {
+  return (
+    discordOn() &&
+    group.membership === 'member' &&
+    (group.kind === 'stream' || group.kind === 'local_group')
+  )
+}
+
+/**
+ * "Connect Discord" until the person has connected it, then "Open Discord", to the group's
+ * channel: as the head's button or as a link in the channel's line.
+ */
+function DiscordLink({
+  person,
+  group,
+  button: isButton = false,
+}: {
+  person: Person
+  group: GroupPage
+  button?: boolean
+}) {
+  const connected = person.discordUserId !== null
+  const href = connected
+    ? discordLink(group.memberContent?.discordChannelId ?? null)
+    : `/api/discord/connect?back=${encodeURIComponent(groupPath(group))}`
+  const label = connected ? (isButton ? 'Open Discord' : 'Open') : 'Connect Discord'
+  return (
+    <a
+      href={href}
+      {...(connected ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+      className={isButton ? `${button.discord} min-w-[150px]` : textLink}
+      data-testid={connected ? 'open-discord' : 'connect-discord'}
+    >
+      {label}
+    </a>
   )
 }
 
@@ -201,10 +275,12 @@ async function Pending({ person, group }: { person: Person; group: GroupPage }) 
  * group's members.
  */
 function MemberParts({
+  person,
   group,
   content,
   members,
 }: {
+  person: Person
   group: GroupPage
   content: NonNullable<GroupPage['memberContent']>
   members: { id: string; name: string }[] | null
@@ -243,6 +319,15 @@ function MemberParts({
           <Markdown>{content.instructions}</Markdown>
         </Block>
       )}
+      {hasDiscord(group) && content.discordChannelId && (
+        <div
+          className="mt-7 flex items-center justify-between gap-3 border-2 border-ink bg-paper px-4 py-3.5"
+          data-testid="discord-channel"
+        >
+          <p className="font-bold">Discord channel</p>
+          <DiscordLink person={person} group={group} />
+        </div>
+      )}
       {content.resources && (
         <Block title="Resources" testId="resources">
           <Markdown>{content.resources}</Markdown>
@@ -261,9 +346,12 @@ function MemberParts({
 export function MemberList({
   members,
   leadId,
+  showDiscord = false,
 }: {
-  members: { id: string; name: string }[]
+  members: { id: string; name: string; discord?: boolean }[]
   leadId?: string
+  /** Manage's list: who has connected Discord (Spec 18). */
+  showDiscord?: boolean
 }) {
   return (
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-4 gap-y-2.5 text-[15px]">
@@ -280,6 +368,12 @@ export function MemberList({
               {member.name}
             </Link>
             {member.id === leadId && <span className="text-muted"> · lead</span>}
+            {showDiscord && member.discord && (
+              <span className="text-muted" data-testid="member-discord">
+                {' '}
+                · Discord
+              </span>
+            )}
           </span>
         </li>
       ))}
