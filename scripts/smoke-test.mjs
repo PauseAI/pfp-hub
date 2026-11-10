@@ -236,11 +236,11 @@ async function main() {
       outside.html.includes('&lt;b&gt;raw&lt;/b&gt;'),
   )
   check('what is kept for members is not on it', !outside.html.includes('Kept for members'))
-  const joined = await post('/s/quick-actions', formOf(outside.html), { cookie })
+  const joining = await post('/s/quick-actions', formOf(outside.html), { cookie })
   check(
     'Join makes a member at once',
-    joined.status === 303 &&
-      joined.headers.get('location') === '/s/quick-actions' &&
+    joining.status === 303 &&
+      joining.headers.get('location') === '/s/quick-actions' &&
       sql('select status from memberships') === 'member',
   )
   const inside = await page('/s/quick-actions')
