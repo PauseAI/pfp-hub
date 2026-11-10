@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { prisma } from '@/data/prisma'
 import { handleJoin } from './join'
+import { NEWSLETTER_GROUP_ID, setNewsletterFetch } from './newsletter'
+
+/** The work `join` leaves for after its response (`after()`), run by `runLater`. */
+const pending: (() => Promise<void>)[] = []
+const handle = (request: Request) => handleJoin(request, (task) => void pending.push(task))
+async function runLater() {
+  for (const task of pending.splice(0)) await task()
+}
+beforeEach(() => void pending.splice(0))
 
 const jane = { name: 'Jane Doe', email: 'jane@example.com', zip: '52240' }
 
@@ -12,7 +21,7 @@ function request(body: BodyInit, headers: Record<string, string> = {}): Request 
 function join(fields: Record<string, string>, headers: Record<string, string> = {}) {
   const form = new FormData()
   for (const [name, value] of Object.entries(fields)) form.set(name, value)
-  return handleJoin(request(form, headers))
+  return handle(request(form, headers))
 }
 
 const throughNetlify = (visitor: string) => ({
@@ -46,8 +55,8 @@ describe('a signup', () => {
     })
     const plain = request(new URLSearchParams({ ...jane, email: 'plain@example.com' }))
 
-    expect((await handleJoin(json)).status).toBe(200)
-    expect((await handleJoin(plain)).status).toBe(200)
+    expect((await handle(json)).status).toBe(200)
+    expect((await handle(plain)).status).toBe(200)
     expect(await prisma.user.count()).toBe(2)
   })
 
@@ -67,7 +76,7 @@ describe('a signup', () => {
 
   it('ignores fields it does not know, whatever they are called', async () => {
     const body = JSON.stringify({ ...jane, isAdmin: true, __proto__: { isAdmin: true }, id: 'x' })
-    const response = await handleJoin(request(body, { 'content-type': 'application/json' }))
+    const response = await handle(request(body, { 'content-type': 'application/json' }))
 
     expect(response.status).toBe(200)
     expect(await prisma.user.findFirst()).toMatchObject({ isAdmin: false, emailVerified: false })
@@ -107,7 +116,7 @@ describe('a signup', () => {
 
   it('stores sound text even when it is sent broken text', async () => {
     const body = `{"name":"Jane \\ud83d Doe","email":"jane@example.com","zip":"52240","src":"${'🙂'.repeat(120)}"}`
-    const response = await handleJoin(request(body, { 'content-type': 'application/json' }))
+    const response = await handle(request(body, { 'content-type': 'application/json' }))
 
     expect(response.status).toBe(200)
     const person = await prisma.user.findFirstOrThrow()
@@ -160,7 +169,7 @@ describe('what a signup refuses', () => {
       'application/x-www-form-urlencoded',
     ],
   ])('%s', async (_what, body, type) => {
-    const response = await handleJoin(request(body, { 'content-type': type }))
+    const response = await handle(request(body, { 'content-type': type }))
 
     expect(response.status).toBe(400)
     expect(await response.json()).toEqual({ ok: false, error: 'bad request' })
@@ -245,5 +254,72 @@ describe('the limits on signups', () => {
     }
 
     expect(await prisma.user.count()).toBe(1)
+  })
+})
+
+describe('the newsletter mirror of a signup', () => {
+  afterEach(() => {
+    delete process.env.MAILERLITE_API_KEY
+    setNewsletterFetch(undefined)
+  })
+
+  function mailerLite(answer: () => Promise<Response>) {
+    process.env.MAILERLITE_API_KEY = 'test-key'
+    const sent: unknown[] = []
+    setNewsletterFetch(async (_url, init) => {
+      sent.push(JSON.parse(String(init?.body)))
+      return answer()
+    })
+    return sent
+  }
+
+  it('sends a new signup to the group after the response', async () => {
+    const sent = mailerLite(async () => Response.json({ data: { status: 'active' } }))
+    const response = await join(jane)
+
+    expect(response.status).toBe(200)
+    expect(sent).toEqual([])
+    await runLater()
+    expect(sent).toEqual([
+      {
+        email: 'jane@example.com',
+        fields: { name: 'Jane Doe', state: 'IA', z_i_p: '52240' },
+        groups: [NEWSLETTER_GROUP_ID],
+      },
+    ])
+  })
+
+  it('sends nothing for an address the hub already has', async () => {
+    const sent = mailerLite(async () => Response.json({ data: { status: 'active' } }))
+    await join(jane)
+    await runLater()
+    await join({ ...jane, name: 'Mallory' })
+    await runLater()
+
+    expect(sent).toHaveLength(1)
+  })
+
+  it('keeps the signup when MailerLite fails or cannot be reached', async () => {
+    mailerLite(async () => {
+      throw new Error('network down')
+    })
+    const response = await join(jane)
+    await runLater()
+
+    expect(response.status).toBe(200)
+    expect(await prisma.user.count()).toBe(1)
+  })
+
+  it('sets the flag for an address that unsubscribed in MailerLite', async () => {
+    mailerLite(async () =>
+      Response.json(
+        { errors: { email: ['This subscriber is unsubscribed and cannot be imported'] } },
+        { status: 422 },
+      ),
+    )
+    await join(jane)
+    await runLater()
+
+    expect((await prisma.user.findFirstOrThrow()).newsletterUnsubscribedAt).not.toBeNull()
   })
 })

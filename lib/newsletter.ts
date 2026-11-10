@@ -1,0 +1,122 @@
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import { markUnsubscribed, type Subscriber } from '@/data/newsletter'
+import { env } from './env'
+
+// The newsletter mirror (Spec 25): everyone who signs up is a subscriber in MailerLite's group
+// "People for a Pause", and an unsubscribe there sets the flag on the profile. Postgres stays
+// the source of truth; MailerLite only receives. Nothing here may hold up or fail a signup:
+// `join` calls `mirror` after its response, and a failure is logged (rerun
+// `npm run mirror-newsletter`, which mirrors everyone again).
+//
+// What MailerLite does (tested against the account, 2026-11-10): a subscriber added through
+// the API is `active` at once, without a confirmation email; the account has no automation.
+// An address that unsubscribed there cannot be added again through the API (422 "This
+// subscriber is unsubscribed and cannot be imported", even with `status: active`): only the
+// person can resubscribe, through a MailerLite form. The journalists' group is never touched.
+
+const API = 'https://connect.mailerlite.com/api'
+/** The group "People for a Pause". */
+export const NEWSLETTER_GROUP_ID = '199355297595131150'
+const TIMEOUT_MS = 10_000
+/** A webhook's body: far above one event's. */
+const MAX_BODY_BYTES = 1024 * 1024
+
+export type MirrorOutcome = 'subscribed' | 'unsubscribed' | 'skipped'
+
+type Fetch = typeof fetch
+let fetcher: Fetch = (...args) => fetch(...args)
+
+/** Replaces the HTTP client (tests); `undefined` restores `fetch`. */
+export function setNewsletterFetch(next: Fetch | undefined): void {
+  fetcher = next ?? ((...args) => fetch(...args))
+}
+
+/**
+ * Adds or updates the person in the group. Someone who unsubscribed in MailerLite stays
+ * unsubscribed, and gets the flag. Throws if MailerLite cannot be reached or refuses otherwise.
+ */
+export async function mirror(person: Subscriber): Promise<MirrorOutcome> {
+  const key = env.MAILERLITE_API_KEY
+  if (!key) return 'skipped'
+  const fields: Record<string, string> = {}
+  if (person.name) fields.name = person.name
+  if (person.state) fields.state = person.state
+  if (person.zip) fields.z_i_p = person.zip
+  const response = await fetcher(`${API}/subscribers`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${key}`,
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ email: person.email, fields, groups: [NEWSLETTER_GROUP_ID] }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  })
+  const body = (await response.json().catch(() => null)) as {
+    data?: { status?: string }
+    errors?: { email?: string[] }
+  } | null
+  const unsubscribed =
+    body?.data?.status === 'unsubscribed' ||
+    (response.status === 422 && !!body?.errors?.email?.some((e) => /unsubscribed/i.test(e)))
+  if (unsubscribed) {
+    await markUnsubscribed(person.email)
+    return 'unsubscribed'
+  }
+  if (!response.ok) throw new Error(`MailerLite answered ${response.status}`)
+  return 'subscribed'
+}
+
+/** For `join`: mirrors a new signup and logs instead of throwing. */
+export async function mirrorSignup(person: Subscriber): Promise<void> {
+  try {
+    const outcome = await mirror(person)
+    if (outcome !== 'subscribed') console.log(`[newsletter] ${outcome}`)
+  } catch (error) {
+    console.error('[newsletter] a signup could not be mirrored to MailerLite', error)
+  }
+}
+
+/** Whether `signature` (the `Signature` header) is the HMAC-SHA256 of the raw body. */
+export function validSignature(rawBody: string, signature: string | null): boolean {
+  const secret = env.MAILERLITE_WEBHOOK_SECRET
+  if (!secret || !signature) return false
+  const expected = createHmac('sha256', secret).update(rawBody).digest()
+  const given = Buffer.from(signature, 'hex')
+  return given.length === expected.length && timingSafeEqual(given, expected)
+}
+
+type Event = { event?: string; type?: string; email?: string; subscriber?: { email?: string } }
+
+/** The addresses that unsubscribed, from a webhook's body: one event, or a batch of them. */
+export function unsubscribedEmails(payload: unknown): string[] {
+  if (typeof payload !== 'object' || payload === null) return []
+  const { events } = payload as { events?: unknown }
+  const list = (Array.isArray(events) ? events : [payload]) as Event[]
+  return list
+    .filter((e) => (e?.event ?? e?.type) === 'subscriber.unsubscribed')
+    .map((e) => e.email ?? e.subscriber?.email)
+    .filter((email): email is string => typeof email === 'string')
+}
+
+/** MailerLite's webhook (`/api/newsletter/webhook`): answers 401 to an unsigned request. */
+export async function handleNewsletterWebhook(request: Request): Promise<Response> {
+  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) {
+    return Response.json({ ok: false }, { status: 413 })
+  }
+  const raw = await request.text()
+  if (!validSignature(raw, request.headers.get('signature'))) {
+    return Response.json({ ok: false }, { status: 401 })
+  }
+  let payload: unknown
+  try {
+    payload = JSON.parse(raw)
+  } catch {
+    return Response.json({ ok: false }, { status: 400 })
+  }
+  for (const email of unsubscribedEmails(payload)) {
+    const known = await markUnsubscribed(email)
+    console.log(`[newsletter] unsubscribed${known ? '' : ', nobody in the hub'}`)
+  }
+  return Response.json({ ok: true })
+}
