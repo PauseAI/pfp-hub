@@ -2,7 +2,7 @@
 
 People for a Pause volunteer hub: a Next.js app with Prisma on Postgres and Better Auth, one Docker service on Railway. What it has to do and why: the shared vault's project `,create onboarding flow for PFP` (its Spec). How we code here: `CLAUDE.md`.
 
-> **Status, 2026-11-10:** built: the platform (schema, access rules, `/api/join`, sign-in) and the pages a volunteer sees. Not yet: Manage (leads and admins enter the content), applying and its review ("Apply to join" and "Apply" stand on their pages and do nothing), Discord. The website's signups still go to the Supabase function (last section) until the hub is live on Railway.
+> **Status, 2026-11-10:** built: the platform (schema, access rules, `/api/join`, sign-in), the pages a volunteer sees, and Manage (leads and admins enter the content; admins add and remove streams, local groups and vacancies). Not yet: applying and its review ("Apply to join" and "Apply" stand on their pages and do nothing), Discord. The website's signups still go to the Supabase function (last section) until the hub is live on Railway.
 
 ## Run it locally
 
@@ -18,7 +18,8 @@ npm run dev               # http://localhost:3000
 
 1. Sign in: `npm run sign-in-link -- you@example.com --create --admin` prints a link. Without `RESEND_API_KEY` no email is sent; the dev server prints each one to its log instead, link included.
 2. Sign up as the website does: `curl -X POST http://localhost:3000/api/join -F name=Test -F email=test@example.com -F zip=52240`.
-3. Something to look at: `npm run seed` fills the local database with made-up streams, local groups, vacancies and people, and lists whom to sign in as (`npm run sign-in-link -- member@seed.example`): one who has not answered the onboarding, one with nothing nearby, an applicant who waits, a member, a lead, an admin. Until Manage and applying exist it is the only way to content, members and applications. It refuses a database that is not on this machine.
+3. Something to look at: `npm run seed` fills the local database with made-up streams, local groups, vacancies and people, and lists whom to sign in as (`npm run sign-in-link -- member@seed.example`): one who has not answered the onboarding, one with nothing nearby, an applicant who waits, a member, a lead, an admin. Until applying exists it is the only way to members and applications. It refuses a database that is not on this machine.
+4. Content of your own: sign in as an admin (1, or `admin@seed.example`) and use "Add to the hub" on the main page (Manage, below).
 
 ## Commands
 
@@ -52,6 +53,18 @@ What is served:
 | `/g/<slug>`, `/groups` | A local group; all local groups, nearest first. |
 | `/v/<slug>`, `/vacancies` | A vacancy; the open vacancies. The main page's last line links the vacancy with the slug `start-a-local-group`. |
 | `/me`, `/me/edit`, `/p/<id>` | Your profile, its form, somebody else's profile. |
+| `/manage/<slug>`, `/manage/<slug>/content`, `/manage/<slug>/step`, `/manage/<slug>/step?id=<id>` | Manage, for the lead of a stream or local group and for admins: its members, its steps and what admins set; the form of its content; the form of a new step, and of an existing one. |
+| `/manage` | "Add to the hub", for admins: a new stream, local group, vacancy or roadmap (Quick actions). |
+
+## Manage
+
+How the content gets into the hub (Spec 15, 18): no seed and no script, the core team types it in.
+
+1. An admin is whoever has `is_admin` on their row: `npm run sign-in-link -- <email> --admin` sets it (with `--create` for somebody who has not signed up). There is no page for it.
+2. Admins have "Add to the hub" on the main page: a kind and a name make an empty stream, local group, vacancy or roadmap at an address taken from the name ("Town halls" is `/s/town-halls`), and open the form of its content.
+3. Manage is behind the Manage button on every such page, for its lead and for admins: the members; for a stream and a roadmap the steps, as a list to add to, reorder and open; for admins also the lead (by email address: somebody who has signed up, and a member from then on), the page's address, and "Remove from the hub", which deletes the group with its steps, members and applications. "Edit content" there opens the content's form (each kind its own fields: `FIELDS` in `lib/manage.ts`); a step's form is behind its line in the list and behind Edit on the step's own page. A form with long texts is alone on its page, so that no other button takes away what is typed; and it writes only the fields that were changed in it, so that it takes back nothing somebody else saved while it stood open.
+4. The texts (description, expectations, instructions, resources, a step's how-to) are markdown: no HTML, no images, nothing after a code block's language; a link goes to the web, to a page of the hub (`/s/quick-actions`) or to an email address. The other fields are one line each; a step's and a local group's link is an `https://` address. A local group needs its ZIP code: distances are measured from it.
+5. The main page's last line links the vacancy at `/v/start-a-local-group`: name the vacancy "Start a local group", or give it that address.
 
 ## The look check
 
@@ -74,11 +87,12 @@ The names are Railway's service variables. Locally they come from `.env`; real s
 | `BETTER_AUTH_URL` | yes | The hub's public address, e.g. `https://hub.peopleforapause.org`: sign-in links are built from it, and `https` makes the session cookie `Secure`. Change it when the address changes; everyone signs in again. |
 | `BETTER_AUTH_SECRET` | yes | Signs the session cookie: `openssl rand -base64 32`. Changing it signs everyone out. |
 | `RESEND_API_KEY` | no | Sends the emails. Without it none is sent; the server says so at start. |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | set it | Names the server actions behind every form: `openssl rand -base64 32`, set once and never changed. Next reads it when the image is built (it is declared as a build argument in the `Dockerfile`). With the same key in every build, a form that was opened before a deploy can still be saved after it. Without it each build makes its own key, and every deploy breaks the forms open at that moment: Save answers "This page couldn’t load", and what was typed is gone (measured on two images of the same code, 2026-11-10). |
 | `CRON_SECRET` | no | Read by nothing yet: for the route that will run the nightly backup. |
 | `RAILWAY_GIT_COMMIT_SHA` | set by Railway | The commit the image was built from: `/api/health` reports it. Declared as a build argument in the `Dockerfile`. |
 | `TEST_DATABASE_URL` | tests | The database `npm test` empties; default `postgresql://postgres:postgres@localhost:5443/pfp_hub_test`. |
 
-In production the server refuses to start without the three needed ones.
+In production the server refuses to start without the three needed ones, and says at start which of the other two is missing.
 
 ## Deploy
 

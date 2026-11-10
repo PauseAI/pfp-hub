@@ -1,7 +1,8 @@
 // `npm run smoke`: builds the Docker image as Railway does and proves it against a throwaway
 // Postgres in Docker. The container has to migrate and start; then the health check, a signup,
-// a whole sign-in and a first visit to the hub (the onboarding, Quick actions, a step marked
-// done) are run against it over HTTP. Needs Docker and Node, nothing installed.
+// a whole sign-in, an admin filling the hub through Manage and a first visit to it (the
+// onboarding, Quick actions, a step marked done) are run against it over HTTP, as a browser
+// without JavaScript would. Needs Docker and Node, nothing installed.
 // Every item ends with this passing on `main` (CLAUDE.md, rule 7).
 import { execFileSync, spawnSync } from 'node:child_process'
 
@@ -38,9 +39,16 @@ async function until(what, attempt, seconds) {
   throw new Error(`FAILED: ${what} within ${seconds} seconds`)
 }
 
-/** The hidden fields and inputs of the page's form: what a browser would post. */
-function formOf(html) {
+/**
+ * The hidden fields and inputs of a page's form: what a browser would post. Of the form with
+ * this `data-testid`, where a page has several.
+ */
+function formOf(html, testId) {
   const form = new FormData()
+  if (testId) {
+    html = new RegExp(`<form[^>]*data-testid="${testId}"[^]*?</form>`).exec(html)?.[0]
+    if (!html) throw new Error(`FAILED: the page has no form "${testId}"`)
+  }
   for (const [input] of html.matchAll(/<input[^>]*>/g)) {
     const name = /name="([^"]*)"/.exec(input)?.[1]
     if (name) form.set(name, /value="([^"]*)"/.exec(input)?.[1] ?? '')
@@ -220,13 +228,78 @@ async function main() {
   const home = await page('/')
   check('the hub knows who is signed in', home.status === 200 && home.html.includes('Hi Smoke'))
 
+  console.log('Manage')
+  check(
+    'a volunteer has no way to add to the hub',
+    !home.html.includes('Add to the hub') && (await page('/manage')).status === 404,
+  )
+  const asAdmin = (is) =>
+    sql(`update users set is_admin = ${is} where email = 'smoke@example.com' returning is_admin`)
+  asAdmin(true)
+  const addPage = await page('/manage')
+  check('an admin has', addPage.status === 200 && (await page('/')).html.includes('Add to the hub'))
+  const adding = formOf(addPage.html, 'add-form')
+  adding.set('kind', 'quick_actions')
+  adding.set('name', 'Quick actions')
+  const added = await post('/manage', adding, { cookie })
+  check(
+    'adding Quick actions opens the form of its content',
+    added.status === 303 && added.headers.get('location') === '/manage/quick-actions/content',
+  )
+  const contentForm = await page('/manage/quick-actions/content')
+  const content = formOf(contentForm.html, 'content-form')
+  content.set('name', 'Quick actions')
+  content.set('description', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)')
+  content.set('resources', 'Kept for members')
+  const filled = await post('/manage/quick-actions/content', content, { cookie })
+  check(
+    'Save goes to its page, with the content in the database',
+    filled.status === 303 &&
+      filled.headers.get('location') === '/s/quick-actions' &&
+      sql('select kind, resources from groups') === 'quick_actions|Kept for members',
+  )
+  const stepForm = await page('/manage/quick-actions/step')
+  const step1 = formOf(stepForm.html, 'step-form')
+  step1.set('title', 'Message your representatives')
+  step1.set('minutes', '2')
+  step1.set('actionUrl', 'https://example.org/tool')
+  const stepped = await post('/manage/quick-actions/step', step1, { cookie })
+  check(
+    'a step is added to its list',
+    stepped.status === 303 &&
+      stepped.headers.get('location') === '/manage/quick-actions#steps' &&
+      sql('select position, title, minutes, action_url from steps') ===
+        '1|Message your representatives|2|https://example.org/tool',
+  )
+  const manage = await page('/manage/quick-actions')
+  check(
+    'Manage lists it',
+    manage.status === 200 && manage.html.includes('Message your representatives'),
+  )
+  // A form that stands open while somebody else saves takes nothing back: of what it sends,
+  // only what its user changed is written.
+  const reopened = formOf((await page('/manage/quick-actions/content')).html, 'content-form')
+  sql("update groups set resources = 'Saved by somebody else'")
+  reopened.set('description', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)!')
+  reopened.set('resources', 'Kept for members')
+  await post('/manage/quick-actions/content', reopened, { cookie })
+  check(
+    'a form opened earlier writes what was changed in it, and nothing else',
+    sql('select resources, right(description, 6) from groups') === 'Saved by somebody else|tool)!',
+  )
+  sql("update groups set resources = 'Kept for members'")
+  asAdmin(false)
+  content.set('name', 'Taken over')
+  const refused = await post('/manage/quick-actions/content', content, { cookie })
+  check(
+    'Manage is closed to a volunteer, and what they post changes nothing',
+    (await page('/manage/quick-actions')).status === 404 &&
+      (await page('/manage/quick-actions/content')).status === 404 &&
+      refused.headers.get('location') === '/' &&
+      sql('select name from groups') === 'Quick actions',
+  )
+
   console.log('The pages')
-  sql(
-    "insert into groups (id, kind, name, slug, description, resources, updated_at) values ('g1', 'quick_actions', 'Quick actions', 'quick-actions', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)', 'Kept for members', now())",
-  )
-  sql(
-    "insert into steps (id, group_id, position, title, minutes, action_url) values ('s1', 'g1', 1, 'Message your representatives', 2, 'https://example.org/tool')",
-  )
   const outside = await page('/s/quick-actions')
   check(
     'a page renders its markdown, and none of its HTML',

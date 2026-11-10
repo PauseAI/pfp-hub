@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { LocalGroupCard, milesTo, OwnCard, StreamCard } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
-import { Empty, Grid, PageHead, Section } from '@/components/ui'
+import { button, Empty, Grid, PageHead, Section } from '@/components/ui'
 import { listGroups, listOwnGroups } from '@/data/groups'
 import { firstNameOf } from '@/lib/format'
 import { groupPath, NEARBY_MILES, START_A_GROUP_SLUG } from '@/lib/links'
@@ -14,7 +14,7 @@ const byKind = (a: { kind: string }, b: { kind: string }) =>
 
 // The main page (Spec 7–10), top to bottom: what you are in, wait on or lead; the local groups
 // near you, while you are in none and wait on none; the streams you are not in, Quick actions
-// last; and in every state the quiet last line.
+// last; and in every state the quiet last line. An admin adds to the hub from here (Spec 15).
 export default async function MainPage() {
   const person = await requireOnboarded()
   const [groups, own] = await Promise.all([listGroups(person), listOwnGroups(person)])
@@ -49,7 +49,16 @@ export default async function MainPage() {
 
   return (
     <HubFrame person={person} wide>
-      <PageHead title={first ? `Hi ${first}` : 'Hi'} />
+      <PageHead
+        title={first ? `Hi ${first}` : 'Hi'}
+        action={
+          person.isAdmin && (
+            <Link href="/manage" className={button.tool} data-testid="add-to-hub">
+              Add to the hub
+            </Link>
+          )
+        }
+      />
 
       <Section title="Your groups and streams" testId="yours">
         {yours.length > 0 ? (

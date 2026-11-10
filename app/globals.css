@@ -10,7 +10,11 @@
      main page's quiet links, the mark of a link that leaves the hub), blue where you are and
      what things are (titles, badges, tags, done marks, icons, the second button);
    - section titles, initials, the progress bar and body text are ink; a link in a text is ink
-     too, underlined in blue, so that a text full of links tips no screen. */
+     too, underlined in blue, so that a text full of links tips no screen;
+   - what only leads and admins get (Manage and the buttons that lead there) is ink as well,
+     its page heads included: it holds names and texts of any length, and no call to action
+     stands beside them. Red there is only what removes something, and the bar beside what a
+     form says when it comes back. */
 @theme inline {
   --font-sans: var(--font-grotesk), 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --font-serif: var(--font-source-serif), Georgia, 'Times New Roman', serif;

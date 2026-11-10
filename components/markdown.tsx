@@ -1,6 +1,6 @@
-import MarkdownToJsx, { type MarkdownToJSX } from 'markdown-to-jsx'
+import { compiler, type MarkdownToJSX } from 'markdown-to-jsx'
 import Link from 'next/link'
-import { Fragment, type ReactNode } from 'react'
+import { createElement, Fragment, type ReactNode } from 'react'
 import { webLink } from '@/lib/format'
 import { ExternalMark } from './ui'
 
@@ -8,6 +8,8 @@ import { ExternalMark } from './ui'
 // by leads and the core team in Manage. Rendered as elements, never as HTML: raw HTML in a
 // text stays text. Links go to the web (a new tab, marked), to a page of the hub, or to an
 // email address, and nowhere else; images are not loaded, their description stands instead.
+// An element carries nothing a writer could set but its children, and whatever a text holds,
+// its page is served.
 
 // A page of the hub, as the hub writes its addresses: /s/town-halls, /groups, /s/town-halls/2.
 // Nothing with dots, backslashes, empty segments or escapes, which a browser may read as
@@ -24,15 +26,51 @@ function MarkdownLink({ href = '', children }: { href?: string; children?: React
       </a>
     )
   }
-  if (HUB_PATH.test(href)) return <Link href={href}>{children}</Link>
+  // Not fetched before it is clicked: a text may hold many links, and each would be a request.
+  if (HUB_PATH.test(href)) {
+    return (
+      <Link href={href} prefetch={false}>
+        {children}
+      </Link>
+    )
+  }
   if (/^mailto:[^\s?]+$/i.test(href)) return <a href={href}>{children}</a>
   return <>{children}</>
+}
+
+// The attributes an element of a text keeps, of those the library gives it: where a numbered
+// list starts, a task list's check marks, a table cell's alignment. Everything else goes, above
+// all what the library takes from the line that opens a code block (```js style="…" becomes
+// attributes of <code>: a style of the writer's on the page, or a page that fails to render),
+// and the ids it gives headings and footnotes.
+const KEPT: Record<string, readonly string[]> = {
+  ol: ['start'],
+  input: ['type', 'checked', 'readOnly'],
+}
+const ALIGNED = new Set(['left', 'center', 'right'])
+
+function element(
+  type: Parameters<typeof createElement>[0],
+  given: Record<string, unknown> | null,
+  ...children: ReactNode[]
+) {
+  if (typeof type !== 'string') return createElement(type, given, ...children)
+  const props: Record<string, unknown> = { key: given?.key }
+  for (const name of KEPT[type] ?? []) props[name] = given?.[name]
+  const textAlign = (given?.style as { textAlign?: unknown } | undefined)?.textAlign
+  if ((type === 'td' || type === 'th') && ALIGNED.has(textAlign as string)) {
+    props.style = { textAlign }
+  }
+  return createElement(type, props, ...children)
 }
 
 const options: MarkdownToJSX.Options = {
   forceBlock: true,
   wrapper: Fragment,
   disableParsingRawHTML: true,
+  // Lines between two --- at the top of a text are text, not settings to drop.
+  preserveFrontmatter: true,
+  createElement: element as MarkdownToJSX.Options['createElement'],
   overrides: {
     a: MarkdownLink,
     img: ({ alt }: { alt?: string }) => <>{alt}</>,
@@ -46,9 +84,13 @@ const options: MarkdownToJSX.Options = {
 }
 
 export function Markdown({ children }: { children: string }) {
-  return (
-    <div className="prose">
-      <MarkdownToJsx options={options}>{children}</MarkdownToJsx>
-    </div>
-  )
+  let text: ReactNode
+  try {
+    text = compiler(children, options)
+  } catch (error) {
+    // A text the library cannot read is shown as it was typed, and the page stays up.
+    console.error('[markdown] could not render a text', error)
+    text = <p className="whitespace-pre-wrap">{children}</p>
+  }
+  return <div className="prose">{text}</div>
 }

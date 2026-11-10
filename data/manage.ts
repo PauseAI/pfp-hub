@@ -1,0 +1,312 @@
+import { Prisma, type GroupKind } from '@/generated/prisma/client'
+import {
+  hasLead,
+  hasSteps,
+  slugOf,
+  type GroupContent,
+  type Settings,
+  type StepContent,
+} from '@/lib/manage'
+import { stepOrder } from './groups'
+import type { Person } from './people'
+import { prisma } from './prisma'
+import { managedBy } from './rules'
+
+// What Manage reads and writes (Spec 18): rule 10 for a group's lead and for admins, rule 11
+// for admins alone. Each write carries its rule in its own statement, so that it changes
+// nothing for anybody else; the caller has checked the values (lib/manage.ts).
+
+/** Where a group's pages are. */
+export type GroupPlace = { kind: GroupKind; slug: string }
+const place = { kind: true, slug: true } satisfies Prisma.GroupSelect
+
+const managedFields = {
+  ...place,
+  id: true,
+  name: true,
+  description: true,
+  expectations: true,
+  instructions: true,
+  resources: true,
+  commitment: true,
+  place: true,
+  zip: true,
+  meetingLine: true,
+  lumaUrl: true,
+  leadId: true,
+  lead: { select: { email: true } },
+  steps: {
+    orderBy: stepOrder,
+    select: { id: true, title: true, minutes: true, body: true, actionUrl: true },
+  },
+} satisfies Prisma.GroupSelect
+
+export type ManagedGroup = Omit<
+  Prisma.GroupGetPayload<{ select: typeof managedFields }>,
+  'lead'
+> & {
+  /** The lead's address, by which admins name a lead; null for everybody else. */
+  leadEmail: string | null
+}
+
+/**
+ * Rule 10: a group as whoever manages it edits it, by its id or its address: everything its
+ * pages show, and its steps in order. Null for everybody else.
+ */
+export async function getManaged(
+  person: Person,
+  where: { id: string } | { slug: string },
+): Promise<ManagedGroup | null> {
+  const group = await prisma.group.findFirst({
+    where: { ...where, ...managedBy(person) },
+    select: managedFields,
+  })
+  if (!group) return null
+  const { lead, ...managed } = group
+  return { ...managed, leadEmail: person.isAdmin ? (lead?.email ?? null) : null }
+}
+
+/**
+ * Rule 10: changes what a group's pages show, and of the group nothing else: not its kind,
+ * its address or its lead. Only the fields it is given (lib/manage.ts, `changed`). False,
+ * changing nothing, unless the person manages the group.
+ */
+export async function updateContent(
+  person: Person,
+  groupId: string,
+  content: Partial<GroupContent>,
+): Promise<boolean> {
+  // Its own fields, by name: whatever else a caller has put beside them is not written.
+  const { name, commitment, place, zip, meetingLine, lumaUrl } = content
+  const { description, expectations, instructions, resources } = content
+  const lines = { name, commitment, place, zip, meetingLine, lumaUrl }
+  const data = { ...lines, description, expectations, instructions, resources }
+  const where = { id: groupId, ...managedBy(person) }
+  // Given no field at all, Prisma writes nothing and counts nothing: the rule is asked alone.
+  const isEmpty = Object.values(data).every((value) => value === undefined)
+  const count = isEmpty
+    ? await prisma.group.count({ where })
+    : (await prisma.group.updateMany({ where, data })).count
+  return count > 0
+}
+
+// A step's own fields, of those it is given, and nothing else a caller may have put beside them.
+const stepFields = <Step extends Partial<StepContent>>({ title, minutes, body, actionUrl }: Step) =>
+  ({ title, minutes, body, actionUrl }) as { [Field in keyof StepContent]: Step[Field] }
+
+const isCode = (error: unknown, code: string) =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === code
+
+/**
+ * Rule 10: adds a step, as the last, to a stream or to Quick actions; nothing else has steps.
+ * A step that is the last one over again, to the letter, is the same Save sent twice and adds
+ * nothing. Returns the group, or null, changing nothing, unless the person manages it.
+ */
+export async function addStep(
+  person: Person,
+  groupId: string,
+  step: StepContent,
+): Promise<GroupPlace | null> {
+  const group = await prisma.group.findFirst({
+    where: { id: groupId, ...managedBy(person) },
+    select: { ...place, steps: { orderBy: [{ position: 'desc' }, { id: 'desc' }], take: 1 } },
+  })
+  if (!group || !hasSteps(group.kind)) return null
+  const { steps, ...where } = group
+  const fields = stepFields(step)
+  const last = steps.at(0)
+  const again =
+    last && Object.entries(fields).every(([field, value]) => last[field as 'title'] === value)
+  if (again) return where
+  try {
+    await prisma.step.create({ data: { ...fields, groupId, position: (last?.position ?? 0) + 1 } })
+  } catch (error) {
+    // P2003: the group has been removed in the meantime.
+    if (isCode(error, 'P2003')) return null
+    throw error
+  }
+  return where
+}
+
+/** A step the person manages, with its group's steps in order (rule 10); null otherwise. */
+async function managedStep(person: Person, stepId: string) {
+  const step = await prisma.step.findFirst({
+    where: { id: stepId, group: managedBy(person) },
+    select: {
+      group: { select: { ...place, steps: { orderBy: stepOrder, select: { id: true } } } },
+    },
+  })
+  if (!step) return null
+  const { steps, ...group } = step.group
+  return { group, ids: steps.map(({ id }) => id) }
+}
+
+/**
+ * Rule 10: changes a step's title, time, how-to and link, of them the ones it is given.
+ * Returns where the step is (its group, and its number among the group's steps), or null,
+ * changing nothing.
+ */
+export async function updateStep(
+  person: Person,
+  stepId: string,
+  step: Partial<StepContent>,
+): Promise<(GroupPlace & { number: number }) | null> {
+  const found = await managedStep(person, stepId)
+  if (!found) return null
+  await prisma.step.updateMany({
+    where: { id: stepId, group: managedBy(person) },
+    data: stepFields(step),
+  })
+  return { ...found.group, number: found.ids.indexOf(stepId) + 1 }
+}
+
+/**
+ * Rule 10: moves a step one place up (`by` -1) or down (1) among its group's steps; at the
+ * end of the list it stays. Members keep their progress: it hangs on the step, not its place.
+ */
+export async function moveStep(
+  person: Person,
+  stepId: string,
+  by: -1 | 1,
+): Promise<GroupPlace | null> {
+  const found = await managedStep(person, stepId)
+  if (!found) return null
+  const { group, ids } = found
+  const from = ids.indexOf(stepId)
+  const to = from + by
+  if (to >= 0 && to < ids.length) {
+    ids[from] = ids[to]
+    ids[to] = stepId
+    const places = ids.map((id, index) => ({ id, position: index + 1 }))
+    // Every step gets its number, always in the same order of rows: two who move steps of one
+    // list at the same moment wait for each other instead of blocking each other for good.
+    places.sort((a, b) => a.id.localeCompare(b.id))
+    await prisma.$transaction(
+      places.map(({ id, position }) =>
+        prisma.step.updateMany({ where: { id, group: managedBy(person) }, data: { position } }),
+      ),
+    )
+  }
+  return group
+}
+
+/** Rule 10: removes a step, and with it who has marked it done. */
+export async function removeStep(person: Person, stepId: string): Promise<GroupPlace | null> {
+  const found = await managedStep(person, stepId)
+  if (!found) return null
+  await prisma.step.deleteMany({ where: { id: stepId, group: managedBy(person) } })
+  return found.group
+}
+
+// What a page is called when its name holds no letter or digit to make an address of.
+const UNNAMED: Record<GroupKind, string> = {
+  stream: 'stream',
+  local_group: 'local-group',
+  quick_actions: 'quick-actions',
+  vacancy: 'vacancy',
+}
+
+/**
+ * Rule 11: an admin adds a stream, a local group, a vacancy or Quick actions to the hub, empty
+ * but for its name. Its address comes from the name ("Town halls" is town-halls; a second one
+ * town-halls-2). One of the same kind and name added within the last minute is the same Add
+ * sent twice: that one is returned. Null, adding nothing, for anybody else.
+ *
+ * Slice 3 (Spec 23): the Discord channel and role of a new stream or local group are made here.
+ */
+export async function addGroup(
+  person: Person,
+  kind: GroupKind,
+  name: string,
+): Promise<GroupPlace | null> {
+  if (!person.isAdmin) return null
+  const twin = await prisma.group.findFirst({
+    where: { kind, name, createdAt: { gte: new Date(Date.now() - 60_000) } },
+    select: place,
+  })
+  if (twin) return twin
+  const base = slugOf(name) || UNNAMED[kind]
+  for (let n = 1; n <= 100; n++) {
+    const slug = n === 1 ? base : `${base.slice(0, 56).replace(/-+$/, '')}-${n}`
+    // ON CONFLICT DO NOTHING: an address that is taken adds nothing, and the next is tried.
+    const { count } = await prisma.group.createMany({
+      data: [{ kind, name, slug }],
+      skipDuplicates: true,
+    })
+    if (count > 0) return { kind, slug }
+  }
+  throw new Error(`No free address for a group named ${base}`)
+}
+
+/**
+ * Rule 11: an admin sets a group's address and its lead, by the lead's email address (null: no
+ * lead), of the two what it is given (lib/manage.ts, `changed`). Whoever is newly named lead
+ * becomes a member of the group, whatever they were in it before; a lead who is replaced
+ * stays one. Quick actions and a vacancy have no lead. 'unknown-lead' if nobody has that
+ * address, 'address-taken' if another group has the address, null for anybody but an admin:
+ * each changes nothing.
+ */
+export async function updateSettings(
+  person: Person,
+  groupId: string,
+  { slug, leadEmail }: Partial<Settings>,
+): Promise<GroupPlace | 'unknown-lead' | 'address-taken' | null> {
+  if (!person.isAdmin) return null
+  const group = await prisma.group.findUnique({
+    where: { id: groupId },
+    select: { ...place, leadId: true },
+  })
+  if (!group) return null
+
+  // Undefined: the lead stays who it is.
+  let leadId: string | null | undefined
+  if (leadEmail !== undefined && hasLead(group.kind)) {
+    const lead = leadEmail
+      ? await prisma.user.findUnique({ where: { email: leadEmail }, select: { id: true } })
+      : null
+    if (leadEmail && !lead) return 'unknown-lead'
+    leadId = lead?.id ?? null
+  }
+  // A membership that begins without an application. Slice 3: its Discord role begins here too.
+  const admitted = { status: 'member', decidedAt: new Date(), decidedById: person.id } as const
+  const admit =
+    leadId && leadId !== group.leadId
+      ? [
+          prisma.membership.updateMany({
+            where: { userId: leadId, groupId, status: { not: 'member' } },
+            data: admitted,
+          }),
+          prisma.membership.createMany({
+            data: [{ userId: leadId, groupId, ...admitted }],
+            skipDuplicates: true,
+          }),
+        ]
+      : []
+  try {
+    await prisma.$transaction([
+      prisma.group.update({ where: { id: groupId }, data: { slug, leadId } }),
+      ...admit,
+    ])
+  } catch (error) {
+    // P2002: the address is another group's. P2025: the group has just been removed.
+    if (isCode(error, 'P2002')) return 'address-taken'
+    if (isCode(error, 'P2025')) return null
+    throw error
+  }
+  return { kind: group.kind, slug: slug ?? group.slug }
+}
+
+/**
+ * Rule 11: an admin takes a group out of the hub, with all that hangs on it: its steps, its
+ * memberships and applications, its members' progress. Returns its kind; null, removing
+ * nothing, for anybody else.
+ *
+ * Slice 3 (Spec 23): its Discord role ends here.
+ */
+export async function removeGroup(person: Person, groupId: string): Promise<GroupKind | null> {
+  if (!person.isAdmin) return null
+  const group = await prisma.group.findUnique({ where: { id: groupId }, select: { kind: true } })
+  if (!group) return null
+  await prisma.group.deleteMany({ where: { id: groupId } })
+  return group.kind
+}

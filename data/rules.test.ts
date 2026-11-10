@@ -1,6 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
 import { getGroup, listGroups, listOwnGroups } from './groups'
+import {
+  addGroup,
+  addStep,
+  getManaged,
+  moveStep,
+  removeGroup,
+  removeStep,
+  updateContent,
+  updateSettings,
+  updateStep,
+} from './manage'
 import { joinQuickActions, listApplications, listMembers, listOwnMemberships } from './memberships'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -440,5 +451,392 @@ describe('rule 9: a person changes their own profile, and of it only what is the
       email: stranger.email,
       emailVerified: false,
     })
+  })
+})
+
+const aStep = { title: 'A new step', minutes: 5, body: 'How to', actionUrl: null }
+const stepTitles = async (slug: string) =>
+  (await getGroup(admin, slug))!.steps.map((step) => step.title)
+
+describe('rule 10: the lead of a group and admins change what its pages show', () => {
+  it('shows the lead what Manage edits, and the lead’s address to admins only', async () => {
+    expect(await getManaged(lead, { slug: 'town-halls' })).toMatchObject({
+      id: stream.id,
+      kind: 'stream',
+      name: 'Town halls',
+      instructions: 'Instructions for members',
+      steps: [{ title: 'First step', minutes: 30, body: 'How to' }, { title: 'Second step' }],
+      leadEmail: null,
+    })
+    expect(await getManaged(admin, { id: stream.id })).toMatchObject({
+      slug: 'town-halls',
+      leadEmail: lead.email,
+    })
+    expect(await getManaged(admin, { slug: 'no-such-group' })).toBeNull()
+  })
+
+  it('lets the lead change the content of their group, and an admin that of any', async () => {
+    expect(
+      await updateContent(lead, stream.id, {
+        name: 'Town halls and forums',
+        commitment: 'About 4 hours a month',
+        description: 'A new description',
+        instructions: 'New instructions',
+      }),
+    ).toBe(true)
+    expect(
+      await updateContent(admin, localGroup.id, { name: 'Iowa City area', zip: '52240' }),
+    ).toBe(true)
+
+    expect(await getGroup(stranger, 'town-halls')).toMatchObject({
+      name: 'Town halls and forums',
+      commitment: 'About 4 hours a month',
+      description: 'A new description',
+      // What the form did not hold stays.
+      expectations: 'Public expectations',
+    })
+    expect((await getGroup(member, 'town-halls'))?.memberContent).toMatchObject({
+      instructions: 'New instructions',
+      resources: 'Resources for members',
+    })
+    expect(await getGroup(stranger, 'iowa-city')).toMatchObject({
+      name: 'Iowa City area',
+      zip: '52240',
+    })
+  })
+
+  it('lets them add, change, move and remove the steps, and keeps the members’ progress', async () => {
+    const [first, second] = (await getGroup(member, 'town-halls'))!.steps
+    await setStepDone(member, second.id, true)
+
+    expect(await addStep(lead, stream.id, aStep)).toEqual({ kind: 'stream', slug: 'town-halls' })
+    expect(await stepTitles('town-halls')).toEqual(['First step', 'Second step', 'A new step'])
+
+    expect(
+      await updateStep(admin, second.id, {
+        title: 'The second step',
+        minutes: null,
+        body: '',
+        actionUrl: 'https://example.org/',
+      }),
+    ).toEqual({ kind: 'stream', slug: 'town-halls', number: 2 })
+    expect((await getGroup(member, 'town-halls'))!.steps[1]).toMatchObject({
+      title: 'The second step',
+      minutes: null,
+      actionUrl: 'https://example.org/',
+      done: true,
+    })
+
+    expect(await moveStep(lead, second.id, -1)).toEqual({ kind: 'stream', slug: 'town-halls' })
+    expect(await stepTitles('town-halls')).toEqual(['The second step', 'First step', 'A new step'])
+    // At the end of the list a step stays where it is.
+    await moveStep(lead, second.id, -1)
+    await moveStep(lead, first.id, 1)
+    await moveStep(lead, first.id, 1)
+    expect(await stepTitles('town-halls')).toEqual(['The second step', 'A new step', 'First step'])
+    expect((await getGroup(member, 'town-halls'))!.steps.map((step) => step.done)).toEqual([
+      true,
+      false,
+      false,
+    ])
+
+    expect(await removeStep(lead, second.id)).toEqual({ kind: 'stream', slug: 'town-halls' })
+    expect(await stepTitles('town-halls')).toEqual(['A new step', 'First step'])
+    expect(await prisma.stepProgress.count()).toBe(0)
+  })
+
+  it('changes nothing for anybody else: a member, an applicant, a stranger, another group’s lead', async () => {
+    const [first] = (await getGroup(member, 'town-halls'))!.steps
+
+    for (const person of [member, applicant, rejected, stranger, otherLead]) {
+      expect(await getManaged(person, { slug: 'town-halls' })).toBeNull()
+      expect(await getManaged(person, { id: stream.id })).toBeNull()
+      expect(await updateContent(person, stream.id, { name: 'Taken over' })).toBe(false)
+      expect(await addStep(person, stream.id, aStep)).toBeNull()
+      expect(await updateStep(person, first.id, aStep)).toBeNull()
+      expect(await moveStep(person, first.id, 1)).toBeNull()
+      expect(await removeStep(person, first.id)).toBeNull()
+    }
+    // A lead manages their own group and no other.
+    expect(await getManaged(lead, { slug: 'iowa-city' })).toBeNull()
+    expect(await updateContent(lead, localGroup.id, { name: 'Taken over' })).toBe(false)
+
+    expect(await getGroup(stranger, 'town-halls')).toMatchObject({ name: 'Town halls' })
+    expect(await getGroup(stranger, 'iowa-city')).toMatchObject({ name: 'Iowa City' })
+    expect(await stepTitles('town-halls')).toEqual(['First step', 'Second step'])
+  })
+
+  it('changes the content and nothing else: not the lead, the address or the kind', async () => {
+    const sneaky = {
+      name: 'Sneaky',
+      slug: 'taken-over',
+      kind: 'vacancy',
+      leadId: stranger.id,
+      discordChannelId: '999',
+    }
+
+    await updateContent(lead, stream.id, sneaky)
+    const [first] = (await getGroup(lead, 'town-halls'))!.steps
+    await updateStep(lead, first.id, { ...aStep, groupId: localGroup.id, position: 9 } as never)
+
+    expect(await prisma.group.findUnique({ where: { id: stream.id } })).toMatchObject({
+      name: 'Sneaky',
+      slug: 'town-halls',
+      kind: 'stream',
+      leadId: lead.id,
+      discordChannelId: '123',
+    })
+    expect(await prisma.step.findUnique({ where: { id: first.id } })).toMatchObject({
+      title: 'A new step',
+      groupId: stream.id,
+      position: 1,
+    })
+  })
+
+  it('writes of a form the fields it is given, and nothing when it is given none', async () => {
+    const before = await prisma.group.findUnique({ where: { id: stream.id } })
+
+    expect(await updateContent(lead, stream.id, {})).toBe(true)
+    expect(await updateContent(lead, stream.id, { resources: 'New resources' })).toBe(true)
+
+    expect(await prisma.group.findUnique({ where: { id: stream.id } })).toMatchObject({
+      ...before,
+      resources: 'New resources',
+      updatedAt: expect.any(Date),
+    })
+    const [first] = (await getGroup(lead, 'town-halls'))!.steps
+    await updateStep(lead, first.id, { minutes: 45 })
+    expect((await getGroup(lead, 'town-halls'))!.steps[0]).toMatchObject({
+      title: 'First step',
+      minutes: 45,
+      body: 'How to',
+    })
+  })
+
+  it('lets two move the steps of one list at the same moment', async () => {
+    for (const title of ['Third', 'Fourth', 'Fifth']) {
+      await addStep(lead, stream.id, { ...aStep, title })
+    }
+    const steps = (await getGroup(lead, 'town-halls'))!.steps
+
+    // Each numbers the whole list: without one order of rows they would wait for each other
+    // for good, and Postgres would end one of them.
+    await Promise.all(
+      Array.from({ length: 40 }, (_, n) =>
+        moveStep(n % 2 ? lead : admin, steps[n % steps.length].id, n % 3 ? 1 : -1),
+      ),
+    )
+
+    const positions = await prisma.step.findMany({ orderBy: { position: 'asc' } })
+    expect(positions.map((step) => step.position)).toEqual([1, 2, 3, 4, 5])
+  })
+
+  it('adds a step once when its Save is sent twice', async () => {
+    await addStep(lead, stream.id, aStep)
+    expect(await addStep(lead, stream.id, aStep)).toEqual({ kind: 'stream', slug: 'town-halls' })
+    expect(await stepTitles('town-halls')).toEqual(['First step', 'Second step', 'A new step'])
+
+    // Another step, and the same one again after it, are added.
+    await addStep(lead, stream.id, { ...aStep, minutes: 6 })
+    await addStep(lead, stream.id, aStep)
+    expect(await stepTitles('town-halls')).toHaveLength(5)
+  })
+
+  it('gives steps to a stream and to Quick actions, and to nothing else', async () => {
+    const quick = await addGroup(admin, 'quick_actions', 'Quick actions')
+    const vacancy = await addGroup(admin, 'vacancy', 'Media outreach')
+
+    expect(await addStep(admin, (await getManaged(admin, quick!))!.id, aStep)).toEqual(quick)
+    expect(await addStep(admin, localGroup.id, aStep)).toBeNull()
+    expect(await addStep(admin, (await getManaged(admin, vacancy!))!.id, aStep)).toBeNull()
+    expect(await addStep(admin, 'no-such-group', aStep)).toBeNull()
+    expect(await updateStep(admin, 'no-such-step', aStep)).toBeNull()
+    expect(await prisma.step.count()).toBe(3)
+  })
+})
+
+describe('rule 11: admins alone add a group, name its lead, change its address and remove it', () => {
+  it('lets an admin add each kind, empty but for its name, at an address from the name', async () => {
+    expect(await addGroup(admin, 'stream', 'Op-eds & letters')).toEqual({
+      kind: 'stream',
+      slug: 'op-eds-letters',
+    })
+    expect(await addGroup(admin, 'vacancy', 'Start a local group')).toEqual({
+      kind: 'vacancy',
+      slug: 'start-a-local-group',
+    })
+    // An address that is taken, by whatever kind, gets a number; a name without letters a word.
+    expect(await addGroup(admin, 'local_group', 'Town halls')).toEqual({
+      kind: 'local_group',
+      slug: 'town-halls-2',
+    })
+    expect(await addGroup(admin, 'stream', 'Town halls!')).toMatchObject({
+      slug: 'town-halls-3',
+    })
+    expect(await addGroup(admin, 'quick_actions', '…')).toMatchObject({ slug: 'quick-actions' })
+
+    expect(await getGroup(stranger, 'op-eds-letters')).toMatchObject({
+      kind: 'stream',
+      name: 'Op-eds & letters',
+      lead: null,
+      description: '',
+      steps: [],
+      memberCount: 0,
+    })
+  })
+
+  it('adds a group once when its Add is sent twice', async () => {
+    const added = await addGroup(admin, 'stream', 'Phone banking')
+
+    expect(await addGroup(admin, 'stream', 'Phone banking')).toEqual(added)
+    expect(await prisma.group.count({ where: { name: 'Phone banking' } })).toBe(1)
+
+    // A minute later it is a second one of that name.
+    await prisma.group.updateMany({
+      where: { name: 'Phone banking' },
+      data: { createdAt: new Date(Date.now() - 61_000) },
+    })
+    expect(await addGroup(admin, 'stream', 'Phone banking')).toEqual({
+      kind: 'stream',
+      slug: 'phone-banking-2',
+    })
+  })
+
+  it('sets of the address and the lead the one it is given, and leaves the other', async () => {
+    expect(await updateSettings(admin, stream.id, { slug: 'questions' })).toEqual({
+      kind: 'stream',
+      slug: 'questions',
+    })
+    expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: lead.id } })
+
+    expect(await updateSettings(admin, stream.id, { leadEmail: member.email })).toEqual({
+      kind: 'stream',
+      slug: 'questions',
+    })
+    expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: member.id } })
+
+    expect(await updateSettings(admin, stream.id, {})).toEqual({
+      kind: 'stream',
+      slug: 'questions',
+    })
+    expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: member.id } })
+  })
+
+  it('lets an admin name a lead by their address, who becomes a member with that', async () => {
+    // Whatever they were in it before: nothing, an applicant, rejected, a member.
+    for (const person of [stranger, applicant, rejected]) {
+      expect(
+        await updateSettings(admin, stream.id, { slug: 'town-halls', leadEmail: person.email }),
+      ).toEqual({ kind: 'stream', slug: 'town-halls' })
+
+      expect(await getGroup(person, 'town-halls')).toMatchObject({
+        lead: { id: person.id },
+        canManage: true,
+        membership: 'member',
+      })
+      expect(
+        await prisma.membership.findUnique({
+          where: { userId_groupId: { userId: person.id, groupId: stream.id } },
+        }),
+      ).toMatchObject({ status: 'member', decidedById: admin.id })
+    }
+    // What the applicant wrote stays; the lead who was replaced manages it no longer.
+    expect(await listOwnMemberships(applicant)).toMatchObject([
+      { status: 'member', applicationText: 'Please let me in' },
+    ])
+    expect((await getGroup(lead, 'town-halls'))?.canManage).toBe(false)
+    expect(await updateContent(lead, stream.id, { name: 'Still mine' })).toBe(false)
+
+    // A member who is named lead keeps the membership they had.
+    const before = await prisma.membership.findFirst({ where: { userId: member.id } })
+    await updateSettings(admin, stream.id, { slug: 'town-halls', leadEmail: member.email })
+    expect(await prisma.membership.findUnique({ where: { id: before!.id } })).toEqual(before)
+    expect(await prisma.membership.count({ where: { groupId: stream.id } })).toBe(4)
+  })
+
+  it('names no lead nobody has heard of, takes a lead away, and gives a vacancy none', async () => {
+    expect(
+      await updateSettings(admin, stream.id, {
+        slug: 'town-halls',
+        leadEmail: 'nobody@example.com',
+      }),
+    ).toBe('unknown-lead')
+    expect(await getGroup(stranger, 'town-halls')).toMatchObject({ lead: { id: lead.id } })
+
+    await updateSettings(admin, stream.id, { slug: 'town-halls', leadEmail: null })
+    expect(await getGroup(stranger, 'town-halls')).toMatchObject({ lead: null })
+    // Nobody became a member, and nobody stopped being one.
+    expect(await prisma.membership.count({ where: { status: 'member' } })).toBe(2)
+
+    const vacancy = await addGroup(admin, 'vacancy', 'Media outreach')
+    const { id } = (await getManaged(admin, vacancy!))!
+    await updateSettings(admin, id, { slug: 'media-outreach', leadEmail: stranger.email })
+    expect(await getGroup(stranger, 'media-outreach')).toMatchObject({
+      lead: null,
+      membership: null,
+    })
+  })
+
+  it('lets an admin change a page’s address, but not to one that is taken', async () => {
+    expect(
+      await updateSettings(admin, stream.id, {
+        slug: 'town-hall-questions',
+        leadEmail: lead.email,
+      }),
+    ).toEqual({ kind: 'stream', slug: 'town-hall-questions' })
+    expect(await getGroup(stranger, 'town-halls')).toBeNull()
+    expect(await getGroup(stranger, 'town-hall-questions')).toMatchObject({
+      name: 'Town halls',
+      lead: { id: lead.id },
+    })
+
+    expect(
+      await updateSettings(admin, stream.id, { slug: 'iowa-city', leadEmail: stranger.email }),
+    ).toBe('address-taken')
+    // Nothing of it happened: not the address, not the lead, not their membership.
+    expect(await getGroup(stranger, 'town-hall-questions')).toMatchObject({
+      lead: { id: lead.id },
+      membership: null,
+    })
+    expect(await updateSettings(admin, 'no-such-group', { slug: 'x', leadEmail: null })).toBeNull()
+  })
+
+  it('lets an admin take a group out of the hub, with all that hangs on it', async () => {
+    const [first] = (await getGroup(member, 'town-halls'))!.steps
+    await setStepDone(member, first.id, true)
+
+    expect(await removeGroup(admin, stream.id)).toBe('stream')
+
+    expect(await getGroup(admin, 'town-halls')).toBeNull()
+    expect(await prisma.step.count()).toBe(0)
+    expect(await prisma.stepProgress.count()).toBe(0)
+    // The other group and its people are as they were.
+    expect(await listOwnMemberships(member)).toMatchObject([{ group: { slug: 'iowa-city' } }])
+    expect(await prisma.user.count()).toBe(7)
+    expect(await removeGroup(admin, stream.id)).toBeNull()
+  })
+
+  it('lets nobody else do any of it, a group’s own lead included', async () => {
+    for (const person of [lead, otherLead, member, applicant, stranger]) {
+      expect(await addGroup(person, 'stream', 'Mine')).toBeNull()
+      expect(
+        await updateSettings(person, stream.id, { slug: 'mine', leadEmail: person.email }),
+      ).toBeNull()
+      // Not even to learn whether somebody has signed up.
+      expect(
+        await updateSettings(person, stream.id, {
+          slug: 'town-halls',
+          leadEmail: 'nobody@example.com',
+        }),
+      ).toBeNull()
+      expect(await removeGroup(person, stream.id)).toBeNull()
+      expect(await removeGroup(person, localGroup.id)).toBeNull()
+    }
+
+    expect(await prisma.group.findMany({ orderBy: { slug: 'asc' } })).toMatchObject([
+      { slug: 'iowa-city', leadId: otherLead.id },
+      { slug: 'town-halls', leadId: lead.id },
+    ])
+    expect(await prisma.membership.count()).toBe(4)
   })
 })
