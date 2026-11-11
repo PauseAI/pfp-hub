@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { addressIn } from './client-ip'
 import { env } from './env'
 
 // The website's signup form reaches the hub through Netlify's proxy. Its redirect in the
@@ -8,6 +9,28 @@ import { env } from './env'
 // and an expiry (deploy_context, exp, iss, netlify_id, site_url). Nobody without the secret
 // can make one, and a visitor never sees the one on their own request: a request that carries
 // a valid one came through the website's proxy.
+
+/**
+ * The website's visitor, on a request that Netlify's proxy signed; null on every other one.
+ * Netlify names the visitor in X-Nf-Client-Connection-Ip and writes that header itself,
+ * whatever the visitor sent under its name. From a caller without the signature the header
+ * is a claim, and counts for nothing.
+ */
+export function visitorOf(headers: Headers): string | null {
+  const token = headers.get('x-nf-sign')
+  if (!token) return null
+  const fault = signatureFault(token)
+  if (fault) {
+    // On a request of the website: the secret differs between Netlify and the hub, or
+    // Netlify signs differently. Until that is repaired the website's visitors count as
+    // callers without Netlify (lib/join.ts).
+    console.warn(`[netlify] signature refused: ${fault}`)
+    return null
+  }
+  const visitor = addressIn(headers.get('x-nf-client-connection-ip'))
+  if (!visitor) console.warn('[netlify] a signed request names no visitor')
+  return visitor
+}
 
 /** Why `token` is not Netlify's signature on a request of the website's proxy; null if it is. */
 export function signatureFault(token: string, now = Date.now()): string | null {
@@ -32,27 +55,5 @@ function decoded(part: string): unknown {
     return JSON.parse(Buffer.from(part, 'base64url').toString('utf8'))
   } catch {
     return null
-  }
-}
-
-/**
- * What a request's X-Nf-Sign says and whether it holds, for the log. Step 1 of two (README,
- * Who a limit counts): `join` logs this with every request and limits as before; once every
- * request of the website is seen signed, the limits follow the signature and this goes.
- */
-export function signatureReport(headers: Headers, now = Date.now()): string {
-  try {
-    const token = headers.get('x-nf-sign')
-    if (!token) return 'unsigned'
-    const [header, claims] = token.split('.', 2).map(decoded) as Record<string, unknown>[]
-    const fault = signatureFault(token, now)
-    if (fault) {
-      const seen = JSON.stringify({ alg: header?.alg, claims }).slice(0, 300)
-      return `signature refused: ${fault} ${seen}`
-    }
-    const secondsLeft = Math.round(Number(claims.exp) - now / 1000)
-    return `signed (${String(claims.deploy_context)}, ${secondsLeft} s left)`
-  } catch (error) {
-    return `signature not checked: ${String(error)}`
   }
 }

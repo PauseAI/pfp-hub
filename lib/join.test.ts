@@ -14,6 +14,7 @@ async function runLater() {
   for (const task of pending.splice(0)) await task()
 }
 beforeEach(() => void pending.splice(0))
+afterEach(() => void vi.restoreAllMocks())
 
 const jane = { name: 'Jane Doe', email: 'jane@example.com', zip: '52240' }
 
@@ -21,17 +22,22 @@ function request(body: BodyInit, headers: Record<string, string> = {}): Request 
   return new Request('https://hub.test/api/join', { method: 'POST', body, headers })
 }
 
-/** As the website sends it: form data, through Netlify's proxy for `visitor`. */
+/** As the website sends it: form data. */
 function join(fields: Record<string, string>, headers: Record<string, string> = {}) {
   const form = new FormData()
   for (const [name, value] of Object.entries(fields)) form.set(name, value)
   return handle(request(form, headers))
 }
 
+/** What Netlify's proxy adds for `visitor`: its own address as the peer, and its signature. */
 const throughNetlify = (visitor: string) => ({
   'x-forwarded-for': '198.51.100.1',
   'x-nf-client-connection-ip': visitor,
+  'x-nf-sign': netlifySignature(),
 })
+
+/** A bot's request: it counts against a limit, and the honeypot keeps it out of the database. */
+const bot = { ...jane, _gotcha: 'x' }
 
 describe('a signup', () => {
   it('creates the person with their profile', async () => {
@@ -218,36 +224,71 @@ describe('the limits on signups', () => {
 
   it('count every address of one IPv6 network as one visitor', async () => {
     for (let n = 0; n < 100; n++) {
-      await join({ ...jane, _gotcha: 'x' }, throughNetlify(`2001:db8:1:2::${n.toString(16)}`))
+      await join(bot, throughNetlify(`2001:db8:1:2::${n.toString(16)}`))
     }
 
     expect((await join(jane, throughNetlify('2001:db8:1:2:aaaa:bbbb:cccc:dddd'))).status).toBe(429)
     expect((await join(jane, throughNetlify('2001:db8:1:3::1'))).status).toBe(200)
   })
 
-  it('stop a caller who skips Netlify and names a new visitor every time', async () => {
-    const forged = (n: number) => ({
-      'x-forwarded-for': '192.0.2.66',
-      'x-nf-client-connection-ip': `10.${n >> 16}.${(n >> 8) & 255}.${n & 255}`,
-    })
-    // The honeypot keeps these out of the database; they count all the same.
-    for (let n = 0; n < 1000; n++) await join({ ...jane, _gotcha: 'x' }, forged(n))
+  it('are none that the website’s visitors share: no few of them can shut the form', async () => {
+    // Twenty visitors use up all they have, through one address of Netlify's.
+    for (let n = 0; n < 2000; n++) await join(bot, throughNetlify(`203.0.113.${n % 20}`))
+    expect((await join(jane, throughNetlify('203.0.113.19'))).status).toBe(429)
 
-    const refused = await join(jane, forged(1000))
+    expect((await join(jane, throughNetlify('203.0.113.20'))).status).toBe(200)
+  })
+
+  it('stop a caller without Netlify after ten, whatever visitor it names', async () => {
+    const naming = (n: number) => ({
+      'x-forwarded-for': '192.0.2.66',
+      'x-nf-client-connection-ip': `10.0.0.${n}`,
+    })
+    for (let n = 0; n < 10; n++) {
+      const response = await join({ ...jane, email: `n${n}@example.com` }, naming(n))
+      expect(response.status).toBe(200)
+    }
+
+    const refused = await join(jane, naming(10))
     const elsewhere = await join(jane, { 'x-forwarded-for': '192.0.2.67' })
 
     expect(refused.status).toBe(429)
+    expect(await refused.json()).toEqual({ ok: false, error: 'rate limited' })
     expect(elsewhere.status).toBe(200)
+    expect(await prisma.user.count()).toBe(11)
   })
 
-  it('do not let a refused caller use up a visitor’s allowance', async () => {
-    const forged = { 'x-forwarded-for': '192.0.2.66', 'x-nf-client-connection-ip': '203.0.113.7' }
-    for (let n = 0; n < 1000; n++)
-      await join({ ...jane, _gotcha: 'x' }, { 'x-forwarded-for': '192.0.2.66' })
-    // Refused for its own flood, the caller goes on naming the visitor it wants to shut out.
-    for (let n = 0; n < 150; n++) expect((await join(jane, forged)).status).toBe(429)
+  it.each([
+    ['forged', () => netlifySignature({ secret: 'a guess' })],
+    ['expired', () => netlifySignature({ expiresInSeconds: -1 })],
+    ['made up', () => 'eyJhbGciOiJub25lIn0.eyJleHAiOjk5OTk5OTk5OTl9.'],
+  ])('count a caller with a %s signature as one without Netlify', async (_what, signature) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const naming = (n: number) => ({
+      'x-forwarded-for': '192.0.2.66',
+      'x-nf-client-connection-ip': `10.0.0.${n}`,
+      'x-nf-sign': signature(),
+    })
+    for (let n = 0; n < 10; n++) expect((await join(bot, naming(n))).status).toBe(200)
 
-    expect((await join(jane, throughNetlify('203.0.113.7'))).status).toBe(200)
+    expect((await join(jane, naming(10))).status).toBe(429)
+  })
+
+  it('do not let a caller without Netlify use up a visitor’s allowance', async () => {
+    // It names the visitor it wants to shut out, far more often than a visitor may sign up.
+    const naming = { 'x-forwarded-for': '192.0.2.66', 'x-nf-client-connection-ip': '203.0.113.7' }
+    for (let n = 0; n < 150; n++) await join(bot, naming)
+
+    for (let n = 0; n < 100; n++) {
+      expect((await join(bot, throughNetlify('203.0.113.7'))).status).toBe(200)
+    }
+  })
+
+  it('do not let Netlify’s visitors use up what a caller from the same address has', async () => {
+    // Netlify's proxy and somebody's own server may share an address: they are counted apart.
+    for (let n = 0; n < 100; n++) await join(bot, throughNetlify('203.0.113.7'))
+
+    expect((await join(jane, { 'x-forwarded-for': '198.51.100.1' })).status).toBe(200)
   })
 
   it('have nothing to count per address: sent ten times, it is recorded once', async () => {
@@ -259,35 +300,23 @@ describe('the limits on signups', () => {
 
     expect(await prisma.user.count()).toBe(1)
   })
-})
 
-describe('Netlify’s signature on a signup', () => {
-  afterEach(() => void vi.restoreAllMocks())
-
-  it('is only logged yet: signed, unsigned or forged, the signup is recorded alike', async () => {
+  it('say in the log whether a signup came through Netlify, and by what one was refused', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const visitor = throughNetlify('203.0.113.7')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    const answers = [
-      await join(jane, { ...visitor, 'x-nf-sign': netlifySignature() }),
-      await join({ ...jane, email: 'unsigned@example.com' }, visitor),
-      await join(
-        { ...jane, email: 'forged@example.com' },
-        { ...visitor, 'x-nf-sign': netlifySignature({ secret: 'a guess' }) },
-      ),
-      await join({ ...jane, email: 'direct@example.com' }, { 'x-nf-sign': 'garbage' }),
-    ]
+    await join(jane, throughNetlify('203.0.113.7'))
+    await join({ ...jane, email: 'direct@example.com' }, { 'x-forwarded-for': '192.0.2.66' })
+    for (let n = 0; n < 100; n++) await join(bot, throughNetlify('203.0.113.7'))
+    for (let n = 0; n < 10; n++) await join(bot, { 'x-forwarded-for': '192.0.2.66' })
 
-    expect(answers.map((response) => response.status)).toEqual([200, 200, 200, 200])
-    expect(await prisma.user.count()).toBe(4)
-    const lines = log.mock.calls
-      .map(([line]) => String(line))
-      .filter((line) => / Netlify, /.test(line))
-    expect(lines).toEqual([
-      expect.stringMatching(/^\[join\] through Netlify, signed \(production, \d+ s left\)$/),
-      '[join] through Netlify, unsigned',
-      expect.stringMatching(/^\[join\] through Netlify, signature refused: forged \{/),
-      expect.stringMatching(/^\[join\] not through Netlify, signature refused: not a JWS \{/),
+    expect(log.mock.calls.map(([line]) => line)).toEqual([
+      '[join] created, through Netlify',
+      '[join] created, not through Netlify',
+    ])
+    expect(warn.mock.calls.map(([line]) => line)).toEqual([
+      '[join] rate-limited by visitor',
+      '[join] rate-limited by peer',
     ])
   })
 })

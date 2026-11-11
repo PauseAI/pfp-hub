@@ -1,9 +1,10 @@
 import { after } from 'next/server'
 import { recordSignup } from '@/data/signups'
-import { callerOf } from './client-ip'
+import { readBody } from './body'
+import { peerOf } from './client-ip'
 import { normalizeEmail } from './email-address'
 import { env } from './env'
-import { signatureReport } from './netlify'
+import { visitorOf } from './netlify'
 import { mirrorSignup } from './newsletter'
 import { allow } from './rate-limit'
 import { oneLine } from './text'
@@ -19,15 +20,15 @@ const CONFIRMATION_URL = 'https://peopleforapause.org/join#joined'
 const MAX_BODY_BYTES = 16 * 1024
 
 const TEN_MINUTES = 10 * 60 * 1000
-// One address that connected to Railway. For the website's form that is Netlify's proxy,
-// which carries every visitor at once: this has to stay far above a mailing's busiest ten
-// minutes. It is also all that holds back a caller who skips Netlify and names a new visitor
-// with every request.
-const PER_PEER = { limit: 1000, windowMs: TEN_MINUTES }
-// One visitor, where Netlify names them. A lecture hall signs up from one address.
+// One visitor of the website, whom a request that Netlify signed names (lib/netlify.ts). A
+// lecture hall signs up from one address. The visitors share no limit: a mailing's busiest
+// ten minutes pass, and no few of them can use up what the others need.
 const PER_VISITOR = { limit: 100, windowMs: TEN_MINUTES }
-// Per address there is nothing to count: an address is recorded once (data/signups.ts), and
-// sending it again does nothing.
+// One address that connected to Railway with a request Netlify did not sign: it did not come
+// from the website's form, whatever it says of itself. Nobody who signs up does that.
+const WITHOUT_NETLIFY = { limit: 10, windowMs: TEN_MINUTES }
+// Per email address there is nothing to count: an address is recorded once
+// (data/signups.ts), and sending it again does nothing.
 
 function answer(request: Request, status: number, body: { ok: boolean; error?: string }) {
   const wantsPage = (request.headers.get('accept') ?? '').includes('text/html')
@@ -37,29 +38,13 @@ function answer(request: Request, status: number, body: { ok: boolean; error?: s
   return Response.json(body, { status })
 }
 
-/** The body, or null if it is longer than a signup can be. */
-async function readBody(request: Request): Promise<Buffer | null> {
-  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return null
-  const chunks: Uint8Array[] = []
-  let size = 0
-  const reader = request.body?.getReader()
-  for (let next = await reader?.read(); next && !next.done; next = await reader?.read()) {
-    size += next.value.length
-    if (size > MAX_BODY_BYTES) {
-      await reader?.cancel()
-      return null
-    }
-    chunks.push(next.value)
-  }
-  return Buffer.concat(chunks)
-}
-
 const FIELDS = ['name', 'email', 'zip', 'src', '_gotcha'] as const
 type Fields = Record<(typeof FIELDS)[number], string>
 
 /** The form's fields, each as one line of text; null if the body cannot be read as a form. */
 async function readFields(request: Request): Promise<Fields | null> {
-  const body = await readBody(request)
+  // Longer than a signup can be: not read.
+  const body = await readBody(request, MAX_BODY_BYTES)
   if (!body) return null
   const type = request.headers.get('content-type') ?? ''
   try {
@@ -98,17 +83,13 @@ export async function handleJoin(
   request: Request,
   later: (task: () => Promise<void>) => void = after,
 ): Promise<Response> {
-  const { peer, visitor } = callerOf(request.headers)
-  // Only logged yet (lib/netlify.ts): the limits below do not ask for Netlify's signature.
-  console.log(
-    `[join] ${visitor ? 'through Netlify' : 'not through Netlify'}, ${signatureReport(request.headers)}`,
-  )
-  // The peer first: it cannot be forged, so a refused caller creates no further counters.
-  const limited =
-    (!allow('join:peer', peer, PER_PEER) && 'peer') ||
-    (visitor !== null && !allow('join:visitor', visitor, PER_VISITOR) && 'visitor')
-  if (limited) {
-    console.warn(`[join] rate-limited by ${limited}`)
+  // Counted by what the caller cannot vary: the visitor Netlify vouches for, or else the peer.
+  const visitor = visitorOf(request.headers)
+  const allowed = visitor
+    ? allow('join:visitor', visitor, PER_VISITOR)
+    : allow('join:peer', peerOf(request.headers), WITHOUT_NETLIFY)
+  if (!allowed) {
+    console.warn(`[join] rate-limited by ${visitor ? 'visitor' : 'peer'}`)
     return answer(request, 429, { ok: false, error: 'rate limited' })
   }
 

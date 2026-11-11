@@ -1,10 +1,11 @@
 import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { netlifySignature, SIGNING_SECRET } from '@/test/netlify'
-import { signatureFault, signatureReport } from './netlify'
+import { signatureFault, visitorOf } from './netlify'
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   process.env.JOIN_SIGNING_SECRET = SIGNING_SECRET
 })
 
@@ -77,38 +78,53 @@ describe('Netlify’s signature', () => {
   })
 })
 
-describe('what the log says of a request’s signature', () => {
-  const report = (token?: string) =>
-    signatureReport(new Headers(token === undefined ? {} : { 'x-nf-sign': token }))
-
-  it('names the deploy context and the time left of one that holds', () => {
-    expect(report(netlifySignature({ expiresInSeconds: 30 }))).toMatch(
-      /^signed \(production, (29|30) s left\)$/,
+describe('the website’s visitor', () => {
+  const warned = () => vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const named = (visitor: string, signature?: string) =>
+    visitorOf(
+      new Headers({
+        'x-forwarded-for': '198.51.100.1',
+        'x-nf-client-connection-ip': visitor,
+        ...(signature === undefined ? {} : { 'x-nf-sign': signature }),
+      }),
     )
+
+  it('is whom Netlify names on a request it signed', () => {
+    expect(named('203.0.113.7', netlifySignature())).toBe('203.0.113.7')
+    expect(named('203.0.113.7:54321', netlifySignature())).toBe('203.0.113.7')
+    expect(named('2001:db8:1:2:3:4:5:6', netlifySignature())).toBe('2001:db8:1:2::/64')
   })
 
-  it('says unsigned where there is none', () => {
-    expect(report()).toBe('unsigned')
-    expect(report('')).toBe('unsigned')
+  it('is nobody on a request without a signature, whomever it names', () => {
+    const warn = warned()
+
+    expect(named('203.0.113.7')).toBeNull()
+    expect(named('203.0.113.7', '')).toBeNull()
+    expect(visitorOf(new Headers())).toBeNull()
+    expect(warn).not.toHaveBeenCalled()
   })
 
-  it('says why one is refused, and what it claimed', () => {
-    expect(report(netlifySignature({ secret: 'a guess' }))).toMatch(
-      /^signature refused: forged \{"alg":"HS256","claims":\{"deploy_context":"production","exp":\d+,/,
-    )
-    expect(report(netlifySignature({ expiresInSeconds: -5 }))).toMatch(
-      /^signature refused: expired [56] s ago /,
-    )
+  it('is nobody on a request whose signature does not hold, and the log says why', () => {
+    const warn = warned()
+
+    expect(named('203.0.113.7', netlifySignature({ secret: 'a guess' }))).toBeNull()
+    expect(named('203.0.113.7', netlifySignature({ expiresInSeconds: -5 }))).toBeNull()
+    expect(named('203.0.113.7', 'garbage')).toBeNull()
+    expect(named('203.0.113.7', `garbage, ${netlifySignature()}`)).toBeNull()
+    expect(warn.mock.calls.map(([line]) => line)).toEqual([
+      '[netlify] signature refused: forged',
+      expect.stringMatching(/^\[netlify\] signature refused: expired [56] s ago$/),
+      '[netlify] signature refused: not a JWS',
+      '[netlify] signature refused: forged',
+    ])
   })
 
-  it('never throws, and writes nothing into the log but one line of limited length', () => {
-    const long = part({ line: 'first\nsecond', note: 'x'.repeat(5000) })
+  it('is nobody where a signed request names none', () => {
+    const warn = warned()
 
-    for (const token of ['garbage', '..', 'bnVsbA.bnVsbA.x', `${long}.${long}.x`]) {
-      const line = report(token)
-      expect(line).toMatch(/^signature refused: /)
-      expect(line).not.toContain('\n')
-      expect(line.length).toBeLessThan(400)
-    }
+    expect(named('not an address', netlifySignature())).toBeNull()
+    expect(visitorOf(new Headers({ 'x-nf-sign': netlifySignature() }))).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(warn).toHaveBeenLastCalledWith('[netlify] a signed request names no visitor')
   })
 })

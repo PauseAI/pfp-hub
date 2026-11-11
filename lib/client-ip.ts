@@ -1,31 +1,21 @@
 import { isIP } from 'node:net'
 
-export type Caller = {
-  /** The network that connected to Railway. */
-  peer: string
-  /** The website visitor Netlify's proxy forwarded the request for, where it named one. */
-  visitor: string | null
-}
-
 /**
- * Who is asking, for rate limits.
- *
- * Railway's edge strips the X-Forwarded-For a client sends and writes its own, whose first
- * entry is the address that connected to it: `peer` cannot be forged. For the website's
- * signup form that address is Netlify's proxy, the same for every visitor; Netlify names the
- * visitor in X-Nf-Client-Connection-Ip. A caller who skips Netlify can put anything into that
- * header, so `visitor` is only a claim: a limit on it needs one on `peer` behind it
- * (lib/join.ts). Requests to the hub's own pages come straight from browsers: only `peer`
- * counts for them.
+ * Who is asking, for rate limits: the network that connected to Railway. Railway's edge strips
+ * the X-Forwarded-For a client sends and writes its own, whose first entry is that address:
+ * it cannot be forged. Requests to the hub's own pages come straight from browsers. The
+ * website's signup form comes through Netlify's proxy, whose addresses carry every visitor:
+ * there the visitor is counted, whom only a request that Netlify signed names (`visitorOf` in
+ * lib/netlify.ts).
  */
-export function callerOf(headers: Headers): Caller {
-  const peer =
+export function peerOf(headers: Headers): string {
+  return (
     addressIn(headers.get('x-forwarded-for')) ?? addressIn(headers.get('x-real-ip')) ?? 'unknown'
-  return { peer, visitor: addressIn(headers.get('x-nf-client-connection-ip')) }
+  )
 }
 
 /** The first address of a header's value, as the network it is counted by; null if none. */
-function addressIn(value: string | null): string | null {
+export function addressIn(value: string | null): string | null {
   const first =
     value
       ?.split(',')[0]
