@@ -111,6 +111,9 @@ export function readContent(kind: GroupKind, form: FormData): GroupContent | nul
       continue
     }
     if (field === 'questions') {
+      // A form that does not hold the field was opened before the hub had it: its Save must
+      // not take back the questions set since, so they are not read, and stay as they are.
+      if (!form.has(field)) continue
       // A question to a line: no line is empty.
       const questions = lines(form.get(field)).replace(/\n+/g, '\n')
       if (length(questions) > TEXT_MAX) return null

@@ -84,9 +84,20 @@ describe('readContent', () => {
       lumaUrl: null,
       description: '',
       expectations: '',
-      questions: '',
       resources: '',
     })
+  })
+
+  it('leaves the questions alone for a form that does not hold them, and empties them for one that does', () => {
+    // A Manage page that was opened before the hub had the field: no field, no mark.
+    const old = form({ name: 'Start a local group', 'was.name': mark('Start a local group') })
+    const read = readContent('vacancy', old)!
+    expect(read).not.toHaveProperty('questions')
+    expect(changed(read, old)).not.toHaveProperty('questions')
+
+    const emptied = form({ name: 'Start a local group', questions: ' \r\n ' })
+    expect(readContent('vacancy', emptied)).toMatchObject({ questions: '' })
+    expect(changed(readContent('vacancy', emptied)!, emptied)).toMatchObject({ questions: '' })
   })
 
   it('wants a name, and of a local group its ZIP code', () => {
