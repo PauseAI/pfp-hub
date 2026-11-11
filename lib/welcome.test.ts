@@ -1,13 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { prisma } from '@/data/prisma'
 import { findSignInLink } from '@/data/sign-in-links'
-import { listUnwelcomed } from '@/data/welcome'
+import { listUnwelcomed, WELCOME_CAP_PER_HOUR } from '@/data/welcome'
 import { createPerson } from '@/test/factories'
 import { outbox } from '@/test/outbox'
 import { setEmailTransport } from './email'
-import { sendWelcome } from './welcome'
+import { sendWelcome, welcomeEveryone } from './welcome'
 
-const DAY = 24 * 60 * 60 * 1000
+const MINUTE = 60 * 1000
+const DAY = 24 * 60 * MINUTE
+/** `count` people who got the welcome email `minutesAgo` minutes ago. */
+const welcomed = (count: number, minutesAgo: number) =>
+  prisma.user.createMany({
+    data: Array.from({ length: count }, (_, i) => ({
+      email: `welcomed${i}-${minutesAgo}@example.com`,
+      welcomedAt: new Date(Date.now() - minutesAgo * MINUTE),
+    })),
+  })
 const welcomedAt = async (email: string) =>
   (await prisma.user.findUniqueOrThrow({ where: { email } })).welcomedAt
 
@@ -103,5 +112,66 @@ describe('the run to everyone not yet welcomed', () => {
     for (const email of await listUnwelcomed()) await sendWelcome(email)
     expect(await listUnwelcomed()).toEqual([])
     expect(outbox).toHaveLength(2)
+  })
+})
+
+describe('the hourly cap on welcome emails', () => {
+  it('sends while the last hour had fewer than the cap', async () => {
+    await welcomed(WELCOME_CAP_PER_HOUR - 1, 30)
+    await createPerson({ email: 'jane@example.com' })
+
+    expect(await sendWelcome('jane@example.com')).toBe('sent')
+    expect(outbox).toHaveLength(1)
+  })
+
+  it('sends nothing at the cap, and leaves the person to welcome later', async () => {
+    await welcomed(WELCOME_CAP_PER_HOUR, 30)
+    await createPerson({ email: 'jane@example.com' })
+
+    expect(await sendWelcome('jane@example.com')).toBe('capped')
+    expect(outbox).toEqual([])
+    expect(await welcomedAt('jane@example.com')).toBeNull()
+    expect(await listUnwelcomed()).toEqual(['jane@example.com'])
+  })
+
+  it('counts only the last hour', async () => {
+    await welcomed(WELCOME_CAP_PER_HOUR, 61)
+    await createPerson({ email: 'jane@example.com' })
+
+    expect(await sendWelcome('jane@example.com')).toBe('sent')
+  })
+
+  it('holds when many ask at the same moment', async () => {
+    await welcomed(WELCOME_CAP_PER_HOUR - 2, 30)
+    const emails = ['a', 'b', 'c', 'd', 'e'].map((name) => `${name}@example.com`)
+    for (const email of emails) await createPerson({ email })
+
+    const results = await Promise.all(emails.map((email) => sendWelcome(email)))
+
+    expect(results.filter((result) => result === 'sent')).toHaveLength(2)
+    expect(results.filter((result) => result === 'capped')).toHaveLength(3)
+    expect(outbox).toHaveLength(2)
+  })
+
+  it('stops the run at the cap; the next run goes on from there', async () => {
+    await welcomed(WELCOME_CAP_PER_HOUR - 1, 30)
+    await createPerson({ email: 'old@example.com', createdAt: new Date('2026-11-01') })
+    await createPerson({ email: 'new@example.com', createdAt: new Date('2026-11-09') })
+
+    expect(await welcomeEveryone({ pauseMs: 0 })).toEqual({
+      sent: 1,
+      skipped: 0,
+      failed: 0,
+      capped: true,
+    })
+    expect(outbox.map((email) => email.to)).toEqual(['old@example.com'])
+
+    // An hour on, the cap counts nobody of before.
+    await prisma.user.updateMany({
+      where: { welcomedAt: { not: null } },
+      data: { welcomedAt: new Date(Date.now() - 61 * MINUTE) },
+    })
+    expect(await welcomeEveryone({ pauseMs: 0 })).toMatchObject({ sent: 1, capped: false })
+    expect(await listUnwelcomed()).toEqual([])
   })
 })

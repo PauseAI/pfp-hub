@@ -11,23 +11,37 @@ const INBOX = (column: string) => `regexp_replace(${column}, '\\+[^@]*@', '@')`
 export type Welcomee = { id: string; email: string; name: string }
 
 /**
- * Marks this person as welcomed and returns them, if they are to get the welcome email now:
- * not welcomed yet, not unsubscribed, and nobody of their inbox welcomed. Null otherwise.
- * A lock per inbox decides between two claims at the same moment. `email` is lower-cased.
+ * At most this many welcome emails in any hour, hub-wide: they go to whatever address was
+ * typed into the public form, so this bounds what anybody can make the hub send. The hourly
+ * catch-up (`welcomeEveryone`) welcomes those over it later.
  */
-export function claimWelcome(email: string): Promise<Welcomee | null> {
+export const WELCOME_CAP_PER_HOUR = 100
+
+/**
+ * Marks this person as welcomed and returns them, if they are to get the welcome email now:
+ * not welcomed yet, not unsubscribed, and nobody of their inbox welcomed. Null otherwise;
+ * 'capped' if they are to get it but the last hour had `WELCOME_CAP_PER_HOUR` welcomes.
+ * One lock for all claims decides between claims at the same moment and keeps the count
+ * true. `email` is lower-cased.
+ */
+export function claimWelcome(email: string): Promise<Welcomee | 'capped' | null> {
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${inboxOf(email)}))`
-    const rows = await tx.$queryRawUnsafe<Welcomee[]>(
-      `UPDATE users SET welcomed_at = now()
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('welcome'))`
+    const [person] = await tx.$queryRawUnsafe<Welcomee[]>(
+      `SELECT id, email, name FROM users
        WHERE email = $1 AND welcomed_at IS NULL AND newsletter_unsubscribed_at IS NULL
          AND NOT EXISTS (
            SELECT 1 FROM users other
-           WHERE ${INBOX('other.email')} = ${INBOX('$1')} AND other.welcomed_at IS NOT NULL)
-       RETURNING id, email, name`,
+           WHERE ${INBOX('other.email')} = ${INBOX('$1')} AND other.welcomed_at IS NOT NULL)`,
       email,
     )
-    return rows[0] ?? null
+    if (!person) return null
+    const [{ count }] = await tx.$queryRaw<{ count: number }[]>`
+      SELECT count(*)::int AS count FROM users
+      WHERE welcomed_at > clock_timestamp() - interval '1 hour'`
+    if (count >= WELCOME_CAP_PER_HOUR) return 'capped'
+    await tx.$executeRaw`UPDATE users SET welcomed_at = clock_timestamp() WHERE id = ${person.id}`
+    return person
   })
 }
 
