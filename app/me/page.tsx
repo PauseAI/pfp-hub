@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { signOut } from '@/app/sign-in/actions'
-import { ConnectDiscord, DiscordNotice } from '@/components/discord'
+import { ConnectDiscord, DiscordConsent, DiscordNotice } from '@/components/discord'
 import { HubFrame } from '@/components/hub-frame'
 import { ProfileView } from '@/components/profile'
 import { button, Crumb, quietAction } from '@/components/ui'
@@ -26,7 +26,12 @@ export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>)
         profile={profile}
         own
         action={connects && <ConnectDiscord back="/me" button />}
-        notice={<DiscordNotice status={(await searchParams).discord} />}
+        notice={
+          <>
+            {connects && <DiscordConsent />}
+            <DiscordNotice status={(await searchParams).discord} />
+          </>
+        }
       />
       <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 border-t-2 border-ink pt-6">
         <Link href="/me/edit" className={button.primary} data-testid="edit-profile">

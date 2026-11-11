@@ -8,7 +8,7 @@ import { firstNameOf, initialsOf, milesLabel, minutesLabel, webLink } from '@/li
 import { applyPath, groupPath, managePath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
 import { discordFor, discordLink } from '@/lib/discord'
 import { FIELDS, hasSteps } from '@/lib/manage'
-import { ConnectDiscord, DiscordNotice } from './discord'
+import { ConnectDiscord, DiscordConsent, DiscordNotice } from './discord'
 import { KIND, milesTo } from './group-cards'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
@@ -40,8 +40,8 @@ import {
 // Discord (Spec 23): a member of a stream or a local group gets "Connect Discord" as the call
 // to action, "Open Discord" once connected, and the channel's line in `MemberParts`, between
 // the instructions and the resources. An admin, who may connect without being a member (rule
-// 15), has the channel's line on every such page, and "Join stream" where they are no member
-// of a stream (rule 17; `group.canJoin`). The way in is app/api/discord/ (lib/discord.ts).
+// 15), has the channel's line on every such page, and "Join stream" ("Join group") where they
+// are no member (rule 17; `group.canJoin`). The way in is app/api/discord/ (lib/discord.ts).
 
 export async function GroupView({
   person,
@@ -100,6 +100,7 @@ export async function GroupView({
           )}
         </MetaList>
         {group.membership === 'pending' && <Pending person={person} group={group} />}
+        {connectsHere(person, group) && <DiscordConsent />}
         <DiscordNotice status={discord} />
       </PageHead>
 
@@ -161,10 +162,14 @@ function About({ group }: { group: GroupPage }) {
  * While the person is not in and does not wait: Join for Quick actions; "Apply to join" for a
  * stream or a local group and "Apply" for a vacancy, to its apply page (Spec 14, 16), again
  * after a rejection. A lead does not apply to their own group, and a hidden one takes no
- * applications (rule 14). An admin joins a stream at once (rule 17): "Join stream".
+ * applications (rule 14). An admin joins a stream or a local group at once (rule 17): "Join
+ * stream", "Join group".
  */
 function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
-  if (group.canJoin) return <Join action={joinAsAdmin} slug={group.slug} label="Join stream" />
+  if (group.canJoin) {
+    const label = group.kind === 'stream' ? 'Join stream' : 'Join group'
+    return <Join action={joinAsAdmin} slug={group.slug} label={label} />
+  }
   if (group.membership === 'member' && hasDiscord(person, group)) {
     return <DiscordLink person={person} group={group} button />
   }
@@ -178,7 +183,7 @@ function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
   )
 }
 
-/** A button that makes a member at once: of Quick actions anybody, of a stream an admin. */
+/** A button that makes a member at once: of Quick actions anybody, of a stream or a local group an admin. */
 function Join({
   action,
   slug,
@@ -195,6 +200,16 @@ function Join({
         {label}
       </button>
     </form>
+  )
+}
+
+/** Whether the head's call to action is "Connect Discord" (`CallToAction`). */
+function connectsHere(person: Person, group: GroupPage): boolean {
+  return (
+    !group.canJoin &&
+    group.membership === 'member' &&
+    hasDiscord(person, group) &&
+    person.discordUserId === null
   )
 }
 

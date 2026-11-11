@@ -218,9 +218,9 @@ const UNNAMED: Record<GroupKind, string> = {
 /**
  * Rule 11: an admin adds a stream, a local group, a vacancy or Quick actions to the hub, with
  * what its form held: the content, and whether it is hidden. Its address comes from the name
- * ("Town halls" is town-halls; a second one town-halls-2). A stream has a lead from its first
- * moment: whoever has the address that was named, else the admin who adds it. A local group
- * has the one who was named, or none. `leadUnknown` says that nobody has the address that
+ * ("Town halls" is town-halls; a second one town-halls-2). A stream and a local group have a
+ * lead from their first moment: whoever has the address that was named, else the admin who
+ * adds it. `leadUnknown` says that nobody has the address that
  * was named. The lead is a member with that. One of the same kind and name added within the
  * last minute is the same form sent twice: that one is returned. Null, adding nothing, for
  * anybody else.
@@ -239,7 +239,7 @@ export async function addGroup(
       ? await prisma.user.findUnique({ where: { email: leadEmail }, select: { id: true } })
       : null
   const leadUnknown = Boolean(leadEmail) && hasLead(kind) && !named
-  const leadId = named?.id ?? (kind === 'stream' ? person.id : null)
+  const leadId = named?.id ?? (hasLead(kind) ? person.id : null)
   const { name } = content
   const twin = await prisma.group.findFirst({
     where: { kind, name, createdAt: { gte: new Date(Date.now() - 60_000) } },

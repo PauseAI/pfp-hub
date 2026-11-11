@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
-import { joinQuickActions, joinStream } from '@/data/memberships'
+import { admitAdmin, joinQuickActions } from '@/data/memberships'
 import { setStepDone } from '@/data/progress'
 import { syncRolesLogged } from '@/lib/discord'
 import { groupPath, stepPath } from '@/lib/links'
@@ -22,14 +22,17 @@ export async function join(formData: FormData): Promise<void> {
   redirect(joined ? groupPath({ kind: 'quick_actions', slug }) : '/')
 }
 
-/** "Join stream", which an admin has on a stream they are no member of (rule 17): in at once. */
+/**
+ * "Join stream" or "Join group", which an admin has on a stream or a local group they are no
+ * member of (rule 17): in at once.
+ */
 export async function joinAsAdmin(formData: FormData): Promise<void> {
   const person = await requireOnboarded()
-  const stream = await joinStream(person, oneLine(formData.get('slug')))
+  const group = await admitAdmin(person, oneLine(formData.get('slug')))
   // A member from here on: their Discord role begins.
-  if (stream) after(() => syncRolesLogged(person.id))
+  if (group) after(() => syncRolesLogged(person.id))
   revalidatePath('/', 'layout')
-  redirect(stream ? groupPath(stream) : '/')
+  redirect(group ? groupPath(group) : '/')
 }
 
 async function mark(formData: FormData, done: boolean): Promise<never> {

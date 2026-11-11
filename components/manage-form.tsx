@@ -35,7 +35,7 @@ const NEW_LEAD: Partial<Record<GroupKind, string>> = {
   stream:
     'Nobody has signed up with the lead’s email you gave: you lead the stream until you name somebody who has.',
   local_group:
-    'Nobody has signed up with the lead’s email you gave: the local group has no lead yet.',
+    'Nobody has signed up with the lead’s email you gave: you lead the local group until you name somebody who has.',
 }
 
 /** Why a form came back, from its address's `?error=`; null for no error it knows. */
@@ -134,7 +134,7 @@ function Field({ group, field }: { group: Shown; field: ContentField }) {
 
 /**
  * What only admins set (Spec 15), in a card: the lead of a stream or a local group, by their
- * email address (a stream needs one); the page's address, of a group that is there (a new
+ * email address (required); the page's address, of a group that is there (a new
  * one's comes from its name); the Discord channel, where `discord` says what the group has or
  * gets: the field itself is only for a channel that exists already (lib/discord.ts); and
  * whether the group is hidden.
@@ -160,7 +160,7 @@ export function AdminFields({
           label="Lead’s email"
           type="email"
           defaultValue={leadEmail}
-          required={kind === 'stream'}
+          required
           maxLength={254}
         />
       )}
