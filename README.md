@@ -33,6 +33,7 @@ npm run dev               # http://localhost:3000
 | `npm run generate` | Regenerates the Prisma client into `generated/` (not in git). |
 | `npm run sign-in-link -- <email> [--create] [--admin] [--name "Full Name"]` | Prints a link that signs that person in: valid 14 days, once. `--create` adds the person if the address is unknown, `--admin` makes them an admin. |
 | `npm run mirror-newsletter` | Mirrors everyone who signed up to MailerLite's group "People for a Pause" (Newsletter, below). Safe to repeat. Against production: `DATABASE_URL="$DATABASE_PUBLIC_URL"` and `MAILERLITE_API_KEY` from `~/.config/pfp-hub/.env`. |
+| `npm run welcome-everyone -- [--dry-run] [--max <n>] [--only <email>,…]` | Sends the welcome email to everyone who has not had it (Welcome email, below). Safe to stop and repeat. |
 | `npm run discord-sync` | Gives every stream and local group the Discord role and channel it lacks, and everyone who connected Discord the roles of what they are in (Discord, below). Safe to repeat. Against production: `DATABASE_URL="$DATABASE_PUBLIC_URL"` and the `DISCORD_*` values from `~/.config/pfp-hub/.env`. |
 | `npm run seed` | Replaces every stream, group and vacancy of the local database with made-up ones and adds the people to see them as (above, 3). Local stack only. |
 | `npm run format` | Prettier, over everything. |
@@ -99,6 +100,7 @@ The names are Railway's service variables. Locally they come from `.env`; real s
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | set it | Names the server actions behind every form: `openssl rand -base64 32`, set once and never changed. Next reads it when the image is built (it is declared as a build argument in the `Dockerfile`). With the same key in every build, a form that was opened before a deploy can still be saved after it. Without it each build makes its own key, and every deploy breaks the forms open at that moment: Save answers "This page couldn’t load", and what was typed is gone (measured on two images of the same code, 2026-11-10). |
 | `CRON_SECRET` | for backups | `POST /api/cron/backup` takes `Authorization: Bearer <CRON_SECRET>` and refuses everything while it is unset. The cron service `backup` holds the same value. |
 | `B2_KEY_ID`, `B2_APP_KEY`, `B2_BUCKET` | for backups | Backblaze B2: an application key restricted to the bucket, and the bucket's name. Without all three the backup only dumps and uploads nothing. |
+| `HUB_LIVE` | at the launch | `true`: `join` sends each new signup the welcome email (Welcome email). Unset until the launch. |
 | `MAILERLITE_API_KEY` | set it | Mirrors every new signup to MailerLite. Without it nothing is mirrored; the server says so at start. |
 | `MAILERLITE_WEBHOOK_SECRET` | set it | The secret MailerLite shows for the hub's webhook; `/api/newsletter/webhook` refuses everything while it is unset. |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | set them | The Discord application "PFP Hub Bot" (team "People for a Pause"), its bot, and the volunteer server. Without all four Discord is off: no page offers it, and the server says so at start. The application's OAuth2 redirects must hold `$BETTER_AUTH_URL/api/discord/callback`. |
@@ -135,6 +137,14 @@ The newsletter is MailerLite (Spec 25), a mirror of `users`: `lib/newsletter.ts`
 3. An unsubscribe in MailerLite reaches the hub through the webhook `subscriber.unsubscribed` (MailerLite → Integrations → Webhooks; it signs each request with HMAC-SHA256 of the body in the header `Signature`) and sets `newsletter_unsubscribed_at`. A resubscribe in MailerLite does not clear it. The webhook points at `$HUB_URL/api/newsletter/webhook` (MailerLite id `203755672439882859`): change its address when the hub's address changes. A refused signature is logged as `[newsletter] webhook signature refused`. Unsubscribes the webhook missed are caught up by `npm run mirror-newsletter` (MailerLite refuses those addresses, and the mirror sets their flag).
 4. The group "Journalists" is never touched. Send newsletters to the group, never to all subscribers.
 
+## Welcome email
+
+The welcome email (Spec 5; `emails/welcome.tsx`, `lib/welcome.ts`) goes to everyone who signed up, once: from "Ben and Felix from People for a Pause", with a sign-in link valid 14 days, greeting by first name only where `greetingNameOf` accepts it.
+
+1. Never twice: `welcomed_at` is set before the mail leaves (taken back if Resend refuses it), under a lock per inbox, and Resend gets the idempotency key `welcome/<user id>`. One mail per inbox: of `jane@…` and `jane+pfp@…` only the first gets it. Nobody who unsubscribed from the newsletter gets it.
+2. New signups: `join` sends it after its response while `HUB_LIVE=true`. A failure is logged as `[join] the welcome email could not be sent`.
+3. Everyone before, once at the launch (and to catch up failures): `npm run welcome-everyone -- --dry-run` counts, without it sends, oldest signup first, a mail every 1.2 s (Resend: 2 requests a second); stops after 5 failures in a row; `--max <n>` stops after n mails (Resend Free: 100 a day); `--only a@x,b@y` sends to these only. Stop it whenever; run it again and it goes on where it stopped. Against production: as the sign-in link in Deploy, with `RESEND_API_KEY` set.
+
 ## Discord
 
 Discord is PFP's volunteer server (Spec 23), and the hub is the only way in: `lib/discord.ts`.
@@ -156,7 +166,7 @@ The limits are in `lib/join.ts` and `lib/sign-in.ts`; the counts live in the ser
 
 ## Production
 
-The hub runs on Railway (workspace `PauseAI`, project `pfp-hub`, environment `production`): the service `hub` (this repository's `main`, deployed once CI is green), `Postgres`, and the cron service `backup` (Backups). Address: https://hub-production-0884.up.railway.app until the record for hub.peopleforapause.org exists (then change `BETTER_AUTH_URL`). The website (`PauseAI/P4P`) proxies its form to `/api/join` in its `netlify.toml`. Values for working against production (`DATABASE_PUBLIC_URL`, `HUB_URL`, the secrets) are in `~/.config/pfp-hub/.env`.
+The hub runs on Railway (workspace `PauseAI`, project `pfp-hub`, environment `production`): the service `hub` (this repository's `main`, deployed once CI is green), `Postgres`, and the cron service `backup` (Backups). Address: https://hub.peopleforapause.org (`BETTER_AUTH_URL` since 2026-11-11); the Railway address https://hub-production-0884.up.railway.app still answers, and the website's proxy points there. The website (`PauseAI/P4P`) proxies its form to `/api/join` in its `netlify.toml`. Values for working against production (`DATABASE_PUBLIC_URL`, `HUB_URL`, the secrets) are in `~/.config/pfp-hub/.env`.
 
 The repository is private since 2026-11-10 (Who a limit counts describes a weakness that is still open; visibility is revisited after the pre-launch review). On GitHub Free that means: Actions minutes come from the org's shared 2,000 a month (CI takes about 2 minutes a run); the ruleset on `main` (no deletion, no force push) is no longer enforced, so nothing but rule 7 of `CLAUDE.md` keeps pushes off `main`; no code scanning and no secret scanning.
 

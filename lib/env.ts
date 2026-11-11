@@ -42,6 +42,10 @@ export const env = {
     if (!clientId || !clientSecret || !botToken || !guildId) return null
     return { clientId, clientSecret, botToken, guildId }
   },
+  /** The hub is public: `join` welcomes each new signup (Spec 5). Set only by the launch. */
+  get HUB_LIVE(): boolean {
+    return process.env.HUB_LIVE === 'true'
+  },
   get isProduction(): boolean {
     return process.env.NODE_ENV === 'production'
   },

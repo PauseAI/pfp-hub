@@ -1,10 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { firstNameOf, initialsOf, milesLabel, minutesLabel, webLink } from './format'
+import {
+  firstNameOf,
+  greetingNameOf,
+  initialsOf,
+  milesLabel,
+  minutesLabel,
+  webLink,
+} from './format'
 
 describe('names', () => {
   it('greets with the first word', () => {
     expect(firstNameOf(' Jordan  Lee Miller ')).toBe('Jordan')
     expect(firstNameOf('')).toBe('')
+  })
+
+  it('greets in an email only with a first word that looks like a name', () => {
+    expect(greetingNameOf('jordan Miller')).toBe('Jordan')
+    expect(greetingNameOf("Mary-Jane O'Brien")).toBe('Mary-Jane')
+    expect(greetingNameOf('D’Angelo')).toBe('D’Angelo')
+    expect(greetingNameOf('José')).toBe('José')
+    expect(greetingNameOf('Chloé')).toBe('Chloé')
+    expect(greetingNameOf('')).toBeNull()
+    expect(greetingNameOf('-Jo')).toBeNull()
+    expect(greetingNameOf('Jo--Ann')).toBeNull()
+    expect(greetingNameOf('evil.com')).toBeNull()
+    expect(greetingNameOf('https://x.io')).toBeNull()
+    expect(greetingNameOf('J0rdan')).toBeNull()
+    expect(greetingNameOf('A'.repeat(21))).toBeNull()
+    expect(greetingNameOf('A'.repeat(20))).toBe('A'.repeat(20))
   })
 
   it('takes the initials of the first and last word, else of the address', () => {

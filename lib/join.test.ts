@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { prisma } from '@/data/prisma'
+import { outbox } from '@/test/outbox'
+import { setEmailTransport } from './email'
 import { handleJoin } from './join'
 import { NEWSLETTER_GROUP_ID, setNewsletterFetch } from './newsletter'
 
@@ -321,5 +323,49 @@ describe('the newsletter mirror of a signup', () => {
     await runLater()
 
     expect((await prisma.user.findFirstOrThrow()).newsletterUnsubscribedAt).not.toBeNull()
+  })
+})
+
+describe('the welcome email of a signup', () => {
+  afterEach(() => void delete process.env.HUB_LIVE)
+
+  it('is not sent before the hub is live', async () => {
+    await join(jane)
+    await runLater()
+
+    expect(outbox).toEqual([])
+    expect((await prisma.user.findFirstOrThrow()).welcomedAt).toBeNull()
+  })
+
+  it('is sent after the response once the hub is live, and only to a new address', async () => {
+    process.env.HUB_LIVE = 'true'
+    await join(jane)
+    expect(outbox).toEqual([])
+    await runLater()
+    await join({ ...jane, name: 'Mallory' })
+    await runLater()
+
+    expect(outbox).toMatchObject([
+      { to: 'jane@example.com', text: expect.stringContaining('Hi Jane,') },
+    ])
+    expect((await prisma.user.findFirstOrThrow()).welcomedAt).not.toBeNull()
+  })
+
+  it('failing keeps the signup and leaves the person to welcome again', async () => {
+    process.env.HUB_LIVE = 'true'
+    setEmailTransport({
+      async send() {
+        throw new Error('Resend down')
+      },
+    })
+    try {
+      const response = await join(jane)
+      await runLater()
+      expect(response.status).toBe(200)
+    } finally {
+      setEmailTransport({ send: async (email) => void outbox.push(email) })
+    }
+
+    expect((await prisma.user.findFirstOrThrow()).welcomedAt).toBeNull()
   })
 })

@@ -5,6 +5,20 @@ export function firstNameOf(name: string): string {
   return name.trim().split(/\s+/)[0] ?? ''
 }
 
+// Letters, with hyphens or apostrophes between them: "Mary-Jane", "O'Brien", "D’Angelo".
+const NAME_WORD = /^\p{L}\p{M}*(?:[-'’]?\p{L}\p{M}*)*$/u
+
+/**
+ * The name an email may greet with (Spec 5): the first word of the name, if it looks like a
+ * first name (only letters, hyphens and apostrophes, at most 20 characters), else null. The
+ * name came from the public form (CLAUDE.md, rule 8), so nothing else of it goes into a mail.
+ */
+export function greetingNameOf(name: string): string | null {
+  const first = firstNameOf(name)
+  if (Array.from(first).length > 20 || !NAME_WORD.test(first)) return null
+  return first.charAt(0).toUpperCase() + first.slice(1)
+}
+
 /** Up to two letters for a person's square: of their first and last name, else of their address. */
 export function initialsOf(name: string, email = ''): string {
   const words = name.trim().split(/\s+/).filter(Boolean)

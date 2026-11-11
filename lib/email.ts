@@ -18,6 +18,8 @@ export type OutgoingEmail = {
   text: string
   /** Where a reply goes, if not to the sender. */
   replyTo?: string
+  /** Resend sends one email per key within 24 hours, however often it is handed over. */
+  idempotencyKey?: string
 }
 
 export interface EmailTransport {
@@ -32,9 +34,12 @@ class ResendTransport implements EmailTransport {
     this.resend = new Resend(apiKey)
   }
 
-  async send(email: OutgoingEmail): Promise<void> {
+  async send({ idempotencyKey, ...email }: OutgoingEmail): Promise<void> {
     // `to` as a list of one: never a string the API could split into several recipients.
-    const { error } = await this.resend.emails.send({ ...email, to: [email.to] })
+    const { error } = await this.resend.emails.send(
+      { ...email, to: [email.to] },
+      idempotencyKey ? { idempotencyKey } : undefined,
+    )
     if (error) throw new Error(`Resend refused the email: ${error.message}`)
   }
 }
@@ -63,6 +68,7 @@ export async function sendEmail(email: {
   body: ReactElement
   from?: string
   replyTo?: string
+  idempotencyKey?: string
 }): Promise<void> {
   const apiKey = env.RESEND_API_KEY
   transport ??= apiKey ? new ResendTransport(apiKey) : new LogTransport()
@@ -71,6 +77,7 @@ export async function sendEmail(email: {
     to: email.to,
     subject: email.subject,
     replyTo: email.replyTo ?? REPLY_TO,
+    ...(email.idempotencyKey && { idempotencyKey: email.idempotencyKey }),
     html: await render(email.body),
     text: await render(email.body, { plainText: true }),
   })

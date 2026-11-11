@@ -2,9 +2,11 @@ import { after } from 'next/server'
 import { recordSignup } from '@/data/signups'
 import { callerOf } from './client-ip'
 import { normalizeEmail } from './email-address'
+import { env } from './env'
 import { mirrorSignup } from './newsletter'
 import { allow } from './rate-limit'
 import { oneLine } from './text'
+import { sendWelcome } from './welcome'
 import { isZip, stateOfZip } from './zip'
 
 // The website's signup form posts here through Netlify's proxy (Spec 4): name, email, zip,
@@ -75,9 +77,19 @@ async function readFields(request: Request): Promise<Fields | null> {
   }
 }
 
+async function welcome(email: string): Promise<void> {
+  try {
+    await sendWelcome(email)
+  } catch (error) {
+    // `npm run welcome-everyone` catches it up.
+    console.error('[join] the welcome email could not be sent', error)
+  }
+}
+
 /**
  * `later` runs work after the response (`after()`; tests pass their own): here the newsletter
- * mirror of a new signup, which therefore can neither fail nor slow down the signup.
+ * mirror of a new signup and, once the hub is live, its welcome email, which therefore can
+ * neither fail nor slow down the signup.
  */
 export async function handleJoin(
   request: Request,
@@ -115,8 +127,11 @@ export async function handleJoin(
     }
     const outcome = await recordSignup(signup)
     console.log(`[join] ${outcome}, ${visitor ? 'through Netlify' : 'not through Netlify'}`)
-    // A known address changes nothing, in MailerLite neither (rule 8).
-    if (outcome === 'created') later(() => mirrorSignup(signup))
+    // A known address changes nothing, in MailerLite neither, and gets no mail (rule 8).
+    if (outcome === 'created') {
+      later(() => mirrorSignup(signup))
+      if (env.HUB_LIVE) later(() => welcome(email))
+    }
   } catch (error) {
     console.error('[join] database', error)
     return answer(request, 500, { ok: false, error: 'database' })
