@@ -1,37 +1,50 @@
 import { describe, expect, it } from 'vitest'
-import { callerOf } from './client-ip'
+import { addressIn, peerOf } from './client-ip'
 
-const peerOf = (forwarded: string) => callerOf(new Headers({ 'x-forwarded-for': forwarded })).peer
+const peer = (forwarded: string) => peerOf(new Headers({ 'x-forwarded-for': forwarded }))
 
-describe('callerOf', () => {
-  it('takes the peer from the first address Railway forwards', () => {
-    expect(peerOf('203.0.113.7')).toBe('203.0.113.7')
-    expect(peerOf('203.0.113.7, 10.0.0.1')).toBe('203.0.113.7')
-    expect(callerOf(new Headers({ 'x-real-ip': '203.0.113.9' })).peer).toBe('203.0.113.9')
-    expect(callerOf(new Headers()).peer).toBe('unknown')
-    expect(peerOf('not an address')).toBe('unknown')
+describe('peerOf', () => {
+  it('is the first address Railway forwards', () => {
+    expect(peer('203.0.113.7')).toBe('203.0.113.7')
+    expect(peer('203.0.113.7, 10.0.0.1')).toBe('203.0.113.7')
+    expect(peerOf(new Headers({ 'x-real-ip': '203.0.113.9' }))).toBe('203.0.113.9')
+    expect(peerOf(new Headers())).toBe('unknown')
+    expect(peer('not an address')).toBe('unknown')
   })
 
-  it('takes the visitor from Netlify, if that is an address', () => {
-    const through = (visitor: string) =>
-      callerOf(
-        new Headers({ 'x-forwarded-for': '198.51.100.1', 'x-nf-client-connection-ip': visitor }),
-      )
-    expect(through('203.0.113.7')).toEqual({ peer: '198.51.100.1', visitor: '203.0.113.7' })
-    expect(through('203.0.113.7:54321').visitor).toBe('203.0.113.7')
-    expect(through('203.0.113.7, 198.51.100.9').visitor).toBe('203.0.113.7')
-    expect(through('not an address').visitor).toBeNull()
-    expect(callerOf(new Headers({ 'x-forwarded-for': '198.51.100.1' })).visitor).toBeNull()
+  it('is not whom the caller names as the visitor', () => {
+    const headers = new Headers({
+      'x-forwarded-for': '198.51.100.1',
+      'x-nf-client-connection-ip': '203.0.113.7',
+    })
+
+    expect(peerOf(headers)).toBe('198.51.100.1')
   })
 
   it('counts an IPv6 address by its /64, which one customer holds', () => {
-    expect(peerOf('2001:db8:1:2:3:4:5:6')).toBe('2001:db8:1:2::/64')
-    expect(peerOf('2001:db8:1:2::9')).toBe('2001:db8:1:2::/64')
-    expect(peerOf('2001:0DB8:0001:0002:ffff:ffff:ffff:ffff')).toBe('2001:db8:1:2::/64')
-    expect(peerOf('[2001:db8:1:2::9]:443')).toBe('2001:db8:1:2::/64')
-    expect(peerOf('2001:db8:1:3::9')).toBe('2001:db8:1:3::/64')
-    expect(peerOf('2001:db8::1')).toBe('2001:db8:0:0::/64')
-    expect(peerOf('::1')).toBe('0:0:0:0::/64')
-    expect(peerOf('::ffff:203.0.113.7')).toBe('203.0.113.7')
+    expect(peer('2001:db8:1:2:3:4:5:6')).toBe('2001:db8:1:2::/64')
+    expect(peer('2001:db8:1:2::9')).toBe('2001:db8:1:2::/64')
+    expect(peer('2001:0DB8:0001:0002:ffff:ffff:ffff:ffff')).toBe('2001:db8:1:2::/64')
+    expect(peer('[2001:db8:1:2::9]:443')).toBe('2001:db8:1:2::/64')
+    expect(peer('2001:db8:1:3::9')).toBe('2001:db8:1:3::/64')
+    expect(peer('2001:db8::1')).toBe('2001:db8:0:0::/64')
+    expect(peer('::1')).toBe('0:0:0:0::/64')
+    expect(peer('::ffff:203.0.113.7')).toBe('203.0.113.7')
+  })
+})
+
+describe('addressIn', () => {
+  it('reads the first address of a header, with or without a port', () => {
+    expect(addressIn('203.0.113.7')).toBe('203.0.113.7')
+    expect(addressIn('203.0.113.7:54321')).toBe('203.0.113.7')
+    expect(addressIn('203.0.113.7, 198.51.100.9')).toBe('203.0.113.7')
+    expect(addressIn('2001:db8:1:2::9')).toBe('2001:db8:1:2::/64')
+  })
+
+  it('reads none where there is none', () => {
+    expect(addressIn(null)).toBeNull()
+    expect(addressIn('')).toBeNull()
+    expect(addressIn('not an address')).toBeNull()
+    expect(addressIn('garbage, 203.0.113.7')).toBeNull()
   })
 })

@@ -4,13 +4,13 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { auth } from '@/lib/auth'
-import { callerOf } from '@/lib/client-ip'
+import { peerOf } from '@/lib/client-ip'
 import { sessionHeaders } from '@/lib/session'
 import { admitSignInRequest, deliverSignInLink } from '@/lib/sign-in'
 
 /** The sign-in page's form: answers at once, and mails the link after the response. */
 export async function requestLink(formData: FormData): Promise<void> {
-  const { peer } = callerOf(await headers())
+  const peer = peerOf(await headers())
   const { answer, deliverTo } = admitSignInRequest(String(formData.get('email') ?? ''), peer)
   if (deliverTo) after(() => deliverSignInLink(deliverTo))
   redirect(answer === 'sent' ? '/sign-in?sent=1' : `/sign-in?error=${answer}`)
