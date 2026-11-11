@@ -12,6 +12,8 @@ const publicFields = {
   slug: true,
   description: true,
   expectations: true,
+  /** What its apply page asks (lib/applications.ts). */
+  questions: true,
   commitment: true,
   place: true,
   zip: true,

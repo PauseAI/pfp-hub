@@ -58,10 +58,19 @@ type Field = { name: string; label: string; defaultValue: string }
 /** For a `pattern`: something besides spaces, which `required` alone does not ask for. */
 export const NOT_BLANK = '.*\\S.*'
 
+/** What stands between a label and its field, where a field needs a word (CLAUDE.md, rule 5). */
+function Note({ of, children }: { of: string; children: ReactNode }) {
+  return (
+    <p className="text-[15px] text-muted" data-testid={`${of}-note`}>
+      {children}
+    </p>
+  )
+}
+
 /**
  * One line. `before` stands in front of the field: the part of an address that is given.
  * `note` stands between the label and the field, where a field is filled in only by
- * exception: what there is without it (Manage's Discord channel).
+ * exception: what there is without it (Manage's Discord channel, its application questions).
  */
 export function TextField({
   name,
@@ -80,11 +89,7 @@ export function TextField({
       <label htmlFor={id} className={LABEL}>
         {label}
       </label>
-      {note && (
-        <p className="text-[15px] text-muted" data-testid={`${name}-note`}>
-          {note}
-        </p>
-      )}
+      {note && <Note of={name}>{note}</Note>}
       <div className="flex items-center gap-2">
         {before && <span className="flex-none text-muted">{before}</span>}
         <input id={id} name={name} defaultValue={defaultValue} className={INPUT} {...input} />
@@ -93,15 +98,16 @@ export function TextField({
   )
 }
 
-/** Several lines; it grows with its text where the browser can do that. */
+/** Several lines; it grows with its text where the browser can do that. `note` as above. */
 export function TextArea({
   name,
   label,
   defaultValue,
   rows = 5,
+  note,
   testId,
   ...textarea
-}: Field & { rows?: number; testId?: string } & Pick<
+}: Field & { rows?: number; note?: ReactNode; testId?: string } & Pick<
     ComponentProps<'textarea'>,
     'required' | 'maxLength'
   >) {
@@ -111,6 +117,7 @@ export function TextArea({
       <label htmlFor={id} className={LABEL}>
         {label}
       </label>
+      {note && <Note of={name}>{note}</Note>}
       <textarea
         id={id}
         name={name}

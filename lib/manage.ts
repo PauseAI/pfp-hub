@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { GroupKind } from '@/generated/prisma/client'
 import { normalizeEmail } from './email-address'
 import { webLink } from './format'
-import { markdown, oneLine } from './text'
+import { lines, markdown, oneLine } from './text'
 import { isZip } from './zip'
 
 // What Manage saves (Spec 18, 20): which fields a stream, a local group, Quick actions and a
@@ -12,9 +12,19 @@ import { isZip } from './zip'
 /** The texts: markdown, rendered by components/markdown.tsx. */
 const TEXTS = ['description', 'expectations', 'instructions', 'resources'] as const
 
-/** Besides the texts: a line each, of a card and a page's head; a ZIP code; a link. */
+/**
+ * Besides the texts: a line each, of a card and a page's head; a ZIP code; a link; and what
+ * the apply page asks, a question to a line (lib/applications.ts).
+ */
 export type ContentField =
-  (typeof TEXTS)[number] | 'name' | 'commitment' | 'place' | 'meetingLine' | 'zip' | 'lumaUrl'
+  | (typeof TEXTS)[number]
+  | 'name'
+  | 'commitment'
+  | 'place'
+  | 'meetingLine'
+  | 'zip'
+  | 'lumaUrl'
+  | 'questions'
 
 /** What a group keeps for its members (data/rules.ts, rule 3): the form sets them apart. */
 export const FOR_MEMBERS: readonly ContentField[] = [
@@ -32,6 +42,7 @@ export const FIELDS: Record<GroupKind, readonly ContentField[]> = {
     'place',
     'description',
     'expectations',
+    'questions',
     'instructions',
     'resources',
   ],
@@ -43,11 +54,12 @@ export const FIELDS: Record<GroupKind, readonly ContentField[]> = {
     'commitment',
     'description',
     'expectations',
+    'questions',
     'meetingLine',
     'lumaUrl',
     'resources',
   ],
-  vacancy: ['name', 'commitment', 'place', 'description'],
+  vacancy: ['name', 'commitment', 'place', 'description', 'questions'],
 }
 
 /** A stream and Quick actions have steps (Spec 11, 13). */
@@ -96,6 +108,13 @@ export function readContent(kind: GroupKind, form: FormData): GroupContent | nul
       const link = readLink(form.get(field))
       if (link === undefined) return null
       content.lumaUrl = link
+      continue
+    }
+    if (field === 'questions') {
+      // A question to a line: no line is empty.
+      const questions = lines(form.get(field)).replace(/\n+/g, '\n')
+      if (length(questions) > TEXT_MAX) return null
+      content.questions = questions
       continue
     }
     const isText = (TEXTS as readonly string[]).includes(field)

@@ -23,7 +23,9 @@ export default async function VacanciesPage() {
           ))}
         </Grid>
       ) : (
-        <Empty testId="no-vacancies">No vacancies open at the moment</Empty>
+        <Empty testId="no-vacancies">
+          We’re currently planning which vacancies to open. Please check back in a week or so.
+        </Empty>
       )}
     </HubFrame>
   )

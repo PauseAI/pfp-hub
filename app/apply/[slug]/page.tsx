@@ -4,15 +4,28 @@ import { HubFrame } from '@/components/hub-frame'
 import { Markdown } from '@/components/markdown'
 import { button, Crumb, PageHead } from '@/components/ui'
 import { getGroup } from '@/data/groups'
-import { APPLICATION_MAX } from '@/lib/applications'
+import {
+  answerField,
+  APPLICATION_MAX,
+  isOptional,
+  questionsOf,
+  soleQuestion,
+} from '@/lib/applications'
 import { firstNameOf } from '@/lib/format'
 import { groupPath } from '@/lib/links'
 import { requireOnboarded } from '@/lib/session'
 import { sendApplication } from './actions'
 
+// Why the form came back: the browser asks for the same before it sends (components/form.tsx).
+const NOTICE = {
+  text: 'Write a few lines, and tick the box.',
+  questions: 'Answer every question, and tick the box.',
+}
+
 // The apply page of a stream, a local group or a vacancy (Spec 14, 16): what the lead expects,
-// one text, for a stream the commitment ticked. Whoever cannot apply here (Quick actions,
-// which needs no application; one they are in, wait on or lead) is sent to its page.
+// the questions that were set for it in Manage or, where there are none, one text, and for a
+// stream the commitment ticked. Whoever cannot apply here (Quick actions, which needs no
+// application; one they are in, wait on or lead) is sent to its page.
 export default async function ApplyPage({ params, searchParams }: PageProps<'/apply/[slug]'>) {
   const person = await requireOnboarded()
   const group = await getGroup(person, (await params).slug)
@@ -25,6 +38,7 @@ export default async function ApplyPage({ params, searchParams }: PageProps<'/ap
     group.hidden
   if (closed) redirect(groupPath(group))
   const isVacancy = group.kind === 'vacancy'
+  const questions = questionsOf(group)
 
   return (
     <HubFrame person={person}>
@@ -42,19 +56,33 @@ export default async function ApplyPage({ params, searchParams }: PageProps<'/ap
       )}
       <FormCard
         action={sendApplication}
-        notice={error ? 'Write a few lines, and tick the box.' : undefined}
+        notice={error ? NOTICE[questions.length > 0 ? 'questions' : 'text'] : undefined}
         testId="apply-form"
       >
         <input type="hidden" name="slug" value={group.slug} />
-        <TextArea
-          name="text"
-          label={isVacancy ? 'Why would you be a good fit?' : 'Why would you like to join?'}
-          defaultValue=""
-          rows={6}
-          required
-          maxLength={APPLICATION_MAX}
-          testId="application-text"
-        />
+        {questions.map((question) => (
+          <TextArea
+            key={question}
+            name={answerField(question)}
+            label={question}
+            defaultValue=""
+            rows={3}
+            required={!isOptional(question)}
+            maxLength={APPLICATION_MAX}
+            testId="answer"
+          />
+        ))}
+        {questions.length === 0 && (
+          <TextArea
+            name="text"
+            label={soleQuestion(group.kind)}
+            defaultValue=""
+            rows={6}
+            required
+            maxLength={APPLICATION_MAX}
+            testId="application-text"
+          />
+        )}
         {group.kind === 'stream' && (
           <label className="flex cursor-pointer items-start gap-3 font-semibold">
             <input
@@ -69,11 +97,15 @@ export default async function ApplyPage({ params, searchParams }: PageProps<'/ap
               : 'I can commit to what is expected'}
           </label>
         )}
-        <FormActions>
-          <button className={button.primary} data-testid="send-application">
-            Send application
-          </button>
-        </FormActions>
+        {/* Questions make a long form: its red button comes when the page's blue title is out
+            of sight, so a blue rule stands above it (Spec 27). */}
+        <div className={questions.length > 0 ? 'border-t-[6px] border-blue pt-5' : undefined}>
+          <FormActions>
+            <button className={button.primary} data-testid="send-application">
+              Send application
+            </button>
+          </FormActions>
+        </div>
       </FormCard>
     </HubFrame>
   )

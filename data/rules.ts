@@ -5,7 +5,8 @@ import type { Person } from './people'
  * The access rules (Spec 21). A function in this folder that takes a `Person` answers for
  * that signed-in person and gives them no more than these allow:
  *
- * 1. Anyone signed in reads the public content: a group's page texts, steps, lead and size.
+ * 1. Anyone signed in reads the public content: a group's page texts, steps, lead and size,
+ *    and the questions its apply page asks.
  * 2. A person reads their own rows: their profile, their memberships with what they wrote
  *    when applying, their progress.
  * 3. A member reads what their group keeps for members: instructions, resources, the next
@@ -13,7 +14,8 @@ import type { Person } from './people'
  *    whoever is accepted for a vacancy is a member of nothing, Spec 16).
  * 4. A lead also reads every membership of their groups: the applications, whatever came of
  *    them, with what a lead reviews of each applicant.
- * 5. Admins read and manage everything.
+ * 5. Admins read and manage everything; they alone have the one list of every application
+ *    that waits, hub-wide.
  * 6. A profile is read by its owner; by anyone if it is a lead's, whose name stands on public
  *    pages; by the members of a stream or a local group the person is a member of; by the lead
  *    of a group they are in or applied to (Spec 17).
@@ -26,13 +28,14 @@ import type { Person } from './people'
  * 9. A person changes their own profile, and of it only their name, ZIP code, about text and
  *    hours.
  * 10. The lead of a group and admins change what its pages show: its name, lines and texts,
- *     and the steps of a stream or of Quick actions. Nobody else changes any of it, and a lead
- *     nothing of a group that is not theirs.
+ *     the questions its apply page asks, and the steps of a stream or of Quick actions. Nobody
+ *     else changes any of it, and a lead nothing of a group that is not theirs.
  * 11. Admins alone add a group to the hub, name or change its lead (who becomes a member with
  *     that), change its page's address, hide it and show it again, and take it out of the hub.
  *     A stream is added with its lead: the admin who adds it, unless they name another.
- * 12. Anyone signed in applies to a stream, a local group or a vacancy, with a text: not to one
- *     they lead, are in or wait on already. Whoever was rejected applies again.
+ * 12. Anyone signed in applies to a stream, a local group or a vacancy, with a text or with
+ *     their answers to its questions: not to one they lead, are in or wait on already. Whoever
+ *     was rejected applies again.
  * 13. The lead of a group and admins decide its applications: accept or reject one that waits,
  *     and undo a decision, which makes it wait again. Admins alone decide those of a vacancy
  *     and of a group without a lead. A lead's own membership is nobody's to undo.

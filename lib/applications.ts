@@ -1,4 +1,4 @@
-import type { Application, Decision } from '@/data/memberships'
+import type { Answer, Application, Decision } from '@/data/memberships'
 import type { GroupKind } from '@/generated/prisma/client'
 import {
   AcceptedEmail,
@@ -14,24 +14,69 @@ import { sendEmail } from './email'
 import { env } from './env'
 import { firstNameOf } from './format'
 import { groupPath, managePath } from './links'
+import { mark } from './manage'
 import { lines } from './text'
 
 // Applying and its review (Spec 14, 16, 18): what an apply form may hold, and the emails that
 // follow an application and a decision. The actions send them after the response (`after()`):
 // an email that fails is logged and changes nothing that was saved.
 
-/** What an application may be long: far above any real one. */
+/** What an application's text, and each answer of one, may be long: far above any real one. */
 export const APPLICATION_MAX = 5_000
 
 /**
- * The apply form (Spec 14): its text, plain like everything people write about themselves;
- * for a stream also the ticked commitment. Null unless both are there.
+ * What a group's apply page asks (Spec 14): the questions its lead or an admin set in Manage,
+ * one to a line. None: the page asks for the one text.
  */
-export function readApplication(kind: GroupKind, form: FormData): string | null {
-  const text = lines(form.get('text'))
-  if (!text || Array.from(text).length > APPLICATION_MAX) return null
-  if (kind === 'stream' && form.get('commit') !== 'on') return null
-  return text
+export function questionsOf(group: { questions: string }): string[] {
+  const asked = group.questions.split('\n').filter(Boolean)
+  return [...new Set(asked)]
+}
+
+/** What the apply page asks where no questions are set: for the one text. */
+export function soleQuestion(kind: GroupKind): string {
+  return kind === 'vacancy' ? 'Why would you be a good fit?' : 'Why would you like to join?'
+}
+
+/** A question says so itself where it may be left unanswered: "LinkedIn profile (optional)". */
+export function isOptional(question: string): boolean {
+  return question.toLowerCase().includes('(optional)')
+}
+
+/**
+ * The name of a question's field, from its words: an answer then stays with the question it
+ * was written under, whatever was changed in Manage while the apply page stood open.
+ */
+export function answerField(question: string): string {
+  return `answer.${mark(question)}`
+}
+
+const fits = (text: string) => Array.from(text).length <= APPLICATION_MAX
+
+/**
+ * The apply form (Spec 14): the one text, or where the group has questions an answer to each,
+ * plain like everything people write about themselves; for a stream also the ticked
+ * commitment. Null unless all of it is there: only a question that says "(optional)" may be
+ * left unanswered.
+ */
+export function readApplication(
+  group: { kind: GroupKind; questions: string },
+  form: FormData,
+): { text: string | null; answers: Answer[] } | null {
+  if (group.kind === 'stream' && form.get('commit') !== 'on') return null
+  const questions = questionsOf(group)
+  if (questions.length === 0) {
+    const text = lines(form.get('text'))
+    return text && fits(text) ? { text, answers: [] } : null
+  }
+  const answers = questions.map((question) => ({
+    question,
+    answer: lines(form.get(answerField(question))),
+  }))
+  const sound = answers.every(
+    ({ question, answer }) => fits(answer) && (answer !== '' || isOptional(question)),
+  )
+  return sound ? { text: null, answers } : null
 }
 
 async function send(what: string, email: Parameters<typeof sendEmail>[0]): Promise<void> {

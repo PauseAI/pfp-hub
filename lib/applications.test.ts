@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { outbox } from '@/test/outbox'
-import { notifyApplicant, notifyReviewers, readApplication } from './applications'
+import {
+  answerField,
+  isOptional,
+  notifyApplicant,
+  notifyReviewers,
+  questionsOf,
+  readApplication,
+} from './applications'
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData()
@@ -13,14 +20,90 @@ const decider = { email: 'dana@example.org', name: 'Dana Whitfield' }
 const applicant = { id: 'jo', email: 'jo@example.com' }
 
 describe('readApplication', () => {
+  const asking = (kind: 'stream' | 'local_group' | 'vacancy', questions = '') => ({
+    kind,
+    questions,
+  })
+
   it('reads the text as plain lines, and for a stream wants the commitment ticked', () => {
     expect(
-      readApplication('stream', form({ text: ' I can help \r\n\r\n\r\na lot ', commit: 'on' })),
-    ).toBe('I can help\n\na lot')
-    expect(readApplication('stream', form({ text: 'I can help' }))).toBeNull()
-    expect(readApplication('local_group', form({ text: 'I live nearby' }))).toBe('I live nearby')
-    expect(readApplication('vacancy', form({ text: '   ' }))).toBeNull()
-    expect(readApplication('vacancy', form({ text: 'x'.repeat(5001) }))).toBeNull()
+      readApplication(
+        asking('stream'),
+        form({ text: ' I can help \r\n\r\n\r\na lot ', commit: 'on' }),
+      ),
+    ).toEqual({ text: 'I can help\n\na lot', answers: [] })
+    expect(readApplication(asking('stream'), form({ text: 'I can help' }))).toBeNull()
+    expect(readApplication(asking('local_group'), form({ text: 'I live nearby' }))).toEqual({
+      text: 'I live nearby',
+      answers: [],
+    })
+    expect(readApplication(asking('vacancy'), form({ text: '   ' }))).toBeNull()
+    expect(readApplication(asking('vacancy'), form({ text: 'x'.repeat(5001) }))).toBeNull()
+  })
+
+  const where = 'Where would your group be?'
+  const profile = 'A public profile (Optional)'
+  const vacancy = asking('vacancy', `${where}\n${profile}`)
+
+  it('reads an answer to each question the group asks, in place of the text', () => {
+    expect(questionsOf(vacancy)).toEqual([where, profile])
+    expect(questionsOf({ questions: `${where}\n${where}` })).toEqual([where])
+    expect(questionsOf({ questions: '' })).toEqual([])
+
+    const answered = form({
+      [answerField(where)]: ' Detroit \r\n\r\n\r\nor Dearborn ',
+      [answerField(profile)]: 'https://example.com/me',
+      // What the page does not ask is not read.
+      text: 'Let me in',
+      [answerField('Are you an admin?')]: 'Yes',
+    })
+    expect(readApplication(vacancy, answered)).toEqual({
+      text: null,
+      answers: [
+        { question: where, answer: 'Detroit\n\nor Dearborn' },
+        { question: profile, answer: 'https://example.com/me' },
+      ],
+    })
+  })
+
+  it('wants every question answered but one that says it is optional', () => {
+    expect(isOptional(profile)).toBe(true)
+    expect(isOptional(where)).toBe(false)
+    expect(readApplication(vacancy, form({ [answerField(where)]: 'Detroit' }))).toEqual({
+      text: null,
+      answers: [
+        { question: where, answer: 'Detroit' },
+        { question: profile, answer: '' },
+      ],
+    })
+    expect(readApplication(vacancy, form({ [answerField(profile)]: 'x' }))).toBeNull()
+    expect(readApplication(vacancy, form({ [answerField(where)]: '  ' }))).toBeNull()
+    expect(readApplication(vacancy, form({ text: 'Detroit' }))).toBeNull()
+    expect(readApplication(vacancy, form({ [answerField(where)]: 'x'.repeat(5001) }))).toBeNull()
+    // A stream's commitment is ticked whatever it asks.
+    const stream = asking('stream', where)
+    expect(readApplication(stream, form({ [answerField(where)]: 'Detroit' }))).toBeNull()
+    expect(
+      readApplication(stream, form({ [answerField(where)]: 'Detroit', commit: 'on' })),
+    ).not.toBeNull()
+  })
+
+  it('keeps an answer with its question when the questions change under an open page', () => {
+    // The page showed `where` first; Manage has since put a new question before it.
+    const now = asking('vacancy', `Why you?\n${where}`)
+    expect(readApplication(now, form({ [answerField(where)]: 'Detroit' }))).toBeNull()
+    expect(
+      readApplication(
+        now,
+        form({ [answerField(where)]: 'Detroit', [answerField('Why you?')]: 'I organize' }),
+      ),
+    ).toEqual({
+      text: null,
+      answers: [
+        { question: 'Why you?', answer: 'I organize' },
+        { question: where, answer: 'Detroit' },
+      ],
+    })
   })
 })
 

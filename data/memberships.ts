@@ -30,6 +30,20 @@ async function standing(person: Person, groupId: string) {
   )
 }
 
+/**
+ * What somebody answered on an apply page, under the question as it stood then (Spec 14): the
+ * group's questions may change, and what was asked stays with what was answered.
+ */
+export type Answer = { question: string; answer: string }
+
+// What `application_answers` holds, as answers: anything else in it counts for nothing.
+function answersOf(stored: unknown): Answer[] {
+  const all = Array.isArray(stored) ? (stored as Partial<Answer | null>[]) : []
+  return all.filter(
+    (one): one is Answer => typeof one?.question === 'string' && typeof one.answer === 'string',
+  )
+}
+
 /** Rule 2: what the person is in or has applied to, newest first. */
 export function listOwnMemberships(person: Person) {
   return prisma.membership.findMany({
@@ -39,6 +53,7 @@ export function listOwnMemberships(person: Person) {
       id: true,
       status: true,
       applicationText: true,
+      applicationAnswers: true,
       createdAt: true,
       decidedAt: true,
       group: { select: { id: true, kind: true, name: true, slug: true } },
@@ -75,13 +90,14 @@ export async function listMembers(person: Person, groupId: string) {
 export async function listApplications(person: Person, groupId: string) {
   const group = await standing(person, groupId)
   if (!group || !canManage(person, group)) return null
-  return prisma.membership.findMany({
+  const applications = await prisma.membership.findMany({
     where: { groupId },
     orderBy: { createdAt: 'asc' },
     select: {
       id: true,
       status: true,
       applicationText: true,
+      applicationAnswers: true,
       createdAt: true,
       decidedAt: true,
       decidedBy: { select: { id: true, name: true } },
@@ -96,6 +112,28 @@ export async function listApplications(person: Person, groupId: string) {
           discordName: true,
         },
       },
+    },
+  })
+  return applications.map(({ applicationAnswers, ...application }) => ({
+    ...application,
+    answers: answersOf(applicationAnswers),
+  }))
+}
+
+/**
+ * Rule 5: every application that waits, in the whole hub, oldest first, each with the group
+ * whose Manage decides it: the admins' one list of them (Spec 18). Null for anybody else.
+ */
+export async function listWaiting(person: Person) {
+  if (!person.isAdmin) return null
+  return prisma.membership.findMany({
+    where: { status: 'pending' },
+    orderBy: { createdAt: 'asc' },
+    select: {
+      id: true,
+      createdAt: true,
+      user: { select: { id: true, name: true, state: true } },
+      group: { select: { id: true, kind: true, name: true, slug: true } },
     },
   })
 }
@@ -173,14 +211,17 @@ export type Application = {
 }
 
 /**
- * Rule 12: the person applies to a stream, a local group or a vacancy (Spec 14, 16). One who
- * was rejected applies again, in the same row. Null, changing nothing, for Quick actions, a
- * group the person leads, is in or waits on, a hidden one, or one that does not exist.
+ * Rule 12: the person applies to a stream, a local group or a vacancy (Spec 14, 16), with the
+ * one text or with their answers to its questions (the caller has read them:
+ * lib/applications.ts). One who was rejected applies again, in the same row. Null, changing
+ * nothing, for Quick actions, a group the person leads, is in or waits on, a hidden one, or
+ * one that does not exist.
  */
 export async function applyTo(
   person: Person,
   groupId: string,
-  text: string,
+  text: string | null,
+  answers: Answer[] = [],
 ): Promise<Application | null> {
   const group = await prisma.group.findFirst({
     where: {
@@ -193,7 +234,11 @@ export async function applyTo(
     select: reviewed,
   })
   if (!group) return null
-  const application = { status: 'pending', applicationText: text } as const
+  const application = {
+    status: 'pending',
+    applicationText: text,
+    applicationAnswers: answers,
+  } as const
   // ON CONFLICT DO NOTHING: whoever has a row already applies again only if it was rejected.
   const { count } = await prisma.membership.createMany({
     data: [{ userId: person.id, groupId, ...application }],

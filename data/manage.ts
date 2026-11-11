@@ -28,6 +28,7 @@ const managedFields = {
   name: true,
   description: true,
   expectations: true,
+  questions: true,
   instructions: true,
   resources: true,
   commitment: true,
@@ -74,9 +75,9 @@ export async function getManaged(
 // beside them is not written.
 function contentFields<Content extends Partial<GroupContent>>(content: Content) {
   const { name, commitment, place, zip, meetingLine, lumaUrl } = content
-  const { description, expectations, instructions, resources } = content
+  const { description, expectations, instructions, resources, questions } = content
   const lines = { name, commitment, place, zip, meetingLine, lumaUrl }
-  return { ...lines, description, expectations, instructions, resources }
+  return { ...lines, description, expectations, instructions, resources, questions }
 }
 
 /**
