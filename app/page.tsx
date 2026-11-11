@@ -14,8 +14,8 @@ const byKind = (a: { kind: string }, b: { kind: string }) =>
 
 // The main page (Spec 7–10), top to bottom: what you are in, wait on or lead; the local groups
 // near you, while you are in none and wait on none; the streams you are not in, Quick actions
-// last; and in every state the quiet last line. An admin adds to the hub from here (Spec 15)
-// and sets the announcement bar.
+// last; and in every state the quiet last line. An admin adds to the hub from here (Spec 15):
+// what they add, the announcement bar included, is behind that one button.
 export default async function MainPage() {
   const person = await requireOnboarded()
   const [groups, own] = await Promise.all([listGroups(person), listOwnGroups(person)])
@@ -54,14 +54,9 @@ export default async function MainPage() {
         title={first ? `Hi ${first}` : 'Hi'}
         action={
           person.isAdmin && (
-            <div className="flex flex-wrap gap-3">
-              <Link href="/announcement" className={button.tool} data-testid="announcement-link">
-                Announcement
-              </Link>
-              <Link href="/manage" className={button.tool} data-testid="add-to-hub">
-                Add to the hub
-              </Link>
-            </div>
+            <Link href="/manage" className={button.tool} data-testid="add-to-hub">
+              Add to the hub
+            </Link>
           )
         }
       />

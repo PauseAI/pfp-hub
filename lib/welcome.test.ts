@@ -93,7 +93,9 @@ describe('the welcome email', () => {
       setEmailTransport({ send: async (email) => void outbox.push(email) })
     }
 
-    expect(await welcomedAt('jane@example.com')).toBeNull()
+    expect(
+      await prisma.user.findUniqueOrThrow({ where: { email: 'jane@example.com' } }),
+    ).toMatchObject({ welcomedAt: null, welcomeFailedAt: expect.any(Date) })
     expect(await sendWelcome('jane@example.com')).toBe('sent')
   })
 })
@@ -112,6 +114,59 @@ describe('the run to everyone not yet welcomed', () => {
     for (const email of await listUnwelcomed()) await sendWelcome(email)
     expect(await listUnwelcomed()).toEqual([])
     expect(outbox).toHaveLength(2)
+  })
+
+  /** Resend refuses these addresses, every time. */
+  const refusing = (dead: string[]) =>
+    setEmailTransport({
+      async send(email) {
+        if (dead.includes(email.to)) throw new Error('Resend refused the email')
+        outbox.push(email)
+      },
+    })
+  const delivering = () => setEmailTransport({ send: async (email) => void outbox.push(email) })
+
+  it('puts an address whose mail failed behind everybody else, whoever failed last at the end', async () => {
+    await createPerson({ email: 'dead@example.com', createdAt: new Date('2026-11-01') })
+    await createPerson({ email: 'old@example.com', createdAt: new Date('2026-11-02') })
+    refusing(['dead@example.com'])
+    try {
+      expect(await welcomeEveryone({ pauseMs: 0 })).toMatchObject({ sent: 1, failed: 1 })
+    } finally {
+      delivering()
+    }
+    await createPerson({ email: 'new@example.com', createdAt: new Date('2026-11-09') })
+    await createPerson({
+      email: 'failed-before@example.com',
+      createdAt: new Date('2026-11-10'),
+      welcomeFailedAt: new Date('2026-11-10T12:00:00Z'),
+    })
+
+    expect(await listUnwelcomed()).toEqual([
+      'new@example.com',
+      'failed-before@example.com',
+      'dead@example.com',
+    ])
+  })
+
+  it('gets past dead addresses at the head of the line: they stop one run, and the next reaches the others', async () => {
+    const dead = [1, 2, 3, 4, 5].map((n) => `dead${n}@example.com`)
+    for (const [n, email] of dead.entries()) {
+      await createPerson({ email, createdAt: new Date(`2026-11-0${n + 1}`) })
+    }
+    await createPerson({ email: 'jane@example.com', createdAt: new Date('2026-11-09') })
+    await createPerson({ email: 'joe@example.com', createdAt: new Date('2026-11-10') })
+    refusing(dead)
+    try {
+      // Five failures in a row stop a run: something may be wrong beyond one address.
+      expect(await welcomeEveryone({ pauseMs: 0 })).toMatchObject({ sent: 0, failed: 5 })
+      expect(await welcomeEveryone({ pauseMs: 0 })).toMatchObject({ sent: 2, failed: 5 })
+    } finally {
+      delivering()
+    }
+
+    expect(outbox.map((email) => email.to)).toEqual(['jane@example.com', 'joe@example.com'])
+    expect(await listUnwelcomed()).toEqual(dead)
   })
 })
 

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Hours } from '@/generated/prisma/client'
 import type { Profile } from '@/data/profiles'
 import { firstNameOf, initialsOf } from '@/lib/format'
@@ -11,14 +12,27 @@ import { Block, MetaItem, MetaList, PageHead } from './ui'
 
 /**
  * Name, place (the state of their ZIP code), hours a week, the Discord name (shown only to
- * whom data/profiles.ts gives it, Spec 17) and what they wrote about themselves.
+ * whom data/profiles.ts gives it, Spec 17) and what they wrote about themselves. `action`
+ * stands beside the name and `notice` below the facts: "Connect Discord" on your own profile,
+ * and how it ended.
  */
-export function ProfileView({ profile, own }: { profile: Profile; own: boolean }) {
+export function ProfileView({
+  profile,
+  own,
+  action,
+  notice,
+}: {
+  profile: Profile
+  own: boolean
+  action?: ReactNode
+  notice?: ReactNode
+}) {
   return (
     <>
       <PageHead
         eyebrow={own ? 'Your profile' : 'Profile'}
         title={profile.name}
+        action={action}
         before={
           <span
             className="grid size-16 flex-none place-items-center bg-ink text-2xl font-extrabold text-white sm:size-[84px] sm:text-3xl"
@@ -37,6 +51,7 @@ export function ProfileView({ profile, own }: { profile: Profile; own: boolean }
             </MetaItem>
           )}
         </MetaList>
+        {notice}
       </PageHead>
       {profile.about && (
         <Block

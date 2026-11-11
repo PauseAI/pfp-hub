@@ -3,11 +3,13 @@ import { prisma } from '@/data/prisma'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
 import {
   channelIdOf,
+  channelNameOf,
   connectDiscord,
   ensureGroupDiscord,
   setDiscordFetch,
   syncRoles,
   tieChannel,
+  tieTypedChannel,
 } from './discord'
 
 // Discord stands in as a small fake: a server with roles, channels and members, answering the
@@ -271,6 +273,44 @@ describe('tying an existing channel', () => {
       '600000000000000001',
     )
     expect(channelIdOf('#town-halls')).toBeNull()
+  })
+
+  const existing = (id: string, name: string): Channel => ({
+    id,
+    guild_id: GUILD,
+    name,
+    type: 0,
+    last_message_id: null,
+    overwrites: {},
+  })
+
+  it('says why a channel that was typed is not taken: a name, no such channel, Discord failing', async () => {
+    const group = await createGroup()
+    channels.set('600000000000000001', existing('600000000000000001', 'write-to-newspapers'))
+
+    expect(await tieTypedChannel(group.id, '')).toBeNull()
+    expect(await tieTypedChannel(group.id, 'write-to-newspapers')).toBe('channel-format')
+    expect(calls).toEqual([])
+    expect(await tieTypedChannel(group.id, '600000000000000009')).toBe('unknown-channel')
+    expect((await groupRow(group.id)).discordChannelId).toBeNull()
+
+    expect(
+      await tieTypedChannel(group.id, `https://discord.com/channels/${GUILD}/600000000000000001`),
+    ).toBeNull()
+    expect((await groupRow(group.id)).discordChannelId).toBe('600000000000000001')
+
+    setDiscordFetch(() => Promise.reject(new Error('no network')))
+    expect(await tieTypedChannel(group.id, '600000000000000002')).toBe('discord')
+    expect((await groupRow(group.id)).discordChannelId).toBe('600000000000000001')
+  })
+
+  it('names a channel as the server does, and not at all when Discord does not say', async () => {
+    channels.set('600000000000000001', existing('600000000000000001', 'write-to-newspapers'))
+
+    expect(await channelNameOf('600000000000000001')).toBe('write-to-newspapers')
+    expect(await channelNameOf('600000000000000002')).toBeNull()
+    setDiscordFetch(() => Promise.reject(new Error('no network')))
+    expect(await channelNameOf('600000000000000001')).toBeNull()
   })
 })
 

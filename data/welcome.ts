@@ -4,6 +4,8 @@ import { prisma } from './prisma'
 // Who gets the welcome email (Spec 5): everyone who signed up, once, one mail per inbox
 // (every "+tag" of an address lands in the same inbox), nobody who unsubscribed.
 // `welcomed_at` is set before the mail leaves, so that no run and no signup sends it twice.
+// `welcome_failed_at` says when a mail last could not be sent: whoever failed waits behind
+// everybody else, so that addresses no mail can go to hold up nobody.
 
 // The inbox of an address in SQL, as `inboxOf` has it.
 const INBOX = (column: string) => `regexp_replace(${column}, '\\+[^@]*@', '@')`
@@ -45,27 +47,37 @@ export function claimWelcome(email: string): Promise<Welcomee | 'capped' | null>
   })
 }
 
-/** Takes the mark back when the mail could not be sent. */
+/** Takes the mark back when the mail could not be sent, and notes when it failed. */
 export async function releaseWelcome(id: string): Promise<void> {
-  await prisma.user.update({ where: { id }, data: { welcomedAt: null } })
+  await prisma.user.update({
+    where: { id },
+    data: { welcomedAt: null, welcomeFailedAt: new Date() },
+  })
 }
 
 /**
- * The addresses still to welcome, oldest signup first, one per inbox (whose inbox has had
- * the mail is left out): for the one-time run, whose dry run counts them.
+ * The addresses still to welcome, one per inbox (whose inbox has had the mail is left out):
+ * oldest signup first, and behind them those whose mail could not be sent, whoever failed
+ * last at the very end. For the run to everyone, whose dry run counts them.
  */
 export async function listUnwelcomed(): Promise<string[]> {
   const people = await prisma.user.findMany({
-    select: { email: true, welcomedAt: true, newsletterUnsubscribedAt: true },
+    select: {
+      email: true,
+      welcomedAt: true,
+      welcomeFailedAt: true,
+      newsletterUnsubscribedAt: true,
+    },
     orderBy: { createdAt: 'asc' },
   })
   const done = new Set(people.filter((p) => p.welcomedAt).map((p) => inboxOf(p.email)))
-  const emails: string[] = []
+  const waiting: { email: string; failedAt: number }[] = []
   for (const person of people) {
     const inbox = inboxOf(person.email)
     if (done.has(inbox) || person.newsletterUnsubscribedAt) continue
     done.add(inbox)
-    emails.push(person.email)
+    waiting.push({ email: person.email, failedAt: person.welcomeFailedAt?.getTime() ?? 0 })
   }
-  return emails
+  // A failed address falls back in line; the others keep the order of their signups.
+  return waiting.sort((a, b) => a.failedAt - b.failedAt).map(({ email }) => email)
 }

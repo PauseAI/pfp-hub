@@ -9,8 +9,12 @@ import { prisma } from './prisma'
 /** The kinds that have a Discord channel and role: Quick actions and vacancies have none. */
 export const WITH_DISCORD = ['stream', 'local_group'] as const
 
-/** Rule 15: whether the person may connect Discord: a member of a stream or a local group. */
+/**
+ * Rule 15: whether the person may connect Discord: a member of a stream or a local group,
+ * and every admin.
+ */
 export async function canConnectDiscord(person: Person): Promise<boolean> {
+  if (person.isAdmin) return true
   const count = await prisma.membership.count({
     where: { userId: person.id, status: 'member', group: { kind: { in: [...WITH_DISCORD] } } },
   })
@@ -79,11 +83,6 @@ export function discordOfGroup(groupId: string) {
       discordRoleId: true,
     },
   })
-}
-
-/** The group with this address, for the bot right after an admin added it. */
-export function groupIdOf(slug: string) {
-  return prisma.group.findUnique({ where: { slug }, select: { id: true } })
 }
 
 /** The people of a group who have connected Discord: whose roles follow a change to it. */

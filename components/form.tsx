@@ -58,14 +58,19 @@ type Field = { name: string; label: string; defaultValue: string }
 /** For a `pattern`: something besides spaces, which `required` alone does not ask for. */
 export const NOT_BLANK = '.*\\S.*'
 
-/** One line. `before` stands in front of the field: the part of an address that is given. */
+/**
+ * One line. `before` stands in front of the field: the part of an address that is given.
+ * `note` stands between the label and the field, where a field is filled in only by
+ * exception: what there is without it (Manage's Discord channel).
+ */
 export function TextField({
   name,
   label,
   defaultValue,
   before,
+  note,
   ...input
-}: Field & { before?: string } & Pick<
+}: Field & { before?: string; note?: ReactNode } & Pick<
     ComponentProps<'input'>,
     'type' | 'required' | 'autoComplete' | 'inputMode' | 'pattern' | 'maxLength' | 'min' | 'max'
   >) {
@@ -75,6 +80,11 @@ export function TextField({
       <label htmlFor={id} className={LABEL}>
         {label}
       </label>
+      {note && (
+        <p className="text-[15px] text-muted" data-testid={`${name}-note`}>
+          {note}
+        </p>
+      )}
       <div className="flex items-center gap-2">
         {before && <span className="flex-none text-muted">{before}</span>}
         <input id={id} name={name} defaultValue={defaultValue} className={INPUT} {...input} />

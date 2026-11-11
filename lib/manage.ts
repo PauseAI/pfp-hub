@@ -148,19 +148,26 @@ export function slugOf(name: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
-export type Settings = { slug: string; leadEmail: string | null; hidden: boolean }
+export type NewSettings = { leadEmail: string | null; hidden: boolean }
+export type Settings = NewSettings & { slug: string }
 
 /**
- * What only admins set (Spec 15): the page's address, the lead by their email address, none
- * for no lead, and whether the group is hidden until it is ready (its checkbox). Null unless
- * the address and the email are sound.
+ * What only admins set of a group that is being added (Spec 15): the lead by their email
+ * address, none for no lead, and whether the group is hidden until it is ready (its
+ * checkbox). Its address comes from its name. Null unless the email is sound.
  */
-export function readSettings(form: FormData): Settings | null {
-  const slug = oneLine(form.get('slug'))
+export function readNewSettings(form: FormData): NewSettings | null {
   const typed = oneLine(form.get('leadEmail'))
   const leadEmail = typed ? normalizeEmail(typed) : null
-  if (!isSlug(slug) || (typed && !leadEmail)) return null
-  return { slug, leadEmail, hidden: form.get('hidden') === 'on' }
+  if (typed && !leadEmail) return null
+  return { leadEmail, hidden: form.get('hidden') === 'on' }
+}
+
+/** And of one that exists: the page's address too. Null unless that and the email are sound. */
+export function readSettings(form: FormData): Settings | null {
+  const slug = oneLine(form.get('slug'))
+  const settings = readNewSettings(form)
+  return settings && isSlug(slug) ? { slug, ...settings } : null
 }
 
 /** What a form shows of a value, to tell on Save whether its user changed it. */
@@ -185,12 +192,11 @@ export function changed<Read extends object>(read: Read, form: FormData): Partia
   return Object.fromEntries(fields) as Partial<Read>
 }
 
-const KINDS: readonly GroupKind[] = ['stream', 'local_group', 'vacancy', 'quick_actions']
+/** The kinds, in the order "Add to the hub" offers them. */
+export const KINDS: readonly GroupKind[] = ['stream', 'local_group', 'vacancy', 'quick_actions']
 
-/** The form that adds a stream, a local group, a vacancy or Quick actions: its kind and name. */
-export function readNew(form: FormData): { kind: GroupKind; name: string } | null {
-  const kind = oneLine(form.get('kind')) as GroupKind
-  const name = oneLine(form.get('name'))
-  if (!KINDS.includes(kind) || !name || length(name) > NAME_MAX) return null
-  return { kind, name }
+/** The kind of what is added, as "Add to the hub" and its form name it; null for anything else. */
+export function readKind(value: unknown): GroupKind | null {
+  const kind = oneLine(value) as GroupKind
+  return KINDS.includes(kind) ? kind : null
 }

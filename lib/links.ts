@@ -38,6 +38,14 @@ export function managePath(group: { slug: string }): string {
   return `/manage/${encodeURIComponent(group.slug)}`
 }
 
+/**
+ * Manage's Admin, saying why what an admin set was not taken: one `error` for each value
+ * (`noticeOf` in components/manage-form.tsx).
+ */
+export function adminErrorsPath(group: { slug: string }, errors: string[]): string {
+  return `${managePath(group)}?${errors.map((error) => `error=${error}`).join('&')}#admin`
+}
+
 /** The form of a step in Manage: of the step with this id, or of a new one. */
 export function stepFormPath(group: { slug: string }, stepId?: string): string {
   return `${managePath(group)}/step${stepId ? `?id=${encodeURIComponent(stepId)}` : ''}`

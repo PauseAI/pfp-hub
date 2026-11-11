@@ -120,6 +120,7 @@ def newcomer(w):
     expect(tid("page-head")).to_contain_text("Michigan")
     expect(tid("page-head")).to_contain_text("2–5 hours a week")
     expect(tid("profile-about")).to_contain_text("nurse in Ann Arbor")
+    expect(tid("connect-discord")).to_have_count(0)  # in no stream or local group: no way onto Discord (Spec 23)
     w.shot("profile")
     tid("edit-profile").click()
     expect(tid("profile-form")).to_be_visible()
@@ -398,6 +399,11 @@ def member(w):
     w.goto("/me")
     expect(tid("page-head")).to_contain_text("Morgan Lee")
     expect(tid("sign-out")).to_be_visible()
+    expect(tid("page-head").get_by_test_id("connect-discord")).to_have_attribute("href", "/api/discord/connect?back=%2Fme")
+    expect(tid("profile-discord")).to_have_count(0)
+    w.shot("profile-connect-discord")
+    w.goto("/me?discord=failed")
+    expect(tid("discord-notice")).to_have_text("Discord could not be connected. Try again.")
     w.goto(href)
     expect(tid("page-head")).to_contain_text("Sam Okafor")  # a lead's profile is anyone's to read
 
@@ -537,7 +543,7 @@ def lead(w):
 
     # Nothing of a group that is not theirs, and nothing of what admins do.
     w.lost = True
-    for path in ("/manage/op-eds", "/manage/op-eds/step", "/manage/detroit-area", "/manage", "/manage/no-such-group"):
+    for path in ("/manage/op-eds", "/manage/op-eds/step", "/manage/detroit-area", "/manage", "/manage?kind=stream", "/manage/no-such-group"):
         w.goto(path)
         expect(tid("page-head")).to_contain_text("Page not found")
     w.lost = False
@@ -547,14 +553,43 @@ def lead(w):
 
 
 def admin(w):
-    """An admin without a ZIP code: no distances, nothing nearby; reads every group's member parts. And what admins
-    alone do (Spec 15): add a stream, a local group and a vacancy, name a lead, change an address, remove."""
+    """An admin without a ZIP code: no distances, nothing nearby; reads every group's member parts, joins a stream at
+    once, has connected Discord. And what admins alone do (Spec 15): add a stream, a local group and a vacancy, each
+    by its form, name a lead, change an address, tie a Discord channel, set the announcement, remove."""
     page, tid = w.page, w.tid
     w.sign_in("admin")
     expect(tid("none-nearby")).to_be_visible()
     expect(tid("add-to-hub")).to_have_text("Add to the hub")
+    expect(tid("announcement-link")).to_have_count(0)  # behind "Add to the hub"
     expect(tid("card-campus-groups").get_by_test_id("hidden")).to_have_text("Hidden")
     w.shot("main-admin")
+
+    # Discord (Spec 17, 23): an admin may connect without being a member; this one has. Their profile names the
+    # account, and a stream's page has the channel's line with "Open".
+    tid("me").click()
+    expect(tid("profile-discord")).to_have_text("Discord: pat_morgan")
+    expect(tid("connect-discord")).to_have_count(0)
+    w.shot("profile-discord")
+    w.goto("/s/town-halls")
+    expect(tid("discord-channel").get_by_test_id("open-discord")).to_have_attribute("href", re.compile(r"/100000000000000001$"))
+
+    # "Join stream": an admin is in at once, without an application; then Discord is the call to action.
+    expect(tid("join")).to_have_text("Join stream")
+    expect(tid("apply")).to_have_count(0)
+    w.shot("stream-admin")
+    tid("join").click()
+    expect(tid("page-head").get_by_test_id("badge")).to_have_text("Joined")
+    expect(tid("page-head").get_by_test_id("open-discord")).to_have_text("Open Discord")
+    expect(tid("join")).to_have_count(0)
+    expect(tid("progress")).to_have_text("0 of 4 done")
+    w.shot("stream-admin-joined")
+    tid("manage").click()
+    expect(tid("manage-members").locator("li")).to_contain_text(["Morgan Lee", "Pat Morgan · Discord"])
+    expect(tid("channel-now")).to_have_attribute("href", re.compile(r"/100000000000000001$"))
+    expect(tid("channel-now")).to_have_text("this channel")  # by its name, "#town-halls", where Discord says it
+    expect(tid("discordChannel-note")).to_contain_text("Fill this in only to use a channel that exists already instead")
+    expect(page.get_by_label("Discord channel")).to_have_value("")
+    w.shot("manage-channel")
 
     # A vacancy's applications are the core team's: Accept sends the call email and makes nobody a member.
     w.goto("/v/media-outreach")
@@ -570,6 +605,7 @@ def admin(w):
     w.goto("/s/campus-groups")
     expect(tid("page-head").get_by_test_id("hidden")).to_be_visible()
     expect(tid("apply")).to_have_count(0)
+    expect(tid("join")).to_have_text("Join stream")
     w.shot("stream-hidden")
     tid("manage").click()
     expect(tid("hide")).to_be_checked()
@@ -588,7 +624,8 @@ def admin(w):
     expect(w.page.get_by_text(MILES)).to_have_count(0)
     w.shot("all-groups-without-zip")
     w.open_card("detroit-area")
-    expect(tid("apply")).to_be_visible()
+    expect(tid("apply")).to_be_visible()  # a local group is joined by an application, by an admin too
+    expect(tid("join")).to_have_count(0)
     expect(tid("members").locator("li")).to_have_count(5)
     expect(tid("page-head")).not_to_contain_text("mi from you")
 
@@ -599,6 +636,7 @@ def admin(w):
     expect(tid("manage-steps")).to_have_count(0)  # a local group has no steps
     expect(page.get_by_label("Lead’s email")).to_have_value("maya.johnson@seed.example")
     expect(page.get_by_label("Address", exact=True)).to_have_value("detroit-area")
+    expect(tid("discordChannel-note")).to_contain_text("None yet: the bot makes a role and a private channel when you save.")
     tid("remove").locator("summary").click()
     expect(tid("remove-what")).to_have_text("Detroit area, with its members and applications.")
     expect(page.get_by_label("Instructions")).to_have_count(0)  # a local group has none (Spec 12)
@@ -615,11 +653,18 @@ def admin(w):
     expect(tid("next-meeting")).to_contain_text("Thu Nov 26, 7 pm · Zoom")
     expect(tid("luma")).to_have_attribute("href", "https://lu.ma/pfp-detroit-zoom")
 
-    # The announcement bar: the seed's, changed, taken down, and set again for the pages after.
+    # "Add to the hub": the kinds, each opening its form, and the announcement bar.
     w.home()
     expect(tid("announcement")).to_contain_text("March for an AI Treaty")
+    tid("add-to-hub").click()
+    expect(tid("page-head")).to_contain_text("Add to the hub")
+    expect(page.locator("main a[data-testid^=add-]")).to_have_text(["Stream", "Local group", "Vacancy", "Roadmap"])
+    w.shot("add")
+
+    # The announcement bar: the seed's, changed, taken down, and set again for the pages after.
     tid("announcement-link").click()
     expect(page.get_by_label("Link")).to_have_value("https://luma.com/pfp")
+    expect(tid("back")).to_have_attribute("href", "/manage")
     w.shot("announcement")
     page.get_by_label("Text").fill("Town hall on Thursday")
     page.get_by_label("Link").fill("")
@@ -637,37 +682,57 @@ def admin(w):
     tid("save").click()
     expect(tid("announcement").locator("a")).to_have_attribute("href", "https://luma.com/pfp")
 
-    # Add to the hub: a stream, empty but for its name, at an address from the name. Its content first.
+    # A stream: its form, with the admin as its lead; nothing is there before "Create stream", and then its page.
     w.home()
     tid("add-to-hub").click()
-    expect(tid("page-head")).to_contain_text("Add to the hub")
-    tid("kind").get_by_text("Stream", exact=True).click()
+    tid("add-stream").click()
+    expect(page).to_have_url(re.compile(r"/manage\?kind=stream$"))
+    expect(tid("page-head")).to_contain_text("New stream")
+    expect(page.get_by_label("Lead’s email")).to_have_value("admin@seed.example")
+    expect(tid("discordChannel-note")).to_contain_text("The bot makes a role and a private channel named after the stream")
+    expect(page.locator("main form")).to_have_count(1)
+    for absent in ("applications", "manage-members", "manage-steps", "remove"):
+        expect(tid(absent)).to_have_count(0)
+    expect(page.get_by_label("Address", exact=True)).to_have_count(0)  # it comes from the name
     page.get_by_label("Name").fill("Phone banking")
-    w.shot("add")
-    tid("add").click()
-    expect(page).to_have_url(re.compile(r"/manage/phone-banking$"))
-    expect(page.get_by_label("Name")).to_have_value("Phone banking")
     page.get_by_label("Commitment").fill("An evening a week")
-    tid("save").click()
-    expect(tid("saved")).to_be_visible()
-    tid("back").click()
+    page.get_by_label("Description").fill("We call voters before the **primaries**.")
+    w.shot("add-stream")
+    tid("back").click()  # leaving the form leaves nothing behind
+    expect(tid("page-head")).to_contain_text("Add to the hub")
+    w.home()
+    expect(tid("card-phone-banking")).to_have_count(0)
+    w.goto("/manage?kind=stream")
+    page.get_by_label("Name").fill("Phone banking")
+    page.get_by_label("Commitment").fill("An evening a week")
+    tid("create").click()
     expect(page).to_have_url(re.compile(r"/s/phone-banking$"))
     expect(tid("page-head")).to_contain_text("An evening a week")
+    expect(tid("lead")).to_have_text("Pat Morgan")
+    expect(tid("page-head").get_by_test_id("badge")).to_have_text("Joined")
+    expect(tid("page-head").get_by_test_id("open-discord")).to_have_text("Open Discord")  # a lead who has connected
+    w.shot("stream-created")
     tid("manage").click()
-    expect(tid("no-members")).to_have_text("No members yet.")
+    expect(tid("manage-members").locator("li")).to_contain_text(["Pat Morgan · lead"])
     expect(tid("manage-step")).to_have_count(0)
-    expect(page.get_by_label("Lead’s email")).to_have_value("")
+    expect(page.get_by_label("Lead’s email")).to_have_value("admin@seed.example")
+    expect(page.get_by_label("Address", exact=True)).to_have_value("phone-banking")
     w.shot("manage-new")
 
-    # Its lead, by their address: nobody the hub has not heard of; whoever it is becomes a member.
+    # Its lead, by their address: nobody the hub has not heard of; whoever it is becomes a member. Why a value was
+    # not taken stands in Admin, where the page opens.
     page.get_by_label("Lead’s email").fill("nobody@seed.example")
     tid("save").click()
-    expect(tid("notice")).to_have_text("Nobody has signed up with that email.")
+    expect(tid("admin").get_by_test_id("notice")).to_have_text("Nobody has signed up with that email.")
+    expect(tid("admin").get_by_test_id("notice")).to_be_in_viewport()
     w.shot("manage-unknown-lead")
     page.get_by_label("Lead’s email").fill("Member@seed.example")
     page.get_by_label("Address", exact=True).fill("town-halls")
     tid("save").click()
     expect(tid("notice")).to_have_text("Another page has that address.")
+    page.get_by_label("Lead’s email").fill("")
+    tid("save").click()
+    expect(tid("saved")).to_have_count(0)  # the browser keeps the form: a stream has a lead
     page.get_by_label("Lead’s email").fill("Member@seed.example")
     page.get_by_label("Address", exact=True).fill("phones")
     tid("save").click()
@@ -677,45 +742,76 @@ def admin(w):
     expect(tid("page-head")).to_contain_text("Phone banking")
     expect(tid("lead")).to_have_text("Morgan Lee")
     tid("manage").click()
-    expect(tid("manage-members").locator("li")).to_contain_text(["Morgan Lee · lead"])
-    w.home()
-    assert w.cards("join-stream") == ["card-campus-groups", "card-op-eds", "card-phones", "card-town-halls", "card-quick-actions"], w.cards("join-stream")
+    expect(tid("manage-members").locator("li")).to_contain_text(["Morgan Lee · lead", "Pat Morgan"])
 
-    # A local group needs its ZIP code; with it, it is on the list of all local groups.
-    tid("add-to-hub").click()
-    tid("kind").get_by_text("Local group").click()
-    page.get_by_label("Name").fill("Ann Arbor")
-    tid("add").click()
-    expect(page).to_have_url(re.compile(r"/manage/ann-arbor$"))
-    page.get_by_label("Place").fill("Ann Arbor, MI")
+    # The Discord channel: the field takes the link or the id of a channel that exists, and says why not.
+    page.get_by_label("Discord channel").fill("phone-banking")
     tid("save").click()
-    expect(tid("saved")).to_have_count(0)  # the browser keeps the form until the ZIP code is there
+    expect(tid("admin").get_by_test_id("notice")).to_have_text("That is no channel’s link or ID. In Discord, right-click the channel and choose Copy Link.")
+    expect(page.get_by_label("Discord channel")).to_have_value("")
+    w.shot("manage-channel-refused")
+    page.get_by_label("Discord channel").fill("https://discord.com/channels/100000000000000000/100000000000000009")
+    page.get_by_label("Lead’s email").fill("nobody@seed.example")
+    tid("save").click()  # each value that was not taken (without a Discord server, none answers)
+    expect(tid("admin").get_by_test_id("notice")).to_have_text(["Nobody has signed up with that email.", "Discord did not answer. Try again."])
+    w.home()
+    assert w.cards("join-stream") == ["card-campus-groups", "card-op-eds", "card-quick-actions"], w.cards("join-stream")
+    assert w.cards("yours") == ["card-phones", "card-town-halls"], w.cards("yours")
+
+    # A lead nobody has signed up as: the stream is there all the same, led by the admin, and its Manage says so.
+    w.goto("/manage?kind=stream")
+    page.get_by_label("Name").fill("Letters")
+    page.get_by_label("Lead’s email").fill("nobody@seed.example")
+    tid("create").click()
+    expect(page).to_have_url(re.compile(r"/manage/letters\?error=new-lead#admin$"))
+    expect(tid("admin").get_by_test_id("notice")).to_have_text("Nobody has signed up with the lead’s email you gave: you lead the stream until you name somebody who has.")
+    expect(page.get_by_label("Lead’s email")).to_have_value("admin@seed.example")
+    w.shot("manage-created-unknown-lead")
+
+    # A local group needs its ZIP code, and no lead; with it, it is on the list of all local groups.
+    w.home()
+    tid("add-to-hub").click()
+    tid("add-local_group").click()
+    expect(tid("page-head")).to_contain_text("New local group")
+    expect(page.get_by_label("Lead’s email")).to_have_value("")
+    expect(page.get_by_label("Instructions")).to_have_count(0)
+    page.get_by_label("Name").fill("Ann Arbor")
+    page.get_by_label("Place").fill("Ann Arbor, MI")
+    tid("create").click()
+    expect(page).to_have_url(re.compile(r"/manage\?kind=local_group$"))  # the browser keeps the form until the ZIP code is there
     page.get_by_label("ZIP code").fill("48104")
     page.get_by_label("Meeting rhythm").fill("First Monday of the month, 7 pm")
-    tid("save").click()
-    expect(tid("saved")).to_be_visible()
-    tid("back").click()
+    w.shot("add-group")
+    tid("create").click()
     expect(page).to_have_url(re.compile(r"/g/ann-arbor$"))
     expect(tid("page-head")).to_contain_text("First Monday of the month, 7 pm")
+    expect(tid("lead")).to_have_count(0)
+    expect(tid("apply")).to_be_visible()
     w.goto("/groups")
     expect(tid("card-ann-arbor")).to_contain_text("Ann Arbor, MI")
 
-    # A vacancy has neither members nor steps nor a lead.
+    # A vacancy has neither members nor steps nor a lead nor a channel.
     w.home()
     tid("add-to-hub").click()
-    tid("kind").get_by_text("Vacancy").click()
-    page.get_by_label("Name").fill("Volunteer onboarding")
-    tid("add").click()
-    expect(page).to_have_url(re.compile(r"/manage/volunteer-onboarding$"))
-    for absent in ("ZIP code", "Expectations", "Instructions"):
+    tid("add-vacancy").click()
+    expect(tid("page-head")).to_contain_text("New vacancy")
+    for absent in ("ZIP code", "Expectations", "Instructions", "Lead’s email", "Discord channel"):
         expect(page.get_by_label(absent)).to_have_count(0)
+    page.get_by_label("Name").fill("Volunteer onboarding")
     page.get_by_label("Commitment").fill("10+ hours a week")
     page.get_by_label("Description").fill("Welcome new volunteers on a call.")
-    tid("save").click()
-    expect(tid("saved")).to_be_visible()
+    tid("hide").check()
+    w.shot("add-vacancy")
+    tid("create").click()
+    expect(page).to_have_url(re.compile(r"/v/volunteer-onboarding$"))
+    expect(tid("page-head").get_by_test_id("hidden")).to_be_visible()  # hidden from its first moment
+    tid("manage").click()
     for absent in ("manage-members", "manage-steps"):
         expect(tid(absent)).to_have_count(0)
     expect(page.get_by_label("Lead’s email")).to_have_count(0)
+    tid("hide").uncheck()
+    tid("save").click()
+    expect(tid("saved")).to_be_visible()
     w.shot("manage-vacancy")
     w.goto("/vacancies")
     assert w.cards() == ["card-media-outreach", "card-volunteer-onboarding"], w.cards()
@@ -725,6 +821,7 @@ def admin(w):
         ("/manage/volunteer-onboarding", r"/vacancies$", "card-volunteer-onboarding"),
         ("/manage/ann-arbor", r"/groups$", "card-ann-arbor"),
         ("/manage/phones", r"/$", "card-phones"),
+        ("/manage/letters", r"/$", "card-letters"),
     ):
         w.goto(path)
         tid("remove").locator("summary").click()

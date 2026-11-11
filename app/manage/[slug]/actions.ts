@@ -20,12 +20,11 @@ import { notifyApplicant } from '@/lib/applications'
 import {
   dropGroupRoleLogged,
   ensureGroupDiscordLogged,
-  readChannel,
   syncLeadLogged,
   syncRolesLogged,
-  tieChannel,
+  tieTypedChannel,
 } from '@/lib/discord'
-import { managePath, stepFormPath, stepPath } from '@/lib/links'
+import { adminErrorsPath, managePath, stepFormPath, stepPath } from '@/lib/links'
 import { changed, readContent, readSettings, readStep } from '@/lib/manage'
 import { requireOnboarded } from '@/lib/session'
 import { oneLine } from '@/lib/text'
@@ -41,8 +40,9 @@ import { oneLine } from '@/lib/text'
 // typed text away.
 
 /**
- * Saves Manage's form: the content, and for admins the lead and the address. Returns where the
- * group now is; a form that cannot be saved goes back to Manage, saying why.
+ * Saves Manage's form: the content, and for admins the lead, the address and the Discord
+ * channel. Returns where the group now is; a form that cannot be saved goes back to Manage,
+ * saying why: of what admins set, each value that was not taken, in Admin.
  */
 async function save(formData: FormData): Promise<GroupPlace> {
   const person = await requireOnboarded()
@@ -58,41 +58,24 @@ async function save(formData: FormData): Promise<GroupPlace> {
       ? await updateSettings(person, group.id, changed(settings, formData))
       : 'invalid'
     if (!saved) redirect('/')
-    if (typeof saved === 'string') {
-      revalidatePath('/', 'layout')
-      redirect(`${managePath(group)}?error=${saved}#admin`)
+    if (typeof saved !== 'string') {
+      place = saved
+      const lead = changed(settings!, formData).leadEmail
+      if (lead) after(() => syncLeadLogged(group.id))
     }
-    place = saved
-    const lead = changed(settings!, formData).leadEmail
-    if (lead) after(() => syncLeadLogged(group.id))
-    const channel = await saveChannel(group.id, formData)
-    if (channel) {
+    // The channel that was named, if any: the bot ties it to the group (Spec 23).
+    const channel = await tieTypedChannel(group.id, oneLine(formData.get('discordChannel')))
+    const refused = typeof saved === 'string' ? saved : null
+    const errors = [refused, channel].filter((error) => error !== null)
+    if (errors.length > 0) {
       revalidatePath('/', 'layout')
-      redirect(`${managePath(place)}?error=${channel}#admin`)
+      redirect(adminErrorsPath(place, errors))
     }
-    // A stream or a local group gets the Discord role and channel it lacks (Spec 23).
+    // A stream or a local group gets the Discord role and channel it lacks.
     after(() => ensureGroupDiscordLogged(group.id))
   }
   revalidatePath('/', 'layout')
   return place
-}
-
-/**
- * The Discord channel an admin typed, if changed: the bot ties it to the group (Spec 23). An
- * error for the form, or null.
- */
-async function saveChannel(groupId: string, formData: FormData): Promise<string | null> {
-  const typed = changed({ discordChannel: oneLine(formData.get('discordChannel')) }, formData)
-  if (typed.discordChannel === undefined) return null
-  const channelId = readChannel(typed.discordChannel)
-  if (channelId === null) return 'unknown-channel'
-  if (channelId === '') return null
-  try {
-    return (await tieChannel(groupId, channelId)) === 'unknown-channel' ? 'unknown-channel' : null
-  } catch (error) {
-    console.error('[discord] a channel could not be tied', error)
-    return 'discord'
-  }
 }
 
 /** Save: back to Manage, which says so. */
