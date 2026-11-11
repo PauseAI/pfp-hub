@@ -85,7 +85,7 @@ export function TextField({
   >) {
   const id = useId()
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5" data-field={name}>
       <label htmlFor={id} className={LABEL}>
         {label}
       </label>
@@ -113,7 +113,7 @@ export function TextArea({
   >) {
   const id = useId()
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5" data-field={name}>
       <label htmlFor={id} className={LABEL}>
         {label}
       </label>

@@ -258,22 +258,24 @@ async function main() {
   check(
     'an admin has: each kind opens its form',
     addPage.status === 200 &&
-      addPage.html.includes('href="/manage?kind=quick_actions"') &&
+      addPage.html.includes('href="/manage?kind=stream"') &&
+      !addPage.html.includes('kind=quick_actions') &&
       (await page('/')).html.includes('Add to the hub'),
   )
-  const newForm = await page('/manage?kind=quick_actions')
+  const newForm = await page('/manage?kind=stream')
   const adding = formOf(newForm.html, 'new-form')
+  adding.set('open', 'on')
   adding.set('name', 'Quick actions')
   adding.set('description', 'Do it **now**')
   check(
     'the form of what is added adds nothing by being opened',
     newForm.status === 200 &&
-      newForm.html.includes('Create stream without application') &&
+      newForm.html.includes('People can join without applying') &&
       sql('select count(*) from groups') === '0',
   )
-  const added = await post('/manage?kind=quick_actions', adding, { cookie })
+  const added = await post('/manage?kind=stream', adding, { cookie })
   check(
-    'Create adds Quick actions with what the form held, and opens its page',
+    'Create with the box ticked adds a stream without application with what the form held, and opens its page',
     added.status === 303 &&
       added.headers.get('location') === '/s/quick-actions' &&
       sql('select kind, slug, description from groups') ===
