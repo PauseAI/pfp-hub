@@ -1,19 +1,30 @@
-import { claimWelcome, listUnwelcomed, releaseWelcome } from '@/data/welcome'
-import { WELCOME_FROM, WelcomeEmail, welcomeSubject } from '@/emails/welcome'
+import { listAdminEmails } from '@/data/people'
+import { claimWelcome, listUnwelcomed, releaseWelcome, WELCOME_CAP_PER_HOUR } from '@/data/welcome'
+import {
+  CapReachedEmail,
+  capReachedSubject,
+  WELCOME_FROM,
+  WelcomeEmail,
+  welcomeSubject,
+} from '@/emails/welcome'
 import { sendEmail } from './email'
 import { greetingNameOf } from './format'
+import { allow } from './rate-limit'
 import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 
 /**
  * Sends the welcome email (Spec 5) to the person with this address, if they are to get it
  * (`claimWelcome`): 'sent', 'skipped', or 'capped' (the hour's cap is reached; the person is
- * left to welcome later). Throws if it could not be sent; the person is then left to welcome
- * again. `email` is lower-cased.
+ * left to welcome later, and the admins hear of it). Throws if it could not be sent; the
+ * person is then left to welcome again. `email` is lower-cased.
  */
 export async function sendWelcome(email: string): Promise<'sent' | 'skipped' | 'capped'> {
   const person = await claimWelcome(email)
   if (!person) return 'skipped'
-  if (person === 'capped') return 'capped'
+  if (person === 'capped') {
+    await tellAdminsOfTheCap()
+    return 'capped'
+  }
   try {
     const url = await createSignInUrl(person.id, LINK_LIFETIME.welcome)
     await sendEmail({
@@ -28,6 +39,34 @@ export async function sendWelcome(email: string): Promise<'sent' | 'skipped' | '
   } catch (error) {
     await releaseWelcome(person.id)
     throw error
+  }
+}
+
+const ONCE_A_DAY = { limit: 1, windowMs: 24 * 60 * 60 * 1000 }
+
+/**
+ * Emails every admin that the cap of welcome emails is reached, the first time in a day that
+ * it is (counted in this process, like the limits: lib/rate-limit.ts). Signups in honest
+ * numbers never reach it, so somebody should look. It fails nothing: a mail that cannot be
+ * sent is logged.
+ */
+async function tellAdminsOfTheCap(): Promise<void> {
+  if (!allow('welcome-cap', 'admins', ONCE_A_DAY)) return
+  try {
+    const waiting = (await listUnwelcomed()).length
+    console.warn(`[welcome] the hourly cap is reached, ${waiting} to welcome: telling the admins`)
+    const mails = (await listAdminEmails()).map((to) =>
+      sendEmail({
+        to,
+        subject: capReachedSubject,
+        body: CapReachedEmail({ cap: WELCOME_CAP_PER_HOUR, waiting }),
+      }),
+    )
+    for (const mail of await Promise.allSettled(mails)) {
+      if (mail.status === 'rejected') throw mail.reason
+    }
+  } catch (error) {
+    console.error('[welcome] the admins could not be told of the cap', error)
   }
 }
 

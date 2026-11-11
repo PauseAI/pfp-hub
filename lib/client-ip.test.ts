@@ -21,14 +21,15 @@ describe('peerOf', () => {
     expect(peerOf(headers)).toBe('198.51.100.1')
   })
 
-  it('counts an IPv6 address by its /64, which one customer holds', () => {
-    expect(peer('2001:db8:1:2:3:4:5:6')).toBe('2001:db8:1:2::/64')
-    expect(peer('2001:db8:1:2::9')).toBe('2001:db8:1:2::/64')
-    expect(peer('2001:0DB8:0001:0002:ffff:ffff:ffff:ffff')).toBe('2001:db8:1:2::/64')
-    expect(peer('[2001:db8:1:2::9]:443')).toBe('2001:db8:1:2::/64')
-    expect(peer('2001:db8:1:3::9')).toBe('2001:db8:1:3::/64')
-    expect(peer('2001:db8::1')).toBe('2001:db8:0:0::/64')
-    expect(peer('::1')).toBe('0:0:0:0::/64')
+  it('counts an IPv6 address by its /48, which one holder can have', () => {
+    expect(peer('2001:db8:1:2:3:4:5:6')).toBe('2001:db8:1::/48')
+    expect(peer('2001:db8:1:2::9')).toBe('2001:db8:1::/48')
+    expect(peer('2001:db8:1:ffff::9')).toBe('2001:db8:1::/48')
+    expect(peer('2001:0DB8:0001:0002:ffff:ffff:ffff:ffff')).toBe('2001:db8:1::/48')
+    expect(peer('[2001:db8:1:2::9]:443')).toBe('2001:db8:1::/48')
+    expect(peer('2001:db8:2:2::9')).toBe('2001:db8:2::/48')
+    expect(peer('2001:db8::1')).toBe('2001:db8:0::/48')
+    expect(peer('::1')).toBe('0:0:0::/48')
     expect(peer('::ffff:203.0.113.7')).toBe('203.0.113.7')
   })
 })
@@ -38,7 +39,7 @@ describe('addressIn', () => {
     expect(addressIn('203.0.113.7')).toBe('203.0.113.7')
     expect(addressIn('203.0.113.7:54321')).toBe('203.0.113.7')
     expect(addressIn('203.0.113.7, 198.51.100.9')).toBe('203.0.113.7')
-    expect(addressIn('2001:db8:1:2::9')).toBe('2001:db8:1:2::/64')
+    expect(addressIn('2001:db8:1:2::9')).toBe('2001:db8:1::/48')
   })
 
   it('reads none where there is none', () => {

@@ -14,10 +14,12 @@ export type Welcomee = { id: string; email: string; name: string }
 
 /**
  * At most this many welcome emails in any hour, hub-wide: they go to whatever address was
- * typed into the public form, so this bounds what anybody can make the hub send. The hourly
- * catch-up (`welcomeEveryone`) welcomes those over it later.
+ * typed into the public form, and the limits on signups hold back one caller, not somebody
+ * with many addresses. So this bounds what anybody can make the hub send. It is set where
+ * signups in honest numbers never get: when it is reached, the admins are told
+ * (lib/welcome.ts). The hourly catch-up (`welcomeEveryone`) welcomes those over it later.
  */
-export const WELCOME_CAP_PER_HOUR = 100
+export const WELCOME_CAP_PER_HOUR = 300
 
 /**
  * Marks this person as welcomed and returns them, if they are to get the welcome email now:

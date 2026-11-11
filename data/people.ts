@@ -13,3 +13,9 @@ export function getPerson(id: string): Promise<Person | null> {
 export function findPersonByEmail(email: string): Promise<Person | null> {
   return prisma.user.findUnique({ where: { email } })
 }
+
+/** The admins' addresses: who hears of what nobody in particular is to decide or look at. */
+export async function listAdminEmails(): Promise<string[]> {
+  const admins = await prisma.user.findMany({ where: { isAdmin: true }, select: { email: true } })
+  return admins.map(({ email }) => email)
+}

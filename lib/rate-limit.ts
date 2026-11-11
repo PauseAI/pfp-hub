@@ -1,13 +1,16 @@
 export type Limit = { limit: number; windowMs: number }
 
-type Counter = { times: number[]; windowMs: number }
+// Each bucket's callers with the times of their counted requests, in the order of their last
+// request (a Map keeps the order its keys were set in). Kept on globalThis for the same reason
+// as the Prisma client: one store per process.
+const globalForLimits = globalThis as unknown as {
+  rateLimitBuckets?: Map<string, Map<string, number[]>>
+}
+const buckets = (globalForLimits.rateLimitBuckets ??= new Map<string, Map<string, number[]>>())
 
-// Kept on globalThis for the same reason as the Prisma client: one store per process.
-const globalForLimits = globalThis as unknown as { rateLimitCounters?: Map<string, Counter> }
-const counters = (globalForLimits.rateLimitCounters ??= new Map<string, Counter>())
-
-const MAX_COUNTERS = 50_000
-let lastSweep = 0
+/** How many callers a bucket remembers. */
+const MAX_CALLERS = 50_000
+let lastWarned = 0
 
 /**
  * Sliding-window limiter: true, and the request counted, while `key` has made fewer than
@@ -15,37 +18,37 @@ let lastSweep = 0
  * are not shared between instances, which is enough to slow down floods and mail abuse on the
  * hub's one service.
  *
- * A counter is only ever dropped once its window has passed. If the store is full of live
- * ones, a key it does not know is refused: a flood of new keys must not push out the counts
- * that hold the flood back. Callers check the key an attacker cannot vary (the peer) first.
+ * A bucket remembers `MAX_CALLERS` callers, each bucket its own, so a flood in one takes no
+ * room from another. A full one forgets the caller who has been quiet longest and refuses
+ * nobody for being full: a count kept for a day must not shut every new caller out for a day.
+ * So whoever has more addresses than a bucket holds is held back by none of its counts.
  */
 export function allow(bucket: string, key: string, { limit, windowMs }: Limit): boolean {
   const now = Date.now()
-  const id = `${bucket}:${key}`
-  const known = counters.get(id)
-  if (!known && counters.size >= MAX_COUNTERS && !makeRoom(now)) return false
-  const times = (known?.times ?? []).filter((time) => time > now - windowMs)
+  let callers = buckets.get(bucket)
+  if (!callers) buckets.set(bucket, (callers = new Map()))
+  const times = (callers.get(key) ?? []).filter((time) => time > now - windowMs)
   const allowed = times.length < limit
   if (allowed) times.push(now)
-  if (times.length > 0) counters.set(id, { times, windowMs })
-  else counters.delete(id)
-  return allowed
-}
-
-/** Drops the counters whose window has passed, at most once a second; false if none had. */
-function makeRoom(now: number): boolean {
-  if (now - lastSweep >= 1000) {
-    lastSweep = now
-    for (const [id, { times, windowMs }] of counters) {
-      if (times[times.length - 1] <= now - windowMs) counters.delete(id)
+  // Set anew, the caller is the bucket's last: its first is the one quiet longest.
+  callers.delete(key)
+  if (times.length > 0) {
+    if (callers.size >= MAX_CALLERS) {
+      // Room for one. Said once a minute at most, and only if a count that still ran went.
+      const [quietest, counted] = callers.entries().next().value!
+      callers.delete(quietest)
+      if (counted[counted.length - 1] > now - windowMs && now - lastWarned >= 60_000) {
+        lastWarned = now
+        console.warn(`[rate-limit] ${bucket} is full: it forgets callers whose counts still run`)
+      }
     }
-    if (counters.size >= MAX_COUNTERS) console.warn('[rate-limit] the store is full: refusing')
+    callers.set(key, times)
   }
-  return counters.size < MAX_COUNTERS
+  return allowed
 }
 
 /** For tests. */
 export function resetRateLimits(): void {
-  counters.clear()
-  lastSweep = 0
+  buckets.clear()
+  lastWarned = 0
 }

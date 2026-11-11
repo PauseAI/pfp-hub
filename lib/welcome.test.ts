@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '@/data/prisma'
 import { findSignInLink } from '@/data/sign-in-links'
 import { listUnwelcomed, WELCOME_CAP_PER_HOUR } from '@/data/welcome'
@@ -19,6 +19,11 @@ const welcomed = (count: number, minutesAgo: number) =>
   })
 const welcomedAt = async (email: string) =>
   (await prisma.user.findUniqueOrThrow({ where: { email } })).welcomedAt
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
 
 describe('the welcome email', () => {
   it('greets by first name and carries a sign-in link that works for 14 days', async () => {
@@ -228,5 +233,88 @@ describe('the hourly cap on welcome emails', () => {
     })
     expect(await welcomeEveryone({ pauseMs: 0 })).toMatchObject({ sent: 1, capped: false })
     expect(await listUnwelcomed()).toEqual([])
+  })
+})
+
+describe('what the admins hear when the cap is reached', () => {
+  /** Two admins, long welcomed; the cap reached; `waiting` people still to welcome. */
+  async function atTheCap(waiting: string[]) {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (const email of ['ben@example.com', 'felix@example.com']) {
+      await createPerson({ email, isAdmin: true, welcomedAt: new Date('2026-11-01') })
+    }
+    await welcomed(WELCOME_CAP_PER_HOUR, 30)
+    for (const email of waiting) await createPerson({ email })
+  }
+  const told = () => outbox.map((email) => email.to).sort()
+
+  it('is one email each, the first time in a day, saying how many wait', async () => {
+    await atTheCap(['jane@example.com', 'joe@example.com'])
+
+    expect(await sendWelcome('jane@example.com')).toBe('capped')
+
+    expect(told()).toEqual(['ben@example.com', 'felix@example.com'])
+    const [email] = outbox
+    expect(email.subject).toBe('The hub has reached its cap of welcome emails')
+    const text = email.text.replace(/\s+/g, ' ')
+    expect(text).toContain('The hub has sent 300 welcome emails within an hour')
+    expect(text).toContain('Right now 2 people wait for theirs.')
+
+    // The second and third time that day they hear nothing.
+    expect(await sendWelcome('joe@example.com')).toBe('capped')
+    expect(await welcomeEveryone({ pauseMs: 0 })).toMatchObject({ sent: 0, capped: true })
+    expect(outbox).toHaveLength(2)
+  })
+
+  it('is sent again a day later, if the cap is reached again', async () => {
+    await atTheCap(['jane@example.com'])
+    vi.useFakeTimers({ toFake: ['Date'] })
+    await sendWelcome('jane@example.com')
+
+    vi.setSystemTime(Date.now() + DAY - 1)
+    await sendWelcome('jane@example.com')
+    expect(outbox).toHaveLength(2)
+
+    vi.setSystemTime(Date.now() + 1)
+    await sendWelcome('jane@example.com')
+    expect(outbox).toHaveLength(4)
+    expect(outbox[3].text.replace(/\s+/g, ' ')).toContain('Right now 1 person waits for theirs.')
+  })
+
+  it('is nothing under the cap', async () => {
+    await atTheCap([])
+    await prisma.user.deleteMany({ where: { email: 'welcomed0-30@example.com' } })
+    await createPerson({ email: 'jane@example.com' })
+
+    expect(await sendWelcome('jane@example.com')).toBe('sent')
+    expect(outbox.map((email) => email.to)).toEqual(['jane@example.com'])
+  })
+
+  it('failing, or with no admin to tell, changes nothing for the signup', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await welcomed(WELCOME_CAP_PER_HOUR, 30)
+    await createPerson({ email: 'jane@example.com' })
+    expect(await sendWelcome('jane@example.com')).toBe('capped')
+    expect(outbox).toEqual([])
+
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + DAY)
+    await createPerson({ email: 'ben@example.com', isAdmin: true, welcomedAt: new Date() })
+    setEmailTransport({
+      async send() {
+        throw new Error('Resend down')
+      },
+    })
+    try {
+      expect(await sendWelcome('jane@example.com')).toBe('capped')
+    } finally {
+      setEmailTransport({ send: async (email) => void outbox.push(email) })
+    }
+
+    expect(error.mock.calls.map(([line]) => line)).toEqual([
+      '[welcome] the admins could not be told of the cap',
+    ])
+    expect(await listUnwelcomed()).toEqual(['jane@example.com'])
   })
 })

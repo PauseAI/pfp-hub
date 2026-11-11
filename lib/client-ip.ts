@@ -26,8 +26,9 @@ export function addressIn(value: string | null): string | null {
 }
 
 /**
- * An IPv4 address stands for itself. An IPv6 customer holds a /64 at least, and can change
- * the rest at will: all of it counts as one.
+ * An IPv4 address stands for itself. In IPv6 one holder has a whole network and can change
+ * the rest of the address at will: a /64 at home, and a /48 (65,536 of those) for whoever
+ * asks, a free tunnel included. All of a /48 counts as one.
  */
 function networkOf(address: string): string {
   if (isIP(address) === 4) return address
@@ -39,6 +40,6 @@ function networkOf(address: string): string {
     const rest = tail ? tail.split(':') : []
     groups.push(...Array(Math.max(0, 8 - groups.length - rest.length)).fill('0'), ...rest)
   }
-  const prefix = groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16))
-  return `${prefix.join(':')}::/64`
+  const prefix = groups.slice(0, 3).map((group) => parseInt(group, 16).toString(16))
+  return `${prefix.join(':')}::/48`
 }
