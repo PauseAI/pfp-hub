@@ -3,6 +3,7 @@ import { recordSignup } from '@/data/signups'
 import { callerOf } from './client-ip'
 import { normalizeEmail } from './email-address'
 import { env } from './env'
+import { signatureReport } from './netlify'
 import { mirrorSignup } from './newsletter'
 import { allow } from './rate-limit'
 import { oneLine } from './text'
@@ -98,6 +99,10 @@ export async function handleJoin(
   later: (task: () => Promise<void>) => void = after,
 ): Promise<Response> {
   const { peer, visitor } = callerOf(request.headers)
+  // Only logged yet (lib/netlify.ts): the limits below do not ask for Netlify's signature.
+  console.log(
+    `[join] ${visitor ? 'through Netlify' : 'not through Netlify'}, ${signatureReport(request.headers)}`,
+  )
   // The peer first: it cannot be forged, so a refused caller creates no further counters.
   const limited =
     (!allow('join:peer', peer, PER_PEER) && 'peer') ||
