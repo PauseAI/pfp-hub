@@ -78,6 +78,44 @@ export async function mirrorSignup(person: Subscriber): Promise<void> {
   }
 }
 
+/**
+ * The subscriber with this address, found or not: MailerLite's id and the names of their
+ * groups. Throws if MailerLite cannot be reached or refuses.
+ */
+export async function findSubscriber(
+  email: string,
+): Promise<{ id: string; status: string; groups: string[] } | null> {
+  const key = env.MAILERLITE_API_KEY
+  if (!key) throw new Error('MAILERLITE_API_KEY is not set')
+  const response = await fetcher(`${API}/subscribers/${encodeURIComponent(email)}`, {
+    headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  })
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`MailerLite answered ${response.status}`)
+  const { data } = (await response.json()) as {
+    data: { id: string; status: string; groups?: { name: string }[] }
+  }
+  return { id: data.id, status: data.status, groups: (data.groups ?? []).map((g) => g.name) }
+}
+
+/**
+ * MailerLite's Forget: erases the subscriber with all their data within 30 days, from every
+ * group (Delete would keep the data). Throws if MailerLite refuses.
+ */
+export async function forgetSubscriber(id: string): Promise<void> {
+  const key = env.MAILERLITE_API_KEY
+  if (!key) throw new Error('MAILERLITE_API_KEY is not set')
+  const response = await fetcher(`${API}/subscribers/${encodeURIComponent(id)}/forget`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  })
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`MailerLite answered ${response.status} to Forget`)
+  }
+}
+
 /** Whether `signature` (the `Signature` header) is the HMAC-SHA256 of the raw body. */
 export function validSignature(rawBody: string, signature: string | null): boolean {
   const secret = env.MAILERLITE_WEBHOOK_SECRET
