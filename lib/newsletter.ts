@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { markUnsubscribed, type Subscriber } from '@/data/newsletter'
+import { readBody } from './body'
 import { env } from './env'
 
 // The newsletter mirror (Spec 25): everyone who signs up is a subscriber in MailerLite's group
@@ -101,10 +102,10 @@ export function unsubscribedEmails(payload: unknown): string[] {
 
 /** MailerLite's webhook (`/api/newsletter/webhook`): answers 401 to an unsigned request. */
 export async function handleNewsletterWebhook(request: Request): Promise<Response> {
-  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) {
-    return Response.json({ ok: false }, { status: 413 })
-  }
-  const raw = await request.text()
+  // Anybody can post here: nothing is read beyond the limit before the signature is checked.
+  const body = await readBody(request, MAX_BODY_BYTES)
+  if (!body) return Response.json({ ok: false }, { status: 413 })
+  const raw = new TextDecoder().decode(body)
   if (!validSignature(raw, request.headers.get('signature'))) {
     // Signed but refused: the secret or the way MailerLite signs has changed, and every
     // unsubscribe is lost until it is fixed (`npm run mirror-newsletter` catches them up).
