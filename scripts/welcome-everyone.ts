@@ -14,7 +14,8 @@ import { listUnwelcomed } from '@/data/welcome'
 import { normalizeEmail } from '@/lib/email-address'
 import { sendWelcome } from '@/lib/welcome'
 
-// Resend allows 2 requests a second per team, sign-in mails included: this takes under half.
+// Resend allowed 10 requests a second per team (measured 2026-11-11), sign-in mails included:
+// this leaves almost all of it to them.
 const PAUSE_MS = 1200
 // This many failures in a row stop the run: something is wrong beyond one address.
 const MAX_FAILURES_IN_A_ROW = 5
