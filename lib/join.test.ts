@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { prisma } from '@/data/prisma'
+import { WELCOME_CAP_PER_HOUR } from '@/data/welcome'
 import { outbox } from '@/test/outbox'
 import { setEmailTransport } from './email'
 import { handleJoin } from './join'
@@ -349,6 +350,24 @@ describe('the welcome email of a signup', () => {
       { to: 'jane@example.com', text: expect.stringContaining('Hi Jane,') },
     ])
     expect((await prisma.user.findFirstOrThrow()).welcomedAt).not.toBeNull()
+  })
+
+  it('over the hourly cap records the signup as always and sends nothing', async () => {
+    process.env.HUB_LIVE = 'true'
+    await prisma.user.createMany({
+      data: Array.from({ length: WELCOME_CAP_PER_HOUR }, (_, i) => ({
+        email: `welcomed${i}@example.com`,
+        welcomedAt: new Date(),
+      })),
+    })
+
+    const response = await join(jane)
+    await runLater()
+
+    expect(response.status).toBe(200)
+    expect(outbox).toEqual([])
+    const signup = await prisma.user.findUniqueOrThrow({ where: { email: 'jane@example.com' } })
+    expect(signup).toMatchObject({ name: 'Jane Doe', welcomedAt: null })
   })
 
   it('failing keeps the signup and leaves the person to welcome again', async () => {

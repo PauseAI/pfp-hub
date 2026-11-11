@@ -79,9 +79,11 @@ async function readFields(request: Request): Promise<Fields | null> {
 
 async function welcome(email: string): Promise<void> {
   try {
-    await sendWelcome(email)
+    if ((await sendWelcome(email)) === 'capped') {
+      console.warn('[join] the hourly cap of welcome emails is reached: the catch-up sends it')
+    }
   } catch (error) {
-    // `npm run welcome-everyone` catches it up.
+    // The hourly catch-up (instrumentation.ts) sends it again.
     console.error('[join] the welcome email could not be sent', error)
   }
 }
