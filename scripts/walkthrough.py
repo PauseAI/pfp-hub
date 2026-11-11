@@ -662,7 +662,7 @@ def admin(w):
     expect(tid("announcement")).to_contain_text("March for an AI Treaty")
     tid("add-to-hub").click()
     expect(tid("page-head")).to_contain_text("Add to the hub")
-    expect(page.locator("main a[data-testid^=add-]")).to_have_text(["Stream", "Local group", "Vacancy", "Roadmap"])
+    expect(page.locator("main a[data-testid^=add-]")).to_have_text(["Stream", "Stream without application", "Local group", "Vacancy"])
     w.shot("add")
 
     # The announcement bar: the seed's, changed, taken down, and set again for the pages after.

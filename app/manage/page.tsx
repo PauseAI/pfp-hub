@@ -19,9 +19,15 @@ import { requireOnboarded } from '@/lib/session'
 import { create } from './actions'
 
 // "Add to the hub" (Spec 15), from the main page, where only admins have it; anybody else finds
-// nothing here. What an admin adds: a stream, a local group, a vacancy or a roadmap (Quick
-// actions), each opening its form at `?kind=`; and the announcement bar, which has its own
-// page. Nothing is added before the form's "Create …": whoever leaves it leaves nothing behind.
+// nothing here. What an admin adds: a stream, a stream without application (Quick actions), a
+// local group or a vacancy, each opening its form at `?kind=`; and the announcement bar, which
+// has its own page. Nothing is added before the form's "Create …": whoever leaves it leaves
+// nothing behind.
+
+// What a kind is called here. Quick actions, a stream on its own page (`KIND`), is named by
+// what sets it apart from the stream beside it: anybody joins it, without an application.
+const ADDED: Record<GroupKind, string> = { ...KIND, quick_actions: 'Stream without application' }
+
 export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
   const person = await requireOnboarded()
   if (!person.isAdmin) notFound()
@@ -41,7 +47,7 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
             className={button.tool}
             data-testid={`add-${kind}`}
           >
-            {KIND[kind]}
+            {ADDED[kind]}
           </Link>
         ))}
         <Link href="/announcement" className={button.tool} data-testid="announcement-link">
@@ -59,7 +65,7 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
  * makes the Discord role and channel of a stream and of a local group once it is created.
  */
 function NewForm({ person, kind, error }: { person: Person; kind: GroupKind; error: unknown }) {
-  const word = KIND[kind].toLowerCase()
+  const word = ADDED[kind].toLowerCase()
   const discord = discordFor(kind) && (
     <>
       The bot makes a role and a private channel named after the {word} when you create it. Fill

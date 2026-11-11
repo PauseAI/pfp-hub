@@ -192,8 +192,8 @@ export function changed<Read extends object>(read: Read, form: FormData): Partia
   return Object.fromEntries(fields) as Partial<Read>
 }
 
-/** The kinds, in the order "Add to the hub" offers them. */
-export const KINDS: readonly GroupKind[] = ['stream', 'local_group', 'vacancy', 'quick_actions']
+/** The kinds, in the order "Add to the hub" offers them: the two streams side by side. */
+export const KINDS: readonly GroupKind[] = ['stream', 'quick_actions', 'local_group', 'vacancy']
 
 /** The kind of what is added, as "Add to the hub" and its form name it; null for anything else. */
 export function readKind(value: unknown): GroupKind | null {

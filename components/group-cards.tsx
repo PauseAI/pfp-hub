@@ -9,11 +9,14 @@ import { Card, CardMeta, HiddenBadge, StatusBadge, WaitingCount } from './ui'
 // The cards of the main page and of the lists (Spec 7–10, 16). A card says what a thing is
 // and where you stand in it; what you can do about it is on its page.
 
-/** What a thing is, in a word: on your cards and above its page's title. */
+/**
+ * What a thing is, in a word: on your cards and above its page's title. Quick actions is a
+ * stream to whoever reads its page: that nobody applies to it shows in its tag and its Join.
+ */
 export const KIND: Record<GroupKind, string> = {
   stream: 'Stream',
   local_group: 'Local group',
-  quick_actions: 'Roadmap',
+  quick_actions: 'Stream',
   vacancy: 'Vacancy',
 }
 
