@@ -143,7 +143,7 @@ The welcome email (Spec 5; `emails/welcome.tsx`, `lib/welcome.ts`) goes to every
 
 1. Never twice: `welcomed_at` is set before the mail leaves (taken back if Resend refuses it), under a lock per inbox, and Resend gets the idempotency key `welcome/<user id>`. One mail per inbox: of `jane@…` and `jane+pfp@…` only the first gets it. Nobody who unsubscribed from the newsletter gets it.
 2. New signups: `join` sends it after its response while `HUB_LIVE=true`. A failure is logged as `[join] the welcome email could not be sent`.
-3. Everyone before, once at the launch (and to catch up failures): `npm run welcome-everyone -- --dry-run` counts, without it sends, oldest signup first, a mail every 1.2 s (Resend: 2 requests a second); stops after 5 failures in a row; `--max <n>` stops after n mails (Resend Free: 100 a day); `--only a@x,b@y` sends to these only. Stop it whenever; run it again and it goes on where it stopped. Against production: as the sign-in link in Deploy, with `RESEND_API_KEY` set.
+3. Everyone before, once at the launch (and to catch up failures): `npm run welcome-everyone -- --dry-run` counts, without it sends, oldest signup first, a mail every 1.2 s (Resend allowed 10 requests a second, measured 2026-11-11); stops after 5 failures in a row; `--max <n>` stops after n mails (Resend Free: 100 a day, 3,000 a month; a send answers with the headers `x-resend-daily-quota` and `x-resend-monthly-quota`, the mails used so far); `--only a@x,b@y` sends to these only. Stop it whenever; run it again and it goes on where it stopped. Against production: as the sign-in link in Deploy, with `RESEND_API_KEY` set.
 
 ## Discord
 
