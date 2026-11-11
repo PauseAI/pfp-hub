@@ -4,12 +4,12 @@ import { prisma } from './prisma'
 import { canManage, managedBy, seesMemberContent, SHARED, visibleTo } from './rules'
 
 // Where a membership begins and ends (Spec 14, 18; for slice 3's Discord roles, Spec 23):
-// it begins in `decide` (Accept) and, for a newly named lead, in `updateSettings` of
-// data/manage.ts; it ends in `undoDecision` (Undo of an acceptance: rejecting someone
-// accepted is Undo, then Reject) and with the group in `removeGroup`. After each the actions
-// bring the person's Discord roles up to date (lib/discord.ts). Quick actions, which
-// has no Discord, begins in `joinQuickActions`; an accepted vacancy makes nobody a member of
-// anything (Spec 16) and has no channel.
+// it begins in `decide` (Accept), in `joinStream` (an admin's "Join stream") and, for a lead,
+// in `addGroup` and `updateSettings` of data/manage.ts; it ends in `undoDecision` (Undo of an
+// acceptance: rejecting someone accepted is Undo, then Reject) and with the group in
+// `removeGroup`. After each the actions bring the person's Discord roles up to date
+// (lib/discord.ts). Quick actions, which has no Discord, begins in `joinQuickActions`; an
+// accepted vacancy makes nobody a member of anything (Spec 16) and has no channel.
 
 /** The group's lead and the person's own status in it: what rules 3 and 4 are decided on. */
 async function standing(person: Person, groupId: string) {
@@ -117,6 +117,44 @@ export async function joinQuickActions(person: Person, slug: string): Promise<bo
     update: { status: 'member' },
   })
   return true
+}
+
+/**
+ * A membership that begins without an application: a lead's when they are named, an admin's
+ * who joins a stream. Whatever the person was in the group before, they are a member now; one
+ * who is a member already stays as they were. For a transaction of the caller's.
+ */
+export function admit(userId: string, groupId: string, deciderId: string) {
+  const admitted = { status: 'member', decidedAt: new Date(), decidedById: deciderId } as const
+  return [
+    prisma.membership.updateMany({
+      where: { userId, groupId, status: { not: 'member' } },
+      data: admitted,
+    }),
+    prisma.membership.createMany({
+      data: [{ userId, groupId, ...admitted }],
+      skipDuplicates: true,
+    }),
+  ]
+}
+
+/**
+ * Rule 17: an admin joins a stream at once, without an application, whatever they were in it
+ * before. Returns the stream; null, changing nothing, for anybody else and for what is no
+ * stream. Their Discord role begins (the caller's `syncRolesLogged`).
+ */
+export async function joinStream(
+  person: Person,
+  slug: string,
+): Promise<{ kind: GroupKind; slug: string } | null> {
+  if (!person.isAdmin) return null
+  const stream = await prisma.group.findFirst({
+    where: { slug, kind: 'stream' },
+    select: { id: true, kind: true, slug: true },
+  })
+  if (!stream) return null
+  await prisma.$transaction(admit(person.id, stream.id, person.id))
+  return { kind: stream.kind, slug: stream.slug }
 }
 
 /** Who reviews applications to a group, and the group as its emails name it. */

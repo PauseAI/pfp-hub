@@ -6,16 +6,17 @@ import { authorizeUrl, connectDiscord, discordOn } from './discord'
 import { env } from './env'
 import { currentPerson, isOnboarded } from './session'
 
-// "Connect Discord" (Spec 23): two route handlers, `/api/discord/connect` and its callback.
+// "Connect Discord" (Spec 23): two route handlers, `/api/discord/connect` and its callback,
+// for whoever may connect (rule 15: `canConnectDiscord`), from a group's page or their profile.
 // Discord only links an account to whoever is signed in: it signs nobody in. The state
 // in a short-lived httpOnly cookie ties the callback to the browser that started it.
 
 const COOKIE = 'discord_state'
 const STATE_SECONDS = 600
 
-/** Where the person goes back to: a page of a group, or the main page. */
+/** Where the person goes back to: a page of a group, their profile, or the main page. */
 export function backPath(value: string | null | undefined): string {
-  return value && /^\/[sg]\/[a-z0-9-]{1,80}$/.test(value) ? value : '/'
+  return value && /^\/(?:me|[sg]\/[a-z0-9-]{1,80})$/.test(value) ? value : '/'
 }
 
 const withStatus = (back: string, status: string) => `${back}?discord=${status}`

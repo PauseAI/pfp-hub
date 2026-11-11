@@ -7,7 +7,8 @@ import {
   mark,
   NAME_MAX,
   readContent,
-  readNew,
+  readKind,
+  readNewSettings,
   readSettings,
   readStep,
   slugOf,
@@ -234,20 +235,29 @@ describe('readSettings', () => {
   })
 })
 
-describe('readNew', () => {
-  it('reads the kind and the name of what is added', () => {
-    expect(readNew(form({ kind: 'local_group', name: ' Detroit  area ' }))).toEqual({
-      kind: 'local_group',
-      name: 'Detroit area',
+describe('readNewSettings', () => {
+  it('reads the lead’s email address and the hidden checkbox of a group that is being added', () => {
+    expect(readNewSettings(form({ leadEmail: ' Dana@Example.org ', hidden: 'on' }))).toEqual({
+      leadEmail: 'dana@example.org',
+      hidden: true,
     })
+    // It has no address yet: what a request names as one is not read.
+    expect(readNewSettings(form({ slug: 'taken-over' }))).toEqual({
+      leadEmail: null,
+      hidden: false,
+    })
+    expect(readNewSettings(form({ leadEmail: 'Dana Whitfield' }))).toBeNull()
   })
+})
 
-  it('wants one of the four kinds, and a name', () => {
-    for (const kind of ['', 'group', 'constructor', 'STREAM']) {
-      expect(readNew(form({ kind, name: 'Detroit area' }))).toBeNull()
+describe('readKind', () => {
+  it('reads one of the four kinds, and nothing else', () => {
+    for (const kind of ['stream', 'local_group', 'vacancy', 'quick_actions']) {
+      expect(readKind(kind)).toBe(kind)
     }
-    expect(readNew(form({ kind: 'stream', name: ' ' }))).toBeNull()
-    expect(readNew(form({ kind: 'stream', name: 'n'.repeat(NAME_MAX + 1) }))).toBeNull()
+    for (const kind of ['', 'group', 'constructor', 'STREAM', ['stream'], undefined, null]) {
+      expect(readKind(kind)).toBeNull()
+    }
   })
 })
 

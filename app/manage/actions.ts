@@ -3,28 +3,35 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
-import { groupIdOf } from '@/data/discord'
 import { addGroup } from '@/data/manage'
-import { ensureGroupDiscordLogged } from '@/lib/discord'
-import { managePath } from '@/lib/links'
-import { readNew } from '@/lib/manage'
+import { ensureGroupDiscordLogged, tieTypedChannel } from '@/lib/discord'
+import { adminErrorsPath, groupPath } from '@/lib/links'
+import { readContent, readKind, readNewSettings } from '@/lib/manage'
 import { requireOnboarded } from '@/lib/session'
+import { oneLine } from '@/lib/text'
 
 /**
- * Add, of the form that adds a stream, a local group, a vacancy or Quick actions to the hub
- * (Spec 15): an admin's, by the data-access module's rule 11. On to its Manage, to fill it.
+ * "Create stream" (or local group, vacancy, roadmap), of the form that adds one to the hub
+ * (Spec 15): an admin's, by the data-access module's rule 11. Nothing of it is there before;
+ * then on to its page. Where the lead or the Discord channel that was named could not be
+ * taken, it is there all the same, and its Manage says so, where both are set.
  */
-export async function add(formData: FormData): Promise<void> {
+export async function create(formData: FormData): Promise<void> {
   const person = await requireOnboarded()
-  const added = readNew(formData)
-  if (!added) redirect('/manage?error=1')
-  const group = await addGroup(person, added.kind, added.name)
+  const kind = readKind(formData.get('kind'))
+  if (!kind) redirect('/manage')
+  const content = readContent(kind, formData)
+  const settings = readNewSettings(formData)
+  if (!content || !settings) {
+    redirect(`/manage?kind=${kind}&error=${content ? 'invalid' : 'content'}`)
+  }
+  const group = await addGroup(person, kind, content, settings)
   if (!group) redirect('/')
-  // The bot makes the Discord role and channel of a new stream or local group (Spec 23).
-  after(async () => {
-    const added = await groupIdOf(group.slug)
-    if (added) await ensureGroupDiscordLogged(added.id)
-  })
+  // The bot ties the channel that was named; then it makes what a new stream or local group
+  // lacks of its Discord role and channel (Spec 23).
+  const channel = await tieTypedChannel(group.id, oneLine(formData.get('discordChannel')))
+  after(() => ensureGroupDiscordLogged(group.id))
   revalidatePath('/', 'layout')
-  redirect(managePath(group))
+  const errors = [group.leadUnknown ? 'new-lead' : null, channel].filter((error) => error !== null)
+  redirect(errors.length > 0 ? adminErrorsPath(group, errors) : groupPath(group))
 }

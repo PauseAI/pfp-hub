@@ -246,14 +246,29 @@ async function main() {
     sql(`update users set is_admin = ${is} where email = 'smoke@example.com' returning is_admin`)
   asAdmin(true)
   const addPage = await page('/manage')
-  check('an admin has', addPage.status === 200 && (await page('/')).html.includes('Add to the hub'))
-  const adding = formOf(addPage.html, 'add-form')
-  adding.set('kind', 'quick_actions')
-  adding.set('name', 'Quick actions')
-  const added = await post('/manage', adding, { cookie })
   check(
-    'adding Quick actions opens its Manage',
-    added.status === 303 && added.headers.get('location') === '/manage/quick-actions',
+    'an admin has: each kind opens its form',
+    addPage.status === 200 &&
+      addPage.html.includes('href="/manage?kind=quick_actions"') &&
+      (await page('/')).html.includes('Add to the hub'),
+  )
+  const newForm = await page('/manage?kind=quick_actions')
+  const adding = formOf(newForm.html, 'new-form')
+  adding.set('name', 'Quick actions')
+  adding.set('description', 'Do it **now**')
+  check(
+    'the form of what is added adds nothing by being opened',
+    newForm.status === 200 &&
+      newForm.html.includes('Create roadmap') &&
+      sql('select count(*) from groups') === '0',
+  )
+  const added = await post('/manage?kind=quick_actions', adding, { cookie })
+  check(
+    'Create adds Quick actions with what the form held, and opens its page',
+    added.status === 303 &&
+      added.headers.get('location') === '/s/quick-actions' &&
+      sql('select kind, slug, description from groups') ===
+        'quick_actions|quick-actions|Do it **now**',
   )
   const contentForm = await page('/manage/quick-actions')
   const content = formOf(contentForm.html, 'manage-form')

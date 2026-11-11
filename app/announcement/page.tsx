@@ -10,8 +10,8 @@ import { requireOnboarded } from '@/lib/session'
 import { save, takeDown } from './actions'
 
 // Where an admin sets the bar below the top bar of every page: a text, a link, the last day it
-// shows (Pacific time). From the main page's "Announcement", which only admins have. Not under
-// /manage/, whose addresses are the groups'.
+// shows (Pacific time). From "Add to the hub", which only admins have. Not under /manage/,
+// whose addresses are the groups'.
 export default async function AnnouncementPage({ searchParams }: PageProps<'/announcement'>) {
   const person = await requireOnboarded()
   if (!person.isAdmin) notFound()
@@ -23,7 +23,7 @@ export default async function AnnouncementPage({ searchParams }: PageProps<'/ann
 
   return (
     <HubFrame person={person}>
-      <Crumb href="/">Your hub</Crumb>
+      <Crumb href="/manage">Add to the hub</Crumb>
       <PageHead tool eyebrow="Manage" title="Announcement" />
       <FormCard
         action={save}

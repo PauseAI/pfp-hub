@@ -1,16 +1,18 @@
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { Marks, NOT_BLANK, TextArea, TextField } from '@/components/form'
+import { Suspense } from 'react'
+import { Marks } from '@/components/form'
 import { MemberList } from '@/components/group-view'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
-import Link from 'next/link'
+import { AdminFields, ContentBlocks, Notice, noticeOf, SaveBar } from '@/components/manage-form'
 import {
   Block,
   button,
   Crumb,
   Empty,
+  ExternalMark,
   HiddenBadge,
-  MarkdownLink,
   PageHead,
   quietAction,
   textLink,
@@ -18,24 +20,13 @@ import {
 import { getManaged, type ManagedGroup } from '@/data/manage'
 import { listApplications, listMembers } from '@/data/memberships'
 import type { GroupKind } from '@/generated/prisma/client'
-import { discordOn } from '@/lib/discord'
+import { channelNameOf, discordFor, discordLink } from '@/lib/discord'
 import { minutesLabel } from '@/lib/format'
 import { groupPath } from '@/lib/links'
+import { FIELDS, hasSteps } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
-import { stateName } from '@/lib/zip'
-import {
-  FIELDS,
-  FOR_MEMBERS,
-  hasLead,
-  hasSteps,
-  LINE_MAX,
-  NAME_MAX,
-  SLUG_MAX,
-  TEXT_MAX,
-  URL_MAX,
-  type ContentField,
-} from '@/lib/manage'
 import { requireOnboarded } from '@/lib/session'
+import { stateName } from '@/lib/zip'
 import {
   acceptApplication,
   deleteGroup,
@@ -60,38 +51,10 @@ import {
 // First come the applications that wait, with Accept and Reject, and the decided ones with
 // Undo: buttons of this form like the arrows (Spec 18). Quick actions takes no applications.
 //
-// Discord (Spec 23): the members who have connected it are marked; admins tie an existing
-// channel of the server to a stream or a local group by its id or link (lib/discord.ts).
-
-const NOTICES: Record<string, string> = {
-  content: 'Check the name, the ZIP code and the link.',
-  invalid: 'Check the address and the lead’s email.',
-  'unknown-lead': 'Nobody has signed up with that email.',
-  'address-taken': 'Another page has that address.',
-  'unknown-channel': 'The server has no such channel.',
-  discord: 'Discord did not answer. Try again.',
-}
-
-const LABELS: Record<ContentField, string> = {
-  name: 'Name',
-  commitment: 'Commitment',
-  place: 'Where',
-  zip: 'ZIP code',
-  meetingLine: 'Next meeting',
-  lumaUrl: 'Luma link',
-  description: 'Description',
-  expectations: 'Expectations',
-  instructions: 'Instructions',
-  resources: 'Resources',
-}
-// A local group has a rhythm and a place where a stream has a commitment and a where (Spec 12).
-const LOCAL_LABELS: Partial<Record<ContentField, string>> = {
-  commitment: 'Meeting rhythm',
-  place: 'Place',
-}
-const ROWS: Partial<Record<ContentField, number>> = { description: 8 }
-
-const isForMembers = (field: ContentField) => FOR_MEMBERS.includes(field)
+// Discord (Spec 23): the members who have connected it are marked; Admin names the channel the
+// group has, and takes the link or id of one that exists already to use in its place
+// (lib/discord.ts). Why a form came back stands where its fields are: at the top for the
+// content, in Admin for what admins set, where the page then opens.
 
 // What goes with a group that is removed: the status line beside the button, after its name.
 const LOST: Record<GroupKind, string> = {
@@ -106,21 +69,22 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   const group = await getManaged(person, { slug: (await params).slug })
   if (!group) notFound()
   const { error, saved } = await searchParams
-  const notice = typeof error === 'string' && Object.hasOwn(NOTICES, error) ? NOTICES[error] : null
+  // Why the form came back: the content's reason at the top, what admins set in Admin.
+  const notices = [error]
+    .flat()
+    .map((one) => noticeOf(one, group.kind))
+    .filter((notice) => notice !== null)
+  const atTop = error === 'content'
   // A vacancy has applicants and no members (Spec 16).
   const members = group.kind === 'vacancy' ? null : await listMembers(person, group.id)
   const applications =
     group.kind === 'quick_actions' ? null : await listApplications(person, group.id)
   const fields = FIELDS[group.kind]
   const settings: Record<string, string | boolean | null> = person.isAdmin
-    ? {
-        slug: group.slug,
-        leadEmail: group.leadEmail,
-        hidden: group.hidden,
-        discordChannel: group.discordChannelId,
-      }
+    ? { slug: group.slug, leadEmail: group.leadEmail, hidden: group.hidden }
     : {}
-  const hasDiscord = discordOn() && (group.kind === 'stream' || group.kind === 'local_group')
+  const hasDiscord = discordFor(group.kind)
+  const channel = hasDiscord && person.isAdmin ? <Channel group={group} /> : null
 
   return (
     <HubFrame person={person}>
@@ -138,11 +102,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         <Marks
           of={{ ...Object.fromEntries(fields.map((field) => [field, group[field]])), ...settings }}
         />
-        {notice && (
-          <p role="status" className="border-l-4 border-red pl-3 font-bold" data-testid="notice">
-            {notice}
-          </p>
-        )}
+        {atTop && <Notice>{notices[0]}</Notice>}
 
         {applications && (
           <Applications
@@ -164,57 +124,20 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           </Block>
         )}
 
-        <Block title="Content" testId="content">
-          <Fields group={group} fields={fields.filter((field) => !isForMembers(field))} />
-        </Block>
-        {fields.some(isForMembers) && (
-          <Block title="For members" testId="for-members">
-            <Fields group={group} fields={fields.filter(isForMembers)} />
-          </Block>
-        )}
+        <ContentBlocks group={group} />
 
         {hasSteps(group.kind) && <Steps group={group} />}
 
         {person.isAdmin && (
           <Block title="Admin" id="admin" testId="admin">
-            <div className="flex flex-col gap-5 border-2 border-ink bg-paper p-[18px] sm:p-6">
-              {hasLead(group.kind) && (
-                <TextField
-                  name="leadEmail"
-                  label="Lead’s email"
-                  type="email"
-                  defaultValue={group.leadEmail ?? ''}
-                  maxLength={254}
-                />
-              )}
-              <TextField
-                name="slug"
-                label="Address"
-                before={groupPath({ kind: group.kind, slug: '' })}
-                defaultValue={group.slug}
-                required
-                pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                maxLength={SLUG_MAX}
-              />
-              {hasDiscord && (
-                <TextField
-                  name="discordChannel"
-                  label="Discord channel"
-                  defaultValue={group.discordChannelId ?? ''}
-                  maxLength={200}
-                />
-              )}
-              <label className="flex cursor-pointer items-center gap-3 text-[17px] font-bold">
-                <input
-                  type="checkbox"
-                  name="hidden"
-                  defaultChecked={group.hidden}
-                  className="size-5 accent-ink"
-                  data-testid="hide"
-                />
-                Hide from volunteers
-              </label>
-            </div>
+            {!atTop && notices.map((notice) => <Notice key={notice}>{notice}</Notice>)}
+            <AdminFields
+              kind={group.kind}
+              leadEmail={group.leadEmail ?? ''}
+              slug={group.slug}
+              discord={channel}
+              hidden={group.hidden}
+            />
             <details className="mt-5" data-testid="remove">
               <summary className={`${quietAction} text-red`}>Remove from the hub</summary>
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -234,55 +157,63 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           </Block>
         )}
 
-        <div
-          className="sticky bottom-0 mt-9 flex flex-wrap items-center gap-3 border-t-2 border-ink bg-paper py-3"
-          data-testid="save-bar"
-        >
+        <SaveBar>
           <button className={button.ink} data-testid="save">
             Save
           </button>
-          {saved && !notice && (
+          {saved && notices.length === 0 && (
             <p role="status" className="font-bold" data-testid="saved">
               <Icon name="check" className="text-blue" /> Saved
             </p>
           )}
-          <span className="ml-auto">
-            <MarkdownLink />
-          </span>
-        </div>
+        </SaveBar>
       </form>
     </HubFrame>
   )
 }
 
-/** A line each, the texts as markdown, in a card. */
-function Fields({ group, fields }: { group: ManagedGroup; fields: ContentField[] }) {
+/**
+ * What stands above the field "Discord channel" in Admin: the channel the group has, and what
+ * the field is for.
+ */
+function Channel({ group }: { group: ManagedGroup }) {
+  const id = group.discordChannelId
   return (
-    <div className="flex flex-col gap-5 border-2 border-ink bg-paper p-[18px] sm:p-6">
-      {fields.map((field) => (
-        <Field key={field} group={group} field={field} />
-      ))}
-    </div>
+    <>
+      {id ? (
+        <>
+          Now{' '}
+          <a
+            href={discordLink(id)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={textLink}
+            data-testid="channel-now"
+          >
+            <Suspense fallback={UNNAMED}>
+              <ChannelName id={id} />
+            </Suspense>
+            <ExternalMark />
+          </a>
+          .
+        </>
+      ) : (
+        <>None yet: the bot makes a role and a private channel when you save.</>
+      )}{' '}
+      Fill this in only to use a channel that exists already instead: its link or ID.
+    </>
   )
 }
 
-function Field({ group, field }: { group: ManagedGroup; field: ContentField }) {
-  const label = (group.kind === 'local_group' && LOCAL_LABELS[field]) || LABELS[field]
-  const shared = { name: field, label, defaultValue: group[field] ?? '' }
-  switch (field) {
-    case 'name':
-      return <TextField {...shared} required pattern={NOT_BLANK} maxLength={NAME_MAX} />
-    case 'zip':
-      return <TextField {...shared} required inputMode="numeric" pattern="\d{5}" maxLength={5} />
-    case 'lumaUrl':
-      return <TextField {...shared} type="url" pattern="https?://.+" maxLength={URL_MAX} />
-    case 'commitment':
-    case 'place':
-    case 'meetingLine':
-      return <TextField {...shared} maxLength={LINE_MAX} />
-    default:
-      return <TextArea {...shared} rows={ROWS[field]} maxLength={TEXT_MAX} />
-  }
+const UNNAMED = 'this channel'
+
+/**
+ * The channel by its name on the server. Discord is asked for it while the page is on its
+ * way already: the name follows when Discord has answered, and stays away when it does not.
+ */
+async function ChannelName({ id }: { id: string }) {
+  const name = await channelNameOf(id)
+  return name ? `#${name}` : UNNAMED
 }
 
 /**

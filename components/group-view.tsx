@@ -1,13 +1,14 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { join } from '@/app/s/[slug]/actions'
+import { join, joinAsAdmin } from '@/app/s/[slug]/actions'
 import { listGroups, type GroupPage } from '@/data/groups'
 import { listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
 import { firstNameOf, initialsOf, milesLabel, minutesLabel, webLink } from '@/lib/format'
 import { applyPath, groupPath, managePath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
-import { discordLink, discordOn } from '@/lib/discord'
+import { discordFor, discordLink } from '@/lib/discord'
 import { FIELDS, hasSteps } from '@/lib/manage'
+import { ConnectDiscord, DiscordNotice } from './discord'
 import { KIND, milesTo } from './group-cards'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
@@ -38,12 +39,9 @@ import {
 //
 // Discord (Spec 23): a member of a stream or a local group gets "Connect Discord" as the call
 // to action, "Open Discord" once connected, and the channel's line in `MemberParts`, between
-// the instructions and the resources. The way in is app/api/discord/ (lib/discord.ts).
-
-const DISCORD_NOTICES: Record<string, string> = {
-  taken: 'That Discord account is connected to someone else in the hub.',
-  failed: 'Discord could not be connected. Try again.',
-}
+// the instructions and the resources. An admin, who may connect without being a member (rule
+// 15), has the channel's line on every such page, and "Join stream" where they are no member
+// of a stream (rule 17; `group.canJoin`). The way in is app/api/discord/ (lib/discord.ts).
 
 export async function GroupView({
   person,
@@ -55,10 +53,6 @@ export async function GroupView({
   /** How "Connect Discord" ended, from the query. */
   discord?: string | string[]
 }) {
-  const discordNotice =
-    typeof discord === 'string' && Object.hasOwn(DISCORD_NOTICES, discord)
-      ? DISCORD_NOTICES[discord]
-      : null
   const isVacancy = group.kind === 'vacancy'
   // Start a local group is no volunteer vacancy (Spec 16): it leads back to the main page.
   const isListed = isVacancy && group.slug !== START_A_GROUP_SLUG
@@ -106,15 +100,7 @@ export async function GroupView({
           )}
         </MetaList>
         {group.membership === 'pending' && <Pending person={person} group={group} />}
-        {discordNotice && (
-          <p
-            role="status"
-            className="mt-4 border-l-4 border-red pl-3 font-bold"
-            data-testid="discord-notice"
-          >
-            {discordNotice}
-          </p>
-        )}
+        <DiscordNotice status={discord} />
       </PageHead>
 
       {group.memberContent ? (
@@ -171,24 +157,19 @@ function About({ group }: { group: GroupPage }) {
 }
 
 /**
- * The call to action beside the title, while the person is not in and does not wait: Join for
- * Quick actions; "Apply to join" for a stream or a local group and "Apply" for a vacancy, to
- * its apply page (Spec 14, 16), again after a rejection. A lead does not apply to their own
- * group, and a hidden one takes no applications (rule 14).
+ * The call to action beside the title. For a member of a stream or a local group, Discord.
+ * While the person is not in and does not wait: Join for Quick actions; "Apply to join" for a
+ * stream or a local group and "Apply" for a vacancy, to its apply page (Spec 14, 16), again
+ * after a rejection. A lead does not apply to their own group, and a hidden one takes no
+ * applications (rule 14). An admin joins a stream at once (rule 17): "Join stream".
  */
 function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
-  if (hasDiscord(group)) return <DiscordLink person={person} group={group} button />
-  if (group.membership === 'member' || group.membership === 'pending') return null
-  if (group.kind === 'quick_actions') {
-    return (
-      <form action={join}>
-        <input type="hidden" name="slug" value={group.slug} />
-        <button className={`${button.primary} min-w-[150px]`} data-testid="join">
-          Join
-        </button>
-      </form>
-    )
+  if (group.canJoin) return <Join action={joinAsAdmin} slug={group.slug} label="Join stream" />
+  if (group.membership === 'member' && hasDiscord(person, group)) {
+    return <DiscordLink person={person} group={group} button />
   }
+  if (group.membership === 'member' || group.membership === 'pending') return null
+  if (group.kind === 'quick_actions') return <Join action={join} slug={group.slug} label="Join" />
   if (group.lead?.id === person.id || group.hidden) return null
   return (
     <Link href={applyPath(group)} className={`${button.primary} min-w-[150px]`} data-testid="apply">
@@ -197,13 +178,32 @@ function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
   )
 }
 
-/** Whether the person, as a member of this group, is offered Discord (Spec 23). */
-function hasDiscord(group: GroupPage): boolean {
+/** A button that makes a member at once: of Quick actions anybody, of a stream an admin. */
+function Join({
+  action,
+  slug,
+  label,
+}: {
+  action: (formData: FormData) => Promise<void>
+  slug: string
+  label: string
+}) {
   return (
-    discordOn() &&
-    group.membership === 'member' &&
-    (group.kind === 'stream' || group.kind === 'local_group')
+    <form action={action}>
+      <input type="hidden" name="slug" value={slug} />
+      <button className={`${button.primary} min-w-[150px]`} data-testid="join">
+        {label}
+      </button>
+    </form>
   )
+}
+
+/**
+ * Whether this page offers the person Discord (Spec 23): a member of this stream or local
+ * group, and an admin, who reads its member parts and may connect too (rule 15).
+ */
+function hasDiscord(person: Person, group: GroupPage): boolean {
+  return discordFor(group.kind) && (group.membership === 'member' || person.isAdmin)
 }
 
 /**
@@ -219,19 +219,18 @@ function DiscordLink({
   group: GroupPage
   button?: boolean
 }) {
-  const connected = person.discordUserId !== null
-  const href = connected
-    ? discordLink(group.memberContent?.discordChannelId ?? null)
-    : `/api/discord/connect?back=${encodeURIComponent(groupPath(group))}`
-  const label = connected ? (isButton ? 'Open Discord' : 'Open') : 'Connect Discord'
+  if (person.discordUserId === null) {
+    return <ConnectDiscord back={groupPath(group)} button={isButton} />
+  }
   return (
     <a
-      href={href}
-      {...(connected ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+      href={discordLink(group.memberContent?.discordChannelId ?? null)}
+      target="_blank"
+      rel="noopener noreferrer"
       className={isButton ? `${button.discord} min-w-[150px]` : textLink}
-      data-testid={connected ? 'open-discord' : 'connect-discord'}
+      data-testid="open-discord"
     >
-      {label}
+      {isButton ? 'Open Discord' : 'Open'}
     </a>
   )
 }
@@ -319,7 +318,7 @@ function MemberParts({
           <Markdown>{content.instructions}</Markdown>
         </Block>
       )}
-      {hasDiscord(group) && content.discordChannelId && (
+      {hasDiscord(person, group) && content.discordChannelId && (
         <div
           className="mt-7 flex items-center justify-between gap-3 border-2 border-ink bg-paper px-4 py-3.5"
           data-testid="discord-channel"

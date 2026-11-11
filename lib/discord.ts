@@ -7,6 +7,7 @@ import {
   WITH_DISCORD,
 } from '@/data/discord'
 import type { Person } from '@/data/people'
+import type { GroupKind } from '@/generated/prisma/client'
 import { env } from './env'
 
 // Discord (Spec 23). Nobody is on PFP's volunteer server before an acceptance, and the hub is
@@ -50,7 +51,12 @@ export class DiscordError extends Error {
 async function call<T = unknown>(
   method: string,
   path: string,
-  { body, token, allow = [] }: { body?: unknown; token?: string; allow?: number[] } = {},
+  {
+    body,
+    token,
+    allow = [],
+    timeoutMs = TIMEOUT_MS,
+  }: { body?: unknown; token?: string; allow?: number[]; timeoutMs?: number } = {},
 ): Promise<{ status: number; data: T }> {
   const config = env.discord
   if (!config) throw new Error('Discord is off')
@@ -62,7 +68,7 @@ async function call<T = unknown>(
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     })
     const data = (await response.json().catch(() => null)) as T
     if (response.status === 429 && attempt === 0) {
@@ -80,6 +86,11 @@ async function call<T = unknown>(
 /** Whether the hub has its Discord application: without it no page offers Discord. */
 export function discordOn(): boolean {
   return env.discord !== null
+}
+
+/** Whether a group of this kind has a Discord role and channel: a stream and a local group. */
+export function discordFor(kind: GroupKind): boolean {
+  return discordOn() && (WITH_DISCORD as readonly string[]).includes(kind)
 }
 
 /** Where Discord sends a person back after its consent screen. */
@@ -374,9 +385,43 @@ export async function syncLeadLogged(groupId: string): Promise<void> {
 }
 
 /**
- * What an admin typed into Manage's Discord channel field: the channel's id; '' for an empty
- * field, which changes nothing; null for something that is neither an id nor a link.
+ * The channel an admin named in Manage's "Discord channel" field, by its link or its id: the
+ * bot ties it to the group (`tieChannel`). Why it was not taken, for the form to say:
+ * 'channel-format' for what is neither a link nor an id (a channel's name, say),
+ * 'unknown-channel', or 'discord' when Discord fails. Null when it was taken, and for an
+ * empty field, which changes nothing.
  */
-export function readChannel(typed: string): string | null {
-  return typed === '' ? '' : channelIdOf(typed)
+export async function tieTypedChannel(
+  groupId: string,
+  typed: string,
+): Promise<'channel-format' | 'unknown-channel' | 'discord' | null> {
+  if (!typed) return null
+  const channelId = channelIdOf(typed)
+  if (!channelId) return 'channel-format'
+  try {
+    return (await tieChannel(groupId, channelId)) === 'unknown-channel' ? 'unknown-channel' : null
+  } catch (error) {
+    console.error('[discord] a channel could not be tied', error)
+    return 'discord'
+  }
+}
+
+/**
+ * A channel's name on the server, for Manage, which shows a group's channel by it; null when
+ * Discord does not say it in time (the page then links the channel without its name).
+ */
+export async function channelNameOf(channelId: string): Promise<string | null> {
+  if (!env.discord) return null
+  try {
+    const { status, data } = await call<{ name?: string }>('GET', `/channels/${channelId}`, {
+      allow: [403, 404],
+      timeoutMs: 3000,
+    })
+    return (status === 200 && data.name) || null
+  } catch (error) {
+    // A warning: the page stands without the name. (An error logged while a page is rendered
+    // also lands in the browser's console in development.)
+    console.warn('[discord] a channel’s name could not be read:', (error as Error).message)
+    return null
+  }
 }

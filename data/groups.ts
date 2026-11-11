@@ -54,6 +54,8 @@ export type GroupPage = GroupSummary & {
   /** Each with whether the person has marked it done. */
   steps: (Step & { done: boolean })[]
   canManage: boolean
+  /** Rule 17: an admin who is no member of this stream joins it at once. */
+  canJoin: boolean
   /** The applications that wait (Spec 18); null unless the person manages the group. */
   waiting: number | null
   /** Null unless the person is a member or manages the group; a vacancy keeps nothing for them. */
@@ -118,6 +120,7 @@ export async function getGroup(person: Person, slug: string): Promise<GroupPage 
     memberCount: _count.memberships,
     membership,
     canManage: manages,
+    canJoin: person.isAdmin && page.kind === 'stream' && membership !== 'member',
     waiting: manages ? ((await countWaiting([page.id])).get(page.id) ?? 0) : null,
     memberContent:
       page.kind !== 'vacancy' && seesMemberContent(person, { leadId }, membership)

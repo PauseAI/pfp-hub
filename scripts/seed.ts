@@ -19,7 +19,11 @@ const PERSONAS = [
   ['applicant', 'Alex Rivera', 'waits on a stream, a local group and a vacancy; one rejection'],
   ['member', 'Morgan Lee', 'is in a stream (1 of 4 steps done), Quick actions and a local group'],
   ['lead', 'Dana Whitfield', 'leads Town halls without being a member; three applications wait'],
-  ['admin', 'Pat Morgan', 'is an admin, without a ZIP code; sees the hidden Campus groups'],
+  [
+    'admin',
+    'Pat Morgan',
+    'is an admin on Discord, without a ZIP code; sees the hidden Campus groups',
+  ],
 ] as const
 
 type Step = { title: string; minutes?: number; body?: string; actionUrl?: string }
@@ -202,6 +206,7 @@ const GROUPS: Group[] = [
     kind: 'stream',
     name: 'Campus groups',
     slug: 'campus-groups',
+    lead: 'sam.okafor',
     hidden: true,
     commitment: '2–3 hours a week, for a semester',
     place: 'On your campus',
@@ -234,6 +239,8 @@ type Seeded = {
   about?: string
   hours?: Hours
   isAdmin?: boolean
+  discordUserId?: string
+  discordName?: string
 }
 
 // Everybody: the personas and the people around them, by the first part of their address.
@@ -272,6 +279,9 @@ const PEOPLE: Record<string, Seeded> = {
     about: 'Organizing director at People for a Pause.',
     hours: 'over_10',
     isAdmin: true,
+    // A made-up account: the pages that follow from a connected one show without Discord.
+    discordUserId: '200000000000000001',
+    discordName: 'pat_morgan',
   },
   'sam.okafor': {
     name: 'Sam Okafor',
@@ -377,6 +387,7 @@ const MEMBERSHIPS: [string, string, MembershipStatus, string?, number?][] = [
   ['priya.raman', 'detroit-area', 'member'],
   ['dave.kowalski', 'detroit-area', 'member'],
   ['sam.okafor', 'op-eds', 'member'],
+  ['sam.okafor', 'campus-groups', 'member'],
   ['elena.novak', 'chicago', 'member'],
   ['ruth.coleman', 'nashville', 'member'],
   ['daniel.salazar', 'austin', 'member'],

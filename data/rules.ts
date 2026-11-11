@@ -30,6 +30,7 @@ import type { Person } from './people'
  *     nothing of a group that is not theirs.
  * 11. Admins alone add a group to the hub, name or change its lead (who becomes a member with
  *     that), change its page's address, hide it and show it again, and take it out of the hub.
+ *     A stream is added with its lead: the admin who adds it, unless they name another.
  * 12. Anyone signed in applies to a stream, a local group or a vacancy, with a text: not to one
  *     they lead, are in or wait on already. Whoever was rejected applies again.
  * 13. The lead of a group and admins decide its applications: accept or reject one that waits,
@@ -37,11 +38,15 @@ import type { Person } from './people'
  *     and of a group without a lead. A lead's own membership is nobody's to undo.
  * 14. A hidden group is left out of every list and page for whoever does not manage it, and
  *     takes no applications; hidden Quick actions nobody joins.
- * 15. A member of a stream or a local group connects Discord: links a Discord account to
- *     themselves, one that no other person has linked. The bot then gives them on the server
- *     the roles of what they are a member of, and only those of the hub's roles (lib/discord.ts).
+ * 15. A member of a stream or a local group, and every admin, connects Discord: links a
+ *     Discord account to themselves, one that no other person has linked. The bot then gives
+ *     them on the server the roles of what they are a member of, and only those of the hub's
+ *     roles (lib/discord.ts). Nobody else gets onto the server through the hub.
  * 16. Anyone signed in reads the announcement until its last day has passed; admins alone set
  *     it, change it, and take it down (data/announcement.ts).
+ * 17. An admin joins a stream at once, without an application: a member from then on, like
+ *     one whose application was accepted. Nobody else does, and nothing but a stream (and
+ *     Quick actions: 7) is joined that way.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

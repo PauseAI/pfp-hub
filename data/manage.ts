@@ -4,10 +4,12 @@ import {
   hasSteps,
   slugOf,
   type GroupContent,
+  type NewSettings,
   type Settings,
   type StepContent,
 } from '@/lib/manage'
 import { stepOrder } from './groups'
+import { admit } from './memberships'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { managedBy } from './rules'
@@ -68,6 +70,15 @@ export async function getManaged(
   return { ...managed, leadEmail: person.isAdmin ? (lead?.email ?? null) : null }
 }
 
+// A group's own content, by name, of the fields it is given: whatever else a caller has put
+// beside them is not written.
+function contentFields<Content extends Partial<GroupContent>>(content: Content) {
+  const { name, commitment, place, zip, meetingLine, lumaUrl } = content
+  const { description, expectations, instructions, resources } = content
+  const lines = { name, commitment, place, zip, meetingLine, lumaUrl }
+  return { ...lines, description, expectations, instructions, resources }
+}
+
 /**
  * Rule 10: changes what a group's pages show, and of the group nothing else: not its kind,
  * its address or its lead. Only the fields it is given (lib/manage.ts, `changed`). False,
@@ -78,11 +89,7 @@ export async function updateContent(
   groupId: string,
   content: Partial<GroupContent>,
 ): Promise<boolean> {
-  // Its own fields, by name: whatever else a caller has put beside them is not written.
-  const { name, commitment, place, zip, meetingLine, lumaUrl } = content
-  const { description, expectations, instructions, resources } = content
-  const lines = { name, commitment, place, zip, meetingLine, lumaUrl }
-  const data = { ...lines, description, expectations, instructions, resources }
+  const data = contentFields(content)
   const where = { id: groupId, ...managedBy(person) }
   // Given no field at all, Prisma writes nothing and counts nothing: the rule is asked alone.
   const isEmpty = Object.values(data).every((value) => value === undefined)
@@ -209,33 +216,59 @@ const UNNAMED: Record<GroupKind, string> = {
 }
 
 /**
- * Rule 11: an admin adds a stream, a local group, a vacancy or Quick actions to the hub, empty
- * but for its name. Its address comes from the name ("Town halls" is town-halls; a second one
- * town-halls-2). One of the same kind and name added within the last minute is the same Add
- * sent twice: that one is returned. Null, adding nothing, for anybody else.
+ * Rule 11: an admin adds a stream, a local group, a vacancy or Quick actions to the hub, with
+ * what its form held: the content, and whether it is hidden. Its address comes from the name
+ * ("Town halls" is town-halls; a second one town-halls-2). A stream has a lead from its first
+ * moment: whoever has the address that was named, else the admin who adds it. A local group
+ * has the one who was named, or none. `leadUnknown` says that nobody has the address that
+ * was named. The lead is a member with that. One of the same kind and name added within the
+ * last minute is the same form sent twice: that one is returned. Null, adding nothing, for
+ * anybody else.
  * The action then has the bot make the Discord role and channel of a new stream or local
  * group (lib/discord.ts, `ensureGroupDiscord`).
  */
 export async function addGroup(
   person: Person,
   kind: GroupKind,
-  name: string,
-): Promise<GroupPlace | null> {
+  content: GroupContent,
+  { leadEmail, hidden }: NewSettings = { leadEmail: null, hidden: false },
+): Promise<(GroupPlace & { id: string; leadUnknown: boolean }) | null> {
   if (!person.isAdmin) return null
+  const named =
+    leadEmail && hasLead(kind)
+      ? await prisma.user.findUnique({ where: { email: leadEmail }, select: { id: true } })
+      : null
+  const leadUnknown = Boolean(leadEmail) && hasLead(kind) && !named
+  const leadId = named?.id ?? (kind === 'stream' ? person.id : null)
+  const { name } = content
   const twin = await prisma.group.findFirst({
     where: { kind, name, createdAt: { gte: new Date(Date.now() - 60_000) } },
-    select: place,
+    select: { ...place, id: true },
   })
-  if (twin) return twin
+  if (twin) return { ...twin, leadUnknown }
+  // A membership that begins without an application; the action gives the Discord role.
+  const admitted = { status: 'member', decidedAt: new Date(), decidedById: person.id } as const
   const base = slugOf(name) || UNNAMED[kind]
   for (let n = 1; n <= 100; n++) {
     const slug = n === 1 ? base : `${base.slice(0, 56).replace(/-+$/, '')}-${n}`
-    // ON CONFLICT DO NOTHING: an address that is taken adds nothing, and the next is tried.
-    const { count } = await prisma.group.createMany({
-      data: [{ kind, name, slug }],
-      skipDuplicates: true,
-    })
-    if (count > 0) return { kind, slug }
+    try {
+      const { id } = await prisma.group.create({
+        data: {
+          ...contentFields(content),
+          name,
+          kind,
+          slug,
+          hidden,
+          leadId,
+          memberships: leadId ? { create: { userId: leadId, ...admitted } } : undefined,
+        },
+        select: { id: true },
+      })
+      return { id, kind, slug, leadUnknown }
+    } catch (error) {
+      // P2002: the address is another group's, and the next is tried.
+      if (!isCode(error, 'P2002')) throw error
+    }
   }
   throw new Error(`No free address for a group named ${base}`)
 }
@@ -270,24 +303,11 @@ export async function updateSettings(
     leadId = lead?.id ?? null
   }
   // A membership that begins without an application; the action gives the Discord role.
-  const admitted = { status: 'member', decidedAt: new Date(), decidedById: person.id } as const
-  const admit =
-    leadId && leadId !== group.leadId
-      ? [
-          prisma.membership.updateMany({
-            where: { userId: leadId, groupId, status: { not: 'member' } },
-            data: admitted,
-          }),
-          prisma.membership.createMany({
-            data: [{ userId: leadId, groupId, ...admitted }],
-            skipDuplicates: true,
-          }),
-        ]
-      : []
+  const admitted = leadId && leadId !== group.leadId ? admit(leadId, groupId, person.id) : []
   try {
     await prisma.$transaction([
       prisma.group.update({ where: { id: groupId }, data: { slug, leadId, hidden } }),
-      ...admit,
+      ...admitted,
     ])
   } catch (error) {
     // P2002: the address is another group's. P2025: the group has just been removed.

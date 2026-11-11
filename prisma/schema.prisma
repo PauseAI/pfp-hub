@@ -72,6 +72,8 @@ model User {
   newsletterUnsubscribedAt DateTime? @map("newsletter_unsubscribed_at") @db.Timestamptz(3)
   /// When the welcome email went out (Spec 5).
   welcomedAt               DateTime? @map("welcomed_at") @db.Timestamptz(3)
+  /// When it last could not be sent: whoever failed is tried after the others (data/welcome.ts).
+  welcomeFailedAt          DateTime? @map("welcome_failed_at") @db.Timestamptz(3)
 
   sessions    Session[]
   accounts    Account[]

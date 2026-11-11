@@ -41,6 +41,8 @@ const MAX_FAILURES_IN_A_ROW = 5
  * Welcomes everyone who signed up and has not had the mail, oldest signup first, until the
  * hour's cap is reached: the launch's run (`npm run welcome-everyone`) and, while HUB_LIVE,
  * the hourly catch-up (instrumentation.ts) of signups over the cap and of failed sends.
+ * Whoever failed before comes last (`listUnwelcomed`): addresses that fail every time stop
+ * a run at its end, after everybody else has had the mail.
  * `only` limits it to these addresses, `max` to that many mails.
  */
 export async function welcomeEveryone({
