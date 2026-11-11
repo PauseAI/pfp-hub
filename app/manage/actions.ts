@@ -11,9 +11,9 @@ import { requireOnboarded } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
 /**
- * "Create stream" (or local group, vacancy, roadmap), of the form that adds one to the hub
- * (Spec 15): an admin's, by the data-access module's rule 11. Nothing of it is there before;
- * then on to its page. Where the lead or the Discord channel that was named could not be
+ * "Create stream" (or stream without application, local group, vacancy), of the form that adds
+ * one to the hub (Spec 15): an admin's, by the data-access module's rule 11. Nothing of it is
+ * there before; then on to its page. Where the lead or the Discord channel that was named could not be
  * taken, it is there all the same, and its Manage says so, where both are set.
  */
 export async function create(formData: FormData): Promise<void> {

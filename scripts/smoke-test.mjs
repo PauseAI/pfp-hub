@@ -268,7 +268,7 @@ async function main() {
   check(
     'the form of what is added adds nothing by being opened',
     newForm.status === 200 &&
-      newForm.html.includes('Create roadmap') &&
+      newForm.html.includes('Create stream without application') &&
       sql('select count(*) from groups') === '0',
   )
   const added = await post('/manage?kind=quick_actions', adding, { cookie })
