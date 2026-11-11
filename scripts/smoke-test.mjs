@@ -149,6 +149,15 @@ async function main() {
     'a wrong ZIP is refused',
     badZip.status === 400 && (await badZip.json()).error === 'invalid zip',
   )
+  // A caller without Netlify's signature has five requests a day (lib/join.ts), and those were
+  // three of them: whatever else is posted to /api/join here has to fit before this.
+  await post('/api/join', signup)
+  await post('/api/join', signup)
+  const sixth = await post('/api/join', signup)
+  check(
+    'the sixth request of a day from a caller without Netlify is refused',
+    sixth.status === 429 && (await sixth.json()).error === 'rate limited',
+  )
   check('GET /api/join is not allowed', (await get('/api/join')).status === 405)
 
   console.log('Signing in')

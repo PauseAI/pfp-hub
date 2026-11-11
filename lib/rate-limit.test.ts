@@ -3,7 +3,10 @@ import { allow } from './rate-limit'
 
 const twoAMinute = { limit: 2, windowMs: 60_000 }
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('allow', () => {
   it('lets a key through until it has used up its limit', () => {
@@ -39,22 +42,36 @@ describe('allow', () => {
     expect(allow('test', 'a', twoAMinute)).toBe(true)
   })
 
-  it('cannot be made to forget a count by a flood of other keys', () => {
-    vi.useFakeTimers()
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  it('gives every bucket its own room: a flood in one takes none from another', () => {
     const twoAnHour = { limit: 2, windowMs: 3_600_000 }
     allow('test', 'counted', twoAnHour)
     allow('test', 'counted', twoAnHour)
 
-    // More keys than the store holds: the ones it has no room for are refused.
-    const flood = Array.from({ length: 50_010 }, (_, n) => allow('flood', `key${n}`, twoAMinute))
-    expect(flood.filter(Boolean)).toHaveLength(49_999)
-    expect(allow('test', 'new', twoAMinute)).toBe(false)
+    // More callers than a bucket remembers.
+    for (let n = 0; n < 50_010; n++) allow('flood', `key${n}`, twoAMinute)
 
-    // Once their window has passed, the flood's counters make room; the count that was still
-    // running when the flood came is still there.
-    vi.advanceTimersByTime(61_000)
     expect(allow('test', 'new', twoAMinute)).toBe(true)
     expect(allow('test', 'counted', twoAnHour)).toBe(false)
+  })
+
+  it('forgets the caller quiet longest when a bucket is full, and refuses nobody for it', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const oneADay = { limit: 1, windowMs: 86_400_000 }
+    allow('test', 'quiet', oneADay)
+    allow('test', 'busy', oneADay)
+
+    // As many other callers as the bucket remembers, each let in; `busy` asks again midway.
+    const flood = (from: number) =>
+      Array.from({ length: 25_000 }, (_, n) => allow('test', `key${from + n}`, oneADay))
+    expect(flood(0).every(Boolean)).toBe(true)
+    expect(warn).not.toHaveBeenCalled()
+    expect(allow('test', 'busy', oneADay)).toBe(false)
+    expect(flood(25_000).every(Boolean)).toBe(true)
+
+    expect(allow('test', 'busy', oneADay)).toBe(false)
+    expect(allow('test', 'quiet', oneADay)).toBe(true)
+    expect(warn.mock.calls).toEqual([
+      ['[rate-limit] test is full: it forgets callers whose counts still run'],
+    ])
   })
 })

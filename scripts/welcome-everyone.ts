@@ -5,8 +5,8 @@
 // again whenever a welcome failed (the server logs "[join] the welcome email could not be
 // sent"). Never twice to one person or inbox, so it can be stopped and run again at any point.
 // `--dry-run` only counts. `--max` stops after that many mails. Every run stops at the hub-wide
-// cap of welcome mails an hour (WELCOME_CAP_PER_HOUR); while HUB_LIVE, the hub's own hourly
-// catch-up goes on from there.
+// cap of welcome mails an hour (WELCOME_CAP_PER_HOUR) and then emails the admins that it is
+// reached; while HUB_LIVE, the hub's own hourly catch-up goes on from there.
 // `--only` sends to these addresses only, if they are to get it (the test before the launch).
 // Uses DATABASE_URL, BETTER_AUTH_URL (the links) and RESEND_API_KEY.
 import './load-env'

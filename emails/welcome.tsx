@@ -39,3 +39,32 @@ export function WelcomeEmail({ url, name }: { url: string; name: string | null }
     </EmailLayout>
   )
 }
+
+export const capReachedSubject = 'The hub has reached its cap of welcome emails'
+
+/**
+ * To every admin, once a day at most, when the hub has sent as many welcome emails within an
+ * hour as it sends (`WELCOME_CAP_PER_HOUR`): signups in honest numbers never get there.
+ * `waiting` is how many people are still to welcome.
+ */
+export function CapReachedEmail({ cap, waiting }: { cap: number; waiting: number }) {
+  return (
+    <EmailLayout preview={`${cap} welcome emails within an hour.`}>
+      <Paragraph>
+        The hub has sent {cap} welcome emails within an hour, and it sends no more than that.
+      </Paragraph>
+      <Paragraph>
+        No signup is lost: every one is recorded, and whoever is over the cap gets the welcome email
+        later, up to {cap} an hour. Right now{' '}
+        {waiting === 1 ? '1 person waits' : `${waiting} people wait`} for theirs.
+      </Paragraph>
+      <Paragraph>
+        So many signups within an hour mean that a mailing or a post did very well, or that somebody
+        is feeding the signup form addresses. If you know of nothing that explains them, have the
+        newest signups looked at before the hub writes to them all (the hub’s README, Welcome
+        email).
+      </Paragraph>
+      <Paragraph>This is the only email about it for a day.</Paragraph>
+    </EmailLayout>
+  )
+}

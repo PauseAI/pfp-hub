@@ -19,15 +19,17 @@ import { isZip, stateOfZip } from './zip'
 const CONFIRMATION_URL = 'https://peopleforapause.org/join#joined'
 const MAX_BODY_BYTES = 16 * 1024
 
-const TEN_MINUTES = 10 * 60 * 1000
+const DAY = 24 * 60 * 60 * 1000
 // One visitor of the website, whom a request that Netlify signed names (lib/netlify.ts). A
-// lecture hall signs up from one address. The visitors share no limit: a mailing's busiest
-// ten minutes pass, and no few of them can use up what the others need.
-const PER_VISITOR = { limit: 100, windowMs: TEN_MINUTES }
+// person signs up once, a lecture hall behind one address still can, and a script from one
+// address stops here. Every request counts, also one for an address the hub has: an allowance
+// that such a request left alone would tell whether an address is known (CLAUDE.md, rule 8).
+// The visitors share no limit: no few of them can use up what the others need.
+const PER_VISITOR = { limit: 60, windowMs: DAY }
 // One address that connected to Railway with a request Netlify did not sign for the website:
 // it did not come from the website's form, whatever it says of itself. Nobody who signs up
 // does that.
-const WITHOUT_NETLIFY = { limit: 10, windowMs: TEN_MINUTES }
+const WITHOUT_NETLIFY = { limit: 5, windowMs: DAY }
 // Per email address there is nothing to count: an address is recorded once
 // (data/signups.ts), and sending it again does nothing.
 

@@ -92,7 +92,7 @@ describe('the website’s visitor', () => {
   it('is whom Netlify names on a request it signed', () => {
     expect(named('203.0.113.7', netlifySignature())).toBe('203.0.113.7')
     expect(named('203.0.113.7:54321', netlifySignature())).toBe('203.0.113.7')
-    expect(named('2001:db8:1:2:3:4:5:6', netlifySignature())).toBe('2001:db8:1:2::/64')
+    expect(named('2001:db8:1:2:3:4:5:6', netlifySignature())).toBe('2001:db8:1::/48')
   })
 
   it('is nobody on a request without a signature, whomever it names', () => {

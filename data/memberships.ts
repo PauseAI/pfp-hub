@@ -1,5 +1,5 @@
 import type { GroupKind } from '@/generated/prisma/client'
-import type { Person } from './people'
+import { listAdminEmails, type Person } from './people'
 import { prisma } from './prisma'
 import { canManage, managedBy, seesMemberContent, SHARED, visibleTo } from './rules'
 
@@ -207,11 +207,7 @@ export async function applyTo(
     if (again.count === 0) return null
   }
   const { lead, ...named } = group
-  const reviewers = lead
-    ? [lead.email]
-    : (await prisma.user.findMany({ where: { isAdmin: true }, select: { email: true } })).map(
-        ({ email }) => email,
-      )
+  const reviewers = lead ? [lead.email] : await listAdminEmails()
   return { group: named, reviewers }
 }
 
