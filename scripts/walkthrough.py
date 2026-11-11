@@ -336,6 +336,8 @@ def member(w):
     """What acceptance opens (Spec 8, 11, 12): the member parts follow the membership alone."""
     page, tid = w.page, w.tid
     w.sign_in("member")
+    expect(tid("announcement")).to_be_visible()
+    expect(tid("announcement-link")).to_have_count(0)
     assert w.cards("yours") == ["card-detroit-area", "card-town-halls", "card-quick-actions"], w.cards("yours")
     expect(tid("card-detroit-area")).to_contain_text("Next meeting: Thu Nov 12, 7 pm · Royal Oak Public Library")
     expect(tid("card-town-halls")).to_contain_text("Up next: Prepare your question")
@@ -612,6 +614,28 @@ def admin(w):
     tid("back").click()
     expect(tid("next-meeting")).to_contain_text("Thu Nov 26, 7 pm · Zoom")
     expect(tid("luma")).to_have_attribute("href", "https://lu.ma/pfp-detroit-zoom")
+
+    # The announcement bar: the seed's, changed, taken down, and set again for the pages after.
+    w.home()
+    expect(tid("announcement")).to_contain_text("March for an AI Treaty")
+    tid("announcement-link").click()
+    expect(page.get_by_label("Link")).to_have_value("https://luma.com/pfp")
+    w.shot("announcement")
+    page.get_by_label("Text").fill("Town hall on Thursday")
+    page.get_by_label("Link").fill("")
+    tid("save").click()
+    expect(tid("saved")).to_be_visible()
+    expect(tid("announcement")).to_have_text("Town hall on Thursday")
+    expect(tid("announcement").locator("a")).to_have_count(0)
+    tid("take-down").click()
+    expect(tid("announcement")).to_have_count(0)
+    expect(tid("take-down")).to_have_count(0)
+    w.shot("announcement-none")
+    page.get_by_label("Text").fill("March for an AI Treaty, Saturday")
+    page.get_by_label("Link").fill("https://luma.com/pfp")
+    page.get_by_label("Last day").fill("2099-12-31")
+    tid("save").click()
+    expect(tid("announcement").locator("a")).to_have_attribute("href", "https://luma.com/pfp")
 
     # Add to the hub: a stream, empty but for its name, at an address from the name. Its content first.
     w.home()

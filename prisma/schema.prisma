@@ -241,3 +241,15 @@ model StepProgress {
   @@id([userId, stepId])
   @@map("step_progress")
 }
+
+/// The bar below the top bar of every page behind sign-in: one row or none. It shows until
+/// its last day has passed, in the hub's day (lib/announcement.ts).
+model Announcement {
+  id        Int      @id @default(1)
+  text      String
+  url       String?
+  lastDay   DateTime @map("last_day") @db.Date
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("announcements")
+}

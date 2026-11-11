@@ -40,6 +40,8 @@ import type { Person } from './people'
  * 15. A member of a stream or a local group connects Discord: links a Discord account to
  *     themselves, one that no other person has linked. The bot then gives them on the server
  *     the roles of what they are a member of, and only those of the hub's roles (lib/discord.ts).
+ * 16. Anyone signed in reads the announcement until its last day has passed; admins alone set
+ *     it, change it, and take it down (data/announcement.ts).
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

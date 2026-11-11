@@ -1,14 +1,18 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { currentAnnouncement, type Announcement } from '@/data/announcement'
 import type { Person } from '@/data/people'
-import { initialsOf } from '@/lib/format'
+import { hubToday } from '@/lib/announcement'
+import { initialsOf, webLink } from '@/lib/format'
+import { ExternalMark } from './ui'
 
 /**
  * The frame of every page behind sign-in: the top bar and the page's column, `wide` for the
  * card grids, narrow for reading. The bar is sticky, so its red and blue ribbon is in every
- * screenful; the person's initials open their profile (Spec 17).
+ * screenful; the person's initials open their profile (Spec 17). Below it, while there is one,
+ * the announcement an admin set (`/announcement`).
  */
-export function HubFrame({
+export async function HubFrame({
   person,
   wide = false,
   children,
@@ -17,6 +21,7 @@ export function HubFrame({
   wide?: boolean
   children: ReactNode
 }) {
+  const announcement = person && (await currentAnnouncement(person, hubToday()))
   return (
     <>
       <header className="sticky top-0 z-10 bg-paper">
@@ -47,11 +52,36 @@ export function HubFrame({
         </div>
         <div className="h-[5px] bg-[linear-gradient(90deg,var(--color-red)_50%,var(--color-blue)_50%)]" />
       </header>
+      {announcement && <AnnouncementBar announcement={announcement} />}
       <main
         className={`mx-auto w-full px-4 pt-6 pb-24 sm:px-6 sm:pt-8 ${wide ? 'max-w-[1040px]' : 'max-w-[800px]'}`}
       >
         {children}
       </main>
     </>
+  )
+}
+
+/** The announcement: its text, all of it the link where it has one. */
+function AnnouncementBar({ announcement }: { announcement: Announcement }) {
+  const link = webLink(announcement.url)
+  return (
+    <div className="border-b-2 border-ink bg-blue-tint" data-testid="announcement">
+      <p className="mx-auto w-full max-w-[1040px] px-4 py-2.5 text-[15px] font-bold sm:px-6">
+        {link ? (
+          <a
+            href={link.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline decoration-blue decoration-2 underline-offset-2 hover:text-blue"
+          >
+            {announcement.text}
+            <ExternalMark />
+          </a>
+        ) : (
+          announcement.text
+        )}
+      </p>
+    </div>
   )
 }
