@@ -14,7 +14,7 @@ import { Block, button, Crumb, PageHead } from '@/components/ui'
 import type { Person } from '@/data/people'
 import type { GroupKind } from '@/generated/prisma/client'
 import { discordFor } from '@/lib/discord'
-import { KINDS, readKind } from '@/lib/manage'
+import { hasLead, KINDS, readKind } from '@/lib/manage'
 import { requireOnboarded } from '@/lib/session'
 import { create } from './actions'
 
@@ -54,7 +54,8 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
 
 /**
  * The form of what is added: Manage's fields for its kind, empty, and what admins set of it.
- * A stream's lead is the admin who fills it in, unless they name another (Spec 18). The bot
+ * A stream's or local group's lead is the admin who fills it in, unless they name another
+ * (Spec 18). The bot
  * makes the Discord role and channel of a stream and of a local group once it is created.
  */
 function NewForm({ person, kind, error }: { person: Person; kind: GroupKind; error: unknown }) {
@@ -76,7 +77,7 @@ function NewForm({ person, kind, error }: { person: Person; kind: GroupKind; err
         <Block title="Admin" testId="admin">
           <AdminFields
             kind={kind}
-            leadEmail={kind === 'stream' ? person.email : ''}
+            leadEmail={hasLead(kind) ? person.email : ''}
             discord={discord}
             hidden={false}
           />

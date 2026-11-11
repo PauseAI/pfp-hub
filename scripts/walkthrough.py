@@ -353,6 +353,7 @@ def member(w):
     expect(tid("page-head").get_by_test_id("badge")).to_have_text("Joined")
     expect(tid("apply")).to_have_count(0)
     expect(tid("page-head").get_by_test_id("connect-discord")).to_have_text("Connect Discord")
+    expect(tid("discord-consent")).to_contain_text("add you to PFP’s server")
     expect(tid("discord-channel").get_by_test_id("connect-discord")).to_have_attribute(
         "href", "/api/discord/connect?back=%2Fs%2Ftown-halls"
     )
@@ -400,6 +401,7 @@ def member(w):
     expect(tid("page-head")).to_contain_text("Morgan Lee")
     expect(tid("sign-out")).to_be_visible()
     expect(tid("page-head").get_by_test_id("connect-discord")).to_have_attribute("href", "/api/discord/connect?back=%2Fme")
+    expect(tid("discord-consent")).to_contain_text("add you to PFP’s server")
     expect(tid("profile-discord")).to_have_count(0)
     w.shot("profile-connect-discord")
     w.goto("/me?discord=failed")
@@ -569,6 +571,7 @@ def admin(w):
     tid("me").click()
     expect(tid("profile-discord")).to_have_text("Discord: pat_morgan")
     expect(tid("connect-discord")).to_have_count(0)
+    expect(tid("discord-consent")).to_have_count(0)
     w.shot("profile-discord")
     w.goto("/s/town-halls")
     expect(tid("discord-channel").get_by_test_id("open-discord")).to_have_attribute("href", re.compile(r"/100000000000000001$"))
@@ -624,8 +627,9 @@ def admin(w):
     expect(w.page.get_by_text(MILES)).to_have_count(0)
     w.shot("all-groups-without-zip")
     w.open_card("detroit-area")
-    expect(tid("apply")).to_be_visible()  # a local group is joined by an application, by an admin too
-    expect(tid("join")).to_have_count(0)
+    expect(tid("join")).to_have_text("Join group")  # an admin joins a local group at once too
+    expect(tid("apply")).to_have_count(0)
+    w.shot("group-admin")
     expect(tid("members").locator("li")).to_have_count(5)
     expect(tid("page-head")).not_to_contain_text("mi from you")
 
@@ -768,12 +772,13 @@ def admin(w):
     expect(page.get_by_label("Lead’s email")).to_have_value("admin@seed.example")
     w.shot("manage-created-unknown-lead")
 
-    # A local group needs its ZIP code, and no lead; with it, it is on the list of all local groups.
+    # A local group needs its ZIP code, and a lead, the admin unless they name another; with it, it is on the list of
+    # all local groups.
     w.home()
     tid("add-to-hub").click()
     tid("add-local_group").click()
     expect(tid("page-head")).to_contain_text("New local group")
-    expect(page.get_by_label("Lead’s email")).to_have_value("")
+    expect(page.get_by_label("Lead’s email")).to_have_value("admin@seed.example")
     expect(page.get_by_label("Instructions")).to_have_count(0)
     page.get_by_label("Name").fill("Ann Arbor")
     page.get_by_label("Place").fill("Ann Arbor, MI")
@@ -785,8 +790,8 @@ def admin(w):
     tid("create").click()
     expect(page).to_have_url(re.compile(r"/g/ann-arbor$"))
     expect(tid("page-head")).to_contain_text("First Monday of the month, 7 pm")
-    expect(tid("lead")).to_have_count(0)
-    expect(tid("apply")).to_be_visible()
+    expect(tid("lead")).to_have_text("Pat Morgan")
+    expect(tid("badge")).to_have_text("Joined")
     w.goto("/groups")
     expect(tid("card-ann-arbor")).to_contain_text("Ann Arbor, MI")
 

@@ -44,9 +44,9 @@ import type { Person } from './people'
  *     roles (lib/discord.ts). Nobody else gets onto the server through the hub.
  * 16. Anyone signed in reads the announcement until its last day has passed; admins alone set
  *     it, change it, and take it down (data/announcement.ts).
- * 17. An admin joins a stream at once, without an application: a member from then on, like
- *     one whose application was accepted. Nobody else does, and nothing but a stream (and
- *     Quick actions: 7) is joined that way.
+ * 17. An admin joins a stream or a local group at once, without an application: a member
+ *     from then on, like one whose application was accepted. Nobody else does, and nothing
+ *     but these (and Quick actions: 7) is joined that way.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

@@ -44,3 +44,17 @@ export function ConnectDiscord({
     </a>
   )
 }
+
+/**
+ * The one line beside "Connect Discord" (an exception to Spec 27, asked for): what Discord's
+ * consent screen will ask. It has to match the scopes the hub requests (`identify`,
+ * `guilds.join`: lib/discord.ts) and what it keeps of them (the id and the username).
+ */
+export function DiscordConsent() {
+  return (
+    <p className="mt-3 text-[15px] text-muted" data-testid="discord-consent">
+      Discord will ask to let us add you to PFP’s server and see your username and avatar. Nothing
+      else.
+    </p>
+  )
+}

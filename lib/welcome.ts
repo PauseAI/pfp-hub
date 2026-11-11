@@ -1,4 +1,3 @@
-import { listAdminEmails } from '@/data/people'
 import { claimWelcome, listUnwelcomed, releaseWelcome, WELCOME_CAP_PER_HOUR } from '@/data/welcome'
 import {
   CapReachedEmail,
@@ -7,9 +6,9 @@ import {
   WelcomeEmail,
   welcomeSubject,
 } from '@/emails/welcome'
+import { tellAdmins } from './admin-alarm'
 import { sendEmail } from './email'
 import { greetingNameOf } from './format'
-import { allow } from './rate-limit'
 import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 
 /**
@@ -42,32 +41,22 @@ export async function sendWelcome(email: string): Promise<'sent' | 'skipped' | '
   }
 }
 
-const ONCE_A_DAY = { limit: 1, windowMs: 24 * 60 * 60 * 1000 }
-
 /**
  * Emails every admin that the cap of welcome emails is reached, the first time in a day that
- * it is (counted in this process, like the limits: lib/rate-limit.ts). Signups in honest
- * numbers never reach it, so somebody should look. It fails nothing: a mail that cannot be
- * sent is logged.
+ * it is (lib/admin-alarm.ts). Signups in honest numbers never reach it, so somebody should
+ * look.
  */
 async function tellAdminsOfTheCap(): Promise<void> {
-  if (!allow('welcome-cap', 'admins', ONCE_A_DAY)) return
-  try {
-    const waiting = (await listUnwelcomed()).length
-    console.warn(`[welcome] the hourly cap is reached, ${waiting} to welcome: telling the admins`)
-    const mails = (await listAdminEmails()).map((to) =>
-      sendEmail({
-        to,
-        subject: capReachedSubject,
-        body: CapReachedEmail({ cap: WELCOME_CAP_PER_HOUR, waiting }),
-      }),
-    )
-    for (const mail of await Promise.allSettled(mails)) {
-      if (mail.status === 'rejected') throw mail.reason
-    }
-  } catch (error) {
-    console.error('[welcome] the admins could not be told of the cap', error)
-  }
+  await tellAdmins(
+    'welcome-cap',
+    capReachedSubject,
+    async () => {
+      const waiting = (await listUnwelcomed()).length
+      console.warn(`[welcome] the hourly cap is reached, ${waiting} to welcome: telling the admins`)
+      return CapReachedEmail({ cap: WELCOME_CAP_PER_HOUR, waiting })
+    },
+    '[welcome] the admins could not be told of the cap',
+  )
 }
 
 // Resend allowed 10 requests a second per team (measured 2026-11-11), sign-in mails included:

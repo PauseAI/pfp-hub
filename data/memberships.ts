@@ -4,7 +4,7 @@ import { prisma } from './prisma'
 import { canManage, managedBy, seesMemberContent, SHARED, visibleTo } from './rules'
 
 // Where a membership begins and ends (Spec 14, 18; for slice 3's Discord roles, Spec 23):
-// it begins in `decide` (Accept), in `joinStream` (an admin's "Join stream") and, for a lead,
+// it begins in `decide` (Accept), in `admitAdmin` (an admin's "Join stream" or "Join group") and, for a lead,
 // in `addGroup` and `updateSettings` of data/manage.ts; it ends in `undoDecision` (Undo of an
 // acceptance: rejecting someone accepted is Undo, then Reject) and with the group in
 // `removeGroup`. After each the actions bring the person's Discord roles up to date
@@ -121,7 +121,7 @@ export async function joinQuickActions(person: Person, slug: string): Promise<bo
 
 /**
  * A membership that begins without an application: a lead's when they are named, an admin's
- * who joins a stream. Whatever the person was in the group before, they are a member now; one
+ * who joins a stream or a local group. Whatever the person was in the group before, they are a member now; one
  * who is a member already stays as they were. For a transaction of the caller's.
  */
 export function admit(userId: string, groupId: string, deciderId: string) {
@@ -139,22 +139,22 @@ export function admit(userId: string, groupId: string, deciderId: string) {
 }
 
 /**
- * Rule 17: an admin joins a stream at once, without an application, whatever they were in it
- * before. Returns the stream; null, changing nothing, for anybody else and for what is no
- * stream. Their Discord role begins (the caller's `syncRolesLogged`).
+ * Rule 17: an admin joins a stream or a local group at once, without an application, whatever
+ * they were in it before. Returns the group; null, changing nothing, for anybody else and for
+ * what is neither. Their Discord role begins (the caller's `syncRolesLogged`).
  */
-export async function joinStream(
+export async function admitAdmin(
   person: Person,
   slug: string,
 ): Promise<{ kind: GroupKind; slug: string } | null> {
   if (!person.isAdmin) return null
-  const stream = await prisma.group.findFirst({
-    where: { slug, kind: 'stream' },
+  const group = await prisma.group.findFirst({
+    where: { slug, kind: { in: ['stream', 'local_group'] } },
     select: { id: true, kind: true, slug: true },
   })
-  if (!stream) return null
-  await prisma.$transaction(admit(person.id, stream.id, person.id))
-  return { kind: stream.kind, slug: stream.slug }
+  if (!group) return null
+  await prisma.$transaction(admit(person.id, group.id, person.id))
+  return { kind: group.kind, slug: group.slug }
 }
 
 /** Who reviews applications to a group, and the group as its emails name it. */

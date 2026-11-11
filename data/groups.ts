@@ -2,6 +2,7 @@ import type { GroupKind, MembershipStatus, Prisma, Step } from '@/generated/pris
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { canManage, seesMemberContent, visibleTo } from './rules'
+import { hasLead } from '@/lib/manage'
 
 // Rule 1: what anyone signed in may read of a group.
 const publicFields = {
@@ -120,7 +121,7 @@ export async function getGroup(person: Person, slug: string): Promise<GroupPage 
     memberCount: _count.memberships,
     membership,
     canManage: manages,
-    canJoin: person.isAdmin && page.kind === 'stream' && membership !== 'member',
+    canJoin: person.isAdmin && hasLead(page.kind) && membership !== 'member',
     waiting: manages ? ((await countWaiting([page.id])).get(page.id) ?? 0) : null,
     memberContent:
       page.kind !== 'vacancy' && seesMemberContent(person, { leadId }, membership)

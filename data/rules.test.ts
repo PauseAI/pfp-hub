@@ -16,7 +16,7 @@ import {
   applyTo,
   decide,
   joinQuickActions,
-  joinStream,
+  admitAdmin,
   listApplications,
   listMembers,
   listOwnMemberships,
@@ -757,9 +757,12 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     expect(await getGroup(stranger, 'letters')).toMatchObject({ lead: { id: admin.id } })
   })
 
-  it('adds a local group with the lead who was named, or with none; the other kinds have none', async () => {
+  it('adds a local group with the lead who was named, else the admin; the other kinds have none', async () => {
     await addGroup(admin, 'local_group', { name: 'Ann Arbor', zip: '48104' })
-    expect(await getGroup(stranger, 'ann-arbor')).toMatchObject({ lead: null, memberCount: 0 })
+    expect(await getGroup(stranger, 'ann-arbor')).toMatchObject({
+      lead: { id: admin.id },
+      memberCount: 1,
+    })
 
     await addGroup(admin, 'local_group', { name: 'Detroit', zip: '48201' }, named(member.email))
     expect(await getGroup(member, 'detroit')).toMatchObject({
@@ -775,7 +778,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
         named('nobody@example.com'),
       ),
     ).toMatchObject({ leadUnknown: true })
-    expect(await getGroup(stranger, 'austin')).toMatchObject({ lead: null, memberCount: 0 })
+    expect(await getGroup(stranger, 'austin')).toMatchObject({ lead: { id: admin.id } })
 
     expect(
       await addGroup(admin, 'vacancy', { name: 'Media outreach' }, named(member.email)),
@@ -1156,14 +1159,14 @@ describe('rule 16: anyone signed in reads the announcement; admins alone set it'
   })
 })
 
-describe('rule 17: an admin joins a stream at once, without an application', () => {
+describe('rule 17: an admin joins a stream or a local group at once, without an application', () => {
   const own = (person: Person) =>
     prisma.membership.findFirst({ where: { userId: person.id, groupId: stream.id } })
 
   it('makes the admin a member, whatever they were in it before', async () => {
     expect((await getGroup(admin, 'town-halls'))?.canJoin).toBe(true)
 
-    expect(await joinStream(admin, 'town-halls')).toEqual({ kind: 'stream', slug: 'town-halls' })
+    expect(await admitAdmin(admin, 'town-halls')).toEqual({ kind: 'stream', slug: 'town-halls' })
 
     expect(await getGroup(admin, 'town-halls')).toMatchObject({
       membership: 'member',
@@ -1173,27 +1176,33 @@ describe('rule 17: an admin joins a stream at once, without an application', () 
     const joined = await own(admin)
     expect(joined).toMatchObject({ status: 'member', decidedById: admin.id })
     // Joining again changes nothing.
-    await joinStream(admin, 'town-halls')
+    await admitAdmin(admin, 'town-halls')
     expect(await own(admin)).toEqual(joined)
 
     // An admin who had applied, or had been rejected: what they wrote stays.
     const another = await createPerson({ isAdmin: true })
     await createMembership(another.id, stream.id, 'rejected', 'Let me in')
-    await joinStream(another, 'town-halls')
+    await admitAdmin(another, 'town-halls')
     expect(await own(another)).toMatchObject({ status: 'member', applicationText: 'Let me in' })
   })
 
-  it('lets nobody else join that way, and an admin nothing but a stream', async () => {
+  it('makes the admin a member of a local group too', async () => {
+    expect((await getGroup(admin, 'iowa-city'))?.canJoin).toBe(true)
+    expect(await admitAdmin(admin, 'iowa-city')).toEqual({ kind: 'local_group', slug: 'iowa-city' })
+    expect((await getGroup(admin, 'iowa-city'))?.membership).toBe('member')
+  })
+
+  it('lets nobody else join that way, and an admin nothing but a stream or a group', async () => {
     for (const person of [lead, otherLead, applicant, rejected, stranger]) {
-      expect(await joinStream(person, 'town-halls')).toBeNull()
+      expect(await admitAdmin(person, 'town-halls')).toBeNull()
       expect((await getGroup(person, 'town-halls'))?.canJoin).toBe(false)
     }
     await createGroup({ kind: 'vacancy', slug: 'media' })
     await createGroup({ kind: 'quick_actions', slug: 'quick-actions' })
-    for (const slug of ['iowa-city', 'media', 'quick-actions', 'no-such-group']) {
-      expect(await joinStream(admin, slug)).toBeNull()
+    for (const slug of ['media', 'quick-actions', 'no-such-group']) {
+      expect(await admitAdmin(admin, slug)).toBeNull()
     }
-    expect((await getGroup(admin, 'iowa-city'))?.canJoin).toBe(false)
+    expect((await getGroup(admin, 'quick-actions'))?.canJoin).toBe(false)
 
     expect(await prisma.membership.count()).toBe(4)
     expect((await own(applicant))?.status).toBe('pending')

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '@/data/prisma'
 import { WELCOME_CAP_PER_HOUR } from '@/data/welcome'
+import { createPerson } from '@/test/factories'
 import { netlifySignature } from '@/test/netlify'
 import { outbox } from '@/test/outbox'
 import { setEmailTransport } from './email'
@@ -532,5 +533,56 @@ describe('the welcome email of a signup', () => {
     }
 
     expect((await prisma.user.findFirstOrThrow()).welcomedAt).toBeNull()
+  })
+})
+
+describe('what the admins hear of the website’s signature', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const direct = { 'x-forwarded-for': '192.0.2.66' }
+  beforeEach(async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (const email of ['ben@example.com', 'felix@example.com']) {
+      await createPerson({ email, isAdmin: true, welcomedAt: new Date('2026-11-01') })
+    }
+  })
+  const subjects = () => outbox.map((email) => email.subject)
+
+  it('is nothing while every caller stays within its limit', async () => {
+    for (let n = 0; n < 5; n++) await join(bot, direct)
+    await join(bot, throughNetlify('203.0.113.7'))
+    await runLater()
+    expect(outbox).toEqual([])
+  })
+
+  it('is one email each, the first time in a day a caller without Netlify is refused', async () => {
+    for (let n = 0; n < 7; n++) await join(bot, direct)
+    await join(bot, { 'x-forwarded-for': '192.0.2.67', 'x-nf-sign': 'not.a.signature' })
+    await runLater()
+
+    expect(outbox.map((email) => email.to).sort()).toEqual(['ben@example.com', 'felix@example.com'])
+    expect(subjects()[0]).toBe('The hub may be refusing the website’s signups')
+    expect(outbox[0].text.replace(/\s+/g, ' ')).toContain('used up its 5 signups a day')
+
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + DAY - 1)
+    await join(bot, direct)
+    await runLater()
+    expect(outbox).toHaveLength(2)
+
+    vi.setSystemTime(Date.now() + 1)
+    for (let n = 0; n < 6; n++) await join(bot, direct)
+    await runLater()
+    expect(outbox).toHaveLength(4)
+  })
+
+  it('is sent for a signature that does not hold, also when the request is let through', async () => {
+    const forged = { ...direct, 'x-nf-sign': netlifySignature({ secret: 'a guess' }) }
+    expect((await join(bot, forged)).status).toBe(200)
+    await runLater()
+
+    expect(subjects()).toHaveLength(2)
+    expect(outbox[0].text.replace(/\s+/g, ' ')).toContain(
+      'a signature of Netlify that does not hold',
+    )
   })
 })

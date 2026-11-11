@@ -1,5 +1,7 @@
 import { after } from 'next/server'
 import { recordSignup } from '@/data/signups'
+import { SignatureAlarmEmail, signatureAlarmSubject } from '@/emails/signature'
+import { tellAdmins } from './admin-alarm'
 import { readBody } from './body'
 import { peerOf } from './client-ip'
 import { normalizeEmail } from './email-address'
@@ -68,6 +70,21 @@ async function readFields(request: Request): Promise<Fields | null> {
   }
 }
 
+/**
+ * Tells the admins, once a day at most, that a caller was refused without Netlify's signature
+ * or that a signature did not hold: if the website's own requests lost it, its visitors are
+ * held to the limit of callers without Netlify, and nothing else would say so (README, Who a
+ * limit counts, 4).
+ */
+async function alarm(what: 'refused' | 'signature'): Promise<void> {
+  await tellAdmins(
+    'join-signature',
+    signatureAlarmSubject,
+    async () => SignatureAlarmEmail({ what }),
+    '[join] the admins could not be told of the signature',
+  )
+}
+
 async function welcome(email: string): Promise<void> {
   try {
     if ((await sendWelcome(email)) === 'capped') {
@@ -95,8 +112,11 @@ export async function handleJoin(
     : allow('join:peer', peerOf(request.headers), WITHOUT_NETLIFY)
   if (!allowed) {
     console.warn(`[join] rate-limited by ${visitor ? 'visitor' : 'peer'}`)
+    if (!visitor) later(() => alarm('refused'))
     return answer(request, 429, { ok: false, error: 'rate limited' })
   }
+  // A signature that is there and does not hold (lib/netlify.ts logs why).
+  if (!visitor && request.headers.has('x-nf-sign')) later(() => alarm('signature'))
 
   const fields = await readFields(request)
   if (!fields) return answer(request, 400, { ok: false, error: 'bad request' })
