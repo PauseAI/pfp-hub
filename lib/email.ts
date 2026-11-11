@@ -7,6 +7,8 @@ import { env } from './env'
 // rendered here and handed to one transport.
 
 export const FROM = 'People for a Pause <hello@pfpai.org>'
+/** Replies go here unless a mail names its own Reply-To: hello@pfpai.org may have no mailbox yet. */
+export const REPLY_TO = 'felix@pfpai.org'
 
 export type OutgoingEmail = {
   from: string
@@ -68,7 +70,7 @@ export async function sendEmail(email: {
     from: email.from ?? FROM,
     to: email.to,
     subject: email.subject,
-    ...(email.replyTo && { replyTo: email.replyTo }),
+    replyTo: email.replyTo ?? REPLY_TO,
     html: await render(email.body),
     text: await render(email.body, { plainText: true }),
   })
