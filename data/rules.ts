@@ -1,4 +1,4 @@
-import type { Group, MembershipStatus, Prisma } from '@/generated/prisma/client'
+import type { Group, GroupKind, MembershipStatus, Prisma } from '@/generated/prisma/client'
 import type { Person } from './people'
 
 /**
@@ -9,13 +9,14 @@ import type { Person } from './people'
  * 2. A person reads their own rows: their profile, their memberships with what they wrote
  *    when applying, their progress.
  * 3. A member reads what their group keeps for members: instructions, resources, the next
- *    meeting, the Discord channel, and who else is a member (not of Quick actions: 7).
+ *    meeting, the Discord channel, and who else is a member (not of Quick actions: 7; and
+ *    whoever is accepted for a vacancy is a member of nothing, Spec 16).
  * 4. A lead also reads every membership of their groups: the applications, whatever came of
  *    them, with what a lead reviews of each applicant.
  * 5. Admins read and manage everything.
  * 6. A profile is read by its owner; by anyone if it is a lead's, whose name stands on public
- *    pages; by the members of a group the person is a member of; by the lead of a group they
- *    are in or applied to (Spec 17).
+ *    pages; by the members of a stream or a local group the person is a member of; by the lead
+ *    of a group they are in or applied to (Spec 17).
  *
  * 7. Anyone signed in joins Quick actions, at once. Everything else is joined by an application
  *    that its lead accepts. Having joined Quick actions shows nobody to anybody: not in a list
@@ -35,7 +36,7 @@ import type { Person } from './people'
  *     and undo a decision, which makes it wait again. Admins alone decide those of a vacancy
  *     and of a group without a lead. A lead's own membership is nobody's to undo.
  * 14. A hidden group is left out of every list and page for whoever does not manage it, and
- *     takes no applications.
+ *     takes no applications; hidden Quick actions nobody joins.
  * 15. A member of a stream or a local group connects Discord: links a Discord account to
  *     themselves, one that no other person has linked. The bot then gives them on the server
  *     the roles of what they are a member of, and only those of the hub's roles (lib/discord.ts).
@@ -47,6 +48,12 @@ import type { Person } from './people'
  */
 
 type Led = Pick<Group, 'leadId'>
+
+/**
+ * Rules 3 and 6: the kinds whose members see each other. Everyone joins Quick actions alone,
+ * and whoever is accepted for a vacancy is a member of nothing (Spec 16).
+ */
+export const SHARED: readonly GroupKind[] = ['stream', 'local_group']
 
 /** Rules 4, 5 and 10: the group's lead, or an admin. */
 export function canManage(person: Person, group: Led): boolean {

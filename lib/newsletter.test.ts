@@ -51,6 +51,28 @@ describe("MailerLite's unsubscribe webhook", () => {
     expect(await flag()).toBeNull()
   })
 
+  it('stops reading a body that goes on beyond the limit, whatever length it names', async () => {
+    let sent = 0
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += 1
+        controller.enqueue(new Uint8Array(64 * 1024))
+      },
+    })
+    const response = await handleNewsletterWebhook(
+      new Request('https://hub.test/api/newsletter/webhook', {
+        method: 'POST',
+        body: endless,
+        headers: { signature: sign('') },
+        duplex: 'half',
+      } as RequestInit),
+    )
+
+    expect(response.status).toBe(413)
+    // 1 MB is 16 such chunks: a few more may have been asked for ahead, not the whole stream.
+    expect(sent).toBeLessThan(32)
+  })
+
   it('refuses everything while no secret is set', async () => {
     delete process.env.MAILERLITE_WEBHOOK_SECRET
     expect((await webhook(unsubscribed, sign(unsubscribed))).status).toBe(401)

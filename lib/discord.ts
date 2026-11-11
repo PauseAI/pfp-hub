@@ -135,7 +135,17 @@ export async function connectDiscord(person: Person, code: string): Promise<Conn
   const { data: user } = await call<{ id: string; username: string }>('GET', '/users/@me', {
     token,
   })
-  if ((await linkDiscord(person, user.id, user.username)) === 'taken') return 'taken'
+  // Another account than the one they had connected: that one loses the hub's roles first, so
+  // that a person holds them with one account at a time and loses them with it on an Undo.
+  // If Discord fails here, nothing is linked yet and the person tries again.
+  const linked = await discordRolesOf(person.id)
+  const before = linked && linked.discordUserId !== user.id ? linked : null
+  if (before) await setRoles(before.discordUserId, [], before.managed)
+  if ((await linkDiscord(person, user.id, user.username)) === 'taken') {
+    // They keep the account they had, and its roles.
+    if (before) await setRoles(before.discordUserId, before.wanted, before.managed)
+    return 'taken'
+  }
   const roles = await discordRolesOf(person.id)
   // 201: added with the roles; 204: on the server already, and the roles are not touched.
   const { status } = await call('PUT', `/guilds/${config.guildId}/members/${user.id}`, {
@@ -146,24 +156,30 @@ export async function connectDiscord(person: Person, code: string): Promise<Conn
 }
 
 /**
- * Gives the person on the server the roles of the streams and local groups they are a member
- * of and takes away the hub's other roles. Does nothing for one who has not connected Discord
- * or is not on the server (left it, or was removed).
+ * Gives a Discord account on the server the `wanted` ones of the roles the hub manages and
+ * takes its others of them away. Does nothing for one who is not on the server (left it, or
+ * was removed).
  */
-export async function syncRoles(userId: string): Promise<void> {
-  const config = env.discord
-  if (!config) return
-  const roles = await discordRolesOf(userId)
-  if (!roles) return
-  const member = `/guilds/${config.guildId}/members/${roles.discordUserId}`
+async function setRoles(discordUserId: string, wanted: string[], managed: string[]) {
+  const member = `/guilds/${env.discord!.guildId}/members/${discordUserId}`
   const { status, data } = await call<{ roles: string[] }>('GET', member, { allow: [404] })
   if (status === 404) return
   const has = new Set(data.roles)
-  for (const role of roles.wanted.filter((role) => !has.has(role))) {
+  for (const role of wanted.filter((role) => !has.has(role))) {
     await call('PUT', `${member}/roles/${role}`)
   }
-  const unwanted = roles.managed.filter((role) => has.has(role) && !roles.wanted.includes(role))
+  const unwanted = managed.filter((role) => has.has(role) && !wanted.includes(role))
   for (const role of unwanted) await call('DELETE', `${member}/roles/${role}`)
+}
+
+/**
+ * Gives the person on the server the roles of the streams and local groups they are a member
+ * of and takes away the hub's other roles. Does nothing for one who has not connected Discord.
+ */
+export async function syncRoles(userId: string): Promise<void> {
+  if (!env.discord) return
+  const roles = await discordRolesOf(userId)
+  if (roles) await setRoles(roles.discordUserId, roles.wanted, roles.managed)
 }
 
 /** `syncRoles` for each, logging instead of throwing: for the actions' `after()`. */
@@ -204,12 +220,38 @@ async function makePrivate(channelId: string, roleId: string): Promise<void> {
   }
 }
 
+// One run at a time for a group. An admin's Add and every Save of theirs ask for
+// `ensureGroupDiscord`, and two runs at the same moment each find no role and make one: three
+// roles and channels for one stream, on production on 2026-11-11. The runs that wait are kept
+// on globalThis like the limits' counters: one line per group in this process, and the hub is
+// one process. `npm run discord-sync` is another: do not run it while admins add groups.
+const globalForDiscord = globalThis as unknown as { discordRuns?: Map<string, Promise<void>> }
+const runs = (globalForDiscord.discordRuns ??= new Map<string, Promise<void>>())
+
+/** Runs `work` once the runs before it for this group have ended, however they ended. */
+function inTurn<Result>(groupId: string, work: () => Promise<Result>): Promise<Result> {
+  const run = (runs.get(groupId) ?? Promise.resolve()).then(work)
+  const ended = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  runs.set(groupId, ended)
+  void ended.then(() => {
+    if (runs.get(groupId) === ended) runs.delete(groupId)
+  })
+  return run
+}
+
 /**
  * Gives a stream or a local group what it lacks of its role and its private channel (a new
  * one is named like its page's address). Returns false for a group that has none (Quick
  * actions, a vacancy) or does not exist. Throws if Discord refuses.
  */
-export async function ensureGroupDiscord(groupId: string): Promise<boolean> {
+export function ensureGroupDiscord(groupId: string): Promise<boolean> {
+  return inTurn(groupId, () => ensure(groupId))
+}
+
+async function ensure(groupId: string): Promise<boolean> {
   const config = env.discord
   const group = await discordOfGroup(groupId)
   if (!config || !group || !(WITH_DISCORD as readonly string[]).includes(group.kind)) return false
@@ -263,10 +305,14 @@ export function channelIdOf(typed: string): string | null {
  * one it had goes if the hub made it and nobody has written in it. 'unknown-channel' if the
  * server has no such channel, false for a group without Discord; throws if Discord refuses.
  */
-export async function tieChannel(
+export function tieChannel(
   groupId: string,
   channelId: string,
 ): Promise<true | false | 'unknown-channel'> {
+  return inTurn(groupId, () => tie(groupId, channelId))
+}
+
+async function tie(groupId: string, channelId: string): Promise<true | false | 'unknown-channel'> {
   const config = env.discord
   if (!config) return false
   const found = await call<{ guild_id?: string; type: number }>('GET', `/channels/${channelId}`, {
@@ -285,7 +331,7 @@ export async function tieChannel(
   if (!group.discordRoleId) {
     // The role first, and with it no channel of its own: the tied one is.
     await setGroupDiscord(groupId, { discordChannelId: channelId })
-    await ensureGroupDiscord(groupId)
+    await ensure(groupId)
   }
   const { discordRoleId: roleId } = (await discordOfGroup(groupId))!
   await makePrivate(channelId, roleId!)

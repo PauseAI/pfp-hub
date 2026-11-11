@@ -358,6 +358,16 @@ describe('rule 7: anyone signed in joins Quick actions, and nothing else, withou
     expect(await listMembers(admin, quick.id)).toHaveLength(2)
   })
 
+  it('makes those accepted for one vacancy no members who see each other', async () => {
+    const vacancy = await createGroup({ kind: 'vacancy', slug: 'media' })
+    await createMembership(stranger.id, vacancy.id, 'member')
+    await createMembership(applicant.id, vacancy.id, 'member')
+
+    expect(await listMembers(stranger, vacancy.id)).toBeNull()
+    expect(await getProfile(stranger, applicant.id)).toBeNull()
+    expect(await getProfile(applicant, stranger.id)).toBeNull()
+  })
+
   it('lets nobody into a stream, a local group or a vacancy that way', async () => {
     await createGroup({ kind: 'vacancy', slug: 'media' })
 
@@ -985,6 +995,13 @@ describe('rule 14: a hidden group is for those who manage it only', () => {
       expect((await listOwnGroups(person)).map(({ slug }) => slug)).not.toContain('town-halls')
     }
     expect(await applyTo(stranger, stream.id, 'Let me in')).toBeNull()
+  })
+
+  it('lets nobody join Quick actions that are hidden', async () => {
+    const quick = await createGroup({ kind: 'quick_actions', slug: 'quick-actions', hidden: true })
+
+    expect(await joinQuickActions(stranger, 'quick-actions')).toBe(false)
+    expect(await prisma.membership.count({ where: { groupId: quick.id } })).toBe(0)
   })
 
   it('shows it to its lead and to admins, marked hidden, with the applications waiting', async () => {

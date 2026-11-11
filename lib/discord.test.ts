@@ -154,6 +154,15 @@ describe('a group’s role and channel', () => {
     expect(calls.filter((call) => !call.startsWith('GET'))).toEqual([])
   })
 
+  it('are made once by runs that start at the same moment: Add, and a Save right after it', async () => {
+    const group = await createGroup()
+
+    await Promise.all([1, 2, 3].map(() => ensureGroupDiscord(group.id)))
+
+    expect([...roles]).toEqual([OTHER_ROLE, (await groupRow(group.id)).discordRoleId])
+    expect([...channels.keys()]).toEqual([(await groupRow(group.id)).discordChannelId])
+  })
+
   it('are not made for Quick actions or a vacancy', async () => {
     for (const kind of ['quick_actions', 'vacancy'] as const) {
       const group = await createGroup({ kind })
@@ -300,6 +309,35 @@ describe('Connect Discord', () => {
 
     expect(await connectDiscord(person, 'code')).toBe('taken')
     expect(members.has(USER)).toBe(false)
+  })
+
+  it('takes the hub’s roles from the account the person had connected before', async () => {
+    const before = '800000000000000002'
+    const person = await createPerson({ discordUserId: before, discordName: 'jo_before' })
+    const group = await createGroup({ discordRoleId: '500000000000000001' })
+    await createMembership(person.id, group.id, 'member')
+    members.set(before, [OTHER_ROLE, '500000000000000001'])
+
+    expect(await connectDiscord(person, 'code')).toBe('connected')
+
+    expect(members.get(before)).toEqual([OTHER_ROLE])
+    expect(members.get(USER)).toEqual(['500000000000000001'])
+  })
+
+  it('leaves the account they had its roles when the other one is somebody else’s', async () => {
+    const before = '800000000000000002'
+    await createPerson({ discordUserId: USER })
+    const person = await createPerson({ discordUserId: before })
+    const group = await createGroup({ discordRoleId: '500000000000000001' })
+    await createMembership(person.id, group.id, 'member')
+    members.set(before, ['500000000000000001'])
+
+    expect(await connectDiscord(person, 'code')).toBe('taken')
+
+    expect(members.get(before)).toEqual(['500000000000000001'])
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).discordUserId).toBe(
+      before,
+    )
   })
 })
 

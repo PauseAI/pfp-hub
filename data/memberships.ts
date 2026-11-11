@@ -1,7 +1,7 @@
 import type { GroupKind } from '@/generated/prisma/client'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { canManage, managedBy, seesMemberContent } from './rules'
+import { canManage, managedBy, seesMemberContent, SHARED, visibleTo } from './rules'
 
 // Where a membership begins and ends (Spec 14, 18; for slice 3's Discord roles, Spec 23):
 // it begins in `decide` (Accept) and, for a newly named lead, in `updateSettings` of
@@ -48,12 +48,13 @@ export function listOwnMemberships(person: Person) {
 
 /**
  * Rule 3: who is a member of a group, by name; null unless the person is one or manages it.
- * Quick actions, which everyone joins alone, shows its members to those who manage it only.
+ * Quick actions, which everyone joins alone, and a vacancy, whose accepted applicants are no
+ * members (Spec 16), show theirs to those who manage them only.
  */
 export async function listMembers(person: Person, groupId: string) {
   const group = await standing(person, groupId)
   if (!group || !seesMemberContent(person, group, group.membership)) return null
-  if (group.kind === 'quick_actions' && !canManage(person, group)) return null
+  if (!SHARED.includes(group.kind) && !canManage(person, group)) return null
   const members = await prisma.membership.findMany({
     where: { groupId, status: 'member' },
     orderBy: { user: { name: 'asc' } },
@@ -102,11 +103,11 @@ export async function listApplications(person: Person, groupId: string) {
 /**
  * Rule 7: joins Quick actions, at once and without an application. Anything else is joined
  * by an application its lead accepts: for a stream, a local group or a vacancy this returns
- * false and changes nothing.
+ * false and changes nothing, as it does for Quick actions that are hidden (rule 14).
  */
 export async function joinQuickActions(person: Person, slug: string): Promise<boolean> {
   const group = await prisma.group.findFirst({
-    where: { slug, kind: 'quick_actions' },
+    where: { slug, kind: 'quick_actions', ...visibleTo(person) },
     select: { id: true },
   })
   if (!group) return false

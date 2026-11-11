@@ -2,6 +2,7 @@ import type { Hours, Prisma } from '@/generated/prisma/client'
 import { stateOfZip } from '@/lib/zip'
 import type { Person } from './people'
 import { prisma } from './prisma'
+import { SHARED } from './rules'
 
 const profileFields = {
   id: true,
@@ -28,8 +29,8 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
         some: {
           status: 'member',
           group: {
-            // Everyone joins Quick actions, alone: it shows nobody to anybody.
-            kind: { not: 'quick_actions' },
+            // Not Quick actions or a vacancy: they show nobody to anybody.
+            kind: { in: [...SHARED] },
             memberships: { some: { userId: viewer.id, status: 'member' } },
           },
         },
