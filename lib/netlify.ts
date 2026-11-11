@@ -6,15 +6,16 @@ import { env } from './env'
 // website's netlify.toml is marked `signed`, so Netlify adds X-Nf-Sign to every request it
 // sends on: a JWS (header.claims.signature, each base64url) signed with HMAC-SHA256 and
 // JOIN_SIGNING_SECRET, which the Netlify site and the hub both hold. Its claims name the site
-// and an expiry (deploy_context, exp, iss, netlify_id, site_url). Nobody without the secret
-// can make one, and a visitor never sees the one on their own request: a request that carries
-// a valid one came through the website's proxy.
+// and an expiry five minutes ahead (deploy_context, exp, iss, netlify_id, site_url). Nobody
+// without the secret can make one, and Netlify writes it over whatever a visitor sent under
+// that name: a request that carries a valid one came through the proxy of the website, or of
+// a deploy preview of it. Whoever can deploy the website could have Netlify sign requests to
+// a server of their own, and so see signatures: the people who could change the form itself.
 
 /**
- * The website's visitor, on a request that Netlify's proxy signed; null on every other one.
- * Netlify names the visitor in X-Nf-Client-Connection-Ip and writes that header itself,
- * whatever the visitor sent under its name. From a caller without the signature the header
- * is a claim, and counts for nothing.
+ * Whom a signed request counts as: the website's visitor, whom Netlify names in
+ * X-Nf-Client-Connection-Ip (it writes that header itself too). Null for a request that
+ * Netlify did not sign for the website: there the header is a claim, and counts for nothing.
  */
 export function visitorOf(headers: Headers): string | null {
   const token = headers.get('x-nf-sign')
@@ -28,8 +29,11 @@ export function visitorOf(headers: Headers): string | null {
     return null
   }
   const visitor = addressIn(headers.get('x-nf-client-connection-ip'))
-  if (!visitor) console.warn('[netlify] a signed request names no visitor')
-  return visitor
+  if (visitor) return visitor
+  // Netlify has named one on every request so far. Counted by the address that connected,
+  // such requests would have an allowance for each of Netlify's addresses: they share one.
+  console.warn('[netlify] a signed request names no visitor')
+  return 'unnamed'
 }
 
 /** Why `token` is not Netlify's signature on a request of the website's proxy; null if it is. */

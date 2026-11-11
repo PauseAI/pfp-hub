@@ -24,8 +24,9 @@ const TEN_MINUTES = 10 * 60 * 1000
 // lecture hall signs up from one address. The visitors share no limit: a mailing's busiest
 // ten minutes pass, and no few of them can use up what the others need.
 const PER_VISITOR = { limit: 100, windowMs: TEN_MINUTES }
-// One address that connected to Railway with a request Netlify did not sign: it did not come
-// from the website's form, whatever it says of itself. Nobody who signs up does that.
+// One address that connected to Railway with a request Netlify did not sign for the website:
+// it did not come from the website's form, whatever it says of itself. Nobody who signs up
+// does that.
 const WITHOUT_NETLIFY = { limit: 10, windowMs: TEN_MINUTES }
 // Per email address there is nothing to count: an address is recorded once
 // (data/signups.ts), and sending it again does nothing.
@@ -41,13 +42,15 @@ function answer(request: Request, status: number, body: { ok: boolean; error?: s
 const FIELDS = ['name', 'email', 'zip', 'src', '_gotcha'] as const
 type Fields = Record<(typeof FIELDS)[number], string>
 
-/** The form's fields, each as one line of text; null if the body cannot be read as a form. */
+/**
+ * The form's fields, each as one line of text; null if the body cannot be read as a form: it
+ * is longer than a signup can be, it broke off, or it is none.
+ */
 async function readFields(request: Request): Promise<Fields | null> {
-  // Longer than a signup can be: not read.
-  const body = await readBody(request, MAX_BODY_BYTES)
-  if (!body) return null
   const type = request.headers.get('content-type') ?? ''
   try {
+    const body = await readBody(request, MAX_BODY_BYTES)
+    if (!body) return null
     const raw: unknown = type.includes('application/json')
       ? JSON.parse(new TextDecoder().decode(body))
       : Object.fromEntries(

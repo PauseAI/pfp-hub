@@ -119,11 +119,11 @@ describe('the website’s visitor', () => {
     ])
   })
 
-  it('is nobody where a signed request names none', () => {
+  it('is one and the same for every signed request that names none', () => {
     const warn = warned()
 
-    expect(named('not an address', netlifySignature())).toBeNull()
-    expect(visitorOf(new Headers({ 'x-nf-sign': netlifySignature() }))).toBeNull()
+    expect(named('not an address', netlifySignature())).toBe('unnamed')
+    expect(visitorOf(new Headers({ 'x-nf-sign': netlifySignature() }))).toBe('unnamed')
     expect(warn).toHaveBeenCalledTimes(2)
     expect(warn).toHaveBeenLastCalledWith('[netlify] a signed request names no visitor')
   })

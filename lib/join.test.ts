@@ -169,6 +169,24 @@ describe('what a signup refuses', () => {
     expect(await response.json()).toEqual({ ok: false, error: 'invalid zip' })
   })
 
+  it('answers a body that breaks off like any that cannot be read', async () => {
+    const body = new ReadableStream({
+      start: (controller) => controller.enqueue(new TextEncoder().encode('name=Jane&em')),
+      pull: (controller) => controller.error(new Error('aborted')),
+    })
+    const response = await handle(
+      new Request('https://hub.test/api/join', {
+        method: 'POST',
+        body,
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        duplex: 'half',
+      } as RequestInit),
+    )
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ ok: false, error: 'bad request' })
+  })
+
   it.each([
     ['broken JSON', '{"name":', 'application/json'],
     ['JSON that is no object', '"jane@example.com"', 'application/json'],
@@ -237,6 +255,19 @@ describe('the limits on signups', () => {
     expect((await join(jane, throughNetlify('203.0.113.19'))).status).toBe(429)
 
     expect((await join(jane, throughNetlify('203.0.113.20'))).status).toBe(200)
+  })
+
+  it('count the signed requests that name no visitor as one visitor’s', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // Each from another of Netlify's addresses: counted by those, they would never be stopped.
+    const unnamed = (n: number) => ({
+      'x-forwarded-for': `198.51.100.${n}`,
+      'x-nf-sign': netlifySignature(),
+    })
+    for (let n = 0; n < 100; n++) expect((await join(bot, unnamed(n))).status).toBe(200)
+
+    expect((await join(jane, unnamed(100))).status).toBe(429)
+    expect((await join(jane, throughNetlify('203.0.113.7'))).status).toBe(200)
   })
 
   it('stop a caller without Netlify after ten, whatever visitor it names', async () => {
