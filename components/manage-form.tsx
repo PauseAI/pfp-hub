@@ -12,6 +12,7 @@ import {
   URL_MAX,
   type ContentField,
 } from '@/lib/manage'
+import { soleQuestion } from '@/lib/applications'
 import { groupPath } from '@/lib/links'
 import { NOT_BLANK, TextArea, TextField } from './form'
 import { Block, MarkdownLink } from './ui'
@@ -61,6 +62,7 @@ const LABELS: Record<ContentField, string> = {
   lumaUrl: 'Luma link',
   description: 'Description',
   expectations: 'Expectations',
+  questions: 'Application questions',
   instructions: 'Instructions',
   resources: 'Resources',
 }
@@ -82,7 +84,7 @@ export type Shown = Pick<ManagedGroup, 'kind' | ContentField>
 export function blank(kind: GroupKind): Shown {
   const empty = { name: '', commitment: '', place: '', meetingLine: '' }
   const texts = { description: '', expectations: '', instructions: '', resources: '' }
-  return { kind, ...empty, ...texts, zip: null, lumaUrl: null }
+  return { kind, ...empty, ...texts, questions: '', zip: null, lumaUrl: null }
 }
 
 /** The content of a kind (`FIELDS`): first what everyone reads, then what is kept for members. */
@@ -127,6 +129,15 @@ function Field({ group, field }: { group: Shown; field: ContentField }) {
     case 'place':
     case 'meetingLine':
       return <TextField {...shared} maxLength={LINE_MAX} />
+    case 'questions':
+      return (
+        <TextArea
+          {...shared}
+          rows={4}
+          maxLength={TEXT_MAX}
+          note={`One to a line. A question with “(optional)” in it may be left unanswered. With none, the apply page asks “${soleQuestion(group.kind)}”`}
+        />
+      )
     default:
       return <TextArea {...shared} rows={ROWS[field]} maxLength={TEXT_MAX} />
   }

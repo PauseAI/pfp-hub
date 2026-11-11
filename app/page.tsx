@@ -1,8 +1,9 @@
 import Link from 'next/link'
 import { LocalGroupCard, milesTo, OwnCard, StreamCard } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
-import { button, Empty, Grid, PageHead, Section } from '@/components/ui'
+import { button, Empty, Grid, PageHead, Section, WaitingCount } from '@/components/ui'
 import { listGroups, listOwnGroups } from '@/data/groups'
+import { listWaiting } from '@/data/memberships'
 import { firstNameOf } from '@/lib/format'
 import { groupPath, NEARBY_MILES, START_A_GROUP_SLUG } from '@/lib/links'
 import { requireOnboarded } from '@/lib/session'
@@ -14,11 +15,16 @@ const byKind = (a: { kind: string }, b: { kind: string }) =>
 
 // The main page (Spec 7–10), top to bottom: what you are in, wait on or lead; the local groups
 // near you, while you are in none and wait on none; the streams you are not in, Quick actions
-// last; and in every state the quiet last line. An admin adds to the hub from here (Spec 15):
-// what they add, the announcement bar included, is behind that one button.
+// last; and in every state "Want to do more?", the two ways to more. An admin has two tools
+// here: every application that waits, with their number (Spec 18), and "Add to the hub" (Spec
+// 15), behind which is all they add, the announcement bar included.
 export default async function MainPage() {
   const person = await requireOnboarded()
-  const [groups, own] = await Promise.all([listGroups(person), listOwnGroups(person)])
+  const [groups, own, waiting] = await Promise.all([
+    listGroups(person),
+    listOwnGroups(person),
+    listWaiting(person),
+  ])
 
   // A vacancy is nothing you are in: an application to one shows on the vacancies page.
   const yours = own.filter((group) => group.kind !== 'vacancy').sort(byKind)
@@ -46,17 +52,25 @@ export default async function MainPage() {
       </Link>
     </p>
   )
-  const more = 'inline-block text-red underline hover:text-red-deep'
 
   return (
     <HubFrame person={person} wide>
       <PageHead
         title={first ? `Hi ${first}` : 'Hi'}
         action={
-          person.isAdmin && (
-            <Link href="/manage" className={button.tool} data-testid="add-to-hub">
-              Add to the hub
-            </Link>
+          waiting && (
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href="/applications"
+                className={`${button.tool} gap-2`}
+                data-testid="applications-link"
+              >
+                Applications <WaitingCount count={waiting.length} />
+              </Link>
+              <Link href="/manage" className={button.tool} data-testid="add-to-hub">
+                Add to the hub
+              </Link>
+            </div>
           )
         }
       />
@@ -99,21 +113,28 @@ export default async function MainPage() {
         </Section>
       )}
 
-      <p className="mt-9 text-muted sm:mt-11" data-testid="do-more">
-        Want to do more?{' '}
-        <Link
-          href={startAGroup ? groupPath(startAGroup) : '/vacancies'}
-          className={more}
-          data-testid="start-a-group"
-        >
-          Apply to lead a local group
-        </Link>{' '}
-        or{' '}
-        <Link href="/vacancies" className={more} data-testid="vacancies-link">
-          check out our volunteer vacancies
-        </Link>
-        .
-      </p>
+      <Section title="Want to do more?" testId="do-more">
+        <ul className="flex list-[square] flex-col gap-2 pl-6 text-xl font-bold marker:text-ink sm:text-[22px]">
+          <li>
+            <Link
+              href={startAGroup ? groupPath(startAGroup) : '/vacancies'}
+              className="text-red underline hover:text-red-deep"
+              data-testid="start-a-group"
+            >
+              Apply to lead a local group
+            </Link>
+          </li>
+          <li>
+            <Link
+              href="/vacancies"
+              className="text-blue underline hover:text-blue-deep"
+              data-testid="vacancies-link"
+            >
+              Check out our volunteer vacancies
+            </Link>
+          </li>
+        </ul>
+      </Section>
     </HubFrame>
   )
 }

@@ -34,6 +34,7 @@ type Group = {
   lead?: string
   description?: string
   expectations?: string
+  questions?: string
   instructions?: string
   resources?: string
   commitment?: string
@@ -221,6 +222,16 @@ const GROUPS: Group[] = [
     place: 'In person, where you live',
     description:
       '**Leading a local group is a huge amount of work:** expect 5–10 hours a week for at least six months. You recruit members, run the meetings and a public event every month, and meet with your representatives’ offices.\n\nYou won’t do it alone: group leads get support from our organizing director, regular calls with the other leads, resources and media support. We interview every applicant.\n\nMost groups start with three to five people: friends, coworkers or neighbors. In your application, tell us where your group would be and who you could start with.',
+    // What its apply page asks, as on production (the item "implement Simon's third round of
+    // hub feedback"): a question to a line.
+    questions: [
+      'Where would your group be based? (city, town or campus)',
+      'Why do you want to lead a local group?',
+      'What have you organized or led before? Events, campaigns, clubs, teams at work: anything counts.',
+      'Do you know anyone nearby who might start the group with you?',
+      'Leading a group takes 5–10 hours a week for at least six months. Can you commit to that? Tell us about anything that might get in the way.',
+      'A link to a public profile of yours, like LinkedIn or social media (optional)',
+    ].join('\n'),
   },
   {
     kind: 'vacancy',

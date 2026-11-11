@@ -21,7 +21,7 @@ import { getManaged, type ManagedGroup } from '@/data/manage'
 import { listApplications, listMembers } from '@/data/memberships'
 import type { GroupKind } from '@/generated/prisma/client'
 import { channelNameOf, discordFor, discordLink } from '@/lib/discord'
-import { minutesLabel } from '@/lib/format'
+import { dayOf, minutesLabel } from '@/lib/format'
 import { groupPath } from '@/lib/links'
 import { FIELDS, hasSteps } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
@@ -49,7 +49,9 @@ import {
 // button takes typed text away. A step's own texts are in a form of its own, behind its line.
 //
 // First come the applications that wait, with Accept and Reject, and the decided ones with
-// Undo: buttons of this form like the arrows (Spec 18). Quick actions takes no applications.
+// Undo: buttons of this form like the arrows (Spec 18). Each shows what its applicant wrote:
+// their answers under the questions as they were asked, or the one text; a decided one behind
+// "Application". Quick actions takes no applications.
 //
 // Discord (Spec 23): the members who have connected it are marked; Admin names the channel the
 // group has, and takes the link or id of one that exists already to use in its place
@@ -290,13 +292,11 @@ function Move({
 
 type ApplicationRows = NonNullable<Awaited<ReturnType<typeof listApplications>>>
 
-const dayOf = (date: Date) =>
-  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })
-
 /**
  * The applications (Spec 17, 18): those that wait, oldest first, each with what the applicant
  * wrote and what a lead reviews of them, Accept and Reject; below, the decided ones, newest
- * first, with Undo, which makes one wait again. The lead's own membership is none of them.
+ * first, with Undo, which makes one wait again, and what they wrote behind "Application" (a
+ * call follows an accepted vacancy). The lead's own membership is none of them.
  */
 function Applications({ applications }: { applications: ApplicationRows }) {
   const waiting = applications.filter(({ status }) => status === 'pending')
@@ -321,30 +321,59 @@ function Applications({ applications }: { applications: ApplicationRows }) {
             {decided.map((application) => (
               <li
                 key={application.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 border-line px-4 py-2.5 not-first:border-t"
+                className="border-line px-4 py-2.5 not-first:border-t"
                 data-testid="decided-application"
               >
-                <Link href={`/p/${application.user.id}`} className="font-bold hover:underline">
-                  {application.user.name}
-                </Link>
-                <span className="text-[15px] text-muted">
-                  {application.status === 'member' ? 'Accepted' : 'Rejected'}
-                  {application.decidedBy && ` by ${application.decidedBy.name}`}
-                  {application.decidedAt && `, ${dayOf(application.decidedAt)}`}
-                </span>
-                <button
-                  formAction={undoApplication.bind(null, application.id)}
-                  className={`${quietAction} ml-auto`}
-                  data-testid="undo-decision"
-                >
-                  Undo
-                </button>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Link href={`/p/${application.user.id}`} className="font-bold hover:underline">
+                    {application.user.name}
+                  </Link>
+                  <span className="text-[15px] text-muted">
+                    {application.status === 'member' ? 'Accepted' : 'Rejected'}
+                    {application.decidedBy && ` by ${application.decidedBy.name}`}
+                    {application.decidedAt && `, ${dayOf(application.decidedAt)}`}
+                  </span>
+                  <button
+                    formAction={undoApplication.bind(null, application.id)}
+                    className={`${quietAction} ml-auto`}
+                    data-testid="undo-decision"
+                  >
+                    Undo
+                  </button>
+                </div>
+                {(application.answers.length > 0 || application.applicationText) && (
+                  <details data-testid="decided-written">
+                    <summary className={`${quietAction} text-muted`}>Application</summary>
+                    <div className="mt-2">
+                      <Written application={application} />
+                    </div>
+                  </details>
+                )}
               </li>
             ))}
           </ul>
         </>
       )}
     </Block>
+  )
+}
+
+/** What an applicant wrote: their answers, each under its question, or the one text. */
+function Written({ application }: { application: ApplicationRows[number] }) {
+  return (
+    <>
+      {application.answers.map(({ question, answer }) => (
+        <div key={question} className="mb-3" data-testid="application-answer">
+          <p className="font-bold">{question}</p>
+          <p className="whitespace-pre-line">{answer || '–'}</p>
+        </div>
+      ))}
+      {application.applicationText && (
+        <p className="mb-3 whitespace-pre-line" data-testid="application-text">
+          {application.applicationText}
+        </p>
+      )}
+    </>
   )
 }
 
@@ -364,11 +393,7 @@ function Waiting({ application }: { application: ApplicationRows[number] }) {
         </Link>
       </p>
       <p className="mb-3 text-[15px] text-muted">{facts.join(' · ')}</p>
-      {application.applicationText && (
-        <p className="mb-3 whitespace-pre-line" data-testid="application-text">
-          {application.applicationText}
-        </p>
-      )}
+      <Written application={application} />
       {user.about && (
         <div className="mb-4 border-l-4 border-line pl-3 text-[15px]">
           <p className="font-bold">About</p>

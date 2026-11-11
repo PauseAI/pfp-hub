@@ -370,7 +370,7 @@ async function main() {
   check('the main page shows it', (await page('/')).html.includes('All steps done'))
   for (const [path, text] of [
     ['/groups', 'No local groups yet.'],
-    ['/vacancies', 'No vacancies open at the moment'],
+    ['/vacancies', 'currently planning which vacancies to open'],
     ['/me/edit', 'ZIP code'],
   ]) {
     const { status, html } = await page(path)

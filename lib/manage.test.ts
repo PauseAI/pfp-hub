@@ -32,6 +32,7 @@ const typed = {
   lumaUrl: ' https://lu.ma/pfp-detroit ',
   description: 'We meet.\r\n\r\n- One\r\n  - Inside',
   expectations: 'Come **once**.',
+  questions: ' Where would your  group be? \r\n\r\n\r\nA public profile (optional)\r\n',
   instructions: 'Say hi.',
   resources: '- [Notes](https://example.com/notes)',
   // What no form of Manage holds.
@@ -51,6 +52,8 @@ describe('readContent', () => {
       lumaUrl: 'https://lu.ma/pfp-detroit',
       description: 'We meet.\n\n- One\n  - Inside',
       expectations: 'Come **once**.',
+      // A question to a line, and no line empty.
+      questions: 'Where would your group be?\nA public profile (optional)',
       resources: '- [Notes](https://example.com/notes)',
     })
   })
@@ -64,8 +67,11 @@ describe('readContent', () => {
       commitment: 'Every other Thursday, 7 pm',
       place: 'Royal Oak, MI',
       description: 'We meet.\n\n- One\n  - Inside',
+      questions: 'Where would your group be?\nA public profile (optional)',
     })
     expect(FIELDS.quick_actions).not.toContain('expectations')
+    // Quick actions takes no application, so it asks nothing.
+    expect(FIELDS.quick_actions).not.toContain('questions')
   })
 
   it('empties what is left empty', () => {
@@ -78,6 +84,7 @@ describe('readContent', () => {
       lumaUrl: null,
       description: '',
       expectations: '',
+      questions: '',
       resources: '',
     })
   })
@@ -269,6 +276,7 @@ describe('changed', () => {
     place: '',
     description: 'We ask.\n\n- One',
     expectations: 'Come **once**.',
+    questions: 'Which workshop did you attend?',
     instructions: '',
     resources: '',
   }

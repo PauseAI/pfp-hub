@@ -168,6 +168,8 @@ model Group {
   instructions String @default("")
   /// What the lead asks of applicants; shown on the apply page.
   expectations String @default("")
+  /// What the apply page asks, one question to a line; none: its one text field (Spec 14).
+  questions    String @default("")
   resources    String @default("")
   /// One line: the time a stream or vacancy takes; for a local group, how often it meets.
   commitment   String @default("")
@@ -215,18 +217,20 @@ model Step {
 /// Applications and memberships alike: one row per person and group, re-used when someone
 /// applies again after a rejection.
 model Membership {
-  id              String           @id @default(uuid())
-  userId          String           @map("user_id")
-  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  groupId         String           @map("group_id")
-  group           Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  status          MembershipStatus @default(pending)
-  applicationText String?          @map("application_text")
-  decidedAt       DateTime?        @map("decided_at") @db.Timestamptz(3)
-  decidedById     String?          @map("decided_by_id")
-  decidedBy       User?            @relation("MembershipDecider", fields: [decidedById], references: [id], onDelete: SetNull)
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                 String           @id @default(uuid())
+  userId             String           @map("user_id")
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  groupId            String           @map("group_id")
+  group              Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  status             MembershipStatus @default(pending)
+  applicationText    String?          @map("application_text")
+  /// The answers to the group's questions, each with its question as it stood: [{ question, answer }].
+  applicationAnswers Json             @default("[]") @map("application_answers")
+  decidedAt          DateTime?        @map("decided_at") @db.Timestamptz(3)
+  decidedById        String?          @map("decided_by_id")
+  decidedBy          User?            @relation("MembershipDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([userId, groupId])
   @@index([groupId, status])

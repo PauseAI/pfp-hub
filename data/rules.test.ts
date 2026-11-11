@@ -20,6 +20,7 @@ import {
   listApplications,
   listMembers,
   listOwnMemberships,
+  listWaiting,
   undoDecision,
 } from './memberships'
 import type { Person } from './people'
@@ -58,6 +59,7 @@ beforeEach(async () => {
     leadId: lead.id,
     description: 'Public description',
     expectations: 'Public expectations',
+    questions: 'Which workshop did you attend?',
     instructions: 'Instructions for members',
     resources: 'Resources for members',
     discordChannelId: '123',
@@ -112,6 +114,7 @@ describe('rule 1: anyone signed in reads the public content', () => {
     expect(page).toMatchObject({
       description: 'Public description',
       expectations: 'Public expectations',
+      questions: 'Which workshop did you attend?',
       memberCount: 1,
       membership: null,
       canManage: false,
@@ -278,6 +281,22 @@ describe('rule 5: admins read everything', () => {
       expect(await listApplications(admin, group.id)).not.toBeNull()
     }
     expect(await listApplications(admin, stream.id)).toHaveLength(3)
+  })
+
+  it('shows an admin every application that waits, hub-wide, oldest first, and nobody else', async () => {
+    const vacancy = await createGroup({ kind: 'vacancy', name: 'Media', slug: 'media' })
+    await createMembership(stranger.id, vacancy.id, 'pending', 'I did PR')
+    await createMembership(stranger.id, localGroup.id, 'pending', 'I live nearby')
+
+    expect(await listWaiting(admin)).toMatchObject([
+      { user: { name: 'Applicant', state: 'IA' }, group: { kind: 'stream', slug: 'town-halls' } },
+      { user: { name: 'Stranger' }, group: { kind: 'vacancy', name: 'Media', slug: 'media' } },
+      { user: { name: 'Stranger' }, group: { kind: 'local_group', slug: 'iowa-city' } },
+    ])
+    // Not a lead, whose own applications are on their group's Manage; not a member or a stranger.
+    for (const person of [lead, otherLead, member, applicant, stranger]) {
+      expect(await listWaiting(person)).toBeNull()
+    }
   })
 
   it('shows an admin every profile', async () => {
@@ -504,6 +523,7 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
         name: 'Town halls and forums',
         commitment: 'About 4 hours a month',
         description: 'A new description',
+        questions: 'Which town hall?\nA link (optional)',
         instructions: 'New instructions',
       }),
     ).toBe(true)
@@ -515,6 +535,7 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
       name: 'Town halls and forums',
       commitment: 'About 4 hours a month',
       description: 'A new description',
+      questions: 'Which town hall?\nA link (optional)',
       // What the form did not hold stays.
       expectations: 'Public expectations',
     })
@@ -981,6 +1002,43 @@ describe('rule 12: anyone signed in applies to a stream, a local group or a vaca
       { status: 'pending', applicationText: 'Second try', decidedAt: null },
     ])
     expect(await prisma.membership.count({ where: { userId: rejected.id } })).toBe(1)
+  })
+
+  it('keeps the answers to a group’s questions, each with its question, for whoever reviews', async () => {
+    const answers = [
+      { question: 'Where would your group be?', answer: 'Iowa City' },
+      { question: 'A public profile (optional)', answer: '' },
+    ]
+    expect(await applyTo(stranger, localGroup.id, null, answers)).not.toBeNull()
+
+    expect(await listApplications(otherLead, localGroup.id)).toContainEqual(
+      expect.objectContaining({ status: 'pending', applicationText: null, answers }),
+    )
+    expect(await listOwnMemberships(stranger)).toMatchObject([{ applicationAnswers: answers }])
+    // An application of one text has no answers; nor has a row that holds something else.
+    expect(await listApplications(lead, stream.id)).toContainEqual(
+      expect.objectContaining({ applicationText: 'Please let me in', answers: [] }),
+    )
+    await prisma.membership.updateMany({
+      where: { userId: stranger.id },
+      data: { applicationAnswers: [{ question: 'Half an answer' }, 'no answer', null] },
+    })
+    expect(await listApplications(otherLead, localGroup.id)).toContainEqual(
+      expect.objectContaining({ status: 'pending', answers: [] }),
+    )
+  })
+
+  it('replaces what was written when one who was rejected applies again', async () => {
+    const first = [{ question: 'Why?', answer: 'Because' }]
+    await prisma.membership.updateMany({
+      where: { userId: rejected.id },
+      data: { applicationAnswers: first },
+    })
+    expect(await applyTo(rejected, stream.id, 'Second try')).not.toBeNull()
+
+    expect(await listApplications(lead, stream.id)).toContainEqual(
+      expect.objectContaining({ status: 'pending', applicationText: 'Second try', answers: [] }),
+    )
   })
 
   it('changes nothing for whoever is in, waits or leads, for Quick actions and for nothing', async () => {

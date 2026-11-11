@@ -34,6 +34,15 @@ export function minutesLabel(minutes: number): string {
   return hours === 1 ? '1 hour' : `${hours} hours`
 }
 
+/** The day something happened, as the hub's reviewers read it: "Nov 11", in Eastern time. */
+export function dayOf(date: Date): string {
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'America/New_York',
+  })
+}
+
 /** A distance in whole miles, never under one: "34 mi from you". */
 export function milesLabel(miles: number): string {
   return `${Math.max(1, Math.round(miles)).toLocaleString('en-US')} mi from you`

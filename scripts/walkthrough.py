@@ -109,7 +109,8 @@ def newcomer(w):
     expect(tid("join-group").get_by_test_id("browse-groups")).to_be_visible()
     assert w.cards("join-stream") == ["card-op-eds", "card-town-halls", "card-quick-actions"], w.cards("join-stream")
     expect(tid("card-quick-actions")).to_contain_text("No application required")
-    expect(tid("do-more")).to_have_text("Want to do more? Apply to lead a local group or check out our volunteer vacancies.")
+    expect(tid("do-more").locator("h2")).to_have_text("Want to do more?")  # a section like the others, its two ways as a list
+    expect(tid("do-more").locator("li a")).to_have_text(["Apply to lead a local group", "Check out our volunteer vacancies"])
     expect(page.locator("article button, article form")).to_have_count(0)  # cards have no buttons
     w.shot("main-in-nothing")
 
@@ -139,7 +140,7 @@ def newcomer(w):
     tid("save-profile").click()
     expect(tid("page-head")).to_contain_text("Michigan")
 
-    # The last line: Start a local group, and the vacancies (Spec 16).
+    # The last section: Start a local group, and the vacancies (Spec 16).
     w.home()
     tid("start-a-group").click()
     expect(tid("page-head")).to_contain_text("Start a local group")
@@ -245,7 +246,8 @@ def newcomer(w):
 
 
 def far_away(w):
-    """Nothing nearby; then applying (Spec 14, 16): to a stream, with its commitment ticked, and to a vacancy."""
+    """Nothing nearby; then applying (Spec 14, 16): to a stream, with its commitment ticked, to a vacancy, and to
+    Start a local group, which asks its own questions."""
     page, tid = w.page, w.tid
     w.sign_in("far")
     expect(tid("none-nearby")).to_have_text("No local groups nearby.")
@@ -280,6 +282,24 @@ def far_away(w):
     w.shot("apply-vacancy")
     tid("application-text").fill("I ran the newsletter of our fishermen's union for six years.")
     tid("send-application").click()
+    expect(tid("pending")).to_contain_text("We’ll email you within a week to set up a call.")
+
+    # Questions set in Manage stand in place of the one text (Spec 14): an answer to each, but to an optional one.
+    w.goto("/v/start-a-local-group")
+    tid("apply").click()
+    expect(tid("application-text")).to_have_count(0)
+    expect(tid("answer")).to_have_count(6)
+    expect(page.get_by_label("Where would your group be based? (city, town or campus)")).to_be_visible()
+    tid("answer").nth(0).fill("Anchorage, AK")
+    tid("answer").nth(1).fill("Nobody up here is talking about this, and somebody has to start.")
+    tid("answer").nth(2).fill("Six years of our fishermen's union newsletter, and the harbor cleanup every spring.")
+    tid("answer").nth(3).fill("Two friends from the union.")
+    w.shot("apply-questions")
+    tid("send-application").click()
+    expect(page).to_have_url(re.compile(r"/apply/start-a-local-group$"))  # the browser wants the fifth answered
+    tid("answer").nth(4).fill("Yes, outside the salmon season in July.")
+    tid("send-application").click()  # the sixth says it is optional
+    expect(page).to_have_url(re.compile(r"/v/start-a-local-group$"))
     expect(tid("pending")).to_contain_text("We’ll email you within a week to set up a call.")
 
     # Quick actions takes no application; a hidden stream is nowhere (rule 14).
@@ -418,6 +438,7 @@ def lead(w):
     assert w.cards("yours") == ["card-town-halls"], w.cards("yours")
     expect(tid("card-town-halls").get_by_test_id("waiting")).to_have_text("3 to review")
     expect(tid("add-to-hub")).to_have_count(0)
+    expect(tid("applications-link")).to_have_count(0)  # the hub's applications are the admins'; a lead's are on their card
     w.shot("main-lead")
     w.open_card("town-halls")
     expect(tid("apply")).to_have_count(0)
@@ -565,6 +586,35 @@ def admin(w):
     expect(tid("announcement-link")).to_have_count(0)  # behind "Add to the hub"
     expect(tid("card-campus-groups").get_by_test_id("hidden")).to_have_text("Hidden")
     w.shot("main-admin")
+
+    # Every application that waits, in one place (Spec 18): by what was applied to, each with the way to its review.
+    expect(tid("applications-link")).to_contain_text("Applications")
+    expect(tid("applications-link").get_by_test_id("waiting")).to_be_visible()
+    tid("applications-link").click()
+    expect(tid("page-head")).to_contain_text("Applications")
+    for name in ("Start a local group", "Media outreach", "Town halls", "Detroit area"):
+        expect(tid("waiting-in").filter(has_text=name)).to_have_count(1)
+    start = tid("waiting-in").filter(has_text="Start a local group")
+    expect(start).to_contain_text("Casey Brooks Alaska · applied")
+    expect(start.get_by_test_id("review")).to_have_text("Review 1")
+    w.shot("applications")
+    start.get_by_test_id("review").click()
+    expect(page).to_have_url(re.compile(r"/manage/start-a-local-group#applications$"))
+
+    # The answers reach whoever reviews, each under its question (Spec 14, 18); an optional one left empty too.
+    expect(tid("application")).to_have_count(1)
+    expect(tid("application-answer")).to_have_count(6)
+    expect(tid("application-answer").nth(0)).to_have_text("Where would your group be based? (city, town or campus)Anchorage, AK")
+    expect(tid("application-answer").nth(5)).to_contain_text("(optional)–")
+    expect(page.get_by_label("Application questions")).to_have_value(re.compile(r"^Where would your group be based\?"))
+    expect(tid("questions-note")).to_contain_text("One to a line.")
+    w.shot("manage-answers")
+    tid("accept").click()  # a call follows: what they wrote stays to be read, behind "Application"
+    expect(tid("application")).to_have_count(0)
+    tid("decided-written").locator("summary").click()
+    expect(tid("decided-written").get_by_test_id("application-answer")).to_have_count(6)
+    w.shot("manage-decided-answers")
+    w.home()
 
     # Discord (Spec 17, 23): an admin may connect without being a member; this one has. Their profile names the
     # account, and a stream's page has the channel's line with "Open".
@@ -805,6 +855,7 @@ def admin(w):
     page.get_by_label("Name").fill("Volunteer onboarding")
     page.get_by_label("Commitment").fill("10+ hours a week")
     page.get_by_label("Description").fill("Welcome new volunteers on a call.")
+    page.get_by_label("Application questions").fill("What have you run before?\n\nA link to your calendar (optional)")
     tid("hide").check()
     w.shot("add-vacancy")
     tid("create").click()
@@ -818,6 +869,10 @@ def admin(w):
     tid("save").click()
     expect(tid("saved")).to_be_visible()
     w.shot("manage-vacancy")
+    w.goto("/apply/volunteer-onboarding")  # the questions typed into the form are what its apply page asks
+    expect(tid("answer")).to_have_count(2)
+    expect(page.get_by_label("What have you run before?")).to_have_attribute("required", "")
+    expect(page.get_by_label("A link to your calendar (optional)")).not_to_have_attribute("required", "")
     w.goto("/vacancies")
     assert w.cards() == ["card-media-outreach", "card-volunteer-onboarding"], w.cards()
 
@@ -827,12 +882,16 @@ def admin(w):
         ("/manage/ann-arbor", r"/groups$", "card-ann-arbor"),
         ("/manage/phones", r"/$", "card-phones"),
         ("/manage/letters", r"/$", "card-letters"),
+        ("/manage/media-outreach", r"/vacancies$", "card-media-outreach"),
     ):
         w.goto(path)
         tid("remove").locator("summary").click()
         tid("remove-confirm").click()
         expect(page).to_have_url(re.compile(back))
         expect(tid(gone)).to_have_count(0)
+    # The last vacancy is gone: the list says what to expect (Start a local group is none of them).
+    expect(tid("no-vacancies")).to_have_text("We’re currently planning which vacancies to open. Please check back in a week or so.")
+    w.shot("vacancies-none")
     w.lost = True
     w.goto("/s/phones")
     expect(tid("page-head")).to_contain_text("Page not found")
