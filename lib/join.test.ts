@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '@/data/prisma'
 import { WELCOME_CAP_PER_HOUR } from '@/data/welcome'
+import { netlifySignature } from '@/test/netlify'
 import { outbox } from '@/test/outbox'
 import { setEmailTransport } from './email'
 import { handleJoin } from './join'
@@ -257,6 +258,37 @@ describe('the limits on signups', () => {
     }
 
     expect(await prisma.user.count()).toBe(1)
+  })
+})
+
+describe('Netlify’s signature on a signup', () => {
+  afterEach(() => void vi.restoreAllMocks())
+
+  it('is only logged yet: signed, unsigned or forged, the signup is recorded alike', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const visitor = throughNetlify('203.0.113.7')
+
+    const answers = [
+      await join(jane, { ...visitor, 'x-nf-sign': netlifySignature() }),
+      await join({ ...jane, email: 'unsigned@example.com' }, visitor),
+      await join(
+        { ...jane, email: 'forged@example.com' },
+        { ...visitor, 'x-nf-sign': netlifySignature({ secret: 'a guess' }) },
+      ),
+      await join({ ...jane, email: 'direct@example.com' }, { 'x-nf-sign': 'garbage' }),
+    ]
+
+    expect(answers.map((response) => response.status)).toEqual([200, 200, 200, 200])
+    expect(await prisma.user.count()).toBe(4)
+    const lines = log.mock.calls
+      .map(([line]) => String(line))
+      .filter((line) => / Netlify, /.test(line))
+    expect(lines).toEqual([
+      expect.stringMatching(/^\[join\] through Netlify, signed \(production, \d+ s left\)$/),
+      '[join] through Netlify, unsigned',
+      expect.stringMatching(/^\[join\] through Netlify, signature refused: forged \{/),
+      expect.stringMatching(/^\[join\] not through Netlify, signature refused: not a JWS \{/),
+    ])
   })
 })
 

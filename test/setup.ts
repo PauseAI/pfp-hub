@@ -1,10 +1,12 @@
 import { beforeEach } from 'vitest'
 import { testDatabaseUrl } from './database'
+import { SIGNING_SECRET } from './netlify'
 
 // Runs in every test file before its imports: the code under test reads these on first use.
 process.env.DATABASE_URL = testDatabaseUrl()
 process.env.BETTER_AUTH_URL = 'https://hub.test'
 process.env.BETTER_AUTH_SECRET = 'a-secret-for-the-tests-and-nothing-else'
+process.env.JOIN_SIGNING_SECRET = SIGNING_SECRET
 delete process.env.RESEND_API_KEY
 
 const { prisma } = await import('@/data/prisma')

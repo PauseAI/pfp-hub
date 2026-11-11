@@ -28,6 +28,10 @@ export const env = {
   get MAILERLITE_WEBHOOK_SECRET(): string | undefined {
     return process.env.MAILERLITE_WEBHOOK_SECRET || undefined
   },
+  /** Netlify signs the website's proxied signups with it (lib/netlify.ts). */
+  get JOIN_SIGNING_SECRET(): string | undefined {
+    return process.env.JOIN_SIGNING_SECRET || undefined
+  },
   /** The hub's Discord application (Spec 23): all four, or Discord is off (lib/discord.ts). */
   get discord(): {
     clientId: string
@@ -65,6 +69,8 @@ export function validateEnv(): void {
   if (!env.RESEND_API_KEY) console.warn('[env] RESEND_API_KEY is not set: no email will be sent')
   if (!env.MAILERLITE_API_KEY)
     console.warn('[env] MAILERLITE_API_KEY is not set: no signup reaches the newsletter')
+  if (!env.JOIN_SIGNING_SECRET)
+    console.warn('[env] JOIN_SIGNING_SECRET is not set: no signup can be told to be the website’s')
   if (!env.discord) console.warn('[env] a DISCORD_* variable is not set: Discord is off')
   if (!process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) {
     console.warn(
