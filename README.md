@@ -62,6 +62,7 @@ What is served:
 | `/me`, `/me/edit`, `/p/<id>` | Your profile, its form, somebody else's profile. |
 | `/manage/<slug>`, `/manage/<slug>/step`, `/manage/<slug>/step?id=<id>` | Manage, for the lead of a stream or local group and for admins: its applications, its members, its content, its steps and what admins set, one form; the form of a new step, and of an existing one. |
 | `/manage` | "Add to the hub", for admins: a new stream, local group, vacancy or roadmap (Quick actions). |
+| `/announcement` | The announcement bar, for admins: a text, a link, the last day (Pacific time) it shows below the top bar of every page; Take down ends it at once. |
 
 ## Manage
 

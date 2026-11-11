@@ -23,6 +23,7 @@ import {
 } from './memberships'
 import type { Person } from './people'
 import { prisma } from './prisma'
+import { currentAnnouncement, getAnnouncement, setAnnouncement } from './announcement'
 import { canConnectDiscord, linkDiscord } from './discord'
 import { getProfile, updateOwnProfile } from './profiles'
 import { setStepDone } from './progress'
@@ -1043,5 +1044,32 @@ describe('rule 15: a member of a stream or a local group connects their own Disc
     await linkDiscord(member, '111111111111111111', 'member_on_discord')
     expect(await listMembers(lead, stream.id)).toMatchObject([{ discord: true }])
     expect(await listMembers(member, stream.id)).toMatchObject([{ discord: false }])
+  })
+})
+
+describe('rule 16: anyone signed in reads the announcement; admins alone set it', () => {
+  const march = { text: 'March Saturday', url: 'https://luma.com/pfp', lastDay: '2026-11-14' }
+
+  it('is set, changed and taken down by admins alone', async () => {
+    for (const person of [lead, member, stranger]) {
+      expect(await setAnnouncement(person, march)).toBe(false)
+      expect(await getAnnouncement(person)).toBeNull()
+    }
+    expect(await currentAnnouncement(stranger, '2026-11-11')).toBeNull()
+    expect(await setAnnouncement(admin, march)).toBe(true)
+    expect(await getAnnouncement(admin)).toEqual(march)
+    expect(await setAnnouncement(admin, { ...march, text: 'Changed' })).toBe(true)
+    expect(await currentAnnouncement(stranger, '2026-11-11')).toMatchObject({ text: 'Changed' })
+    expect(await setAnnouncement(member, null)).toBe(false)
+    expect(await currentAnnouncement(stranger, '2026-11-11')).not.toBeNull()
+    expect(await setAnnouncement(admin, null)).toBe(true)
+    expect(await currentAnnouncement(stranger, '2026-11-11')).toBeNull()
+  })
+
+  it('shows through its last day and not after', async () => {
+    await setAnnouncement(admin, march)
+    expect(await currentAnnouncement(stranger, '2026-11-14')).toEqual(march)
+    expect(await currentAnnouncement(stranger, '2026-11-15')).toBeNull()
+    expect(await getAnnouncement(admin)).toEqual(march)
   })
 })

@@ -4,7 +4,7 @@
 //
 // For the local stack only (all of it is invented; none of it may reach production): it
 // refuses a database that is not on this machine, and it replaces every stream, group and
-// vacancy of the one it is given, with their members and applications.
+// vacancy of the one it is given, with their members and applications, and the announcement.
 import './load-env'
 import { prisma } from '@/data/prisma'
 import type { GroupKind, Hours, MembershipStatus } from '@/generated/prisma/client'
@@ -389,6 +389,18 @@ async function main() {
   }
 
   await prisma.group.deleteMany()
+  // The announcement bar, in every screenshot: a week from today.
+  const lastDay = new Date(Date.now() + 7 * 86_400_000)
+  const announcement = {
+    text: 'March for an AI Treaty, Saturday: DC, New York, San Francisco. Sign up on Luma',
+    url: 'https://luma.com/pfp',
+    lastDay,
+  }
+  await prisma.announcement.upsert({
+    where: { id: 1 },
+    create: { id: 1, ...announcement },
+    update: announcement,
+  })
   await prisma.user.deleteMany({ where: { email: { endsWith: `@${DOMAIN}` } } })
 
   const people: Record<string, string> = {}

@@ -75,7 +75,7 @@ const length = (text: string) => Array.from(text).length
  * as it was typed (a page links what `webLink` makes of it), so that what was saved once is
  * no longer when its form is saved again.
  */
-function readLink(value: unknown): string | null | undefined {
+export function readLink(value: unknown): string | null | undefined {
   const typed = oneLine(value)
   if (!typed) return null
   return typed.length <= URL_MAX && webLink(typed) ? typed : undefined
