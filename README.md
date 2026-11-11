@@ -35,6 +35,7 @@ npm run dev               # http://localhost:3000
 | `npm run mirror-newsletter` | Mirrors everyone who signed up to MailerLite's group "People for a Pause" (Newsletter, below). Safe to repeat. Against production: `DATABASE_URL="$DATABASE_PUBLIC_URL"` and `MAILERLITE_API_KEY` from `~/.config/pfp-hub/.env`. |
 | `npm run welcome-everyone -- [--dry-run] [--max <n>] [--only <email>,…]` | Sends the welcome email to everyone who has not had it (Welcome email, below). Safe to stop and repeat. |
 | `npm run discord-sync` | Gives every stream and local group the Discord role and channel it lacks, and everyone who connected Discord the roles of what they are in (Discord, below). Safe to repeat. Against production: `DATABASE_URL="$DATABASE_PUBLIC_URL"` and the `DISCORD_*` values from `~/.config/pfp-hub/.env`. |
+| `npm run delete-person -- <email> [--dry-run]` | Deletes a person who asked for it: from the hub, MailerLite and the hub's Discord roles (Deleting a person, below). `--dry-run` only says what it would do. Safe to repeat. |
 | `npm run seed` | Replaces every stream, group and vacancy of the local database with made-up ones and adds the people to see them as (above, 3). Local stack only. |
 | `npm run format` | Prettier, over everything. |
 | `npm run generate-zip-states` | Rebuilds `lib/zip3-states.json` (ZIP to state) from the Census Bureau's file. |
@@ -159,6 +160,35 @@ Discord is PFP's volunteer server (Spec 23), and the hub is the only way in: `li
 4. An existing channel (Town halls, Op-eds): in Manage, Admin, "Discord channel" (or in the form that creates the group), paste the channel's link (right-click the channel → Copy Link) or its id, and Save. The channel's name is not enough, and the form says so; above the field it names the channel the group has now. The bot makes it private to the group's role, and deletes the channel the hub had made for the group if nobody wrote in it. Who used to see the channel and is not a member in the hub loses it: give them the role on Discord by hand, or have them join through the hub.
 5. On the server, the bot's role "PFP Hub Bot" must stay above every role the hub made (Server Settings → Roles: new roles land below it; don't drag one above it) and keep its permissions (Manage Roles, Manage Channels, View Channels, Create Invite: `268436497`). Roles above it, such as Admin, it cannot give or take, and it never needs to.
 6. When Discord fails an action, the server logs `[discord] …` and the action stands; `npm run discord-sync` catches up. The server makes a group's role and channel one run at a time, so that an Add and a Save right after it do not each make one (they did, on 2026-11-11); the script is a process of its own, so run it when no admin is adding groups.
+
+## Deleting a person
+
+The privacy page (https://peopleforapause.org/privacy/) promises to delete a person's data when they ask, through the website's contact form. One command does it: `scripts/delete-person.ts`.
+
+1. It needs the production values in `~/.config/pfp-hub/.env`, which only Simon's machine has. Without them, ask Simon, or ask Claude in his session: "delete the person `<email>` from the hub".
+2. In a terminal, in this repository's folder, first look what it would do, then do it:
+
+   ```sh
+   set -a; . ~/.config/pfp-hub/.env; set +a
+   DATABASE_URL="$DATABASE_PUBLIC_URL" npm run delete-person -- someone@example.org --dry-run
+   DATABASE_URL="$DATABASE_PUBLIC_URL" npm run delete-person -- someone@example.org
+   ```
+
+   Use the address they signed up with; capitals don't matter. It prints what it found and does: in the hub, at MailerLite, on Discord. It ends with a line `[delete-person] <time> deleted: …` naming only ids, no address or name: keep that line where the request is answered if you want a record. Then answer the person.
+3. What it reaches:
+   1. The hub: their row in `users`, and with it their applications and memberships, steps done, sessions and sign-in links. Where they decided on someone's application, the decision stays, without their name.
+   2. MailerLite: their subscriber, in every group (also "Journalists"), by **Forget**: MailerLite erases all their data within 30 days. (Delete would keep it.) Also someone who is only in MailerLite, not in the hub.
+   3. Discord: it takes away the hub's roles, so they no longer see the channels of streams and groups. They stay on the server; kick them there by hand if they ask for that.
+4. What it does not reach:
+   1. Backups: Railway's volume backups keep a copy for up to 27 days (Backups, 3), the B2 dumps for 30 days once the bucket exists (Backups, 1). Then they are gone by themselves.
+   2. Emails already sent stay in their inbox, and in Resend's log of sent emails.
+   3. Their Discord messages stay; they can delete them themselves, and the server's admins can.
+   4. Their message through the contact form (Formspree), and anything somebody copied out of the hub.
+   5. If they sign up again, they are a new person.
+5. It refuses:
+   1. An admin. Take the flag away first: Railway → project `pfp-hub` → Postgres → Data → `users`, their row, `is_admin` to false. Then run it again.
+   2. A lead of a stream or local group, naming the groups: name another lead in Manage first.
+6. If Discord or MailerLite fails, it stops before it deletes the row in the hub: run it again, and it goes on where it stopped. A run for an address nobody has changes nothing.
 
 ## Who a limit counts
 

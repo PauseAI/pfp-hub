@@ -193,6 +193,32 @@ export async function syncRoles(userId: string): Promise<void> {
   if (roles) await setRoles(roles.discordUserId, roles.wanted, roles.managed)
 }
 
+/**
+ * For deleting a person: the names of the hub's roles their Discord account holds on the
+ * server, and with `remove` takes them away. Null if they have not connected Discord or are
+ * not on the server. Throws if Discord is off or refuses.
+ */
+export async function hubRolesOnDiscord(
+  userId: string,
+  { remove }: { remove: boolean },
+): Promise<string[] | null> {
+  const config = env.discord
+  if (!config) throw new Error('Discord is off: a DISCORD_* variable is not set')
+  const roles = await discordRolesOf(userId)
+  if (!roles) return null
+  const member = `/guilds/${config.guildId}/members/${roles.discordUserId}`
+  const { status, data } = await call<{ roles: string[] }>('GET', member, { allow: [404] })
+  if (status === 404) return null
+  const held = roles.managed.filter((role) => data.roles.includes(role))
+  const { data: all } = await call<{ id: string; name: string }[]>(
+    'GET',
+    `/guilds/${config.guildId}/roles`,
+  )
+  const names = held.map((id) => all.find((role) => role.id === id)?.name ?? id)
+  if (remove) await setRoles(roles.discordUserId, [], roles.managed)
+  return names
+}
+
 /** `syncRoles` for each, logging instead of throwing: for the actions' `after()`. */
 export async function syncRolesLogged(...userIds: string[]): Promise<void> {
   if (!discordOn()) return
