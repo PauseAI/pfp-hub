@@ -9,7 +9,7 @@ import { canManage, FOR_EVERYONE, managedBy, seesMemberContent, SHARED, visibleT
 // in `addGroup` and `updateSettings` of data/manage.ts; it ends in `undoDecision` (Undo of an
 // acceptance: rejecting someone accepted is Undo, then Reject), in `removeMember` (Remove,
 // beside a member in Manage) and with the group in `removeGroup`. After each the actions bring the person's Discord roles up to date
-// (lib/discord.ts). A stream without application, which has no Discord, begins in
+// (lib/discord.ts). It also ends with the person (data/deletion.ts), whose roles are taken away before. A stream without application, which has no Discord, begins in
 // `joinOpenStream`; Getting started has no memberships, everyone is in it (rule 7); an
 // accepted vacancy makes nobody a member of anything (Spec 16) and has no channel.
 

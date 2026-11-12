@@ -28,6 +28,7 @@ import {
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { currentAnnouncement, getAnnouncement, setAnnouncement } from './announcement'
+import { deleteOwnAccount, ownAccount } from './deletion'
 import { canConnectDiscord, linkDiscord } from './discord'
 import { listFeedback, sendFeedback } from './feedback'
 import { getProfile, updateOwnProfile } from './profiles'
@@ -1626,5 +1627,29 @@ describe('rule 19: the lead of a group and admins remove a member', () => {
     expect(await removeMember(admin, vacancy.id, stranger.id)).toBe(false)
 
     expect(await prisma.membership.count()).toBe(5)
+  })
+})
+
+describe('rule 20: a person deletes their own account, unless they are an admin or lead', () => {
+  it('deletes the person with everything that hangs on them, and nobody else', async () => {
+    expect(await ownAccount(member)).toMatchObject({ isAdmin: false, leads: [] })
+    expect(await deleteOwnAccount(member)).toBe(true)
+
+    expect(await prisma.user.count({ where: { id: member.id } })).toBe(0)
+    expect(await prisma.membership.count({ where: { userId: member.id } })).toBe(0)
+    expect(await listMembers(lead, stream.id)).toEqual([])
+    expect(await prisma.user.count()).toBe(6) // the others stay
+    expect(await deleteOwnAccount(member)).toBe(false) // gone already
+  })
+
+  it('keeps an admin and a lead, until someone else leads', async () => {
+    expect(await ownAccount(admin)).toMatchObject({ isAdmin: true })
+    expect(await ownAccount(lead)).toMatchObject({ leads: ['Town halls'] })
+    expect(await deleteOwnAccount(admin)).toBe(false)
+    expect(await deleteOwnAccount(lead)).toBe(false)
+    expect(await prisma.user.count({ where: { id: { in: [admin.id, lead.id] } } })).toBe(2)
+
+    await updateSettings(admin, stream.id, { leadEmail: otherLead.email })
+    expect(await deleteOwnAccount(lead)).toBe(true)
   })
 })

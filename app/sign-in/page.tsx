@@ -11,14 +11,14 @@ const notices: Record<string, string> = {
 // `next` is the page the visitor asked for (`requirePerson` sends them here with it): the
 // emailed link leads on to it, and whoever is signed in already goes there at once.
 export default async function SignInPage({ searchParams }: PageProps<'/sign-in'>) {
-  const { sent, error, next: asked } = await searchParams
+  const { sent, deleted, error, next: asked } = await searchParams
   const next = pageAfterSignIn(asked)
   if (await currentPerson()) redirect(next)
-  if (sent) {
+  if (sent || deleted) {
     return (
       <SignInFrame>
-        <p role="status" className="text-lg">
-          Check your inbox.
+        <p role="status" className="text-lg" data-testid="sign-in-status">
+          {sent ? 'Check your inbox.' : 'Your account has been deleted.'}
         </p>
       </SignInFrame>
     )

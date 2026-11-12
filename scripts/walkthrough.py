@@ -608,6 +608,16 @@ def lead(w):
     expect(tid("add-to-hub")).to_have_count(0)
     expect(tid("applications-link")).to_have_count(0)  # the hub's applications are the admins'; a lead's are on their card
     w.shot("main-lead")
+    # A lead's account stays until someone else leads their streams, also one that has ended (rule 20).
+    tid("me").click()
+    tid("delete-account").click()
+    expect(tid("delete-kept")).to_have_text(
+        "You lead Summer town halls and Town halls. Before you can delete your account, someone else has to take "
+        "over. Write to us with the Feedback button in the corner of this page."
+    )
+    expect(tid("delete-confirm")).to_have_count(0)
+    w.shot("delete-account-lead")
+    w.home()
     w.open_card("town-halls")
     expect(tid("apply")).to_have_count(0)
     expect(tid("badge")).to_have_count(0)
@@ -881,6 +891,9 @@ def admin(w):
     expect(tid("connect-discord")).to_have_count(0)
     expect(tid("discord-consent")).to_have_count(0)
     w.shot("profile-discord")
+    tid("delete-account").click()  # an admin's account stays until the flag is gone (rule 20)
+    expect(tid("delete-kept")).to_have_text(re.compile(r"^You’re an admin of the hub\. To delete your account"))
+    expect(tid("delete-confirm")).to_have_count(0)
     w.goto("/s/town-halls")
     expect(tid("discord")).to_have_count(0)
     expect(tid("about").locator("summary")).to_have_count(0)
@@ -1221,6 +1234,30 @@ def admin(w):
     w.lost = False
 
 
+def leaver(w):
+    """Last, since it deletes a person: Jordan, the newcomer, deletes their account from their profile (rule 20), after
+    a step that says what goes. Signed out, and nobody with their address is left."""
+    page, tid = w.page, w.tid
+    w.sign_in("new")
+    tid("me").click()
+    tid("delete-account").click()
+    expect(tid("page-head")).to_contain_text("Delete your account")
+    expect(tid("delete-form")).to_contain_text("It also takes you off our newsletter.")
+    expect(tid("delete-discord")).to_have_count(0)  # never connected
+    w.shot("delete-account")
+    page.get_by_role("link", name="Cancel").click()
+    expect(page).to_have_url(URL + "/me")
+    tid("delete-account").click()
+    tid("delete-confirm").click()
+    expect(page).to_have_url(URL + "/sign-in?deleted=1")
+    expect(tid("sign-in-status")).to_have_text("Your account has been deleted.")
+    w.shot("account-deleted")
+    w.goto("/me")
+    expect(page.get_by_role("button", name="Email me a sign-in link")).to_be_visible()  # the cookie is gone
+    gone = subprocess.run(["npm", "run", "-s", "sign-in-link", "--", "new@seed.example"], capture_output=True, text=True)
+    assert gone.returncode != 0, "new@seed.example is still in the hub"
+
+
 def run(browser, width, options):
     npm("seed")
     shots, errors = [0], []
@@ -1237,7 +1274,7 @@ def run(browser, width, options):
     expect(signed_out.page.locator("input[name=next]")).to_have_value("/")
     signed_out.close()
 
-    for walk in (newcomer, far_away, applicant, member, lead, admin):
+    for walk in (newcomer, far_away, applicant, member, lead, admin, leaver):
         w = Walk(browser, width, options, shots, errors)
         walk(w)
         w.close()
