@@ -108,13 +108,19 @@ def newcomer(w):
     expect(page).to_have_url(re.compile(r"/groups$"))  # the answers open the page that was asked for
     w.home()
 
-    # Main page (Spec 7–10): in nothing yet; one group within 50 miles; Quick actions is the last stream.
-    expect(tid("yours-empty")).to_have_text("You’re in no group or stream yet.")
+    # Main page (Spec 7–10): in Getting started without a click, its next step an event; one group within 50 miles;
+    # the stream without application is the last stream.
+    expect(tid("yours").locator("h2")).to_have_text("Your current activities")
+    assert w.cards("yours") == ["card-getting-started"], w.cards("yours")
+    expect(tid("card-getting-started")).to_contain_text("Start here")
+    expect(tid("card-getting-started")).to_contain_text("Up next: RSVP for the next onboarding call")
+    expect(tid("card-getting-started").locator("p svg")).to_have_count(1)  # the event's calendar
+    expect(tid("card-getting-started")).to_contain_text("0 of 4 steps done")
     assert w.cards("join-group") == ["card-detroit-area"], w.cards("join-group")
     expect(tid("card-detroit-area")).to_contain_text("34 mi from you")
     expect(tid("join-group").get_by_test_id("browse-groups")).to_be_visible()
-    assert w.cards("join-stream") == ["card-op-eds", "card-town-halls", "card-quick-actions"], w.cards("join-stream")
-    expect(tid("card-quick-actions")).to_contain_text("No application required")
+    assert w.cards("join-stream") == ["card-op-eds", "card-town-halls", "card-social-media"], w.cards("join-stream")
+    expect(tid("card-social-media")).to_contain_text("No application required")
     expect(tid("do-more").locator("h2")).to_have_text("Want to do more?")  # a section like the others, its two ways as a list
     expect(tid("do-more").locator("li a")).to_have_text(["Apply to lead a local group", "Check out our volunteer vacancies"])
     expect(page.locator("article button, article form")).to_have_count(0)  # cards have no buttons
@@ -194,35 +200,49 @@ def newcomer(w):
     expect(tid("page-head")).to_contain_text("Pennsylvania")
     w.shot("lead-profile")
 
-    # Quick actions (Spec 13): Join in one click; then the steps, each marked done on its page.
+    # Getting started (Spec 13): everyone is in it, nothing to join; its steps, each marked done on its page. Its first
+    # is an event: RSVP, and RSVPed once marked.
     w.home()
-    w.open_card("quick-actions")
-    expect(tid("steps").locator("li")).to_have_count(3)
-    expect(tid("resources")).to_have_count(0)
-    w.shot("quick-actions")
-    tid("join").click()
-    expect(tid("progress")).to_have_text("0 of 3 done")
-    expect(tid("badge")).to_have_text("Joined")
-    expect(tid("step-next")).to_contain_text("Message your representatives")
-    expect(tid("step-next")).to_contain_text("Start")
+    w.open_card("getting-started")
+    expect(tid("page-head")).to_contain_text("Start here")
+    expect(tid("join")).to_have_count(0)
+    expect(tid("apply")).to_have_count(0)
+    expect(tid("badge")).to_have_count(0)  # nobody joined it
+    expect(tid("discord")).to_have_count(0)
+    expect(tid("progress")).to_have_text("0 of 4 done")
+    expect(tid("step-next")).to_contain_text("RSVP for the next onboarding call")
+    expect(tid("step-next")).to_contain_text("RSVP")
+    expect(tid("step-next").locator("a svg")).to_have_count(1)  # the calendar
     expect(tid("resources")).to_contain_text("Statement on Superintelligence")
     expect(tid("about")).not_to_have_attribute("open", "")
-    w.shot("quick-actions-joined")
+    w.shot("getting-started")
     tid("step-next").locator("a").click()
-    expect(tid("page-head")).to_contain_text("Step 1 of 3")
+    expect(tid("page-head")).to_contain_text("Step 1 of 4 · Event · 1 hour")
+    expect(tid("step-action")).to_have_text("RSVP")
+    expect(tid("step-action")).to_have_attribute("href", "https://luma.com/pfp")
+    expect(tid("mark-done")).to_have_text("I’ve RSVPed")
+    w.shot("step-event")
+    tid("mark-done").click()
+    expect(tid("done")).to_have_text("RSVPed")
+    expect(tid("next-step")).to_contain_text("Next: Message your representatives")
+    w.shot("step-event-done")
+    tid("next-step").click()
+    expect(tid("page-head")).to_contain_text("Step 2 of 4")
+    expect(tid("page-head")).not_to_contain_text("Event")
     expect(tid("page-head")).to_contain_text("2 min")
     expect(tid("step-action")).to_have_attribute("href", "https://act.controlai.org/")
     expect(tid("step-action")).to_contain_text("Open act.controlai.org")
+    expect(tid("mark-done")).to_have_text("Mark done")
     w.shot("step")
     tid("mark-done").click()
-    expect(tid("done")).to_be_visible()
+    expect(tid("done")).to_have_text("Done")
     expect(tid("next-step")).to_contain_text("Next: Learn why we want a pause")
     w.shot("step-done")
     tid("undo").click()
     expect(tid("mark-done")).to_be_visible()
     tid("mark-done").click()
     tid("next-step").click()
-    expect(tid("page-head")).to_contain_text("Step 2 of 3")
+    expect(tid("page-head")).to_contain_text("Step 3 of 4")
     tid("mark-done").click()
     tid("next-step").click()
     expect(tid("page-head")).to_contain_text("Invite two friends")
@@ -230,15 +250,31 @@ def newcomer(w):
     expect(tid("done")).to_be_visible()
     expect(tid("next-step")).to_have_count(0)
     tid("back").click()
-    expect(tid("progress")).to_have_text("3 of 3 done")
+    expect(tid("progress")).to_have_text("4 of 4 done")
     expect(tid("step-next")).to_have_count(0)
-    expect(tid("step-done")).to_have_count(3)
-    w.shot("quick-actions-done")
+    expect(tid("step-done")).to_have_count(4)
+    expect(tid("step-done").first).to_contain_text("RSVPed")
+    w.shot("getting-started-done")
+
+    # A stream without application (Spec 13): Join in one click.
     w.home()
-    assert w.cards("yours") == ["card-quick-actions"], w.cards("yours")
-    expect(tid("card-quick-actions")).to_contain_text("All steps done")
+    w.open_card("social-media")
+    expect(tid("steps").locator("li")).to_have_count(2)
+    expect(tid("resources")).to_have_count(0)
+    w.shot("open-stream")
+    tid("join").click()
+    expect(tid("progress")).to_have_text("0 of 2 done")
+    expect(tid("badge")).to_have_text("Joined")
+    expect(tid("step-next")).to_contain_text("Follow us")
+    expect(tid("step-next")).to_contain_text("Start")
+    expect(tid("resources")).to_contain_text("This week’s posts")
+    w.shot("open-stream-joined")
+    w.home()
+    assert w.cards("yours") == ["card-getting-started", "card-social-media"], w.cards("yours")
+    expect(tid("card-getting-started")).to_contain_text("All steps done")
+    expect(tid("card-social-media")).to_contain_text("Up next: Follow us")
     assert w.cards("join-stream") == ["card-op-eds", "card-town-halls"], w.cards("join-stream")
-    w.shot("main-in-quick-actions")
+    w.shot("main-in-getting-started")
 
     # Nothing at an address nobody has, or at a profile that is not this person's to see.
     w.lost = True
@@ -308,9 +344,9 @@ def far_away(w):
     expect(page).to_have_url(re.compile(r"/v/start-a-local-group$"))
     expect(tid("pending")).to_contain_text("We’ll get in touch by email.")
 
-    # Quick actions takes no application; a hidden stream is nowhere (rule 14).
+    # Getting started and a stream without application take no application; a hidden stream is nowhere (rule 14).
     w.lost = True
-    for path in ("/apply/quick-actions", "/s/campus-groups", "/apply/campus-groups"):
+    for path in ("/apply/getting-started", "/apply/social-media", "/s/campus-groups", "/apply/campus-groups"):
         w.goto(path)
         expect(tid("page-head")).to_contain_text("Page not found")
     w.lost = False
@@ -320,17 +356,18 @@ def applicant(w):
     """Applications that wait (Spec 8, 9, 14, 16), as the seed holds them; one rejected, to apply to again."""
     page, tid = w.page, w.tid
     w.sign_in("applicant")
-    assert w.cards("yours") == ["card-detroit-area", "card-town-halls"], w.cards("yours")
+    assert w.cards("yours") == ["card-getting-started", "card-detroit-area", "card-town-halls"], w.cards("yours")
     expect(tid("yours").get_by_test_id("badge")).to_have_text(["Pending", "Pending"])
+    expect(tid("card-getting-started")).to_contain_text("Up next: Message your representatives")
+    expect(tid("card-getting-started")).to_contain_text("1 of 4 steps done")
     expect(tid("join-group")).to_have_count(0)  # waits on a group: the section goes, the link stays
     expect(tid("yours").get_by_test_id("browse-groups")).to_be_visible()
-    assert w.cards("join-stream") == ["card-op-eds", "card-quick-actions"], w.cards("join-stream")  # rejected: again
+    assert w.cards("join-stream") == ["card-op-eds", "card-social-media"], w.cards("join-stream")  # rejected: again
     w.shot("main-pending")
 
     w.open_card("town-halls")
     expect(tid("page-head").get_by_test_id("badge")).to_have_text("Pending")
-    expect(tid("pending")).to_contain_text("Dana usually reviews applications within two days.")
-    expect(tid("meanwhile")).to_contain_text("Quick actions needs no application.")
+    expect(tid("pending")).to_have_text(re.compile(r"Application sent\s*Dana usually reviews applications within two days\.$"))
     expect(tid("apply")).to_have_count(0)
     expect(tid("instructions")).to_have_count(0)
     w.shot("stream-pending")
@@ -350,7 +387,6 @@ def applicant(w):
     w.shot("vacancies-sent")
     w.open_card("media-outreach")
     expect(tid("pending")).to_contain_text("We’ll get in touch by email.")
-    expect(tid("meanwhile")).to_have_count(0)
     expect(tid("apply")).to_have_count(0)
     w.shot("vacancy-sent")
 
@@ -365,14 +401,14 @@ def member(w):
     w.sign_in("member")
     expect(tid("announcement")).to_be_visible()
     expect(tid("announcement-link")).to_have_count(0)
-    assert w.cards("yours") == ["card-detroit-area", "card-town-halls", "card-quick-actions"], w.cards("yours")
+    assert w.cards("yours") == ["card-getting-started", "card-detroit-area", "card-town-halls"], w.cards("yours")
     expect(tid("card-detroit-area")).to_contain_text("Next meeting: Thu Nov 12, 7 pm · Royal Oak Public Library")
     expect(tid("card-town-halls")).to_contain_text("Up next: Prepare your question")
     expect(tid("card-town-halls")).to_contain_text("1 of 4 steps done")
-    expect(tid("card-quick-actions")).to_contain_text("All steps done")
+    expect(tid("card-getting-started")).to_contain_text("All steps done")
     expect(tid("yours").get_by_test_id("badge")).to_have_count(0)
     expect(tid("join-group")).to_have_count(0)
-    assert w.cards("join-stream") == ["card-op-eds"], w.cards("join-stream")
+    assert w.cards("join-stream") == ["card-op-eds", "card-social-media"], w.cards("join-stream")
     w.shot("main-member")
 
     # The feedback button (bottom right of every page): a short form above it, answered in place.
@@ -462,7 +498,7 @@ def lead(w):
     w.sign_in("lead", next="/manage/town-halls")
     expect(tid("manage-form")).to_be_visible()
     w.home()
-    assert w.cards("yours") == ["card-town-halls"], w.cards("yours")
+    assert w.cards("yours") == ["card-getting-started", "card-town-halls"], w.cards("yours")
     expect(tid("card-town-halls").get_by_test_id("waiting")).to_have_text("3 to review")
     expect(tid("add-to-hub")).to_have_count(0)
     expect(tid("applications-link")).to_have_count(0)  # the hub's applications are the admins'; a lead's are on their card
@@ -571,19 +607,27 @@ def lead(w):
     expect(page.get_by_label("Commitment")).to_have_value("About 5 hours a month")  # saved by the arrow
     w.shot("manage-steps-moved")
 
-    # A step that was changed is shown on its page; from there, Edit; and out of the list again.
+    # A step that was changed is shown on its page, here made an event (Spec 11); from there, Edit; and out of the
+    # list again.
     tid("manage-step").last.get_by_test_id("open-step").click()
     expect(tid("page-head")).to_contain_text("Step 5 of 5")
     expect(page.get_by_label("Minutes")).to_have_value("5")
+    expect(tid("is-event")).not_to_be_checked()
     page.get_by_label("Title").fill("Thank the office")
     w.shot("manage-step")
+    tid("is-event").check()
     tid("save-step").click()
     expect(page).to_have_url(re.compile(r"/s/town-halls/5$"))
     expect(tid("page-head")).to_contain_text("Thank the office")
-    expect(tid("step-action")).to_contain_text("Open example.org")
+    expect(tid("page-head")).to_contain_text("Step 5 of 5 · Event · 5 min")
+    expect(tid("step-action")).to_have_text("RSVP")
     expect(page.locator(".prose strong")).to_have_text("short")
+    tid("back").click()
+    expect(tid("steps").locator("li").last.locator("a svg")).to_have_count(1)  # the calendar
+    tid("steps").locator("li").last.locator("a").click()
     tid("edit").click()
     expect(page.get_by_label("Title")).to_have_value("Thank the office")
+    expect(tid("is-event")).to_be_checked()
     tid("remove").locator("summary").click()
     expect(tid("remove-what")).to_have_text("“Thank the office”, with who has marked it done.")
     w.shot("manage-step-remove")
@@ -708,6 +752,25 @@ def admin(w):
     tid("hide").check()
     tid("save").click()
     expect(tid("page-head").get_by_test_id("hidden")).to_be_visible()
+    w.home()
+
+    # Getting started's Manage (rule 11): nobody to list, no Hide, no Remove; its steps, the event marked.
+    w.goto("/s/getting-started")
+    expect(tid("badge")).to_have_count(0)
+    expect(tid("join")).to_have_count(0)
+    tid("manage").click()
+    for absent in ("manage-members", "applications", "hide", "remove"):
+        expect(tid(absent)).to_have_count(0)
+    expect(page.get_by_label("Address", exact=True)).to_have_value("getting-started")
+    expect(page.get_by_label("Lead’s email")).to_have_count(0)
+    expect(tid("manage-step")).to_have_count(4)
+    expect(tid("open-step").first.locator("svg")).to_have_count(1)
+    expect(tid("open-step").nth(1).locator("svg")).to_have_count(0)
+    w.shot("manage-getting-started")
+    tid("open-step").first.click()
+    expect(tid("is-event")).to_be_checked()
+    expect(page.get_by_label("Link of its button")).to_have_value("https://luma.com/pfp")
+    w.shot("manage-step-event")
     w.home()
 
     tid("browse-groups").click()
@@ -857,8 +920,8 @@ def admin(w):
     tid("save").click()  # each value that was not taken (without a Discord server, none answers)
     expect(tid("admin").get_by_test_id("notice")).to_have_text(["Nobody has signed up with that email.", "Discord did not answer. Try again."])
     w.home()
-    assert w.cards("join-stream") == ["card-campus-groups", "card-op-eds", "card-quick-actions"], w.cards("join-stream")
-    assert w.cards("yours") == ["card-phones", "card-town-halls"], w.cards("yours")
+    assert w.cards("join-stream") == ["card-campus-groups", "card-op-eds", "card-social-media"], w.cards("join-stream")
+    assert w.cards("yours") == ["card-getting-started", "card-phones", "card-town-halls"], w.cards("yours")
 
     # A lead nobody has signed up as: the stream is there all the same, led by the admin, and its Manage says so.
     w.goto("/manage?kind=stream")

@@ -32,7 +32,7 @@ describe('Markdown', () => {
   })
 
   it('links a page of the hub and an email address', () => {
-    expect(html('[Quick actions](/s/quick-actions)')).toContain('href="/s/quick-actions"')
+    expect(html('[Getting started](/s/getting-started)')).toContain('href="/s/getting-started"')
     expect(html('[Step 2](/s/town-halls/2)')).toContain('href="/s/town-halls/2"')
     expect(html('[Your hub](/)')).toContain('href="/"')
     expect(html('[Write us](mailto:hello@pfpai.org)')).toContain('href="mailto:hello@pfpai.org"')

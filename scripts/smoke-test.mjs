@@ -1,7 +1,7 @@
 // `npm run smoke`: builds the Docker image as Railway does and proves it against a throwaway
 // Postgres in Docker. The container has to migrate and start; then the health check, a signup,
 // a whole sign-in, an admin filling the hub through Manage and a first visit to it (the
-// onboarding, Quick actions, a step marked done) are run against it over HTTP, as a browser
+// onboarding, a stream without application, a step marked done, Getting started) are run against it over HTTP, as a browser
 // without JavaScript would. Needs Docker and Node, nothing installed.
 // Every item ends with this passing on `main` (CLAUDE.md, rule 7).
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -219,17 +219,17 @@ async function main() {
       !appLog().includes('not-for-the-log'),
   )
 
-  const deep = await get('/manage/quick-actions')
+  const deep = await get('/manage/social-media')
   check(
     'a link into the hub is sent to /sign-in with the page it points to',
     deep.status === 307 &&
-      deep.headers.get('location') === '/sign-in?next=%2Fmanage%2Fquick-actions',
+      deep.headers.get('location') === '/sign-in?next=%2Fmanage%2Fsocial-media',
     deep.headers.get('location'),
   )
   const nextOn = async (path) => formOf(await (await get(path)).text()).get('next')
   check(
     'which the sign-in page keeps for the link it sends',
-    (await nextOn('/sign-in?next=%2Fmanage%2Fquick-actions')) === '/manage/quick-actions',
+    (await nextOn('/sign-in?next=%2Fmanage%2Fsocial-media')) === '/manage/social-media',
   )
   for (const elsewhere of [
     'https://evil.example/',
@@ -329,13 +329,14 @@ async function main() {
     'an admin has: each kind opens its form',
     addPage.status === 200 &&
       addPage.html.includes('href="/manage?kind=stream"') &&
-      !addPage.html.includes('kind=quick_actions') &&
+      !addPage.html.includes('kind=open_stream') &&
+      !addPage.html.includes('kind=getting_started') &&
       (await page('/')).html.includes('Add to the hub'),
   )
   const newForm = await page('/manage?kind=stream')
   const adding = formOf(newForm.html, 'new-form')
   adding.set('open', 'on')
-  adding.set('name', 'Quick actions')
+  adding.set('name', 'Social media')
   adding.set('description', 'Do it **now**')
   check(
     'the form of what is added adds nothing by being opened',
@@ -347,47 +348,47 @@ async function main() {
   check(
     'Create with the box ticked adds a stream without application with what the form held, and opens its page',
     added.status === 303 &&
-      added.headers.get('location') === '/s/quick-actions' &&
+      added.headers.get('location') === '/s/social-media' &&
       sql('select kind, slug, description from groups') ===
-        'quick_actions|quick-actions|Do it **now**',
+        'open_stream|social-media|Do it **now**',
   )
-  const contentForm = await page('/manage/quick-actions')
+  const contentForm = await page('/manage/social-media')
   const content = formOf(contentForm.html, 'manage-form')
-  content.set('name', 'Quick actions')
+  content.set('name', 'Social media')
   content.set('description', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)')
   content.set('resources', 'Kept for members')
-  const filled = await post('/manage/quick-actions', content, { cookie })
+  const filled = await post('/manage/social-media', content, { cookie })
   check(
     'Save comes back to Manage, with the content in the database',
     filled.status === 303 &&
-      filled.headers.get('location') === '/manage/quick-actions?saved=1' &&
-      sql('select kind, resources from groups') === 'quick_actions|Kept for members',
+      filled.headers.get('location') === '/manage/social-media?saved=1' &&
+      sql('select kind, resources from groups') === 'open_stream|Kept for members',
   )
-  const stepForm = await page('/manage/quick-actions/step')
+  const stepForm = await page('/manage/social-media/step')
   const step1 = formOf(stepForm.html, 'step-form')
   step1.set('title', 'Message your representatives')
   step1.set('minutes', '2')
   step1.set('actionUrl', 'https://example.org/tool')
-  const stepped = await post('/manage/quick-actions/step', step1, { cookie })
+  const stepped = await post('/manage/social-media/step', step1, { cookie })
   check(
     'a step is added to its list',
     stepped.status === 303 &&
-      stepped.headers.get('location') === '/manage/quick-actions#steps' &&
+      stepped.headers.get('location') === '/manage/social-media#steps' &&
       sql('select position, title, minutes, action_url from steps') ===
         '1|Message your representatives|2|https://example.org/tool',
   )
-  const manage = await page('/manage/quick-actions')
+  const manage = await page('/manage/social-media')
   check(
     'Manage lists it',
     manage.status === 200 && manage.html.includes('Message your representatives'),
   )
   // A form that stands open while somebody else saves takes nothing back: of what it sends,
   // only what its user changed is written.
-  const reopened = formOf((await page('/manage/quick-actions')).html, 'manage-form')
+  const reopened = formOf((await page('/manage/social-media')).html, 'manage-form')
   sql("update groups set resources = 'Saved by somebody else'")
   reopened.set('description', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)!')
   reopened.set('resources', 'Kept for members')
-  await post('/manage/quick-actions', reopened, { cookie })
+  await post('/manage/social-media', reopened, { cookie })
   check(
     'a form opened earlier writes what was changed in it, and nothing else',
     sql('select resources, right(description, 6) from groups') === 'Saved by somebody else|tool)!',
@@ -395,16 +396,16 @@ async function main() {
   sql("update groups set resources = 'Kept for members'")
   asAdmin(false)
   content.set('name', 'Taken over')
-  const refused = await post('/manage/quick-actions', content, { cookie })
+  const refused = await post('/manage/social-media', content, { cookie })
   check(
     'Manage is closed to a volunteer, and what they post changes nothing',
-    (await page('/manage/quick-actions')).status === 404 &&
+    (await page('/manage/social-media')).status === 404 &&
       refused.headers.get('location') === '/' &&
-      sql('select name from groups') === 'Quick actions',
+      sql('select name from groups') === 'Social media',
   )
 
   console.log('The pages')
-  const outside = await page('/s/quick-actions')
+  const outside = await page('/s/social-media')
   check(
     'a page renders its markdown, and none of its HTML',
     outside.status === 200 &&
@@ -413,33 +414,63 @@ async function main() {
       outside.html.includes('&lt;b&gt;raw&lt;/b&gt;'),
   )
   check('what is kept for members is not on it', !outside.html.includes('Kept for members'))
-  const joining = await post('/s/quick-actions', formOf(outside.html), { cookie })
+  const joining = await post('/s/social-media', formOf(outside.html), { cookie })
   check(
     'Join makes a member at once',
     joining.status === 303 &&
-      joining.headers.get('location') === '/s/quick-actions' &&
+      joining.headers.get('location') === '/s/social-media' &&
       sql('select status from memberships') === 'member',
   )
-  const inside = await page('/s/quick-actions')
+  const inside = await page('/s/social-media')
   check(
     'a member gets the member parts and their progress',
     inside.html.includes('Kept for members') && inside.html.includes('0 of 1 done'),
   )
-  const step = await page('/s/quick-actions/1')
+  const step = await page('/s/social-media/1')
   check(
     'a step’s page has its action and Mark done',
     step.status === 200 &&
       step.html.includes('Open example.org') &&
       step.html.includes('Mark done'),
   )
-  const marked = await post('/s/quick-actions/1', formOf(step.html), { cookie })
+  const marked = await post('/s/social-media/1', formOf(step.html), { cookie })
   check(
     'Mark done is recorded',
     marked.status === 303 &&
-      marked.headers.get('location') === '/s/quick-actions/1' &&
+      marked.headers.get('location') === '/s/social-media/1' &&
       sql('select count(*) from step_progress') === '1',
   )
   check('the main page shows it', (await page('/')).html.includes('All steps done'))
+  // Getting started, which the migration of 2026-11-12 made of Quick actions: everyone is in it,
+  // without a membership, and its first step is an event.
+  sql(
+    "insert into groups (id, kind, name, slug, updated_at) values ('gs', 'getting_started', 'Getting started', 'getting-started', now())",
+  )
+  sql(
+    "insert into steps (id, group_id, position, title, is_event, action_url) values ('gs-1', 'gs', 1, 'RSVP for the call', true, 'https://example.org/luma')",
+  )
+  const withStart = (await page('/')).html
+  check(
+    'everyone is in Getting started, without a click, its event up next',
+    withStart.includes('Your current activities') &&
+      withStart.indexOf('Getting started') < withStart.indexOf('Social media') &&
+      withStart.includes('RSVP for the call'),
+  )
+  const event = await page('/s/getting-started/1')
+  check(
+    'an event’s page has RSVP and “I’ve RSVPed”',
+    event.status === 200 &&
+      event.html.includes('href="https://example.org/luma"') &&
+      event.html.includes('I’ve RSVPed') &&
+      !event.html.includes('data-testid="join"'),
+  )
+  const rsvped = await post('/s/getting-started/1', formOf(event.html), { cookie })
+  check(
+    'marking it is recorded, and nobody became a member',
+    rsvped.status === 303 &&
+      sql("select count(*) from step_progress where step_id = 'gs-1'") === '1' &&
+      sql("select count(*) from memberships where group_id = 'gs'") === '0',
+  )
   for (const [path, text] of [
     ['/groups', 'No local groups yet.'],
     ['/vacancies', 'currently planning which vacancies to open'],
@@ -466,29 +497,28 @@ async function main() {
       .getSetCookie()
       .map((line) => line.split(';')[0])
       .join('; ')
-  const stepLink = linkFor('second@example.com', '/s/quick-actions/1')
+  const stepLink = linkFor('second@example.com', '/s/social-media/1')
   const arrived = await post(stepLink, formOf(await (await get(stepLink)).text()))
   const second = cookieOf(arrived)
   check(
     'the button of a link that was sent for from a page goes on to that page',
-    arrived.status === 303 && arrived.headers.get('location') === '/s/quick-actions/1',
+    arrived.status === 303 && arrived.headers.get('location') === '/s/social-media/1',
     arrived.headers.get('location'),
   )
-  const held = await get('/s/quick-actions/1', { cookie: second })
+  const held = await get('/s/social-media/1', { cookie: second })
   check(
     'the onboarding comes first, and takes the page along',
-    held.status === 307 &&
-      held.headers.get('location') === '/welcome?next=%2Fs%2Fquick-actions%2F1',
+    held.status === 307 && held.headers.get('location') === '/welcome?next=%2Fs%2Fsocial-media%2F1',
     held.headers.get('location'),
   )
-  const onboarding = '/welcome?next=%2Fs%2Fquick-actions%2F1'
+  const onboarding = '/welcome?next=%2Fs%2Fsocial-media%2F1'
   const answers2 = formOf(await (await get(onboarding, { cookie: second })).text())
   answers2.set('about', 'I came by a link.')
   answers2.set('hours', 'under_1')
   const through = await post(onboarding, answers2, { cookie: second })
   check(
     'and the answers open it',
-    through.status === 303 && through.headers.get('location') === '/s/quick-actions/1',
+    through.status === 303 && through.headers.get('location') === '/s/social-media/1',
     through.headers.get('location'),
   )
   const forgedLink = linkFor('second@example.com', '/groups')
@@ -529,10 +559,10 @@ async function main() {
   console.log('Feedback')
   const feedback = formOf(step.html, 'feedback-form')
   feedback.set('text', 'Smoke feedback')
-  const sent = await post('/s/quick-actions/1', feedback, { cookie })
+  const sent = await post('/s/social-media/1', feedback, { cookie })
   check(
     'the feedback button’s form, sent without JavaScript, is stored with its page',
-    sent.status === 200 && sql('select page from feedback') === '/s/quick-actions/1',
+    sent.status === 200 && sql('select page from feedback') === '/s/social-media/1',
     sent.status,
   )
 

@@ -24,12 +24,12 @@ const NOTICE = {
 
 // The apply page of a stream, a local group or a vacancy (Spec 14, 16): what the lead expects,
 // the questions that were set for it in Manage or, where there are none, one text, and for a
-// stream the commitment ticked. Whoever cannot apply here (Quick actions, which needs no
-// application; one they are in, wait on or lead) is sent to its page.
+// stream the commitment ticked. Whoever cannot apply here (a stream without application or
+// Getting started, which take none; one they are in, wait on or lead) is sent to its page.
 export default async function ApplyPage({ params, searchParams }: PageProps<'/apply/[slug]'>) {
   const person = await requireOnboarded()
   const group = await getGroup(person, (await params).slug)
-  if (!group || group.kind === 'quick_actions') notFound()
+  if (!group || group.kind === 'open_stream' || group.kind === 'getting_started') notFound()
   const { error } = await searchParams
   const closed =
     group.membership === 'member' ||

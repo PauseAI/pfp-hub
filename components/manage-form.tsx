@@ -14,7 +14,7 @@ import {
 } from '@/lib/manage'
 import { soleQuestion } from '@/lib/applications'
 import { groupPath } from '@/lib/links'
-import { NOT_BLANK, TextArea, TextField } from './form'
+import { CheckBox, NOT_BLANK, TextArea, TextField } from './form'
 import { Block, MarkdownLink } from './ui'
 
 // What the form of Manage and the form that adds a group are both built from (app/manage/,
@@ -148,7 +148,7 @@ function Field({ group, field }: { group: Shown; field: ContentField }) {
  * email address (required); the page's address, of a group that is there (a new
  * one's comes from its name); the Discord channel, where `discord` says what the group has or
  * gets: the field itself is only for a channel that exists already (lib/discord.ts); and
- * whether the group is hidden.
+ * whether the group is hidden, which Getting started never is (rule 11).
  */
 export function AdminFields({
   kind,
@@ -195,16 +195,14 @@ export function AdminFields({
           maxLength={200}
         />
       )}
-      <label className="flex cursor-pointer items-center gap-3 text-[17px] font-bold">
-        <input
-          type="checkbox"
+      {kind !== 'getting_started' && (
+        <CheckBox
           name="hidden"
+          label="Hide from volunteers"
           defaultChecked={hidden}
-          className="size-5 accent-ink"
-          data-testid="hide"
+          testId="hide"
         />
-        Hide from volunteers
-      </label>
+      )}
     </div>
   )
 }

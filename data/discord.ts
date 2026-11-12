@@ -6,7 +6,7 @@ import { prisma } from './prisma'
 // the bot's own work after an action that its rule has allowed (an acceptance, an Undo, an
 // admin's Add or Save), like the newsletter's flag.
 
-/** The kinds that have a Discord channel and role: Quick actions and vacancies have none. */
+/** The kinds that have a Discord channel and role: a stream and a local group, nothing else. */
 export const WITH_DISCORD = ['stream', 'local_group'] as const
 
 /**

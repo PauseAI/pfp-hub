@@ -10,8 +10,9 @@ import type { Person } from './people'
  * 2. A person reads their own rows: their profile, their memberships with what they wrote
  *    when applying, their progress.
  * 3. A member reads what their group keeps for members: instructions, resources, the next
- *    meeting, the Discord channel, and who else is a member (not of Quick actions: 7; and
- *    whoever is accepted for a vacancy is a member of nothing, Spec 16).
+ *    meeting, the Discord channel, and who else is a member (not of Getting started or a
+ *    stream without application: 7; and whoever is accepted for a vacancy is a member of
+ *    nothing, Spec 16).
  * 4. A lead also reads every membership of their groups: the applications, whatever came of
  *    them, with what a lead reviews of each applicant.
  * 5. Admins read and manage everything; they alone have the one list of every application
@@ -20,19 +21,23 @@ import type { Person } from './people'
  *    pages; by the members of a stream or a local group the person is a member of; by the lead
  *    of a group they are in or applied to (Spec 17).
  *
- * 7. Anyone signed in joins Quick actions, at once. Everything else is joined by an application
- *    that its lead accepts. Having joined Quick actions shows nobody to anybody: not in a list
- *    of its members, not by opening a profile to those who joined it too.
- * 8. A member marks their own progress on the steps of their group: nobody else's, and not on
- *    the steps of a group they are not a member of.
+ * 7. Everyone signed in is a member of Getting started, without joining it and without a
+ *    membership of their own, and nobody leaves it. Anyone signed in joins a stream without
+ *    application at once, with one click. Everything else is joined by an application that its
+ *    lead accepts. Being in either shows nobody to anybody: not in a list of its members, not
+ *    by opening a profile to those who are in it too.
+ * 8. A member marks their own progress on the steps of their group, and everyone on those of
+ *    Getting started: nobody else's, and not on the steps of a group they are not a member of.
  * 9. A person changes their own profile, and of it only their name, ZIP code, about text and
  *    hours.
  * 10. The lead of a group and admins change what its pages show: its name, lines and texts,
- *     the questions its apply page asks, and the steps of a stream or of Quick actions. Nobody
- *     else changes any of it, and a lead nothing of a group that is not theirs.
+ *     the questions its apply page asks, and the steps of a stream, with or without
+ *     application, and of Getting started. Nobody else changes any of it, and a lead nothing
+ *     of a group that is not theirs.
  * 11. Admins alone add a group to the hub, name or change its lead (who becomes a member with
  *     that), change its page's address, hide it and show it again, and take it out of the hub.
- *     A stream is added with its lead: the admin who adds it, unless they name another.
+ *     A stream is added with its lead: the admin who adds it, unless they name another. Getting
+ *     started is there for everyone (7): nobody adds it, hides it or takes it out.
  * 12. Anyone signed in applies to a stream, a local group or a vacancy, with a text or with
  *     their answers to its questions: not to one they lead, are in or wait on already. Whoever
  *     was rejected applies again.
@@ -40,7 +45,7 @@ import type { Person } from './people'
  *     and undo a decision, which makes it wait again. Admins alone decide those of a vacancy
  *     and of a group without a lead. A lead's own membership is nobody's to undo.
  * 14. A hidden group is left out of every list and page for whoever does not manage it, and
- *     takes no applications; hidden Quick actions nobody joins.
+ *     takes no applications; a hidden stream without application nobody joins.
  * 15. A member of a stream or a local group, and every admin, connects Discord: links a
  *     Discord account to themselves, one that no other person has linked. The bot then gives
  *     them on the server the roles of what they are a member of, and only those of the hub's
@@ -49,7 +54,7 @@ import type { Person } from './people'
  *     it, change it, and take it down (data/announcement.ts).
  * 17. An admin joins a stream or a local group at once, without an application: a member
  *     from then on, like one whose application was accepted. Nobody else does, and nothing
- *     but these (and Quick actions: 7) is joined that way.
+ *     but these (and a stream without application: 7) is joined that way.
  * 18. Anyone signed in sends feedback, up to five in 24 hours; admins alone read it, with who
  *     sent it (data/feedback.ts).
  *
@@ -62,10 +67,25 @@ import type { Person } from './people'
 type Led = Pick<Group, 'leadId'>
 
 /**
- * Rules 3 and 6: the kinds whose members see each other. Everyone joins Quick actions alone,
- * and whoever is accepted for a vacancy is a member of nothing (Spec 16).
+ * Rules 3 and 6: the kinds whose members see each other. Everyone is in Getting started and
+ * joins a stream without application alone, and whoever is accepted for a vacancy is a member
+ * of nothing (Spec 16).
  */
 export const SHARED: readonly GroupKind[] = ['stream', 'local_group']
+
+/** Rule 7: the kind everyone signed in is a member of, without a membership: Getting started. */
+export const FOR_EVERYONE: GroupKind = 'getting_started'
+
+/**
+ * Rules 2 and 7: the person's own status in a group of this kind, from their membership, if
+ * any: in Getting started everyone is a member.
+ */
+export function statusIn(
+  kind: GroupKind,
+  own: { status: MembershipStatus }[],
+): MembershipStatus | null {
+  return kind === FOR_EVERYONE ? 'member' : (own[0]?.status ?? null)
+}
 
 /** Rules 4, 5 and 10: the group's lead, or an admin. */
 export function canManage(person: Person, group: Led): boolean {

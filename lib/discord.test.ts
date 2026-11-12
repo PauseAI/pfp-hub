@@ -165,8 +165,8 @@ describe('a group’s role and channel', () => {
     expect([...channels.keys()]).toEqual([(await groupRow(group.id)).discordChannelId])
   })
 
-  it('are not made for Quick actions or a vacancy', async () => {
-    for (const kind of ['quick_actions', 'vacancy'] as const) {
+  it('are not made for a stream without application, Getting started or a vacancy', async () => {
+    for (const kind of ['open_stream', 'getting_started', 'vacancy'] as const) {
       const group = await createGroup({ kind })
       expect(await ensureGroupDiscord(group.id)).toBe(false)
     }

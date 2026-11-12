@@ -281,8 +281,9 @@ function inTurn<Result>(groupId: string, work: () => Promise<Result>): Promise<R
 
 /**
  * Gives a stream or a local group what it lacks of its role and its private channel (a new
- * one is named like its page's address). Returns false for a group that has none (Quick
- * actions, a vacancy) or does not exist. Throws if Discord refuses.
+ * one is named like its page's address). Returns false for a group that has none (Getting
+ * started, a stream without application, a vacancy) or does not exist. Throws if Discord
+ * refuses.
  */
 export function ensureGroupDiscord(groupId: string): Promise<boolean> {
   return inTurn(groupId, () => ensure(groupId))

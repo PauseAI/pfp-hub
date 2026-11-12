@@ -15,9 +15,17 @@ const DOMAIN = 'seed.example'
 // Who to sign in as, and what their hub shows.
 const PERSONAS = [
   ['new', 'Jordan Miller', 'has not answered the onboarding yet; lives near the Detroit group'],
-  ['far', 'Casey Brooks', 'is in nothing and has no local group nearby; nothing sent yet'],
+  [
+    'far',
+    'Casey Brooks',
+    'is in nothing but Getting started, with no local group nearby; nothing sent yet',
+  ],
   ['applicant', 'Alex Rivera', 'waits on a stream, a local group and a vacancy; one rejection'],
-  ['member', 'Morgan Lee', 'is in a stream (1 of 4 steps done), Quick actions and a local group'],
+  [
+    'member',
+    'Morgan Lee',
+    'is in a stream (1 of 4 steps done) and a local group; Getting started done',
+  ],
   ['lead', 'Dana Whitfield', 'leads Town halls without being a member; three applications wait'],
   [
     'admin',
@@ -26,7 +34,13 @@ const PERSONAS = [
   ],
 ] as const
 
-type Step = { title: string; minutes?: number; body?: string; actionUrl?: string }
+type Step = {
+  title: string
+  minutes?: number
+  body?: string
+  actionUrl?: string
+  isEvent?: boolean
+}
 type Group = {
   kind: GroupKind
   name: string
@@ -75,15 +89,22 @@ const localGroup = (
 
 const GROUPS: Group[] = [
   {
-    kind: 'quick_actions',
-    name: 'Quick actions',
-    slug: 'quick-actions',
-    commitment: '3 steps, about 20 minutes in all',
+    kind: 'getting_started',
+    name: 'Getting started',
+    slug: 'getting-started',
+    commitment: 'At your own pace',
     description:
-      'Actions you can take on your own, right now. None takes more than 15 minutes, so there’s always something to do, also while an application waits.',
+      'Your first steps with People for a Pause. Short on time? Messaging your representatives takes two minutes.',
     resources:
       '- [Statement on Superintelligence](https://superintelligence-statement.org/): the call to ban superintelligence, signed by AI scientists and public figures from left and right\n- [If Anyone Builds It, Everyone Dies](https://ifanyonebuildsit.com/): the 2025 bestseller on why the race to superintelligence ends badly for everyone\n- [Statement on AI Risk](https://aistatement.com/): one sentence, signed in 2023 by hundreds of AI scientists and the heads of the big AI companies',
     steps: [
+      {
+        title: 'RSVP for the next onboarding call (Tuesdays, 8 pm ET)',
+        minutes: 60,
+        isEvent: true,
+        actionUrl: 'https://luma.com/pfp',
+        body: 'Every week we meet new volunteers on a video call. You introduce yourself and say why you care, we tell you what People for a Pause does, and we take one action together.\n\nPick a date on Luma and RSVP.',
+      },
       {
         title: 'Message your representatives',
         minutes: 2,
@@ -161,6 +182,19 @@ const GROUPS: Group[] = [
       { title: 'Watch the workshop and pick your paper', minutes: 60 },
       { title: 'Write your draft and get feedback', minutes: 150 },
       { title: 'Submit it and tell us', minutes: 15 },
+    ],
+  },
+  {
+    kind: 'open_stream',
+    name: 'Social media',
+    slug: 'social-media',
+    commitment: '10 minutes a week',
+    place: 'Online',
+    description: 'Share one post of ours a week, with a line of your own.',
+    resources: '- [This week’s posts](https://example.com/posts)',
+    steps: [
+      { title: 'Follow us', minutes: 2 },
+      { title: 'Share this week’s post', minutes: 5 },
     ],
   },
   localGroup(
@@ -370,10 +404,15 @@ const PEOPLE: Record<string, Seeded> = {
   },
 }
 
+// Who has done how many steps of Getting started, which everyone is in without a membership.
+const GETTING_STARTED: [string, number][] = [
+  ['member', 4],
+  ['applicant', 1],
+]
+
 // Who stands where: [person, group, status, what they wrote, how many steps they have done].
 const MEMBERSHIPS: [string, string, MembershipStatus, string?, number?][] = [
   ['member', 'town-halls', 'member', 'I attended the workshop on Nov 7.', 1],
-  ['member', 'quick-actions', 'member', undefined, 3],
   ['member', 'detroit-area', 'member', 'I can make most Thursday meetings.'],
   ['applicant', 'town-halls', 'pending', 'I’m signed up for the workshop on Nov 10.'],
   [
@@ -470,6 +509,15 @@ async function main() {
     })
     await prisma.stepProgress.createMany({
       data: stepIds.slice(0, stepsDone).map((stepId) => ({ userId: people[person], stepId })),
+    })
+  }
+
+  const [, ...gettingStarted] = groups['getting-started']
+  for (const [person, stepsDone] of GETTING_STARTED) {
+    await prisma.stepProgress.createMany({
+      data: gettingStarted
+        .slice(0, stepsDone)
+        .map((stepId) => ({ userId: people[person], stepId })),
     })
   }
 

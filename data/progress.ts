@@ -2,11 +2,13 @@ import type { GroupKind } from '@/generated/prisma/client'
 import { stepOrder } from './groups'
 import type { Person } from './people'
 import { prisma } from './prisma'
+import { statusIn } from './rules'
 
 /**
- * Rule 8: a member marks a step of their group as done by them, or as not done again. Returns
- * where the step is (its group, and its number among the group's steps), or null, changing
- * nothing, if there is no such step or the person is not a member of its group.
+ * Rule 8: a member marks a step of their group as done by them, or as not done again, and
+ * everyone a step of Getting started (rule 7). Returns where the step is (its group, and its
+ * number among the group's steps), or null, changing nothing, if there is no such step or the
+ * person is not a member of its group.
  */
 export async function setStepDone(
   person: Person,
@@ -21,12 +23,12 @@ export async function setStepDone(
           kind: true,
           slug: true,
           steps: { orderBy: stepOrder, select: { id: true } },
-          memberships: { where: { userId: person.id, status: 'member' }, select: { id: true } },
+          memberships: { where: { userId: person.id, status: 'member' }, select: { status: true } },
         },
       },
     },
   })
-  if (!step || step.group.memberships.length === 0) return null
+  if (!step || statusIn(step.group.kind, step.group.memberships) !== 'member') return null
   if (done) {
     // ON CONFLICT DO NOTHING: a second click on Mark done finds the step done already.
     await prisma.stepProgress.createMany({

@@ -7,19 +7,23 @@ import { button, Crumb, PageHead, quietAction } from '@/components/ui'
 import { getGroup } from '@/data/groups'
 import { minutesLabel, webLink } from '@/lib/format'
 import { groupPath, stepFormPath, stepPath } from '@/lib/links'
+import { hasSteps } from '@/lib/manage'
 import { requireOnboarded } from '@/lib/session'
 import { markDone, undoDone } from '../actions'
 
 // A step's page (Spec 11): the how-to with its links, the step's action button where it has
 // one, and for a member Mark done; a step marked done offers the next one. The address is the
 // step's number among its stream's steps, from 1. Whoever manages the stream gets Edit, the
-// step's form in Manage.
+// step's form in Manage. An event (Spec 11) says so above its title; its button is RSVP, and
+// marking it done says that one has RSVPed.
 export default async function StepPage({ params }: PageProps<'/s/[slug]/[step]'>) {
   const person = await requireOnboarded()
   const { slug, step: number } = await params
   const group = await getGroup(person, slug)
-  const isStream = group?.kind === 'stream' || group?.kind === 'quick_actions'
-  const step = isStream && /^[1-9]\d{0,3}$/.test(number) ? group.steps[Number(number) - 1] : null
+  const step =
+    group && hasSteps(group.kind) && /^[1-9]\d{0,3}$/.test(number)
+      ? group.steps[Number(number) - 1]
+      : null
   if (!group || !step) notFound()
 
   const isMember = group.membership === 'member'
@@ -45,6 +49,12 @@ export default async function StepPage({ params }: PageProps<'/s/[slug]/[step]'>
         eyebrow={
           <>
             Step {number} of {group.steps.length}
+            {step.isEvent && (
+              <>
+                {' · '}
+                <Icon name="calendar" className="align-[-0.15em]" /> Event
+              </>
+            )}
             {step.minutes !== null && (
               <>
                 {' · '}
@@ -68,7 +78,7 @@ export default async function StepPage({ params }: PageProps<'/s/[slug]/[step]'>
                 className="flex min-h-11 items-center gap-2 bg-blue px-[18px] font-bold text-white"
                 data-testid="done"
               >
-                <Icon name="check" /> Done
+                <Icon name="check" /> {step.isEvent ? 'RSVPed' : 'Done'}
               </p>
               {next && (
                 <Link
@@ -96,7 +106,7 @@ export default async function StepPage({ params }: PageProps<'/s/[slug]/[step]'>
                   className={button.primary}
                   data-testid="step-action"
                 >
-                  Open {action.host} <Icon name="external" />
+                  {step.isEvent ? 'RSVP' : `Open ${action.host}`} <Icon name="external" />
                 </a>
               )}
               {isMember && (
@@ -106,7 +116,7 @@ export default async function StepPage({ params }: PageProps<'/s/[slug]/[step]'>
                     className={action ? button.secondary : button.primary}
                     data-testid="mark-done"
                   >
-                    <Icon name="check" /> Mark done
+                    <Icon name="check" /> {step.isEvent ? 'I’ve RSVPed' : 'Mark done'}
                   </button>
                 </form>
               )}

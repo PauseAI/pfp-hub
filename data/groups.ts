@@ -1,7 +1,7 @@
 import type { GroupKind, MembershipStatus, Prisma, Step } from '@/generated/prisma/client'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { canManage, seesMemberContent, visibleTo } from './rules'
+import { canManage, FOR_EVERYONE, seesMemberContent, statusIn, visibleTo } from './rules'
 import { hasLead } from '@/lib/manage'
 
 // Rule 1: what anyone signed in may read of a group.
@@ -86,7 +86,7 @@ export async function listGroups(person: Person, kind?: GroupKind): Promise<Grou
   return groups.map(({ _count, memberships, ...group }) => ({
     ...group,
     memberCount: _count.memberships,
-    membership: memberships[0]?.status ?? null,
+    membership: statusIn(group.kind, memberships),
   }))
 }
 
@@ -115,7 +115,7 @@ export async function getGroup(person: Person, slug: string): Promise<GroupPage 
     steps,
     ...page
   } = group
-  const membership = memberships[0]?.status ?? null
+  const membership = statusIn(page.kind, memberships)
   const manages = canManage(person, { leadId })
   return {
     ...page,
@@ -134,7 +134,7 @@ export async function getGroup(person: Person, slug: string): Promise<GroupPage 
 
 export type OwnGroup = GroupSummary & {
   /** Its steps in order, each with whether the person has marked it done. */
-  steps: { id: string; title: string; done: boolean }[]
+  steps: { id: string; title: string; isEvent: boolean; done: boolean }[]
   /** A local group's next meeting; null unless the person is a member or manages the group. */
   meetingLine: string | null
   /** The applications that wait; null unless the person manages the group. */
@@ -142,8 +142,8 @@ export type OwnGroup = GroupSummary & {
 }
 
 /**
- * Rules 2, 3 and 4: the groups the person is a member of, waits on an application to, or leads,
- * by name, with their own progress in each.
+ * Rules 2, 3, 4 and 7: the groups the person is a member of, waits on an application to, or
+ * leads, and Getting started, by name, with their own progress in each.
  */
 export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
   const groups = await prisma.group.findMany({
@@ -151,6 +151,7 @@ export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
       OR: [
         { memberships: { some: { userId: person.id, status: { in: ['pending', 'member'] } } } },
         { leadId: person.id },
+        { kind: FOR_EVERYONE },
       ],
       AND: [visibleTo(person)],
     },
@@ -162,7 +163,7 @@ export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
       meetingLine: true,
       steps: {
         orderBy: stepOrder,
-        select: { id: true, title: true, progress: ownProgress(person) },
+        select: { id: true, title: true, isEvent: true, progress: ownProgress(person) },
       },
     },
   })
@@ -170,7 +171,7 @@ export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
     groups.filter((group) => canManage(person, group)).map(({ id }) => id),
   )
   return groups.map(({ _count, memberships, leadId, meetingLine, steps, ...group }) => {
-    const membership = memberships[0]?.status ?? null
+    const membership = statusIn(group.kind, memberships)
     return {
       ...group,
       memberCount: _count.memberships,

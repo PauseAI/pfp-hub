@@ -25,11 +25,15 @@ enum Hours {
   @@map("hours")
 }
 
+/// In the order of Postgres's type: `getting_started` was `quick_actions` until 2026-11-12.
 enum GroupKind {
   stream
   local_group
-  quick_actions
+  /// The one Getting started, which everyone signed in is in, without a membership (rule 7).
+  getting_started
   vacancy
+  /// A stream anybody joins with one click, without applying.
+  open_stream
 
   @@map("group_kind")
 }
@@ -153,14 +157,15 @@ model SignInLink {
   @@map("sign_in_links")
 }
 
-/// Everything a person can join or apply to: a stream, a local group, Quick actions, a vacancy.
+/// Everything a person can join or apply to: a stream (with or without application), a local
+/// group, a vacancy; and Getting started, which everyone is in.
 model Group {
   id     String    @id @default(uuid())
   kind   GroupKind
   name   String
   /// The last part of its page's address.
   slug   String    @unique
-  /// Quick actions have none; the core team reviews vacancies.
+  /// Getting started and a stream without application have none; the core team reviews vacancies.
   leadId String?   @map("lead_id")
   lead   User?     @relation("GroupLead", fields: [leadId], references: [id], onDelete: SetNull)
 
@@ -208,6 +213,8 @@ model Step {
   /// The how-to.
   body      String  @default("")
   actionUrl String? @map("action_url")
+  /// An event on Luma: its link is "RSVP", and done means RSVPed.
+  isEvent   Boolean @default(false) @map("is_event")
 
   progress StepProgress[]
 

@@ -133,6 +133,34 @@ export function TextArea({
   )
 }
 
+/** A box to tick, its label beside it. `className` places it. */
+export function CheckBox({
+  name,
+  label,
+  defaultChecked,
+  testId,
+  className = '',
+}: {
+  name: string
+  label: string
+  defaultChecked: boolean
+  testId: string
+  className?: string
+}) {
+  return (
+    <label className={`flex cursor-pointer items-center gap-3 ${LABEL} ${className}`}>
+      <input
+        type="checkbox"
+        name={name}
+        defaultChecked={defaultChecked}
+        className="size-5 accent-ink"
+        data-testid={testId}
+      />
+      {label}
+    </label>
+  )
+}
+
 /** One of a few: radio buttons in a row, each a box of its own. */
 export function Choice({
   name,
