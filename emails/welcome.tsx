@@ -1,12 +1,13 @@
 import { ActionButton, EmailLayout, Paragraph } from './layout'
 
 export const welcomeSubject = 'Welcome to People for a Pause!'
-export const WELCOME_FROM = 'Ben and Felix from People for a Pause <hello@pfpai.org>'
 
 /**
  * Sent once to everyone who signed up (Spec 5). The text is the core team's, word for word
  * (Simon's document of 2026-11-12; a copy is in the vault's item "fill the hub with the launch
- * content and approve the welcome email"): change it only on their word. It names nothing the
+ * content and approve the welcome email"): change it only on their word. Simon's change of
+ * 2026-11-12, after Matilda's feedback: the sender is the hub's own (`FROM`) and the sign-off
+ * names no person, since recipients don't know Ben and Felix. It names nothing the
  * hub holds, so it stays true whatever the content is. `name` is `greetingNameOf` of the
  * stored name, or null.
  */
@@ -33,11 +34,7 @@ export function WelcomeEmail({ url, name }: { url: string; name: string | null }
         and we look forward to working with you!
       </Paragraph>
       <Paragraph>Thank you for standing with us,</Paragraph>
-      <Paragraph>
-        Ben and Felix
-        <br />
-        People for a Pause
-      </Paragraph>
+      <Paragraph>The People for a Pause team</Paragraph>
     </EmailLayout>
   )
 }

@@ -73,7 +73,7 @@ export async function sendEmail(email: {
   const apiKey = env.RESEND_API_KEY
   transport ??= apiKey ? new ResendTransport(apiKey) : new LogTransport()
   await transport.send({
-    from: email.from ?? FROM,
+    from: FROM,
     to: email.to,
     subject: email.subject,
     replyTo: email.replyTo ?? REPLY_TO,
