@@ -62,6 +62,10 @@ import type { Person } from './people'
  *     application, or of a local group: the membership ends as if there had been none, and
  *     whoever was removed may apply, or join, again. An admin removes anyone, themselves
  *     included; nobody removes the group's lead, who is a member while they lead it (11).
+ * 20. A person deletes their own account, and with it everything the hub has of them
+ *     (data/deletion.ts): not while they are an admin or lead a group, which someone else
+ *     takes over first. Nobody deletes anyone else's in the hub; the team does, on request,
+ *     with `npm run delete-person`.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

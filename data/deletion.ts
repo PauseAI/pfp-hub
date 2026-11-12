@@ -1,15 +1,18 @@
+import type { Person } from './people'
 import { prisma } from './prisma'
 
-// Deleting a person on their request (the privacy page promises it): `npm run delete-person`.
-// No signed-in person asks for it, so no access rule applies; whoever runs the script holds
-// the database's address. lib/deletion.ts does the rest (MailerLite, Discord).
+// Deleting a person, with everything the hub has of them; lib/deletion.ts does the rest
+// (MailerLite, Discord). Two ways: the person themselves, from their profile (rule 20), and
+// the team on a request through the contact form, with `npm run delete-person`, which no
+// signed-in person runs, so that no access rule applies: whoever runs it holds the database's
+// address.
 
-/** What the hub has of the person with this address (lower-cased by the caller); null: nobody. */
-export async function personToDelete(email: string) {
+async function toDelete(where: { email: string } | { id: string }) {
   const user = await prisma.user.findUnique({
-    where: { email },
+    where,
     select: {
       id: true,
+      email: true,
       isAdmin: true,
       discordUserId: true,
       ledGroups: { select: { name: true }, orderBy: { name: 'asc' } },
@@ -27,6 +30,7 @@ export async function personToDelete(email: string) {
   if (!user) return null
   return {
     id: user.id,
+    email: user.email,
     isAdmin: user.isAdmin,
     discordUserId: user.discordUserId,
     leads: user.ledGroups.map(({ name }) => name),
@@ -40,12 +44,37 @@ export async function personToDelete(email: string) {
   }
 }
 
+/** For the command: what the hub has of the person with this address (lower-cased by the caller); null: nobody. */
+export function personToDelete(email: string) {
+  return toDelete({ email })
+}
+
 /**
- * Deletes the person's row, and with it (the schema's cascades) their applications and
- * memberships, step progress, feedback, sessions, sign-in links and linked accounts. A
- * decision they made on someone's application stays, without their name. False if the row was gone already.
+ * Rule 20: the same of the signed-in person's own account, for its page: whether they are an
+ * admin, which groups they lead.
+ */
+export function ownAccount(person: Person) {
+  return toDelete({ id: person.id })
+}
+
+/**
+ * For the command: deletes the person's row, and with it (the schema's cascades) their
+ * applications and memberships, step progress, feedback, sessions, sign-in links and linked
+ * accounts. A decision they made on someone's application stays, without their name. False if
+ * the row was gone already.
  */
 export async function deletePersonRow(id: string): Promise<boolean> {
   const { count } = await prisma.user.deleteMany({ where: { id } })
+  return count > 0
+}
+
+/**
+ * Rule 20: deletes the signed-in person's own row as `deletePersonRow` does, unless they are an
+ * admin or lead a group. False if it was not deleted.
+ */
+export async function deleteOwnAccount(person: Person): Promise<boolean> {
+  const { count } = await prisma.user.deleteMany({
+    where: { id: person.id, isAdmin: false, ledGroups: { none: {} } },
+  })
   return count > 0
 }

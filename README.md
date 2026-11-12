@@ -35,7 +35,7 @@ npm run dev               # http://localhost:3000
 | `npm run mirror-newsletter` | Mirrors everyone who signed up to MailerLite's group "People for a Pause" (Newsletter, below). Safe to repeat. Against production: `DATABASE_URL="$DATABASE_PUBLIC_URL"` and `MAILERLITE_API_KEY` from `~/.config/pfp-hub/.env`. |
 | `npm run welcome-everyone -- [--dry-run] [--max <n>] [--only <email>,…]` | Sends the welcome email to everyone who has not had it (Welcome email, below). Safe to stop and repeat. |
 | `npm run discord-sync` | Gives every stream and local group the Discord role and channel it lacks, and everyone who connected Discord the roles of what they are in (Discord, below). Safe to repeat. Against production: `DATABASE_URL="$DATABASE_PUBLIC_URL"` and the `DISCORD_*` values from `~/.config/pfp-hub/.env`. |
-| `npm run delete-person -- <email> [--dry-run]` | Deletes a person who asked for it: from the hub, MailerLite and the hub's Discord roles (Deleting a person, below). `--dry-run` only says what it would do. Safe to repeat. |
+| `npm run delete-person -- <email> [--dry-run]` | Deletes a person who asked the team for it: from the hub, MailerLite and the hub's Discord roles (Deleting a person, below). `--dry-run` only says what it would do. Safe to repeat. |
 | `npm run seed` | Replaces every stream, group and vacancy of the local database with made-up ones and adds the people to see them as (above, 3). Local stack only. |
 | `npm run format` | Prettier, over everything. |
 | `npm run generate-zip-states` | Rebuilds `lib/zip3-states.json` (ZIP to state) from the Census Bureau's file. |
@@ -62,7 +62,7 @@ What is served:
 | `/g/<slug>`, `/groups` | A local group; all local groups, nearest first. |
 | `/v/<slug>`, `/vacancies` | A vacancy; the open vacancies (national roles). The main page's last line links the vacancy with the slug `start-a-local-group`, which the list leaves out. |
 | `/apply/<slug>` | The apply page of a stream, a local group or a vacancy: its questions (Manage, 10), or one text field where it has none; sent, it goes back to the group's page. |
-| `/me`, `/me/edit`, `/p/<id>` | Your profile, its form, somebody else's profile. |
+| `/me`, `/me/edit`, `/me/delete`, `/p/<id>` | Your profile, its form, deleting your account (Deleting a person, below), somebody else's profile. |
 | `/manage/<slug>`, `/manage/<slug>/step`, `/manage/<slug>/step?id=<id>` | Manage, for the lead of a stream or local group and for admins: its applications, its members, its content, its steps and what admins set, one form; the form of a new step, and of an existing one. |
 | `/manage`, `/manage?kind=<kind>` | "Add to the hub", for admins: what can be added (a stream, a local group, a vacancy) and the way to the announcement bar; with a kind, the form of a new one, which "Create …" adds. |
 | `/announcement` | The announcement bar, for admins, from "Add to the hub": a text, a link, the last day (Pacific time) it shows below the top bar of every page; Take down ends it at once. |
@@ -174,7 +174,9 @@ Discord is PFP's volunteer server (Spec 23), and the hub is the only way in: `li
 
 ## Deleting a person
 
-The privacy page (https://peopleforapause.org/privacy/) promises to delete a person's data when they ask, through the website's contact form. One command does it: `scripts/delete-person.ts`.
+A person deletes their own account in the hub: "Delete account" on their profile, then "Delete my account" on `/me/delete`. That does what the command below does (3 and 4 hold for it too), with the same refusals (5), and signs them out. If Discord or MailerLite fails, the account stays and the page asks them to try again; the server's log says `[delete-account] Discord or MailerLite failed`. Each deletion leaves a line `[delete-account] <time> deleted: …` in the server's log on Railway, naming only ids.
+
+The privacy page (https://peopleforapause.org/privacy/) also offers deletion on request, through the website's contact form, for whoever does not use the hub (and for an admin or a lead). The command does it: `scripts/delete-person.ts`.
 
 1. It needs the production values in `~/.config/pfp-hub/.env`, which only Simon's machine has. Without them, ask Simon, or ask Claude in his session: "delete the person `<email>` from the hub".
 2. In a terminal, in this repository's folder, first look what it would do, then do it:

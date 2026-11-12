@@ -12,7 +12,8 @@ import { requireOnboarded } from '@/lib/session'
 
 // Your profile (Spec 17), from your initials in the top bar: as others see it, with Edit.
 // Whoever may connect Discord (rule 15) and has not gets "Connect Discord" here too; once
-// connected, the profile shows the Discord name. Signing out is here as well.
+// connected, the profile shows the Discord name. Signing out is here as well, and the way to
+// delete your account (rule 20).
 export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>) {
   const person = await requireOnboarded()
   const profile = await getProfile(person, person.id)
@@ -42,6 +43,9 @@ export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>)
             Sign out
           </button>
         </form>
+        <Link href="/me/delete" className={`${quietAction} ml-auto`} data-testid="delete-account">
+          Delete account
+        </Link>
       </div>
     </HubFrame>
   )
