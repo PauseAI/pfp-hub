@@ -82,6 +82,7 @@ model User {
   decisions   Membership[]   @relation("MembershipDecider")
   ledGroups   Group[]        @relation("GroupLead")
   progress    StepProgress[]
+  feedback    Feedback[]
 
   @@map("users")
 }
@@ -258,4 +259,19 @@ model Announcement {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("announcements")
+}
+
+/// What somebody wrote with the feedback button (data/feedback.ts): who, from which page, when.
+/// Goes with the person when they are deleted.
+model Feedback {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  text      String
+  /// The hub's page it was sent from: a path, e.g. `/s/quick-actions`.
+  page      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@map("feedback")
 }

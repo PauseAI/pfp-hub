@@ -65,6 +65,7 @@ What is served:
 | `/manage`, `/manage?kind=<kind>` | "Add to the hub", for admins: what can be added (a stream, a local group, a vacancy) and the way to the announcement bar; with a kind, the form of a new one, which "Create …" adds. |
 | `/announcement` | The announcement bar, for admins, from "Add to the hub": a text, a link, the last day (Pacific time) it shows below the top bar of every page; Take down ends it at once. |
 | `/applications` | Every application that waits, for admins, from "Applications" on the main page: by what was applied to, each with the way to its Manage. |
+| `/feedback` | What people sent with the feedback button (bottom right of every page behind sign-in), for admins, from "Feedback" on the main page: newest first, with who sent it, when and from which page. Each person sends at most 5 in 24 hours; every one emails the admins, up to 20 emails a day hub-wide. |
 
 ## Manage
 

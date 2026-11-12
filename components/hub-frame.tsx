@@ -4,13 +4,15 @@ import { currentAnnouncement, type Announcement } from '@/data/announcement'
 import type { Person } from '@/data/people'
 import { hubToday } from '@/lib/announcement'
 import { initialsOf, webLink } from '@/lib/format'
+import { FeedbackButton } from './feedback'
 import { ExternalMark } from './ui'
 
 /**
  * The frame of every page behind sign-in: the top bar and the page's column, `wide` for the
  * card grids, narrow for reading. The bar is sticky, so its red and blue ribbon is in every
  * screenful; the person's initials open their profile (Spec 17). Below it, while there is one,
- * the announcement an admin set (`/announcement`).
+ * the announcement an admin set (`/announcement`). In the bottom right corner, for whoever is
+ * signed in, the feedback button; `main` ends with room enough that it covers nothing there.
  */
 export async function HubFrame({
   person,
@@ -58,6 +60,7 @@ export async function HubFrame({
       >
         {children}
       </main>
+      {person && <FeedbackButton />}
     </>
   )
 }
