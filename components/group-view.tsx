@@ -247,7 +247,7 @@ async function Pending({ person, group }: { person: Person; group: GroupPage }) 
         Application sent
       </p>
       {group.kind === 'vacancy' ? (
-        <p>We’ll email you within a week to set up a call.</p>
+        <p>We’ll get in touch by email.</p>
       ) : (
         <p>
           {group.lead ? firstNameOf(group.lead.name) : 'The lead'} usually reviews applications
