@@ -1,40 +1,42 @@
 import { ActionButton, EmailLayout, Paragraph } from './layout'
 
-export const welcomeSubject = 'Welcome to People for a Pause'
+export const welcomeSubject = 'Welcome to People for a Pause!'
 export const WELCOME_FROM = 'Ben and Felix from People for a Pause <hello@pfpai.org>'
 
 /**
- * Sent once to everyone who signed up (Spec 5; text: the vault's note "welcome email for the
- * volunteer hub prototype"). `name` is `greetingNameOf` of the stored name, or null.
+ * Sent once to everyone who signed up (Spec 5). The text is the core team's, word for word
+ * (Simon's document of 2026-11-12; a copy is in the vault's item "fill the hub with the launch
+ * content and approve the welcome email"): change it only on their word. It names nothing the
+ * hub holds, so it stays true whatever the content is. `name` is `greetingNameOf` of the
+ * stored name, or null.
  */
 export function WelcomeEmail({ url, name }: { url: string; name: string | null }) {
   return (
-    <EmailLayout preview="Your place in our volunteer hub is ready.">
+    <EmailLayout preview="We’re so glad you’re with us. Here’s how to get started.">
       <Paragraph>{name ? `Hi ${name},` : 'Hi,'}</Paragraph>
+      <Paragraph>Welcome to People for a Pause! We’re so glad you’re with us.</Paragraph>
       <Paragraph>
-        Thanks for signing up, and welcome. We’re Americans from all walks of life, working together
-        to stop the race to superintelligent AI: with an international treaty, and with laws here at
-        home.
+        We’re a community of Americans working to stop the race to superintelligent AI, to protect
+        our lives, our communities, and our future.
       </Paragraph>
       <Paragraph>
-        You’re on our newsletter now, and your place in our volunteer hub is ready.
+        You don’t need any AI expertise to make a difference. Whatever your background or your
+        politics, there’s a place for you here.
+      </Paragraph>
+      <Paragraph>
+        Your personal link below signs you right in to our volunteer hub, where you can choose how
+        you’d like to get involved:
       </Paragraph>
       <ActionButton href={url}>Open your volunteer hub</ActionButton>
-      <Paragraph>The button signs you in; no password needed.</Paragraph>
       <Paragraph>
-        In the hub, pick a local group near you or one of our nationwide efforts to join, like town
-        halls or op-eds. Your first action takes two minutes, and you can take it right away. Once
-        you’re accepted, you join our Discord from there too.
+        We’d love to welcome you into one of our local groups or nationwide volunteer opportunities,
+        and we look forward to working with you!
       </Paragraph>
-      <Paragraph>No AI expertise needed. Glad to have you with us!</Paragraph>
+      <Paragraph>Thank you for standing with us,</Paragraph>
       <Paragraph>
         Ben and Felix
         <br />
         People for a Pause
-      </Paragraph>
-      <Paragraph>
-        P.S. Just want to stay informed? That’s what the newsletter is for; you don’t need to do
-        anything else.
       </Paragraph>
     </EmailLayout>
   )
