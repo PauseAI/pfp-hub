@@ -369,6 +369,22 @@ def member(w):
     assert w.cards("join-stream") == ["card-op-eds"], w.cards("join-stream")
     w.shot("main-member")
 
+    # The feedback button (bottom right of every page): a short form above it, answered in place.
+    expect(tid("feedback-form")).not_to_be_visible()
+    tid("feedback-button").click()
+    expect(tid("feedback-form")).to_be_visible()
+    w.shot("feedback-open")
+    tid("feedback-text").fill("The map on the group page does not load for me.")
+    tid("feedback-send").click()
+    expect(tid("feedback-sent")).to_have_text("Thanks! We’ll read it.")
+    expect(tid("yours")).to_be_visible()  # the page stays as it was
+    w.shot("feedback-sent")
+    page.keyboard.press("Escape")
+    expect(tid("feedback")).not_to_be_visible()
+    tid("feedback-button").click()
+    expect(tid("feedback-text")).to_have_value("")  # a new form each time
+    page.keyboard.press("Escape")
+
     w.open_card("town-halls")
     expect(tid("page-head").get_by_test_id("badge")).to_have_text("Joined")
     expect(tid("apply")).to_have_count(0)
@@ -588,6 +604,14 @@ def admin(w):
     expect(tid("announcement-link")).to_have_count(0)  # behind "Add to the hub"
     expect(tid("card-campus-groups").get_by_test_id("hidden")).to_have_text("Hidden")
     w.shot("main-admin")
+
+    # What came in through the feedback button, newest first, with who sent it and from where.
+    tid("feedback-link").click()
+    expect(tid("page-head")).to_contain_text("Feedback")
+    expect(tid("feedback-item").first).to_contain_text("The map on the group page does not load for me.")
+    expect(tid("feedback-item").first).to_contain_text("member@seed.example")
+    w.shot("feedback-list")
+    w.home()
 
     # Every application that waits, in one place (Spec 18): by what was applied to, each with the way to its review.
     expect(tid("applications-link")).to_contain_text("Applications")

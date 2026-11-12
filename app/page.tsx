@@ -15,9 +15,10 @@ const byKind = (a: { kind: string }, b: { kind: string }) =>
 
 // The main page (Spec 7–10), top to bottom: what you are in, wait on or lead; the local groups
 // near you, while you are in none and wait on none; the streams you are not in, Quick actions
-// last; and in every state "Want to do more?", the two ways to more. An admin has two tools
-// here: every application that waits, with their number (Spec 18), and "Add to the hub" (Spec
-// 15), behind which is all they add, the announcement bar included.
+// last; and in every state "Want to do more?", the two ways to more. An admin has three tools
+// here: every application that waits, with their number (Spec 18), what came in through the
+// feedback button, and "Add to the hub" (Spec 15), behind which is all they add, the
+// announcement bar included.
 export default async function MainPage() {
   const person = await requireOnboarded()
   const [groups, own, waiting] = await Promise.all([
@@ -66,6 +67,9 @@ export default async function MainPage() {
                 data-testid="applications-link"
               >
                 Applications <WaitingCount count={waiting.length} />
+              </Link>
+              <Link href="/feedback" className={button.tool} data-testid="feedback-link">
+                Feedback
               </Link>
               <Link href="/manage" className={button.tool} data-testid="add-to-hub">
                 Add to the hub

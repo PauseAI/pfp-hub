@@ -209,11 +209,14 @@ export function AdminFields({
   )
 }
 
-/** The foot of the form, which stays in sight: its button, what the button did, the link. */
+/**
+ * The foot of the form, which stays in sight: its button, what the button did, the link. Its
+ * right end keeps clear of the feedback button wherever that stands over the column.
+ */
 export function SaveBar({ children }: { children: ReactNode }) {
   return (
     <div
-      className="sticky bottom-0 mt-9 flex flex-wrap items-center gap-3 border-t-2 border-ink bg-paper py-3"
+      className="sticky bottom-0 mt-9 flex flex-wrap items-center gap-3 border-t-2 border-ink bg-paper py-3 pr-14 sm:pr-40 min-[1120px]:pr-0"
       data-testid="save-bar"
     >
       {children}

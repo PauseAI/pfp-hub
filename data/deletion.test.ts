@@ -18,17 +18,20 @@ describe('deleting a person', () => {
     const step = await prisma.step.create({ data: { groupId: group.id, position: 1, title: 'S' } })
     await createMembership(person.id, group.id, 'member')
     await prisma.stepProgress.create({ data: { userId: person.id, stepId: step.id } })
+    await prisma.feedback.create({ data: { userId: person.id, text: 'Hi', page: '/' } })
     const other = await createMembership(decider.id, (await createGroup()).id, 'member')
     await prisma.membership.update({ where: { id: other.id }, data: { decidedById: person.id } })
 
     expect((await personToDelete(person.email))?.rows).toMatchObject({
       memberships: 1,
       stepProgress: 1,
+      feedback: 1,
     })
     expect(await deletePersonRow(person.id)).toBe(true)
     expect(await prisma.user.count({ where: { id: person.id } })).toBe(0)
     expect(await prisma.membership.count({ where: { userId: person.id } })).toBe(0)
     expect(await prisma.stepProgress.count({ where: { userId: person.id } })).toBe(0)
+    expect(await prisma.feedback.count({ where: { userId: person.id } })).toBe(0)
     expect(
       (await prisma.membership.findUnique({ where: { id: other.id } }))?.decidedById,
     ).toBeNull()

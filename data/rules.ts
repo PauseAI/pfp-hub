@@ -50,6 +50,8 @@ import type { Person } from './people'
  * 17. An admin joins a stream or a local group at once, without an application: a member
  *     from then on, like one whose application was accepted. Nobody else does, and nothing
  *     but these (and Quick actions: 7) is joined that way.
+ * 18. Anyone signed in sends feedback, up to five in 24 hours; admins alone read it, with who
+ *     sent it (data/feedback.ts).
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

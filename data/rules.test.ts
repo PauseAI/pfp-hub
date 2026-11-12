@@ -27,6 +27,7 @@ import type { Person } from './people'
 import { prisma } from './prisma'
 import { currentAnnouncement, getAnnouncement, setAnnouncement } from './announcement'
 import { canConnectDiscord, linkDiscord } from './discord'
+import { listFeedback, sendFeedback } from './feedback'
 import { getProfile, updateOwnProfile } from './profiles'
 import { setStepDone } from './progress'
 
@@ -37,6 +38,32 @@ import { setStepDone } from './progress'
 let lead: Person, otherLead: Person, member: Person, applicant: Person, rejected: Person
 let stranger: Person, admin: Person
 let stream: { id: string; slug: string }, localGroup: { id: string; slug: string }
+
+describe('rule 18: anyone signed in sends feedback; admins alone read it', () => {
+  it('stores what was sent with who sent it, for admins alone to read, newest first', async () => {
+    expect(await sendFeedback(member, { text: 'First', page: '/' })).toBe('sent')
+    expect(await sendFeedback(stranger, { text: 'Second', page: '/s/town-halls' })).toBe('sent')
+    for (const person of [lead, member, stranger]) expect(await listFeedback(person)).toBeNull()
+    expect(await listFeedback(admin)).toMatchObject([
+      { text: 'Second', page: '/s/town-halls', user: { id: stranger.id, name: 'Stranger' } },
+      { text: 'First', page: '/', user: { id: member.id } },
+    ])
+  })
+
+  it('takes five from a person in 24 hours, and no more', async () => {
+    for (let i = 0; i < 5; i++) {
+      expect(await sendFeedback(member, { text: `Note ${i}`, page: '/' })).toBe('sent')
+    }
+    expect(await sendFeedback(member, { text: 'One more', page: '/' })).toBe('limit')
+    expect(await sendFeedback(stranger, { text: 'Mine', page: '/' })).toBe('sent')
+    await prisma.feedback.updateMany({
+      where: { userId: member.id },
+      data: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) },
+    })
+    expect(await sendFeedback(member, { text: 'Next day', page: '/' })).toBe('sent')
+    expect(await prisma.feedback.count()).toBe(7)
+  })
+})
 
 beforeEach(async () => {
   lead = await createPerson({ name: 'Lead' })

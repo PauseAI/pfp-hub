@@ -14,7 +14,13 @@ export async function personToDelete(email: string) {
       discordUserId: true,
       ledGroups: { select: { name: true }, orderBy: { name: 'asc' } },
       _count: {
-        select: { memberships: true, progress: true, sessions: true, signInLinks: true },
+        select: {
+          memberships: true,
+          progress: true,
+          sessions: true,
+          signInLinks: true,
+          feedback: true,
+        },
       },
     },
   })
@@ -29,14 +35,15 @@ export async function personToDelete(email: string) {
       stepProgress: user._count.progress,
       sessions: user._count.sessions,
       signInLinks: user._count.signInLinks,
+      feedback: user._count.feedback,
     },
   }
 }
 
 /**
  * Deletes the person's row, and with it (the schema's cascades) their applications and
- * memberships, step progress, sessions, sign-in links and linked accounts. A decision they made
- * on someone's application stays, without their name. False if the row was gone already.
+ * memberships, step progress, feedback, sessions, sign-in links and linked accounts. A
+ * decision they made on someone's application stays, without their name. False if the row was gone already.
  */
 export async function deletePersonRow(id: string): Promise<boolean> {
   const { count } = await prisma.user.deleteMany({ where: { id } })
