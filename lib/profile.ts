@@ -12,25 +12,39 @@ export const HOURS: Record<Hours, string> = {
 }
 
 export const NAME_MAX = 100
+/** The longest answer to each of the onboarding's questions of text. */
 export const ABOUT_MAX = 2000
 
 const length = (text: string) => Array.from(text).length
 
-function aboutAndHours(form: FormData): { about: string; hours: Hours } | null {
-  const about = lines(form.get('about'))
-  const hours = oneLine(form.get('hours'))
-  if (!about || length(about) > ABOUT_MAX || !Object.hasOwn(HOURS, hours)) return null
-  return { about, hours: hours as Hours }
+/** An answer that may be left empty: null for none, undefined for one that is too long. */
+function optional(form: FormData, field: string): string | null | undefined {
+  const text = lines(form.get(field))
+  if (length(text) > ABOUT_MAX) return undefined
+  return text || null
 }
 
-/** The onboarding's two answers (Spec 6); null unless both are there and sound. */
-export const readOnboarding = aboutAndHours
+function answers(form: FormData) {
+  const about = lines(form.get('about'))
+  const hours = oneLine(form.get('hours'))
+  const whyAiRisk = optional(form, 'why')
+  const wantedWork = optional(form, 'work')
+  if (!about || length(about) > ABOUT_MAX || !Object.hasOwn(HOURS, hours)) return null
+  if (whyAiRisk === undefined || wantedWork === undefined) return null
+  return { about, whyAiRisk, wantedWork, hours: hours as Hours }
+}
+
+/**
+ * The onboarding's answers (Spec 6): null unless the two that are needed, about text and
+ * hours, are there and all are sound. Why AI risk and what work may be left empty (null).
+ */
+export const readOnboarding = answers
 
 /** What a person may change of their profile (Spec 17); null unless all of it is sound. */
 export function readProfile(form: FormData) {
-  const answers = aboutAndHours(form)
+  const given = answers(form)
   const name = oneLine(form.get('name'))
   const zip = oneLine(form.get('zip'))
-  if (!answers || !name || length(name) > NAME_MAX || !isZip(zip)) return null
-  return { name, zip, ...answers }
+  if (!given || !name || length(name) > NAME_MAX || !isZip(zip)) return null
+  return { name, zip, ...given }
 }

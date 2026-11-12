@@ -98,16 +98,21 @@ export function TextField({
   )
 }
 
-/** Several lines; it grows with its text where the browser can do that. `note` as above. */
+/**
+ * Several lines; it grows with its text where the browser can do that. `note` as above, or
+ * the examples asked for under the onboarding's question of work. `optional` says so beside
+ * the label.
+ */
 export function TextArea({
   name,
   label,
   defaultValue,
   rows = 5,
   note,
+  optional,
   testId,
   ...textarea
-}: Field & { rows?: number; note?: ReactNode; testId?: string } & Pick<
+}: Field & { rows?: number; note?: ReactNode; optional?: boolean; testId?: string } & Pick<
     ComponentProps<'textarea'>,
     'required' | 'maxLength'
   >) {
@@ -116,6 +121,7 @@ export function TextArea({
     <div className="flex flex-col gap-1.5" data-field={name}>
       <label htmlFor={id} className={LABEL}>
         {label}
+        {optional && <span className="font-normal text-muted"> (optional)</span>}
       </label>
       {note && <Note of={name}>{note}</Note>}
       <textarea

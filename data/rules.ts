@@ -28,8 +28,8 @@ import type { Person } from './people'
  *    anybody: not in a list of its members, not by opening a profile to those who are in it too.
  * 8. A member marks their own progress on the steps of their group, and everyone on those of
  *    Getting started: nobody else's, and not on the steps of a group they are not a member of.
- * 9. A person changes their own profile, and of it only their name, ZIP code, about text and
- *    hours.
+ * 9. A person changes their own profile, and of it only their name, ZIP code, their answers to
+ *    the onboarding (about text, why AI risk, what work) and hours.
  * 10. The lead of a group and admins change what its pages show: its name, lines and texts,
  *     the questions its apply page asks, and the steps of a stream, with or without
  *     application, and of Getting started. Nobody else changes any of it, and a lead nothing

@@ -11,6 +11,8 @@ const profileFields = {
   state: true,
   hours: true,
   about: true,
+  whyAiRisk: true,
+  wantedWork: true,
   discordName: true,
 } satisfies Prisma.UserSelect
 
@@ -47,17 +49,26 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
   return seesDiscord ? profile : { ...profile, discordName: null }
 }
 
-export type ProfileChanges = { name?: string; zip?: string; about?: string; hours?: Hours }
+export type ProfileChanges = {
+  name?: string
+  zip?: string
+  about?: string
+  /** Null takes the answer away. */
+  whyAiRisk?: string | null
+  wantedWork?: string | null
+  hours?: Hours
+}
 
 /**
  * Rule 9: a person changes their own profile, and of it only their name, their ZIP code (the
- * state follows from it), their about text and their hours. The caller has checked the values
- * (lib/profile.ts).
+ * state follows from it), their answers to the onboarding and their hours. The caller has
+ * checked the values (lib/profile.ts).
  */
 export async function updateOwnProfile(person: Person, changes: ProfileChanges): Promise<void> {
-  const { name, zip, about, hours } = changes
+  const { name, zip, about, whyAiRisk, wantedWork, hours } = changes
+  const state = zip === undefined ? undefined : stateOfZip(zip)
   await prisma.user.update({
     where: { id: person.id },
-    data: { name, zip, state: zip === undefined ? undefined : stateOfZip(zip), about, hours },
+    data: { name, zip, state, about, whyAiRisk, wantedWork, hours },
   })
 }

@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import type { Hours } from '@/generated/prisma/client'
 import type { Profile } from '@/data/profiles'
 import { firstNameOf, initialsOf } from '@/lib/format'
 import { ABOUT_MAX, HOURS, NAME_MAX } from '@/lib/profile'
@@ -8,7 +7,7 @@ import { Choice, TextArea, TextField } from './form'
 import { Block, MetaItem, MetaList, PageHead } from './ui'
 
 // A person's profile (Spec 17), yours and anybody's, and the fields you fill it with: the
-// onboarding asks the two of `AboutField` and `HoursField` (Spec 6), your profile's form all.
+// onboarding asks those of `OnboardingFields` (Spec 6), your profile's form all.
 
 /**
  * Name, place (the state of their ZIP code), hours a week, the Discord name (shown only to
@@ -53,15 +52,53 @@ export function ProfileView({
         </MetaList>
         {notice}
       </PageHead>
-      {profile.about && (
+      {(profile.about || profile.whyAiRisk || profile.wantedWork) && (
         <Block
           title={own ? 'About you' : `About ${firstNameOf(profile.name)}`}
           testId="profile-about"
         >
-          <p className="prose whitespace-pre-line">{profile.about}</p>
+          <div className="prose">
+            {profile.about && <p className="whitespace-pre-line">{profile.about}</p>}
+            <MoreAnswers person={profile} first={own ? null : firstNameOf(profile.name)} />
+          </div>
         </Block>
       )}
     </>
+  )
+}
+
+/**
+ * What someone answered of the onboarding's two optional questions (Spec 6), each under its
+ * question: on a profile and on an application in Manage. `first` is their first name; null
+ * where they are the one who reads it.
+ */
+export function MoreAnswers({
+  person,
+  first,
+}: {
+  person: { whyAiRisk: string | null; wantedWork: string | null }
+  first: string | null
+}) {
+  const answers = [
+    {
+      of: 'why',
+      question: first ? `Why ${first} cares about AI risk` : 'Why you care about AI risk',
+      answer: person.whyAiRisk,
+    },
+    {
+      of: 'work',
+      question: first ? `What ${first} might want to do` : 'What you might want to do',
+      answer: person.wantedWork,
+    },
+  ]
+  return answers.map(
+    ({ of, question, answer }) =>
+      answer && (
+        <div key={of} className="mt-4" data-testid={`answer-${of}`}>
+          <p className="font-sans font-bold">{question}</p>
+          <p className="whitespace-pre-line">{answer}</p>
+        </div>
+      ),
   )
 }
 
@@ -93,27 +130,51 @@ export function ZipField({ defaultValue }: { defaultValue: string }) {
   )
 }
 
-export function AboutField({ defaultValue }: { defaultValue: string }) {
+/**
+ * The onboarding's questions (Spec 6), as they were answered: about yourself and your hours
+ * are needed; why you care about AI risk and what work you might do are not.
+ */
+export function OnboardingFields({
+  person,
+}: {
+  person: Pick<Profile, 'about' | 'whyAiRisk' | 'wantedWork' | 'hours'>
+}) {
   return (
-    <TextArea
-      name="about"
-      label="Tell us about yourself and why you care about AI risk"
-      defaultValue={defaultValue}
-      required
-      maxLength={ABOUT_MAX}
-      testId="about"
-    />
-  )
-}
-
-export function HoursField({ defaultValue }: { defaultValue: Hours | null }) {
-  return (
-    <Choice
-      name="hours"
-      legend="How many hours a week would you like to volunteer?"
-      options={HOURS}
-      defaultValue={defaultValue}
-      testId="hours"
-    />
+    <>
+      <TextArea
+        name="about"
+        label="Tell us about yourself"
+        defaultValue={person.about ?? ''}
+        required
+        maxLength={ABOUT_MAX}
+        testId="about"
+      />
+      <TextArea
+        name="why"
+        label="Why do you care about AI risk?"
+        defaultValue={person.whyAiRisk ?? ''}
+        optional
+        rows={3}
+        maxLength={ABOUT_MAX}
+        testId="why"
+      />
+      <TextArea
+        name="work"
+        label="What kind of work might you want to do?"
+        note="For example: social media, local organizing, meeting with Congress, writing or design."
+        defaultValue={person.wantedWork ?? ''}
+        optional
+        rows={2}
+        maxLength={ABOUT_MAX}
+        testId="work"
+      />
+      <Choice
+        name="hours"
+        legend="How many hours a week would you like to volunteer?"
+        options={HOURS}
+        defaultValue={person.hours}
+        testId="hours"
+      />
+    </>
   )
 }

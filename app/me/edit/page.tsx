@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { FormActions, FormCard } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
-import { AboutField, HoursField, NameField, ZipField } from '@/components/profile'
+import { NameField, OnboardingFields, ZipField } from '@/components/profile'
 import { button, Crumb, PageHead, PrivacyLink, quietAction } from '@/components/ui'
 import { requireOnboarded } from '@/lib/session'
 import { saveProfile } from '../actions'
@@ -17,13 +17,16 @@ export default async function EditProfilePage({ searchParams }: PageProps<'/me/e
       <PageHead eyebrow="Your profile" title="Edit" />
       <FormCard
         action={saveProfile}
-        notice={error ? 'A name, a five-digit ZIP code and both answers are needed.' : undefined}
+        notice={
+          error
+            ? 'A name, a five-digit ZIP code, a few words about you and your hours are needed.'
+            : undefined
+        }
         testId="profile-form"
       >
         <NameField defaultValue={person.name} />
         <ZipField defaultValue={person.zip ?? ''} />
-        <AboutField defaultValue={person.about ?? ''} />
-        <HoursField defaultValue={person.hours} />
+        <OnboardingFields person={person} />
         <FormActions>
           <button className={button.primary} data-testid="save-profile">
             Save

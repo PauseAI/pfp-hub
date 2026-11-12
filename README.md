@@ -55,7 +55,7 @@ What is served:
 | `/api/cron/backup` | The nightly backup (Backups, below); `POST` with `CRON_SECRET`. |
 | `/api/csp-report` | Where browsers report what the Content-Security-Policy blocks (Content security policy, below); `POST`. |
 | `/sign-in`, `/sign-in/link?token=…` | Asking for a sign-in link; where a link lands (its button signs in). A page below sends a signed-out visitor to `/sign-in?next=<page>`: the link that is mailed carries `next`, and its button leads there, not to the main page. `next` is a page of the hub or it is ignored: no link sends anybody to another site this way. |
-| `/welcome` | The onboarding, once: every page below sends there until its two answers are given, which then open that page (`next`, as above). |
+| `/welcome` | The onboarding, once: every page below sends there until the two answers it needs are given (about yourself, hours; why AI risk and what work may stay empty), which then open that page (`next`, as above). |
 | `/` | The main page: your current activities (Getting started first, then what you are in, wait on or lead, until it has ended), local groups near you, the streams open to join. |
 | `/streams`, `/past` | Every stream that has not ended, the open ones first ("Browse all streams"); your past activities, the streams that have ended that you were in or led, for an admin all of them ("Your past activities", there only for whoever has one). |
 | `/s/<slug>`, `/s/<slug>/<n>` | A stream (with or without application), or Getting started (`/s/getting-started`); its n-th step. |

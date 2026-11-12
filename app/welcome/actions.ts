@@ -8,7 +8,7 @@ import { readOnboarding } from '@/lib/profile'
 import { requirePerson } from '@/lib/session'
 
 /**
- * The onboarding screen's form (Spec 6): both answers go to the profile, then the hub opens,
+ * The onboarding screen's form (Spec 6): the answers go to the profile, then the hub opens,
  * at the page that was asked for (`next`) or at the main page.
  */
 export async function saveOnboarding(formData: FormData): Promise<void> {
