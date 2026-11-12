@@ -36,6 +36,9 @@ const typed = {
   questions: ' Where would your  group be? \r\n\r\n\r\nA public profile (optional)\r\n',
   instructions: 'Say hi.',
   resources: '- [Notes](https://example.com/notes)',
+  firstDay: '2026-12-03',
+  lastDay: '2027-01-14',
+  applyBy: '',
   // What no form of Manage holds.
   slug: 'taken-over',
   kind: 'vacancy',
@@ -102,6 +105,28 @@ describe('readContent', () => {
     const emptied = form({ name: 'Start a local group', questions: ' \r\n ' })
     expect(readContent('vacancy', emptied)).toMatchObject({ questions: '' })
     expect(changed(readContent('vacancy', emptied)!, emptied)).toMatchObject({ questions: '' })
+  })
+
+  it('reads a stream’s days, none for one left empty, and leaves them alone for a form without them', () => {
+    const days = { firstDay: '2026-12-03', lastDay: '2027-01-14', applyBy: null }
+    for (const kind of ['stream', 'open_stream'] as const) {
+      expect(readContent(kind, form(typed))).toMatchObject(days)
+    }
+    expect(readContent('local_group', form(typed))).not.toHaveProperty('firstDay')
+    const old = form({ name: 'Town halls', 'was.name': mark('Town halls') })
+    expect(readContent('stream', old)).not.toHaveProperty('firstDay')
+    expect(changed(readContent('stream', old)!, old)).not.toHaveProperty('firstDay')
+  })
+
+  it('wants days of the calendar, of which the last is not before the first', () => {
+    for (const day of ['2026-02-30', 'Dec 3', '2026-12-3']) {
+      expect(readContent('stream', form({ ...typed, applyBy: day }))).toBeNull()
+    }
+    expect(readContent('stream', form({ ...typed, lastDay: '2026-12-02' }))).toBeNull()
+    expect(readContent('stream', form({ ...typed, lastDay: '2026-12-03' }))).not.toBeNull()
+    // Applications may close after the first day, or before it.
+    expect(readContent('stream', form({ ...typed, applyBy: '2026-12-10' }))).not.toBeNull()
+    expect(readContent('stream', form({ ...typed, firstDay: '' }))).not.toBeNull()
   })
 
   it('wants a name, and of a local group its ZIP code', () => {

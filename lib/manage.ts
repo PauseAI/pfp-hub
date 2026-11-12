@@ -1,20 +1,26 @@
 import { createHash } from 'node:crypto'
 import type { GroupKind } from '@/generated/prisma/client'
+import { isDay } from './days'
 import { normalizeEmail } from './email-address'
 import { webLink } from './format'
 import { lines, markdown, oneLine } from './text'
 import { isZip } from './zip'
 
 // What Manage saves (Spec 18, 20): which fields a stream (with or without application), a local
-// group, Getting started and a vacancy have, and what each may hold. The forms of app/manage/ are built from this, and
-// their actions read them with it; a field a kind does not have is never read.
+// group, Getting started and a vacancy have, and what each may hold. The forms of app/manage/
+// are built from this, and their actions read them with it; a field a kind does not have is
+// never read.
 
 /** The texts: markdown, rendered by components/markdown.tsx. */
 const TEXTS = ['description', 'expectations', 'instructions', 'resources'] as const
 
+/** A stream's round (lib/days.ts): its first and last day, the last day it takes applications. */
+export const DAYS = ['firstDay', 'lastDay', 'applyBy'] as const
+export type DayField = (typeof DAYS)[number]
+
 /**
- * Besides the texts: a line each, of a card and a page's head; a ZIP code; a link; and what
- * the apply page asks, a question to a line (lib/applications.ts).
+ * Besides the texts: a line each, of a card and a page's head; a ZIP code; a link; what the
+ * apply page asks, a question to a line (lib/applications.ts); and a stream's days.
  */
 export type ContentField =
   | (typeof TEXTS)[number]
@@ -25,6 +31,7 @@ export type ContentField =
   | 'zip'
   | 'lumaUrl'
   | 'questions'
+  | DayField
 
 /** What a group keeps for its members (data/rules.ts, rule 3): the form sets them apart. */
 export const FOR_MEMBERS: readonly ContentField[] = [
@@ -40,13 +47,14 @@ export const FIELDS: Record<GroupKind, readonly ContentField[]> = {
     'name',
     'commitment',
     'place',
+    ...DAYS,
     'description',
     'expectations',
     'questions',
     'instructions',
     'resources',
   ],
-  open_stream: ['name', 'commitment', 'description', 'instructions', 'resources'],
+  open_stream: ['name', 'commitment', ...DAYS, 'description', 'instructions', 'resources'],
   getting_started: ['name', 'commitment', 'description', 'instructions', 'resources'],
   local_group: [
     'name',
@@ -69,6 +77,14 @@ export const FIELDS: Record<GroupKind, readonly ContentField[]> = {
  */
 export function hasSteps(kind: GroupKind): boolean {
   return kind === 'stream' || kind === 'open_stream' || kind === 'getting_started'
+}
+
+/**
+ * A stream, with or without application, runs in rounds: it has days (the revamp's Spec 3).
+ * Getting started, a local group and a vacancy have none, and are always open.
+ */
+export function hasRound(kind: GroupKind): boolean {
+  return kind === 'stream' || kind === 'open_stream'
 }
 
 /** A stream and a local group have a lead; the core team answers for the rest (Spec 13, 16). */
@@ -98,16 +114,26 @@ export function readLink(value: unknown): string | null | undefined {
 }
 
 export type GroupContent = { name: string } & Partial<
-  Record<Exclude<ContentField, 'name' | 'lumaUrl'>, string> & { lumaUrl: string | null }
+  Record<Exclude<ContentField, 'name' | 'lumaUrl' | DayField>, string> &
+    Record<'lumaUrl' | DayField, string | null>
 >
 
 /**
  * The fields of a kind's form (Spec 11–13, 16); null unless all of it is sound: a name, a
- * local group's ZIP code (its distances are measured from it), a link that is one.
+ * local group's ZIP code (its distances are measured from it), a link that is one, days of
+ * the calendar, of which the last is not before the first.
  */
 export function readContent(kind: GroupKind, form: FormData): GroupContent | null {
   const content: GroupContent = { name: '' }
   for (const field of FIELDS[kind]) {
+    if ((DAYS as readonly string[]).includes(field)) {
+      // As with the questions: a form opened before the hub had days takes back none set since.
+      if (!form.has(field)) continue
+      const day = oneLine(form.get(field))
+      if (day && !isDay(day)) return null
+      content[field as DayField] = day || null
+      continue
+    }
     if (field === 'lumaUrl') {
       const link = readLink(form.get(field))
       if (link === undefined) return null
@@ -128,8 +154,10 @@ export function readContent(kind: GroupKind, form: FormData): GroupContent | nul
     const value = isText ? markdown(form.get(field)) : oneLine(form.get(field))
     const max = isText ? TEXT_MAX : field === 'name' ? NAME_MAX : LINE_MAX
     if (length(value) > max || (field === 'zip' && !isZip(value))) return null
-    content[field] = value
+    content[field as Exclude<ContentField, DayField | 'lumaUrl'>] = value
   }
+  const { firstDay, lastDay } = content
+  if (firstDay && lastDay && lastDay < firstDay) return null
   return content.name ? content : null
 }
 

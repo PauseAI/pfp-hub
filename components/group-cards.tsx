@@ -1,6 +1,7 @@
 import type { GroupSummary, OwnGroup } from '@/data/groups'
 import type { GroupKind } from '@/generated/prisma/client'
-import { milesLabel } from '@/lib/format'
+import { closesOn, type Phase, type Round } from '@/lib/days'
+import { dayLabel, milesLabel, roundLabel } from '@/lib/format'
 import { groupPath } from '@/lib/links'
 import { milesBetween } from '@/lib/zip'
 import { Icon } from './icon'
@@ -30,15 +31,44 @@ export function EventMark() {
   return <Icon name="calendar" className="mr-1.5 text-red" />
 }
 
+/**
+ * Until when a stream takes applications, beside when it runs (the revamp's Spec 3): "Apply by
+ * Nov 12" while it is open ("Join by" where nobody applies); once it is closed, or has ended,
+ * that it is, on its card and where its page had Apply. Null for one that is open for good.
+ */
+export function applyLine(group: Round & { kind: GroupKind; phase: Phase }): string | null {
+  const joined = group.kind === 'open_stream'
+  if (group.phase === 'past') return 'Ended'
+  if (group.phase === 'closed') return joined ? 'Closed to new members' : 'Applications closed'
+  const closes = closesOn(group)
+  return closes && `${joined ? 'Join' : 'Apply'} by ${dayLabel(closes)}`
+}
+
+/**
+ * The order of streams to join, and of all streams (the revamp's Spec 2 and 4): the open ones
+ * first, the nearest day to apply by first, then those open for good, those without application
+ * last; the closed ones after them. Ties keep their order: by name, as the lists come.
+ */
+export function streamOrder(a: GroupSummary, b: GroupSummary): number {
+  const rank = (group: GroupSummary) => [
+    group.phase === 'open' ? 0 : 1,
+    closesOn(group) ?? '9999-12-31',
+    group.kind === 'open_stream' ? 1 : 0,
+  ]
+  const [x, y] = [rank(a), rank(b)]
+  const differs = x.findIndex((value, index) => value !== y[index])
+  return differs < 0 ? 0 : x[differs] < y[differs] ? -1 : 1
+}
+
 /** Miles from where the person lives to a local group; null if either has no ZIP code. */
 export function milesTo(person: { zip: string | null }, group: { zip: string | null }) {
   return person.zip && group.zip ? milesBetween(person.zip, group.zip) : null
 }
 
 /**
- * Something you are in, wait on or lead (Spec 8): a stream shows your next step, a local group
- * its next meeting, an application that waits its badge, one you lead how many applications
- * wait.
+ * Something you are in, wait on or lead (Spec 8): a stream shows when it runs and your next
+ * step, a local group its next meeting, an application that waits its badge, one you lead how
+ * many applications wait.
  */
 export function OwnCard({ group }: { group: OwnGroup }) {
   const next = group.steps.find((step) => !step.done)
@@ -62,6 +92,7 @@ export function OwnCard({ group }: { group: OwnGroup }) {
       }
       testId={`card-${group.slug}`}
     >
+      <CardMeta icon="calendar" parts={[roundLabel(group)]} />
       {group.membership === 'member' && group.kind === 'local_group' && group.meetingLine && (
         <p>
           <Icon name="calendar" className="mr-0.5 text-blue" /> Next meeting: {group.meetingLine}
@@ -111,15 +142,33 @@ export function LocalGroupCard({
   )
 }
 
-/** A stream to join, with or without application (Spec 10). */
-export function StreamCard({ group }: { group: GroupSummary }) {
+/**
+ * A stream, with or without application (Spec 10), with when it runs and until when one
+ * applies. `standing` adds your badge: Joined, Pending.
+ */
+export function StreamCard({
+  group,
+  standing = false,
+}: {
+  group: GroupSummary
+  standing?: boolean
+}) {
+  const status = standing ? group.membership : null
   return (
     <Card
       href={groupPath(group)}
       title={group.name}
-      badge={group.hidden ? <HiddenBadge hidden /> : undefined}
+      badge={
+        (group.hidden || status === 'member' || status === 'pending') && (
+          <span className="flex gap-2">
+            <StatusBadge status={status} />
+            <HiddenBadge hidden={group.hidden} />
+          </span>
+        )
+      }
       testId={`card-${group.slug}`}
     >
+      <CardMeta icon="calendar" parts={[roundLabel(group), applyLine(group)]} />
       <CardMeta icon="clock" parts={[group.commitment]} />
       <CardMeta icon="pin" parts={[group.place]} />
       <CardMeta icon="user" parts={[group.lead && `Led by ${group.lead.name}`]} />

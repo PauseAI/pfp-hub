@@ -2,15 +2,18 @@ import type { ReactNode } from 'react'
 import type { ManagedGroup } from '@/data/manage'
 import type { GroupKind } from '@/generated/prisma/client'
 import {
+  DAYS,
   FIELDS,
   FOR_MEMBERS,
   hasLead,
+  hasRound,
   LINE_MAX,
   NAME_MAX,
   SLUG_MAX,
   TEXT_MAX,
   URL_MAX,
   type ContentField,
+  type DayField,
 } from '@/lib/manage'
 import { soleQuestion } from '@/lib/applications'
 import { groupPath } from '@/lib/links'
@@ -23,6 +26,8 @@ import { Block, MarkdownLink } from './ui'
 
 const NOTICES: Record<string, string> = {
   content: 'Check the name, the ZIP code and the link.',
+  // A stream has no ZIP code or link, and has days (lib/manage.ts, `readContent`).
+  'content-round': 'Check the name, and that the last day is not before the first.',
   invalid: 'Check the address and the lead’s email.',
   'unknown-lead': 'Nobody has signed up with that email.',
   'address-taken': 'Another page has that address.',
@@ -42,6 +47,7 @@ const NEW_LEAD: Partial<Record<GroupKind, string>> = {
 /** Why a form came back, from its address's `?error=`; null for no error it knows. */
 export function noticeOf(error: unknown, kind: GroupKind): string | null {
   if (error === 'new-lead') return NEW_LEAD[kind] ?? null
+  if (error === 'content' && hasRound(kind)) return NOTICES['content-round']
   return typeof error === 'string' && Object.hasOwn(NOTICES, error) ? NOTICES[error] : null
 }
 
@@ -65,15 +71,21 @@ const LABELS: Record<ContentField, string> = {
   questions: 'Application questions',
   instructions: 'Instructions',
   resources: 'Resources',
+  firstDay: 'First day',
+  lastDay: 'Last day',
+  applyBy: 'Apply by',
 }
-// A local group has a rhythm and a place where a stream has a commitment and a where (Spec 12).
-const LOCAL_LABELS: Partial<Record<ContentField, string>> = {
-  commitment: 'Meeting rhythm',
-  place: 'Place',
+// A local group has a rhythm and a place where a stream has a commitment and a where (Spec 12);
+// nobody applies to a stream without application, which one joins.
+const KIND_LABELS: Partial<Record<GroupKind, Partial<Record<ContentField, string>>>> = {
+  local_group: { commitment: 'Meeting rhythm', place: 'Place' },
+  open_stream: { applyBy: 'Join by' },
 }
 const ROWS: Partial<Record<ContentField, number>> = { description: 8 }
 
 const isForMembers = (field: ContentField) => FOR_MEMBERS.includes(field)
+const isDayField = (field: ContentField): field is DayField =>
+  (DAYS as readonly string[]).includes(field)
 
 const CARD = 'flex flex-col gap-5 border-2 border-ink bg-paper p-[18px] sm:p-6'
 
@@ -84,7 +96,8 @@ export type Shown = Pick<ManagedGroup, 'kind' | ContentField>
 export function blank(kind: GroupKind): Shown {
   const empty = { name: '', commitment: '', place: '', meetingLine: '' }
   const texts = { description: '', expectations: '', instructions: '', resources: '' }
-  return { kind, ...empty, ...texts, questions: '', zip: null, lumaUrl: null }
+  const days = { firstDay: null, lastDay: null, applyBy: null }
+  return { kind, ...empty, ...texts, ...days, questions: '', zip: null, lumaUrl: null }
 }
 
 /** The content of a kind (`FIELDS`): first what everyone reads, then what is kept for members. */
@@ -104,21 +117,36 @@ export function ContentBlocks({ group }: { group: Shown }) {
   )
 }
 
-/** A line each, the texts as markdown, in a card. */
+/** A line each, the texts as markdown, in a card; a stream's three days side by side. */
 function Fields({ group, fields }: { group: Shown; fields: ContentField[] }) {
+  const days = fields.filter(isDayField)
   return (
     <div className={CARD}>
-      {fields.map((field) => (
-        <Field key={field} group={group} field={field} />
-      ))}
+      {fields.map((field) =>
+        !isDayField(field) ? (
+          <Field key={field} group={group} field={field} />
+        ) : (
+          field === days[0] && (
+            <div key="days" className="grid gap-5 sm:grid-cols-3" data-testid="days">
+              {days.map((day) => (
+                <Field key={day} group={group} field={day} />
+              ))}
+            </div>
+          )
+        ),
+      )}
     </div>
   )
 }
 
 function Field({ group, field }: { group: Shown; field: ContentField }) {
-  const label = (group.kind === 'local_group' && LOCAL_LABELS[field]) || LABELS[field]
+  const label = KIND_LABELS[group.kind]?.[field] ?? LABELS[field]
   const shared = { name: field, label, defaultValue: group[field] ?? '' }
   switch (field) {
+    case 'firstDay':
+    case 'lastDay':
+    case 'applyBy':
+      return <TextField {...shared} type="date" />
     case 'name':
       return <TextField {...shared} required pattern={NOT_BLANK} maxLength={NAME_MAX} />
     case 'zip':

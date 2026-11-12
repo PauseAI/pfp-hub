@@ -2,6 +2,7 @@ import type { GroupKind, MembershipStatus, Prisma, Step } from '@/generated/pris
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { canManage, FOR_EVERYONE, seesMemberContent, statusIn, visibleTo } from './rules'
+import { hubToday, phaseOf, roundOf, type Dated, type Phase, type Round } from '@/lib/days'
 import { hasLead } from '@/lib/manage'
 
 // Rule 1: what anyone signed in may read of a group.
@@ -17,10 +18,23 @@ const publicFields = {
   commitment: true,
   place: true,
   zip: true,
+  /** A stream's round (lib/days.ts). */
+  firstDay: true,
+  lastDay: true,
+  applyBy: true,
   /** Only those who manage a hidden group see it at all (rule 14). */
   hidden: true,
   lead: { select: { id: true, name: true } },
 } satisfies Prisma.GroupSelect
+
+/** A group's days as days, and where it stands today: a stream's round (lib/days.ts). */
+function withRound<Group extends Dated>(
+  { firstDay, lastDay, applyBy, ...group }: Group,
+  today: string,
+): Omit<Group, keyof Dated> & Round & { phase: Phase } {
+  const round = roundOf({ firstDay, lastDay, applyBy })
+  return { ...group, ...round, phase: phaseOf(round, today) }
+}
 
 // Rule 3: what a group keeps for its members.
 const memberFields = {
@@ -37,11 +51,17 @@ const sizeAndOwnStatus = (person: Person) =>
     memberships: { where: { userId: person.id }, select: { status: true } },
   }) satisfies Prisma.GroupSelect
 
-export type GroupSummary = Prisma.GroupGetPayload<{ select: typeof publicFields }> & {
-  memberCount: number
-  /** The person's own status in it. */
-  membership: MembershipStatus | null
-}
+export type GroupSummary = Omit<
+  Prisma.GroupGetPayload<{ select: typeof publicFields }>,
+  keyof Dated
+> &
+  Round & {
+    /** Where a stream stands today; anything else, and a stream without days, is open. */
+    phase: Phase
+    memberCount: number
+    /** The person's own status in it. */
+    membership: MembershipStatus | null
+  }
 
 /** A group's steps in the order of its page; a step's number is its place in it, from 1. */
 export const stepOrder = [
@@ -83,11 +103,21 @@ export async function listGroups(person: Person, kind?: GroupKind): Promise<Grou
     orderBy: { name: 'asc' },
     select: { ...publicFields, ...sizeAndOwnStatus(person) },
   })
+  const today = hubToday()
   return groups.map(({ _count, memberships, ...group }) => ({
-    ...group,
+    ...withRound(group, today),
     memberCount: _count.memberships,
     membership: statusIn(group.kind, memberships),
   }))
+}
+
+/**
+ * Rules 2 and 5: whether a group is one of the person's past activities: a stream that has
+ * ended (lib/days.ts) which they were a member of or led; for an admin, every one that has.
+ */
+export function isPastActivity(person: Person, group: GroupSummary): boolean {
+  if (group.phase !== 'past') return false
+  return person.isAdmin || group.membership === 'member' || group.lead?.id === person.id
 }
 
 /** One group's page: the public content, and for members what the group keeps for them. */
@@ -118,7 +148,7 @@ export async function getGroup(person: Person, slug: string): Promise<GroupPage 
   const membership = statusIn(page.kind, memberships)
   const manages = canManage(person, { leadId })
   return {
-    ...page,
+    ...withRound(page, hubToday()),
     steps: steps.map(({ progress, ...step }) => ({ ...step, done: progress.length > 0 })),
     memberCount: _count.memberships,
     membership,
@@ -143,7 +173,8 @@ export type OwnGroup = GroupSummary & {
 
 /**
  * Rules 2, 3, 4 and 7: the groups the person is a member of, waits on an application to, or
- * leads, and Getting started, by name, with their own progress in each.
+ * leads, and Getting started, by name, with their own progress in each; also the streams that
+ * have ended (`phase`), which the main page leaves out.
  */
 export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
   const groups = await prisma.group.findMany({
@@ -170,10 +201,11 @@ export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
   const waiting = await countWaiting(
     groups.filter((group) => canManage(person, group)).map(({ id }) => id),
   )
+  const today = hubToday()
   return groups.map(({ _count, memberships, leadId, meetingLine, steps, ...group }) => {
     const membership = statusIn(group.kind, memberships)
     return {
-      ...group,
+      ...withRound(group, today),
       memberCount: _count.memberships,
       membership,
       steps: steps.map(({ progress, ...step }) => ({ ...step, done: progress.length > 0 })),

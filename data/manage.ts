@@ -1,4 +1,5 @@
 import { Prisma, type GroupKind } from '@/generated/prisma/client'
+import { dateOfDay, roundOf, type Round } from '@/lib/days'
 import {
   hasLead,
   hasSteps,
@@ -36,6 +37,9 @@ const managedFields = {
   zip: true,
   meetingLine: true,
   lumaUrl: true,
+  firstDay: true,
+  lastDay: true,
+  applyBy: true,
   hidden: true,
   discordChannelId: true,
   leadId: true,
@@ -48,11 +52,12 @@ const managedFields = {
 
 export type ManagedGroup = Omit<
   Prisma.GroupGetPayload<{ select: typeof managedFields }>,
-  'lead'
-> & {
-  /** The lead's address, by which admins name a lead; null for everybody else. */
-  leadEmail: string | null
-}
+  'lead' | keyof Round
+> &
+  Round & {
+    /** The lead's address, by which admins name a lead; null for everybody else. */
+    leadEmail: string | null
+  }
 
 /**
  * Rule 10: a group as whoever manages it edits it, by its id or its address: everything its
@@ -67,9 +72,16 @@ export async function getManaged(
     select: managedFields,
   })
   if (!group) return null
-  const { lead, ...managed } = group
-  return { ...managed, leadEmail: person.isAdmin ? (lead?.email ?? null) : null }
+  const { lead, firstDay, lastDay, applyBy, ...managed } = group
+  return {
+    ...managed,
+    ...roundOf({ firstDay, lastDay, applyBy }),
+    leadEmail: person.isAdmin ? (lead?.email ?? null) : null,
+  }
 }
+
+// A day of a form as its column takes it; undefined, a day that is not given, stays unwritten.
+const dateOf = (day: string | null | undefined) => (day === undefined ? undefined : dateOfDay(day))
 
 // A group's own content, by name, of the fields it is given: whatever else a caller has put
 // beside them is not written.
@@ -77,7 +89,10 @@ function contentFields<Content extends Partial<GroupContent>>(content: Content) 
   const { name, commitment, place, zip, meetingLine, lumaUrl } = content
   const { description, expectations, instructions, resources, questions } = content
   const lines = { name, commitment, place, zip, meetingLine, lumaUrl }
-  return { ...lines, description, expectations, instructions, resources, questions }
+  const texts = { description, expectations, instructions, resources, questions }
+  const { firstDay, lastDay, applyBy } = content
+  const days = { firstDay: dateOf(firstDay), lastDay: dateOf(lastDay), applyBy: dateOf(applyBy) }
+  return { ...lines, ...texts, ...days }
 }
 
 /**

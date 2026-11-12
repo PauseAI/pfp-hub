@@ -8,9 +8,13 @@
 import './load-env'
 import { prisma } from '@/data/prisma'
 import type { GroupKind, Hours, MembershipStatus } from '@/generated/prisma/client'
+import { hubToday } from '@/lib/days'
 import { stateOfZip } from '@/lib/zip'
 
 const DOMAIN = 'seed.example'
+
+/** The hub's day `offset` days from today: a stream's days move with the day the seed runs. */
+const day = (offset: number) => new Date(Date.parse(hubToday()) + offset * 86_400_000)
 
 // Who to sign in as, and what their hub shows.
 const PERSONAS = [
@@ -20,13 +24,21 @@ const PERSONAS = [
     'Casey Brooks',
     'is in nothing but Getting started, with no local group nearby; nothing sent yet',
   ],
-  ['applicant', 'Alex Rivera', 'waits on a stream, a local group and a vacancy; one rejection'],
+  [
+    'applicant',
+    'Alex Rivera',
+    'waits on two streams (one closed), a local group and a vacancy; one rejection',
+  ],
   [
     'member',
     'Morgan Lee',
-    'is in a stream (1 of 4 steps done) and a local group; Getting started done',
+    'is in a stream (1 of 4 steps done), one that has ended, and a local group; Getting started done',
   ],
-  ['lead', 'Dana Whitfield', 'leads Town halls without being a member; three applications wait'],
+  [
+    'lead',
+    'Dana Whitfield',
+    'leads Town halls without being a member, three applications waiting; led one that has ended',
+  ],
   [
     'admin',
     'Pat Morgan',
@@ -56,6 +68,9 @@ type Group = {
   zip?: string
   meetingLine?: string
   lumaUrl?: string
+  firstDay?: Date
+  lastDay?: Date
+  applyBy?: Date
   hidden?: boolean
   discordChannelId?: string
   steps?: Step[]
@@ -128,6 +143,10 @@ const GROUPS: Group[] = [
     name: 'Town halls',
     slug: 'town-halls',
     lead: 'lead',
+    // Open, with an apply-by day before its first day.
+    firstDay: day(7),
+    lastDay: day(63),
+    applyBy: day(5),
     // A made-up channel: Discord's links show with any DISCORD_* values (README, The look check).
     discordChannelId: '100000000000000001',
     commitment: 'About 4 hours a month',
@@ -182,6 +201,44 @@ const GROUPS: Group[] = [
       { title: 'Watch the workshop and pick your paper', minutes: 60 },
       { title: 'Write your draft and get feedback', minutes: 150 },
       { title: 'Submit it and tell us', minutes: 15 },
+    ],
+  },
+  {
+    // Closed: it has begun, and takes applications no more; one still waits.
+    kind: 'stream',
+    name: 'Calls to Congress',
+    slug: 'calls-to-congress',
+    lead: 'sam.okafor',
+    firstDay: day(-1),
+    lastDay: day(27),
+    commitment: 'An hour a week, for four weeks',
+    place: 'From home',
+    description:
+      'Every week for four weeks we call our representatives’ offices together, on a video call: a short script, one call each, then we talk about how it went.',
+    steps: [
+      { title: 'Join the first call', minutes: 60 },
+      { title: 'Make your four calls', minutes: 40 },
+    ],
+  },
+  {
+    // Over: off the main page, among the past activities of its lead and its member.
+    kind: 'stream',
+    name: 'Summer town halls',
+    slug: 'summer-town-halls',
+    lead: 'lead',
+    firstDay: day(-120),
+    lastDay: day(-30),
+    applyBy: day(-125),
+    discordChannelId: '100000000000000002',
+    commitment: 'About 4 hours a month',
+    place: 'In person, near you',
+    description:
+      'In the August recess, members of Congress held town halls back home. We asked our question at as many of them as we could.',
+    instructions: 'Post in our channel which town hall you went to, and what they answered.',
+    steps: [
+      { title: 'Find a town hall near you', minutes: 15 },
+      { title: 'Ask your question', minutes: 90 },
+      { title: 'Report back', minutes: 10 },
     ],
   },
   {
@@ -413,8 +470,10 @@ const GETTING_STARTED: [string, number][] = [
 // Who stands where: [person, group, status, what they wrote, how many steps they have done].
 const MEMBERSHIPS: [string, string, MembershipStatus, string?, number?][] = [
   ['member', 'town-halls', 'member', 'I attended the workshop on Nov 7.', 1],
+  ['member', 'summer-town-halls', 'member', 'I live near three of the town halls.', 2],
   ['member', 'detroit-area', 'member', 'I can make most Thursday meetings.'],
   ['applicant', 'town-halls', 'pending', 'I’m signed up for the workshop on Nov 10.'],
+  ['applicant', 'calls-to-congress', 'pending', 'I can call on Tuesday evenings.'],
   [
     'applicant',
     'detroit-area',
@@ -437,6 +496,7 @@ const MEMBERSHIPS: [string, string, MembershipStatus, string?, number?][] = [
   ['priya.raman', 'detroit-area', 'member'],
   ['dave.kowalski', 'detroit-area', 'member'],
   ['sam.okafor', 'op-eds', 'member'],
+  ['sam.okafor', 'calls-to-congress', 'member'],
   ['sam.okafor', 'campus-groups', 'member'],
   ['elena.novak', 'chicago', 'member'],
   ['ruth.coleman', 'nashville', 'member'],

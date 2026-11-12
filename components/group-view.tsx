@@ -4,12 +4,19 @@ import { join, joinAsAdmin } from '@/app/s/[slug]/actions'
 import type { GroupPage } from '@/data/groups'
 import { listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
-import { firstNameOf, initialsOf, milesLabel, minutesLabel, webLink } from '@/lib/format'
+import {
+  firstNameOf,
+  initialsOf,
+  milesLabel,
+  minutesLabel,
+  roundLabel,
+  webLink,
+} from '@/lib/format'
 import { applyPath, groupPath, managePath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
 import { discordFor, discordLink } from '@/lib/discord'
 import { FIELDS, hasSteps } from '@/lib/manage'
 import { ConnectDiscord, DiscordConsent, DiscordNotice } from './discord'
-import { EventMark, KIND, milesTo } from './group-cards'
+import { applyLine, EventMark, KIND, milesTo } from './group-cards'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
 import { Markdown } from './markdown'
@@ -46,6 +53,10 @@ import {
 //
 // "About …" is open for whoever is no member, and folded for a member or the lead, whose page is
 // the steps.
+//
+// A stream's days (the revamp's Spec 3) stand in its head: when it runs, in the chip above its
+// title, and until when one applies while it is open. Once it is closed, or has ended, it says
+// so where Apply was; for its members and its lead the page stays as it was.
 
 export async function GroupView({
   person,
@@ -63,6 +74,10 @@ export async function GroupView({
   const miles = group.kind === 'local_group' ? milesTo(person, group) : null
   const members = group.kind === 'local_group' ? await listMembers(person, group.id) : null
   const about = <About group={group} />
+  // A stream's days: when it runs, in the red chip beside what it is ("Stream · Nov 12 – Dec 10"),
+  // and while it is open until when one applies ("Apply by Nov 10"), with the other facts.
+  const round = roundLabel(group)
+  const applyBy = group.phase === 'open' ? applyLine(group) : null
 
   return (
     <HubFrame person={person}>
@@ -73,7 +88,17 @@ export async function GroupView({
         {isListed ? 'Volunteer vacancies' : 'Your hub'}
       </Crumb>
       <PageHead
-        eyebrow={isVacancy && !isListed ? 'Local groups' : KIND[group.kind]}
+        eyebrow={
+          isVacancy && !isListed ? (
+            'Local groups'
+          ) : round ? (
+            <>
+              {KIND[group.kind]} · <span data-testid="round">{round}</span>
+            </>
+          ) : (
+            KIND[group.kind]
+          )
+        }
         title={group.name}
         badge={
           <>
@@ -103,6 +128,11 @@ export async function GroupView({
           {(group.place || miles !== null) && (
             <MetaItem icon="pin">
               {[group.place, miles === null ? null : milesLabel(miles)].filter(Boolean).join(' · ')}
+            </MetaItem>
+          )}
+          {applyBy && (
+            <MetaItem icon="calendar">
+              <span data-testid="apply-by">{applyBy}</span>
             </MetaItem>
           )}
         </MetaList>
@@ -163,9 +193,10 @@ function About({ group }: { group: GroupPage }) {
  * The call to action beside the title; a member has none (Discord is `DiscordBar`), and
  * everyone is a member of Getting started. While the person is not in and does not wait: Join
  * for a stream without application; "Apply to join" for a stream or a local group and "Apply"
- * for a vacancy, to its apply page (Spec 14, 16), again after a rejection. A lead does not
- * apply to their own group, and a hidden one takes no applications (rule 14). An admin joins a
- * stream or a local group at once (rule 17): "Join stream", "Join group".
+ * for a vacancy, to its apply page (Spec 14, 16), again after a rejection. A stream that is
+ * closed, or has ended, says so in their place. A lead does not apply to their own group, and a
+ * hidden one takes no applications (rule 14). An admin joins a stream or a local group at once
+ * (rule 17): "Join stream", "Join group".
  */
 function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
   if (group.canJoin) {
@@ -173,6 +204,16 @@ function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
     return <Join action={joinAsAdmin} slug={group.slug} label={label} />
   }
   if (group.membership === 'member' || group.membership === 'pending') return null
+  if (group.phase !== 'open') {
+    return (
+      <p
+        className="inline-flex min-h-11 min-w-[150px] items-center justify-center border-2 border-dashed border-[#b9b9b3] px-[18px] py-2.5 font-bold text-muted"
+        data-testid="closed"
+      >
+        {applyLine(group)}
+      </p>
+    )
+  }
   if (group.kind === 'open_stream') return <Join action={join} slug={group.slug} label="Join" />
   if (group.lead?.id === person.id || group.hidden) return null
   return (

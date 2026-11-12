@@ -1,18 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { hubToday, readAnnouncement } from './announcement'
+import { readAnnouncement } from './announcement'
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData()
   for (const [name, value] of Object.entries(fields)) data.set(name, value)
   return data
 }
-
-describe('hubToday', () => {
-  it('is the day in Pacific time', () => {
-    expect(hubToday(new Date('2026-11-15T07:59:00Z'))).toBe('2026-11-14')
-    expect(hubToday(new Date('2026-11-15T08:00:00Z'))).toBe('2026-11-15')
-  })
-})
 
 describe('readAnnouncement', () => {
   const today = '2026-11-11'
