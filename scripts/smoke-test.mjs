@@ -39,19 +39,31 @@ async function until(what, attempt, seconds) {
   throw new Error(`FAILED: ${what} within ${seconds} seconds`)
 }
 
+/** An attribute's value as the browser reads it: React escapes these five. */
+const unescape = (value) =>
+  value
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#x27;', "'")
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&')
+
 /**
  * The hidden fields and inputs of a page's form: what a browser would post. Of the form with
- * this `data-testid`, where a page has several.
+ * this `data-testid`, where a page has several; without one, of the page's own form, not the
+ * feedback button's.
  */
 function formOf(html, testId) {
   const form = new FormData()
   if (testId) {
     html = new RegExp(`<form[^>]*data-testid="${testId}"[^]*?</form>`).exec(html)?.[0]
     if (!html) throw new Error(`FAILED: the page has no form "${testId}"`)
+  } else {
+    html = html.replace(/<form[^>]*data-testid="feedback-form"[^]*?<\/form>/, '')
   }
   for (const [input] of html.matchAll(/<input[^>]*>/g)) {
     const name = /name="([^"]*)"/.exec(input)?.[1]
-    if (name) form.set(name, /value="([^"]*)"/.exec(input)?.[1] ?? '')
+    if (name) form.set(name, unescape(/value="([^"]*)"/.exec(input)?.[1] ?? ''))
   }
   return form
 }
@@ -401,6 +413,16 @@ async function main() {
   check(
     'posting it again signs nobody in',
     reused.headers.getSetCookie().length === 0 && reused.headers.get('location') !== '/',
+  )
+
+  console.log('Feedback')
+  const feedback = formOf(step.html, 'feedback-form')
+  feedback.set('text', 'Smoke feedback')
+  const sent = await post('/s/quick-actions/1', feedback, { cookie })
+  check(
+    'the feedback button’s form, sent without JavaScript, is stored with its page',
+    sent.status === 200 && sql('select page from feedback') === '/s/quick-actions/1',
+    sent.status,
   )
 
   const request = formOf(signInHtml)
