@@ -4,11 +4,12 @@ import { env } from './env'
 import { allow } from './rate-limit'
 
 /**
- * The response header the policy goes out in. While it is the report-only one, a browser
- * blocks nothing and only reports what the policy would block (README, Content security
- * policy).
+ * The response header the policy goes out in. As `Content-Security-Policy-Report-Only` a
+ * browser blocks nothing and only reports what the policy would block: the way to try a
+ * policy that has changed (README, Content security policy).
  */
-export const CSP_HEADER = 'Content-Security-Policy-Report-Only'
+export const CSP_HEADER: 'Content-Security-Policy' | 'Content-Security-Policy-Report-Only' =
+  'Content-Security-Policy'
 
 /** Where browsers post what the policy blocks: app/api/csp-report. */
 const REPORT_PATH = '/api/csp-report'
