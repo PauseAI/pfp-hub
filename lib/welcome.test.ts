@@ -33,12 +33,13 @@ describe('the welcome email', () => {
 
     const [email] = outbox
     expect(email).toMatchObject({
-      from: 'Ben and Felix from People for a Pause <hello@pfpai.org>',
+      from: 'People for a Pause <hello@pfpai.org>',
       to: 'jane@example.com',
       subject: 'Welcome to People for a Pause!',
       idempotencyKey: expect.stringMatching(/^welcome\//),
     })
     expect(email.text).toContain('Hi Jane,')
+    expect(email.text).toContain('Thank you for standing with us,\n\nThe People for a Pause team')
     const url = /https:\/\/hub\.test\/sign-in\/link\?token=([\w-]{43})/.exec(email.text)
     expect(email.html).toContain(url?.[0])
     expect(await findSignInLink(url?.[1] ?? '')).toMatchObject({ status: 'valid' })

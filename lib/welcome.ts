@@ -1,11 +1,5 @@
 import { claimWelcome, listUnwelcomed, releaseWelcome, WELCOME_CAP_PER_HOUR } from '@/data/welcome'
-import {
-  CapReachedEmail,
-  capReachedSubject,
-  WELCOME_FROM,
-  WelcomeEmail,
-  welcomeSubject,
-} from '@/emails/welcome'
+import { CapReachedEmail, capReachedSubject, WelcomeEmail, welcomeSubject } from '@/emails/welcome'
 import { tellAdmins } from './admin-alarm'
 import { sendEmail } from './email'
 import { greetingNameOf } from './format'
@@ -27,7 +21,6 @@ export async function sendWelcome(email: string): Promise<'sent' | 'skipped' | '
   try {
     const url = await createSignInUrl(person.id, LINK_LIFETIME.welcome)
     await sendEmail({
-      from: WELCOME_FROM,
       to: person.email,
       subject: welcomeSubject,
       body: WelcomeEmail({ url, name: greetingNameOf(person.name) }),
