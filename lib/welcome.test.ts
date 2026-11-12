@@ -35,7 +35,7 @@ describe('the welcome email', () => {
     expect(email).toMatchObject({
       from: 'Ben and Felix from People for a Pause <hello@pfpai.org>',
       to: 'jane@example.com',
-      subject: 'Welcome to People for a Pause',
+      subject: 'Welcome to People for a Pause!',
       idempotencyKey: expect.stringMatching(/^welcome\//),
     })
     expect(email.text).toContain('Hi Jane,')
