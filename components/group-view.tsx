@@ -37,11 +37,14 @@ import {
 // number of applications that wait, where they change all of it and decide the applications
 // (app/manage/).
 //
-// Discord (Spec 23): a member of a stream or a local group gets "Connect Discord" as the call
-// to action, "Open Discord" once connected, and the channel's line in `MemberParts`, between
-// the instructions and the resources. An admin, who may connect without being a member (rule
-// 15), has the channel's line on every such page, and "Join stream" ("Join group") where they
-// are no member (rule 17; `group.canJoin`). The way in is app/api/discord/ (lib/discord.ts).
+// Discord (Spec 23; Simon, 11-12): a member of a stream or a local group gets one blurple bar at
+// the top, `DiscordBar`: "Connect Discord" with the line on what Discord asks, then "Open
+// channel". Whoever is no member sees nothing of Discord here, admins too (they connect on their
+// profile, rule 15). An admin has "Join stream" ("Join group") where they are no member (rule
+// 17; `group.canJoin`). The way in is app/api/discord/ (lib/discord.ts).
+//
+// "About …" is open for whoever is no member, and folded for a member or the lead, whose page is
+// the steps.
 
 export async function GroupView({
   person,
@@ -100,11 +103,11 @@ export async function GroupView({
           )}
         </MetaList>
         {group.membership === 'pending' && <Pending person={person} group={group} />}
-        {connectsHere(person, group) && <DiscordConsent />}
+        {hasDiscord(group) && <DiscordBar person={person} group={group} />}
         <DiscordNotice status={discord} />
       </PageHead>
 
-      {group.memberContent ? (
+      {group.membership === 'member' || group.lead?.id === person.id ? (
         <details className="group border-2 border-ink bg-paper" data-testid="about">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-bold [&::-webkit-details-marker]:hidden">
             About {group.name}
@@ -113,16 +116,11 @@ export async function GroupView({
           <div className="px-4 pb-4">{about}</div>
         </details>
       ) : (
-        about
+        <div data-testid="about">{about}</div>
       )}
 
       {group.memberContent && (
-        <MemberParts
-          person={person}
-          group={group}
-          content={group.memberContent}
-          members={members}
-        />
+        <MemberParts group={group} content={group.memberContent} members={members} />
       )}
       {!group.memberContent && hasSteps(group.kind) && <Steps group={group} />}
     </HubFrame>
@@ -158,8 +156,7 @@ function About({ group }: { group: GroupPage }) {
 }
 
 /**
- * The call to action beside the title. For a member of a stream or a local group, Discord.
- * While the person is not in and does not wait: Join for Quick actions; "Apply to join" for a
+ * The call to action beside the title; a member has none (Discord is `DiscordBar`). While the person is not in and does not wait: Join for Quick actions; "Apply to join" for a
  * stream or a local group and "Apply" for a vacancy, to its apply page (Spec 14, 16), again
  * after a rejection. A lead does not apply to their own group, and a hidden one takes no
  * applications (rule 14). An admin joins a stream or a local group at once (rule 17): "Join
@@ -169,9 +166,6 @@ function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
   if (group.canJoin) {
     const label = group.kind === 'stream' ? 'Join stream' : 'Join group'
     return <Join action={joinAsAdmin} slug={group.slug} label={label} />
-  }
-  if (group.membership === 'member' && hasDiscord(person, group)) {
-    return <DiscordLink person={person} group={group} button />
   }
   if (group.membership === 'member' || group.membership === 'pending') return null
   if (group.kind === 'quick_actions') return <Join action={join} slug={group.slug} label="Join" />
@@ -203,50 +197,40 @@ function Join({
   )
 }
 
-/** Whether the head's call to action is "Connect Discord" (`CallToAction`). */
-function connectsHere(person: Person, group: GroupPage): boolean {
-  return (
-    !group.canJoin &&
-    group.membership === 'member' &&
-    hasDiscord(person, group) &&
-    person.discordUserId === null
-  )
+/** Whether this page offers Discord (Spec 23): to a member of this stream or local group. */
+function hasDiscord(group: GroupPage): boolean {
+  return discordFor(group.kind) && group.membership === 'member'
 }
 
 /**
- * Whether this page offers the person Discord (Spec 23): a member of this stream or local
- * group, and an admin, who reads its member parts and may connect too (rule 15).
+ * Discord's one place on the page, at its top, in Discord's blurple: "Connect Discord" with the
+ * line on what Discord will ask, until the person has connected; then the way to the channel.
  */
-function hasDiscord(person: Person, group: GroupPage): boolean {
-  return discordFor(group.kind) && (group.membership === 'member' || person.isAdmin)
-}
-
-/**
- * "Connect Discord" until the person has connected it, then "Open Discord", to the group's
- * channel: as the head's button or as a link in the channel's line.
- */
-function DiscordLink({
-  person,
-  group,
-  button: isButton = false,
-}: {
-  person: Person
-  group: GroupPage
-  button?: boolean
-}) {
-  if (person.discordUserId === null) {
-    return <ConnectDiscord back={groupPath(group)} button={isButton} />
-  }
+function DiscordBar({ person, group }: { person: Person; group: GroupPage }) {
+  const connected = person.discordUserId !== null
   return (
-    <a
-      href={discordLink(group.memberContent?.discordChannelId ?? null)}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={isButton ? `${button.discord} min-w-[150px]` : textLink}
-      data-testid="open-discord"
+    <section
+      className="mt-[22px] flex flex-wrap items-center justify-between gap-x-5 gap-y-3 bg-[#5865F2] px-[18px] py-4 text-white sm:px-6"
+      data-testid="discord"
     >
-      {isButton ? 'Open Discord' : 'Open'}
-    </a>
+      <div className="min-w-0 flex-1 basis-[260px]">
+        <p className="text-xl font-extrabold">{group.name} on Discord</p>
+        {!connected && <DiscordConsent className="mt-1 text-white/85" />}
+      </div>
+      {connected ? (
+        <a
+          href={discordLink(group.memberContent?.discordChannelId ?? null)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`${button.onDiscord} min-w-[150px]`}
+          data-testid="open-discord"
+        >
+          {group.memberContent?.discordChannelId ? 'Open channel' : 'Open Discord'}
+        </a>
+      ) : (
+        <ConnectDiscord back={groupPath(group)} className={button.onDiscord} />
+      )}
+    </section>
   )
 }
 
@@ -289,12 +273,10 @@ async function Pending({ person, group }: { person: Person; group: GroupPage }) 
  * group's members.
  */
 function MemberParts({
-  person,
   group,
   content,
   members,
 }: {
-  person: Person
   group: GroupPage
   content: NonNullable<GroupPage['memberContent']>
   members: { id: string; name: string }[] | null
@@ -332,15 +314,6 @@ function MemberParts({
         <Block title="Instructions" testId="instructions">
           <Markdown>{content.instructions}</Markdown>
         </Block>
-      )}
-      {hasDiscord(person, group) && content.discordChannelId && (
-        <div
-          className="mt-7 flex items-center justify-between gap-3 border-2 border-ink bg-paper px-4 py-3.5"
-          data-testid="discord-channel"
-        >
-          <p className="font-bold">Discord channel</p>
-          <DiscordLink person={person} group={group} />
-        </div>
       )}
       {content.resources && (
         <Block title="Resources" testId="resources">

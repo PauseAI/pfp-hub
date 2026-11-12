@@ -1,4 +1,4 @@
-import { button, textLink } from './ui'
+import { button } from './ui'
 
 // Discord's pieces on a group's page and on your profile (Spec 17, 23). The way in is
 // app/api/discord/ (lib/discord-connect.ts), which brings the person back to where they were.
@@ -24,20 +24,20 @@ export function DiscordNotice({ status }: { status?: string | string[] }) {
 }
 
 /**
- * "Connect Discord", for whoever may connect (rule 15) and has not: Discord's own button, or
- * a link in a line. `back` is the page it returns to.
+ * "Connect Discord", for whoever may connect (rule 15) and has not: Discord's own button, white
+ * on a blurple bar (`button.onDiscord`). `back` is the page it returns to.
  */
 export function ConnectDiscord({
   back,
-  button: isButton = false,
+  className = button.discord,
 }: {
   back: string
-  button?: boolean
+  className?: string
 }) {
   return (
     <a
       href={`/api/discord/connect?back=${encodeURIComponent(back)}`}
-      className={isButton ? `${button.discord} min-w-[150px]` : textLink}
+      className={`${className} min-w-[150px]`}
       data-testid="connect-discord"
     >
       Connect Discord
@@ -50,9 +50,9 @@ export function ConnectDiscord({
  * consent screen will ask. It has to match the scopes the hub requests (`identify`,
  * `guilds.join`: lib/discord.ts) and what it keeps of them (the id and the username).
  */
-export function DiscordConsent() {
+export function DiscordConsent({ className = 'mt-3 text-muted' }: { className?: string }) {
   return (
-    <p className="mt-3 text-[15px] text-muted" data-testid="discord-consent">
+    <p className={`text-[15px] ${className}`} data-testid="discord-consent">
       Discord will ask to let us add you to PFP’s server and see your username and avatar. Nothing
       else.
     </p>

@@ -25,7 +25,7 @@ export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>)
       <ProfileView
         profile={profile}
         own
-        action={connects && <ConnectDiscord back="/me" button />}
+        action={connects && <ConnectDiscord back="/me" />}
         notice={
           <>
             {connects && <DiscordConsent />}
