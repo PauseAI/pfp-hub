@@ -5,7 +5,7 @@ import { Icon } from '@/components/icon'
 import { Markdown } from '@/components/markdown'
 import { button, Crumb, PageHead, quietAction } from '@/components/ui'
 import { getGroup } from '@/data/groups'
-import { minutesLabel, webLink } from '@/lib/format'
+import { eventDayLabel, minutesLabel, webLink } from '@/lib/format'
 import { groupPath, stepFormPath, stepPath } from '@/lib/links'
 import { hasSteps } from '@/lib/manage'
 import { requireOnboarded } from '@/lib/session'
@@ -14,8 +14,9 @@ import { markDone, undoDone } from '../actions'
 // A step's page (Spec 11): the how-to with its links, the step's action button where it has
 // one, and for a member Mark done; a step marked done offers the next one. The address is the
 // step's number among its stream's steps, from 1. Whoever manages the stream gets Edit, the
-// step's form in Manage. An event (Spec 11) says so above its title; its button is RSVP, and
-// marking it done says that one has RSVPed.
+// step's form in Manage. An event (Spec 11) says so above its title, with its day; its button is
+// RSVP, and marking it done says that one has RSVPed. Once its day has passed it says "Past
+// event", and offers neither RSVP nor Mark done; whoever had RSVPed keeps it.
 export default async function StepPage({ params }: PageProps<'/s/[slug]/[step]'>) {
   const person = await requireOnboarded()
   const { slug, step: number } = await params
@@ -27,8 +28,9 @@ export default async function StepPage({ params }: PageProps<'/s/[slug]/[step]'>
   if (!group || !step) notFound()
 
   const isMember = group.membership === 'member'
+  const isDone = isMember && step.done
   const action = webLink(step.actionUrl)
-  const next = group.steps.find((other) => !other.done)
+  const next = group.steps.find((other) => !other.done && !other.past)
   const stepId = <input type="hidden" name="step" value={step.id} />
 
   return (
@@ -52,7 +54,9 @@ export default async function StepPage({ params }: PageProps<'/s/[slug]/[step]'>
             {step.isEvent && (
               <>
                 {' · '}
-                <Icon name="calendar" className="align-[-0.15em]" /> Event
+                <Icon name="calendar" className="align-[-0.15em]" />{' '}
+                {step.past ? 'Past event' : 'Event'}
+                {step.day && !step.past && ` · ${eventDayLabel(step.day)}`}
               </>
             )}
             {step.minutes !== null && (
@@ -67,12 +71,12 @@ export default async function StepPage({ params }: PageProps<'/s/[slug]/[step]'>
       />
       {step.body && <Markdown>{step.body}</Markdown>}
 
-      {(action || isMember) && (
+      {(action || isMember) && (isDone || !step.past) && (
         <div
           className="mt-8 flex flex-wrap items-center gap-3 border-t-2 border-ink pt-6"
           data-testid="step-actions"
         >
-          {isMember && step.done ? (
+          {isDone ? (
             <>
               <p
                 className="flex min-h-11 items-center gap-2 bg-blue px-[18px] font-bold text-white"

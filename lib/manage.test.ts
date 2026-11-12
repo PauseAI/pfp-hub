@@ -207,6 +207,21 @@ describe('readStep', () => {
     })
   })
 
+  it('reads an event’s day, and keeps none for a step that is no event', () => {
+    const call = { title: 'RSVP for the call', isEvent: 'on' }
+    expect(readStep(form({ ...call, day: '2026-11-23' }))).toMatchObject({ day: '2026-11-23' })
+    expect(readStep(form({ ...call, day: '' }))).toMatchObject({ day: null })
+    expect(readStep(form({ title: 'Report back', day: '2026-11-23' }))).toMatchObject({
+      isEvent: false,
+      day: null,
+    })
+    for (const day of ['2026-02-30', 'Nov 23', '2026-11-23T20:00']) {
+      expect(readStep(form({ ...call, day }))).toBeNull()
+    }
+    // A form opened before steps had days leaves the day as it is.
+    expect(readStep(form(call))).not.toHaveProperty('day')
+  })
+
   it('wants a title, whole minutes and a link that is one', () => {
     expect(readStep(form({ title: ' ' }))).toBeNull()
     expect(readStep(form({ title: 't'.repeat(LINE_MAX + 1) }))).toBeNull()

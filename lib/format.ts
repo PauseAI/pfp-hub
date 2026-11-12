@@ -57,6 +57,16 @@ export function dayLabel(day: string): string {
   })
 }
 
+/** The day of an event, with its weekday: "Thu, Dec 3". */
+export function eventDayLabel(day: string): string {
+  return new Date(day).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
 /** When a stream runs: "Nov 12 – Dec 10", "From Nov 12", "Until Dec 10"; null without days. */
 export function roundLabel({ firstDay, lastDay }: Round): string | null {
   const [first, last] = [firstDay, lastDay].map((day) => day && dayLabel(day))

@@ -52,6 +52,7 @@ type Step = {
   body?: string
   actionUrl?: string
   isEvent?: boolean
+  day?: Date
 }
 type Group = {
   kind: GroupKind
@@ -114,9 +115,10 @@ const GROUPS: Group[] = [
       '- [Statement on Superintelligence](https://superintelligence-statement.org/): the call to ban superintelligence, signed by AI scientists and public figures from left and right\n- [If Anyone Builds It, Everyone Dies](https://ifanyonebuildsit.com/): the 2025 bestseller on why the race to superintelligence ends badly for everyone\n- [Statement on AI Risk](https://aistatement.com/): one sentence, signed in 2023 by hundreds of AI scientists and the heads of the big AI companies',
     steps: [
       {
-        title: 'RSVP for the next onboarding call (Tuesdays, 8 pm ET)',
+        title: 'RSVP for the next onboarding call (8 pm ET)',
         minutes: 60,
         isEvent: true,
+        day: day(4),
         actionUrl: 'https://luma.com/pfp',
         body: 'Every week we meet new volunteers on a video call. You introduce yourself and say why you care, we tell you what People for a Pause does, and we take one action together.\n\nPick a date on Luma and RSVP.',
       },
@@ -198,7 +200,14 @@ const GROUPS: Group[] = [
     resources:
       '- [Writing guide](https://example.com/writing): letters and op-eds step by step, with a template for each\n- [Talking points](https://example.com/points): why superintelligence is dangerous, and why a treaty is the answer',
     steps: [
-      { title: 'Watch the workshop and pick your paper', minutes: 60 },
+      // An event ahead: the stream's next event, on its card and page (the revamp's Spec 5).
+      {
+        title: 'Come to the writing workshop (7 pm ET)',
+        minutes: 60,
+        isEvent: true,
+        day: day(10),
+        actionUrl: 'https://lu.ma/pfp-writing-workshop',
+      },
       { title: 'Write your draft and get feedback', minutes: 150 },
       { title: 'Submit it and tell us', minutes: 15 },
     ],
@@ -216,7 +225,8 @@ const GROUPS: Group[] = [
     description:
       'Every week for four weeks we call our representatives’ offices together, on a video call: a short script, one call each, then we talk about how it went.',
     steps: [
-      { title: 'Join the first call', minutes: 60 },
+      // An event that has passed.
+      { title: 'Join the first call (8 pm ET)', minutes: 60, isEvent: true, day: day(-1) },
       { title: 'Make your four calls', minutes: 40 },
     ],
   },

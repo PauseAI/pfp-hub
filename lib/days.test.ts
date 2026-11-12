@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { closesOn, dateOfDay, dayOfDate, hubToday, isDay, phaseOf, type Round } from './days'
+import {
+  closesOn,
+  dateOfDay,
+  dayOfDate,
+  hasPassed,
+  hubToday,
+  isDay,
+  nextEventOf,
+  phaseOf,
+  type Round,
+} from './days'
 
 describe('hubToday', () => {
   it('is the day in Pacific time', () => {
@@ -56,5 +66,28 @@ describe('phaseOf', () => {
   it('keeps a stream without days open for good', () => {
     expect(phaseOf(round({}), today)).toBe('open')
     expect(phaseOf(round({ lastDay: '2027-01-01' }), today)).toBe('open')
+  })
+})
+
+describe('event days', () => {
+  const today = '2026-11-23'
+  const event = (day: string | null) => ({ isEvent: true, day })
+
+  it('has an event pass after its day, the day itself included', () => {
+    expect(hasPassed(event('2026-11-22'), today)).toBe(true)
+    expect(hasPassed(event(today), today)).toBe(false)
+    expect(hasPassed(event(null), today)).toBe(false)
+    // A day left on a step that is no event counts for nothing.
+    expect(hasPassed({ isEvent: false, day: '2026-11-22' }, today)).toBe(false)
+  })
+
+  it('takes the nearest event day that has not passed as the next event', () => {
+    const steps = [event('2026-12-03'), event('2026-11-22'), event(today), event(null)]
+    expect(nextEventOf(steps, today)).toBe(today)
+    expect(nextEventOf(steps.slice(0, 2), today)).toBe('2026-12-03')
+    expect(
+      nextEventOf([event('2026-11-22'), { isEvent: false, day: '2026-11-30' }], today),
+    ).toBeNull()
+    expect(nextEventOf([], today)).toBeNull()
   })
 })

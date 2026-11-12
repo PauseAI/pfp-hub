@@ -22,7 +22,7 @@ import { getManaged, type ManagedGroup } from '@/data/manage'
 import { listApplications, listMembers } from '@/data/memberships'
 import type { GroupKind } from '@/generated/prisma/client'
 import { channelNameOf, discordFor, discordLink } from '@/lib/discord'
-import { dayOf, firstNameOf, minutesLabel } from '@/lib/format'
+import { dayOf, eventDayLabel, firstNameOf, minutesLabel } from '@/lib/format'
 import { groupPath } from '@/lib/links'
 import { FIELDS, hasSteps } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
@@ -255,9 +255,7 @@ function Steps({ group }: { group: ManagedGroup }) {
                   {step.isEvent && <EventMark />}
                   {step.title}
                 </button>
-                {step.minutes !== null && (
-                  <span className="block text-sm text-muted">{minutesLabel(step.minutes)}</span>
-                )}
+                <StepFacts step={step} />
               </div>
               <div className="relative flex flex-none gap-1.5">
                 <Move action={moveStepUp} step={step.id} off={index === 0} up />
@@ -271,6 +269,27 @@ function Steps({ group }: { group: ManagedGroup }) {
         Add a step
       </button>
     </Block>
+  )
+}
+
+/**
+ * Below a step's title in Manage: an event's day, or "Past event" once it has passed, which
+ * its lead then changes or removes (the revamp's Spec 5); the minutes it takes.
+ */
+function StepFacts({ step }: { step: ManagedGroup['steps'][number] }) {
+  const day = step.isEvent && step.day ? (step.past ? 'Past event' : eventDayLabel(step.day)) : null
+  const minutes = step.minutes !== null ? minutesLabel(step.minutes) : null
+  if (!day && !minutes) return null
+  return (
+    <span className="block text-sm text-muted" data-testid="step-facts">
+      {day && (
+        <span className={step.past ? 'font-bold text-ink' : undefined}>
+          {day}
+          {minutes && ' · '}
+        </span>
+      )}
+      {minutes}
+    </span>
   )
 }
 

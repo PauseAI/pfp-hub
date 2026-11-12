@@ -43,6 +43,12 @@ def label(offset):
     return f"{d:%b} {d.day}"
 
 
+def event_label(offset):
+    """An event's day as the pages name it: "Thu, Dec 3"."""
+    d = TODAY + timedelta(offset)
+    return f"{d:%a}, {d:%b} {d.day}"
+
+
 def npm(*args):
     return subprocess.run(["npm", "run", "-s", *args], capture_output=True, text=True, check=True).stdout.strip()
 
@@ -139,7 +145,8 @@ def newcomer(w):
     assert w.cards("yours") == ["card-getting-started"], w.cards("yours")
     expect(tid("card-getting-started")).to_contain_text("Start here")
     expect(tid("card-getting-started")).to_contain_text("Up next: RSVP for the next onboarding call")
-    expect(tid("card-getting-started").locator("p svg")).to_have_count(1)  # the event's calendar
+    expect(tid("card-getting-started").locator("p svg")).to_have_count(2)  # the calendars of the event and the next event
+    expect(tid("card-getting-started").get_by_test_id("next-event")).to_have_text(f"Next event: {event_label(4)}")
     expect(tid("card-getting-started")).to_contain_text("0 of 4 steps done")
     assert w.cards("join-group") == ["card-detroit-area"], w.cards("join-group")
     expect(tid("card-detroit-area")).to_contain_text("34 mi from you")
@@ -149,6 +156,9 @@ def newcomer(w):
     expect(tid("card-town-halls")).to_contain_text(f"{label(7)} – {label(63)}")
     expect(tid("card-town-halls")).to_contain_text(f"Apply by {label(5)}")
     expect(tid("card-social-media")).to_contain_text("No application required")
+    # A stream's next event, to whoever is not in it (the revamp's Spec 5); none where there is no event ahead.
+    expect(tid("card-op-eds").get_by_test_id("next-event")).to_have_text(f"Next event: {event_label(10)}")
+    expect(tid("card-town-halls").get_by_test_id("next-event")).to_have_count(0)
     expect(tid("join-stream").get_by_test_id("browse-streams")).to_be_visible()
     expect(tid("past-link")).to_have_count(0)  # nothing of theirs has ended
     expect(tid("do-more").locator("h2")).to_have_text("Want to do more?")  # a section like the others, its two ways as a list
@@ -246,6 +256,7 @@ def newcomer(w):
     expect(tid("page-head")).to_contain_text("All streams")
     assert w.cards() == ["card-town-halls", "card-op-eds", "card-social-media", "card-calls-to-congress"], w.cards()
     expect(tid("card-calls-to-congress")).to_contain_text("Applications closed")
+    expect(tid("card-calls-to-congress").get_by_test_id("next-event")).to_have_count(0)  # its only event has passed
     expect(tid("badge")).to_have_count(0)
     w.shot("all-streams")
     w.open_card("calls-to-congress")
@@ -253,6 +264,8 @@ def newcomer(w):
     expect(tid("apply")).to_have_count(0)
     expect(tid("round")).to_have_text(f"{label(-1)} – {label(27)}")
     expect(tid("apply-by")).to_have_count(0)
+    expect(tid("next-event")).to_have_count(0)
+    expect(tid("event-day")).to_have_text("Past event")
     w.shot("stream-closed")
     w.goto("/apply/calls-to-congress")  # the apply page leads back
     expect(page).to_have_url(re.compile(r"/s/calls-to-congress$"))
@@ -274,11 +287,13 @@ def newcomer(w):
     expect(tid("step-next")).to_contain_text("RSVP for the next onboarding call")
     expect(tid("step-next")).to_contain_text("RSVP")
     expect(tid("step-next").locator("a svg")).to_have_count(1)  # the calendar
+    expect(tid("step-next").get_by_test_id("event-day")).to_have_text(event_label(4))
+    expect(tid("next-event")).to_have_text(f"Next event: {event_label(4)}")
     expect(tid("resources")).to_contain_text("Statement on Superintelligence")
     expect(tid("about")).not_to_have_attribute("open", "")
     w.shot("getting-started")
     tid("step-next").locator("a").click()
-    expect(tid("page-head")).to_contain_text("Step 1 of 4 · Event · 1 hour")
+    expect(tid("page-head")).to_contain_text(f"Step 1 of 4 · Event · {event_label(4)} · 1 hour")
     expect(tid("step-action")).to_have_text("RSVP")
     expect(tid("step-action")).to_have_attribute("href", "https://luma.com/pfp")
     expect(tid("mark-done")).to_have_text("I’ve RSVPed")
@@ -315,6 +330,7 @@ def newcomer(w):
     expect(tid("step-next")).to_have_count(0)
     expect(tid("step-done")).to_have_count(4)
     expect(tid("step-done").first).to_contain_text("RSVPed")
+    expect(tid("step-done").first.get_by_test_id("event-day")).to_have_text(event_label(4))  # the day, also once RSVPed
     w.shot("getting-started-done")
 
     # A stream without application (Spec 13): Join in one click.
@@ -733,21 +749,27 @@ def lead(w):
     expect(tid("page-head")).to_contain_text("Step 5 of 5")
     expect(page.get_by_label("Minutes")).to_have_value("5")
     expect(tid("is-event")).not_to_be_checked()
+    expect(page.get_by_label("Day of the event")).to_be_hidden()  # an event's day, shown once the box is ticked
     page.get_by_label("Title").fill("Thank the office")
     w.shot("manage-step")
     tid("is-event").check()
+    expect(page.get_by_label("Day of the event")).to_be_visible()
+    page.get_by_label("Day of the event").fill(day(2))
+    w.shot("manage-step-day")
     tid("save-step").click()
     expect(page).to_have_url(re.compile(r"/s/town-halls/5$"))
     expect(tid("page-head")).to_contain_text("Thank the office")
-    expect(tid("page-head")).to_contain_text("Step 5 of 5 · Event · 5 min")
+    expect(tid("page-head")).to_contain_text(f"Step 5 of 5 · Event · {event_label(2)} · 5 min")
     expect(tid("step-action")).to_have_text("RSVP")
     expect(page.locator(".prose strong")).to_have_text("short")
     tid("back").click()
     expect(tid("steps").locator("li").last.locator("a svg")).to_have_count(1)  # the calendar
+    expect(tid("next-event")).to_have_text(f"Next event: {event_label(2)}")
     tid("steps").locator("li").last.locator("a").click()
     tid("edit").click()
     expect(page.get_by_label("Title")).to_have_value("Thank the office")
     expect(tid("is-event")).to_be_checked()
+    expect(page.get_by_label("Day of the event")).to_have_value(day(2))
     tid("remove").locator("summary").click()
     expect(tid("remove-what")).to_have_text("“Thank the office”, with who has marked it done.")
     w.shot("manage-step-remove")
@@ -920,11 +942,33 @@ def admin(w):
     expect(tid("manage-step")).to_have_count(4)
     expect(tid("open-step").first.locator("svg")).to_have_count(1)
     expect(tid("open-step").nth(1).locator("svg")).to_have_count(0)
+    expect(tid("step-facts").first).to_have_text(f"{event_label(4)} · 1 hour")
     w.shot("manage-getting-started")
     tid("open-step").first.click()
     expect(tid("is-event")).to_be_checked()
     expect(page.get_by_label("Link of its button")).to_have_value("https://luma.com/pfp")
+    expect(page.get_by_label("Day of the event")).to_have_value(day(4))
     w.shot("manage-step-event")
+
+    # Once its day has passed (the revamp's Spec 5): "Past event", neither RSVP nor Mark done, nobody's next step, and
+    # no next event; its Manage says so too.
+    page.get_by_label("Day of the event").fill(day(-1))
+    tid("save-step").click()
+    expect(tid("page-head")).to_contain_text("Step 1 of 4 · Past event · 1 hour")
+    expect(tid("page-head")).not_to_contain_text(event_label(-1))
+    for absent in ("step-action", "mark-done", "step-actions"):
+        expect(tid(absent)).to_have_count(0)
+    w.shot("step-event-past")
+    tid("back").click()
+    expect(tid("next-event")).to_have_count(0)
+    expect(tid("steps").locator("li").first.get_by_test_id("event-day")).to_have_text("Past event")
+    expect(tid("step-next")).to_contain_text("Message your representatives")
+    w.shot("getting-started-event-past")
+    w.home()
+    expect(tid("card-getting-started")).to_contain_text("Up next: Message your representatives")
+    expect(tid("card-getting-started").get_by_test_id("next-event")).to_have_count(0)
+    w.goto("/manage/getting-started")
+    expect(tid("step-facts").first).to_have_text("Past event · 1 hour")
     w.home()
 
     tid("browse-groups").click()
