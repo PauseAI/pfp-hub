@@ -372,17 +372,19 @@ def member(w):
     w.open_card("town-halls")
     expect(tid("page-head").get_by_test_id("badge")).to_have_text("Joined")
     expect(tid("apply")).to_have_count(0)
-    expect(tid("page-head").get_by_test_id("connect-discord")).to_have_text("Connect Discord")
-    expect(tid("discord-consent")).to_contain_text("add you to PFP’s server")
-    expect(tid("discord-channel").get_by_test_id("connect-discord")).to_have_attribute(
+    # Discord: one blurple bar at the top, for members only (Simon, 11-12).
+    expect(tid("page-head").get_by_test_id("discord")).to_contain_text("Town halls on Discord")
+    expect(tid("connect-discord")).to_have_count(1)
+    expect(tid("discord").get_by_test_id("connect-discord")).to_have_attribute(
         "href", "/api/discord/connect?back=%2Fs%2Ftown-halls"
     )
+    expect(tid("discord").get_by_test_id("discord-consent")).to_contain_text("add you to PFP’s server")
     expect(tid("instructions")).to_contain_text("Start a thread in our channel")
     expect(tid("resources")).to_contain_text("Question bank")
     expect(tid("progress")).to_have_text("1 of 4 done")
     expect(tid("step-done")).to_contain_text("Find a town hall near you")
     expect(tid("step-next")).to_contain_text("Prepare your question")
-    order = [tid(part).bounding_box()["y"] for part in ("about", "steps", "instructions", "resources")]
+    order = [tid(part).bounding_box()["y"] for part in ("discord", "about", "steps", "instructions", "resources")]
     assert order == sorted(order), order  # the steps first, the instructions and the resources below
     w.shot("stream-member")
     tid("about").locator("summary").click()
@@ -617,14 +619,16 @@ def admin(w):
     w.home()
 
     # Discord (Spec 17, 23): an admin may connect without being a member; this one has. Their profile names the
-    # account, and a stream's page has the channel's line with "Open".
+    # account. A stream they are no member of shows nothing of Discord, and "About" open.
     tid("me").click()
     expect(tid("profile-discord")).to_have_text("Discord: pat_morgan")
     expect(tid("connect-discord")).to_have_count(0)
     expect(tid("discord-consent")).to_have_count(0)
     w.shot("profile-discord")
     w.goto("/s/town-halls")
-    expect(tid("discord-channel").get_by_test_id("open-discord")).to_have_attribute("href", re.compile(r"/100000000000000001$"))
+    expect(tid("discord")).to_have_count(0)
+    expect(tid("about").locator("summary")).to_have_count(0)
+    expect(tid("about")).to_contain_text("We ask one question at every town hall.")
 
     # "Join stream": an admin is in at once, without an application; then Discord is the call to action.
     expect(tid("join")).to_have_text("Join stream")
@@ -632,7 +636,9 @@ def admin(w):
     w.shot("stream-admin")
     tid("join").click()
     expect(tid("page-head").get_by_test_id("badge")).to_have_text("Joined")
-    expect(tid("page-head").get_by_test_id("open-discord")).to_have_text("Open Discord")
+    expect(tid("page-head").get_by_test_id("open-discord")).to_have_text("Open channel")
+    expect(tid("open-discord")).to_have_attribute("href", re.compile(r"/100000000000000001$"))
+    expect(tid("about").locator("summary")).to_be_visible()
     expect(tid("join")).to_have_count(0)
     expect(tid("progress")).to_have_text("0 of 4 done")
     w.shot("stream-admin-joined")
@@ -772,7 +778,8 @@ def admin(w):
     expect(tid("page-head")).to_contain_text("An evening a week")
     expect(tid("lead")).to_have_text("Pat Morgan")
     expect(tid("page-head").get_by_test_id("badge")).to_have_text("Joined")
-    expect(tid("page-head").get_by_test_id("open-discord")).to_have_text("Open Discord")  # a lead who has connected
+    expect(tid("page-head").get_by_test_id("open-discord")).to_have_text("Open Discord")  # a lead who has connected; no channel yet
+    expect(tid("about").locator("summary")).to_be_visible()
     w.shot("stream-created")
     tid("manage").click()
     expect(tid("manage-members").locator("li")).to_contain_text(["Pat Morgan · lead"])
