@@ -4,15 +4,17 @@ import { currentAnnouncement, type Announcement } from '@/data/announcement'
 import type { Person } from '@/data/people'
 import { hubToday } from '@/lib/days'
 import { initialsOf, webLink } from '@/lib/format'
+import { PRIVACY_URL } from '@/lib/links'
 import { FeedbackButton } from './feedback'
-import { ExternalMark, quietAction } from './ui'
+import { ExternalMark, quietAction, textLink } from './ui'
 
 /**
- * The frame of every page behind sign-in: the top bar and the page's column, `wide` for the
+ * The frame of every page, signed in or not: the top bar and the page's column, `wide` for the
  * card grids, narrow for reading. The bar is sticky, so its red and blue ribbon is in every
  * screenful; the person's initials open their profile (Spec 17). Below it, while there is one,
- * the announcement an admin set (`/announcement`, which its Edit opens for admins). In the bottom right corner, for whoever is
- * signed in, the feedback button; `main` ends with room enough that it covers nothing there.
+ * the announcement an admin set (`/announcement`, which its Edit opens for admins). At the foot
+ * of every page, the website's privacy page. In the bottom right corner, for whoever is signed
+ * in, the feedback button; the foot ends with room enough that it covers nothing there.
  */
 export async function HubFrame({
   person,
@@ -24,6 +26,7 @@ export async function HubFrame({
   children: ReactNode
 }) {
   const announcement = person && (await currentAnnouncement(person, hubToday()))
+  const column = wide ? 'max-w-[1040px]' : 'max-w-[800px]'
   return (
     <>
       <header className="sticky top-0 z-10 bg-paper">
@@ -55,11 +58,21 @@ export async function HubFrame({
         <div className="h-[5px] bg-[linear-gradient(90deg,var(--color-red)_50%,var(--color-blue)_50%)]" />
       </header>
       {announcement && <AnnouncementBar announcement={announcement} edit={person.isAdmin} />}
-      <main
-        className={`mx-auto w-full px-4 pt-6 pb-24 sm:px-6 sm:pt-8 ${wide ? 'max-w-[1040px]' : 'max-w-[800px]'}`}
-      >
-        {children}
-      </main>
+      <main className={`mx-auto w-full px-4 pt-6 pb-12 sm:px-6 sm:pt-8 ${column}`}>{children}</main>
+      <footer className={`mx-auto w-full px-4 pb-20 sm:px-6 ${column}`}>
+        <div className="border-t border-line pt-4">
+          <a
+            href={PRIVACY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${textLink} text-[15px]`}
+            data-testid="footer-privacy"
+          >
+            Privacy
+            <ExternalMark />
+          </a>
+        </div>
+      </footer>
       {person && <FeedbackButton />}
     </>
   )

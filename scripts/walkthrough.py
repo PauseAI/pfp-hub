@@ -96,6 +96,8 @@ class Walk:
 
     def shot(self, label):
         self.shots[0] += 1
+        # Every page links the privacy page at its foot.
+        expect(self.tid("footer-privacy")).to_have_attribute("href", "https://peopleforapause.org/privacy/")
         # No field keeps the focus: its blue frame is no part of the page's colors.
         self.page.evaluate("document.activeElement?.blur(); window.scrollTo(0, 0)")
         self.page.wait_for_timeout(200)
@@ -379,6 +381,7 @@ def far_away(w):
     expect(tid("expectations")).to_contain_text("What Sam expects")
     expect(tid("commit")).to_be_visible()
     expect(page.get_by_text("I can commit a few hours, once")).to_be_visible()
+    expect(tid("privacy")).to_be_visible()  # it asks for data
     w.shot("apply-stream")
     tid("application-text").fill("The Anchorage Daily News, about what fishing towns stand to lose.")
     tid("send-application").click()

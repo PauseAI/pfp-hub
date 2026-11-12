@@ -1,6 +1,6 @@
 import type { GroupKind } from '@/generated/prisma/client'
 
-/** The website's privacy page: linked wherever the hub asks for data. */
+/** The website's privacy page: at the foot of every page, and wherever the hub asks for data. */
 export const PRIVACY_URL = 'https://peopleforapause.org/privacy/'
 
 /** How to write markdown, in a minute: linked where a form's texts are markdown. */
