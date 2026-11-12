@@ -167,11 +167,13 @@ export type StepContent = {
   body: string
   actionUrl: string | null
   isEvent: boolean
+  /** An event's day, if any (lib/days.ts); absent where the form had no field for it. */
+  day?: string | null
 }
 
 /**
  * A step's form (Spec 11, 18): a title; the minutes it takes, its how-to and its link if any;
- * whether it is an event (its box).
+ * whether it is an event (its box), and an event's day.
  */
 export function readStep(form: FormData): StepContent | null {
   const title = oneLine(form.get('title'))
@@ -185,7 +187,13 @@ export function readStep(form: FormData): StepContent | null {
   if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= MINUTES_MAX)) {
     return null
   }
-  return { title, minutes, body, actionUrl, isEvent: form.get('isEvent') === 'on' }
+  const isEvent = form.get('isEvent') === 'on'
+  const step = { title, minutes, body, actionUrl, isEvent }
+  // As with a group's days: a form opened before steps had days takes back no day set since.
+  if (!form.has('day')) return step
+  const day = oneLine(form.get('day'))
+  if (day && !isDay(day)) return null
+  return { ...step, day: isEvent ? day || null : null }
 }
 
 /** The last part of a page's address: lower-case letters and digits, joined by hyphens. */

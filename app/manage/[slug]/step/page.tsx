@@ -17,9 +17,10 @@ import { hasSteps, LINE_MAX, MINUTES_MAX, TEXT_MAX, URL_MAX } from '@/lib/manage
 import { requireOnboarded } from '@/lib/session'
 import { deleteStep, saveStep } from '../actions'
 
-// A step's form in Manage (Spec 18): its title, whether it is an event (Spec 11), the minutes it
-// takes, the link of its button and its how-to. With `?id=` the step of that id, to change or to remove; without, a new one,
-// which goes to the end of the list.
+// A step's form in Manage (Spec 18): its title, whether it is an event (Spec 11) and then its day
+// (the revamp's Spec 5; the field shows while the box is ticked), the minutes it takes, the link
+// of its button and its how-to. With `?id=` the step of that id, to change or to remove;
+// without, a new one, which goes to the end of the list.
 export default async function StepFormPage({
   params,
   searchParams,
@@ -43,7 +44,7 @@ export default async function StepFormPage({
       />
       <FormCard
         action={saveStep}
-        notice={error ? 'Check the title, the minutes and the link.' : undefined}
+        notice={error ? 'Check the title, the day, the minutes and the link.' : undefined}
         testId="step-form"
       >
         <input type="hidden" name="group" value={group.id} />
@@ -56,6 +57,7 @@ export default async function StepFormPage({
               body: step.body,
               actionUrl: step.actionUrl,
               isEvent: step.isEvent,
+              day: step.day,
             }}
           />
         )}
@@ -67,12 +69,22 @@ export default async function StepFormPage({
           pattern={NOT_BLANK}
           maxLength={LINE_MAX}
         />
-        <CheckBox
-          name="isEvent"
-          label="Event"
-          defaultChecked={step?.isEvent ?? false}
-          testId="is-event"
-        />
+        <div className="group/event flex flex-col gap-5">
+          <CheckBox
+            name="isEvent"
+            label="Event"
+            defaultChecked={step?.isEvent ?? false}
+            testId="is-event"
+          />
+          <div className="hidden group-has-checked/event:block">
+            <TextField
+              name="day"
+              label="Day of the event"
+              type="date"
+              defaultValue={step?.day ?? ''}
+            />
+          </div>
+        </div>
         <TextField
           name="minutes"
           label="Minutes"

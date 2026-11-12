@@ -1,7 +1,7 @@
 import type { GroupSummary, OwnGroup } from '@/data/groups'
 import type { GroupKind } from '@/generated/prisma/client'
 import { closesOn, type Phase, type Round } from '@/lib/days'
-import { dayLabel, milesLabel, roundLabel } from '@/lib/format'
+import { dayLabel, eventDayLabel, milesLabel, roundLabel } from '@/lib/format'
 import { groupPath } from '@/lib/links'
 import { milesBetween } from '@/lib/zip'
 import { Icon } from './icon'
@@ -29,6 +29,20 @@ export const KIND: Record<GroupKind, string> = {
  */
 export function EventMark() {
   return <Icon name="calendar" className="mr-1.5 text-red" />
+}
+
+/**
+ * A stream's next event (the revamp's Spec 5), on its card and in its page's head: when one can
+ * start. Getting started's too. Nothing once every event day has passed.
+ */
+export function NextEvent({ group }: { group: { nextEvent: string | null } }) {
+  if (!group.nextEvent) return null
+  return (
+    <p className="text-[15px]" data-testid="next-event">
+      <EventMark />
+      Next event: <strong>{eventDayLabel(group.nextEvent)}</strong>
+    </p>
+  )
 }
 
 /**
@@ -66,12 +80,12 @@ export function milesTo(person: { zip: string | null }, group: { zip: string | n
 }
 
 /**
- * Something you are in, wait on or lead (Spec 8): a stream shows when it runs and your next
- * step, a local group its next meeting, an application that waits its badge, one you lead how
- * many applications wait.
+ * Something you are in, wait on or lead (Spec 8): a stream shows when it runs, its next event
+ * and your next step (an event that has passed is nobody's), a local group its next meeting, an
+ * application that waits its badge, one you lead how many applications wait.
  */
 export function OwnCard({ group }: { group: OwnGroup }) {
-  const next = group.steps.find((step) => !step.done)
+  const next = group.steps.find((step) => !step.done && !step.past)
   const done = group.steps.filter((step) => step.done).length
   return (
     <Card
@@ -92,6 +106,7 @@ export function OwnCard({ group }: { group: OwnGroup }) {
       }
       testId={`card-${group.slug}`}
     >
+      <NextEvent group={group} />
       <CardMeta icon="calendar" parts={[roundLabel(group)]} />
       {group.membership === 'member' && group.kind === 'local_group' && group.meetingLine && (
         <p>
@@ -106,9 +121,12 @@ export function OwnCard({ group }: { group: OwnGroup }) {
               {next.title}
             </p>
           ) : (
-            <p>
-              <Icon name="check" className="mr-0.5 text-blue" /> All steps done
-            </p>
+            // What is left may be events that have passed: those are not done.
+            done === group.steps.length && (
+              <p>
+                <Icon name="check" className="mr-0.5 text-blue" /> All steps done
+              </p>
+            )
           )}
           <p className="text-sm text-muted">
             {done} of {group.steps.length} steps done
@@ -143,8 +161,8 @@ export function LocalGroupCard({
 }
 
 /**
- * A stream, with or without application (Spec 10), with when it runs and until when one
- * applies. `standing` adds your badge: Joined, Pending.
+ * A stream, with or without application (Spec 10), with its next event, when it runs and until
+ * when one applies. `standing` adds your badge: Joined, Pending.
  */
 export function StreamCard({
   group,
@@ -168,6 +186,7 @@ export function StreamCard({
       }
       testId={`card-${group.slug}`}
     >
+      <NextEvent group={group} />
       <CardMeta icon="calendar" parts={[roundLabel(group), applyLine(group)]} />
       <CardMeta icon="clock" parts={[group.commitment]} />
       <CardMeta icon="pin" parts={[group.place]} />

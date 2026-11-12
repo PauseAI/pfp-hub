@@ -5,6 +5,7 @@ import type { GroupPage } from '@/data/groups'
 import { listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
 import {
+  eventDayLabel,
   firstNameOf,
   initialsOf,
   milesLabel,
@@ -56,7 +57,8 @@ import {
 //
 // A stream's days (the revamp's Spec 3) stand in its head: when it runs, in the chip above its
 // title, and until when one applies while it is open. Once it is closed, or has ended, it says
-// so where Apply was; for its members and its lead the page stays as it was.
+// so where Apply was; for its members and its lead the page stays as it was. Its next event
+// (Spec 5) stands first among the facts of its head, to everyone.
 
 export async function GroupView({
   person,
@@ -112,6 +114,13 @@ export async function GroupView({
         action={<CallToAction person={person} group={group} />}
       >
         <MetaList>
+          {group.nextEvent && (
+            <MetaItem icon="calendar">
+              <span data-testid="next-event">
+                Next event: <strong>{eventDayLabel(group.nextEvent)}</strong>
+              </span>
+            </MetaItem>
+          )}
           {group.lead && (
             <MetaItem icon="user">
               Led by{' '}
@@ -401,14 +410,16 @@ function MemberList({
 /**
  * A stream's steps with their times (Spec 11). A member sees their progress, the next step
  * highlighted with Start; whoever reads the member parts can open each step's page. An event
- * has its calendar mark, RSVP in place of Start, and is RSVPed where another step is done.
+ * has its calendar mark and its day below its title, RSVP in place of Start, and is RSVPed
+ * where another step is done. Once its day has passed it says "Past event" in place of its day
+ * (where it is not RSVPed), and is nobody's next step.
  */
 function Steps({ group }: { group: GroupPage }) {
   if (group.steps.length === 0) return null
   const isMember = group.membership === 'member'
   const linked = group.memberContent !== null
   const done = group.steps.filter((step) => step.done).length
-  const next = isMember ? group.steps.find((step) => !step.done) : undefined
+  const next = isMember ? group.steps.find((step) => !step.done && !step.past) : undefined
   const percent = Math.round((100 * done) / group.steps.length)
 
   return (
@@ -464,6 +475,14 @@ function Steps({ group }: { group: GroupPage }) {
                   </span>
                 )}
                 {title}
+                {step.isEvent && step.day && !(isDone && step.past) && (
+                  <span
+                    className={`block text-[15px] ${step.past ? 'text-muted' : 'font-semibold'}`}
+                    data-testid="event-day"
+                  >
+                    {step.past ? 'Past event' : eventDayLabel(step.day)}
+                  </span>
+                )}
                 {isNext && (
                   <span
                     className="mt-2.5 flex w-fit items-center gap-1.5 bg-red px-3.5 py-1.5 text-[15px] font-bold text-white"

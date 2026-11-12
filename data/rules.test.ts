@@ -251,6 +251,49 @@ describe('rule 2: a person reads their own rows', () => {
     expect(isPastActivity(member, iowa)).toBe(false)
   })
 
+  it('has a stream’s next event, to everyone, and which of its events have passed', async () => {
+    await prisma.step.createMany({
+      data: [
+        { groupId: stream.id, position: 3, title: 'Last week', isEvent: true, day: dayFrom(-7) },
+        { groupId: stream.id, position: 4, title: 'Next month', isEvent: true, day: dayFrom(30) },
+        { groupId: stream.id, position: 5, title: 'Next week', isEvent: true, day: dayFrom(7) },
+        // A day left on a step that is no event counts for nothing.
+        { groupId: stream.id, position: 6, title: 'No event', day: dayFrom(1) },
+      ],
+    })
+    for (const person of [stranger, applicant, member]) {
+      const town = (await listGroups(person)).find(({ slug }) => slug === 'town-halls')
+      expect(town?.nextEvent).toBe(dayOf(7))
+      const page = await getGroup(person, 'town-halls')
+      expect(page?.nextEvent).toBe(dayOf(7))
+      expect(page?.steps.map(({ day, past }) => [day, past])).toEqual([
+        [null, false],
+        [null, false],
+        [dayOf(-7), true],
+        [dayOf(30), false],
+        [dayOf(7), false],
+        [dayOf(1), false],
+      ])
+    }
+    expect((await listOwnGroups(member)).find(({ slug }) => slug === 'town-halls')).toMatchObject({
+      nextEvent: dayOf(7),
+      steps: expect.arrayContaining([
+        {
+          id: expect.any(String),
+          title: 'Last week',
+          isEvent: true,
+          day: dayOf(-7),
+          past: true,
+          done: false,
+        },
+      ]),
+    })
+    // Once every day has passed there is none; a local group has none.
+    await prisma.step.deleteMany({ where: { title: { in: ['Next month', 'Next week'] } } })
+    expect((await getGroup(stranger, 'town-halls'))?.nextEvent).toBeNull()
+    expect((await getGroup(member, 'iowa-city'))?.nextEvent).toBeNull()
+  })
+
   it('keeps a group’s next meeting from an applicant’s list', async () => {
     await createMembership(applicant.id, localGroup.id, 'pending')
 
@@ -723,6 +766,38 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
     // An empty day is none; a day that is not given stays.
     expect(await updateContent(lead, stream.id, { applyBy: null })).toBe(true)
     expect(await getManaged(lead, { id: stream.id })).toMatchObject({ ...days, applyBy: null })
+  })
+
+  it('lets them give an event its day, and keeps who has RSVPed when the day changes', async () => {
+    const [first] = (await getGroup(member, 'town-halls'))!.steps
+    await setStepDone(member, first.id, true)
+    for (const day of [dayOf(7), dayOf(14)]) {
+      await updateStep(lead, first.id, { isEvent: true, day })
+      expect((await getGroup(member, 'town-halls'))!.steps[0]).toMatchObject({
+        title: 'First step',
+        isEvent: true,
+        day,
+        done: true,
+      })
+    }
+    // A form opened before steps had days sends none, and the day stays.
+    await updateStep(lead, first.id, { title: 'The first step' })
+    expect((await getManaged(lead, { id: stream.id }))!.steps[0]).toMatchObject({
+      title: 'The first step',
+      day: dayOf(14),
+      past: false,
+    })
+    await updateStep(stranger, first.id, { day: null })
+    expect((await getGroup(member, 'town-halls'))!.nextEvent).toBe(dayOf(14))
+
+    // A new step with its day; the same Save sent twice adds it once.
+    const call = { ...aStep, title: 'RSVP for the call', isEvent: true, day: dayOf(3) }
+    await addStep(lead, stream.id, call)
+    await addStep(lead, stream.id, call)
+    expect((await getGroup(member, 'town-halls'))!.steps.slice(2)).toMatchObject([
+      { title: 'RSVP for the call', day: dayOf(3) },
+    ])
+    expect((await getGroup(member, 'town-halls'))!.nextEvent).toBe(dayOf(3))
   })
 
   it('lets them add, change, move and remove the steps, and keeps the members’ progress', async () => {

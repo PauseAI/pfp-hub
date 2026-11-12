@@ -214,17 +214,19 @@ model Group {
 }
 
 model Step {
-  id        String  @id @default(uuid())
-  groupId   String  @map("group_id")
-  group     Group   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  id        String    @id @default(uuid())
+  groupId   String    @map("group_id")
+  group     Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
   position  Int
   title     String
   minutes   Int?
   /// The how-to.
-  body      String  @default("")
-  actionUrl String? @map("action_url")
+  body      String    @default("")
+  actionUrl String?   @map("action_url")
   /// An event on Luma: its link is "RSVP", and done means RSVPed.
-  isEvent   Boolean @default(false) @map("is_event")
+  isEvent   Boolean   @default(false) @map("is_event")
+  /// An event's day, of the hub's day (lib/days.ts); none for a step that is no event.
+  day       DateTime? @db.Date
 
   progress StepProgress[]
 

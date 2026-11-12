@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   dayLabel,
+  eventDayLabel,
   firstNameOf,
   greetingNameOf,
   initialsOf,
@@ -86,6 +87,11 @@ describe('days', () => {
     expect(dayLabel('2026-11-12')).toBe('Nov 12')
     expect(dayLabel('2026-12-01')).toBe('Dec 1')
     expect(dayLabel('2027-01-14')).toBe('Jan 14')
+  })
+
+  it('names an event’s day with its weekday', () => {
+    expect(eventDayLabel('2026-12-03')).toBe('Thu, Dec 3')
+    expect(eventDayLabel('2026-11-23')).toBe('Mon, Nov 23')
   })
 
   it('names a stream’s round by the days it has', () => {

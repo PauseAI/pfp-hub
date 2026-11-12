@@ -1,5 +1,5 @@
 import { Prisma, type GroupKind } from '@/generated/prisma/client'
-import { dateOfDay, roundOf, type Round } from '@/lib/days'
+import { dateOfDay, dayOfDate, hasPassed, hubToday, roundOf, type Round } from '@/lib/days'
 import {
   hasLead,
   hasSteps,
@@ -46,17 +46,29 @@ const managedFields = {
   lead: { select: { email: true } },
   steps: {
     orderBy: stepOrder,
-    select: { id: true, title: true, minutes: true, body: true, actionUrl: true, isEvent: true },
+    select: {
+      id: true,
+      title: true,
+      minutes: true,
+      body: true,
+      actionUrl: true,
+      isEvent: true,
+      day: true,
+    },
   },
 } satisfies Prisma.GroupSelect
 
+type ManagedStep = Prisma.GroupGetPayload<{ select: typeof managedFields }>['steps'][number]
+
 export type ManagedGroup = Omit<
   Prisma.GroupGetPayload<{ select: typeof managedFields }>,
-  'lead' | keyof Round
+  'lead' | 'steps' | keyof Round
 > &
   Round & {
     /** The lead's address, by which admins name a lead; null for everybody else. */
     leadEmail: string | null
+    /** Each with an event's day as a day, and whether it has passed (lib/days.ts). */
+    steps: (Omit<ManagedStep, 'day'> & { day: string | null; past: boolean })[]
   }
 
 /**
@@ -72,11 +84,16 @@ export async function getManaged(
     select: managedFields,
   })
   if (!group) return null
-  const { lead, firstDay, lastDay, applyBy, ...managed } = group
+  const { lead, firstDay, lastDay, applyBy, steps, ...managed } = group
+  const today = hubToday()
   return {
     ...managed,
     ...roundOf({ firstDay, lastDay, applyBy }),
     leadEmail: person.isAdmin ? (lead?.email ?? null) : null,
+    steps: steps.map((step) => {
+      const shown = { ...step, day: dayOfDate(step.day) }
+      return { ...shown, past: hasPassed(shown, today) }
+    }),
   }
 }
 
@@ -115,15 +132,19 @@ export async function updateContent(
   return count > 0
 }
 
-// A step's own fields, of those it is given, and nothing else a caller may have put beside them.
+// A step's own fields, of those it is given, and nothing else a caller may have put beside them;
+// an event's day as its column takes it.
 const stepFields = <Step extends Partial<StepContent>>({
   title,
   minutes,
   body,
   actionUrl,
   isEvent,
+  day,
 }: Step) =>
-  ({ title, minutes, body, actionUrl, isEvent }) as { [Field in keyof StepContent]: Step[Field] }
+  ({ title, minutes, body, actionUrl, isEvent, day: dateOf(day) }) as {
+    [Field in Exclude<keyof StepContent, 'day'>]: Step[Field]
+  } & { day: Date | null | undefined }
 
 const isCode = (error: unknown, code: string) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === code
@@ -148,7 +169,11 @@ export async function addStep(
   const fields = stepFields(step)
   const last = steps.at(0)
   const again =
-    last && Object.entries(fields).every(([field, value]) => last[field as 'title'] === value)
+    last &&
+    Object.entries(fields).every(
+      ([field, value]) =>
+        value === undefined || String(last[field as keyof typeof fields]) === String(value),
+    )
   if (again) return where
   try {
     await prisma.step.create({ data: { ...fields, groupId, position: (last?.position ?? 0) + 1 } })
@@ -174,8 +199,8 @@ async function managedStep(person: Person, stepId: string) {
 }
 
 /**
- * Rule 10: changes a step's title, time, how-to, link and whether it is an event, of them the
- * ones it is given.
+ * Rule 10: changes a step's title, time, how-to, link, whether it is an event and its day, of
+ * them the ones it is given. Who has marked it done stays so, also when its day changes.
  * Returns where the step is (its group, and its number among the group's steps), or null,
  * changing nothing.
  */
