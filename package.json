@@ -54,6 +54,10 @@
     "typescript": "^5",
     "vitest": "^5"
   },
+  "overrides": {
+    "@react-email/render": "2.2.0",
+    "deepmerge-ts": "^8.0.2"
+  },
   "allowScripts": {
     "@prisma/client@6.19.3": true,
     "prisma@6.19.3": true,
