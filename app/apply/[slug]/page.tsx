@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { FormActions, FormCard, TextArea } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { Markdown } from '@/components/markdown'
-import { button, Crumb, PageHead } from '@/components/ui'
+import { button, Crumb, PageHead, PrivacyLink } from '@/components/ui'
 import { getGroup } from '@/data/groups'
 import {
   answerField,
@@ -106,6 +106,7 @@ export default async function ApplyPage({ params, searchParams }: PageProps<'/ap
             <button className={button.primary} data-testid="send-application">
               Send application
             </button>
+            <PrivacyLink />
           </FormActions>
         </div>
       </FormCard>
