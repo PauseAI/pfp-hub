@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -53,14 +54,17 @@ class Walk:
     def goto(self, path):
         self.page.goto(URL + path)
 
-    def sign_in(self, who, shot=False):
+    def sign_in(self, who, shot=False, next=None):
+        """With `next`, by a link that was sent for from the sign-in page a signed-out visitor of `next` met."""
         link = npm("sign-in-link", "--", f"{who}@seed.example")
-        self.goto(link[link.index("/sign-in/link") :])
+        self.goto(link[link.index("/sign-in/link") :] + (f"&next={quote(next, safe='')}" if next else ""))
         expect(self.page.get_by_text(f"{who}@seed.example")).to_be_visible()
         if shot:
             self.shot("sign-in-link")
         self.page.get_by_role("button", name="Sign in").click()
         expect(self.tid("me")).to_be_visible()
+        if next:
+            expect(self.page).to_have_url(URL + next)
 
     def home(self):
         self.tid("home").click()
@@ -101,6 +105,8 @@ def newcomer(w):
     expect(tid("privacy")).to_have_attribute("href", "https://peopleforapause.org/privacy/")
     w.shot("onboarding")
     tid("onboarding-next").click()
+    expect(page).to_have_url(re.compile(r"/groups$"))  # the answers open the page that was asked for
+    w.home()
 
     # Main page (Spec 7–10): in nothing yet; one group within 50 miles; Quick actions is the last stream.
     expect(tid("yours-empty")).to_have_text("You’re in no group or stream yet.")
@@ -452,7 +458,10 @@ def lead(w):
     """A lead who is no member: their stream is theirs, its member parts open, nothing to apply to. And Manage
     (Spec 18): the lead changes what their stream's pages show, and its steps; nothing of anybody else's."""
     page, tid = w.page, w.tid
-    w.sign_in("lead")
+    # "Review it" in the email about an application, opened signed out: signing in leads on to Manage.
+    w.sign_in("lead", next="/manage/town-halls")
+    expect(tid("manage-form")).to_be_visible()
+    w.home()
     assert w.cards("yours") == ["card-town-halls"], w.cards("yours")
     expect(tid("card-town-halls").get_by_test_id("waiting")).to_have_text("3 to review")
     expect(tid("add-to-hub")).to_have_count(0)
@@ -945,6 +954,12 @@ def run(browser, width, options):
     signed_out.goto("/")
     expect(signed_out.page.get_by_role("button", name="Email me a sign-in link")).to_be_visible()
     signed_out.shot("sign-in")
+    # A link into the hub meets the sign-in page, which keeps where it pointed; never another site.
+    signed_out.goto("/manage/town-halls")
+    expect(signed_out.page).to_have_url(URL + "/sign-in?next=%2Fmanage%2Ftown-halls")
+    expect(signed_out.page.locator("input[name=next]")).to_have_value("/manage/town-halls")
+    signed_out.goto("/sign-in?next=https%3A%2F%2Fexample.org%2F")
+    expect(signed_out.page.locator("input[name=next]")).to_have_value("/")
     signed_out.close()
 
     for walk in (newcomer, far_away, applicant, member, lead, admin):

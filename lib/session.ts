@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { cache } from 'react'
 import { getPerson, type Person } from '@/data/people'
 import { auth } from './auth'
+import { ASKED_FOR, withNext } from './links'
 
 /** The request's cookies and nothing else: all Better Auth needs to find the session. */
 export async function sessionHeaders(): Promise<Headers> {
@@ -20,20 +21,32 @@ export const currentPerson = cache(async (): Promise<Person | null> => {
   return session ? getPerson(session.user.id) : null
 })
 
-/** The signed-in person; sends everyone else to the sign-in page. */
+/**
+ * `path`, carrying the page this request asked for (proxy.ts names it): where the person goes
+ * on to once `path` is done with (`withNext` takes nothing but a page of the hub).
+ */
+async function thenBack(path: string): Promise<string> {
+  return withNext(path, (await headers()).get(ASKED_FOR))
+}
+
+/**
+ * The signed-in person; sends everyone else to the sign-in page, which leads back to the page
+ * they asked for.
+ */
 export async function requirePerson(): Promise<Person> {
   const person = await currentPerson()
-  if (!person) redirect('/sign-in')
+  if (!person) redirect(await thenBack('/sign-in'))
   return person
 }
 
 /**
  * The signed-in person once they have answered the onboarding's two questions (Spec 6): what
- * every page of the hub starts with. Whoever has not is sent to answer them first.
+ * every page of the hub starts with. Whoever has not is sent to answer them first, and from
+ * there on to the page they asked for.
  */
 export async function requireOnboarded(): Promise<Person> {
   const person = await requirePerson()
-  if (!isOnboarded(person)) redirect('/welcome')
+  if (!isOnboarded(person)) redirect(await thenBack('/welcome'))
   return person
 }
 

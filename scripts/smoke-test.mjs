@@ -184,6 +184,64 @@ async function main() {
     'the sign-in page is served',
     signInPage.status === 200 && signInHtml.includes('Email me a sign-in link'),
   )
+  const policyOf = (response) =>
+    response.headers.get('content-security-policy') ??
+    response.headers.get('content-security-policy-report-only') ??
+    ''
+  const nonceOf = (policy) =>
+    /script-src 'self' 'nonce-([^']+)' 'strict-dynamic';/.exec(policy)?.[1]
+  const nonce = nonceOf(policyOf(signInPage))
+  check(
+    'a page comes with a Content-Security-Policy, and every script of it carries the policy’s nonce',
+    nonce &&
+      signInHtml.includes(`nonce="${nonce}"`) &&
+      !/<script(?![^>]*\snonce="[^"]+")/.test(signInHtml) &&
+      !policyOf(signInPage).includes('unsafe-eval'),
+    policyOf(signInPage),
+  )
+  check('each page has a nonce of its own', nonceOf(policyOf(await get('/sign-in'))) !== nonce)
+  const reported = await post(
+    '/api/csp-report',
+    JSON.stringify({
+      'csp-report': {
+        'document-uri': `${base}/sign-in/link?token=not-for-the-log`,
+        'effective-directive': 'script-src-elem',
+        'blocked-uri': 'inline',
+        disposition: 'report',
+      },
+    }),
+    { 'content-type': 'application/csp-report' },
+  )
+  check(
+    'what a browser reports of the policy is logged, without the page’s query',
+    reported.status === 204 &&
+      appLog().includes(`[csp] report: script-src-elem blocked inline on ${base}/sign-in/link (`) &&
+      !appLog().includes('not-for-the-log'),
+  )
+
+  const deep = await get('/manage/quick-actions')
+  check(
+    'a link into the hub is sent to /sign-in with the page it points to',
+    deep.status === 307 &&
+      deep.headers.get('location') === '/sign-in?next=%2Fmanage%2Fquick-actions',
+    deep.headers.get('location'),
+  )
+  const nextOn = async (path) => formOf(await (await get(path)).text()).get('next')
+  check(
+    'which the sign-in page keeps for the link it sends',
+    (await nextOn('/sign-in?next=%2Fmanage%2Fquick-actions')) === '/manage/quick-actions',
+  )
+  for (const elsewhere of [
+    'https://evil.example/',
+    '//evil.example',
+    '/\\evil.example',
+    '/api/discord/connect',
+  ]) {
+    check(
+      `and ${elsewhere} is the main page to it`,
+      (await nextOn(`/sign-in?next=${encodeURIComponent(elsewhere)}`)) === '/',
+    )
+  }
 
   const printed = docker('exec', app, 'npm', 'run', '-s', 'sign-in-link', '--', 'smoke@example.com')
   const link = '/sign-in/link?token=' + new URL(printed).searchParams.get('token')
@@ -393,6 +451,59 @@ async function main() {
   check('an address nobody has answers 404', (await page('/s/no-such-stream')).status === 404)
   const me = await page('/me')
   check('/me is the person’s profile', me.status === 200 && me.html.includes('Smoke Test'))
+
+  console.log('A link into the hub')
+  const linkFor = (email, next) => {
+    const printed = docker(
+      ...['exec', app, 'npm', 'run', '-s', 'sign-in-link', '--', email],
+      ...['--create', '--name', 'Second Person'],
+    )
+    const token = new URL(printed).searchParams.get('token')
+    return `/sign-in/link?token=${token}&next=${encodeURIComponent(next)}`
+  }
+  const cookieOf = (response) =>
+    response.headers
+      .getSetCookie()
+      .map((line) => line.split(';')[0])
+      .join('; ')
+  const stepLink = linkFor('second@example.com', '/s/quick-actions/1')
+  const arrived = await post(stepLink, formOf(await (await get(stepLink)).text()))
+  const second = cookieOf(arrived)
+  check(
+    'the button of a link that was sent for from a page goes on to that page',
+    arrived.status === 303 && arrived.headers.get('location') === '/s/quick-actions/1',
+    arrived.headers.get('location'),
+  )
+  const held = await get('/s/quick-actions/1', { cookie: second })
+  check(
+    'the onboarding comes first, and takes the page along',
+    held.status === 307 &&
+      held.headers.get('location') === '/welcome?next=%2Fs%2Fquick-actions%2F1',
+    held.headers.get('location'),
+  )
+  const onboarding = '/welcome?next=%2Fs%2Fquick-actions%2F1'
+  const answers2 = formOf(await (await get(onboarding, { cookie: second })).text())
+  answers2.set('about', 'I came by a link.')
+  answers2.set('hours', 'under_1')
+  const through = await post(onboarding, answers2, { cookie: second })
+  check(
+    'and the answers open it',
+    through.status === 303 && through.headers.get('location') === '/s/quick-actions/1',
+    through.headers.get('location'),
+  )
+  const forgedLink = linkFor('second@example.com', '/groups')
+  const forged = formOf(await (await get(forgedLink)).text())
+  forged.set('next', '//evil.example/')
+  const refusedNext = await post(forgedLink, forged)
+  check(
+    'a form that names another site signs in and goes to the main page',
+    refusedNext.status === 303 &&
+      refusedNext.headers.get('location') === '/' &&
+      cookieOf(refusedNext).includes('session_token='),
+    refusedNext.headers.get('location'),
+  )
+  // The checks below count on one person and one session.
+  sql("delete from users where email = 'second@example.com'")
 
   console.log('The session')
 

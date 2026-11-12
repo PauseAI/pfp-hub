@@ -4,6 +4,7 @@ import { SignInEmail, signInSubject } from '@/emails/sign-in'
 import { sendEmail } from './email'
 import { inboxOf, normalizeEmail } from './email-address'
 import { env } from './env'
+import { withNext } from './links'
 import { allow } from './rate-limit'
 
 const HOUR = 60 * 60 * 1000
@@ -15,10 +16,17 @@ const PER_PEER = { limit: 30, windowMs: 10 * 60 * 1000 }
 // Mails to one inbox, whichever "+tag" of its address is asked for.
 const PER_INBOX = { limit: 5, windowMs: HOUR }
 
-/** A fresh link that signs this person in: once, on its landing page's button. */
-export async function createSignInUrl(userId: string, lifetimeMs: number): Promise<string> {
+/**
+ * A fresh link that signs this person in: once, on its landing page's button, which leads on
+ * to `next` where that is a page of the hub (`pageAfterSignIn`), and to the main page otherwise.
+ */
+export async function createSignInUrl(
+  userId: string,
+  lifetimeMs: number,
+  next?: string,
+): Promise<string> {
   const token = await createSignInToken(userId, lifetimeMs)
-  return `${env.BETTER_AUTH_URL}/sign-in/link?token=${token}`
+  return withNext(`${env.BETTER_AUTH_URL}/sign-in/link?token=${token}`, next)
 }
 
 export type SignInRequest = {
@@ -43,13 +51,13 @@ export function admitSignInRequest(rawEmail: string, peer: string): SignInReques
  * Emails a sign-in link if the address belongs to someone and its inbox has not had its share.
  * Runs after the response has gone out, so that neither its duration nor its failure tells
  * the caller anything. Only mails that go out count against an inbox: asking for addresses
- * nobody has cannot use up somebody's share.
+ * nobody has cannot use up somebody's share. `next` is the page the link leads on to.
  */
-export async function deliverSignInLink(email: string): Promise<void> {
+export async function deliverSignInLink(email: string, next?: string): Promise<void> {
   try {
     const person = await findPersonByEmail(email)
     if (!person || !allow('sign-in:inbox', inboxOf(email), PER_INBOX)) return
-    const url = await createSignInUrl(person.id, LINK_LIFETIME.signIn)
+    const url = await createSignInUrl(person.id, LINK_LIFETIME.signIn, next)
     await sendEmail({ to: person.email, subject: signInSubject, body: SignInEmail({ url }) })
   } catch (error) {
     console.error('[sign-in] the link could not be sent', error)

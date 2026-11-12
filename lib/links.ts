@@ -16,6 +16,40 @@ export const NEARBY_MILES = 50
  */
 export const START_A_GROUP_SLUG = 'start-a-local-group'
 
+// A page of the hub, as the hub writes its addresses: /, /groups, /s/town-halls/2,
+// /manage/town-halls/step?id=…. Nothing with dots, backslashes, empty segments or escapes,
+// which a browser may read as another site (//example.org, /..//example.org).
+const HUB_PAGE = /^\/$|^(?:\/[A-Za-z0-9_-]+)+\/?(?:\?[A-Za-z0-9_=&-]*)?$/
+
+/** Whether `path` is the address of a page of the hub, and of nothing else. */
+export function isHubPage(path: string): boolean {
+  return HUB_PAGE.test(path)
+}
+
+/** The request header in which proxy.ts names the page that was asked for (lib/session.ts). */
+export const ASKED_FOR = 'x-hub-asked-for'
+
+/**
+ * Where signing in leads, and the onboarding after it: `next`, the page somebody asked for
+ * before they were signed in, carried there by the sign-in page, its email's link and their
+ * forms. Anybody can write a link with a `next` of their own, so it counts only as a page of
+ * the hub (`isHubPage`: never another site), and not as one that does something by being
+ * opened (/api: Connect Discord) or that signs somebody in (/sign-in: as the link's writer).
+ * Everything else is the main page.
+ */
+export function pageAfterSignIn(next: unknown): string {
+  const page = typeof next === 'string' && next.length <= 200 && isHubPage(next)
+  return page && !/^\/(?:api|sign-in)(?:[/?]|$)/.test(next) ? next : '/'
+}
+
+/** `path` with the page to go on to after it, where that is not the main page anyway. */
+export function withNext(path: string, next: unknown): string {
+  const page = pageAfterSignIn(next)
+  return page === '/'
+    ? path
+    : `${path}${path.includes('?') ? '&' : '?'}next=${encodeURIComponent(page)}`
+}
+
 const PREFIX: Record<GroupKind, string> = {
   stream: '/s/',
   quick_actions: '/s/',

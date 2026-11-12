@@ -63,6 +63,34 @@ describe('asking for a sign-in link', () => {
     expect((await redeem(tokenOf(url))).signedIn).toBe(true)
   })
 
+  it('mails a link that leads on to the page that was asked for', async () => {
+    await createPerson({ email: 'jane@example.com', emailVerified: true })
+
+    await deliverSignInLink('jane@example.com', '/manage/town-halls')
+
+    const [email] = outbox
+    const url =
+      /https:\/\/hub\.test\/sign-in\/link\?token=[\w-]{43}&next=%2Fmanage%2Ftown-halls/.exec(
+        email.text,
+      )?.[0] ?? ''
+    expect(url).not.toBe('')
+    expect(email.html).toContain(url.replace('&', '&amp;'))
+    expect((await redeem(tokenOf(url))).signedIn).toBe(true)
+  })
+
+  it('mails a link to the main page when what was asked for is no page of the hub', async () => {
+    await createPerson({ email: 'jane@example.com', emailVerified: true })
+
+    await deliverSignInLink('jane@example.com', 'https://evil.example/')
+    await deliverSignInLink('jane@example.com', '//evil.example')
+
+    for (const email of outbox) {
+      expect(email.text).toMatch(/https:\/\/hub\.test\/sign-in\/link\?token=[\w-]{43}(?![\w&-])/)
+      expect(email.text + email.html).not.toContain('evil.example')
+    }
+    expect(outbox).toHaveLength(2)
+  })
+
   it('names nobody: the name next to an address may have been typed by anyone', async () => {
     await createPerson({
       email: 'jane@example.com',
