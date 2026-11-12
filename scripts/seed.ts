@@ -339,6 +339,8 @@ type Seeded = {
   name: string
   zip?: string
   about?: string
+  whyAiRisk?: string
+  wantedWork?: string
   hours?: Hours
   isAdmin?: boolean
   discordUserId?: string
@@ -360,6 +362,9 @@ const PEOPLE: Record<string, Seeded> = {
     zip: '48124',
     about:
       'Pharmacist and parent in Dearborn. I want our representatives to take this seriously before it’s too late.',
+    whyAiRisk:
+      'My daughter is twelve. I don’t want her future decided by a few companies racing each other.',
+    wantedWork: 'Talking to my representatives. Maybe local organizing in Dearborn later.',
     hours: 'from_2_to_5',
   },
   member: {
@@ -421,6 +426,8 @@ const PEOPLE: Record<string, Seeded> = {
     name: 'Chris Patel',
     zip: '48073',
     about: 'Engineer in Royal Oak.',
+    whyAiRisk:
+      'I write software for a living, and I know how little anyone understands these models.',
     hours: 'from_1_to_2',
   },
   'priya.raman': {

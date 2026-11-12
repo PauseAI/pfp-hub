@@ -4,6 +4,7 @@ import { Suspense } from 'react'
 import { Marks } from '@/components/form'
 import { EventMark } from '@/components/group-cards'
 import { MemberList } from '@/components/group-view'
+import { MoreAnswers } from '@/components/profile'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
 import { AdminFields, ContentBlocks, Notice, noticeOf, SaveBar } from '@/components/manage-form'
@@ -22,7 +23,7 @@ import { getManaged, type ManagedGroup } from '@/data/manage'
 import { listApplications, listMembers } from '@/data/memberships'
 import type { GroupKind } from '@/generated/prisma/client'
 import { channelNameOf, discordFor, discordLink } from '@/lib/discord'
-import { dayOf, minutesLabel } from '@/lib/format'
+import { dayOf, firstNameOf, minutesLabel } from '@/lib/format'
 import { groupPath } from '@/lib/links'
 import { FIELDS, hasSteps } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
@@ -406,10 +407,15 @@ function Waiting({ application }: { application: ApplicationRows[number] }) {
       </p>
       <p className="mb-3 text-[15px] text-muted">{facts.join(' · ')}</p>
       <Written application={application} />
-      {user.about && (
+      {(user.about || user.whyAiRisk || user.wantedWork) && (
         <div className="mb-4 border-l-4 border-line pl-3 text-[15px]">
-          <p className="font-bold">About</p>
-          <p className="whitespace-pre-line">{user.about}</p>
+          {user.about && (
+            <>
+              <p className="font-bold">About</p>
+              <p className="whitespace-pre-line">{user.about}</p>
+            </>
+          )}
+          <MoreAnswers person={user} first={firstNameOf(user.name)} />
         </div>
       )}
       <div className="flex flex-wrap gap-3">

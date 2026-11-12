@@ -66,7 +66,10 @@ model User {
   state                    String?
   /// Where the signup came from: the form's `src`.
   source                   String?
+  /// The onboarding's answers (Spec 6): about and hours required, the other two optional.
   about                    String?
+  whyAiRisk                String?   @map("why_ai_risk")
+  wantedWork               String?   @map("wanted_work")
   hours                    Hours?
   /// The core team: sees Manage everywhere and reads everything (Spec 18, 21).
   isAdmin                  Boolean   @default(false) @map("is_admin")

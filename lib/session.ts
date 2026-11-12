@@ -40,7 +40,8 @@ export async function requirePerson(): Promise<Person> {
 }
 
 /**
- * The signed-in person once they have answered the onboarding's two questions (Spec 6): what
+ * The signed-in person once they have answered the onboarding's two required questions, about
+ * themselves and their hours (Spec 6; the two optional ones count for nothing here): what
  * every page of the hub starts with. Whoever has not is sent to answer them first, and from
  * there on to the page they asked for.
  */

@@ -107,14 +107,25 @@ def newcomer(w):
     """Onboarding, then everything a volunteer who is in nothing can see and do."""
     page, tid = w.page, w.tid
 
-    # Onboarding (Spec 6): the first visit goes there, every page sends there, both answers are required.
+    # Onboarding (Spec 6): the first visit goes there, every page sends there; about yourself and hours are required,
+    # why AI risk and what work are not.
     w.sign_in("new", shot=True)
     expect(tid("onboarding-form")).to_be_visible()
     w.goto("/groups")
     expect(tid("onboarding-form")).to_be_visible()
     tid("onboarding-next").click()
     expect(tid("onboarding-form")).to_be_visible()  # the browser keeps you here until both are filled in
-    tid("about").fill("I'm a nurse in Ann Arbor and a mom of two. AI companies are racing to build superintelligence, and nobody is stopping them.")
+    expect(tid("onboarding-form").locator("label, legend")).to_have_text([
+        "Tell us about yourself",
+        "Why do you care about AI risk? (optional)",
+        "What kind of work might you want to do? (optional)",
+        re.compile(r"^How many hours a week"),
+        *[re.compile(r"hour")] * 5,
+    ])
+    expect(tid("work-note")).to_contain_text("social media, local organizing")
+    tid("about").fill("I'm a nurse in Ann Arbor and a mom of two.")
+    tid("why").fill("AI companies are racing to build superintelligence, and nobody is stopping them.")
+    tid("work").fill("Local organizing, and anything with people.")
     tid("hours").get_by_text("2–5 hours").click()
     expect(tid("privacy")).to_have_attribute("href", "https://peopleforapause.org/privacy/")
     w.shot("onboarding")
@@ -152,6 +163,9 @@ def newcomer(w):
     expect(tid("page-head")).to_contain_text("Michigan")
     expect(tid("page-head")).to_contain_text("2–5 hours a week")
     expect(tid("profile-about")).to_contain_text("nurse in Ann Arbor")
+    expect(tid("answer-why")).to_contain_text("Why you care about AI risk")
+    expect(tid("answer-why")).to_contain_text("racing to build superintelligence")
+    expect(tid("answer-work")).to_contain_text("What you might want to do")
     expect(tid("connect-discord")).to_have_count(0)  # in no stream or local group: no way onto Discord (Spec 23)
     w.shot("profile")
     tid("edit-profile").click()
@@ -159,10 +173,14 @@ def newcomer(w):
     page.get_by_label("Name").fill("Jo Miller-Smith")
     page.get_by_label("ZIP code").fill("60605")
     tid("hours").get_by_text("Over 10 hours").click()
+    expect(tid("why")).to_have_value("AI companies are racing to build superintelligence, and nobody is stopping them.")
+    tid("work").fill("")  # an optional answer can be taken back
     expect(tid("privacy")).to_be_visible()
     w.shot("profile-edit")
     tid("save-profile").click()
     expect(tid("page-head")).to_contain_text("Jo Miller-Smith")
+    expect(tid("answer-why")).to_be_visible()
+    expect(tid("answer-work")).to_have_count(0)
     expect(tid("page-head")).to_contain_text("Illinois")
     expect(tid("page-head")).to_contain_text("Over 10 hours a week")
     expect(tid("me")).to_have_text("JM")
@@ -518,6 +536,8 @@ def member(w):
     tid("members").get_by_role("link", name="Chris Patel").click()
     expect(tid("page-head")).to_contain_text("Chris Patel")
     expect(tid("profile-about")).to_contain_text("Engineer in Royal Oak")
+    expect(tid("answer-why")).to_contain_text("Why Chris cares about AI risk")
+    expect(tid("answer-work")).to_have_count(0)  # not answered
     w.shot("member-profile")
 
     # Somebody they share no group with has no profile for them; their own address is /me.
@@ -602,6 +622,8 @@ def lead(w):
     expect(tid("application").first).to_contain_text("Michigan · 2–5 hours a week")
     expect(tid("application").first).to_contain_text("I’m signed up for the workshop on Nov 10.")
     expect(tid("application").first).to_contain_text("Pharmacist and parent in Dearborn")
+    expect(tid("application").first.get_by_test_id("answer-why")).to_contain_text("Why Alex cares about AI risk")
+    expect(tid("application").first.get_by_test_id("answer-work")).to_contain_text("Talking to my representatives")
     expect(tid("decided-application")).to_have_count(1)
     expect(tid("decided-application")).to_contain_text("Morgan Lee")
     expect(tid("decided-application")).to_contain_text("Accepted by Dana Whitfield")

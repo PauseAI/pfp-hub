@@ -6,7 +6,7 @@ import { updateOwnProfile } from '@/data/profiles'
 import { readProfile } from '@/lib/profile'
 import { requireOnboarded } from '@/lib/session'
 
-/** The form of your profile (Spec 17): your name, ZIP code, about text and hours. */
+/** The form of your profile (Spec 17): your name, ZIP code, answers to the onboarding and hours. */
 export async function saveProfile(formData: FormData): Promise<void> {
   const person = await requireOnboarded()
   const profile = readProfile(formData)

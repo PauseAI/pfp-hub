@@ -113,6 +113,8 @@ export async function listApplications(person: Person, groupId: string) {
           state: true,
           hours: true,
           about: true,
+          whyAiRisk: true,
+          wantedWork: true,
           discordName: true,
         },
       },

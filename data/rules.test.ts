@@ -77,6 +77,8 @@ beforeEach(async () => {
   applicant = await createPerson({
     name: 'Applicant',
     about: 'About the applicant',
+    whyAiRisk: 'Why the applicant cares',
+    wantedWork: 'What the applicant would do',
     zip: '52240',
     state: 'IA',
   })
@@ -178,6 +180,8 @@ describe('rule 2: a person reads their own rows', () => {
     expect(await getProfile(applicant, applicant.id)).toMatchObject({
       name: 'Applicant',
       about: 'About the applicant',
+      whyAiRisk: 'Why the applicant cares',
+      wantedWork: 'What the applicant would do',
       zip: '52240',
       state: 'IA',
     })
@@ -307,7 +311,14 @@ describe('rule 4: a lead reads every membership of their groups', () => {
       {
         status: 'pending',
         applicationText: 'Please let me in',
-        user: { name: 'Applicant', about: 'About the applicant', zip: '52240', state: 'IA' },
+        user: {
+          name: 'Applicant',
+          about: 'About the applicant',
+          whyAiRisk: 'Why the applicant cares',
+          wantedWork: 'What the applicant would do',
+          zip: '52240',
+          state: 'IA',
+        },
       },
       { status: 'rejected', applicationText: 'Me too', user: { name: 'Rejected' } },
     ])
@@ -588,11 +599,13 @@ describe('rule 8: a member marks their own progress on the steps of their group'
 })
 
 describe('rule 9: a person changes their own profile, and of it only what is theirs to change', () => {
-  it('saves their name, ZIP code with its state, about text and hours', async () => {
+  it('saves their name, ZIP code with its state, answers and hours', async () => {
     await updateOwnProfile(stranger, {
       name: 'No Stranger',
       zip: '48104',
       about: 'New text',
+      whyAiRisk: 'Why',
+      wantedWork: 'Social media',
       hours: 'over_10',
     })
 
@@ -601,7 +614,16 @@ describe('rule 9: a person changes their own profile, and of it only what is the
       zip: '48104',
       state: 'MI',
       about: 'New text',
+      whyAiRisk: 'Why',
+      wantedWork: 'Social media',
       hours: 'over_10',
+    })
+
+    await updateOwnProfile(stranger, { whyAiRisk: null, wantedWork: null })
+    expect(await getProfile(stranger, stranger.id)).toMatchObject({
+      about: 'New text',
+      whyAiRisk: null,
+      wantedWork: null,
     })
   })
 
@@ -613,6 +635,7 @@ describe('rule 9: a person changes their own profile, and of it only what is the
       zip: '52240',
       state: 'IA',
       about: 'Only this',
+      whyAiRisk: 'Why the applicant cares',
     })
     expect(await getProfile(admin, member.id)).toMatchObject({ about: 'About the member' })
   })
