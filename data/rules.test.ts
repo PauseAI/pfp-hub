@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
-import { getGroup, listGroups, listOwnGroups } from './groups'
+import { hubToday } from '@/lib/days'
+import { getGroup, isPastActivity, listGroups, listOwnGroups } from './groups'
 import {
   addGroup,
   addStep,
@@ -38,6 +39,10 @@ import { setStepDone } from './progress'
 let lead: Person, otherLead: Person, member: Person, applicant: Person, rejected: Person
 let stranger: Person, admin: Person
 let stream: { id: string; slug: string }, localGroup: { id: string; slug: string }
+
+/** The hub's day `offset` days from today, as a stream's DATE (lib/days.ts). */
+const dayFrom = (offset: number) => new Date(Date.parse(hubToday()) + offset * 86_400_000)
+const dayOf = (offset: number) => dayFrom(offset).toISOString().slice(0, 10)
 
 describe('rule 18: anyone signed in sends feedback; admins alone read it', () => {
   it('stores what was sent with who sent it, for admins alone to read, newest first', async () => {
@@ -208,6 +213,37 @@ describe('rule 2: a person reads their own rows', () => {
     expect(await listOwnGroups(lead)).toMatchObject([{ slug: 'town-halls', membership: null }])
     expect(await listOwnGroups(rejected)).toEqual([])
     expect(await listOwnGroups(stranger)).toEqual([])
+  })
+
+  it('has a stream’s days, where it stands, and the past activities of each', async () => {
+    await prisma.group.update({
+      where: { id: stream.id },
+      data: { firstDay: dayFrom(-30), lastDay: dayFrom(-1) },
+    })
+    const ended = await listOwnGroups(member)
+    expect(ended).toContainEqual(
+      expect.objectContaining({
+        slug: 'town-halls',
+        firstDay: dayOf(-30),
+        lastDay: dayOf(-1),
+        applyBy: null,
+        phase: 'past',
+      }),
+    )
+    // A local group has no days, and is never over.
+    expect(ended).toContainEqual(expect.objectContaining({ slug: 'iowa-city', phase: 'open' }))
+
+    // Its members and its lead were in it; an admin sees every one; not who applied or nobody.
+    const town = async (person: Person) =>
+      (await listGroups(person)).find(({ slug }) => slug === 'town-halls')!
+    for (const person of [member, lead, admin]) {
+      expect(isPastActivity(person, await town(person))).toBe(true)
+    }
+    for (const person of [applicant, rejected, stranger]) {
+      expect(isPastActivity(person, await town(person))).toBe(false)
+    }
+    const iowa = (await listGroups(member)).find(({ slug }) => slug === 'iowa-city')!
+    expect(isPastActivity(member, iowa)).toBe(false)
   })
 
   it('keeps a group’s next meeting from an applicant’s list', async () => {
@@ -472,6 +508,27 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
     expect(await getProfile(applicant, stranger.id)).toBeNull()
   })
 
+  it('makes nobody a member of one after its join-by day', async () => {
+    const days = [
+      { slug: 'today', applyBy: dayFrom(0), firstDay: dayFrom(-3) },
+      { slug: 'first-day', firstDay: dayFrom(0), lastDay: dayFrom(20) },
+      { slug: 'closed', applyBy: dayFrom(-1), firstDay: dayFrom(5) },
+      { slug: 'started', firstDay: dayFrom(-1) },
+      { slug: 'over', lastDay: dayFrom(-1) },
+    ]
+    for (const group of days) await createGroup({ kind: 'open_stream', ...group })
+
+    for (const slug of ['today', 'first-day'])
+      expect(await joinOpenStream(stranger, slug)).toBe(true)
+    for (const slug of ['closed', 'started', 'over']) {
+      expect(await joinOpenStream(stranger, slug)).toBe(false)
+      expect(await getGroup(stranger, slug)).toMatchObject({ membership: null })
+    }
+    expect(await getGroup(stranger, 'closed')).toMatchObject({ phase: 'closed' })
+    expect(await getGroup(stranger, 'over')).toMatchObject({ phase: 'past' })
+    expect(await prisma.membership.count({ where: { userId: stranger.id } })).toBe(2)
+  })
+
   it('lets nobody into a stream, a local group or a vacancy that way', async () => {
     await createGroup({ kind: 'vacancy', slug: 'media' })
 
@@ -630,6 +687,18 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
       name: 'Iowa City area',
       zip: '52240',
     })
+  })
+
+  it('lets the lead set a stream’s days, and empty them again', async () => {
+    const days = { firstDay: '2026-12-03', lastDay: '2027-01-14', applyBy: '2026-12-01' }
+    expect(await updateContent(lead, stream.id, days)).toBe(true)
+
+    expect(await getManaged(lead, { id: stream.id })).toMatchObject(days)
+    expect(await getGroup(stranger, 'town-halls')).toMatchObject(days)
+
+    // An empty day is none; a day that is not given stays.
+    expect(await updateContent(lead, stream.id, { applyBy: null })).toBe(true)
+    expect(await getManaged(lead, { id: stream.id })).toMatchObject({ ...days, applyBy: null })
   })
 
   it('lets them add, change, move and remove the steps, and keeps the members’ progress', async () => {
@@ -1146,6 +1215,36 @@ describe('rule 12: anyone signed in applies to a stream, a local group or a vaca
     expect(await listApplications(lead, stream.id)).toContainEqual(
       expect.objectContaining({ status: 'pending', applicationText: 'Second try', answers: [] }),
     )
+  })
+
+  it('takes none after a stream’s apply-by day, else its first day; decides those that wait', async () => {
+    const at = async (days: {
+      applyBy?: Date | null
+      firstDay?: Date | null
+      lastDay?: Date | null
+    }) => {
+      await prisma.group.update({
+        where: { id: stream.id },
+        data: { applyBy: null, firstDay: null, lastDay: null, ...days },
+      })
+      return applyTo(stranger, stream.id, 'Let me in')
+    }
+    expect(await at({ applyBy: dayFrom(-1), firstDay: dayFrom(3) })).toBeNull()
+    expect(await at({ firstDay: dayFrom(-1) })).toBeNull()
+    expect(await at({ applyBy: dayFrom(5), lastDay: dayFrom(-1) })).toBeNull()
+    expect(await listOwnMemberships(stranger)).toEqual([])
+    expect(await getGroup(stranger, 'town-halls')).toMatchObject({ phase: 'past' })
+
+    // Through the day itself; one who was rejected, too.
+    expect(await at({ applyBy: dayFrom(0), firstDay: dayFrom(-3) })).not.toBeNull()
+    await prisma.group.update({ where: { id: stream.id }, data: { applyBy: dayFrom(-1) } })
+    expect(await applyTo(rejected, stream.id, 'Second try')).toBeNull()
+
+    // The applications that wait are still decided.
+    const waiting = await prisma.membership.findFirstOrThrow({
+      where: { userId: applicant.id, groupId: stream.id },
+    })
+    expect(await decide(lead, waiting.id, 'member')).not.toBeNull()
   })
 
   it('changes nothing for whoever is in, waits or leads, for a stream without application and for nothing', async () => {

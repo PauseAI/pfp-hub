@@ -1,4 +1,5 @@
 import type { GroupKind } from '@/generated/prisma/client'
+import { phaseOf, roundOf } from '@/lib/days'
 import { listAdminEmails, type Person } from './people'
 import { prisma } from './prisma'
 import { canManage, FOR_EVERYONE, managedBy, seesMemberContent, SHARED, visibleTo } from './rules'
@@ -141,17 +142,21 @@ export async function listWaiting(person: Person) {
   })
 }
 
+/** What a stream's days decide (lib/days.ts): whether it takes applications, or joins, today. */
+const round = { firstDay: true, lastDay: true, applyBy: true } as const
+
 /**
- * Rule 7: joins a stream without application, at once. Anything else is joined by an
- * application that its lead accepts, or not at all (Getting started): for anything else this
- * returns false and changes nothing, as it does for a hidden one (rule 14).
+ * Rule 7: joins a stream without application, at once, while it is open. Anything else is
+ * joined by an application that its lead accepts, or not at all (Getting started): for anything
+ * else this returns false and changes nothing, as it does for a hidden one (rule 14) and for
+ * one past its join-by day.
  */
 export async function joinOpenStream(person: Person, slug: string): Promise<boolean> {
   const group = await prisma.group.findFirst({
     where: { slug, kind: 'open_stream', ...visibleTo(person) },
-    select: { id: true },
+    select: { id: true, ...round },
   })
-  if (!group) return false
+  if (!group || phaseOf(roundOf(group)) !== 'open') return false
   await prisma.membership.upsert({
     where: { userId_groupId: { userId: person.id, groupId: group.id } },
     create: { userId: person.id, groupId: group.id, status: 'member' },
@@ -218,7 +223,7 @@ export type Application = {
  * one text or with their answers to its questions (the caller has read them:
  * lib/applications.ts). One who was rejected applies again, in the same row. Null, changing
  * nothing, for a stream without application, Getting started, a group the person leads, is in
- * or waits on, a hidden one, or one that does not exist.
+ * or waits on, a hidden one, a stream after its apply-by day, or one that does not exist.
  */
 export async function applyTo(
   person: Person,
@@ -234,9 +239,9 @@ export async function applyTo(
       hidden: false,
       OR: [{ leadId: null }, { leadId: { not: person.id } }],
     },
-    select: reviewed,
+    select: { ...reviewed, ...round },
   })
-  if (!group) return null
+  if (!group || phaseOf(roundOf(group)) !== 'open') return null
   const application = {
     status: 'pending',
     applicationText: text,
@@ -254,7 +259,7 @@ export async function applyTo(
     })
     if (again.count === 0) return null
   }
-  const { lead, ...named } = group
+  const { lead, firstDay: _first, lastDay: _last, applyBy: _applyBy, ...named } = group
   const reviewers = lead ? [lead.email] : await listAdminEmails()
   return { group: named, reviewers }
 }

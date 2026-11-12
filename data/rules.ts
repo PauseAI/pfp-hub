@@ -23,9 +23,9 @@ import type { Person } from './people'
  *
  * 7. Everyone signed in is a member of Getting started, without joining it and without a
  *    membership of their own, and nobody leaves it. Anyone signed in joins a stream without
- *    application at once, with one click. Everything else is joined by an application that its
- *    lead accepts. Being in either shows nobody to anybody: not in a list of its members, not
- *    by opening a profile to those who are in it too.
+ *    application at once, with one click, through its join-by day (lib/days.ts). Everything
+ *    else is joined by an application that its lead accepts. Being in either shows nobody to
+ *    anybody: not in a list of its members, not by opening a profile to those who are in it too.
  * 8. A member marks their own progress on the steps of their group, and everyone on those of
  *    Getting started: nobody else's, and not on the steps of a group they are not a member of.
  * 9. A person changes their own profile, and of it only their name, ZIP code, about text and
@@ -39,8 +39,9 @@ import type { Person } from './people'
  *     A stream is added with its lead: the admin who adds it, unless they name another. Getting
  *     started is there for everyone (7): nobody adds it, hides it or takes it out.
  * 12. Anyone signed in applies to a stream, a local group or a vacancy, with a text or with
- *     their answers to its questions: not to one they lead, are in or wait on already. Whoever
- *     was rejected applies again.
+ *     their answers to its questions: not to one they lead, are in or wait on already, and not
+ *     to a stream after its apply-by day (lib/days.ts), whose applications that wait are still
+ *     decided (13). Whoever was rejected applies again.
  * 13. The lead of a group and admins decide its applications: accept or reject one that waits,
  *     and undo a decision, which makes it wait again. Admins alone decide those of a vacancy
  *     and of a group without a lead. A lead's own membership is nobody's to undo.

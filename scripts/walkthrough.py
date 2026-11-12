@@ -15,8 +15,10 @@ Then scripts/color_balance.py [out_dir] measures red and blue per screenful (Spe
 import re
 import subprocess
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -27,6 +29,18 @@ VIEWPORTS = {
     "phone": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True),
 }
 MILES = re.compile(r"\d mi from you")
+TODAY = datetime.now(ZoneInfo("America/Los_Angeles")).date()  # the hub's day (lib/days.ts), from which the seed's days count
+
+
+def day(offset):
+    """The seed's day `offset` days from today, as a date field holds it."""
+    return (TODAY + timedelta(offset)).isoformat()
+
+
+def label(offset):
+    """And as the pages name it: "Nov 12"."""
+    d = TODAY + timedelta(offset)
+    return f"{d:%b} {d.day}"
 
 
 def npm(*args):
@@ -119,8 +133,13 @@ def newcomer(w):
     assert w.cards("join-group") == ["card-detroit-area"], w.cards("join-group")
     expect(tid("card-detroit-area")).to_contain_text("34 mi from you")
     expect(tid("join-group").get_by_test_id("browse-groups")).to_be_visible()
-    assert w.cards("join-stream") == ["card-op-eds", "card-town-halls", "card-social-media"], w.cards("join-stream")
+    # The streams open for applications, the nearest day to apply by first (the revamp's Spec 2): not the closed one.
+    assert w.cards("join-stream") == ["card-town-halls", "card-op-eds", "card-social-media"], w.cards("join-stream")
+    expect(tid("card-town-halls")).to_contain_text(f"{label(7)} – {label(63)}")
+    expect(tid("card-town-halls")).to_contain_text(f"Apply by {label(5)}")
     expect(tid("card-social-media")).to_contain_text("No application required")
+    expect(tid("join-stream").get_by_test_id("browse-streams")).to_be_visible()
+    expect(tid("past-link")).to_have_count(0)  # nothing of theirs has ended
     expect(tid("do-more").locator("h2")).to_have_text("Want to do more?")  # a section like the others, its two ways as a list
     expect(tid("do-more").locator("li a")).to_have_text(["Apply to lead a local group", "Check out our volunteer vacancies"])
     expect(page.locator("article button, article form")).to_have_count(0)  # cards have no buttons
@@ -188,6 +207,8 @@ def newcomer(w):
     w.home()
     w.open_card("town-halls")
     expect(tid("apply")).to_be_visible()
+    expect(tid("round")).to_have_text(f"{label(7)} – {label(63)}")
+    expect(tid("apply-by")).to_have_text(f"Apply by {label(5)}")
     expect(tid("expectations")).to_contain_text("What Dana expects")
     expect(tid("steps").locator("li")).to_have_count(4)
     expect(tid("steps")).to_contain_text("1.5 hours")
@@ -199,6 +220,28 @@ def newcomer(w):
     expect(tid("page-head")).to_contain_text("Dana Whitfield")
     expect(tid("page-head")).to_contain_text("Pennsylvania")
     w.shot("lead-profile")
+
+    # All streams that have not ended (the revamp's Spec 4): the open ones first, then the closed one, which takes no
+    # application; one that has ended is on none of the lists, and says so on its page.
+    w.home()
+    tid("browse-streams").click()
+    expect(tid("page-head")).to_contain_text("All streams")
+    assert w.cards() == ["card-town-halls", "card-op-eds", "card-social-media", "card-calls-to-congress"], w.cards()
+    expect(tid("card-calls-to-congress")).to_contain_text("Applications closed")
+    expect(tid("badge")).to_have_count(0)
+    w.shot("all-streams")
+    w.open_card("calls-to-congress")
+    expect(tid("closed")).to_have_text("Applications closed")
+    expect(tid("apply")).to_have_count(0)
+    expect(tid("round")).to_have_text(f"{label(-1)} – {label(27)}")
+    expect(tid("apply-by")).to_have_count(0)
+    w.shot("stream-closed")
+    w.goto("/apply/calls-to-congress")  # the apply page leads back
+    expect(page).to_have_url(re.compile(r"/s/calls-to-congress$"))
+    w.goto("/s/summer-town-halls")
+    expect(tid("closed")).to_have_text("Ended")
+    expect(tid("discord")).to_have_count(0)
+    w.shot("stream-past")
 
     # Getting started (Spec 13): everyone is in it, nothing to join; its steps, each marked done on its page. Its first
     # is an event: RSVP, and RSVPed once marked.
@@ -273,7 +316,7 @@ def newcomer(w):
     assert w.cards("yours") == ["card-getting-started", "card-social-media"], w.cards("yours")
     expect(tid("card-getting-started")).to_contain_text("All steps done")
     expect(tid("card-social-media")).to_contain_text("Up next: Follow us")
-    assert w.cards("join-stream") == ["card-op-eds", "card-town-halls"], w.cards("join-stream")
+    assert w.cards("join-stream") == ["card-town-halls", "card-op-eds"], w.cards("join-stream")
     w.shot("main-in-getting-started")
 
     # Nothing at an address nobody has, or at a profile that is not this person's to see.
@@ -356,8 +399,10 @@ def applicant(w):
     """Applications that wait (Spec 8, 9, 14, 16), as the seed holds them; one rejected, to apply to again."""
     page, tid = w.page, w.tid
     w.sign_in("applicant")
-    assert w.cards("yours") == ["card-getting-started", "card-detroit-area", "card-town-halls"], w.cards("yours")
-    expect(tid("yours").get_by_test_id("badge")).to_have_text(["Pending", "Pending"])
+    # A closed stream they wait on is theirs until it has ended.
+    yours = ["card-getting-started", "card-detroit-area", "card-calls-to-congress", "card-town-halls"]
+    assert w.cards("yours") == yours, w.cards("yours")
+    expect(tid("yours").get_by_test_id("badge")).to_have_text(["Pending", "Pending", "Pending"])
     expect(tid("card-getting-started")).to_contain_text("Up next: Message your representatives")
     expect(tid("card-getting-started")).to_contain_text("1 of 4 steps done")
     expect(tid("join-group")).to_have_count(0)  # waits on a group: the section goes, the link stays
@@ -409,6 +454,7 @@ def member(w):
     expect(tid("yours").get_by_test_id("badge")).to_have_count(0)
     expect(tid("join-group")).to_have_count(0)
     assert w.cards("join-stream") == ["card-op-eds", "card-social-media"], w.cards("join-stream")
+    expect(tid("yours").get_by_test_id("past-link")).to_have_text("Your past activities")  # Summer town halls is over
     w.shot("main-member")
 
     # The feedback button (bottom right of every page): a short form above it, answered in place.
@@ -489,6 +535,23 @@ def member(w):
     w.goto(href)
     expect(tid("page-head")).to_contain_text("Sam Okafor")  # a lead's profile is anyone's to read
 
+    # Their past activities (the revamp's Spec 4): the stream that has ended, whose page stays as it was for them.
+    w.home()
+    tid("past-link").click()
+    expect(tid("page-head")).to_contain_text("Your past activities")
+    assert w.cards() == ["card-summer-town-halls"], w.cards()
+    expect(tid("card-summer-town-halls")).to_contain_text(f"{label(-120)} – {label(-30)}")
+    expect(tid("card-summer-town-halls")).to_contain_text("Ended")
+    expect(tid("card-summer-town-halls").get_by_test_id("badge")).to_have_text("Joined")
+    w.shot("past-activities")
+    w.open_card("summer-town-halls")
+    expect(tid("page-head").get_by_test_id("badge")).to_have_text("Joined")
+    expect(tid("closed")).to_have_count(0)
+    expect(tid("discord")).to_contain_text("Summer town halls on Discord")
+    expect(tid("progress")).to_have_text("2 of 3 done")
+    expect(tid("instructions")).to_contain_text("which town hall you went to")
+    w.shot("stream-past-member")
+
 
 def lead(w):
     """A lead who is no member: their stream is theirs, its member parts open, nothing to apply to. And Manage
@@ -500,6 +563,8 @@ def lead(w):
     w.home()
     assert w.cards("yours") == ["card-getting-started", "card-town-halls"], w.cards("yours")
     expect(tid("card-town-halls").get_by_test_id("waiting")).to_have_text("3 to review")
+    expect(tid("card-town-halls")).to_contain_text(f"{label(7)} – {label(63)}")
+    expect(tid("past-link")).to_be_visible()
     expect(tid("add-to-hub")).to_have_count(0)
     expect(tid("applications-link")).to_have_count(0)  # the hub's applications are the admins'; a lead's are on their card
     w.shot("main-lead")
@@ -578,6 +643,25 @@ def lead(w):
     expect(tid("about").locator("ul ul li")).to_have_text("Or in writing")
     expect(tid("expectations")).to_contain_text("What Dana expects")  # what the form held unchanged stays
 
+    # The stream's days (the revamp's Spec 3), in Content: the last not before the first; an empty apply-by day is the
+    # first day.
+    tid("manage").click()
+    expect(page.get_by_label("First day")).to_have_value(day(7))
+    expect(page.get_by_label("Last day")).to_have_value(day(63))
+    expect(page.get_by_label("Apply by")).to_have_value(day(5))
+    page.get_by_label("Last day").fill(day(6))
+    tid("save").click()
+    expect(tid("notice")).to_have_text("Check the name, and that the last day is not before the first.")
+    expect(page.get_by_label("Last day")).to_have_value(day(63))  # nothing was saved
+    page.get_by_label("Last day").fill(day(70))
+    page.get_by_label("Apply by").fill("")
+    w.shot("manage-days")
+    tid("save").click()
+    expect(tid("saved")).to_be_visible()
+    tid("back").click()
+    expect(tid("round")).to_have_text(f"{label(7)} – {label(70)}")
+    expect(tid("apply-by")).to_have_text(f"Apply by {label(7)}")
+
     # The steps: a new one goes to the end of the list, the arrows move it; each button saves what was typed.
     tid("manage").click()
     page.get_by_label("Commitment").fill("About 6 hours a month")
@@ -645,6 +729,34 @@ def lead(w):
     expect(tid("page-head")).to_contain_text("Op-eds and letters")
     expect(tid("manage")).to_have_count(0)
 
+    # Their past activities: the stream they led, with its Manage, where its texts are to copy into the next round.
+    w.home()
+    tid("past-link").click()
+    expect(tid("page-head")).to_contain_text("Your past activities")
+    assert w.cards() == ["card-summer-town-halls"], w.cards()
+    w.open_card("summer-town-halls")
+    expect(tid("closed")).to_have_text("Ended")
+    tid("manage").click()
+    expect(page.get_by_label("Last day")).to_have_value(day(-30))
+    expect(page.get_by_label("Description")).to_have_value(re.compile("August recess"))
+    w.shot("manage-past")
+
+    # In every stream that is open: "Join a stream" says there is none, and keeps the way to all streams.
+    w.goto("/s/social-media")
+    tid("join").click()
+    w.goto("/apply/op-eds")
+    tid("application-text").fill("The Philadelphia Inquirer, on what the town halls taught us.")
+    tid("commit").check()
+    tid("send-application").click()
+    expect(tid("pending")).to_be_visible()
+    w.home()
+    expect(tid("no-streams")).to_have_text("No streams to join right now.")
+    expect(tid("join-stream").get_by_test_id("browse-streams")).to_be_visible()
+    w.shot("main-no-streams")
+    tid("browse-streams").click()
+    expect(tid("card-op-eds").get_by_test_id("badge")).to_have_text("Pending")
+    expect(tid("card-social-media").get_by_test_id("badge")).to_have_text("Joined")
+
 
 def admin(w):
     """An admin without a ZIP code: no distances, nothing nearby; reads every group's member parts, joins a stream at
@@ -656,7 +768,13 @@ def admin(w):
     expect(tid("add-to-hub")).to_have_text("Add to the hub")
     expect(tid("announcement-link")).to_have_count(0)  # behind "Add to the hub"
     expect(tid("card-campus-groups").get_by_test_id("hidden")).to_have_text("Hidden")
+    expect(tid("past-link")).to_be_visible()  # every stream that has ended is an admin's past activity
     w.shot("main-admin")
+    tid("past-link").click()
+    expect(tid("page-head")).to_contain_text("Your past activities")
+    assert w.cards() == ["card-summer-town-halls"], w.cards()
+    expect(tid("badge")).to_have_count(0)
+    w.home()
 
     # What came in through the feedback button, newest first, with who sent it and from where.
     tid("feedback-link").click()

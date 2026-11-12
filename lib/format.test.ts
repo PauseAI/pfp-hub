@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  dayLabel,
   firstNameOf,
   greetingNameOf,
   initialsOf,
   milesLabel,
   minutesLabel,
+  roundLabel,
   webLink,
 } from './format'
 
@@ -76,5 +78,21 @@ describe('webLink', () => {
     expect(webLink('JAVASCRIPT:alert(1)')).toBeNull()
     expect(webLink('data:text/html,<script>alert(1)</script>')).toBeNull()
     expect(webLink('mailto:hello@pfpai.org')).toBeNull()
+  })
+})
+
+describe('days', () => {
+  it('names a day by month and day', () => {
+    expect(dayLabel('2026-11-12')).toBe('Nov 12')
+    expect(dayLabel('2026-12-01')).toBe('Dec 1')
+    expect(dayLabel('2027-01-14')).toBe('Jan 14')
+  })
+
+  it('names a stream’s round by the days it has', () => {
+    const round = { firstDay: '2026-12-03', lastDay: '2027-01-14', applyBy: null }
+    expect(roundLabel(round)).toBe('Dec 3 – Jan 14')
+    expect(roundLabel({ ...round, lastDay: null })).toBe('From Dec 3')
+    expect(roundLabel({ ...round, firstDay: null })).toBe('Until Jan 14')
+    expect(roundLabel({ firstDay: null, lastDay: null, applyBy: '2026-11-20' })).toBeNull()
   })
 })

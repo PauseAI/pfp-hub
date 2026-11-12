@@ -191,6 +191,13 @@ model Group {
   discordChannelId String? @map("discord_channel_id")
   discordRoleId    String? @map("discord_role_id")
 
+  /// A stream's round, with or without application: its first and last day, and the last day
+  /// it takes applications (none: the first day). Days of the hub's day, each included
+  /// (lib/days.ts); none at all: it takes applications and never ends.
+  firstDay DateTime? @map("first_day") @db.Date
+  lastDay  DateTime? @map("last_day") @db.Date
+  applyBy  DateTime? @map("apply_by") @db.Date
+
   /// Left out of every list and page for whoever does not manage it, until it is ready (rule 14).
   hidden Boolean @default(false)
 

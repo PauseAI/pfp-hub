@@ -1,25 +1,27 @@
 import Link from 'next/link'
-import { LocalGroupCard, milesTo, OwnCard, StreamCard } from '@/components/group-cards'
+import type { ReactNode } from 'react'
+import { LocalGroupCard, milesTo, OwnCard, StreamCard, streamOrder } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { button, Empty, Grid, PageHead, Section, WaitingCount } from '@/components/ui'
-import { listGroups, listOwnGroups } from '@/data/groups'
+import { isPastActivity, listGroups, listOwnGroups } from '@/data/groups'
 import { listWaiting } from '@/data/memberships'
 import { firstNameOf } from '@/lib/format'
 import { groupPath, NEARBY_MILES, START_A_GROUP_SLUG } from '@/lib/links'
 import { requireOnboarded } from '@/lib/session'
 
-// The order of your cards, Getting started first, and of the streams to join: those without
-// application last (Spec 10).
+// The order of your cards, Getting started first.
 const ORDER = ['getting_started', 'local_group', 'stream', 'open_stream', 'vacancy']
 const byKind = (a: { kind: string }, b: { kind: string }) =>
   ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)
 
 // The main page (Spec 7–10), top to bottom: your current activities, which are Getting started
-// and what you are in, wait on or lead; the local groups near you, while you are in none and
-// wait on none; the streams you are not in, those without application last; and in every state
-// "Want to do more?", the two ways to more. An admin has three tools here: every application
-// that waits, with their number (Spec 18), what came in through the feedback button, and "Add
-// to the hub" (Spec 15), behind which is all they add, the announcement bar included.
+// and what you are in, wait on or lead until it has ended, with the way to your past activities
+// below them; the local groups near you, while you are in none and wait on none; the streams
+// open for applications that you are not in, the nearest day to apply by first, with the way to
+// all streams; and in every state "Want to do more?", the two ways to more. An admin has three
+// tools here: every application that waits, with their number (Spec 18), what came in through
+// the feedback button, and "Add to the hub" (Spec 15), behind which is all they add, the
+// announcement bar included.
 export default async function MainPage() {
   const person = await requireOnboarded()
   const [groups, own, waiting] = await Promise.all([
@@ -28,10 +30,14 @@ export default async function MainPage() {
     listWaiting(person),
   ])
 
-  // A vacancy is nothing you are in: an application to one shows on the vacancies page.
-  const yours = own.filter((group) => group.kind !== 'vacancy').sort(byKind)
-  const isYours = new Set(yours.map((group) => group.id))
+  // A vacancy is nothing you are in: an application to one shows on the vacancies page. A
+  // stream that has ended is off this page, for its members and its lead too.
+  const yours = own
+    .filter((group) => group.kind !== 'vacancy' && group.phase !== 'past')
+    .sort(byKind)
+  const isYours = new Set(own.map((group) => group.id))
   const inLocalGroup = yours.some((group) => group.kind === 'local_group')
+  const hasPast = groups.some((group) => isPastActivity(person, group))
 
   const nearby = groups
     .filter((group) => group.kind === 'local_group')
@@ -40,19 +46,17 @@ export default async function MainPage() {
     .sort((a, b) => a.miles - b.miles)
   const streams = groups
     .filter((group) => group.kind === 'stream' || group.kind === 'open_stream')
-    .filter((group) => !isYours.has(group.id))
-    .sort(byKind)
+    .filter((group) => !isYours.has(group.id) && group.phase === 'open')
+    .sort(streamOrder)
   const startAGroup = groups.find(
     (group) => group.kind === 'vacancy' && group.slug === START_A_GROUP_SLUG,
   )
 
   const first = firstNameOf(person.name)
   const browse = (color: string) => (
-    <p className="mt-4 text-[15px]">
-      <Link href="/groups" className={`underline ${color}`} data-testid="browse-groups">
-        Browse all local groups
-      </Link>
-    </p>
+    <Link href="/groups" className={`underline ${color}`} data-testid="browse-groups">
+      Browse all local groups
+    </Link>
   )
 
   return (
@@ -90,7 +94,20 @@ export default async function MainPage() {
         ) : (
           <Empty testId="yours-empty">You’re in no group or stream yet.</Empty>
         )}
-        {inLocalGroup && browse('text-blue hover:text-blue-deep')}
+        {(inLocalGroup || hasPast) && (
+          <SmallLinks>
+            {inLocalGroup && browse('text-blue hover:text-blue-deep')}
+            {hasPast && (
+              <Link
+                href="/past"
+                className="text-blue underline hover:text-blue-deep"
+                data-testid="past-link"
+              >
+                Your past activities
+              </Link>
+            )}
+          </SmallLinks>
+        )}
       </Section>
 
       {!inLocalGroup && (
@@ -104,19 +121,30 @@ export default async function MainPage() {
           ) : (
             <Empty testId="none-nearby">No local groups nearby.</Empty>
           )}
-          {browse('text-red hover:text-red-deep')}
+          <SmallLinks>{browse('text-red hover:text-red-deep')}</SmallLinks>
         </Section>
       )}
 
-      {streams.length > 0 && (
-        <Section title="Join a stream" testId="join-stream">
+      <Section title="Join a stream" testId="join-stream">
+        {streams.length > 0 ? (
           <Grid>
             {streams.map((group) => (
               <StreamCard key={group.id} group={group} />
             ))}
           </Grid>
-        </Section>
-      )}
+        ) : (
+          <Empty testId="no-streams">No streams to join right now.</Empty>
+        )}
+        <SmallLinks>
+          <Link
+            href="/streams"
+            className="text-red underline hover:text-red-deep"
+            data-testid="browse-streams"
+          >
+            Browse all streams
+          </Link>
+        </SmallLinks>
+      </Section>
 
       <Section title="Want to do more?" testId="do-more">
         <ul className="flex list-[square] flex-col gap-2 pl-6 text-xl font-bold marker:text-ink sm:text-[22px]">
@@ -142,4 +170,9 @@ export default async function MainPage() {
       </Section>
     </HubFrame>
   )
+}
+
+/** The small links below a section's cards: to all of a kind, to your past activities. */
+function SmallLinks({ children }: { children: ReactNode }) {
+  return <p className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[15px]">{children}</p>
 }
