@@ -1,14 +1,15 @@
 import type { GroupKind } from '@/generated/prisma/client'
 import { listAdminEmails, type Person } from './people'
 import { prisma } from './prisma'
-import { canManage, managedBy, seesMemberContent, SHARED, visibleTo } from './rules'
+import { canManage, FOR_EVERYONE, managedBy, seesMemberContent, SHARED, visibleTo } from './rules'
 
 // Where a membership begins and ends (Spec 14, 18; for slice 3's Discord roles, Spec 23):
 // it begins in `decide` (Accept), in `admitAdmin` (an admin's "Join stream" or "Join group") and, for a lead,
 // in `addGroup` and `updateSettings` of data/manage.ts; it ends in `undoDecision` (Undo of an
 // acceptance: rejecting someone accepted is Undo, then Reject) and with the group in
 // `removeGroup`. After each the actions bring the person's Discord roles up to date
-// (lib/discord.ts). Quick actions, which has no Discord, begins in `joinQuickActions`; an
+// (lib/discord.ts). A stream without application, which has no Discord, begins in
+// `joinOpenStream`; Getting started has no memberships, everyone is in it (rule 7); an
 // accepted vacancy makes nobody a member of anything (Spec 16) and has no channel.
 
 /** The group's lead and the person's own status in it: what rules 3 and 4 are decided on. */
@@ -63,12 +64,14 @@ export function listOwnMemberships(person: Person) {
 
 /**
  * Rule 3: who is a member of a group, by name; null unless the person is one or manages it.
- * Quick actions, which everyone joins alone, and a vacancy, whose accepted applicants are no
- * members (Spec 16), show theirs to those who manage them only.
+ * A stream without application, which everyone joins alone, and a vacancy, whose accepted
+ * applicants are no members (Spec 16), show theirs to those who manage them only. Getting
+ * started, which everyone is in, has no list (rule 7).
  */
 export async function listMembers(person: Person, groupId: string) {
   const group = await standing(person, groupId)
-  if (!group || !seesMemberContent(person, group, group.membership)) return null
+  if (!group || group.kind === FOR_EVERYONE) return null
+  if (!seesMemberContent(person, group, group.membership)) return null
   if (!SHARED.includes(group.kind) && !canManage(person, group)) return null
   const members = await prisma.membership.findMany({
     where: { groupId, status: 'member' },
@@ -139,13 +142,13 @@ export async function listWaiting(person: Person) {
 }
 
 /**
- * Rule 7: joins Quick actions, at once and without an application. Anything else is joined
- * by an application its lead accepts: for a stream, a local group or a vacancy this returns
- * false and changes nothing, as it does for Quick actions that are hidden (rule 14).
+ * Rule 7: joins a stream without application, at once. Anything else is joined by an
+ * application that its lead accepts, or not at all (Getting started): for anything else this
+ * returns false and changes nothing, as it does for a hidden one (rule 14).
  */
-export async function joinQuickActions(person: Person, slug: string): Promise<boolean> {
+export async function joinOpenStream(person: Person, slug: string): Promise<boolean> {
   const group = await prisma.group.findFirst({
-    where: { slug, kind: 'quick_actions', ...visibleTo(person) },
+    where: { slug, kind: 'open_stream', ...visibleTo(person) },
     select: { id: true },
   })
   if (!group) return false
@@ -214,8 +217,8 @@ export type Application = {
  * Rule 12: the person applies to a stream, a local group or a vacancy (Spec 14, 16), with the
  * one text or with their answers to its questions (the caller has read them:
  * lib/applications.ts). One who was rejected applies again, in the same row. Null, changing
- * nothing, for Quick actions, a group the person leads, is in or waits on, a hidden one, or
- * one that does not exist.
+ * nothing, for a stream without application, Getting started, a group the person leads, is in
+ * or waits on, a hidden one, or one that does not exist.
  */
 export async function applyTo(
   person: Person,

@@ -52,12 +52,16 @@ export function withNext(path: string, next: unknown): string {
 
 const PREFIX: Record<GroupKind, string> = {
   stream: '/s/',
-  quick_actions: '/s/',
+  open_stream: '/s/',
+  getting_started: '/s/',
   local_group: '/g/',
   vacancy: '/v/',
 }
 
-/** A group's page: /s/… for a stream and for Quick actions, /g/… a local group, /v/… a vacancy. */
+/**
+ * A group's page: /s/… for a stream, with or without application, and for Getting started;
+ * /g/… a local group, /v/… a vacancy.
+ */
 export function groupPath(group: { kind: GroupKind; slug: string }): string {
   return PREFIX[group.kind] + encodeURIComponent(group.slug)
 }

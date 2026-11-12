@@ -8,17 +8,18 @@ import { firstNameOf } from '@/lib/format'
 import { groupPath, NEARBY_MILES, START_A_GROUP_SLUG } from '@/lib/links'
 import { requireOnboarded } from '@/lib/session'
 
-// The order of your cards, and of the streams to join: Quick actions last (Spec 10).
-const ORDER = ['local_group', 'stream', 'quick_actions', 'vacancy']
+// The order of your cards, Getting started first, and of the streams to join: those without
+// application last (Spec 10).
+const ORDER = ['getting_started', 'local_group', 'stream', 'open_stream', 'vacancy']
 const byKind = (a: { kind: string }, b: { kind: string }) =>
   ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)
 
-// The main page (Spec 7–10), top to bottom: what you are in, wait on or lead; the local groups
-// near you, while you are in none and wait on none; the streams you are not in, Quick actions
-// last; and in every state "Want to do more?", the two ways to more. An admin has three tools
-// here: every application that waits, with their number (Spec 18), what came in through the
-// feedback button, and "Add to the hub" (Spec 15), behind which is all they add, the
-// announcement bar included.
+// The main page (Spec 7–10), top to bottom: your current activities, which are Getting started
+// and what you are in, wait on or lead; the local groups near you, while you are in none and
+// wait on none; the streams you are not in, those without application last; and in every state
+// "Want to do more?", the two ways to more. An admin has three tools here: every application
+// that waits, with their number (Spec 18), what came in through the feedback button, and "Add
+// to the hub" (Spec 15), behind which is all they add, the announcement bar included.
 export default async function MainPage() {
   const person = await requireOnboarded()
   const [groups, own, waiting] = await Promise.all([
@@ -38,7 +39,7 @@ export default async function MainPage() {
     .filter(({ miles }) => miles <= NEARBY_MILES)
     .sort((a, b) => a.miles - b.miles)
   const streams = groups
-    .filter((group) => group.kind === 'stream' || group.kind === 'quick_actions')
+    .filter((group) => group.kind === 'stream' || group.kind === 'open_stream')
     .filter((group) => !isYours.has(group.id))
     .sort(byKind)
   const startAGroup = groups.find(
@@ -79,7 +80,7 @@ export default async function MainPage() {
         }
       />
 
-      <Section title="Your groups and streams" testId="yours">
+      <Section title="Your current activities" testId="yours">
         {yours.length > 0 ? (
           <Grid>
             {yours.map((group) => (

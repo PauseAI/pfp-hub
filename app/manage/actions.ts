@@ -23,7 +23,7 @@ export async function create(formData: FormData): Promise<void> {
   const content = readContent(kind, formData)
   const settings = readNewSettings(formData)
   if (!content || !settings) {
-    const form = kind === 'quick_actions' ? `stream&${OPEN}=on` : kind
+    const form = kind === 'open_stream' ? `stream&${OPEN}=on` : kind
     redirect(`/manage?kind=${form}&error=${content ? 'invalid' : 'content'}`)
   }
   const group = await addGroup(person, kind, content, settings)

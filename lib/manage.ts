@@ -5,8 +5,8 @@ import { webLink } from './format'
 import { lines, markdown, oneLine } from './text'
 import { isZip } from './zip'
 
-// What Manage saves (Spec 18, 20): which fields a stream, a local group, Quick actions and a
-// vacancy have, and what each may hold. The forms of app/manage/ are built from this, and
+// What Manage saves (Spec 18, 20): which fields a stream (with or without application), a local
+// group, Getting started and a vacancy have, and what each may hold. The forms of app/manage/ are built from this, and
 // their actions read them with it; a field a kind does not have is never read.
 
 /** The texts: markdown, rendered by components/markdown.tsx. */
@@ -46,7 +46,8 @@ export const FIELDS: Record<GroupKind, readonly ContentField[]> = {
     'instructions',
     'resources',
   ],
-  quick_actions: ['name', 'commitment', 'description', 'instructions', 'resources'],
+  open_stream: ['name', 'commitment', 'description', 'instructions', 'resources'],
+  getting_started: ['name', 'commitment', 'description', 'instructions', 'resources'],
   local_group: [
     'name',
     'place',
@@ -62,9 +63,12 @@ export const FIELDS: Record<GroupKind, readonly ContentField[]> = {
   vacancy: ['name', 'commitment', 'place', 'description', 'questions'],
 }
 
-/** A stream and Quick actions have steps (Spec 11, 13). */
+/**
+ * A stream, with or without application, and Getting started have steps (Spec 11, 13): the
+ * kinds whose pages are at /s/.
+ */
 export function hasSteps(kind: GroupKind): boolean {
-  return kind === 'stream' || kind === 'quick_actions'
+  return kind === 'stream' || kind === 'open_stream' || kind === 'getting_started'
 }
 
 /** A stream and a local group have a lead; the core team answers for the rest (Spec 13, 16). */
@@ -134,9 +138,13 @@ export type StepContent = {
   minutes: number | null
   body: string
   actionUrl: string | null
+  isEvent: boolean
 }
 
-/** A step's form (Spec 11, 18): a title; the minutes it takes, its how-to and its link if any. */
+/**
+ * A step's form (Spec 11, 18): a title; the minutes it takes, its how-to and its link if any;
+ * whether it is an event (its box).
+ */
 export function readStep(form: FormData): StepContent | null {
   const title = oneLine(form.get('title'))
   const typed = oneLine(form.get('minutes'))
@@ -149,7 +157,7 @@ export function readStep(form: FormData): StepContent | null {
   if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= MINUTES_MAX)) {
     return null
   }
-  return { title, minutes, body, actionUrl }
+  return { title, minutes, body, actionUrl, isEvent: form.get('isEvent') === 'on' }
 }
 
 /** The last part of a page's address: lower-case letters and digits, joined by hyphens. */
@@ -215,8 +223,9 @@ export function changed<Read extends object>(read: Read, form: FormData): Partia
 }
 
 /**
- * The kinds, in the order "Add to the hub" offers them. Quick actions' kind is not among them:
- * it is a stream whose form had "People can join without applying" ticked (`addedKind`).
+ * The kinds, in the order "Add to the hub" offers them. A stream without application is a
+ * stream whose form had "People can join without applying" ticked (`addedKind`); Getting
+ * started is never added.
  */
 export const KINDS: readonly GroupKind[] = ['stream', 'local_group', 'vacancy']
 
@@ -229,8 +238,8 @@ export function readKind(value: unknown): GroupKind | null {
 /** The checkbox of a new stream's form that makes it one anybody joins without applying. */
 export const OPEN = 'open'
 
-/** What a form of "Add to the hub" adds: a stream with OPEN ticked is of Quick actions' kind. */
+/** What a form of "Add to the hub" adds: a stream with OPEN ticked is one without application. */
 export function addedKind(form: FormData): GroupKind | null {
   const kind = readKind(form.get('kind'))
-  return kind === 'stream' && form.get(OPEN) === 'on' ? 'quick_actions' : kind
+  return kind === 'stream' && form.get(OPEN) === 'on' ? 'open_stream' : kind
 }

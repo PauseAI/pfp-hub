@@ -29,7 +29,7 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
         some: {
           status: 'member',
           group: {
-            // Not Quick actions or a vacancy: they show nobody to anybody.
+            // Not a stream without application or a vacancy: they show nobody to anybody.
             kind: { in: [...SHARED] },
             memberships: { some: { userId: viewer.id, status: 'member' } },
           },

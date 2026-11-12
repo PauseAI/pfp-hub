@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { CheckBox } from '@/components/form'
 import { KIND } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import {
@@ -22,8 +23,9 @@ import { create } from './actions'
 // nothing here. What an admin adds: a stream, a local group or a vacancy, each opening its form
 // at `?kind=`; and the announcement bar, which has its own page. Nothing is added before the
 // form's "Create …": whoever leaves it leaves nothing behind. A stream's form has "People can
-// join without applying": ticked, it adds a stream of Quick actions' kind (Spec 13), and the
-// fields such a stream has not are hidden (`data-field` in app/globals.css).
+// join without applying": ticked, it adds a stream without application (Spec 13), and the
+// fields such a stream has not are hidden (`data-field` in app/globals.css). Getting started is
+// never added: there is one.
 
 export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
   const person = await requireOnboarded()
@@ -87,16 +89,13 @@ function NewForm({
         <input type="hidden" name="kind" value={kind} />
         <Notice>{noticeOf(error, kind)}</Notice>
         {kind === 'stream' && (
-          <label className="mb-7 flex cursor-pointer items-center gap-3 text-[17px] font-bold">
-            <input
-              type="checkbox"
-              name={OPEN}
-              defaultChecked={open}
-              className="size-5 accent-ink"
-              data-testid="open"
-            />
-            People can join without applying
-          </label>
+          <CheckBox
+            name={OPEN}
+            label="People can join without applying"
+            defaultChecked={open}
+            testId="open"
+            className="mb-7"
+          />
         )}
         <ContentBlocks group={blank(kind)} />
         <Block title="Admin" testId="admin">

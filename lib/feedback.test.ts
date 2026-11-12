@@ -11,11 +11,11 @@ describe('readFeedback', () => {
   it('takes the text and the page it was sent from', () => {
     expect(
       readFeedback(
-        form({ text: ' The map is wrong.\r\n\r\n\r\nThanks ', page: '/s/quick-actions' }),
+        form({ text: ' The map is wrong.\r\n\r\n\r\nThanks ', page: '/s/getting-started' }),
       ),
     ).toEqual({
       text: 'The map is wrong.\n\nThanks',
-      page: '/s/quick-actions',
+      page: '/s/getting-started',
     })
   })
 

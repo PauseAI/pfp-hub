@@ -60,7 +60,8 @@ describe('readContent', () => {
   })
 
   it('reads of each kind its own fields and no others', () => {
-    for (const kind of ['stream', 'quick_actions', 'local_group', 'vacancy'] as const) {
+    const kinds = ['stream', 'open_stream', 'getting_started', 'local_group', 'vacancy'] as const
+    for (const kind of kinds) {
       expect(Object.keys(readContent(kind, form(typed))!).sort()).toEqual([...FIELDS[kind]].sort())
     }
     expect(readContent('vacancy', form(typed))).toEqual({
@@ -70,9 +71,11 @@ describe('readContent', () => {
       description: 'We meet.\n\n- One\n  - Inside',
       questions: 'Where would your group be?\nA public profile (optional)',
     })
-    expect(FIELDS.quick_actions).not.toContain('expectations')
-    // Quick actions takes no application, so it asks nothing.
-    expect(FIELDS.quick_actions).not.toContain('questions')
+    // Neither takes an application, so neither asks anything.
+    for (const kind of ['open_stream', 'getting_started'] as const) {
+      expect(FIELDS[kind]).not.toContain('expectations')
+      expect(FIELDS[kind]).not.toContain('questions')
+    }
   })
 
   it('empties what is left empty', () => {
@@ -149,7 +152,7 @@ describe('readContent', () => {
 })
 
 describe('readStep', () => {
-  it('reads a step: its title, minutes, how-to and link', () => {
+  it('reads a step: its title, minutes, how-to, link and whether it is an event', () => {
     expect(
       readStep(
         form({
@@ -164,12 +167,18 @@ describe('readStep', () => {
       minutes: 2,
       body: '1. Open the tool.\n2. Send.',
       actionUrl: 'https://act.controlai.org',
+      isEvent: false,
     })
     expect(readStep(form({ title: 'Report back' }))).toEqual({
       title: 'Report back',
       minutes: null,
       body: '',
       actionUrl: null,
+      isEvent: false,
+    })
+    // The box, ticked.
+    expect(readStep(form({ title: 'RSVP for the call', isEvent: 'on' }))).toMatchObject({
+      isEvent: true,
     })
   })
 
@@ -223,8 +232,8 @@ describe('readSettings', () => {
       leadEmail: null,
       hidden: false,
     })
-    expect(readSettings(form({ slug: 'quick-actions' }))).toEqual({
-      slug: 'quick-actions',
+    expect(readSettings(form({ slug: 'getting-started' }))).toEqual({
+      slug: 'getting-started',
       leadEmail: null,
       hidden: false,
     })
@@ -274,7 +283,17 @@ describe('readKind', () => {
     for (const kind of ['stream', 'local_group', 'vacancy']) {
       expect(readKind(kind)).toBe(kind)
     }
-    for (const kind of ['', 'group', 'quick_actions', 'STREAM', ['stream'], undefined, null]) {
+    const others = [
+      '',
+      'group',
+      'open_stream',
+      'getting_started',
+      'STREAM',
+      ['stream'],
+      undefined,
+      null,
+    ]
+    for (const kind of others) {
       expect(readKind(kind)).toBeNull()
     }
   })
@@ -283,9 +302,10 @@ describe('readKind', () => {
 describe('addedKind', () => {
   it('makes a stream with the box ticked one without application, and nothing else', () => {
     expect(addedKind(form({ kind: 'stream' }))).toBe('stream')
-    expect(addedKind(form({ kind: 'stream', open: 'on' }))).toBe('quick_actions')
+    expect(addedKind(form({ kind: 'stream', open: 'on' }))).toBe('open_stream')
     expect(addedKind(form({ kind: 'local_group', open: 'on' }))).toBe('local_group')
-    expect(addedKind(form({ kind: 'quick_actions' }))).toBeNull()
+    expect(addedKind(form({ kind: 'open_stream' }))).toBeNull()
+    expect(addedKind(form({ kind: 'getting_started' }))).toBeNull()
   })
 })
 

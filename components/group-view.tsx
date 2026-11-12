@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { join, joinAsAdmin } from '@/app/s/[slug]/actions'
-import { listGroups, type GroupPage } from '@/data/groups'
+import type { GroupPage } from '@/data/groups'
 import { listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
 import { firstNameOf, initialsOf, milesLabel, minutesLabel, webLink } from '@/lib/format'
@@ -9,7 +9,7 @@ import { applyPath, groupPath, managePath, START_A_GROUP_SLUG, stepPath } from '
 import { discordFor, discordLink } from '@/lib/discord'
 import { FIELDS, hasSteps } from '@/lib/manage'
 import { ConnectDiscord, DiscordConsent, DiscordNotice } from './discord'
-import { KIND, milesTo } from './group-cards'
+import { EventMark, KIND, milesTo } from './group-cards'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
 import { Markdown } from './markdown'
@@ -27,11 +27,12 @@ import {
   WaitingCount,
 } from './ui'
 
-// The page of a stream, of Quick actions, of a local group and of a vacancy: one page in every
-// state (Spec 11–13, 16), the same for everyone. What only members get (the instructions, the
-// resources, the next meeting, the other members, their own progress) follows from the data
-// alone: `group.memberContent` is there for a member and for whoever manages the group,
-// `group.membership` says where the person stands. Nothing here asks who the person is.
+// The page of a stream (with or without application), of Getting started, of a local group and
+// of a vacancy: one page in every state (Spec 11–13, 16), the same for everyone. What only
+// members get (the instructions, the resources, the next meeting, the other members, their own
+// progress) follows from the data alone: `group.memberContent` is there for a member and for
+// whoever manages the group, `group.membership` says where the person stands (in Getting
+// started everyone is a member). Nothing here asks who the person is.
 //
 // Its lead and admins get Manage beside the link back (Spec 18; `group.canManage`), with the
 // number of applications that wait, where they change all of it and decide the applications
@@ -76,7 +77,10 @@ export async function GroupView({
         title={group.name}
         badge={
           <>
-            <StatusBadge status={group.membership} vacancy={isVacancy} />
+            {/* Everyone is in Getting started: nobody joined it (rule 7). */}
+            {group.kind !== 'getting_started' && (
+              <StatusBadge status={group.membership} vacancy={isVacancy} />
+            )}
             <HiddenBadge hidden={group.hidden} />
           </>
         }
@@ -102,7 +106,7 @@ export async function GroupView({
             </MetaItem>
           )}
         </MetaList>
-        {group.membership === 'pending' && <Pending person={person} group={group} />}
+        {group.membership === 'pending' && <Pending group={group} />}
         {hasDiscord(group) && <DiscordBar person={person} group={group} />}
         <DiscordNotice status={discord} />
       </PageHead>
@@ -156,11 +160,12 @@ function About({ group }: { group: GroupPage }) {
 }
 
 /**
- * The call to action beside the title; a member has none (Discord is `DiscordBar`). While the person is not in and does not wait: Join for Quick actions; "Apply to join" for a
- * stream or a local group and "Apply" for a vacancy, to its apply page (Spec 14, 16), again
- * after a rejection. A lead does not apply to their own group, and a hidden one takes no
- * applications (rule 14). An admin joins a stream or a local group at once (rule 17): "Join
- * stream", "Join group".
+ * The call to action beside the title; a member has none (Discord is `DiscordBar`), and
+ * everyone is a member of Getting started. While the person is not in and does not wait: Join
+ * for a stream without application; "Apply to join" for a stream or a local group and "Apply"
+ * for a vacancy, to its apply page (Spec 14, 16), again after a rejection. A lead does not
+ * apply to their own group, and a hidden one takes no applications (rule 14). An admin joins a
+ * stream or a local group at once (rule 17): "Join stream", "Join group".
  */
 function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
   if (group.canJoin) {
@@ -168,7 +173,7 @@ function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
     return <Join action={joinAsAdmin} slug={group.slug} label={label} />
   }
   if (group.membership === 'member' || group.membership === 'pending') return null
-  if (group.kind === 'quick_actions') return <Join action={join} slug={group.slug} label="Join" />
+  if (group.kind === 'open_stream') return <Join action={join} slug={group.slug} label="Join" />
   if (group.lead?.id === person.id || group.hidden) return null
   return (
     <Link href={applyPath(group)} className={`${button.primary} min-w-[150px]`} data-testid="apply">
@@ -177,7 +182,10 @@ function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
   )
 }
 
-/** A button that makes a member at once: of Quick actions anybody, of a stream or a local group an admin. */
+/**
+ * A button that makes a member at once: of a stream without application anybody, of a stream
+ * or a local group an admin.
+ */
 function Join({
   action,
   slug,
@@ -235,8 +243,7 @@ function DiscordBar({ person, group }: { person: Person; group: GroupPage }) {
 }
 
 /** What follows a sent application (Spec 14, 16), until its lead has decided. */
-async function Pending({ person, group }: { person: Person; group: GroupPage }) {
-  const [quick] = group.kind === 'vacancy' ? [] : await listGroups(person, 'quick_actions')
+function Pending({ group }: { group: GroupPage }) {
   return (
     <section
       className="mt-[22px] border-2 border-ink bg-paper p-[18px] sm:px-6 sm:py-5"
@@ -252,15 +259,6 @@ async function Pending({ person, group }: { person: Person; group: GroupPage }) 
         <p>
           {group.lead ? firstNameOf(group.lead.name) : 'The lead'} usually reviews applications
           within two days.
-        </p>
-      )}
-      {quick && quick.membership !== 'member' && (
-        <p className="mt-1.5" data-testid="meanwhile">
-          Meanwhile:{' '}
-          <Link href={groupPath(quick)} className={textLink}>
-            {quick.name}
-          </Link>{' '}
-          needs no application.
         </p>
       )}
     </section>
@@ -370,7 +368,8 @@ export function MemberList({
 
 /**
  * A stream's steps with their times (Spec 11). A member sees their progress, the next step
- * highlighted with Start; whoever reads the member parts can open each step's page.
+ * highlighted with Start; whoever reads the member parts can open each step's page. An event
+ * has its calendar mark, RSVP in place of Start, and is RSVPed where another step is done.
  */
 function Steps({ group }: { group: GroupPage }) {
   if (group.steps.length === 0) return null
@@ -406,10 +405,14 @@ function Steps({ group }: { group: GroupPage }) {
               href={stepPath(group, index + 1)}
               className={`font-bold after:absolute after:inset-0 hover:underline ${isNext ? 'text-[19px]' : 'text-[17px]'} ${isDone ? 'text-muted' : ''}`}
             >
+              {step.isEvent && <EventMark />}
               {step.title}
             </Link>
           ) : (
-            <span className="text-[17px] font-semibold">{step.title}</span>
+            <span className="text-[17px] font-semibold">
+              {step.isEvent && <EventMark />}
+              {step.title}
+            </span>
           )
           return (
             <li
@@ -434,12 +437,18 @@ function Steps({ group }: { group: GroupPage }) {
                     className="mt-2.5 flex w-fit items-center gap-1.5 bg-red px-3.5 py-1.5 text-[15px] font-bold text-white"
                     aria-hidden="true"
                   >
-                    Start <Icon name="right" />
+                    {step.isEvent ? 'RSVP' : 'Start'} <Icon name="right" />
                   </span>
                 )}
               </div>
               <StepTime>
-                {isDone ? 'Done' : step.minutes ? minutesLabel(step.minutes) : null}
+                {isDone
+                  ? step.isEvent
+                    ? 'RSVPed'
+                    : 'Done'
+                  : step.minutes
+                    ? minutesLabel(step.minutes)
+                    : null}
               </StepTime>
             </li>
           )

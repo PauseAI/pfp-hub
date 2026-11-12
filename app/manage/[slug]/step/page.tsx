@@ -1,6 +1,14 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { FormActions, FormCard, Marks, NOT_BLANK, TextArea, TextField } from '@/components/form'
+import {
+  CheckBox,
+  FormActions,
+  FormCard,
+  Marks,
+  NOT_BLANK,
+  TextArea,
+  TextField,
+} from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { button, Crumb, MarkdownLink, PageHead, quietAction } from '@/components/ui'
 import { getManaged } from '@/data/manage'
@@ -9,8 +17,8 @@ import { hasSteps, LINE_MAX, MINUTES_MAX, TEXT_MAX, URL_MAX } from '@/lib/manage
 import { requireOnboarded } from '@/lib/session'
 import { deleteStep, saveStep } from '../actions'
 
-// A step's form in Manage (Spec 18): its title, the minutes it takes, the link of its button
-// and its how-to. With `?id=` the step of that id, to change or to remove; without, a new one,
+// A step's form in Manage (Spec 18): its title, whether it is an event (Spec 11), the minutes it
+// takes, the link of its button and its how-to. With `?id=` the step of that id, to change or to remove; without, a new one,
 // which goes to the end of the list.
 export default async function StepFormPage({
   params,
@@ -47,6 +55,7 @@ export default async function StepFormPage({
               minutes: step.minutes,
               body: step.body,
               actionUrl: step.actionUrl,
+              isEvent: step.isEvent,
             }}
           />
         )}
@@ -57,6 +66,12 @@ export default async function StepFormPage({
           required
           pattern={NOT_BLANK}
           maxLength={LINE_MAX}
+        />
+        <CheckBox
+          name="isEvent"
+          label="Event"
+          defaultChecked={step?.isEvent ?? false}
+          testId="is-event"
         />
         <TextField
           name="minutes"

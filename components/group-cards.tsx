@@ -10,14 +10,24 @@ import { Card, CardMeta, HiddenBadge, StatusBadge, WaitingCount } from './ui'
 // and where you stand in it; what you can do about it is on its page.
 
 /**
- * What a thing is, in a word: on your cards and above its page's title. Quick actions is a
- * stream to whoever reads its page: that nobody applies to it shows in its tag and its Join.
+ * What a thing is, in a word: on your cards and above its page's title. A stream without
+ * application is a stream to whoever reads its page: that nobody applies to it shows in its tag
+ * and its Join. Getting started is nowhere called a stream: it is where everyone starts.
  */
 export const KIND: Record<GroupKind, string> = {
   stream: 'Stream',
+  open_stream: 'Stream',
   local_group: 'Local group',
-  quick_actions: 'Stream',
+  getting_started: 'Start here',
   vacancy: 'Vacancy',
+}
+
+/**
+ * What marks a step that is an event (Spec 11): a calendar before its title, in red like what
+ * leads somewhere, done or not.
+ */
+export function EventMark() {
+  return <Icon name="calendar" className="mr-1.5 text-red" />
 }
 
 /** Miles from where the person lives to a local group; null if either has no ZIP code. */
@@ -61,7 +71,8 @@ export function OwnCard({ group }: { group: OwnGroup }) {
         <>
           {next ? (
             <p>
-              <strong>Up next:</strong> {next.title}
+              <strong>Up next:</strong> {next.isEvent && <EventMark />}
+              {next.title}
             </p>
           ) : (
             <p>
@@ -100,7 +111,7 @@ export function LocalGroupCard({
   )
 }
 
-/** A stream to join, or Quick actions, which needs no application (Spec 10). */
+/** A stream to join, with or without application (Spec 10). */
 export function StreamCard({ group }: { group: GroupSummary }) {
   return (
     <Card
@@ -112,7 +123,7 @@ export function StreamCard({ group }: { group: GroupSummary }) {
       <CardMeta icon="clock" parts={[group.commitment]} />
       <CardMeta icon="pin" parts={[group.place]} />
       <CardMeta icon="user" parts={[group.lead && `Led by ${group.lead.name}`]} />
-      {group.kind === 'quick_actions' && (
+      {group.kind === 'open_stream' && (
         <p className="mt-auto pt-2">
           <span
             className="inline-block border-2 border-blue px-[9px] py-0.5 text-[13px] font-extrabold tracking-[0.02em] text-blue"

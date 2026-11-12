@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { Marks } from '@/components/form'
+import { EventMark } from '@/components/group-cards'
 import { MemberList } from '@/components/group-view'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
@@ -38,11 +39,12 @@ import {
   undoApplication,
 } from './actions'
 
-// Manage (Spec 18): the one page of a group's lead and of admins, for a stream, a local group,
-// Quick actions and a vacancy. Top to bottom: the members; what the group's pages show, first
-// what everyone reads, then what is kept for members; the steps as a list; and for admins
-// alone the lead, the page's address and the way out of the hub (Spec 15). Anybody else finds
-// nothing here.
+// Manage (Spec 18): the one page of a group's lead and of admins, for a stream (with or without
+// application), a local group, Getting started and a vacancy. Top to bottom: the members; what
+// the group's pages show, first what everyone reads, then what is kept for members; the steps
+// as a list; and for admins alone the lead, the page's address and the way out of the hub
+// (Spec 15). Getting started, which everyone is in, has no members to list, and stays in the
+// hub. Anybody else finds nothing here.
 //
 // The whole page is one form with one Save at its foot. Every other button in it (a step's
 // arrows, its line, "Add a step") saves too before doing its part (./actions.ts), so that no
@@ -51,7 +53,7 @@ import {
 // First come the applications that wait, with Accept and Reject, and the decided ones with
 // Undo: buttons of this form like the arrows (Spec 18). Each shows what its applicant wrote:
 // their answers under the questions as they were asked, or the one text; a decided one behind
-// "Application". Quick actions takes no applications.
+// "Application". A stream without application and Getting started take none.
 //
 // Discord (Spec 23): the members who have connected it are marked; Admin names the channel the
 // group has, and takes the link or id of one that exists already to use in its place
@@ -59,9 +61,10 @@ import {
 // content, in Admin for what admins set, where the page then opens.
 
 // What goes with a group that is removed: the status line beside the button, after its name.
-const LOST: Record<GroupKind, string> = {
+// Getting started is not removed (rule 11).
+const LOST: Record<Exclude<GroupKind, 'getting_started'>, string> = {
   stream: 'with its steps, members and applications.',
-  quick_actions: 'with its steps and members.',
+  open_stream: 'with its steps and members.',
   local_group: 'with its members and applications.',
   vacancy: 'with its applications.',
 }
@@ -77,10 +80,15 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
     .map((one) => noticeOf(one, group.kind))
     .filter((notice) => notice !== null)
   const atTop = error === 'content'
-  // A vacancy has applicants and no members (Spec 16).
-  const members = group.kind === 'vacancy' ? null : await listMembers(person, group.id)
+  // A vacancy has applicants and no members (Spec 16); everyone is in Getting started (rule 7).
+  const members =
+    group.kind === 'vacancy' || group.kind === 'getting_started'
+      ? null
+      : await listMembers(person, group.id)
   const applications =
-    group.kind === 'quick_actions' ? null : await listApplications(person, group.id)
+    group.kind === 'open_stream' || group.kind === 'getting_started'
+      ? null
+      : await listApplications(person, group.id)
   const fields = FIELDS[group.kind]
   const settings: Record<string, string | boolean | null> = person.isAdmin
     ? { slug: group.slug, leadEmail: group.leadEmail, hidden: group.hidden }
@@ -140,22 +148,24 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
               discord={channel}
               hidden={group.hidden}
             />
-            <details className="mt-5" data-testid="remove">
-              <summary className={`${quietAction} text-red`}>Remove from the hub</summary>
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <button
-                  formAction={deleteGroup}
-                  formNoValidate
-                  className={button.danger}
-                  data-testid="remove-confirm"
-                >
-                  Remove
-                </button>
-                <p className="text-[15px] text-muted" data-testid="remove-what">
-                  {group.name}, {LOST[group.kind]}
-                </p>
-              </div>
-            </details>
+            {group.kind !== 'getting_started' && (
+              <details className="mt-5" data-testid="remove">
+                <summary className={`${quietAction} text-red`}>Remove from the hub</summary>
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <button
+                    formAction={deleteGroup}
+                    formNoValidate
+                    className={button.danger}
+                    data-testid="remove-confirm"
+                  >
+                    Remove
+                  </button>
+                  <p className="text-[15px] text-muted" data-testid="remove-what">
+                    {group.name}, {LOST[group.kind]}
+                  </p>
+                </div>
+              </details>
+            )}
           </Block>
         )}
 
@@ -219,8 +229,9 @@ async function ChannelName({ id }: { id: string }) {
 }
 
 /**
- * The steps as a list (Spec 18): each line opens the step's form; the arrows move it; below,
- * a new one. All of them buttons of Manage's form, which save it first.
+ * The steps as a list (Spec 18), an event with its calendar mark: each line opens the step's
+ * form; the arrows move it; below, a new one. All of them buttons of Manage's form, which save
+ * it first.
  */
 function Steps({ group }: { group: ManagedGroup }) {
   const last = group.steps.length - 1
@@ -243,6 +254,7 @@ function Steps({ group }: { group: ManagedGroup }) {
                   className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
                   data-testid="open-step"
                 >
+                  {step.isEvent && <EventMark />}
                   {step.title}
                 </button>
                 {step.minutes !== null && (
