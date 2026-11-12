@@ -43,7 +43,7 @@ npm run dev               # http://localhost:3000
 
 ## Layout
 
-`app/` pages, server actions and route handlers · `components/` what pages are built from · `data/` the data-access module, the only code that queries the database · `lib/` the other server code · `emails/` email templates · `prisma/` schema and migrations · `scripts/` the commands above · `test/` the test harness · `proxy.ts` keeps sessions sliding. More in `CLAUDE.md`.
+`app/` pages, server actions and route handlers · `components/` what pages are built from · `data/` the data-access module, the only code that queries the database · `lib/` the other server code · `emails/` email templates · `prisma/` schema and migrations · `scripts/` the commands above · `test/` the test harness · `proxy.ts` runs before every page: it names the address that was asked for, sends the Content-Security-Policy and keeps sessions sliding. More in `CLAUDE.md`.
 
 What is served:
 
@@ -53,8 +53,9 @@ What is served:
 | `/api/newsletter/webhook` | MailerLite's webhook `subscriber.unsubscribed` (Newsletter, below); `POST`, signed. |
 | `/api/discord/connect?back=<page>`, `/api/discord/callback` | "Connect Discord": on to Discord's consent screen, and back (Discord, below). |
 | `/api/cron/backup` | The nightly backup (Backups, below); `POST` with `CRON_SECRET`. |
-| `/sign-in`, `/sign-in/link?token=…` | Asking for a sign-in link; where a link lands (its button signs in). |
-| `/welcome` | The onboarding, once: every page below sends there until its two answers are given. |
+| `/api/csp-report` | Where browsers report what the Content-Security-Policy blocks (Content security policy, below); `POST`. |
+| `/sign-in`, `/sign-in/link?token=…` | Asking for a sign-in link; where a link lands (its button signs in). A page below sends a signed-out visitor to `/sign-in?next=<page>`: the link that is mailed carries `next`, and its button leads there, not to the main page. `next` is a page of the hub or it is ignored: no link sends anybody to another site this way. |
+| `/welcome` | The onboarding, once: every page below sends there until its two answers are given, which then open that page (`next`, as above). |
 | `/` | The main page: your groups and streams, local groups near you, streams to join. |
 | `/s/<slug>`, `/s/<slug>/<n>` | A stream, or Quick actions; its n-th step. |
 | `/g/<slug>`, `/groups` | A local group; all local groups, nearest first. |
@@ -202,6 +203,15 @@ The limits are in `lib/join.ts` and `lib/sign-in.ts`; the counts live in the ser
 3. A request without a signature that holds did not come from the website's form: it gets 5 requests a day for the address it connected from, whatever visitor it names. The limits hold back one caller, not a crowd: whoever has many addresses has an allowance for each (5 a day without Netlify, 60 a day through the website). What a crowd can make the hub mail is bounded by the cap on welcome emails, and the admins hear when it is reached (Welcome email, 2).
 4. The server logs `through Netlify` or `not through Netlify` with every signup, `rate-limited by visitor` or `rate-limited by peer` with every refused request, and `[netlify] signature refused: …` with every signature that does not hold, which anybody can send. Whether the website's own requests are signed: post the website's form once and look for `[join] created, through Netlify`. If that says `not through Netlify`, the secret differs between Netlify and Railway, or Netlify signs differently. The website's visitors then count as callers without Netlify, 5 requests a day for each of Netlify's addresses (it used 37 for 110 requests): a quiet day's signups still get through, many of a busy day's are refused, and `rate-limited by peer` shows those. Give both sides the same value again (Environment).
 5. The alarm: the first time in a day that a caller without a signature that holds is refused (`rate-limited by peer`), or that a request carries a signature that does not hold, every admin gets the email "The hub may be refusing the website’s signups" (`alarm` in `lib/join.ts`; the day is counted in memory, so a deploy may bring a second one). Either can be a stranger trying the hub. To check: sign up once through peopleforapause.org/join and look in the hub's log on Railway for `[join] created, through Netlify`; then for `[netlify] signature refused: …` around the refusals. `through Netlify`: nothing is wrong with the website, somebody tried the hub. `not through Netlify`: do as 4 says.
+
+## Content security policy
+
+Every page comes with a Content-Security-Policy (`lib/csp.ts`; `proxy.ts` sends it): scripts, styles, fonts and images come from the hub itself, forms post to the hub, and nothing frames it. A script runs only with the nonce of its page, which Next puts on its own scripts, or loaded by one that has it. A script that got into a page's HTML any other way does not run, and neither does an `onclick="…"` or a `javascript:` link.
+
+1. For now browsers only report (2026-11-12): the header is `Content-Security-Policy-Report-Only`, which blocks nothing. `CSP_HEADER` in `lib/csp.ts` names the header; `Content-Security-Policy` there enforces the policy.
+2. A browser posts what it blocks, or would block, to `/api/csp-report`, and the server logs a line for each: `[csp] report: script-src-elem blocked inline on https://hub.peopleforapause.org/s/quick-actions (script …; <browser>)`, with `enforce` once the policy is enforced. Read them with `railway logs --service hub --filter "[csp]" --lines 200`. A line that names `chrome-extension:`, `moz-extension:` or `safari-web-extension:` is a visitor's browser extension, not the hub. The lines leave out every address's query (a sign-in link's token is in one), and a caller's first 20 reports of an hour are logged.
+3. What a change has to keep to: `CLAUDE.md`, Layout. A page that needs something from another site gets that site into the policy, by name and for that kind of thing only.
+4. To try a change against the policy, run the walkthrough against a production build: in development the policy allows more, since Next's tooling evaluates code and writes styles into the page. `npm run build`, then `BETTER_AUTH_URL=http://localhost:3100 npx next start -p 3100` with the four `DISCORD_*` as in The look check, then `python3 scripts/walkthrough.py http://localhost:3100`. Whatever the policy blocks, or would block, is a `[csp]` line in that server's output; none is what to expect. Once the policy is enforced the walkthrough fails on it too (a console error), which it does not while browsers only report.
 
 ## Dependencies
 

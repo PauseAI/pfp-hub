@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { canConnectDiscord } from '@/data/discord'
 import { authorizeUrl, connectDiscord, discordOn } from './discord'
 import { env } from './env'
+import { withNext } from './links'
 import { currentPerson, isOnboarded } from './session'
 
 // "Connect Discord" (Spec 23): two route handlers, `/api/discord/connect` and its callback,
@@ -25,7 +26,7 @@ const withStatus = (back: string, status: string) => `${back}?discord=${status}`
 export async function startConnect(request: Request): Promise<never> {
   const back = backPath(new URL(request.url).searchParams.get('back'))
   const person = await currentPerson()
-  if (!person) redirect('/sign-in')
+  if (!person) redirect(withNext('/sign-in', back))
   if (!isOnboarded(person) || !discordOn() || !(await canConnectDiscord(person))) redirect(back)
   const state = randomBytes(24).toString('base64url')
   ;(await cookies()).set(COOKIE, `${state}.${back}`, {
@@ -49,7 +50,7 @@ export async function finishConnect(request: Request): Promise<never> {
   const sameState =
     state !== '' && given.length === expected.length && timingSafeEqual(given, expected)
   const person = await currentPerson()
-  if (!person) redirect('/sign-in')
+  if (!person) redirect(withNext('/sign-in', backPath(back)))
   const code = query.get('code')
   // Cancelled on Discord's screen, or a callback this browser did not start: back, unchanged.
   if (!sameState || !code) redirect(backPath(back))

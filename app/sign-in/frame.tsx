@@ -20,10 +20,19 @@ export function SignInFrame({ notice, children }: { notice?: ReactNode; children
   )
 }
 
-/** Asks for a sign-in link by email. */
-export function LinkRequestForm({ email, label }: { email?: string; label: string }) {
+/** Asks for a sign-in link by email; the link leads on to `next` (`pageAfterSignIn`). */
+export function LinkRequestForm({
+  email,
+  label,
+  next,
+}: {
+  email?: string
+  label: string
+  next: string
+}) {
   return (
     <form action={requestLink} className="mt-4 space-y-4">
+      <input type="hidden" name="next" value={next} />
       <label className="block font-bold">
         Email
         <input

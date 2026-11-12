@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { pageAfterSignIn } from '@/lib/links'
 import { currentPerson } from '@/lib/session'
 import { LinkRequestForm, SignInFrame } from './frame'
 
@@ -7,9 +8,12 @@ const notices: Record<string, string> = {
   'rate-limited': 'Too many attempts. Try again later.',
 }
 
+// `next` is the page the visitor asked for (`requirePerson` sends them here with it): the
+// emailed link leads on to it, and whoever is signed in already goes there at once.
 export default async function SignInPage({ searchParams }: PageProps<'/sign-in'>) {
-  if (await currentPerson()) redirect('/')
-  const { sent, error } = await searchParams
+  const { sent, error, next: asked } = await searchParams
+  const next = pageAfterSignIn(asked)
+  if (await currentPerson()) redirect(next)
   if (sent) {
     return (
       <SignInFrame>
@@ -25,7 +29,7 @@ export default async function SignInPage({ searchParams }: PageProps<'/sign-in'>
         typeof error === 'string' && Object.hasOwn(notices, error) ? notices[error] : undefined
       }
     >
-      <LinkRequestForm label="Email me a sign-in link" />
+      <LinkRequestForm label="Email me a sign-in link" next={next} />
     </SignInFrame>
   )
 }

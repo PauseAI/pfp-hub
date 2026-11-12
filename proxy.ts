@@ -1,15 +1,29 @@
+import { randomBytes } from 'node:crypto'
 import { getSessionCookie } from 'better-auth/cookies'
 import { NextResponse, type NextRequest } from 'next/server'
 import { auth } from '@/lib/auth'
+import { contentSecurityPolicy, CSP_HEADER } from '@/lib/csp'
+import { ASKED_FOR } from '@/lib/links'
 
 /**
- * Keeps sessions sliding (Spec 5: 90 days from the last visit). Reading a session that has
- * not been extended for a day extends it and re-issues its cookie; a page cannot set cookies
- * while it renders, so that happens here, before the page. Nothing here decides access:
- * pages and actions ask lib/session.ts themselves.
+ * Runs before every page, for what a page cannot do while it renders. Nothing here decides
+ * access: pages and actions ask lib/session.ts themselves.
+ *
+ * 1. It tells the page which address was asked for: whoever has to sign in first is sent on
+ *    to it afterwards (`requirePerson`).
+ * 2. It makes the nonce of this page's Content-Security-Policy (lib/csp.ts) and sends the
+ *    policy to the browser, and to Next, which puts the nonce on its own scripts.
+ * 3. It keeps sessions sliding (Spec 5: 90 days from the last visit). Reading a session that
+ *    has not been extended for a day extends it and re-issues its cookie.
  */
 export async function proxy(request: NextRequest) {
-  const response = NextResponse.next()
+  const policy = contentSecurityPolicy(randomBytes(16).toString('base64'))
+  const headers = new Headers(request.headers)
+  headers.set(ASKED_FOR, request.nextUrl.pathname + request.nextUrl.search)
+  headers.set('content-security-policy', policy)
+  const response = NextResponse.next({ request: { headers } })
+  response.headers.set(CSP_HEADER, policy)
+
   if (!getSessionCookie(request)) return response
   try {
     const { headers } = await auth().api.getSession({

@@ -2,6 +2,7 @@ import { compiler, type MarkdownToJSX } from 'markdown-to-jsx'
 import Link from 'next/link'
 import { createElement, Fragment, type ReactNode } from 'react'
 import { webLink } from '@/lib/format'
+import { isHubPage } from '@/lib/links'
 import { ExternalMark } from './ui'
 
 // The texts of a stream, group or vacancy and of their steps are markdown (Spec 20), written
@@ -10,11 +11,6 @@ import { ExternalMark } from './ui'
 // email address, and nowhere else; images are not loaded, their description stands instead.
 // An element carries nothing a writer could set but its children, and whatever a text holds,
 // its page is served.
-
-// A page of the hub, as the hub writes its addresses: /s/town-halls, /groups, /s/town-halls/2.
-// Nothing with dots, backslashes, empty segments or escapes, which a browser may read as
-// another site (/..//example.org).
-const HUB_PATH = /^(\/[A-Za-z0-9_-]+)+\/?$|^\/$/
 
 function MarkdownLink({ href = '', children }: { href?: string; children?: ReactNode }) {
   const web = webLink(href)
@@ -27,7 +23,7 @@ function MarkdownLink({ href = '', children }: { href?: string; children?: React
     )
   }
   // Not fetched before it is clicked: a text may hold many links, and each would be a request.
-  if (HUB_PATH.test(href)) {
+  if (isHubPage(href)) {
     return (
       <Link href={href} prefetch={false}>
         {children}
