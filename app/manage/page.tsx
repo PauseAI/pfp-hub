@@ -14,26 +14,23 @@ import { Block, button, Crumb, PageHead } from '@/components/ui'
 import type { Person } from '@/data/people'
 import type { GroupKind } from '@/generated/prisma/client'
 import { discordFor } from '@/lib/discord'
-import { hasLead, KINDS, readKind } from '@/lib/manage'
+import { hasLead, KINDS, OPEN, readKind } from '@/lib/manage'
 import { requireOnboarded } from '@/lib/session'
 import { create } from './actions'
 
 // "Add to the hub" (Spec 15), from the main page, where only admins have it; anybody else finds
-// nothing here. What an admin adds: a stream, a stream without application (Quick actions), a
-// local group or a vacancy, each opening its form at `?kind=`; and the announcement bar, which
-// has its own page. Nothing is added before the form's "Create …": whoever leaves it leaves
-// nothing behind.
-
-// What a kind is called here. Quick actions, a stream on its own page (`KIND`), is named by
-// what sets it apart from the stream beside it: anybody joins it, without an application.
-const ADDED: Record<GroupKind, string> = { ...KIND, quick_actions: 'Stream without application' }
+// nothing here. What an admin adds: a stream, a local group or a vacancy, each opening its form
+// at `?kind=`; and the announcement bar, which has its own page. Nothing is added before the
+// form's "Create …": whoever leaves it leaves nothing behind. A stream's form has "People can
+// join without applying": ticked, it adds a stream of Quick actions' kind (Spec 13), and the
+// fields such a stream has not are hidden (`data-field` in app/globals.css).
 
 export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
   const person = await requireOnboarded()
   if (!person.isAdmin) notFound()
-  const { kind, error } = await searchParams
+  const { kind, error, [OPEN]: open } = await searchParams
   const adding = readKind(kind)
-  if (adding) return <NewForm person={person} kind={adding} error={error} />
+  if (adding) return <NewForm person={person} kind={adding} open={open === 'on'} error={error} />
 
   return (
     <HubFrame person={person}>
@@ -47,7 +44,7 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
             className={button.tool}
             data-testid={`add-${kind}`}
           >
-            {ADDED[kind]}
+            {KIND[kind]}
           </Link>
         ))}
         <Link href="/announcement" className={button.tool} data-testid="announcement-link">
@@ -64,8 +61,18 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
  * (Spec 18). The bot
  * makes the Discord role and channel of a stream and of a local group once it is created.
  */
-function NewForm({ person, kind, error }: { person: Person; kind: GroupKind; error: unknown }) {
-  const word = ADDED[kind].toLowerCase()
+function NewForm({
+  person,
+  kind,
+  open,
+  error,
+}: {
+  person: Person
+  kind: GroupKind
+  open: boolean
+  error: unknown
+}) {
+  const word = KIND[kind].toLowerCase()
   const discord = discordFor(kind) && (
     <>
       The bot makes a role and a private channel named after the {word} when you create it. Fill
@@ -79,6 +86,18 @@ function NewForm({ person, kind, error }: { person: Person; kind: GroupKind; err
       <form action={create} data-testid="new-form">
         <input type="hidden" name="kind" value={kind} />
         <Notice>{noticeOf(error, kind)}</Notice>
+        {kind === 'stream' && (
+          <label className="mb-7 flex cursor-pointer items-center gap-3 text-[17px] font-bold">
+            <input
+              type="checkbox"
+              name={OPEN}
+              defaultChecked={open}
+              className="size-5 accent-ink"
+              data-testid="open"
+            />
+            People can join without applying
+          </label>
+        )}
         <ContentBlocks group={blank(kind)} />
         <Block title="Admin" testId="admin">
           <AdminFields

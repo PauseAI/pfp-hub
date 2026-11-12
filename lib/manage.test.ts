@@ -8,6 +8,7 @@ import {
   NAME_MAX,
   readContent,
   readKind,
+  addedKind,
   readNewSettings,
   readSettings,
   readStep,
@@ -269,13 +270,22 @@ describe('readNewSettings', () => {
 })
 
 describe('readKind', () => {
-  it('reads one of the four kinds, and nothing else', () => {
-    for (const kind of ['stream', 'local_group', 'vacancy', 'quick_actions']) {
+  it('reads one of the three kinds that are offered, and nothing else', () => {
+    for (const kind of ['stream', 'local_group', 'vacancy']) {
       expect(readKind(kind)).toBe(kind)
     }
-    for (const kind of ['', 'group', 'constructor', 'STREAM', ['stream'], undefined, null]) {
+    for (const kind of ['', 'group', 'quick_actions', 'STREAM', ['stream'], undefined, null]) {
       expect(readKind(kind)).toBeNull()
     }
+  })
+})
+
+describe('addedKind', () => {
+  it('makes a stream with the box ticked one without application, and nothing else', () => {
+    expect(addedKind(form({ kind: 'stream' }))).toBe('stream')
+    expect(addedKind(form({ kind: 'stream', open: 'on' }))).toBe('quick_actions')
+    expect(addedKind(form({ kind: 'local_group', open: 'on' }))).toBe('local_group')
+    expect(addedKind(form({ kind: 'quick_actions' }))).toBeNull()
   })
 })
 

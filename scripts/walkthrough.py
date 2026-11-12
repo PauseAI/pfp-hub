@@ -712,7 +712,7 @@ def admin(w):
     expect(tid("announcement")).to_contain_text("March for an AI Treaty")
     tid("add-to-hub").click()
     expect(tid("page-head")).to_contain_text("Add to the hub")
-    expect(page.locator("main a[data-testid^=add-]")).to_have_text(["Stream", "Stream without application", "Local group", "Vacancy"])
+    expect(page.locator("main a[data-testid^=add-]")).to_have_text(["Stream", "Local group", "Vacancy"])
     w.shot("add")
 
     # The announcement bar: the seed's, changed, taken down, and set again for the pages after.
@@ -752,6 +752,14 @@ def admin(w):
     page.get_by_label("Commitment").fill("An evening a week")
     page.get_by_label("Description").fill("We call voters before the **primaries**.")
     w.shot("add-stream")
+    # Ticked, the form loses what a stream without application has not.
+    tid("open").check()
+    for gone in ("Lead’s email", "Discord channel", "Application questions", "Expectations"):
+        expect(page.get_by_label(gone)).to_be_hidden()
+    expect(page.get_by_label("Instructions")).to_be_visible()
+    w.shot("add-stream-open")
+    tid("open").uncheck()
+    expect(page.get_by_label("Lead’s email")).to_be_visible()
     tid("back").click()  # leaving the form leaves nothing behind
     expect(tid("page-head")).to_contain_text("Add to the hub")
     w.home()

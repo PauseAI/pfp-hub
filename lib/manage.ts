@@ -214,11 +214,23 @@ export function changed<Read extends object>(read: Read, form: FormData): Partia
   return Object.fromEntries(fields) as Partial<Read>
 }
 
-/** The kinds, in the order "Add to the hub" offers them: the two streams side by side. */
-export const KINDS: readonly GroupKind[] = ['stream', 'quick_actions', 'local_group', 'vacancy']
+/**
+ * The kinds, in the order "Add to the hub" offers them. Quick actions' kind is not among them:
+ * it is a stream whose form had "People can join without applying" ticked (`addedKind`).
+ */
+export const KINDS: readonly GroupKind[] = ['stream', 'local_group', 'vacancy']
 
 /** The kind of what is added, as "Add to the hub" and its form name it; null for anything else. */
 export function readKind(value: unknown): GroupKind | null {
   const kind = oneLine(value) as GroupKind
   return KINDS.includes(kind) ? kind : null
+}
+
+/** The checkbox of a new stream's form that makes it one anybody joins without applying. */
+export const OPEN = 'open'
+
+/** What a form of "Add to the hub" adds: a stream with OPEN ticked is of Quick actions' kind. */
+export function addedKind(form: FormData): GroupKind | null {
+  const kind = readKind(form.get('kind'))
+  return kind === 'stream' && form.get(OPEN) === 'on' ? 'quick_actions' : kind
 }

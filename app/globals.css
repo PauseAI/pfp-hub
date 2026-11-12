@@ -163,3 +163,16 @@ body {
     overflow-x: auto;
   }
 }
+
+/* A new stream that people join without applying (app/manage/page.tsx): the fields of a stream
+   that such a stream has not, neither a lead nor a Discord channel nor an application (Spec 13). */
+form:has(input[name='open']:checked)
+  :is(
+    [data-field='place'],
+    [data-field='expectations'],
+    [data-field='questions'],
+    [data-field='leadEmail'],
+    [data-field='discordChannel']
+  ) {
+  display: none;
+}
