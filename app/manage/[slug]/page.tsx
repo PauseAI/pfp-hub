@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { Marks } from '@/components/form'
 import { EventMark } from '@/components/group-cards'
-import { MemberList } from '@/components/group-view'
 import { MoreAnswers } from '@/components/profile'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
@@ -36,12 +35,14 @@ import {
   moveStepUp,
   openStep,
   rejectApplication,
+  removeMemberOf,
   saveManage,
   undoApplication,
 } from './actions'
 
 // Manage (Spec 18): the one page of a group's lead and of admins, for a stream (with or without
-// application), a local group, Getting started and a vacancy. Top to bottom: the members; what
+// application), a local group, Getting started and a vacancy. Top to bottom: the members, each
+// but the lead with Remove; what
 // the group's pages show, first what everyone reads, then what is kept for members; the steps
 // as a list; and for admins alone the lead, the page's address and the way out of the hub
 // (Spec 15). Getting started, which everyone is in, has no members to list, and stays in the
@@ -122,13 +123,9 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         )}
 
         {members && (
-          <Block title="Members" testId="manage-members">
+          <Block title="Members" id="members" testId="manage-members">
             {members.length > 0 ? (
-              <MemberList
-                members={members}
-                leadId={group.leadId ?? undefined}
-                showDiscord={hasDiscord}
-              />
+              <Members members={members} leadId={group.leadId} showDiscord={hasDiscord} />
             ) : (
               <Empty testId="no-members">No members yet.</Empty>
             )}
@@ -300,6 +297,58 @@ function Move({
     >
       <Icon name={up ? 'up' : 'down'} />
     </button>
+  )
+}
+
+/**
+ * The members (Spec 18), each with whether they have connected Discord, and Remove (rule 19):
+ * it opens the button that removes them, a button of Manage's form like Undo. Beside the lead
+ * there is none: an admin names another lead first.
+ */
+function Members({
+  members,
+  leadId,
+  showDiscord,
+}: {
+  members: { id: string; name: string; discord: boolean }[]
+  leadId: string | null
+  showDiscord: boolean
+}) {
+  return (
+    <ul className="border-2 border-ink bg-paper">
+      {members.map((member) => (
+        <li
+          key={member.id}
+          className="flex flex-wrap items-start gap-x-3 gap-y-1 border-line px-4 py-2.5 not-first:border-t"
+          data-testid="manage-member"
+        >
+          <span>
+            <Link href={`/p/${member.id}`} className="font-bold hover:underline">
+              {member.name}
+            </Link>
+            {member.id === leadId && <span className="text-muted"> · lead</span>}
+            {showDiscord && member.discord && (
+              <span className="text-muted" data-testid="member-discord">
+                {' '}
+                · Discord
+              </span>
+            )}
+          </span>
+          {member.id !== leadId && (
+            <details className="ml-auto text-right" data-testid="remove-member">
+              <summary className={quietAction}>Remove</summary>
+              <button
+                formAction={removeMemberOf.bind(null, member.id)}
+                className={`${button.danger} mt-2`}
+                data-testid="remove-member-confirm"
+              >
+                Remove {member.name}
+              </button>
+            </details>
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }
 

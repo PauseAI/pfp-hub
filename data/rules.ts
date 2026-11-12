@@ -58,6 +58,10 @@ import type { Person } from './people'
  *     but these (and a stream without application: 7) is joined that way.
  * 18. Anyone signed in sends feedback, up to five in 24 hours; admins alone read it, with who
  *     sent it (data/feedback.ts).
+ * 19. The lead of a group and admins remove a member of a stream, with or without
+ *     application, or of a local group: the membership ends as if there had been none, and
+ *     whoever was removed may apply, or join, again. An admin removes anyone, themselves
+ *     included; nobody removes the group's lead, who is a member while they lead it (11).
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

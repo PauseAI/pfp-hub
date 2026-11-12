@@ -368,16 +368,13 @@ function MemberParts({
   )
 }
 
-/** The members of a group by name, each opening their profile (Spec 12, 17, 18). */
-export function MemberList({
+/** The members of a group by name, each opening their profile (Spec 12, 17). */
+function MemberList({
   members,
   leadId,
-  showDiscord = false,
 }: {
-  members: { id: string; name: string; discord?: boolean }[]
+  members: { id: string; name: string }[]
   leadId?: string
-  /** Manage's list: who has connected Discord (Spec 18). */
-  showDiscord?: boolean
 }) {
   return (
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-4 gap-y-2.5 text-[15px]">
@@ -394,12 +391,6 @@ export function MemberList({
               {member.name}
             </Link>
             {member.id === leadId && <span className="text-muted"> · lead</span>}
-            {showDiscord && member.discord && (
-              <span className="text-muted" data-testid="member-discord">
-                {' '}
-                · Discord
-              </span>
-            )}
           </span>
         </li>
       ))}

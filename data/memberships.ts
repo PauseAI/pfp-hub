@@ -7,8 +7,8 @@ import { canManage, FOR_EVERYONE, managedBy, seesMemberContent, SHARED, visibleT
 // Where a membership begins and ends (Spec 14, 18; for slice 3's Discord roles, Spec 23):
 // it begins in `decide` (Accept), in `admitAdmin` (an admin's "Join stream" or "Join group") and, for a lead,
 // in `addGroup` and `updateSettings` of data/manage.ts; it ends in `undoDecision` (Undo of an
-// acceptance: rejecting someone accepted is Undo, then Reject) and with the group in
-// `removeGroup`. After each the actions bring the person's Discord roles up to date
+// acceptance: rejecting someone accepted is Undo, then Reject), in `removeMember` (Remove,
+// beside a member in Manage) and with the group in `removeGroup`. After each the actions bring the person's Discord roles up to date
 // (lib/discord.ts). A stream without application, which has no Discord, begins in
 // `joinOpenStream`; Getting started has no memberships, everyone is in it (rule 7); an
 // accepted vacancy makes nobody a member of anything (Spec 16) and has no channel.
@@ -330,4 +330,33 @@ export async function undoDecision(
   })
   const { kind, slug } = membership.group
   return { kind, slug, userId: membership.userId }
+}
+
+/**
+ * Rule 19: the lead of a group and admins remove a member of a stream, with or without
+ * application, or of a local group. The membership is gone, as if there had been none: they
+ * may apply (or join) again, and their Discord role ends (the caller's `syncRolesLogged`).
+ * Nobody is emailed. Returns true; false, changing nothing, for anybody but its lead and
+ * admins, for one who is no member, and for the lead's own membership.
+ */
+export async function removeMember(
+  person: Person,
+  groupId: string,
+  userId: string,
+): Promise<boolean> {
+  const { count } = await prisma.membership.deleteMany({
+    where: {
+      userId,
+      groupId,
+      status: 'member',
+      group: {
+        AND: [
+          managedBy(person),
+          { kind: { in: [...SHARED, 'open_stream'] } },
+          { OR: [{ leadId: null }, { leadId: { not: userId } }] },
+        ],
+      },
+    },
+  })
+  return count > 0
 }

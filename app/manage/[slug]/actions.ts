@@ -14,7 +14,7 @@ import {
   updateStep,
   type GroupPlace,
 } from '@/data/manage'
-import { decide, undoDecision } from '@/data/memberships'
+import { decide, removeMember, undoDecision } from '@/data/memberships'
 import { discordOfGroup } from '@/data/discord'
 import { notifyApplicant } from '@/lib/applications'
 import {
@@ -168,6 +168,18 @@ export async function acceptApplication(membershipId: string, formData: FormData
 /** Reject, of an application that waits. */
 export async function rejectApplication(membershipId: string, formData: FormData): Promise<void> {
   await decideApplication(membershipId, formData, 'rejected')
+}
+
+/** Remove, beside a member: they are in the group no more, and nobody is emailed. */
+export async function removeMemberOf(userId: string, formData: FormData): Promise<void> {
+  const saved = await save(formData)
+  const person = await requireOnboarded()
+  const member = oneLine(userId)
+  // Their Discord role ends with the membership (Spec 23).
+  const group = oneLine(formData.get('group'))
+  if (await removeMember(person, group, member)) after(() => syncRolesLogged(member))
+  revalidatePath('/', 'layout')
+  redirect(`${managePath(saved)}#members`)
 }
 
 /** Undo, of a decided application: it waits again, and nobody is emailed. */
