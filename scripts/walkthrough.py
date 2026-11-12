@@ -288,7 +288,7 @@ def far_away(w):
     w.shot("apply-vacancy")
     tid("application-text").fill("I ran the newsletter of our fishermen's union for six years.")
     tid("send-application").click()
-    expect(tid("pending")).to_contain_text("We’ll email you within a week to set up a call.")
+    expect(tid("pending")).to_contain_text("We’ll get in touch by email.")
 
     # Questions set in Manage stand in place of the one text (Spec 14): an answer to each, but to an optional one.
     w.goto("/v/start-a-local-group")
@@ -306,7 +306,7 @@ def far_away(w):
     tid("answer").nth(4).fill("Yes, outside the salmon season in July.")
     tid("send-application").click()  # the sixth says it is optional
     expect(page).to_have_url(re.compile(r"/v/start-a-local-group$"))
-    expect(tid("pending")).to_contain_text("We’ll email you within a week to set up a call.")
+    expect(tid("pending")).to_contain_text("We’ll get in touch by email.")
 
     # Quick actions takes no application; a hidden stream is nowhere (rule 14).
     w.lost = True
@@ -349,7 +349,7 @@ def applicant(w):
     expect(tid("card-media-outreach").get_by_test_id("badge")).to_have_text("Sent")
     w.shot("vacancies-sent")
     w.open_card("media-outreach")
-    expect(tid("pending")).to_contain_text("We’ll email you within a week to set up a call.")
+    expect(tid("pending")).to_contain_text("We’ll get in touch by email.")
     expect(tid("meanwhile")).to_have_count(0)
     expect(tid("apply")).to_have_count(0)
     w.shot("vacancy-sent")
