@@ -124,7 +124,9 @@ In production the server refuses to start without the three needed ones, and say
 
 ## Deploy
 
-Railway builds the `Dockerfile` from `main` once CI is green on the commit. The container applies the migrations, then starts the server on `$PORT`; `railway.toml` points Railway's health check at `/api/health`, which answers `{"ok":true,"commit":"<sha>"}` while the database is reachable.
+Railway builds the `Dockerfile` from `main` once CI is green on the commit. The container applies the migrations, then starts the server on `$PORT`. `/api/health` answers `{"ok":true,"commit":"<sha>"}` while the database is reachable.
+
+How Railway builds and runs the service is set in the service's settings in Railway, not in a file in the repo (Railway stops reading `railway.toml` on 2026-12-01; its replacement, `.railway/railway.ts`, would own the whole project and its variables): the `Dockerfile`; the health check `/api/health`, within 300 s (a new deploy goes live only once it answers, else the running one stays); restart on failure, up to 10 times; and 10 s of draining for the old container. A deployment's manifest shows them (`railway api`, `deployment(id) { meta }`). To deploy `main` again by hand: `railway deployment redeploy --service hub --from-source`. Without `--from-source` the CLI built with Railpack instead and skipped the health check (2026-11-12). A rollback runs the old image, but `/api/health` then reports `"commit":null` until the next deploy from GitHub.
 
 A sign-in link for production, from this checkout:
 
