@@ -5,13 +5,13 @@ import type { Person } from '@/data/people'
 import { hubToday } from '@/lib/days'
 import { initialsOf, webLink } from '@/lib/format'
 import { FeedbackButton } from './feedback'
-import { ExternalMark } from './ui'
+import { ExternalMark, quietAction } from './ui'
 
 /**
  * The frame of every page behind sign-in: the top bar and the page's column, `wide` for the
  * card grids, narrow for reading. The bar is sticky, so its red and blue ribbon is in every
  * screenful; the person's initials open their profile (Spec 17). Below it, while there is one,
- * the announcement an admin set (`/announcement`). In the bottom right corner, for whoever is
+ * the announcement an admin set (`/announcement`, which its Edit opens for admins). In the bottom right corner, for whoever is
  * signed in, the feedback button; `main` ends with room enough that it covers nothing there.
  */
 export async function HubFrame({
@@ -54,7 +54,7 @@ export async function HubFrame({
         </div>
         <div className="h-[5px] bg-[linear-gradient(90deg,var(--color-red)_50%,var(--color-blue)_50%)]" />
       </header>
-      {announcement && <AnnouncementBar announcement={announcement} />}
+      {announcement && <AnnouncementBar announcement={announcement} edit={person.isAdmin} />}
       <main
         className={`mx-auto w-full px-4 pt-6 pb-24 sm:px-6 sm:pt-8 ${wide ? 'max-w-[1040px]' : 'max-w-[800px]'}`}
       >
@@ -65,26 +65,37 @@ export async function HubFrame({
   )
 }
 
-/** The announcement: its text, all of it the link where it has one. */
-function AnnouncementBar({ announcement }: { announcement: Announcement }) {
+/** The announcement: its text, all of it the link where it has one; for admins, its Edit. */
+function AnnouncementBar({ announcement, edit }: { announcement: Announcement; edit: boolean }) {
   const link = webLink(announcement.url)
   return (
-    <div className="border-b-2 border-ink bg-blue-tint" data-testid="announcement">
-      <p className="mx-auto w-full max-w-[1040px] px-4 py-2.5 text-[15px] font-bold sm:px-6">
-        {link ? (
-          <a
-            href={link.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline decoration-blue decoration-2 underline-offset-2 hover:text-blue"
+    <div className="border-b-2 border-ink bg-blue-tint">
+      <div className="mx-auto flex w-full max-w-[1040px] items-baseline gap-4 px-4 py-2.5 sm:px-6">
+        <p className="min-w-0 flex-1 text-[15px] font-bold" data-testid="announcement">
+          {link ? (
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline decoration-blue decoration-2 underline-offset-2 hover:text-blue"
+            >
+              {announcement.text}
+              <ExternalMark />
+            </a>
+          ) : (
+            announcement.text
+          )}
+        </p>
+        {edit && (
+          <Link
+            href="/announcement"
+            className={`${quietAction} flex-none`}
+            data-testid="edit-announcement"
           >
-            {announcement.text}
-            <ExternalMark />
-          </a>
-        ) : (
-          announcement.text
+            Edit
+          </Link>
         )}
-      </p>
+      </div>
     </div>
   )
 }

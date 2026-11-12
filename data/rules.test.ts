@@ -22,6 +22,7 @@ import {
   listMembers,
   listOwnMemberships,
   listWaiting,
+  removeMember,
   undoDecision,
 } from './memberships'
 import type { Person } from './people'
@@ -1497,5 +1498,58 @@ describe('rule 17: an admin joins a stream or a local group at once, without an 
 
     expect(await prisma.membership.count()).toBe(4)
     expect((await own(applicant))?.status).toBe('pending')
+  })
+})
+
+describe('rule 19: the lead of a group and admins remove a member', () => {
+  it('lets the lead remove a member, who may apply again', async () => {
+    expect(await removeMember(lead, stream.id, member.id)).toBe(true)
+
+    expect(await getGroup(member, 'town-halls')).toMatchObject({
+      membership: null,
+      memberContent: null,
+    })
+    expect(await listMembers(lead, stream.id)).toEqual([])
+    expect((await getGroup(member, 'iowa-city'))?.membership).toBe('member') // only that group
+    expect(await removeMember(lead, stream.id, member.id)).toBe(false) // gone already
+    expect(await applyTo(member, stream.id, 'Let me in again')).not.toBeNull()
+  })
+
+  it('lets an admin remove anyone, themselves included', async () => {
+    expect(await removeMember(admin, localGroup.id, member.id)).toBe(true)
+    await admitAdmin(admin, 'town-halls')
+    expect(await removeMember(admin, stream.id, admin.id)).toBe(true)
+    expect((await getGroup(admin, 'town-halls'))?.membership).toBeNull()
+  })
+
+  it('removes a member of a stream without application, who may join again', async () => {
+    const open = await createGroup({ kind: 'open_stream', slug: 'share-the-video' })
+    await joinOpenStream(stranger, 'share-the-video')
+
+    expect(await removeMember(stranger, open.id, stranger.id)).toBe(false) // nobody leaves alone
+    expect(await removeMember(admin, open.id, stranger.id)).toBe(true)
+    expect((await getGroup(stranger, 'share-the-video'))?.membership).toBeNull()
+    expect(await joinOpenStream(stranger, 'share-the-video')).toBe(true)
+  })
+
+  it('removes nobody’s being lead: not the lead themselves, not an admin', async () => {
+    await createMembership(lead.id, stream.id, 'member')
+    expect(await removeMember(lead, stream.id, lead.id)).toBe(false)
+    expect(await removeMember(admin, stream.id, lead.id)).toBe(false)
+    expect((await getGroup(lead, 'town-halls'))?.membership).toBe('member')
+  })
+
+  it('lets nobody else remove anyone, and removes nobody who is no member, or of a vacancy', async () => {
+    for (const person of [member, applicant, stranger, otherLead]) {
+      expect(await removeMember(person, stream.id, member.id)).toBe(false)
+    }
+    expect(await removeMember(lead, localGroup.id, member.id)).toBe(false) // not their group
+    expect(await removeMember(lead, stream.id, applicant.id)).toBe(false) // waits
+    expect(await removeMember(lead, stream.id, rejected.id)).toBe(false)
+    const vacancy = await createGroup({ kind: 'vacancy', slug: 'media' })
+    await createMembership(stranger.id, vacancy.id, 'member')
+    expect(await removeMember(admin, vacancy.id, stranger.id)).toBe(false)
+
+    expect(await prisma.membership.count()).toBe(5)
   })
 })

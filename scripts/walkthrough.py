@@ -464,6 +464,7 @@ def member(w):
     w.sign_in("member")
     expect(tid("announcement")).to_be_visible()
     expect(tid("announcement-link")).to_have_count(0)
+    expect(tid("edit-announcement")).to_have_count(0)
     assert w.cards("yours") == ["card-getting-started", "card-detroit-area", "card-town-halls"], w.cards("yours")
     expect(tid("card-detroit-area")).to_contain_text("Next meeting: Thu Nov 12, 7 pm · Royal Oak Public Library")
     expect(tid("card-town-halls")).to_contain_text("Up next: Prepare your question")
@@ -642,6 +643,19 @@ def lead(w):
     tid("decided-application").first.get_by_test_id("undo-decision").click()
     expect(tid("application")).to_have_count(2)
     expect(tid("application").last).to_contain_text("Kevin Doyle")
+    # Remove beside a member (rule 19) opens its button, a button of the form too: they are out, with their decided
+    # application, and nobody is emailed.
+    maria = tid("manage-member").filter(has_text="Maria Gonzalez")
+    maria.get_by_test_id("remove-member").locator("summary").click()
+    expect(maria.get_by_test_id("remove-member-confirm")).to_have_text("Remove Maria Gonzalez")
+    page.get_by_label("Commitment").fill("About 4 hours a month")
+    w.shot("manage-remove-member")
+    maria.get_by_test_id("remove-member-confirm").click()
+    expect(page).to_have_url(re.compile(r"/manage/town-halls#members$"))
+    expect(page.get_by_label("Commitment")).to_have_value("About 4 hours a month")  # saved by Remove
+    expect(tid("manage-member")).to_have_count(1)
+    expect(tid("manage-member")).to_contain_text("Morgan Lee")
+    expect(tid("decided-application").filter(has_text="Maria Gonzalez")).to_have_count(0)
     tid("back").click()
     expect(tid("manage")).to_have_text("Manage 2")
     tid("manage").click()
@@ -952,6 +966,7 @@ def admin(w):
     # "Add to the hub": the kinds, each opening its form, and the announcement bar.
     w.home()
     expect(tid("announcement")).to_contain_text("March for an AI Treaty")
+    expect(tid("edit-announcement")).to_have_attribute("href", "/announcement")  # for admins, in the bar itself
     tid("add-to-hub").click()
     expect(tid("page-head")).to_contain_text("Add to the hub")
     expect(page.locator("main a[data-testid^=add-]")).to_have_text(["Stream", "Local group", "Vacancy"])
@@ -1048,6 +1063,15 @@ def admin(w):
     expect(tid("lead")).to_have_text("Morgan Lee")
     tid("manage").click()
     expect(tid("manage-members").locator("li")).to_contain_text(["Morgan Lee · lead", "Pat Morgan"])
+    # Remove (rule 19): none beside the lead; the admin, who led it before, removes themselves.
+    expect(tid("manage-member").filter(has_text="Morgan Lee").get_by_test_id("remove-member")).to_have_count(0)
+    pat = tid("manage-member").filter(has_text="Pat Morgan")
+    pat.get_by_test_id("remove-member").locator("summary").click()
+    expect(pat.get_by_test_id("remove-member-confirm")).to_have_text("Remove Pat Morgan")
+    w.shot("manage-remove-self")
+    pat.get_by_test_id("remove-member-confirm").click()
+    expect(page).to_have_url(re.compile(r"/manage/phones#members$"))
+    expect(tid("manage-member")).to_have_count(1)
 
     # The Discord channel: the field takes the link or the id of a channel that exists, and says why not.
     page.get_by_label("Discord channel").fill("phone-banking")
@@ -1060,8 +1084,9 @@ def admin(w):
     tid("save").click()  # each value that was not taken (without a Discord server, none answers)
     expect(tid("admin").get_by_test_id("notice")).to_have_text(["Nobody has signed up with that email.", "Discord did not answer. Try again."])
     w.home()
-    assert w.cards("join-stream") == ["card-campus-groups", "card-op-eds", "card-social-media"], w.cards("join-stream")
-    assert w.cards("yours") == ["card-getting-started", "card-phones", "card-town-halls"], w.cards("yours")
+    # Out of Phone banking, the admin finds it to join again.
+    assert w.cards("join-stream") == ["card-campus-groups", "card-op-eds", "card-phones", "card-social-media"], w.cards("join-stream")
+    assert w.cards("yours") == ["card-getting-started", "card-town-halls"], w.cards("yours")
 
     # A lead nobody has signed up as: the stream is there all the same, led by the admin, and its Manage says so.
     w.goto("/manage?kind=stream")
