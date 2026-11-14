@@ -35,7 +35,9 @@ describe('Markdown', () => {
     expect(html('[Getting started](/s/getting-started)')).toContain('href="/s/getting-started"')
     expect(html('[Step 2](/s/town-halls/2)')).toContain('href="/s/town-halls/2"')
     expect(html('[Your hub](/)')).toContain('href="/"')
-    expect(html('[Write us](mailto:hello@pfpai.org)')).toContain('href="mailto:hello@pfpai.org"')
+    expect(html('[Write us](mailto:hello@peopleforapause.org)')).toContain(
+      'href="mailto:hello@peopleforapause.org"',
+    )
   })
 
   it('links nothing else: the words stay, the link goes', () => {

@@ -78,7 +78,7 @@ describe('webLink', () => {
     }
     expect(webLink('JAVASCRIPT:alert(1)')).toBeNull()
     expect(webLink('data:text/html,<script>alert(1)</script>')).toBeNull()
-    expect(webLink('mailto:hello@pfpai.org')).toBeNull()
+    expect(webLink('mailto:hello@peopleforapause.org')).toBeNull()
   })
 })
 

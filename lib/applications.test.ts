@@ -121,7 +121,7 @@ describe('the emails', () => {
 
     expect(outbox).toMatchObject([{ to: 'jo@example.com', subject: 'You’re in: Town halls' }])
     expect(outbox[0].text).toContain('https://hub.test/s/town-halls')
-    expect(outbox[0].replyTo).toBe('felix@pfpai.org')
+    expect(outbox[0].replyTo).toBeUndefined()
   })
 
   it('tells the rejected that they can apply again', async () => {
