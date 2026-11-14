@@ -33,7 +33,7 @@ describe('the welcome email', () => {
 
     const [email] = outbox
     expect(email).toMatchObject({
-      from: 'People for a Pause <hello@pfpai.org>',
+      from: 'People for a Pause <hello@peopleforapause.org>',
       to: 'jane@example.com',
       subject: 'Welcome to People for a Pause!',
       idempotencyKey: expect.stringMatching(/^welcome\//),
