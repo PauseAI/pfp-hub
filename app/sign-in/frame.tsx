@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { HubFrame } from '@/components/hub-frame'
-import { button, PageHead } from '@/components/ui'
+import { button, ExternalMark, PageHead, textLink } from '@/components/ui'
+import { JOIN_URL } from '@/lib/links'
 import { requestLink } from './actions'
 
 /** The frame of the pages a signed-out visitor sees: the hub's, without a person. */
@@ -52,4 +53,20 @@ export function LinkRequestForm({
 /** The button that signs in: the one main action of these pages. */
 export function SubmitButton({ children }: { children: ReactNode }) {
   return <button className={button.primary}>{children}</button>
+}
+
+/**
+ * Below the sign-in form and its "Check your inbox.": signing up is the website's form (Spec 4),
+ * and the sign-in page says nothing of whether an address has (CLAUDE.md, rule 8).
+ */
+export function SignUpLine() {
+  return (
+    <p className="mt-6 text-[15px] text-muted" data-testid="sign-up">
+      Not signed up yet?{' '}
+      <a href={JOIN_URL} className={`${textLink} text-ink`}>
+        Sign up
+        <ExternalMark />
+      </a>
+    </p>
+  )
 }

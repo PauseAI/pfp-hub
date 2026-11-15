@@ -3,6 +3,9 @@ import type { GroupKind } from '@/generated/prisma/client'
 /** The website's privacy page: at the foot of every page, and wherever the hub asks for data. */
 export const PRIVACY_URL = 'https://peopleforapause.org/privacy/'
 
+/** The website's signup form (Spec 4): the sign-in page links it for whoever has not signed up. */
+export const JOIN_URL = 'https://peopleforapause.org/join/'
+
 /** How to write markdown, in a minute: linked where a form's texts are markdown. */
 export const MARKDOWN_URL = 'https://commonmark.org/help/'
 
