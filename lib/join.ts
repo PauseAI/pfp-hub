@@ -149,7 +149,7 @@ export async function handleJoin(
       later(() => mirrorSignup(signup))
       if (env.HUB_LIVE) later(() => welcome(email))
     } else if (env.HUB_LIVE) {
-      later(() => deliverSignInLink(email))
+      later(() => deliverSignInLink(email, { signedUpAgain: true }))
     }
   } catch (error) {
     console.error('[join] database', error)

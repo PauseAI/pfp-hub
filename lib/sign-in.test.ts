@@ -66,7 +66,7 @@ describe('asking for a sign-in link', () => {
   it('mails a link that leads on to the page that was asked for', async () => {
     await createPerson({ email: 'jane@example.com', emailVerified: true })
 
-    await deliverSignInLink('jane@example.com', '/manage/town-halls')
+    await deliverSignInLink('jane@example.com', { next: '/manage/town-halls' })
 
     const [email] = outbox
     const url =
@@ -81,8 +81,8 @@ describe('asking for a sign-in link', () => {
   it('mails a link to the main page when what was asked for is no page of the hub', async () => {
     await createPerson({ email: 'jane@example.com', emailVerified: true })
 
-    await deliverSignInLink('jane@example.com', 'https://evil.example/')
-    await deliverSignInLink('jane@example.com', '//evil.example')
+    await deliverSignInLink('jane@example.com', { next: 'https://evil.example/' })
+    await deliverSignInLink('jane@example.com', { next: '//evil.example' })
 
     for (const email of outbox) {
       expect(email.text).toMatch(/https:\/\/hub\.test\/sign-in\/link\?token=[\w-]{43}(?![\w&-])/)
