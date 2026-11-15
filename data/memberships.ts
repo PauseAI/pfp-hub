@@ -1,14 +1,22 @@
-import type { GroupKind } from '@/generated/prisma/client'
+import type { GroupKind, Prisma } from '@/generated/prisma/client'
 import { phaseOf, roundOf } from '@/lib/days'
 import { listAdminEmails, type Person } from './people'
 import { prisma } from './prisma'
-import { canManage, FOR_EVERYONE, managedBy, seesMemberContent, SHARED, visibleTo } from './rules'
+import {
+  canManage,
+  FOR_EVERYONE,
+  LEAVABLE,
+  managedBy,
+  seesMemberContent,
+  SHARED,
+  visibleTo,
+} from './rules'
 
 // Where a membership begins and ends (Spec 14, 18; for slice 3's Discord roles, Spec 23):
 // it begins in `decide` (Accept), in `admitAdmin` (an admin's "Join stream" or "Join group") and, for a lead,
 // in `addGroup` and `updateSettings` of data/manage.ts; it ends in `undoDecision` (Undo of an
 // acceptance: rejecting someone accepted is Undo, then Reject), in `removeMember` (Remove,
-// beside a member in Manage) and with the group in `removeGroup`. After each the actions bring the person's Discord roles up to date
+// beside a member in Manage), in `leave` (Leave, at the foot of the group's page) and with the group in `removeGroup`. After each the actions bring the person's Discord roles up to date
 // (lib/discord.ts). It also ends with the person (data/deletion.ts), whose roles are taken away before. A stream without application, which has no Discord, begins in
 // `joinOpenStream`; Getting started has no memberships, everyone is in it (rule 7); an
 // accepted vacancy makes nobody a member of anything (Spec 16) and has no channel.
@@ -349,14 +357,46 @@ export async function removeMember(
       userId,
       groupId,
       status: 'member',
-      group: {
-        AND: [
-          managedBy(person),
-          { kind: { in: [...SHARED, 'open_stream'] } },
-          { OR: [{ leadId: null }, { leadId: { not: userId } }] },
-        ],
-      },
+      group: { AND: [managedBy(person), leftBy(userId)] },
     },
   })
   return count > 0
+}
+
+/** Rules 19 and 21: the groups whose members leave, or are removed, but for their lead. */
+function leftBy(userId: string): Prisma.GroupWhereInput {
+  return {
+    kind: { in: [...LEAVABLE] },
+    OR: [{ leadId: null }, { leadId: { not: userId } }],
+  }
+}
+
+/**
+ * Rule 21: the person withdraws their application that waits (`pending`), to a stream, a
+ * local group or a vacancy, or leaves a stream, with or without application, or a local group
+ * they are a member of (`member`), unless they lead it. Their membership is gone, as if there
+ * had been none, with what they wrote: they may apply, or join, again, and a member's Discord
+ * role ends (the caller's `syncRolesLogged`). Nobody is emailed. Returns the group; null,
+ * changing nothing, for anything else: also for an application decided in the meantime, and
+ * for a lead named in the meantime.
+ */
+export async function leave(
+  person: Person,
+  slug: string,
+  status: 'pending' | 'member',
+): Promise<{ kind: GroupKind; slug: string } | null> {
+  const group = await prisma.group.findUnique({
+    where: { slug },
+    select: { id: true, kind: true, slug: true },
+  })
+  if (!group) return null
+  const { count } = await prisma.membership.deleteMany({
+    where: {
+      userId: person.id,
+      groupId: group.id,
+      status,
+      ...(status === 'member' && { group: leftBy(person.id) }),
+    },
+  })
+  return count > 0 ? { kind: group.kind, slug: group.slug } : null
 }

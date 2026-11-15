@@ -21,6 +21,7 @@ import {
   listApplications,
   listMembers,
   listOwnMemberships,
+  leave,
   listWaiting,
   removeMember,
   undoDecision,
@@ -1602,7 +1603,7 @@ describe('rule 19: the lead of a group and admins remove a member', () => {
     const open = await createGroup({ kind: 'open_stream', slug: 'share-the-video' })
     await joinOpenStream(stranger, 'share-the-video')
 
-    expect(await removeMember(stranger, open.id, stranger.id)).toBe(false) // nobody leaves alone
+    expect(await removeMember(stranger, open.id, stranger.id)).toBe(false) // that is Leave (21)
     expect(await removeMember(admin, open.id, stranger.id)).toBe(true)
     expect((await getGroup(stranger, 'share-the-video'))?.membership).toBeNull()
     expect(await joinOpenStream(stranger, 'share-the-video')).toBe(true)
@@ -1651,5 +1652,82 @@ describe('rule 20: a person deletes their own account, unless they are an admin 
 
     await updateSettings(admin, stream.id, { leadEmail: otherLead.email })
     expect(await deleteOwnAccount(lead)).toBe(true)
+  })
+})
+
+describe('rule 21: a person withdraws their application that waits, and leaves what they are in', () => {
+  it('lets a member leave a stream, with what they wrote, and apply again', async () => {
+    expect(await leave(member, 'town-halls', 'member')).toEqual({
+      kind: 'stream',
+      slug: 'town-halls',
+    })
+
+    expect(await getGroup(member, 'town-halls')).toMatchObject({
+      membership: null,
+      memberContent: null,
+    })
+    const left = await listApplications(lead, stream.id)
+    expect(left?.map(({ user }) => user.name)).toEqual(['Applicant', 'Rejected'])
+    expect(await getProfile(lead, member.id)).toBeNull() // the lead of what they left no more
+    expect((await getGroup(member, 'iowa-city'))?.membership).toBe('member') // only that group
+    expect(await leave(member, 'town-halls', 'member')).toBeNull() // gone already
+    expect(await applyTo(member, stream.id, 'Let me in again')).not.toBeNull()
+  })
+
+  it('lets a member leave a local group, and a stream without application, which they may join again', async () => {
+    expect(await leave(member, 'iowa-city', 'member')).toEqual({
+      kind: 'local_group',
+      slug: 'iowa-city',
+    })
+    expect(await listMembers(otherLead, localGroup.id)).toEqual([])
+
+    await createGroup({ kind: 'open_stream', slug: 'share-the-video' })
+    await joinOpenStream(stranger, 'share-the-video')
+    expect(await leave(stranger, 'share-the-video', 'member')).not.toBeNull()
+    expect((await getGroup(stranger, 'share-the-video'))?.membership).toBeNull()
+    expect(await joinOpenStream(stranger, 'share-the-video')).toBe(true)
+  })
+
+  it('lets an applicant withdraw an application that waits, to a stream or a vacancy, and apply again', async () => {
+    expect(await leave(applicant, 'town-halls', 'member')).toBeNull() // waits: that is Withdraw
+    expect(await leave(applicant, 'town-halls', 'pending')).toEqual({
+      kind: 'stream',
+      slug: 'town-halls',
+    })
+
+    expect((await getGroup(applicant, 'town-halls'))?.membership).toBeNull()
+    expect(await listWaiting(admin)).toEqual([])
+    expect(await getProfile(lead, applicant.id)).toBeNull()
+    expect(await applyTo(applicant, stream.id, 'Let me in after all')).not.toBeNull()
+
+    const vacancy = await createGroup({ kind: 'vacancy', slug: 'media' })
+    await applyTo(stranger, vacancy.id, 'I wrote for a paper')
+    expect(await leave(stranger, 'media', 'pending')).toEqual({ kind: 'vacancy', slug: 'media' })
+    expect(await listOwnMemberships(stranger)).toEqual([])
+  })
+
+  it('keeps the lead in the group they lead, until someone else leads it', async () => {
+    await createMembership(lead.id, stream.id, 'member')
+    expect(await leave(lead, 'town-halls', 'member')).toBeNull()
+    expect((await getGroup(lead, 'town-halls'))?.membership).toBe('member')
+
+    await updateSettings(admin, stream.id, { leadEmail: otherLead.email })
+    expect(await leave(lead, 'town-halls', 'member')).not.toBeNull()
+    expect((await getGroup(lead, 'town-halls'))?.membership).toBeNull()
+  })
+
+  it('ends nothing else: no decision, nobody else’s membership, no accepted vacancy', async () => {
+    expect(await leave(rejected, 'town-halls', 'pending')).toBeNull() // decided
+    expect(await leave(rejected, 'town-halls', 'member')).toBeNull()
+    for (const person of [lead, admin, stranger]) {
+      expect(await leave(person, 'town-halls', 'pending')).toBeNull() // the applicant's is theirs
+      expect(await leave(person, 'town-halls', 'member')).toBeNull()
+    }
+    const vacancy = await createGroup({ kind: 'vacancy', slug: 'media' })
+    await createMembership(stranger.id, vacancy.id, 'member') // accepted: a call follows
+    expect(await leave(stranger, 'media', 'member')).toBeNull()
+    expect(await leave(member, 'no-such-group', 'member')).toBeNull()
+
+    expect(await prisma.membership.count()).toBe(5)
   })
 })

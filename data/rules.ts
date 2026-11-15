@@ -66,6 +66,11 @@ import type { Person } from './people'
  *     (data/deletion.ts): not while they are an admin or lead a group, which someone else
  *     takes over first. Nobody deletes anyone else's in the hub; the team does, on request,
  *     with `npm run delete-person`.
+ * 21. A person withdraws an application of theirs that waits, and leaves a stream, with or
+ *     without application, or a local group they are a member of: not one they lead, which
+ *     someone else leads first (11). The membership ends as if there had been none (19), with
+ *     what they wrote, and nobody is emailed; they may apply, or join, again. Nobody leaves
+ *     Getting started (7), and nobody but the person ends their application this way.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
@@ -81,6 +86,13 @@ type Led = Pick<Group, 'leadId'>
  * of nothing (Spec 16).
  */
 export const SHARED: readonly GroupKind[] = ['stream', 'local_group']
+
+/**
+ * Rules 19 and 21: the kinds whose members leave, or are removed: a stream, with or without
+ * application, and a local group. Nobody leaves Getting started (7), and whoever is accepted
+ * for a vacancy is a member of nothing (Spec 16).
+ */
+export const LEAVABLE: readonly GroupKind[] = [...SHARED, 'open_stream']
 
 /** Rule 7: the kind everyone signed in is a member of, without a membership: Getting started. */
 export const FOR_EVERYONE: GroupKind = 'getting_started'
