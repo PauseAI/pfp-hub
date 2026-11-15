@@ -68,8 +68,9 @@ export function ProfileView({
 }
 
 /**
- * What someone answered of the onboarding's two optional questions (Spec 6), each under its
- * question: on a profile and on an application in Manage. `first` is their first name; null
+ * What someone answered of the onboarding's questions of why and what work (Spec 6), each
+ * under its question: on a profile and on an application in Manage. Whoever onboarded before
+ * they were required may have left them empty. `first` is their first name; null
  * where they are the one who reads it.
  */
 export function MoreAnswers({
@@ -131,8 +132,7 @@ export function ZipField({ defaultValue }: { defaultValue: string }) {
 }
 
 /**
- * The onboarding's questions (Spec 6), as they were answered: about yourself and your hours
- * are needed; why you care about AI risk and what work you might do are not.
+ * The onboarding's questions (Spec 6), as they were answered, all four needed.
  */
 export function OnboardingFields({
   person,
@@ -153,7 +153,7 @@ export function OnboardingFields({
         name="why"
         label="Why do you care about AI risk?"
         defaultValue={person.whyAiRisk ?? ''}
-        optional
+        required
         rows={3}
         maxLength={ABOUT_MAX}
         testId="why"
@@ -163,7 +163,7 @@ export function OnboardingFields({
         label="What kind of work might you want to do?"
         note="For example: social media, local organizing, meeting with Congress, writing or design."
         defaultValue={person.wantedWork ?? ''}
-        optional
+        required
         rows={2}
         maxLength={ABOUT_MAX}
         testId="work"

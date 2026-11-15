@@ -66,7 +66,8 @@ model User {
   state                    String?
   /// Where the signup came from: the form's `src`.
   source                   String?
-  /// The onboarding's answers (Spec 6): about and hours required, the other two optional.
+  /// The onboarding's answers (Spec 6), all required; why AI risk and wanted work only since
+  /// 2026-11-15, so whoever onboarded before may have none.
   about                    String?
   whyAiRisk                String?   @map("why_ai_risk")
   wantedWork               String?   @map("wanted_work")

@@ -304,14 +304,17 @@ async function main() {
   )
   const answers = formOf(welcome.html)
   answers.set('about', 'I am the smoke test.')
+  answers.set('why', 'So that the hub works.')
+  answers.set('work', 'Testing.')
   answers.set('hours', 'from_1_to_2')
   const onboarded = await post('/welcome', answers, { cookie })
   check(
-    'both answers open the hub and are on the profile',
+    'the answers open the hub and are on the profile',
     onboarded.status === 303 &&
       onboarded.headers.get('location') === '/' &&
-      sql("select about, hours from users where email = 'smoke@example.com'") ===
-        'I am the smoke test.|from_1_to_2',
+      sql(
+        "select about, why_ai_risk, wanted_work, hours from users where email = 'smoke@example.com'",
+      ) === 'I am the smoke test.|So that the hub works.|Testing.|from_1_to_2',
   )
   const home = await page('/')
   check('the hub knows who is signed in', home.status === 200 && home.html.includes('Hi Smoke'))
@@ -514,6 +517,8 @@ async function main() {
   const onboarding = '/welcome?next=%2Fs%2Fsocial-media%2F1'
   const answers2 = formOf(await (await get(onboarding, { cookie: second })).text())
   answers2.set('about', 'I came by a link.')
+  answers2.set('why', 'A friend told me.')
+  answers2.set('work', 'Anything.')
   answers2.set('hours', 'under_1')
   const through = await post(onboarding, answers2, { cookie: second })
   check(

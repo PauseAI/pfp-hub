@@ -115,21 +115,22 @@ def newcomer(w):
     """Onboarding, then everything a volunteer who is in nothing can see and do."""
     page, tid = w.page, w.tid
 
-    # Onboarding (Spec 6): the first visit goes there, every page sends there; about yourself and hours are required,
-    # why AI risk and what work are not.
+    # Onboarding (Spec 6): the first visit goes there, every page sends there; all four questions are required.
     w.sign_in("new", shot=True)
     expect(tid("onboarding-form")).to_be_visible()
     w.goto("/groups")
     expect(tid("onboarding-form")).to_be_visible()
     tid("onboarding-next").click()
-    expect(tid("onboarding-form")).to_be_visible()  # the browser keeps you here until both are filled in
+    expect(tid("onboarding-form")).to_be_visible()  # the browser keeps you here until all are filled in
     expect(tid("onboarding-form").locator("label, legend")).to_have_text([
         "Tell us about yourself",
-        "Why do you care about AI risk? (optional)",
-        "What kind of work might you want to do? (optional)",
+        "Why do you care about AI risk?",
+        "What kind of work might you want to do?",
         re.compile(r"^How many hours a week"),
         *[re.compile(r"hour")] * 5,
     ])
+    for field in ("about", "why", "work"):
+        expect(tid(field)).to_have_attribute("required", "")
     expect(tid("work-note")).to_contain_text("social media, local organizing")
     tid("about").fill("I'm a nurse in Ann Arbor and a mom of two.")
     tid("why").fill("AI companies are racing to build superintelligence, and nobody is stopping them.")
@@ -186,13 +187,13 @@ def newcomer(w):
     page.get_by_label("ZIP code").fill("60605")
     tid("hours").get_by_text("Over 10 hours").click()
     expect(tid("why")).to_have_value("AI companies are racing to build superintelligence, and nobody is stopping them.")
-    tid("work").fill("")  # an optional answer can be taken back
+    tid("work").fill("Social media, maybe.")
     expect(tid("privacy")).to_be_visible()
     w.shot("profile-edit")
     tid("save-profile").click()
     expect(tid("page-head")).to_contain_text("Jo Miller-Smith")
     expect(tid("answer-why")).to_be_visible()
-    expect(tid("answer-work")).to_have_count(0)
+    expect(tid("answer-work")).to_contain_text("Social media, maybe.")
     expect(tid("page-head")).to_contain_text("Illinois")
     expect(tid("page-head")).to_contain_text("Over 10 hours a week")
     expect(tid("me")).to_have_text("JM")

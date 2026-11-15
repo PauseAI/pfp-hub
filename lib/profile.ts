@@ -17,27 +17,22 @@ export const ABOUT_MAX = 2000
 
 const length = (text: string) => Array.from(text).length
 
-/** An answer that may be left empty: null for none, undefined for one that is too long. */
-function optional(form: FormData, field: string): string | null | undefined {
+/** An answer of text: null for none, or for one that is too long. */
+function answer(form: FormData, field: string): string | null {
   const text = lines(form.get(field))
-  if (length(text) > ABOUT_MAX) return undefined
-  return text || null
+  return text && length(text) <= ABOUT_MAX ? text : null
 }
 
 function answers(form: FormData) {
-  const about = lines(form.get('about'))
+  const about = answer(form, 'about')
+  const whyAiRisk = answer(form, 'why')
+  const wantedWork = answer(form, 'work')
   const hours = oneLine(form.get('hours'))
-  const whyAiRisk = optional(form, 'why')
-  const wantedWork = optional(form, 'work')
-  if (!about || length(about) > ABOUT_MAX || !Object.hasOwn(HOURS, hours)) return null
-  if (whyAiRisk === undefined || wantedWork === undefined) return null
+  if (!about || !whyAiRisk || !wantedWork || !Object.hasOwn(HOURS, hours)) return null
   return { about, whyAiRisk, wantedWork, hours: hours as Hours }
 }
 
-/**
- * The onboarding's answers (Spec 6): null unless the two that are needed, about text and
- * hours, are there and all are sound. Why AI risk and what work may be left empty (null).
- */
+/** The onboarding's answers (Spec 6): null unless all four are there and sound. */
 export const readOnboarding = answers
 
 /** What a person may change of their profile (Spec 17); null unless all of it is sound. */

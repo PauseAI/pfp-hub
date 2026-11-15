@@ -19,7 +19,7 @@ export default async function EditProfilePage({ searchParams }: PageProps<'/me/e
         action={saveProfile}
         notice={
           error
-            ? 'A name, a five-digit ZIP code, a few words about you and your hours are needed.'
+            ? 'A name, a five-digit ZIP code and an answer to each question are needed.'
             : undefined
         }
         testId="profile-form"
