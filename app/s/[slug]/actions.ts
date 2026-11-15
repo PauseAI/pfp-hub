@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
-import { admitAdmin, joinOpenStream } from '@/data/memberships'
+import { admitAdmin, joinOpenStream, leave } from '@/data/memberships'
 import { setStepDone } from '@/data/progress'
 import { syncRolesLogged } from '@/lib/discord'
 import { groupPath, stepPath } from '@/lib/links'
@@ -33,6 +33,29 @@ export async function joinAsAdmin(formData: FormData): Promise<void> {
   if (group) after(() => syncRolesLogged(person.id))
   revalidatePath('/', 'layout')
   redirect(group ? groupPath(group) : '/')
+}
+
+/**
+ * Leave and Withdraw (rule 21), on the page of what the person is in or waits on: out, and back
+ * to that page, where Apply (or Join) stands again.
+ */
+async function leaveAs(formData: FormData, status: 'pending' | 'member'): Promise<never> {
+  const person = await requireOnboarded()
+  const group = await leave(person, oneLine(formData.get('slug')), status)
+  // A member's Discord role ends with the membership; an application that waits has none.
+  if (group && status === 'member') after(() => syncRolesLogged(person.id))
+  revalidatePath('/', 'layout')
+  redirect(group ? groupPath(group) : '/')
+}
+
+/** Leave, at the foot of the page of a stream or a local group the person is a member of. */
+export async function leaveGroup(formData: FormData): Promise<void> {
+  await leaveAs(formData, 'member')
+}
+
+/** Withdraw, below an application that waits. */
+export async function withdrawApplication(formData: FormData): Promise<void> {
+  await leaveAs(formData, 'pending')
 }
 
 async function mark(formData: FormData, done: boolean): Promise<never> {

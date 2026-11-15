@@ -425,6 +425,19 @@ def far_away(w):
     expect(page).to_have_url(re.compile(r"/v/start-a-local-group$"))
     expect(tid("pending")).to_contain_text("We’ll get in touch by email.")
 
+    # Withdraw (rule 21), below an application that waits: it is gone, and Apply to join stands there again.
+    w.goto("/s/op-eds")
+    tid("withdraw").locator("summary").click()
+    expect(tid("withdraw-confirm")).to_have_text("Withdraw")
+    w.shot("stream-withdraw")
+    tid("withdraw-confirm").click()
+    expect(page).to_have_url(re.compile(r"/s/op-eds$"))
+    for gone in ("pending", "badge", "withdraw"):
+        expect(tid(gone)).to_have_count(0)
+    expect(tid("apply")).to_be_visible()
+    w.home()
+    assert "card-op-eds" in w.cards("join-stream"), w.cards("join-stream")
+
     # Getting started and a stream without application take no application; a hidden stream is nowhere (rule 14).
     w.lost = True
     for path in ("/apply/getting-started", "/apply/social-media", "/s/campus-groups", "/apply/campus-groups"):
@@ -450,7 +463,10 @@ def applicant(w):
 
     w.open_card("town-halls")
     expect(tid("page-head").get_by_test_id("badge")).to_have_text("Pending")
-    expect(tid("pending")).to_have_text(re.compile(r"Application sent\s*Dana usually reviews applications within two days\.$"))
+    expect(tid("pending")).to_have_text(
+        re.compile(r"Application sent\s*Dana usually reviews applications within two days\.\s*Withdraw application\s*Withdraw$")
+    )
+    expect(tid("withdraw-confirm")).to_be_hidden()  # behind "Withdraw application"
     expect(tid("apply")).to_have_count(0)
     expect(tid("instructions")).to_have_count(0)
     w.shot("stream-pending")
@@ -529,6 +545,8 @@ def member(w):
     expect(tid("step-next")).to_contain_text("Prepare your question")
     order = [tid(part).bounding_box()["y"] for part in ("discord", "about", "steps", "instructions", "resources")]
     assert order == sorted(order), order  # the steps first, the instructions and the resources below
+    expect(tid("leave").locator("summary")).to_have_text("Leave stream")  # at the foot (rule 21)
+    expect(tid("leave-confirm")).to_be_hidden()
     w.shot("stream-member")
     tid("about").locator("summary").click()
     expect(tid("about")).to_contain_text("where elected officials face their voters")
@@ -593,6 +611,22 @@ def member(w):
     expect(tid("instructions")).to_contain_text("which town hall you went to")
     w.shot("stream-past-member")
 
+    # Leave (rule 21), at the foot of a group's page: out of the local group, which the main page offers again.
+    w.goto("/g/detroit-area")
+    tid("leave").locator("summary").click()
+    expect(tid("leave").locator("summary")).to_have_text("Leave group")
+    expect(tid("leave-lead")).to_have_count(0)
+    w.shot("group-leave")
+    tid("leave-confirm").click()
+    expect(page).to_have_url(re.compile(r"/g/detroit-area$"))
+    for gone in ("badge", "members", "next-meeting", "leave"):
+        expect(tid(gone)).to_have_count(0)
+    expect(tid("apply")).to_have_text("Apply to join")
+    w.shot("group-left")
+    w.home()
+    assert w.cards("yours") == ["card-getting-started", "card-town-halls"], w.cards("yours")
+    assert w.cards("join-group") == ["card-detroit-area"], w.cards("join-group")
+
 
 def lead(w):
     """A lead who is no member: their stream is theirs, its member parts open, nothing to apply to. And Manage
@@ -627,6 +661,13 @@ def lead(w):
     expect(tid("steps").locator("a")).to_have_count(4)
     expect(tid("manage")).to_have_text("Manage 3")
     w.shot("stream-lead")
+    tid("leave").locator("summary").click()  # the lead leaves once someone else leads it (rule 21)
+    expect(tid("leave-confirm")).to_have_count(0)
+    expect(tid("leave-lead")).to_have_text(
+        "You lead Town halls. Before you can leave, someone else has to take over. Write to us with the Feedback "
+        "button in the corner of this page."
+    )
+    w.shot("stream-lead-leave")
     tid("steps").locator("a").first.click()
     expect(tid("page-head")).to_contain_text("Step 1 of 4")
     expect(tid("mark-done")).to_have_count(0)  # no member, no progress
@@ -911,6 +952,7 @@ def admin(w):
     expect(tid("about").locator("summary")).to_be_visible()
     expect(tid("join")).to_have_count(0)
     expect(tid("progress")).to_have_text("0 of 4 done")
+    expect(tid("leave").locator("summary")).to_have_text("Leave stream")
     w.shot("stream-admin-joined")
     tid("manage").click()
     expect(tid("manage-members").locator("li")).to_contain_text(["Morgan Lee", "Pat Morgan · Discord"])
@@ -997,12 +1039,12 @@ def admin(w):
     expect(tid("join")).to_have_text("Join group")  # an admin joins a local group at once too
     expect(tid("apply")).to_have_count(0)
     w.shot("group-admin")
-    expect(tid("members").locator("li")).to_have_count(5)
+    expect(tid("members").locator("li")).to_have_count(4)  # Morgan left
     expect(tid("page-head")).not_to_contain_text("mi from you")
 
     # Manage on every page: its members, what admins set, and a local group's own fields.
     tid("manage").click()
-    expect(tid("manage-members").locator("li")).to_have_count(5)
+    expect(tid("manage-members").locator("li")).to_have_count(4)
     expect(tid("manage-members")).to_contain_text("Maya Johnson · lead")
     expect(tid("manage-steps")).to_have_count(0)  # a local group has no steps
     expect(page.get_by_label("Lead’s email")).to_have_value("maya.johnson@seed.example")
@@ -1093,6 +1135,8 @@ def admin(w):
     expect(tid("page-head").get_by_test_id("open-discord")).to_have_text("Open Discord")  # a lead who has connected; no channel yet
     expect(tid("about").locator("summary")).to_be_visible()
     w.shot("stream-created")
+    tid("leave").locator("summary").click()
+    expect(tid("leave-lead")).to_have_text("You lead Phone banking. To leave, name another lead in Manage first.")
     tid("manage").click()
     expect(tid("manage-members").locator("li")).to_contain_text(["Pat Morgan · lead"])
     expect(tid("manage-step")).to_have_count(0)

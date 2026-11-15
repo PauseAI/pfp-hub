@@ -1,9 +1,10 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { join, joinAsAdmin } from '@/app/s/[slug]/actions'
+import { join, joinAsAdmin, leaveGroup, withdrawApplication } from '@/app/s/[slug]/actions'
 import type { GroupPage } from '@/data/groups'
 import { listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
+import { LEAVABLE } from '@/data/rules'
 import {
   eventDayLabel,
   firstNameOf,
@@ -30,6 +31,7 @@ import {
   MetaItem,
   MetaList,
   PageHead,
+  quietAction,
   StatusBadge,
   textLink,
   WaitingCount,
@@ -54,6 +56,10 @@ import {
 //
 // "About …" is open for whoever is no member, and folded for a member or the lead, whose page is
 // the steps.
+//
+// The way out (rule 21): "Withdraw application" below an application that waits, and "Leave
+// stream" ("Leave group") at the foot of the page of a stream or a local group, for a member; each
+// opens the button that does it. Its lead is told there how someone else takes over first.
 //
 // A stream's days (the revamp's Spec 3) stand in its head: when it runs, in the chip above its
 // title, and until when one applies while it is open. Once it is closed, or has ended, it says
@@ -166,6 +172,7 @@ export async function GroupView({
         <MemberParts group={group} content={group.memberContent} members={members} />
       )}
       {!group.memberContent && hasSteps(group.kind) && <Steps group={group} />}
+      {offersLeave(person, group) && <Leave person={person} group={group} />}
     </HubFrame>
   )
 }
@@ -311,7 +318,55 @@ function Pending({ group }: { group: GroupPage }) {
           within two days.
         </p>
       )}
+      <details className="mt-3" data-testid="withdraw">
+        <summary className={quietAction}>Withdraw application</summary>
+        <form action={withdrawApplication} className="mt-3">
+          <input type="hidden" name="slug" value={group.slug} />
+          <button className={button.danger} data-testid="withdraw-confirm">
+            Withdraw
+          </button>
+        </form>
+      </details>
     </section>
+  )
+}
+
+/**
+ * Whether the page offers Leave (rule 21): to a member of a stream, with or without
+ * application, or of a local group, and to its lead.
+ */
+function offersLeave(person: Person, group: GroupPage): boolean {
+  const isLead = group.lead?.id === person.id
+  return LEAVABLE.includes(group.kind) && (group.membership === 'member' || isLead)
+}
+
+/**
+ * Leave, at the foot of the page: it opens the button that takes the person out, as Remove in
+ * Manage would (rule 19). Its lead leaves only once someone else leads it, and is told how: an
+ * admin names another lead in Manage, anybody else writes to the team.
+ */
+function Leave({ person, group }: { person: Person; group: GroupPage }) {
+  return (
+    <details className="mt-12" data-testid="leave">
+      <summary className={quietAction}>
+        {group.kind === 'local_group' ? 'Leave group' : 'Leave stream'}
+      </summary>
+      {group.lead?.id === person.id ? (
+        <p className="mt-3" data-testid="leave-lead">
+          You lead {group.name}.{' '}
+          {person.isAdmin
+            ? 'To leave, name another lead in Manage first.'
+            : 'Before you can leave, someone else has to take over. Write to us with the Feedback button in the corner of this page.'}
+        </p>
+      ) : (
+        <form action={leaveGroup} className="mt-3">
+          <input type="hidden" name="slug" value={group.slug} />
+          <button className={button.danger} data-testid="leave-confirm">
+            Leave
+          </button>
+        </form>
+      )}
+    </details>
   )
 }
 
