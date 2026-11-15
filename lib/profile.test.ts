@@ -26,18 +26,14 @@ describe('readOnboarding', () => {
     })
   })
 
-  it('takes no answer to why and what work, nor one of spaces, as none', () => {
-    const needed = { about: sound.about, hours: sound.hours }
-    expect(readOnboarding(form(needed))).toMatchObject({ whyAiRisk: null, wantedWork: null })
-    expect(readOnboarding(form({ ...sound, why: ' \n ', work: '' }))).toMatchObject({
-      whyAiRisk: null,
-      wantedWork: null,
-    })
-  })
-
-  it('wants about text and hours, hours from the choice, and no answer too long', () => {
-    expect(readOnboarding(form({ ...sound, about: ' \n ' }))).toBeNull()
-    expect(readOnboarding(form({ about: 'I care.' }))).toBeNull()
+  it('wants all four answers, none of spaces, hours from the choice, and none too long', () => {
+    for (const field of ['about', 'why', 'work']) {
+      expect(readOnboarding(form({ ...sound, [field]: ' \n ' }))).toBeNull()
+      const without = form(sound)
+      without.delete(field)
+      expect(readOnboarding(without)).toBeNull()
+    }
+    expect(readOnboarding(form({ about: 'I care.', hours: sound.hours }))).toBeNull()
     for (const hours of ['', '2-5', 'constructor', 'OVER_10']) {
       expect(readOnboarding(form({ ...sound, hours }))).toBeNull()
     }
@@ -60,11 +56,9 @@ describe('readProfile', () => {
     })
   })
 
-  it('takes away an answer to why or what work that was emptied', () => {
-    expect(readProfile(form({ ...sound, why: '', work: '' }))).toMatchObject({
-      whyAiRisk: null,
-      wantedWork: null,
-    })
+  it('takes no answer to why or what work away', () => {
+    expect(readProfile(form({ ...sound, why: '' }))).toBeNull()
+    expect(readProfile(form({ ...sound, work: '' }))).toBeNull()
   })
 
   it('wants a name and a ZIP code of five digits', () => {
