@@ -1296,6 +1296,7 @@ def leaver(w):
     tid("delete-confirm").click()
     expect(page).to_have_url(URL + "/sign-in?deleted=1")
     expect(tid("sign-in-status")).to_have_text("Your account has been deleted.")
+    expect(tid("sign-up")).to_have_count(0)
     w.shot("account-deleted")
     w.goto("/me")
     expect(page.get_by_role("button", name="Email me a sign-in link")).to_be_visible()  # the cookie is gone
@@ -1310,7 +1311,15 @@ def run(browser, width, options):
     signed_out = Walk(browser, width, options, shots, errors)
     signed_out.goto("/")
     expect(signed_out.page.get_by_role("button", name="Email me a sign-in link")).to_be_visible()
+    # Whoever has not signed up finds the website's form, below the form and below its answer,
+    # which is the same for an address nobody has (Spec 5).
+    expect(signed_out.tid("sign-up").locator("a")).to_have_attribute("href", "https://peopleforapause.org/join/")
     signed_out.shot("sign-in")
+    signed_out.page.get_by_label("Email").fill("nobody@seed.example")
+    signed_out.page.get_by_role("button", name="Email me a sign-in link").click()
+    expect(signed_out.tid("sign-in-status")).to_have_text("Check your inbox.")
+    expect(signed_out.tid("sign-up")).to_be_visible()
+    signed_out.shot("sign-in-sent")
     # A link into the hub meets the sign-in page, which keeps where it pointed; never another site.
     signed_out.goto("/manage/town-halls")
     expect(signed_out.page).to_have_url(URL + "/sign-in?next=%2Fmanage%2Ftown-halls")

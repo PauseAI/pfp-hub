@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { pageAfterSignIn } from '@/lib/links'
 import { currentPerson } from '@/lib/session'
-import { LinkRequestForm, SignInFrame } from './frame'
+import { LinkRequestForm, SignInFrame, SignUpLine } from './frame'
 
 const notices: Record<string, string> = {
   invalid: 'Enter a valid email address.',
@@ -20,6 +20,7 @@ export default async function SignInPage({ searchParams }: PageProps<'/sign-in'>
         <p role="status" className="text-lg" data-testid="sign-in-status">
           {sent ? 'Check your inbox.' : 'Your account has been deleted.'}
         </p>
+        {sent && <SignUpLine />}
       </SignInFrame>
     )
   }
@@ -30,6 +31,7 @@ export default async function SignInPage({ searchParams }: PageProps<'/sign-in'>
       }
     >
       <LinkRequestForm label="Email me a sign-in link" next={next} />
+      <SignUpLine />
     </SignInFrame>
   )
 }

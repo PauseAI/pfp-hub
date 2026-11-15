@@ -3,8 +3,9 @@ import { ActionButton, EmailLayout, Paragraph } from './layout'
 export const signInSubject = 'Your sign-in link for People for a Pause'
 
 /**
- * Sent when someone asks for a link on the sign-in page (Spec 5). It names nobody: whoever
- * signed an address up typed the name next to it, and that may not have been its owner.
+ * Sent when someone asks for a link on the sign-in page (Spec 5), and when an address the hub
+ * has is signed up again on the website (Spec 4). It names nobody: whoever signed an address up
+ * typed the name next to it, and that may not have been its owner.
  */
 export function SignInEmail({ url }: { url: string }) {
   return (

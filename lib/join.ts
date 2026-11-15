@@ -9,6 +9,7 @@ import { env } from './env'
 import { visitorOf } from './netlify'
 import { mirrorSignup } from './newsletter'
 import { allow } from './rate-limit'
+import { deliverSignInLink } from './sign-in'
 import { oneLine } from './text'
 import { sendWelcome } from './welcome'
 import { isZip, stateOfZip } from './zip'
@@ -32,8 +33,9 @@ const PER_VISITOR = { limit: 60, windowMs: DAY }
 // it did not come from the website's form, whatever it says of itself. Nobody who signs up
 // does that.
 const WITHOUT_NETLIFY = { limit: 5, windowMs: DAY }
-// Per email address there is nothing to count: an address is recorded once
-// (data/signups.ts), and sending it again does nothing.
+// Per email address there is nothing to count here: an address is recorded once
+// (data/signups.ts), and sending it again mails a sign-in link, which `deliverSignInLink`
+// counts per inbox as it does the sign-in page's.
 
 function answer(request: Request, status: number, body: { ok: boolean; error?: string }) {
   const wantsPage = (request.headers.get('accept') ?? '').includes('text/html')
@@ -98,8 +100,8 @@ async function welcome(email: string): Promise<void> {
 
 /**
  * `later` runs work after the response (`after()`; tests pass their own): here the newsletter
- * mirror of a new signup and, once the hub is live, its welcome email, which therefore can
- * neither fail nor slow down the signup.
+ * mirror of a new signup and, once the hub is live, its welcome email, or for an address the
+ * hub has a sign-in link, which therefore can neither fail nor slow down the signup.
  */
 export async function handleJoin(
   request: Request,
@@ -140,10 +142,14 @@ export async function handleJoin(
     }
     const outcome = await recordSignup(signup)
     console.log(`[join] ${outcome}, ${visitor ? 'through Netlify' : 'not through Netlify'}`)
-    // A known address changes nothing, in MailerLite neither, and gets no mail (rule 8).
+    // A known address changes nothing, in MailerLite neither. Once the hub is live it gets a
+    // sign-in link, which names nobody (Spec 4): whoever signs up again is let in, and the
+    // answer is the same as for a new address (rule 8).
     if (outcome === 'created') {
       later(() => mirrorSignup(signup))
       if (env.HUB_LIVE) later(() => welcome(email))
+    } else if (env.HUB_LIVE) {
+      later(() => deliverSignInLink(email))
     }
   } catch (error) {
     console.error('[join] database', error)

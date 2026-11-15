@@ -7,6 +7,7 @@ import { outbox } from '@/test/outbox'
 import { setEmailTransport } from './email'
 import { handleJoin } from './join'
 import { NEWSLETTER_GROUP_ID, setNewsletterFetch } from './newsletter'
+import { deliverSignInLink } from './sign-in'
 
 /** The work `join` leaves for after its response (`after()`), run by `runLater`. */
 const pending: (() => Promise<void>)[] = []
@@ -495,6 +496,7 @@ describe('the welcome email of a signup', () => {
 
     expect(outbox).toMatchObject([
       { to: 'jane@example.com', text: expect.stringContaining('Hi Jane,') },
+      { to: 'jane@example.com', subject: 'Your sign-in link for People for a Pause' },
     ])
     expect((await prisma.user.findFirstOrThrow()).welcomedAt).not.toBeNull()
   })
@@ -533,6 +535,46 @@ describe('the welcome email of a signup', () => {
     }
 
     expect((await prisma.user.findFirstOrThrow()).welcomedAt).toBeNull()
+  })
+})
+
+describe('a signup with an address the hub has', () => {
+  afterEach(() => void delete process.env.HUB_LIVE)
+
+  it('gets a sign-in link after the response once the hub is live, and it names nobody', async () => {
+    process.env.HUB_LIVE = 'true'
+    const known = await createPerson({ email: 'jane@example.com', welcomedAt: new Date() })
+
+    const response = await join({ ...jane, name: 'Mallory', email: 'Jane@Example.com' })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ok: true })
+    expect(outbox).toEqual([])
+    await runLater()
+
+    expect(outbox).toMatchObject([
+      { to: 'jane@example.com', subject: 'Your sign-in link for People for a Pause' },
+    ])
+    expect(outbox[0].text).not.toContain('Mallory')
+    expect(await prisma.signInLink.findMany()).toMatchObject([{ userId: known.id }])
+  })
+
+  it('gets nothing before the hub is live', async () => {
+    await createPerson({ email: 'jane@example.com' })
+
+    await join(jane)
+    await runLater()
+
+    expect(outbox).toEqual([])
+  })
+
+  it('shares the sign-in page’s allowance of links per inbox', async () => {
+    process.env.HUB_LIVE = 'true'
+    await createPerson({ email: 'jane@example.com', welcomedAt: new Date() })
+    for (let n = 0; n < 3; n++) await deliverSignInLink('jane@example.com')
+    for (let n = 0; n < 3; n++) await join(jane, throughNetlify('203.0.113.7'))
+    await runLater()
+
+    expect(outbox).toHaveLength(5)
   })
 })
 

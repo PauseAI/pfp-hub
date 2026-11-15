@@ -9,7 +9,10 @@ import { allow } from './rate-limit'
 
 const HOUR = 60 * 60 * 1000
 
-/** How long a link works (Spec 5): one asked for on the sign-in page, and the welcome email's. */
+/**
+ * How long a link works (Spec 5): one asked for on the sign-in page or by signing up again,
+ * and the welcome email's.
+ */
 export const LINK_LIFETIME = { signIn: HOUR, welcome: 14 * 24 * HOUR }
 
 const PER_PEER = { limit: 30, windowMs: 10 * 60 * 1000 }
