@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 
 /**
- * The nightly backup (Spec 1), after Catalyse's `jobs/backup.ts`: `pg_dump` of the database,
+ * The hourly backup (Spec 1), after Catalyse's `jobs/backup.ts`: `pg_dump` of the database,
  * uploaded to a B2 bucket, and every dump there older than RETENTION_DAYS deleted, so that a
  * person deleted from the hub is gone from the backups within that time (privacy page).
  * Without the three B2 variables it only dumps, which proves that `pg_dump` works.

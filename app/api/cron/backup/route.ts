@@ -2,7 +2,7 @@ import { cronAuthorized, runBackup } from '@/lib/backup'
 
 export const dynamic = 'force-dynamic'
 
-/** The nightly backup: Railway's cron service `backup` posts here with Bearer CRON_SECRET. */
+/** The hourly backup: Railway's cron service `backup` posts here with Bearer CRON_SECRET. */
 export async function POST(request: Request) {
   if (!cronAuthorized(request.headers.get('authorization'))) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })
