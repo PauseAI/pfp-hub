@@ -1,6 +1,6 @@
 import { findPersonByEmail } from '@/data/people'
 import { createSignInToken } from '@/data/sign-in-links'
-import { SignInEmail, signInSubject } from '@/emails/sign-in'
+import { SignInEmail, signedUpAgainSubject, signInSubject } from '@/emails/sign-in'
 import { sendEmail } from './email'
 import { inboxOf, normalizeEmail } from './email-address'
 import { env } from './env'
@@ -54,14 +54,22 @@ export function admitSignInRequest(rawEmail: string, peer: string): SignInReques
  * Emails a sign-in link if the address belongs to someone and its inbox has not had its share.
  * Runs after the response has gone out, so that neither its duration nor its failure tells
  * the caller anything. Only mails that go out count against an inbox: asking for addresses
- * nobody has cannot use up somebody's share. `next` is the page the link leads on to.
+ * nobody has cannot use up somebody's share. `next` is the page the link leads on to;
+ * `signedUpAgain` words the email for an address signed up again on the website (lib/join.ts).
  */
-export async function deliverSignInLink(email: string, next?: string): Promise<void> {
+export async function deliverSignInLink(
+  email: string,
+  { next, signedUpAgain = false }: { next?: string; signedUpAgain?: boolean } = {},
+): Promise<void> {
   try {
     const person = await findPersonByEmail(email)
     if (!person || !allow('sign-in:inbox', inboxOf(email), PER_INBOX)) return
     const url = await createSignInUrl(person.id, LINK_LIFETIME.signIn, next)
-    await sendEmail({ to: person.email, subject: signInSubject, body: SignInEmail({ url }) })
+    await sendEmail({
+      to: person.email,
+      subject: signedUpAgain ? signedUpAgainSubject : signInSubject,
+      body: SignInEmail({ url, signedUpAgain }),
+    })
   } catch (error) {
     console.error('[sign-in] the link could not be sent', error)
   }

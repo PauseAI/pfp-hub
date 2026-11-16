@@ -18,7 +18,7 @@ export async function requestLink(formData: FormData): Promise<void> {
   const peer = peerOf(await headers())
   const next = pageAfterSignIn(formData.get('next'))
   const { answer, deliverTo } = admitSignInRequest(String(formData.get('email') ?? ''), peer)
-  if (deliverTo) after(() => deliverSignInLink(deliverTo, next))
+  if (deliverTo) after(() => deliverSignInLink(deliverTo, { next }))
   redirect(answer === 'sent' ? '/sign-in?sent=1' : withNext(`/sign-in?error=${answer}`, next))
 }
 

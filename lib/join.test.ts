@@ -496,7 +496,7 @@ describe('the welcome email of a signup', () => {
 
     expect(outbox).toMatchObject([
       { to: 'jane@example.com', text: expect.stringContaining('Hi Jane,') },
-      { to: 'jane@example.com', subject: 'Your sign-in link for People for a Pause' },
+      { to: 'jane@example.com', subject: 'Welcome back to People for a Pause' },
     ])
     expect((await prisma.user.findFirstOrThrow()).welcomedAt).not.toBeNull()
   })
@@ -541,7 +541,7 @@ describe('the welcome email of a signup', () => {
 describe('a signup with an address the hub has', () => {
   afterEach(() => void delete process.env.HUB_LIVE)
 
-  it('gets a sign-in link after the response once the hub is live, and it names nobody', async () => {
+  it('gets a sign-in link that says so after the response once the hub is live, naming nobody', async () => {
     process.env.HUB_LIVE = 'true'
     const known = await createPerson({ email: 'jane@example.com', welcomedAt: new Date() })
 
@@ -552,8 +552,9 @@ describe('a signup with an address the hub has', () => {
     await runLater()
 
     expect(outbox).toMatchObject([
-      { to: 'jane@example.com', subject: 'Your sign-in link for People for a Pause' },
+      { to: 'jane@example.com', subject: 'Welcome back to People for a Pause' },
     ])
+    expect(outbox[0].text).toContain('You’re already signed up')
     expect(outbox[0].text).not.toContain('Mallory')
     expect(await prisma.signInLink.findMany()).toMatchObject([{ userId: known.id }])
   })
