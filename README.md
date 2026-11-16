@@ -52,7 +52,7 @@ What is served:
 | `/api/join`, `/api/health` | The website's form; the health check. |
 | `/api/newsletter/webhook` | MailerLite's webhook `subscriber.unsubscribed` (Newsletter, below); `POST`, signed. |
 | `/api/discord/connect?back=<page>`, `/api/discord/callback` | "Connect Discord": on to Discord's consent screen, and back (Discord, below). |
-| `/api/cron/backup` | The nightly backup (Backups, below); `POST` with `CRON_SECRET`. |
+| `/api/cron/backup` | The hourly backup (Backups, below); `POST` with `CRON_SECRET`. |
 | `/api/csp-report` | Where browsers report what the Content-Security-Policy blocks (Content security policy, below); `POST`. |
 | `/sign-in`, `/sign-in/link?token=…` | Asking for a sign-in link, with "Not signed up yet? Sign up" to the website's form below it (the answer is "Check your inbox." for any address); where a link lands (its button signs in). A page below sends a signed-out visitor to `/sign-in?next=<page>`: the link that is mailed carries `next`, and its button leads there, not to the main page. `next` is a page of the hub or it is ignored: no link sends anybody to another site this way. |
 | `/welcome` | The onboarding, once: every page below sends there until the two answers it needs are given (about yourself, hours; why AI risk and what work may stay empty), which then open that page (`next`, as above). |
@@ -139,10 +139,11 @@ DATABASE_URL="$DATABASE_PUBLIC_URL" BETTER_AUTH_URL=https://<the hub's address> 
 
 ## Backups
 
-1. Nightly: the Railway service `backup` (image `alpine:3.22`, which calls the route with `wget`, cron `0 8 * * *`, UTC) posts to `/api/cron/backup` with `CRON_SECRET`. The route (`lib/backup.ts`, after Catalyse's backup job) runs `pg_dump --format=custom`, uploads the dump to B2 as `backups/pfp-hub-<time>.dump` and deletes every dump there older than 30 days, so that whom the hub deletes is gone from the backups within 30 days. The cron service's log shows each answer (`{"ok":true,"dumpKb":…,"uploaded":…,"expired":…}`).
+1. Hourly: the Railway service `backup` (image `alpine:3.22`, which calls the route with `wget`, cron `0 * * * *`) posts to `/api/cron/backup` with `CRON_SECRET`, so that at most an hour of changes is lost. The route (`lib/backup.ts`, after Catalyse's backup job) runs `pg_dump --format=custom`, uploads the dump to the bucket in `B2_BUCKET` as `backups/pfp-hub-<time>.dump` and deletes every dump there older than 30 days, so that whom the hub deletes is gone from the backups within 30 days. The cron service's log shows each answer (`{"ok":true,"dumpKb":…,"uploaded":…,"expired":…}`).
 2. By hand: `curl -X POST -H "Authorization: Bearer $CRON_SECRET" "$HUB_URL/api/cron/backup"` (both in `~/.config/pfp-hub/.env`), or `railway cron` on the service `backup`.
 3. Besides: Railway's volume backups of the Postgres service, daily (kept 6 days) and weekly (kept 27 days), restorable in Railway's dashboard (Postgres → Backups).
-4. Restore a dump: `pg_restore --clean --if-exists --no-owner -d "$DATABASE_PUBLIC_URL" <file>.dump` with a `pg_restore` of the server's major version (18).
+4. Restore a dump: `pg_restore --clean --if-exists --no-owner -d "$DATABASE_PUBLIC_URL" <file>.dump` with a `pg_restore` of the server's major version (18). The newest from B2, and a try on a local copy: Moving to other hosting, 4. Tried on 2026-11-16: the newest dump, restored locally, had production's row counts, and the hub ran on it.
+5. The bucket `pfp-hub-backups` (private, encrypted by B2, EU Central in Amsterdam) is in PFP's own Backblaze account (Simon's login, since 2026-11-16). Its key `pfp-hub-backup` (Read and Write, this bucket only) is `B2_KEY_ID` and `B2_APP_KEY` on the service hub and in `~/.config/pfp-hub/.env`. A dump was 69 KB (2026-11-16), 30 days of them about 50 MB; B2's first 10 GB are free.
 
 ## Newsletter
 
@@ -194,7 +195,7 @@ The privacy page (https://peopleforapause.org/privacy/) also offers deletion on 
    2. MailerLite: their subscriber, in every group (also "Journalists"), by **Forget**: MailerLite erases all their data within 30 days. (Delete would keep it.) Also someone who is only in MailerLite, not in the hub.
    3. Discord: it takes away the hub's roles, so they no longer see the channels of streams and groups. They stay on the server; kick them there by hand if they ask for that.
 4. What it does not reach:
-   1. Backups: Railway's volume backups keep a copy for up to 27 days (Backups, 3), the B2 dumps for 30 days once the bucket exists (Backups, 1). Then they are gone by themselves.
+   1. Backups: Railway's volume backups keep a copy for up to 27 days (Backups, 3), the B2 dumps for 30 days (Backups, 1). Then they are gone by themselves.
    2. Emails already sent stay in their inbox, and in Resend's log of sent emails.
    3. Their Discord messages stay; they can delete them themselves, and the server's admins can.
    4. Their message through the contact form (Formspree), and anything somebody copied out of the hub.
@@ -297,19 +298,23 @@ How to bring the hub, and the website if it moves too, up on other accounts (a R
    ```sh
    railway add --service hub
    railway service scale --service hub eu-west=1
-   railway environment edit -m "hub as on the old project" \
-     --service-config hub build.builder DOCKERFILE --service-config hub build.dockerfilePath Dockerfile \
-     --service-config hub deploy.healthcheckPath /api/health --service-config hub deploy.healthcheckTimeout 300 \
-     --service-config hub deploy.restartPolicyType ON_FAILURE --service-config hub deploy.restartPolicyMaxRetries 10 \
-     --service-config hub deploy.drainingSeconds 10
+   # Settings through Railway's API: `railway environment edit` answered "No changes to apply"
+   # to a new cron schedule on 2026-11-16 and changed nothing.
+   settings() {  # settings <service> '<ServiceInstanceUpdateInput as JSON>'
+     local p; p=$(railway status --json)
+     railway api 'mutation($s:String!,$e:String!,$i:ServiceInstanceUpdateInput!){ serviceInstanceUpdate(serviceId:$s, environmentId:$e, input:$i) }' \
+       --raw-var s="$(jq -r --arg n "$1" '.services.edges[].node | select(.name == $n) | .id' <<<"$p")" \
+       --raw-var e="$(jq -r '.environments.edges[0].node.id' <<<"$p")" --var i="$2"
+   }
+   settings hub '{"builder":"DOCKERFILE","dockerfilePath":"Dockerfile","healthcheckPath":"/api/health","healthcheckTimeout":300,"restartPolicyType":"ON_FAILURE","restartPolicyMaxRetries":10,"drainingSeconds":10}'
    # the variables (6), then:
    railway service source connect --repo <org>/pfp-hub --branch main --service hub
-   railway environment edit --service-config hub source.checkSuites true   # deploys once CI is green
+   railway environment edit --service-config hub source.checkSuites true   # deploys once CI is green: check that it took
    railway domain --service hub --port 3000                         # a *.up.railway.app address, for 9
    railway domain hub.peopleforapause.org --service hub --port 3000  # prints the records for 8
    ```
 
-   Without GitHub: `railway up --service hub --ci` from this checkout; `/api/health` then reports `"commit":null`. The container migrates at start, which on the restored database does nothing.
+   Check every setting with `railway environment config --json`. Without GitHub: `railway up --service hub --ci` from this checkout; `/api/health` then reports `"commit":null`. The container migrates at start, which on the restored database does nothing.
 6. **The variables of hub**:
 
    | Variable | Value |
@@ -318,16 +323,16 @@ How to bring the hub, and the website if it moves too, up on other accounts (a R
    | `PORT`, `BETTER_AUTH_URL`, `HUB_LIVE` | `3000`, `https://hub.peopleforapause.org`, `true` |
    | `BETTER_AUTH_SECRET`, `CRON_SECRET`, `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, `JOIN_SIGNING_SECRET` | `.env`. If lost, new ones (`openssl rand -base64 32`, `JOIN_SIGNING_SECRET` `openssl rand -hex 32`): a new `BETTER_AUTH_SECRET` signs everyone out, a new `JOIN_SIGNING_SECRET` goes to the Netlify site too (9). |
    | `RESEND_API_KEY`, `MAILERLITE_API_KEY` | `.env`; if lost, a new key at Resend (API Keys, sending access) or MailerLite (Integrations → API). |
-   | `MAILERLITE_WEBHOOK_SECRET` | Not in `.env`: MailerLite → Integrations → Webhooks → "pfp-hub unsubscribe" (Newsletter 3) shows it. |
+   | `MAILERLITE_WEBHOOK_SECRET` | `.env`; if lost, MailerLite → Integrations → Webhooks → "pfp-hub unsubscribe" (Newsletter 3) shows it. |
    | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | `.env`; if lost, the Discord developer portal, application "PFP Hub Bot" (team "People for a Pause"): OAuth2 for the id and a new secret, Bot → Reset Token; the server's id is `1553801101848092752`. |
    | `B2_KEY_ID`, `B2_APP_KEY`, `B2_BUCKET` | `.env` (Backups). |
 
-   Set them without printing a value; `MAILERLITE_WEBHOOK_SECRET` the same way.
+   Set them without printing a value:
 
    ```sh
    set -a; . ~/.config/pfp-hub/.env; set +a
    for k in BETTER_AUTH_SECRET CRON_SECRET NEXT_SERVER_ACTIONS_ENCRYPTION_KEY JOIN_SIGNING_SECRET RESEND_API_KEY \
-     MAILERLITE_API_KEY DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET DISCORD_BOT_TOKEN DISCORD_GUILD_ID B2_KEY_ID B2_APP_KEY B2_BUCKET; do
+     MAILERLITE_API_KEY MAILERLITE_WEBHOOK_SECRET DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET DISCORD_BOT_TOKEN DISCORD_GUILD_ID B2_KEY_ID B2_APP_KEY B2_BUCKET; do
      printf %s "${!k}" | railway variable set "$k" --stdin --service hub --skip-deploys
    done
    railway variable set 'DATABASE_URL=${{Postgres.DATABASE_URL}}' PORT=3000 \
@@ -344,8 +349,8 @@ How to bring the hub, and the website if it moves too, up on other accounts (a R
    sh -c 'wget -qO- -T 300 --post-data= --header "Authorization: Bearer $CRON_SECRET" "$HUB_URL/api/cron/backup"'
    SH
    )
-   railway environment edit -m "backup as on the old project" --service-config backup deploy.startCommand "$START" \
-     --service-config backup deploy.cronSchedule "0 * * * *" --service-config backup deploy.restartPolicyType NEVER
+   settings backup "$(jq -nc --arg c "$START" '{startCommand: $c, cronSchedule: "0 * * * *", restartPolicyType: "NEVER"}')"   # settings: 5
+   railway cron list --service backup   # "Schedule: 0 * * * *"
    ```
 
 8. **DNS**, at Namecheap (both domains on its BasicDNS, `dns1`/`dns2.registrar-servers.com`). The records on 2026-11-15:
