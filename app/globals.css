@@ -1,20 +1,17 @@
 @import 'tailwindcss';
 
-/* The look (Spec 27): the website's red, blue and ink and its two fonts, square corners, 2px
-   ink borders. Red and blue are in balance within every screenful, at desktop and phone width
-   (the check: scripts/color_balance.py). Who gets which:
+/* The look: the website's red, blue and ink and its two fonts, square corners, 2px ink borders.
+   Red and blue are in balance within every screenful, at desktop and phone width (the check:
+   scripts/color_balance.py). Who gets which:
    - the sticky top bar carries both, in its ribbon;
    - a page head pairs its blue title with the red chip above it and the red call to action
      beside it;
-   - red marks what you can do (the main buttons, a card's arrow, the next step's Start, the
-     main page's quiet links, the mark of a link that leaves the hub), blue where you are and
-     what things are (titles, badges, tags, done marks, icons, the second button);
-   - section titles, initials, the progress bar and body text are ink; a link in a text is ink
-     too, underlined in blue, so that a text full of links tips no screen;
-   - what only leads and admins get (Manage and the buttons that lead there) is ink as well,
-     its page heads included: it holds names and texts of any length, and no call to action
-     stands beside them. Red there is only what removes something, and the bar beside what a
-     form says when it comes back. */
+   - red marks what you can do (the main buttons, a card's arrow, the mark of a link that leaves
+     the hub), blue where you are and what things are (titles, the current tab, badges, picked
+     tags, done marks, icons, the second button);
+   - section titles, initials and body text are ink; a link in a text is ink too, underlined in
+     blue, so that a text full of links tips no screen;
+   - the prototype's own bar is ink and white: it counts for neither color. */
 @theme inline {
   --font-sans: var(--font-grotesk), 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --font-serif: var(--font-source-serif), Georgia, 'Times New Roman', serif;
@@ -162,17 +159,4 @@ body {
   .prose pre {
     overflow-x: auto;
   }
-}
-
-/* A new stream that people join without applying (app/manage/page.tsx): the fields of a stream
-   that such a stream has not, neither a lead nor a Discord channel nor an application (Spec 13). */
-form:has(input[name='open']:checked)
-  :is(
-    [data-field='place'],
-    [data-field='expectations'],
-    [data-field='questions'],
-    [data-field='leadEmail'],
-    [data-field='discordChannel']
-  ) {
-  display: none;
 }
