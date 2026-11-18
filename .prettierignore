@@ -1,7 +1,6 @@
 .next/
+out/
 node_modules/
-generated/
-prisma/migrations/
 package-lock.json
 lib/zip3-states.json
 lib/zip-centroids.json

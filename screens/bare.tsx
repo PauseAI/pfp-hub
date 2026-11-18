@@ -6,7 +6,7 @@ import type { View } from '@/world'
 export function BarePage({ view, tab, title }: { view: View; tab?: Tab; title: string }) {
   return (
     <HubFrame view={view} tab={tab} wide>
-      <PageHead title={title} />
+      <PageHead eyebrow="Not built yet" title={title} />
     </HubFrame>
   )
 }

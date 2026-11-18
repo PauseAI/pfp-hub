@@ -31,7 +31,7 @@ export function WelcomeEmailPage({ view }: { view: View }) {
         <Act to={at(view.state, 'apply')} className={button.primary} testId="apply-link">
           Apply to join the volunteer hub
         </Act>
-        <Out className={button.secondary} testId="events-link">
+        <Out className={button.blue} solid testId="events-link">
           See our events
         </Out>
       </EmailActions>

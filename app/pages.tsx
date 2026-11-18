@@ -25,30 +25,36 @@ export function pagesOf(state: StateId): Pages {
     }
   }
   if (view.hub === 'applied') return { '': () => <WaitingPage view={view} /> }
+  // The page the hub opens on.
+  const projects = bare(view, 'projects')
   return {
-    // Where the stage begins: the email that says so, or, some weeks in, the page the hub opens on.
-    '': view.days === 0 ? () => <AcceptanceEmailPage view={view} /> : tab(view, 'projects'),
-    projects: tab(view, 'projects'),
-    resources: tab(view, 'resources'),
-    teams: tab(view, 'teams'),
-    people: tab(view, 'people'),
+    // Where the stage begins: the email that says so, or, some weeks in, the hub itself.
+    '': view.days === 0 ? () => <AcceptanceEmailPage view={view} /> : projects,
+    projects,
+    resources: bare(view, 'resources'),
+    teams: bare(view, 'teams'),
+    people: bare(view, 'people'),
     me: () => <BarePage view={view} title={view.me.name} />,
   }
 }
 
-// Until its page is built.
-function tab(view: View, name: Tab) {
+// A tab's page, until it is built.
+function bare(view: View, tab: Tab) {
   return function Bare() {
-    return <BarePage view={view} tab={name} title={TABS[name]} />
+    return <BarePage view={view} tab={tab} title={TABS[tab]} />
   }
 }
 
 /**
  * Where the bar's switch leads from `page`: to the same page in the other state where that
- * state has it, else to the other state's own address.
+ * state has it, else to the nearest page above it that the state has (from a project that
+ * exists only later to Projects), at last to the state's own address.
  */
 export function switchTo(state: StateId, page: string): string {
-  return Object.hasOwn(pagesOf(state), page) ? at(state, page) : at(state)
+  const pages = pagesOf(state)
+  let path = page
+  while (!Object.hasOwn(pages, path)) path = path.slice(0, Math.max(path.lastIndexOf('/'), 0))
+  return at(state, path)
 }
 
 /** Every address of the prototype, the site's root first. */

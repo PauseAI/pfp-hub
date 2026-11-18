@@ -116,6 +116,9 @@ export function isState(value: string): value is StateId {
 /** A hub trial lasts this many days. */
 export const TRIAL_DAYS = 30
 
+/** A local team counts as nearby within this many miles. */
+export const NEARBY_MILES = 50
+
 export type PersonView = Person & {
   /** From the volunteer; null for the volunteer themselves. */
   miles: number | null

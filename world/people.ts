@@ -196,7 +196,7 @@ export const PEOPLE = [
     discord: 'mei.zhao',
     standing: 'member',
     about: 'Screen printer with my own shop. I made the first batch of stickers for our community.',
-    why: 'I have a seven-year-old.',
+    why: 'A customer ordered shirts about AI risk last spring. I read up on it so I’d know what I was printing.',
   },
   {
     id: 'emily',

@@ -63,10 +63,12 @@ export function ApplyPage({ view }: { view: View }) {
             member.
           </Note>
         </div>
-        <Note of="visibility">
-          Members of the hub see your name, town, interests and Discord name, never your email
-          address.
-        </Note>
+        <div className="border-l-4 border-blue pl-3">
+          <Note of="visibility">
+            Members of the hub see your name, town, interests and Discord name, never your email
+            address.
+          </Note>
+        </div>
         <FormActions>
           <Act to={at('waiting')} className={button.primary} testId="apply">
             Apply

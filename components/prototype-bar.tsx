@@ -16,11 +16,11 @@ export function PrototypeBar({
   return (
     <div className="bg-ink text-white" data-testid="prototype-bar">
       <div className="mx-auto flex w-full max-w-[1040px] flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2 text-[13px] sm:px-6">
-        <p className="min-w-0 flex-1 basis-72 text-[#c9c9c4]">
+        <p className="min-w-0 flex-1 basis-64 text-[#c9c9c4]">
           <Link href="/" className="mr-2 font-extrabold tracking-[0.07em] text-white uppercase">
             Prototype
           </Link>
-          Invented people. Nothing is saved, and links out of the hub open nothing.
+          Invented people. Nothing is saved, outside links open nothing.
         </p>
         <nav className="flex flex-wrap gap-1.5" aria-label="States">
           {STATE_IDS.map((state) => (

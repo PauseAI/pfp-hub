@@ -10,12 +10,15 @@ const SHAPE =
 const BUTTON = `${SHAPE} min-h-11 px-[18px] py-2.5 text-base`
 
 /**
- * A page's one main action is `primary`, red; an action beside it `secondary`, blue. `danger`
+ * A page's one main action is `primary`, red; an action beside it `secondary`, blue. `blue` is
+ * an email's second button, filled like the button of the emails the hub sends today: beside
+ * the red one it keeps the two colors in balance where the subject has scrolled away. `danger`
  * takes something out of the hub. `discord` is Discord's, in Discord's blurple.
  */
 export const button = {
   primary: `${BUTTON} border-red bg-red text-white hover:border-red-deep hover:bg-red-deep`,
   secondary: `${BUTTON} border-blue bg-white text-blue hover:bg-blue-tint`,
+  blue: `${BUTTON} border-blue bg-blue text-white hover:border-blue-deep hover:bg-blue-deep`,
   danger: `${BUTTON} border-red bg-white text-red hover:bg-red hover:text-white`,
   discord: `${BUTTON} border-[#5865F2] bg-[#5865F2] text-white hover:border-[#4752C4] hover:bg-[#4752C4]`,
 }

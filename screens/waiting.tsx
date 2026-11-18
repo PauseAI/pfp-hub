@@ -12,7 +12,7 @@ export function WaitingPage({ view }: { view: View }) {
         We’ll email you our answer, usually within a day.
       </p>
       <p className="mt-6">
-        <Out className={button.primary} testId="events-link">
+        <Out className={button.primary} solid testId="events-link">
           See our events
         </Out>
       </p>

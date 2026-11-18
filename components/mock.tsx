@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { Icon } from './icon'
 import { ExternalMark } from './ui'
 
 // What a prototype can only show: nothing here saves or sends anything, and no link leaves it.
@@ -32,21 +33,24 @@ export function Act({
 
 /**
  * A link out of the hub (Luma, Discord, a Google Doc): made up, so it opens nothing. It looks
- * like the link it stands for, mark included.
+ * like the link it stands for, mark included; `solid` where it is a button with a fill, on
+ * which the mark takes the color of the words.
  */
 export function Out({
   className = '',
+  solid = false,
   testId,
   children,
 }: {
   className?: string
+  solid?: boolean
   testId?: string
   children: ReactNode
 }) {
   return (
     <a role="link" tabIndex={0} className={`cursor-pointer ${className}`} data-testid={testId}>
       {children}
-      <ExternalMark />
+      {solid ? <Icon name="external" /> : <ExternalMark />}
     </a>
   )
 }

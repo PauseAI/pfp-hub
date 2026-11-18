@@ -81,7 +81,7 @@ export const TEAMS = [
     name: 'People for a Pause Boise',
     kind: 'community',
     about:
-      'Started in October. So far we’ve put up stickers and run a table at the Saturday market, and we’re looking for a place to meet indoors this winter.',
+      'Started in October. So far we’ve put up stickers around downtown, and we’re looking for a place to meet indoors this winter.',
     town: 'Boise, ID',
     zip: '83702',
     people: [

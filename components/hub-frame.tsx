@@ -53,7 +53,7 @@ export function HubFrame({
           {inside && (
             <>
               <nav
-                className="order-last flex w-full justify-between border-t border-line md:order-none md:w-auto md:justify-start md:gap-7 md:self-stretch md:border-t-0"
+                className="order-last flex w-full justify-between border-t border-line sm:justify-start sm:gap-7 lg:order-none lg:w-auto lg:self-stretch lg:border-t-0"
                 data-testid="tabs"
               >
                 {Object.entries(TABS).map(([page, label]) => (

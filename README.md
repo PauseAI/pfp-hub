@@ -18,6 +18,13 @@ npm run publish-site   # push the branch, build, publish, wait until the site se
 python3 scripts/check.py   # walk the published site: every page of every state, both widths
 ```
 
+Before publishing, the same check on this machine: `npm run build`, then serve `out/` below the site's base path and point the check at it.
+
+```sh
+mkdir -p /tmp/site && ln -sfn "$PWD/out" /tmp/site/pfp-hub-v2-prototype && python3 -m http.server -d /tmp/site 8765 &
+python3 scripts/check.py http://localhost:8765/pfp-hub-v2-prototype
+```
+
 1. **Publish** (`scripts/publish.sh`): refuses a tree with uncommitted changes, pushes `v2-prototype` to `origin`, runs `next build` (the static export lands in `out/`), and makes `out/` the one commit of the public repository `SimonSkade1/pfp-hub-v2-prototype`, whose `main` GitHub Pages serves. That repository holds the build output only and has no history: every publish replaces its one commit. The script ends when the site serves the new build (it reads `pages.json` there), usually within a minute.
 2. **The site's address** is the public repository's name: `basePath` in `next.config.ts`. The pages carry `noindex` (`app/layout.tsx`).
 3. Set up once, on 2026-11-18: `gh repo create SimonSkade1/pfp-hub-v2-prototype --public`, a first publish, then `gh api -X POST repos/SimonSkade1/pfp-hub-v2-prototype/pages -f 'source[branch]=main' -f 'source[path]=/'`. `public/.nojekyll` keeps GitHub Pages from dropping Next's `_next/` folder.
@@ -42,11 +49,11 @@ An address is `/<state>/<page>/` and opens the same thing for everyone. `/<state
 | `month-end` | as `active`, at the end of the trial month | `projects` |
 | `accepted-nearby` | Marcus, just accepted, 4 miles from Laura's community | the acceptance email |
 
-Past acceptance every state has `projects`, `resources`, `teams`, `people` (the top bar's tabs) and `me` (the profile, behind the initials).
+Past acceptance every state has `projects`, `resources`, `teams`, `people` (the top bar's tabs) and `me` (the profile, behind the initials). A page that is not built yet is a `BarePage` (`screens/bare.tsx`): its place in the frame and its title, so that no link leads nowhere.
 
 ## How a page is made
 
-1. **The table**: `pagesOf(state)` in `app/pages.tsx` says which pages a state has and what stands at each: `{ teams: () => <TeamsPage view={view} /> }`. A page that depends on the world gets its entries from it (`Object.fromEntries(view.projects.map(...))`, with addresses like `projects/get-started`). Everything else follows from this table: the one route (`app/[state]/[[...page]]/page.tsx`) builds every entry, the prototype's bar switches to the same page in another state where that state has it and to the state's own address where not (`switchTo`), and `pages.json` lists every address for the check. So a new page is one entry there, and it is in the switch and in the check.
+1. **The table**: `pagesOf(state)` in `app/pages.tsx` says which pages a state has and what stands at each: `{ teams: () => <TeamsPage view={view} /> }`. A page that depends on the world gets its entries from it (`Object.fromEntries(view.projects.map(...))`, with addresses like `projects/get-started`). Everything else follows from this table: the one route (`app/[state]/[[...page]]/page.tsx`) builds every entry, the prototype's bar switches to the same page in another state where that state has it, else to the nearest page above it (`switchTo`: from a project that only a later state has to `projects`, at last to the state's own address), and `pages.json` lists every address for the check. So a new page is one entry there, and it is in the switch and in the check.
 2. **Its state and its part of the world**: the entry hands the page `view = viewOf(state)` (`world/index.ts`), or pieces of it: the volunteer (`view.me`), where they stand (`view.hub`, `view.days`, `view.monthEnd`), and what they see: `view.people` (everyone else, nearest first, with miles), `view.teams` (each with the volunteer's `role`, its miles, lead and people), `view.projects` (each with its team, creator, members and the volunteer's `part`: a quest's steps done, a collab's task). A page asks the view and never the state's name, so that a page is the same component in every state.
 3. **The page itself** is a component in `screens/` that returns a `HubFrame` (`components/hub-frame.tsx`): `<HubFrame view={view} tab="teams" wide>`. The frame shows the tabs once `view.hub` is `accepted`, and `tab` marks the current one. Links to other pages are `at(view.state, 'teams')` (`lib/links.ts`). The two emails are pages without the hub's bar (`components/email.tsx`).
 4. **Buttons** (Spec 6; `components/mock.tsx`): a button that would save something is `<Act to={at('waiting')} className={button.primary}>Apply</Act>`. With `to` it leads to the state and page that show its result; without `to` it does nothing. A link out of the hub is `<Out>See our events</Out>`: it looks like a link and opens nothing. Forms are no `<form>` (`FormCard`), fields can be filled in, and nothing is required, so that nobody clicking through is held up. What a page needs in order to be judged works in the browser: tags are picked with CSS alone (`TagPicker` in `components/form.tsx`); a filter needs a client component.
@@ -59,11 +66,12 @@ Past acceptance every state has `projects`, `resources`, `teams`, `people` (the 
 1. `people.ts`: 17 invented people, the interest tags and the choices of hours. `teams.ts`: three national teams, two local groups, two local communities. `projects.ts`: five quests, seven collabs, and which three are recommended.
 2. It has two moments (`late` on a person, team or project marks what exists only in the later one). Early (`new`, `waiting`, `accepted`): Laura has done nothing yet. Later (`active`, `month-end`, `accepted-nearby`): she has started People for a Pause Asheville, which Hannah, Curtis and Priya joined, is a trial member of the Comms team with a task in its Newsletter, waits on her application to the Lobbying team, and has a project of her own that waits for approval; and Marcus, 4 miles from that community, has just been accepted.
 3. `index.ts`: the states (`STATES`: who, which moment, days since acceptance, what they have done in which project) and `viewOf`. Miles are real: between the ZIP codes' centers (`lib/zip.ts`). A slug that names nothing fails the build.
-4. `TODAY` is the one day it is.
+4. The geography is chosen so that the states show what they should: Laura (ZIP 28804) has no local team within `NEARBY_MILES` (the Greenville group is 51 miles away); the Asheville community (28801) is 4 miles from Marcus (28806), and the Greenville group 47. Check the miles again after changing a ZIP code.
+5. `TODAY` is the one day it is. What the pages after the first build item show beyond this is added here: a step's how-to, a collab's tasks, resources.
 
 ## The check
 
-`python3 scripts/check.py [url] [out_dir]` (Spec 9) opens every address of `pages.json` at the published site, at desktop (1440×900) and phone width (390×844). It fails on a page that does not answer, a console error, a request that fails, or a link into the site that leads to no page, and writes a full-page screenshot of each (`/tmp/pfp-hub-v2-prototype-shots`, `desktop-NN-state-page.png`). Then it runs `scripts/color_balance.py` on them: red and blue have to be in balance on every screenful (who gets which color: `app/globals.css`). Look at the screenshots too. Needs Python Playwright with Chromium, numpy and Pillow. For a local build: `npx serve out` does not know the base path, so check the published site, or pass the dev server's address (`http://localhost:3000/pfp-hub-v2-prototype`).
+`python3 scripts/check.py [url] [out_dir]` (Spec 9) opens every address of `pages.json` at the published site, at desktop (1440×900) and phone width (390×844). It fails on a page that does not answer, a console error, a request that fails, a link into the site that leads to no page, and a page without the prototype's bar or without `noindex`. It writes a full-page screenshot of each (`/tmp/pfp-hub-v2-prototype-shots`, `desktop-NNN-state-page.png`) and then runs `scripts/color_balance.py` on them: red and blue have to be in balance on every screenful (who gets which color: `app/globals.css`). It clicks nothing: a button's target is a link, so it is checked as one. Look at the screenshots too. Needs Python Playwright with Chromium, numpy and Pillow.
 
 ## Layout
 
