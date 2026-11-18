@@ -13,6 +13,7 @@ import {
 import { sendEmail } from './email'
 import { env } from './env'
 import { firstNameOf } from './format'
+import { isProject } from './kinds'
 import { groupPath, managePath } from './links'
 import { mark } from './manage'
 import { lines } from './text'
@@ -54,16 +55,16 @@ export function answerField(question: string): string {
 const fits = (text: string) => Array.from(text).length <= APPLICATION_MAX
 
 /**
- * The apply form (Spec 14): the one text, or where the group has questions an answer to each,
- * plain like everything people write about themselves; for a stream also the ticked
- * commitment. Null unless all of it is there: only a question that says "(optional)" may be
- * left unanswered.
+ * The apply form: the one text, or where the group has questions an answer to each, plain
+ * like everything people write about themselves; for a project also the ticked commitment.
+ * Null unless all of it is there: only a question that says "(optional)" may be left
+ * unanswered.
  */
 export function readApplication(
   group: { kind: GroupKind; questions: string },
   form: FormData,
 ): { text: string | null; answers: Answer[] } | null {
-  if (group.kind === 'stream' && form.get('commit') !== 'on') return null
+  if (isProject(group.kind) && form.get('commit') !== 'on') return null
   const questions = questionsOf(group)
   if (questions.length === 0) {
     const text = lines(form.get('text'))
@@ -100,9 +101,9 @@ export async function notifyReviewers({ group, reviewers }: Application): Promis
 }
 
 /**
- * Tells the applicant what was decided: accepted into a stream or a local group, the way to
- * it; accepted for a vacancy, the call (Spec 16), replies to the admin who accepted; rejected,
- * that they can apply again.
+ * Tells the applicant what was decided: accepted into a project or a team, the way to it;
+ * accepted for a vacancy, the call, replies to the admin who accepted; rejected, that they
+ * can apply again.
  */
 export async function notifyApplicant({ status, group, applicant, decider }: Decision) {
   const to = applicant.email

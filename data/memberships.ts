@@ -1,25 +1,18 @@
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
-import { phaseOf, roundOf } from '@/lib/days'
 import { listAdminEmails, type Person } from './people'
 import { prisma } from './prisma'
-import {
-  canManage,
-  FOR_EVERYONE,
-  LEAVABLE,
-  managedBy,
-  seesMemberContent,
-  SHARED,
-  visibleTo,
-} from './rules'
+import { canManage, LEAVABLE, managedBy, seesMemberContent, shares, visibleTo } from './rules'
 
-// Where a membership begins and ends (Spec 14, 18; for slice 3's Discord roles, Spec 23):
-// it begins in `decide` (Accept), in `admitAdmin` (an admin's "Join stream" or "Join group") and, for a lead,
-// in `addGroup` and `updateSettings` of data/manage.ts; it ends in `undoDecision` (Undo of an
-// acceptance: rejecting someone accepted is Undo, then Reject), in `removeMember` (Remove,
-// beside a member in Manage), in `leave` (Leave, at the foot of the group's page) and with the group in `removeGroup`. After each the actions bring the person's Discord roles up to date
-// (lib/discord.ts). It also ends with the person (data/deletion.ts), whose roles are taken away before. A stream without application, which has no Discord, begins in
-// `joinOpenStream`; Getting started has no memberships, everyone is in it (rule 7); an
-// accepted vacancy makes nobody a member of anything (Spec 16) and has no channel.
+// Where a membership begins and ends (for the Discord roles: README, Discord): it begins in
+// `decide` (Accept), in `joinOpen` (Join, of what anybody joins), in `admitAdmin` (an admin's
+// Join of what others apply to) and, for a lead, in `addGroup` and `updateSettings` of
+// data/manage.ts; it ends in `undoDecision` (Undo of an acceptance: rejecting someone accepted
+// is Undo, then Reject), in `removeMember` (Remove, beside a member in Manage), in `leave`
+// (Leave, at the foot of the group's page) and with the group in `removeGroup`. After each the
+// actions bring the person's Discord roles up to date (lib/discord.ts). It also ends with the
+// person (data/deletion.ts), whose roles are taken away before. A quest nobody joins has no
+// memberships: whom it enrolls is in it (rule 7); an accepted vacancy makes nobody a member of
+// anything and has no channel.
 
 /** The group's lead and the person's own status in it: what rules 3 and 4 are decided on. */
 async function standing(person: Person, groupId: string) {
@@ -27,17 +20,15 @@ async function standing(person: Person, groupId: string) {
     where: { id: groupId },
     select: {
       kind: true,
+      byApplication: true,
+      enrolls: true,
       leadId: true,
       memberships: { where: { userId: person.id }, select: { status: true } },
     },
   })
-  return (
-    group && {
-      kind: group.kind,
-      leadId: group.leadId,
-      membership: group.memberships[0]?.status ?? null,
-    }
-  )
+  if (!group) return null
+  const { memberships, ...joining } = group
+  return { ...joining, membership: memberships[0]?.status ?? null }
 }
 
 /**
@@ -73,15 +64,15 @@ export function listOwnMemberships(person: Person) {
 
 /**
  * Rule 3: who is a member of a group, by name; null unless the person is one or manages it.
- * A stream without application, which everyone joins alone, and a vacancy, whose accepted
- * applicants are no members (Spec 16), show theirs to those who manage them only. Getting
- * started, which everyone is in, has no list (rule 7).
+ * A project anybody joins, which everyone joins alone, and a vacancy, whose accepted
+ * applicants are no members, show theirs to those who manage them only. A quest nobody joins
+ * has no list (rule 7).
  */
 export async function listMembers(person: Person, groupId: string) {
   const group = await standing(person, groupId)
-  if (!group || group.kind === FOR_EVERYONE) return null
+  if (!group || group.enrolls !== null) return null
   if (!seesMemberContent(person, group, group.membership)) return null
-  if (!SHARED.includes(group.kind) && !canManage(person, group)) return null
+  if (!shares(group) && !canManage(person, group)) return null
   const members = await prisma.membership.findMany({
     where: { groupId, status: 'member' },
     orderBy: { user: { name: 'asc' } },
@@ -152,33 +143,34 @@ export async function listWaiting(person: Person) {
   })
 }
 
-/** What a stream's days decide (lib/days.ts): whether it takes applications, or joins, today. */
-const round = { firstDay: true, lastDay: true, applyBy: true } as const
-
 /**
- * Rule 7: joins a stream without application, at once, while it is open. Anything else is
- * joined by an application that its lead accepts, or not at all (Getting started): for anything
- * else this returns false and changes nothing, as it does for a hidden one (rule 14) and for
- * one past its join-by day.
+ * Rule 7: joins what anybody joins, at once: a project or a local community that is not
+ * joined by application, until it has ended. Returns the group. Anything else is joined by an
+ * application that its lead accepts, or not at all (a quest nobody joins): for anything else
+ * this returns null and changes nothing, as it does for a hidden one (rule 14).
  */
-export async function joinOpenStream(person: Person, slug: string): Promise<boolean> {
+export async function joinOpen(
+  person: Person,
+  slug: string,
+): Promise<{ kind: GroupKind; slug: string } | null> {
   const group = await prisma.group.findFirst({
-    where: { slug, kind: 'open_stream', ...visibleTo(person) },
-    select: { id: true, ...round },
+    where: { slug, ...LEAVABLE, byApplication: false, ended: null, AND: [visibleTo(person)] },
+    select: { id: true, kind: true, slug: true },
   })
-  if (!group || phaseOf(roundOf(group)) !== 'open') return false
+  if (!group) return null
   await prisma.membership.upsert({
     where: { userId_groupId: { userId: person.id, groupId: group.id } },
     create: { userId: person.id, groupId: group.id, status: 'member' },
     update: { status: 'member' },
   })
-  return true
+  return { kind: group.kind, slug: group.slug }
 }
 
 /**
  * A membership that begins without an application: a lead's when they are named, an admin's
- * who joins a stream or a local group. Whatever the person was in the group before, they are a member now; one
- * who is a member already stays as they were. For a transaction of the caller's.
+ * who joins what others apply to. Whatever the person was in the group before, they are a
+ * member now; one who is a member already stays as they were. For a transaction of the
+ * caller's.
  */
 export function admit(userId: string, groupId: string, deciderId: string) {
   const admitted = { status: 'member', decidedAt: new Date(), decidedById: deciderId } as const
@@ -195,9 +187,10 @@ export function admit(userId: string, groupId: string, deciderId: string) {
 }
 
 /**
- * Rule 17: an admin joins a stream or a local group at once, without an application, whatever
- * they were in it before. Returns the group; null, changing nothing, for anybody else and for
- * what is neither. Their Discord role begins (the caller's `syncRolesLogged`).
+ * Rule 17: an admin joins what is joined by application (a project, a local group, a national
+ * team) at once, without one, whatever they were in it before. Returns the group; null,
+ * changing nothing, for anybody else and for anything else. Their Discord role begins (the
+ * caller's `syncRolesLogged`).
  */
 export async function admitAdmin(
   person: Person,
@@ -205,7 +198,7 @@ export async function admitAdmin(
 ): Promise<{ kind: GroupKind; slug: string } | null> {
   if (!person.isAdmin) return null
   const group = await prisma.group.findFirst({
-    where: { slug, kind: { in: ['stream', 'local_group'] } },
+    where: { slug, ...LEAVABLE, byApplication: true },
     select: { id: true, kind: true, slug: true },
   })
   if (!group) return null
@@ -229,11 +222,12 @@ export type Application = {
 }
 
 /**
- * Rule 12: the person applies to a stream, a local group or a vacancy (Spec 14, 16), with the
- * one text or with their answers to its questions (the caller has read them:
- * lib/applications.ts). One who was rejected applies again, in the same row. Null, changing
- * nothing, for a stream without application, Getting started, a group the person leads, is in
- * or waits on, a hidden one, a stream after its apply-by day, or one that does not exist.
+ * Rule 12: the person applies to what is joined by application (a project, a local group, a
+ * national team, a vacancy), with the one text or with their answers to its questions (the
+ * caller has read them: lib/applications.ts). One who was rejected applies again, in the same
+ * row. Null, changing nothing, for what anybody joins, a quest nobody joins, a group the
+ * person leads, is in or waits on, a hidden one, a project that has ended, or one that does
+ * not exist.
  */
 export async function applyTo(
   person: Person,
@@ -244,14 +238,16 @@ export async function applyTo(
   const group = await prisma.group.findFirst({
     where: {
       id: groupId,
-      kind: { in: ['stream', 'local_group', 'vacancy'] },
+      byApplication: true,
+      enrolls: null,
+      ended: null,
       // Not hidden (rule 14), whoever the person is; and not their own group.
       hidden: false,
       OR: [{ leadId: null }, { leadId: { not: person.id } }],
     },
-    select: { ...reviewed, ...round },
+    select: reviewed,
   })
-  if (!group || phaseOf(roundOf(group)) !== 'open') return null
+  if (!group) return null
   const application = {
     status: 'pending',
     applicationText: text,
@@ -269,7 +265,7 @@ export async function applyTo(
     })
     if (again.count === 0) return null
   }
-  const { lead, firstDay: _first, lastDay: _last, applyBy: _applyBy, ...named } = group
+  const { lead, ...named } = group
   const reviewers = lead ? [lead.email] : await listAdminEmails()
   return { group: named, reviewers }
 }
@@ -307,7 +303,7 @@ export async function decide(
     data: { status, decidedAt: new Date(), decidedById: person.id },
   })
   if (count === 0) return null
-  // Accepted into a stream or a local group, the person is a member from here on, and their
+  // Accepted into a project or a team, the person is a member from here on, and their
   // Discord role begins (the caller's `syncRolesLogged`).
   return {
     status,
@@ -341,8 +337,8 @@ export async function undoDecision(
 }
 
 /**
- * Rule 19: the lead of a group and admins remove a member of a stream, with or without
- * application, or of a local group. The membership is gone, as if there had been none: they
+ * Rule 19: the lead of a group and admins remove a member of a project or a team. The
+ * membership is gone, as if there had been none: they
  * may apply (or join) again, and their Discord role ends (the caller's `syncRolesLogged`).
  * Nobody is emailed. Returns true; false, changing nothing, for anybody but its lead and
  * admins, for one who is no member, and for the lead's own membership.
@@ -365,16 +361,13 @@ export async function removeMember(
 
 /** Rules 19 and 21: the groups whose members leave, or are removed, but for their lead. */
 function leftBy(userId: string): Prisma.GroupWhereInput {
-  return {
-    kind: { in: [...LEAVABLE] },
-    OR: [{ leadId: null }, { leadId: { not: userId } }],
-  }
+  return { ...LEAVABLE, OR: [{ leadId: null }, { leadId: { not: userId } }] }
 }
 
 /**
- * Rule 21: the person withdraws their application that waits (`pending`), to a stream, a
- * local group or a vacancy, or leaves a stream, with or without application, or a local group
- * they are a member of (`member`), unless they lead it. Their membership is gone, as if there
+ * Rule 21: the person withdraws their application that waits (`pending`), to a project, a
+ * team or a vacancy, or leaves a project or a team they are a member of (`member`), unless
+ * they lead it. Their membership is gone, as if there
  * had been none, with what they wrote: they may apply, or join, again, and a member's Discord
  * role ends (the caller's `syncRolesLogged`). Nobody is emailed. Returns the group; null,
  * changing nothing, for anything else: also for an application decided in the meantime, and

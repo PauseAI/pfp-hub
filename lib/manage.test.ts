@@ -1,21 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import {
+  added,
+  addedBy,
   changed,
-  FIELDS,
+  fieldsOf,
   isSlug,
   LINE_MAX,
   mark,
   NAME_MAX,
   readContent,
   readKind,
-  addedKind,
   readNewSettings,
   readSettings,
   readStep,
   slugOf,
   TEXT_MAX,
-  URL_MAX,
 } from './manage'
+
+// What a form is of: a quest joined by application (what a stream was before v2), one that
+// anybody joins, a collab, the three teams, the vacancy.
+const QUEST = added('quest', false)
+const OPEN_QUEST = added('quest', true)
+const LOCAL_GROUP = added('local_group', false)
+const COMMUNITY = added('local_community', false)
+const NATIONAL_TEAM = added('national_team', false)
+const VACANCY = added('vacancy', false)
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData()
@@ -29,17 +38,14 @@ const typed = {
   commitment: 'Every other Thursday, 7 pm',
   place: 'Royal Oak, MI',
   zip: '48067',
-  meetingLine: 'Thu Nov 12, 7 pm',
-  lumaUrl: ' https://lu.ma/pfp-detroit ',
   description: 'We meet.\r\n\r\n- One\r\n  - Inside',
   expectations: 'Come **once**.',
   questions: ' Where would your  group be? \r\n\r\n\r\nA public profile (optional)\r\n',
   instructions: 'Say hi.',
   resources: '- [Notes](https://example.com/notes)',
+  // What no form of Manage holds: not the days and the meeting line of before v2, either.
   firstDay: '2026-12-03',
-  lastDay: '2027-01-14',
-  applyBy: '',
-  // What no form of Manage holds.
+  meetingLine: 'Thu Nov 12, 7 pm',
   slug: 'taken-over',
   kind: 'vacancy',
   leadId: 'somebody',
@@ -47,13 +53,11 @@ const typed = {
 
 describe('readContent', () => {
   it('reads a local group’s fields: lines as one line, texts as markdown', () => {
-    expect(readContent('local_group', form(typed))).toEqual({
+    expect(readContent(LOCAL_GROUP, form(typed))).toEqual({
       name: 'Detroit area',
       commitment: 'Every other Thursday, 7 pm',
       place: 'Royal Oak, MI',
       zip: '48067',
-      meetingLine: 'Thu Nov 12, 7 pm',
-      lumaUrl: 'https://lu.ma/pfp-detroit',
       description: 'We meet.\n\n- One\n  - Inside',
       expectations: 'Come **once**.',
       // A question to a line, and no line empty.
@@ -63,32 +67,45 @@ describe('readContent', () => {
   })
 
   it('reads of each kind its own fields and no others', () => {
-    const kinds = ['stream', 'open_stream', 'getting_started', 'local_group', 'vacancy'] as const
-    for (const kind of kinds) {
-      expect(Object.keys(readContent(kind, form(typed))!).sort()).toEqual([...FIELDS[kind]].sort())
+    const all = [QUEST, OPEN_QUEST, added('collab', true), LOCAL_GROUP, COMMUNITY, NATIONAL_TEAM]
+    for (const group of [...all, VACANCY]) {
+      expect(Object.keys(readContent(group, form(typed))!).sort()).toEqual(
+        [...fieldsOf(group)].sort(),
+      )
     }
-    expect(readContent('vacancy', form(typed))).toEqual({
+    expect(readContent(VACANCY, form(typed))).toEqual({
       name: 'Detroit area',
       commitment: 'Every other Thursday, 7 pm',
       place: 'Royal Oak, MI',
       description: 'We meet.\n\n- One\n  - Inside',
       questions: 'Where would your group be?\nA public profile (optional)',
     })
-    // Neither takes an application, so neither asks anything.
-    for (const kind of ['open_stream', 'getting_started'] as const) {
-      expect(FIELDS[kind]).not.toContain('expectations')
-      expect(FIELDS[kind]).not.toContain('questions')
+    // What anybody joins takes no application, so it asks nothing.
+    for (const group of [OPEN_QUEST, COMMUNITY, added('collab', true)]) {
+      expect(fieldsOf(group)).not.toContain('expectations')
+      expect(fieldsOf(group)).not.toContain('questions')
+    }
+    for (const group of [QUEST, LOCAL_GROUP, NATIONAL_TEAM]) {
+      expect(fieldsOf(group)).toContain('expectations')
+      expect(fieldsOf(group)).toContain('questions')
+    }
+    // Only a team of one place has a ZIP code; a team keeps resources for its members, a
+    // project its instructions too; the days and the meeting line of before v2 are nobody's.
+    expect(all.filter((group) => fieldsOf(group).includes('zip'))).toEqual([LOCAL_GROUP, COMMUNITY])
+    expect(fieldsOf(NATIONAL_TEAM)).not.toContain('instructions')
+    expect(fieldsOf(QUEST)).toContain('instructions')
+    for (const group of [...all, VACANCY]) {
+      expect(readContent(group, form(typed))).not.toHaveProperty('firstDay')
+      expect(readContent(group, form(typed))).not.toHaveProperty('meetingLine')
     }
   })
 
   it('empties what is left empty', () => {
-    expect(readContent('local_group', form({ name: 'Detroit area', zip: '48067' }))).toEqual({
+    expect(readContent(LOCAL_GROUP, form({ name: 'Detroit area', zip: '48067' }))).toEqual({
       name: 'Detroit area',
       commitment: '',
       place: '',
       zip: '48067',
-      meetingLine: '',
-      lumaUrl: null,
       description: '',
       expectations: '',
       resources: '',
@@ -98,81 +115,44 @@ describe('readContent', () => {
   it('leaves the questions alone for a form that does not hold them, and empties them for one that does', () => {
     // A Manage page that was opened before the hub had the field: no field, no mark.
     const old = form({ name: 'Start a local group', 'was.name': mark('Start a local group') })
-    const read = readContent('vacancy', old)!
+    const read = readContent(VACANCY, old)!
     expect(read).not.toHaveProperty('questions')
     expect(changed(read, old)).not.toHaveProperty('questions')
 
     const emptied = form({ name: 'Start a local group', questions: ' \r\n ' })
-    expect(readContent('vacancy', emptied)).toMatchObject({ questions: '' })
-    expect(changed(readContent('vacancy', emptied)!, emptied)).toMatchObject({ questions: '' })
+    expect(readContent(VACANCY, emptied)).toMatchObject({ questions: '' })
+    expect(changed(readContent(VACANCY, emptied)!, emptied)).toMatchObject({ questions: '' })
   })
 
-  it('reads a stream’s days, none for one left empty, and leaves them alone for a form without them', () => {
-    const days = { firstDay: '2026-12-03', lastDay: '2027-01-14', applyBy: null }
-    for (const kind of ['stream', 'open_stream'] as const) {
-      expect(readContent(kind, form(typed))).toMatchObject(days)
-    }
-    expect(readContent('local_group', form(typed))).not.toHaveProperty('firstDay')
-    const old = form({ name: 'Town halls', 'was.name': mark('Town halls') })
-    expect(readContent('stream', old)).not.toHaveProperty('firstDay')
-    expect(changed(readContent('stream', old)!, old)).not.toHaveProperty('firstDay')
-  })
-
-  it('wants days of the calendar, of which the last is not before the first', () => {
-    for (const day of ['2026-02-30', 'Dec 3', '2026-12-3']) {
-      expect(readContent('stream', form({ ...typed, applyBy: day }))).toBeNull()
-    }
-    expect(readContent('stream', form({ ...typed, lastDay: '2026-12-02' }))).toBeNull()
-    expect(readContent('stream', form({ ...typed, lastDay: '2026-12-03' }))).not.toBeNull()
-    // Applications may close after the first day, or before it.
-    expect(readContent('stream', form({ ...typed, applyBy: '2026-12-10' }))).not.toBeNull()
-    expect(readContent('stream', form({ ...typed, firstDay: '' }))).not.toBeNull()
-  })
-
-  it('wants a name, and of a local group its ZIP code', () => {
-    expect(readContent('stream', form({ ...typed, name: ' ' }))).toBeNull()
-    expect(readContent('stream', form({}))).toBeNull()
+  it('wants a name, and of a local team its ZIP code', () => {
+    expect(readContent(QUEST, form({ ...typed, name: ' ' }))).toBeNull()
+    expect(readContent(QUEST, form({}))).toBeNull()
     for (const zip of ['', '4806', '48067-1234', 'abcde']) {
-      expect(readContent('local_group', form({ ...typed, zip }))).toBeNull()
+      expect(readContent(LOCAL_GROUP, form({ ...typed, zip }))).toBeNull()
+      expect(readContent(COMMUNITY, form({ ...typed, zip }))).toBeNull()
       // Nothing else has a ZIP code to get wrong.
-      expect(readContent('stream', form({ ...typed, zip }))).not.toBeNull()
+      expect(readContent(QUEST, form({ ...typed, zip }))).not.toBeNull()
+      expect(readContent(NATIONAL_TEAM, form({ ...typed, zip }))).not.toBeNull()
     }
-  })
-
-  it('takes a Luma link that a page may link, and nothing else for one', () => {
-    for (const lumaUrl of [
-      'lu.ma/pfp-detroit',
-      'javascript:alert(1)',
-      '/groups',
-      'ftp://lu.ma/x',
-    ]) {
-      expect(readContent('local_group', form({ ...typed, lumaUrl }))).toBeNull()
-    }
-    const long = `https://lu.ma/${'x'.repeat(URL_MAX)}`
-    expect(readContent('local_group', form({ ...typed, lumaUrl: long }))).toBeNull()
   })
 
   it('reads again what it has read once: a saved form can be saved again', () => {
-    // A link is kept as typed: written out for a browser it would be longer than a link may be.
-    const lumaUrl = `https://lu.ma/pfp?text=${'a b é '.repeat(70)}`
-    const once = readContent('local_group', form({ ...typed, lumaUrl }))!
-    expect(once.lumaUrl).toBe(lumaUrl.trim())
-    expect(readContent('local_group', form(once as Record<string, string>))).toEqual(once)
+    const once = readContent(LOCAL_GROUP, form(typed))!
+    expect(readContent(LOCAL_GROUP, form(once as Record<string, string>))).toEqual(once)
 
-    const step = readStep(form({ title: 'Tweet it', minutes: '05', actionUrl: lumaUrl }))!
+    // A link is kept as typed: written out for a browser it would be longer than a link may be.
+    const actionUrl = `https://lu.ma/pfp?text=${'a b é '.repeat(70)}`
+    const step = readStep(form({ title: 'Tweet it', minutes: '05', actionUrl }))!
+    expect(step.actionUrl).toBe(actionUrl.trim())
     expect(readStep(form({ ...step, minutes: String(step.minutes) } as never))).toEqual(step)
   })
 
   it('takes no more than a field holds', () => {
     const fits = { ...typed, name: 'n'.repeat(NAME_MAX), place: 'p'.repeat(LINE_MAX) }
-    expect(
-      readContent('stream', form({ ...fits, description: 'd'.repeat(TEXT_MAX) })),
-    ).not.toBeNull()
-    expect(readContent('stream', form({ ...typed, name: 'n'.repeat(NAME_MAX + 1) }))).toBeNull()
-    expect(readContent('stream', form({ ...typed, place: 'p'.repeat(LINE_MAX + 1) }))).toBeNull()
-    expect(
-      readContent('stream', form({ ...typed, resources: 'r'.repeat(TEXT_MAX + 1) })),
-    ).toBeNull()
+    expect(readContent(QUEST, form({ ...fits, description: 'd'.repeat(TEXT_MAX) }))).not.toBeNull()
+    expect(readContent(QUEST, form({ ...typed, name: 'n'.repeat(NAME_MAX + 1) }))).toBeNull()
+    expect(readContent(QUEST, form({ ...typed, place: 'p'.repeat(LINE_MAX + 1) }))).toBeNull()
+    expect(readContent(QUEST, form({ ...typed, resources: 'r'.repeat(TEXT_MAX + 1) }))).toBeNull()
   })
 })
 
@@ -320,32 +300,36 @@ describe('readNewSettings', () => {
 
 describe('readKind', () => {
   it('reads one of the three kinds that are offered, and nothing else', () => {
-    for (const kind of ['stream', 'local_group', 'vacancy']) {
+    for (const kind of ['quest', 'local_group', 'vacancy']) {
       expect(readKind(kind)).toBe(kind)
     }
-    const others = [
-      '',
-      'group',
-      'open_stream',
-      'getting_started',
-      'STREAM',
-      ['stream'],
-      undefined,
-      null,
-    ]
+    const others = ['', 'group', 'stream', 'collab', 'QUEST', ['quest'], undefined, null]
     for (const kind of others) {
       expect(readKind(kind)).toBeNull()
     }
   })
 })
 
-describe('addedKind', () => {
-  it('makes a stream with the box ticked one without application, and nothing else', () => {
-    expect(addedKind(form({ kind: 'stream' }))).toBe('stream')
-    expect(addedKind(form({ kind: 'stream', open: 'on' }))).toBe('open_stream')
-    expect(addedKind(form({ kind: 'local_group', open: 'on' }))).toBe('local_group')
-    expect(addedKind(form({ kind: 'open_stream' }))).toBeNull()
-    expect(addedKind(form({ kind: 'getting_started' }))).toBeNull()
+describe('added', () => {
+  it('says how a new one of a kind is joined: a project as its form says, a team by its kind', () => {
+    expect(added('quest', false)).toEqual({ kind: 'quest', byApplication: true, enrolls: null })
+    expect(added('quest', true)).toEqual({ kind: 'quest', byApplication: false, enrolls: null })
+    expect(added('collab', true).byApplication).toBe(false)
+    // The box counts for nothing but a project.
+    for (const open of [true, false]) {
+      expect(added('local_community', open).byApplication).toBe(false)
+      expect(added('local_group', open).byApplication).toBe(true)
+      expect(added('national_team', open).byApplication).toBe(true)
+      expect(added('vacancy', open).byApplication).toBe(true)
+    }
+  })
+
+  it('makes a quest with the box ticked one that anybody joins, and nothing else', () => {
+    expect(addedBy(form({ kind: 'quest' }))).toEqual(QUEST)
+    expect(addedBy(form({ kind: 'quest', open: 'on' }))).toEqual(OPEN_QUEST)
+    expect(addedBy(form({ kind: 'local_group', open: 'on' }))).toEqual(LOCAL_GROUP)
+    expect(addedBy(form({ kind: 'stream' }))).toBeNull()
+    expect(addedBy(form({ kind: 'collab' }))).toBeNull()
   })
 })
 
@@ -368,12 +352,12 @@ describe('changed', () => {
     form({ ...shown, description: 'We ask.\r\n\r\n- One', ...fields, ...marks })
 
   it('finds the fields a form’s user changed, and no others', () => {
-    expect(changed(readContent('stream', sent({}))!, sent({}))).toEqual({})
-    expect(changed(readContent('stream', sent({ resources: '- A link' }))!, sent({}))).toEqual({
+    expect(changed(readContent(QUEST, sent({}))!, sent({}))).toEqual({})
+    expect(changed(readContent(QUEST, sent({ resources: '- A link' }))!, sent({}))).toEqual({
       resources: '- A link',
     })
     const emptied = sent({ description: '', place: 'From home' })
-    expect(changed(readContent('stream', emptied)!, emptied)).toEqual({
+    expect(changed(readContent(QUEST, emptied)!, emptied)).toEqual({
       description: '',
       place: 'From home',
     })

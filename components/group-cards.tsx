@@ -1,26 +1,28 @@
 import type { GroupSummary, OwnGroup } from '@/data/groups'
-import type { GroupKind } from '@/generated/prisma/client'
-import { closesOn, type Phase, type Round } from '@/lib/days'
-import { dayLabel, eventDayLabel, milesLabel, roundLabel } from '@/lib/format'
+import type { Enrolls, GroupKind } from '@/generated/prisma/client'
+import { eventDayLabel, milesLabel } from '@/lib/format'
+import { hasSteps } from '@/lib/kinds'
 import { groupPath } from '@/lib/links'
 import { milesBetween } from '@/lib/zip'
 import { Icon } from './icon'
 import { Card, CardMeta, HiddenBadge, StatusBadge, WaitingCount } from './ui'
 
-// The cards of the main page and of the lists (Spec 7–10, 16). A card says what a thing is
-// and where you stand in it; what you can do about it is on its page.
+// The cards of the main page and of the lists, as before v2, on v2's kinds: a card says what
+// a thing is and where you stand in it; what you can do about it is on its page.
 
-/**
- * What a thing is, in a word: on your cards and above its page's title. A stream without
- * application is a stream to whoever reads its page: that nobody applies to it shows in its tag
- * and its Join. Getting started is nowhere called a stream: it is where everyone starts.
- */
+/** What a thing is, in a word (P 15, 17): on your cards and above its page's title. */
 export const KIND: Record<GroupKind, string> = {
-  stream: 'Stream',
-  open_stream: 'Stream',
+  quest: 'Quest',
+  collab: 'Collab',
+  local_community: 'Local community',
   local_group: 'Local group',
-  getting_started: 'Start here',
+  national_team: 'National team',
   vacancy: 'Vacancy',
+}
+
+/** The same of one group: Get started is where everyone starts. */
+export function kindOf(group: { kind: GroupKind; enrolls: Enrolls | null }): string {
+  return group.enrolls === 'everyone' ? 'Start here' : KIND[group.kind]
 }
 
 /**
@@ -32,8 +34,8 @@ export function EventMark() {
 }
 
 /**
- * A stream's next event (the revamp's Spec 5), on its card and in its page's head: when one can
- * start. Getting started's too. Nothing once every event day has passed.
+ * A quest's next event, on its card and in its page's head: when one can start. Nothing once
+ * every event day has passed.
  */
 export function NextEvent({ group }: { group: { nextEvent: string | null } }) {
   if (!group.nextEvent) return null
@@ -45,44 +47,20 @@ export function NextEvent({ group }: { group: { nextEvent: string | null } }) {
   )
 }
 
-/**
- * Until when a stream takes applications, beside when it runs (the revamp's Spec 3): "Apply by
- * Nov 12" while it is open ("Join by" where nobody applies); once it is closed, or has ended,
- * that it is, on its card and where its page had Apply. Null for one that is open for good.
- */
-export function applyLine(group: Round & { kind: GroupKind; phase: Phase }): string | null {
-  const joined = group.kind === 'open_stream'
-  if (group.phase === 'past') return 'Ended'
-  if (group.phase === 'closed') return joined ? 'Closed to new members' : 'Applications closed'
-  const closes = closesOn(group)
-  return closes && `${joined ? 'Join' : 'Apply'} by ${dayLabel(closes)}`
+/** That a project has ended, on its card and where its page had Apply or Join; else null. */
+export function endedLine(group: { ended: GroupSummary['ended'] }): string | null {
+  return group.ended && 'Ended'
 }
 
-/**
- * The order of streams to join, and of all streams (the revamp's Spec 2 and 4): the open ones
- * first, the nearest day to apply by first, then those open for good, those without application
- * last; the closed ones after them. Ties keep their order: by name, as the lists come.
- */
-export function streamOrder(a: GroupSummary, b: GroupSummary): number {
-  const rank = (group: GroupSummary) => [
-    group.phase === 'open' ? 0 : 1,
-    closesOn(group) ?? '9999-12-31',
-    group.kind === 'open_stream' ? 1 : 0,
-  ]
-  const [x, y] = [rank(a), rank(b)]
-  const differs = x.findIndex((value, index) => value !== y[index])
-  return differs < 0 ? 0 : x[differs] < y[differs] ? -1 : 1
-}
-
-/** Miles from where the person lives to a local group; null if either has no ZIP code. */
+/** Miles from where the person lives to a local team; null if either has no ZIP code. */
 export function milesTo(person: { zip: string | null }, group: { zip: string | null }) {
   return person.zip && group.zip ? milesBetween(person.zip, group.zip) : null
 }
 
 /**
- * Something you are in, wait on or lead (Spec 8): a stream shows when it runs, its next event
- * and your next step (an event that has passed is nobody's), a local group its next meeting, an
- * application that waits its badge, one you lead how many applications wait.
+ * Something you are in, wait on or lead: a quest shows its next event and your next step (an
+ * event that has passed is nobody's), an application that waits its badge, one you lead how
+ * many applications wait.
  */
 export function OwnCard({ group }: { group: OwnGroup }) {
   const next = group.steps.find((step) => !step.done && !step.past)
@@ -91,7 +69,7 @@ export function OwnCard({ group }: { group: OwnGroup }) {
     <Card
       href={groupPath(group)}
       title={group.name}
-      kind={KIND[group.kind]}
+      kind={kindOf(group)}
       badge={
         group.membership === 'pending' ? (
           <StatusBadge status="pending" />
@@ -107,13 +85,7 @@ export function OwnCard({ group }: { group: OwnGroup }) {
       testId={`card-${group.slug}`}
     >
       <NextEvent group={group} />
-      <CardMeta icon="calendar" parts={[roundLabel(group)]} />
-      {group.membership === 'member' && group.kind === 'local_group' && group.meetingLine && (
-        <p>
-          <Icon name="calendar" className="mr-0.5 text-blue" /> Next meeting: {group.meetingLine}
-        </p>
-      )}
-      {group.membership === 'member' && group.kind !== 'local_group' && group.steps.length > 0 && (
+      {group.membership === 'member' && hasSteps(group.kind) && group.steps.length > 0 && (
         <>
           {next ? (
             <p>
@@ -137,7 +109,7 @@ export function OwnCard({ group }: { group: OwnGroup }) {
   )
 }
 
-/** A local group to join: how far, where, how often it meets. `standing` adds your badge. */
+/** A team to join: how far, where, how often it meets. `standing` adds your badge. */
 export function LocalGroupCard({
   group,
   miles,
@@ -161,8 +133,8 @@ export function LocalGroupCard({
 }
 
 /**
- * A stream, with or without application (Spec 10), with its next event, when it runs and until
- * when one applies. `standing` adds your badge: Joined, Pending.
+ * A project, joined by application or by anybody, with its next event, and that it has ended
+ * once it has. `standing` adds your badge: Joined, Pending.
  */
 export function StreamCard({
   group,
@@ -187,11 +159,11 @@ export function StreamCard({
       testId={`card-${group.slug}`}
     >
       <NextEvent group={group} />
-      <CardMeta icon="calendar" parts={[roundLabel(group), applyLine(group)]} />
+      <CardMeta icon="calendar" parts={[endedLine(group)]} />
       <CardMeta icon="clock" parts={[group.commitment]} />
       <CardMeta icon="pin" parts={[group.place]} />
       <CardMeta icon="user" parts={[group.lead && `Led by ${group.lead.name}`]} />
-      {group.kind === 'open_stream' && (
+      {!group.byApplication && group.enrolls === null && (
         <p className="mt-auto pt-2">
           <span
             className="inline-block border-2 border-blue px-[9px] py-0.5 text-[13px] font-extrabold tracking-[0.02em] text-blue"
@@ -205,7 +177,7 @@ export function StreamCard({
   )
 }
 
-/** A vacancy (Spec 16); an application that waits shows as Sent. */
+/** A vacancy; an application that waits shows as Sent. */
 export function VacancyCard({ group }: { group: GroupSummary }) {
   return (
     <Card

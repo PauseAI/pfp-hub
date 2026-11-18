@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
 import { hubToday } from '@/lib/days'
+import { added } from '@/lib/manage'
 import { getGroup, isPastActivity, listGroups, listOwnGroups } from './groups'
 import {
   addGroup,
@@ -16,7 +17,7 @@ import {
 import {
   applyTo,
   decide,
-  joinOpenStream,
+  joinOpen,
   admitAdmin,
   listApplications,
   listMembers,
@@ -36,14 +37,25 @@ import { getProfile, updateOwnProfile } from './profiles'
 import { setStepDone } from './progress'
 
 // One test per access rule of data/rules.ts, on the same small world:
-// a stream led by `lead` with a member, an applicant and a rejected applicant; a local group
-// of another lead that only `member` is in too; an admin; and a stranger who is in nothing.
+// a stream (a quest joined by application) led by `lead` with a member, an applicant and a
+// rejected applicant; a local group of another lead that only `member` is in too; an admin;
+// and a stranger who is in nothing.
 
 let lead: Person, otherLead: Person, member: Person, applicant: Person, rejected: Person
 let stranger: Person, admin: Person
 let stream: { id: string; slug: string }, localGroup: { id: string; slug: string }
 
-/** The hub's day `offset` days from today, as a stream's DATE (lib/days.ts). */
+// What a group is, as v2 holds it (lib/kinds.ts): its kind and how one gets in. The rules
+// are those of before v2, so the tests keep its words: a stream is a quest joined by
+// application, a stream without application a quest anybody joins, Getting started the quest
+// everyone is in.
+const QUEST = added('quest', false)
+const OPEN_QUEST = added('quest', true)
+const LOCAL_GROUP = added('local_group', false)
+const VACANCY = added('vacancy', false)
+const GET_STARTED = { kind: 'quest', enrolls: 'everyone' } as const
+
+/** The hub's day `offset` days from today, as an event's DATE (lib/days.ts). */
 const dayFrom = (offset: number) => new Date(Date.parse(hubToday()) + offset * 86_400_000)
 const dayOf = (offset: number) => dayFrom(offset).toISOString().slice(0, 10)
 
@@ -90,7 +102,7 @@ beforeEach(async () => {
   admin = await createPerson({ name: 'Admin', isAdmin: true })
 
   stream = await createGroup({
-    kind: 'stream',
+    ...QUEST,
     name: 'Town halls',
     slug: 'town-halls',
     leadId: lead.id,
@@ -108,12 +120,11 @@ beforeEach(async () => {
     ],
   })
   localGroup = await createGroup({
-    kind: 'local_group',
+    ...LOCAL_GROUP,
     name: 'Iowa City',
     slug: 'iowa-city',
     leadId: otherLead.id,
-    meetingLine: 'Thursday 7 pm, the library',
-    lumaUrl: 'https://lu.ma/iowa-city',
+    resources: 'Next meeting: Thursday 7 pm, the library',
   })
   await createMembership(member.id, stream.id, 'member', 'I would like to help')
   await createMembership(applicant.id, stream.id, 'pending', 'Please let me in')
@@ -135,7 +146,7 @@ describe('rule 1: anyone signed in reads the public content', () => {
       },
       {
         name: 'Town halls',
-        kind: 'stream',
+        kind: 'quest',
         lead: { name: 'Lead' },
         memberCount: 1,
         membership: null,
@@ -195,7 +206,7 @@ describe('rule 2: a person reads their own rows', () => {
     await setStepDone(member, first.id, true)
 
     expect(await listOwnGroups(member)).toMatchObject([
-      { slug: 'iowa-city', membership: 'member', meetingLine: 'Thursday 7 pm, the library' },
+      { slug: 'iowa-city', membership: 'member' },
       {
         slug: 'town-halls',
         membership: 'member',
@@ -215,30 +226,19 @@ describe('rule 2: a person reads their own rows', () => {
       false,
     ])
     expect(await listOwnGroups(applicant)).toMatchObject([
-      { slug: 'town-halls', membership: 'pending', meetingLine: null },
+      { slug: 'town-halls', membership: 'pending' },
     ])
     expect(await listOwnGroups(lead)).toMatchObject([{ slug: 'town-halls', membership: null }])
     expect(await listOwnGroups(rejected)).toEqual([])
     expect(await listOwnGroups(stranger)).toEqual([])
   })
 
-  it('has a stream’s days, where it stands, and the past activities of each', async () => {
-    await prisma.group.update({
-      where: { id: stream.id },
-      data: { firstDay: dayFrom(-30), lastDay: dayFrom(-1) },
-    })
+  it('has how a project ended, and the past activities of each', async () => {
+    await prisma.group.update({ where: { id: stream.id }, data: { ended: 'done' } })
     const ended = await listOwnGroups(member)
-    expect(ended).toContainEqual(
-      expect.objectContaining({
-        slug: 'town-halls',
-        firstDay: dayOf(-30),
-        lastDay: dayOf(-1),
-        applyBy: null,
-        phase: 'past',
-      }),
-    )
-    // A local group has no days, and is never over.
-    expect(ended).toContainEqual(expect.objectContaining({ slug: 'iowa-city', phase: 'open' }))
+    expect(ended).toContainEqual(expect.objectContaining({ slug: 'town-halls', ended: 'done' }))
+    // A local group is never over.
+    expect(ended).toContainEqual(expect.objectContaining({ slug: 'iowa-city', ended: null }))
 
     // Its members and its lead were in it; an admin sees every one; not who applied or nobody.
     const town = async (person: Person) =>
@@ -296,29 +296,32 @@ describe('rule 2: a person reads their own rows', () => {
     expect((await getGroup(member, 'iowa-city'))?.nextEvent).toBeNull()
   })
 
-  it('keeps a group’s next meeting from an applicant’s list', async () => {
+  it('keeps what a group keeps for its members from an applicant’s list', async () => {
     await createMembership(applicant.id, localGroup.id, 'pending')
 
     const own = await listOwnGroups(applicant)
 
     expect(own.map((group) => group.slug)).toEqual(['iowa-city', 'town-halls'])
     expect(JSON.stringify(own)).not.toContain('the library')
+    // Nor from the list of whoever is in it: a member reads it on the group's page.
+    expect(JSON.stringify(await listOwnGroups(member))).not.toContain('the library')
   })
 })
 
 describe('rule 3: a member reads what their group keeps for members', () => {
-  it('shows a member the instructions, resources, meeting and channel', async () => {
+  it('shows a member the instructions, resources and channel', async () => {
     expect((await getGroup(member, 'town-halls'))?.memberContent).toEqual({
       instructions: 'Instructions for members',
       resources: 'Resources for members',
-      meetingLine: '',
-      lumaUrl: null,
       discordChannelId: '123',
     })
+    // A local group's next meeting stands in its resources, for its members alone.
     expect((await getGroup(member, 'iowa-city'))?.memberContent).toMatchObject({
-      meetingLine: 'Thursday 7 pm, the library',
-      lumaUrl: 'https://lu.ma/iowa-city',
+      resources: 'Next meeting: Thursday 7 pm, the library',
     })
+    for (const person of [applicant, stranger, lead]) {
+      expect(JSON.stringify(await getGroup(person, 'iowa-city'))).not.toContain('the library')
+    }
   })
 
   it('shows a member who else is a member, and no applicants', async () => {
@@ -404,12 +407,12 @@ describe('rule 5: admins read everything', () => {
   })
 
   it('shows an admin every application that waits, hub-wide, oldest first, and nobody else', async () => {
-    const vacancy = await createGroup({ kind: 'vacancy', name: 'Media', slug: 'media' })
+    const vacancy = await createGroup({ ...VACANCY, name: 'Media', slug: 'media' })
     await createMembership(stranger.id, vacancy.id, 'pending', 'I did PR')
     await createMembership(stranger.id, localGroup.id, 'pending', 'I live nearby')
 
     expect(await listWaiting(admin)).toMatchObject([
-      { user: { name: 'Applicant', state: 'IA' }, group: { kind: 'stream', slug: 'town-halls' } },
+      { user: { name: 'Applicant', state: 'IA' }, group: { kind: 'quest', slug: 'town-halls' } },
       { user: { name: 'Stranger' }, group: { kind: 'vacancy', name: 'Media', slug: 'media' } },
       { user: { name: 'Stranger' }, group: { kind: 'local_group', slug: 'iowa-city' } },
     ])
@@ -471,7 +474,7 @@ describe('rule 6: who reads a profile', () => {
 describe('rule 7: everyone is in Getting started; anyone joins a stream without application at once', () => {
   it('has everyone in Getting started, without joining and without a membership', async () => {
     const group = await createGroup({
-      kind: 'getting_started',
+      ...GET_STARTED,
       slug: 'getting-started',
       resources: 'Resources for everyone',
     })
@@ -484,27 +487,26 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
       expect(page).toMatchObject({ membership: 'member', canJoin: false })
       expect(page?.memberContent).toMatchObject({ resources: 'Resources for everyone' })
       expect((await listOwnGroups(person)).map(({ slug }) => slug)).toContain('getting-started')
-      expect(await listGroups(person, 'getting_started')).toMatchObject([
-        { slug: 'getting-started', membership: 'member' },
-      ])
+      const forEveryone = (await listGroups(person)).filter((one) => one.enrolls === 'everyone')
+      expect(forEveryone).toMatchObject([{ slug: 'getting-started', membership: 'member' }])
     }
     expect(await listOwnGroups(stranger)).toMatchObject([
       { slug: 'getting-started', steps: [{ title: 'RSVP', isEvent: true, done: false }] },
     ])
     // Nobody joins it, and nobody applies to it.
-    expect(await joinOpenStream(stranger, 'getting-started')).toBe(false)
+    expect(await joinOpen(stranger, 'getting-started')).toBeNull()
     expect(await applyTo(stranger, group.id, 'Let me in')).toBeNull()
     expect(await prisma.membership.count({ where: { groupId: group.id } })).toBe(0)
   })
 
   it('lets everyone mark their own progress on its steps, and only their own', async () => {
-    const group = await createGroup({ kind: 'getting_started', slug: 'getting-started' })
+    const group = await createGroup({ ...GET_STARTED, slug: 'getting-started' })
     const step = await prisma.step.create({
       data: { groupId: group.id, position: 1, title: 'Watch the video' },
     })
 
     expect(await setStepDone(stranger, step.id, true)).toEqual({
-      kind: 'getting_started',
+      kind: 'quest',
       slug: 'getting-started',
       number: 1,
     })
@@ -515,7 +517,7 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
   })
 
   it('shows nobody who else is in it, not even to admins', async () => {
-    const group = await createGroup({ kind: 'getting_started', slug: 'getting-started' })
+    const group = await createGroup({ ...GET_STARTED, slug: 'getting-started' })
 
     for (const person of [stranger, member, admin]) {
       expect(await listMembers(person, group.id)).toBeNull()
@@ -525,13 +527,16 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
 
   it('makes them a member of a stream without application at once', async () => {
     const open = await createGroup({
-      kind: 'open_stream',
+      ...OPEN_QUEST,
       slug: 'share-the-video',
       resources: 'Resources for members',
     })
 
-    expect(await joinOpenStream(stranger, 'share-the-video')).toBe(true)
-    expect(await joinOpenStream(stranger, 'share-the-video')).toBe(true)
+    expect(await joinOpen(stranger, 'share-the-video')).toEqual({
+      kind: 'quest',
+      slug: 'share-the-video',
+    })
+    expect(await joinOpen(stranger, 'share-the-video')).not.toBeNull()
 
     expect(await prisma.membership.findMany({ where: { groupId: open.id } })).toMatchObject([
       { userId: stranger.id, status: 'member' },
@@ -544,9 +549,9 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
   })
 
   it('shows nobody who else joined one, and opens nobody’s profile to those who did', async () => {
-    const open = await createGroup({ kind: 'open_stream', slug: 'share-the-video' })
-    await joinOpenStream(stranger, 'share-the-video')
-    await joinOpenStream(applicant, 'share-the-video')
+    const open = await createGroup({ ...OPEN_QUEST, slug: 'share-the-video' })
+    await joinOpen(stranger, 'share-the-video')
+    await joinOpen(applicant, 'share-the-video')
 
     expect(await listMembers(stranger, open.id)).toBeNull()
     expect(await getProfile(stranger, applicant.id)).toBeNull()
@@ -556,7 +561,7 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
   })
 
   it('makes those accepted for one vacancy no members who see each other', async () => {
-    const vacancy = await createGroup({ kind: 'vacancy', slug: 'media' })
+    const vacancy = await createGroup({ ...VACANCY, slug: 'media' })
     await createMembership(stranger.id, vacancy.id, 'member')
     await createMembership(applicant.id, vacancy.id, 'member')
 
@@ -565,36 +570,54 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
     expect(await getProfile(applicant, stranger.id)).toBeNull()
   })
 
-  it('makes nobody a member of one after its join-by day', async () => {
-    const days = [
-      { slug: 'today', applyBy: dayFrom(0), firstDay: dayFrom(-3) },
-      { slug: 'first-day', firstDay: dayFrom(0), lastDay: dayFrom(20) },
-      { slug: 'closed', applyBy: dayFrom(-1), firstDay: dayFrom(5) },
-      { slug: 'started', firstDay: dayFrom(-1) },
-      { slug: 'over', lastDay: dayFrom(-1) },
-    ]
-    for (const group of days) await createGroup({ kind: 'open_stream', ...group })
+  it('makes nobody a member of one that has ended', async () => {
+    await createGroup({ ...OPEN_QUEST, slug: 'running' })
+    await createGroup({ ...OPEN_QUEST, slug: 'done', ended: 'done' })
+    await createGroup({ ...OPEN_QUEST, slug: 'cancelled', ended: 'cancelled' })
 
-    for (const slug of ['today', 'first-day'])
-      expect(await joinOpenStream(stranger, slug)).toBe(true)
-    for (const slug of ['closed', 'started', 'over']) {
-      expect(await joinOpenStream(stranger, slug)).toBe(false)
-      expect(await getGroup(stranger, slug)).toMatchObject({ membership: null })
+    expect(await joinOpen(stranger, 'running')).not.toBeNull()
+    for (const slug of ['done', 'cancelled']) {
+      expect(await joinOpen(stranger, slug)).toBeNull()
+      expect(await getGroup(stranger, slug)).toMatchObject({ membership: null, ended: slug })
     }
-    expect(await getGroup(stranger, 'closed')).toMatchObject({ phase: 'closed' })
-    expect(await getGroup(stranger, 'over')).toMatchObject({ phase: 'past' })
-    expect(await prisma.membership.count({ where: { userId: stranger.id } })).toBe(2)
+    expect(await prisma.membership.count({ where: { userId: stranger.id } })).toBe(1)
   })
 
-  it('lets nobody into a stream, a local group or a vacancy that way', async () => {
-    await createGroup({ kind: 'vacancy', slug: 'media' })
+  it('makes them a member of a collab or a local community that anybody joins, at once', async () => {
+    const collab = await createGroup({ ...added('collab', true), slug: 'movie-night' })
+    const community = await createGroup({
+      ...added('local_community', false),
+      slug: 'asheville',
+      resources: 'Meeting notes',
+    })
 
-    for (const slug of ['town-halls', 'iowa-city', 'media', 'no-such-group']) {
-      expect(await joinOpenStream(stranger, slug)).toBe(false)
+    expect(await joinOpen(stranger, 'movie-night')).toEqual({ kind: 'collab', slug: 'movie-night' })
+    expect(await joinOpen(stranger, 'asheville')).toEqual({
+      kind: 'local_community',
+      slug: 'asheville',
+    })
+    await joinOpen(applicant, 'asheville')
+    await joinOpen(applicant, 'movie-night')
+
+    expect(await prisma.membership.count({ where: { groupId: collab.id } })).toBe(2)
+    expect((await getGroup(stranger, 'asheville'))?.memberContent).toMatchObject({
+      resources: 'Meeting notes',
+    })
+    // A team's members see each other (rule 3); a project's that anybody joins do not.
+    expect(await listMembers(stranger, community.id)).toHaveLength(2)
+    expect(await listMembers(stranger, collab.id)).toBeNull()
+  })
+
+  it('lets nobody into a stream, a local group, a national team or a vacancy that way', async () => {
+    await createGroup({ ...VACANCY, slug: 'media' })
+    await createGroup({ ...added('national_team', false), slug: 'comms' })
+
+    for (const slug of ['town-halls', 'iowa-city', 'comms', 'media', 'no-such-group']) {
+      expect(await joinOpen(stranger, slug)).toBeNull()
     }
     // Not the applicant who waits, and not the one who was rejected, either.
-    expect(await joinOpenStream(applicant, 'town-halls')).toBe(false)
-    expect(await joinOpenStream(rejected, 'town-halls')).toBe(false)
+    expect(await joinOpen(applicant, 'town-halls')).toBeNull()
+    expect(await joinOpen(rejected, 'town-halls')).toBeNull()
 
     expect(await prisma.membership.count({ where: { userId: stranger.id } })).toBe(0)
     expect(await listOwnMemberships(applicant)).toMatchObject([{ status: 'pending' }])
@@ -607,7 +630,7 @@ describe('rule 8: a member marks their own progress on the steps of their group'
     const [first, second] = (await getGroup(member, 'town-halls'))!.steps
 
     expect(await setStepDone(member, second.id, true)).toEqual({
-      kind: 'stream',
+      kind: 'quest',
       slug: 'town-halls',
       number: 2,
     })
@@ -713,7 +736,7 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
   it('shows the lead what Manage edits, and the lead’s address to admins only', async () => {
     expect(await getManaged(lead, { slug: 'town-halls' })).toMatchObject({
       id: stream.id,
-      kind: 'stream',
+      kind: 'quest',
       name: 'Town halls',
       instructions: 'Instructions for members',
       steps: [{ title: 'First step', minutes: 30, body: 'How to' }, { title: 'Second step' }],
@@ -758,18 +781,6 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
     })
   })
 
-  it('lets the lead set a stream’s days, and empty them again', async () => {
-    const days = { firstDay: '2026-12-03', lastDay: '2027-01-14', applyBy: '2026-12-01' }
-    expect(await updateContent(lead, stream.id, days)).toBe(true)
-
-    expect(await getManaged(lead, { id: stream.id })).toMatchObject(days)
-    expect(await getGroup(stranger, 'town-halls')).toMatchObject(days)
-
-    // An empty day is none; a day that is not given stays.
-    expect(await updateContent(lead, stream.id, { applyBy: null })).toBe(true)
-    expect(await getManaged(lead, { id: stream.id })).toMatchObject({ ...days, applyBy: null })
-  })
-
   it('lets them give an event its day, and keeps who has RSVPed when the day changes', async () => {
     const [first] = (await getGroup(member, 'town-halls'))!.steps
     await setStepDone(member, first.id, true)
@@ -806,7 +817,7 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
     const [first, second] = (await getGroup(member, 'town-halls'))!.steps
     await setStepDone(member, second.id, true)
 
-    expect(await addStep(lead, stream.id, aStep)).toEqual({ kind: 'stream', slug: 'town-halls' })
+    expect(await addStep(lead, stream.id, aStep)).toEqual({ kind: 'quest', slug: 'town-halls' })
     expect(await stepTitles('town-halls')).toEqual(['First step', 'Second step', 'A new step'])
 
     expect(
@@ -817,7 +828,7 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
         actionUrl: 'https://example.org/',
         isEvent: true,
       }),
-    ).toEqual({ kind: 'stream', slug: 'town-halls', number: 2 })
+    ).toEqual({ kind: 'quest', slug: 'town-halls', number: 2 })
     expect((await getGroup(member, 'town-halls'))!.steps[1]).toMatchObject({
       title: 'The second step',
       minutes: null,
@@ -826,7 +837,7 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
       done: true,
     })
 
-    expect(await moveStep(lead, second.id, -1)).toEqual({ kind: 'stream', slug: 'town-halls' })
+    expect(await moveStep(lead, second.id, -1)).toEqual({ kind: 'quest', slug: 'town-halls' })
     expect(await stepTitles('town-halls')).toEqual(['The second step', 'First step', 'A new step'])
     // At the end of the list a step stays where it is.
     await moveStep(lead, second.id, -1)
@@ -839,7 +850,7 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
       false,
     ])
 
-    expect(await removeStep(lead, second.id)).toEqual({ kind: 'stream', slug: 'town-halls' })
+    expect(await removeStep(lead, second.id)).toEqual({ kind: 'quest', slug: 'town-halls' })
     expect(await stepTitles('town-halls')).toEqual(['A new step', 'First step'])
     expect(await prisma.stepProgress.count()).toBe(0)
   })
@@ -881,7 +892,7 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
     expect(await prisma.group.findUnique({ where: { id: stream.id } })).toMatchObject({
       name: 'Sneaky',
       slug: 'town-halls',
-      kind: 'stream',
+      kind: 'quest',
       leadId: lead.id,
       discordChannelId: '123',
     })
@@ -932,7 +943,7 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
 
   it('adds a step once when its Save is sent twice', async () => {
     await addStep(lead, stream.id, aStep)
-    expect(await addStep(lead, stream.id, aStep)).toEqual({ kind: 'stream', slug: 'town-halls' })
+    expect(await addStep(lead, stream.id, aStep)).toEqual({ kind: 'quest', slug: 'town-halls' })
     expect(await stepTitles('town-halls')).toEqual(['First step', 'Second step', 'A new step'])
 
     // Another step, and the same one again after it, are added.
@@ -942,16 +953,16 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
   })
 
   it('gives steps to a stream, with or without application, and Getting started, and nothing else', async () => {
-    const open = await addGroup(admin, 'open_stream', { name: 'Share the video' })
-    const start = await createGroup({ kind: 'getting_started', slug: 'getting-started' })
-    const vacancy = await addGroup(admin, 'vacancy', { name: 'Media outreach' })
+    const open = await addGroup(admin, OPEN_QUEST, { name: 'Share the video' })
+    const start = await createGroup({ ...GET_STARTED, slug: 'getting-started' })
+    const vacancy = await addGroup(admin, VACANCY, { name: 'Media outreach' })
 
     expect(await addStep(admin, open!.id, aStep)).toEqual({
-      kind: 'open_stream',
+      kind: 'quest',
       slug: 'share-the-video',
     })
     expect(await addStep(admin, start.id, { ...aStep, isEvent: true })).toEqual({
-      kind: 'getting_started',
+      kind: 'quest',
       slug: 'getting-started',
     })
     expect((await getGroup(stranger, 'getting-started'))!.steps).toMatchObject([
@@ -972,7 +983,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     expect(
       await addGroup(
         admin,
-        'vacancy',
+        VACANCY,
         { name: 'Start a local group', description: 'A lot of work' },
         { leadEmail: null, hidden: true },
       ),
@@ -993,21 +1004,37 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       memberCount: 0,
     })
     // An address that is taken, by whatever kind, gets a number; a name without letters a word.
-    expect(
-      await addGroup(admin, 'local_group', { name: 'Town halls', zip: '52240' }),
-    ).toMatchObject({ kind: 'local_group', slug: 'town-halls-2' })
-    expect(await addGroup(admin, 'stream', { name: 'Town halls!' })).toMatchObject({
+    expect(await addGroup(admin, LOCAL_GROUP, { name: 'Town halls', zip: '52240' })).toMatchObject({
+      kind: 'local_group',
+      slug: 'town-halls-2',
+    })
+    expect(await addGroup(admin, QUEST, { name: 'Town halls!' })).toMatchObject({
       slug: 'town-halls-3',
     })
-    expect(await addGroup(admin, 'open_stream', { name: '…' })).toMatchObject({
-      kind: 'open_stream',
-      slug: 'stream',
+    expect(await addGroup(admin, OPEN_QUEST, { name: '…' })).toMatchObject({
+      kind: 'quest',
+      slug: 'quest',
     })
-    // Getting started is never added: there is one.
-    expect(await addGroup(admin, 'getting_started', { name: 'Getting started' })).toBeNull()
+    // A project an admin adds is listed for everyone, as every stream was; how it is joined is
+    // what its form said. A quest nobody joins is never added: `added` gives none.
+    expect(await prisma.group.findUnique({ where: { slug: 'quest' } })).toMatchObject({
+      byApplication: false,
+      listed: true,
+      enrolls: null,
+      leadId: null,
+    })
+    expect(await prisma.group.findUnique({ where: { slug: 'town-halls-3' } })).toMatchObject({
+      byApplication: true,
+      listed: true,
+      leadId: admin.id,
+    })
+    expect(await prisma.group.findUnique({ where: { slug: 'town-halls-2' } })).toMatchObject({
+      byApplication: true,
+      listed: false,
+    })
     // The content and nothing else: not an address or a channel of the caller's choosing.
     const sneaky = { name: 'Sneaky', slug: 'taken-over', discordChannelId: '999', leadId: lead.id }
-    expect(await addGroup(admin, 'vacancy', sneaky)).toMatchObject({ slug: 'sneaky' })
+    expect(await addGroup(admin, VACANCY, sneaky)).toMatchObject({ slug: 'sneaky' })
     expect(await prisma.group.findUnique({ where: { slug: 'sneaky' } })).toMatchObject({
       discordChannelId: null,
       leadId: null,
@@ -1016,8 +1043,8 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
 
   it('adds a stream with its lead, a member with that: the admin, unless they name another', async () => {
     expect(
-      await addGroup(admin, 'stream', { name: 'Op-eds & letters', commitment: 'A few hours' }),
-    ).toMatchObject({ kind: 'stream', slug: 'op-eds-letters', leadUnknown: false })
+      await addGroup(admin, QUEST, { name: 'Op-eds & letters', commitment: 'A few hours' }),
+    ).toMatchObject({ kind: 'quest', slug: 'op-eds-letters', leadUnknown: false })
     expect(await getGroup(admin, 'op-eds-letters')).toMatchObject({
       name: 'Op-eds & letters',
       commitment: 'A few hours',
@@ -1026,7 +1053,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       memberCount: 1,
     })
 
-    await addGroup(admin, 'stream', { name: 'Phone banking' }, named(member.email))
+    await addGroup(admin, QUEST, { name: 'Phone banking' }, named(member.email))
     expect(await getGroup(member, 'phone-banking')).toMatchObject({
       lead: { id: member.id },
       membership: 'member',
@@ -1039,19 +1066,19 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
 
     // An address nobody has signed up with: the admin leads it, and is told so.
     expect(
-      await addGroup(admin, 'stream', { name: 'Letters' }, named('nobody@example.com')),
+      await addGroup(admin, QUEST, { name: 'Letters' }, named('nobody@example.com')),
     ).toMatchObject({ slug: 'letters', leadUnknown: true })
     expect(await getGroup(stranger, 'letters')).toMatchObject({ lead: { id: admin.id } })
   })
 
   it('adds a local group with the lead who was named, else the admin; the other kinds have none', async () => {
-    await addGroup(admin, 'local_group', { name: 'Ann Arbor', zip: '48104' })
+    await addGroup(admin, LOCAL_GROUP, { name: 'Ann Arbor', zip: '48104' })
     expect(await getGroup(stranger, 'ann-arbor')).toMatchObject({
       lead: { id: admin.id },
       memberCount: 1,
     })
 
-    await addGroup(admin, 'local_group', { name: 'Detroit', zip: '48201' }, named(member.email))
+    await addGroup(admin, LOCAL_GROUP, { name: 'Detroit', zip: '48201' }, named(member.email))
     expect(await getGroup(member, 'detroit')).toMatchObject({
       lead: { id: member.id },
       membership: 'member',
@@ -1060,7 +1087,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     expect(
       await addGroup(
         admin,
-        'local_group',
+        LOCAL_GROUP,
         { name: 'Austin', zip: '78701' },
         named('nobody@example.com'),
       ),
@@ -1068,7 +1095,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     expect(await getGroup(stranger, 'austin')).toMatchObject({ lead: { id: admin.id } })
 
     expect(
-      await addGroup(admin, 'vacancy', { name: 'Media outreach' }, named(member.email)),
+      await addGroup(admin, VACANCY, { name: 'Media outreach' }, named(member.email)),
     ).toMatchObject({ leadUnknown: false })
     expect(await getGroup(stranger, 'media-outreach')).toMatchObject({
       lead: null,
@@ -1077,9 +1104,9 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
   })
 
   it('adds a group once when its form is sent twice', async () => {
-    const added = await addGroup(admin, 'stream', { name: 'Phone banking' })
+    const added = await addGroup(admin, QUEST, { name: 'Phone banking' })
 
-    expect(await addGroup(admin, 'stream', { name: 'Phone banking' })).toEqual(added)
+    expect(await addGroup(admin, QUEST, { name: 'Phone banking' })).toEqual(added)
     expect(await prisma.group.count({ where: { name: 'Phone banking' } })).toBe(1)
 
     // A minute later it is a second one of that name.
@@ -1087,27 +1114,27 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       where: { name: 'Phone banking' },
       data: { createdAt: new Date(Date.now() - 61_000) },
     })
-    expect(await addGroup(admin, 'stream', { name: 'Phone banking' })).toMatchObject({
-      kind: 'stream',
+    expect(await addGroup(admin, QUEST, { name: 'Phone banking' })).toMatchObject({
+      kind: 'quest',
       slug: 'phone-banking-2',
     })
   })
 
   it('sets of the address and the lead the one it is given, and leaves the other', async () => {
     expect(await updateSettings(admin, stream.id, { slug: 'questions' })).toEqual({
-      kind: 'stream',
+      kind: 'quest',
       slug: 'questions',
     })
     expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: lead.id } })
 
     expect(await updateSettings(admin, stream.id, { leadEmail: member.email })).toEqual({
-      kind: 'stream',
+      kind: 'quest',
       slug: 'questions',
     })
     expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: member.id } })
 
     expect(await updateSettings(admin, stream.id, {})).toEqual({
-      kind: 'stream',
+      kind: 'quest',
       slug: 'questions',
     })
     expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: member.id } })
@@ -1118,7 +1145,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     for (const person of [stranger, applicant, rejected]) {
       expect(
         await updateSettings(admin, stream.id, { slug: 'town-halls', leadEmail: person.email }),
-      ).toEqual({ kind: 'stream', slug: 'town-halls' })
+      ).toEqual({ kind: 'quest', slug: 'town-halls' })
 
       expect(await getGroup(person, 'town-halls')).toMatchObject({
         lead: { id: person.id },
@@ -1159,7 +1186,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     // Nobody became a member, and nobody stopped being one.
     expect(await prisma.membership.count({ where: { status: 'member' } })).toBe(2)
 
-    const vacancy = await addGroup(admin, 'vacancy', { name: 'Media outreach' })
+    const vacancy = await addGroup(admin, VACANCY, { name: 'Media outreach' })
     await updateSettings(admin, vacancy!.id, {
       slug: 'media-outreach',
       leadEmail: stranger.email,
@@ -1176,7 +1203,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
         slug: 'town-hall-questions',
         leadEmail: lead.email,
       }),
-    ).toEqual({ kind: 'stream', slug: 'town-hall-questions' })
+    ).toEqual({ kind: 'quest', slug: 'town-hall-questions' })
     expect(await getGroup(stranger, 'town-halls')).toBeNull()
     expect(await getGroup(stranger, 'town-hall-questions')).toMatchObject({
       name: 'Town halls',
@@ -1198,7 +1225,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     const [first] = (await getGroup(member, 'town-halls'))!.steps
     await setStepDone(member, first.id, true)
 
-    expect(await removeGroup(admin, stream.id)).toBe('stream')
+    expect(await removeGroup(admin, stream.id)).toBe('quest')
 
     expect(await getGroup(admin, 'town-halls')).toBeNull()
     expect(await prisma.step.count()).toBe(0)
@@ -1210,11 +1237,11 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
   })
 
   it('keeps Getting started in the hub, and shown: it is everyone’s', async () => {
-    const start = await createGroup({ kind: 'getting_started', slug: 'getting-started' })
+    const start = await createGroup({ ...GET_STARTED, slug: 'getting-started' })
 
     expect(await removeGroup(admin, start.id)).toBeNull()
     expect(await updateSettings(admin, start.id, { hidden: true, slug: 'start' })).toEqual({
-      kind: 'getting_started',
+      kind: 'quest',
       slug: 'start',
     })
     expect(await getGroup(stranger, 'start')).toMatchObject({ hidden: false })
@@ -1222,7 +1249,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
 
   it('lets nobody else do any of it, a group’s own lead included', async () => {
     for (const person of [lead, otherLead, member, applicant, stranger]) {
-      expect(await addGroup(person, 'stream', { name: 'Mine' })).toBeNull()
+      expect(await addGroup(person, QUEST, { name: 'Mine' })).toBeNull()
       expect(
         await updateSettings(person, stream.id, { slug: 'mine', leadEmail: person.email }),
       ).toBeNull()
@@ -1264,7 +1291,7 @@ describe('rule 12: anyone signed in applies to a stream, a local group or a vaca
   })
 
   it('tells the admins where the group has no lead, as a vacancy has none', async () => {
-    const vacancy = await createGroup({ kind: 'vacancy', slug: 'media' })
+    const vacancy = await createGroup({ ...VACANCY, slug: 'media' })
 
     expect(await applyTo(stranger, vacancy.id, 'I did PR')).toMatchObject({
       reviewers: [admin.email],
@@ -1318,27 +1345,11 @@ describe('rule 12: anyone signed in applies to a stream, a local group or a vaca
     )
   })
 
-  it('takes none after a stream’s apply-by day, else its first day; decides those that wait', async () => {
-    const at = async (days: {
-      applyBy?: Date | null
-      firstDay?: Date | null
-      lastDay?: Date | null
-    }) => {
-      await prisma.group.update({
-        where: { id: stream.id },
-        data: { applyBy: null, firstDay: null, lastDay: null, ...days },
-      })
-      return applyTo(stranger, stream.id, 'Let me in')
-    }
-    expect(await at({ applyBy: dayFrom(-1), firstDay: dayFrom(3) })).toBeNull()
-    expect(await at({ firstDay: dayFrom(-1) })).toBeNull()
-    expect(await at({ applyBy: dayFrom(5), lastDay: dayFrom(-1) })).toBeNull()
+  it('takes none for a project that has ended; decides those that wait', async () => {
+    await prisma.group.update({ where: { id: stream.id }, data: { ended: 'cancelled' } })
+    expect(await applyTo(stranger, stream.id, 'Let me in')).toBeNull()
     expect(await listOwnMemberships(stranger)).toEqual([])
-    expect(await getGroup(stranger, 'town-halls')).toMatchObject({ phase: 'past' })
-
-    // Through the day itself; one who was rejected, too.
-    expect(await at({ applyBy: dayFrom(0), firstDay: dayFrom(-3) })).not.toBeNull()
-    await prisma.group.update({ where: { id: stream.id }, data: { applyBy: dayFrom(-1) } })
+    // One who was rejected, too.
     expect(await applyTo(rejected, stream.id, 'Second try')).toBeNull()
 
     // The applications that wait are still decided.
@@ -1349,7 +1360,7 @@ describe('rule 12: anyone signed in applies to a stream, a local group or a vaca
   })
 
   it('changes nothing for whoever is in, waits or leads, for a stream without application and for nothing', async () => {
-    const open = await createGroup({ kind: 'open_stream', slug: 'share-the-video' })
+    const open = await createGroup({ ...OPEN_QUEST, slug: 'share-the-video' })
     expect(await applyTo(member, stream.id, 'Again')).toBeNull()
     expect(await applyTo(applicant, stream.id, 'Again')).toBeNull()
     expect(await applyTo(lead, stream.id, 'Mine')).toBeNull()
@@ -1375,7 +1386,7 @@ describe('rule 13: the lead of a group and admins decide its applications', () =
 
     expect(decision).toEqual({
       status: 'member',
-      group: { kind: 'stream', name: 'Town halls', slug: 'town-halls' },
+      group: { kind: 'quest', name: 'Town halls', slug: 'town-halls' },
       applicant: { id: applicant.id, email: applicant.email },
       decider: { email: lead.email, name: 'Lead' },
     })
@@ -1398,7 +1409,7 @@ describe('rule 13: the lead of a group and admins decide its applications', () =
   it('undoes a decision: the application waits again, and a member is one no more', async () => {
     const id = await idOf(member)
     expect(await undoDecision(lead, id)).toEqual({
-      kind: 'stream',
+      kind: 'quest',
       slug: 'town-halls',
       userId: member.id,
     })
@@ -1448,9 +1459,9 @@ describe('rule 14: a hidden group is for those who manage it only', () => {
   })
 
   it('lets nobody join a stream without application that is hidden', async () => {
-    const open = await createGroup({ kind: 'open_stream', slug: 'share-the-video', hidden: true })
+    const open = await createGroup({ ...OPEN_QUEST, slug: 'share-the-video', hidden: true })
 
-    expect(await joinOpenStream(stranger, 'share-the-video')).toBe(false)
+    expect(await joinOpen(stranger, 'share-the-video')).toBeNull()
     expect(await prisma.membership.count({ where: { groupId: open.id } })).toBe(0)
   })
 
@@ -1471,18 +1482,42 @@ describe('rule 14: a hidden group is for those who manage it only', () => {
   })
 })
 
-describe('rule 15: a member of a stream or a local group, and an admin, connects their own Discord', () => {
-  it('lets a member and an admin connect, and nobody else who is in no stream or local group', async () => {
+describe('rule 15: a member of what carries a Discord role, and an admin, connects their own Discord', () => {
+  it('lets a member and an admin connect, and nobody else who is in nothing that carries a role', async () => {
     expect(await canConnectDiscord(member)).toBe(true)
     expect(await canConnectDiscord(admin)).toBe(true)
     for (const person of [applicant, rejected, stranger, lead]) {
       expect(await canConnectDiscord(person)).toBe(false)
     }
-    const open = await createGroup({ kind: 'open_stream' })
-    await createMembership(stranger.id, open.id, 'member')
-    // Nor whoever is only in Getting started (Spec 23: nobody before an acceptance).
-    await createGroup({ kind: 'getting_started', slug: 'getting-started' })
+    // Not whoever is only in Get started, in a project that is not listed, in a team's
+    // project, or accepted for a vacancy.
+    await createGroup({ ...GET_STARTED, slug: 'getting-started' })
+    const team = await createGroup({ ...added('national_team', false) })
+    for (const sort of [
+      { ...OPEN_QUEST, listed: false },
+      { ...added('collab', true), teamId: team.id },
+      VACANCY,
+    ]) {
+      const group = await createGroup(sort)
+      await createMembership(stranger.id, group.id, 'member')
+    }
     expect(await canConnectDiscord(stranger)).toBe(false)
+  })
+
+  it('lets a member of any team, and of a project that is listed for everyone, connect', async () => {
+    const sorts = [
+      added('local_community', false),
+      added('local_group', false),
+      added('national_team', false),
+      OPEN_QUEST,
+      added('collab', false),
+    ]
+    for (const sort of sorts) {
+      const person = await createPerson()
+      const group = await createGroup(sort)
+      await createMembership(person.id, group.id, 'member')
+      expect(await canConnectDiscord(person), sort.kind).toBe(true)
+    }
   })
 
   it('links an account to one person only', async () => {
@@ -1533,7 +1568,7 @@ describe('rule 17: an admin joins a stream or a local group at once, without an 
   it('makes the admin a member, whatever they were in it before', async () => {
     expect((await getGroup(admin, 'town-halls'))?.canJoin).toBe(true)
 
-    expect(await admitAdmin(admin, 'town-halls')).toEqual({ kind: 'stream', slug: 'town-halls' })
+    expect(await admitAdmin(admin, 'town-halls')).toEqual({ kind: 'quest', slug: 'town-halls' })
 
     expect(await getGroup(admin, 'town-halls')).toMatchObject({
       membership: 'member',
@@ -1564,9 +1599,9 @@ describe('rule 17: an admin joins a stream or a local group at once, without an 
       expect(await admitAdmin(person, 'town-halls')).toBeNull()
       expect((await getGroup(person, 'town-halls'))?.canJoin).toBe(false)
     }
-    await createGroup({ kind: 'vacancy', slug: 'media' })
-    await createGroup({ kind: 'open_stream', slug: 'share-the-video' })
-    await createGroup({ kind: 'getting_started', slug: 'getting-started' })
+    await createGroup({ ...VACANCY, slug: 'media' })
+    await createGroup({ ...OPEN_QUEST, slug: 'share-the-video' })
+    await createGroup({ ...GET_STARTED, slug: 'getting-started' })
     for (const slug of ['media', 'share-the-video', 'getting-started', 'no-such-group']) {
       expect(await admitAdmin(admin, slug)).toBeNull()
     }
@@ -1600,13 +1635,13 @@ describe('rule 19: the lead of a group and admins remove a member', () => {
   })
 
   it('removes a member of a stream without application, who may join again', async () => {
-    const open = await createGroup({ kind: 'open_stream', slug: 'share-the-video' })
-    await joinOpenStream(stranger, 'share-the-video')
+    const open = await createGroup({ ...OPEN_QUEST, slug: 'share-the-video' })
+    await joinOpen(stranger, 'share-the-video')
 
     expect(await removeMember(stranger, open.id, stranger.id)).toBe(false) // that is Leave (21)
     expect(await removeMember(admin, open.id, stranger.id)).toBe(true)
     expect((await getGroup(stranger, 'share-the-video'))?.membership).toBeNull()
-    expect(await joinOpenStream(stranger, 'share-the-video')).toBe(true)
+    expect(await joinOpen(stranger, 'share-the-video')).not.toBeNull()
   })
 
   it('removes nobody’s being lead: not the lead themselves, not an admin', async () => {
@@ -1623,7 +1658,7 @@ describe('rule 19: the lead of a group and admins remove a member', () => {
     expect(await removeMember(lead, localGroup.id, member.id)).toBe(false) // not their group
     expect(await removeMember(lead, stream.id, applicant.id)).toBe(false) // waits
     expect(await removeMember(lead, stream.id, rejected.id)).toBe(false)
-    const vacancy = await createGroup({ kind: 'vacancy', slug: 'media' })
+    const vacancy = await createGroup({ ...VACANCY, slug: 'media' })
     await createMembership(stranger.id, vacancy.id, 'member')
     expect(await removeMember(admin, vacancy.id, stranger.id)).toBe(false)
 
@@ -1658,7 +1693,7 @@ describe('rule 20: a person deletes their own account, unless they are an admin 
 describe('rule 21: a person withdraws their application that waits, and leaves what they are in', () => {
   it('lets a member leave a stream, with what they wrote, and apply again', async () => {
     expect(await leave(member, 'town-halls', 'member')).toEqual({
-      kind: 'stream',
+      kind: 'quest',
       slug: 'town-halls',
     })
 
@@ -1681,17 +1716,17 @@ describe('rule 21: a person withdraws their application that waits, and leaves w
     })
     expect(await listMembers(otherLead, localGroup.id)).toEqual([])
 
-    await createGroup({ kind: 'open_stream', slug: 'share-the-video' })
-    await joinOpenStream(stranger, 'share-the-video')
+    await createGroup({ ...OPEN_QUEST, slug: 'share-the-video' })
+    await joinOpen(stranger, 'share-the-video')
     expect(await leave(stranger, 'share-the-video', 'member')).not.toBeNull()
     expect((await getGroup(stranger, 'share-the-video'))?.membership).toBeNull()
-    expect(await joinOpenStream(stranger, 'share-the-video')).toBe(true)
+    expect(await joinOpen(stranger, 'share-the-video')).not.toBeNull()
   })
 
   it('lets an applicant withdraw an application that waits, to a stream or a vacancy, and apply again', async () => {
     expect(await leave(applicant, 'town-halls', 'member')).toBeNull() // waits: that is Withdraw
     expect(await leave(applicant, 'town-halls', 'pending')).toEqual({
-      kind: 'stream',
+      kind: 'quest',
       slug: 'town-halls',
     })
 
@@ -1700,7 +1735,7 @@ describe('rule 21: a person withdraws their application that waits, and leaves w
     expect(await getProfile(lead, applicant.id)).toBeNull()
     expect(await applyTo(applicant, stream.id, 'Let me in after all')).not.toBeNull()
 
-    const vacancy = await createGroup({ kind: 'vacancy', slug: 'media' })
+    const vacancy = await createGroup({ ...VACANCY, slug: 'media' })
     await applyTo(stranger, vacancy.id, 'I wrote for a paper')
     expect(await leave(stranger, 'media', 'pending')).toEqual({ kind: 'vacancy', slug: 'media' })
     expect(await listOwnMemberships(stranger)).toEqual([])
@@ -1723,7 +1758,7 @@ describe('rule 21: a person withdraws their application that waits, and leaves w
       expect(await leave(person, 'town-halls', 'pending')).toBeNull() // the applicant's is theirs
       expect(await leave(person, 'town-halls', 'member')).toBeNull()
     }
-    const vacancy = await createGroup({ kind: 'vacancy', slug: 'media' })
+    const vacancy = await createGroup({ ...VACANCY, slug: 'media' })
     await createMembership(stranger.id, vacancy.id, 'member') // accepted: a call follows
     expect(await leave(stranger, 'media', 'member')).toBeNull()
     expect(await leave(member, 'no-such-group', 'member')).toBeNull()

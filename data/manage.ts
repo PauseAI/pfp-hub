@@ -1,9 +1,9 @@
 import { Prisma, type GroupKind } from '@/generated/prisma/client'
-import { dateOfDay, dayOfDate, hasPassed, hubToday, roundOf, type Round } from '@/lib/days'
+import { dateOfDay, dayOfDate, hasPassed, hubToday } from '@/lib/days'
+import { hasLead, hasSteps, isProject } from '@/lib/kinds'
 import {
-  hasLead,
-  hasSteps,
   slugOf,
+  type Added,
   type GroupContent,
   type NewSettings,
   type Settings,
@@ -13,9 +13,9 @@ import { stepOrder } from './groups'
 import { admit } from './memberships'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { FOR_EVERYONE, managedBy } from './rules'
+import { managedBy } from './rules'
 
-// What Manage reads and writes (Spec 18): rule 10 for a group's lead and for admins, rule 11
+// What Manage reads and writes: rule 10 for a group's lead and for admins, rule 11
 // for admins alone. Each write carries its rule in its own statement, so that it changes
 // nothing for anybody else; the caller has checked the values (lib/manage.ts).
 
@@ -35,11 +35,11 @@ const managedFields = {
   commitment: true,
   place: true,
   zip: true,
-  meetingLine: true,
-  lumaUrl: true,
-  firstDay: true,
-  lastDay: true,
-  applyBy: true,
+  byApplication: true,
+  enrolls: true,
+  listed: true,
+  teamId: true,
+  ended: true,
   hidden: true,
   discordChannelId: true,
   leadId: true,
@@ -62,14 +62,13 @@ type ManagedStep = Prisma.GroupGetPayload<{ select: typeof managedFields }>['ste
 
 export type ManagedGroup = Omit<
   Prisma.GroupGetPayload<{ select: typeof managedFields }>,
-  'lead' | 'steps' | keyof Round
-> &
-  Round & {
-    /** The lead's address, by which admins name a lead; null for everybody else. */
-    leadEmail: string | null
-    /** Each with an event's day as a day, and whether it has passed (lib/days.ts). */
-    steps: (Omit<ManagedStep, 'day'> & { day: string | null; past: boolean })[]
-  }
+  'lead' | 'steps'
+> & {
+  /** The lead's address, by which admins name a lead; null for everybody else. */
+  leadEmail: string | null
+  /** Each with an event's day as a day, and whether it has passed (lib/days.ts). */
+  steps: (Omit<ManagedStep, 'day'> & { day: string | null; past: boolean })[]
+}
 
 /**
  * Rule 10: a group as whoever manages it edits it, by its id or its address: everything its
@@ -84,11 +83,10 @@ export async function getManaged(
     select: managedFields,
   })
   if (!group) return null
-  const { lead, firstDay, lastDay, applyBy, steps, ...managed } = group
+  const { lead, steps, ...managed } = group
   const today = hubToday()
   return {
     ...managed,
-    ...roundOf({ firstDay, lastDay, applyBy }),
     leadEmail: person.isAdmin ? (lead?.email ?? null) : null,
     steps: steps.map((step) => {
       const shown = { ...step, day: dayOfDate(step.day) }
@@ -103,13 +101,19 @@ const dateOf = (day: string | null | undefined) => (day === undefined ? undefine
 // A group's own content, by name, of the fields it is given: whatever else a caller has put
 // beside them is not written.
 function contentFields<Content extends Partial<GroupContent>>(content: Content) {
-  const { name, commitment, place, zip, meetingLine, lumaUrl } = content
+  const { name, commitment, place, zip } = content
   const { description, expectations, instructions, resources, questions } = content
-  const lines = { name, commitment, place, zip, meetingLine, lumaUrl }
-  const texts = { description, expectations, instructions, resources, questions }
-  const { firstDay, lastDay, applyBy } = content
-  const days = { firstDay: dateOf(firstDay), lastDay: dateOf(lastDay), applyBy: dateOf(applyBy) }
-  return { ...lines, ...texts, ...days }
+  return {
+    name,
+    commitment,
+    place,
+    zip,
+    description,
+    expectations,
+    instructions,
+    resources,
+    questions,
+  }
 }
 
 /**
@@ -150,8 +154,7 @@ const isCode = (error: unknown, code: string) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === code
 
 /**
- * Rule 10: adds a step, as the last, to a stream, with or without application, or to Getting
- * started; nothing else has steps.
+ * Rule 10: adds a step, as the last, to a quest; nothing else has steps.
  * A step that is the last one over again, to the letter, is the same Save sent twice and adds
  * nothing. Returns the group, or null, changing nothing, unless the person manages it.
  */
@@ -258,39 +261,41 @@ export async function removeStep(person: Person, stepId: string): Promise<GroupP
 
 // What a page is called when its name holds no letter or digit to make an address of.
 const UNNAMED: Record<GroupKind, string> = {
-  stream: 'stream',
-  open_stream: 'stream',
+  quest: 'quest',
+  collab: 'collab',
+  local_community: 'local-community',
   local_group: 'local-group',
-  getting_started: 'getting-started',
+  national_team: 'national-team',
   vacancy: 'vacancy',
 }
 
 /**
- * Rule 11: an admin adds a stream, with or without application, a local group or a vacancy to
- * the hub (Getting started is never added), with
- * what its form held: the content, and whether it is hidden. Its address comes from the name
- * ("Town halls" is town-halls; a second one town-halls-2). A stream and a local group have a
- * lead from their first moment: whoever has the address that was named, else the admin who
- * adds it. `leadUnknown` says that nobody has the address that
- * was named. The lead is a member with that. One of the same kind and name added within the
- * last minute is the same form sent twice: that one is returned. Null, adding nothing, for
- * anybody else and for Getting started.
- * The action then has the bot make the Discord role and channel of a new stream or local
- * group (lib/discord.ts, `ensureGroupDiscord`).
+ * Rule 11: an admin adds a project, a team or a vacancy to the hub (`added` in lib/manage.ts
+ * says how it is joined; a quest nobody joins is never added), with what its form held: the
+ * content, and whether it is hidden. Its address comes from the name ("Town halls" is
+ * town-halls; a second one town-halls-2). A project an admin adds is listed for everyone, as
+ * every stream was. What is joined by application has a lead from its first moment (but the
+ * vacancy): whoever has the address that was named, else the admin who adds it. `leadUnknown`
+ * says that nobody has the address that was named. The lead is a member with that. One of
+ * the same kind and name added within the last minute is the same form sent twice: that one
+ * is returned. Null, adding nothing, for anybody else.
+ * The action then has the bot make the Discord role and channel of what carries them
+ * (lib/discord.ts, `ensureGroupDiscord`).
  */
 export async function addGroup(
   person: Person,
-  kind: GroupKind,
+  { kind, byApplication }: Added,
   content: GroupContent,
   { leadEmail, hidden }: NewSettings = { leadEmail: null, hidden: false },
 ): Promise<(GroupPlace & { id: string; leadUnknown: boolean }) | null> {
-  if (!person.isAdmin || kind === FOR_EVERYONE) return null
+  if (!person.isAdmin) return null
+  const led = hasLead({ kind, byApplication })
   const named =
-    leadEmail && hasLead(kind)
+    leadEmail && led
       ? await prisma.user.findUnique({ where: { email: leadEmail }, select: { id: true } })
       : null
-  const leadUnknown = Boolean(leadEmail) && hasLead(kind) && !named
-  const leadId = named?.id ?? (hasLead(kind) ? person.id : null)
+  const leadUnknown = Boolean(leadEmail) && led && !named
+  const leadId = named?.id ?? (led ? person.id : null)
   const { name } = content
   const twin = await prisma.group.findFirst({
     where: { kind, name, createdAt: { gte: new Date(Date.now() - 60_000) } },
@@ -308,6 +313,8 @@ export async function addGroup(
           ...contentFields(content),
           name,
           kind,
+          byApplication,
+          listed: isProject(kind),
           slug,
           hidden,
           leadId,
@@ -326,12 +333,12 @@ export async function addGroup(
 
 /**
  * Rule 11: an admin sets a group's address, its lead, by the lead's email address (null: no
- * lead), and whether it is hidden (rule 14), of the three what it is given (lib/manage.ts, `changed`). Whoever is newly named lead
- * becomes a member of the group, whatever they were in it before; a lead who is replaced
- * stays one. A stream without application, Getting started and a vacancy have no lead, and
- * Getting started is never hidden (rule 11). 'unknown-lead' if nobody has that
- * address, 'address-taken' if another group has the address, null for anybody but an admin:
- * each changes nothing.
+ * lead), and whether it is hidden (rule 14), of the three what it is given (lib/manage.ts,
+ * `changed`). Whoever is newly named lead becomes a member of the group, whatever they were
+ * in it before; a lead who is replaced stays one. What anybody joins, a quest nobody joins
+ * and a vacancy have no lead (lib/kinds.ts, `hasLead`), and a quest nobody joins is never
+ * hidden (rule 11). 'unknown-lead' if nobody has that address, 'address-taken' if another
+ * group has the address, null for anybody but an admin: each changes nothing.
  */
 export async function updateSettings(
   person: Person,
@@ -341,13 +348,13 @@ export async function updateSettings(
   if (!person.isAdmin) return null
   const group = await prisma.group.findUnique({
     where: { id: groupId },
-    select: { ...place, leadId: true },
+    select: { ...place, leadId: true, byApplication: true, enrolls: true },
   })
   if (!group) return null
 
   // Undefined: the lead stays who it is.
   let leadId: string | null | undefined
-  if (leadEmail !== undefined && hasLead(group.kind)) {
+  if (leadEmail !== undefined && hasLead(group)) {
     const lead = leadEmail
       ? await prisma.user.findUnique({ where: { email: leadEmail }, select: { id: true } })
       : null
@@ -360,7 +367,7 @@ export async function updateSettings(
     await prisma.$transaction([
       prisma.group.update({
         where: { id: groupId },
-        data: { slug, leadId, hidden: group.kind === FOR_EVERYONE ? undefined : hidden },
+        data: { slug, leadId, hidden: group.enrolls === null ? hidden : undefined },
       }),
       ...admitted,
     ])
@@ -374,15 +381,18 @@ export async function updateSettings(
 }
 
 /**
- * Rule 11: an admin takes a group out of the hub, with all that hangs on it: its steps, its
- * memberships and applications, its members' progress. Returns its kind; null, removing
- * nothing, for anybody else and for Getting started.
+ * Rule 11: an admin takes a group out of the hub, with all that hangs on it: its steps and
+ * tasks, its memberships and applications, its members' progress, and a team's projects.
+ * Returns its kind; null, removing nothing, for anybody else and for a quest nobody joins.
  * The action then has the bot delete its Discord role.
  */
 export async function removeGroup(person: Person, groupId: string): Promise<GroupKind | null> {
   if (!person.isAdmin) return null
-  const group = await prisma.group.findUnique({ where: { id: groupId }, select: { kind: true } })
-  if (!group || group.kind === FOR_EVERYONE) return null
+  const group = await prisma.group.findUnique({
+    where: { id: groupId },
+    select: { kind: true, enrolls: true },
+  })
+  if (!group || group.enrolls !== null) return null
   await prisma.group.deleteMany({ where: { id: groupId } })
   return group.kind
 }

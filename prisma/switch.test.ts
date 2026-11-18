@@ -1,0 +1,354 @@
+import { execFileSync } from 'node:child_process'
+import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { PrismaClient } from '@/generated/prisma/client'
+import { testDatabaseUrl } from '@/test/database'
+
+// The switch (the project ",create hub v2", Spec 11, 13 and 23): a database of main, filled
+// as main's code fills it (test/fixtures/main-database.sql), is brought to this schema by
+// the migrations since, as `prisma migrate deploy` will bring production there. Every
+// account, answer, membership, application and done mark has to be where Spec 11 and 13 put
+// it. A migration that is added later runs here too: whatever it loses, or moves, fails below.
+
+/** The last migration of `main`, the hub as it is live: the fixture's database stands there. */
+const MAIN = '20261112191556_step_day'
+
+const url = new URL(testDatabaseUrl())
+url.pathname = '/pfp_hub_switch_test'
+const SWITCH = url.href
+
+const prismaCli = (args: string[], databaseUrl = SWITCH) =>
+  execFileSync('npx', ['prisma', ...args], {
+    env: { ...process.env, DATABASE_URL: databaseUrl },
+    stdio: 'pipe',
+    encoding: 'utf8',
+  })
+
+type Row = Record<string, unknown>
+type Tables = Record<string, Map<string, Row>>
+
+const db = new PrismaClient({ datasourceUrl: SWITCH })
+
+/** Every row of every table, by its key: the whole database, to hold one moment against another. */
+async function everything(): Promise<Tables> {
+  const tables = await db.$queryRaw<{ tablename: string }[]>`
+    SELECT tablename FROM pg_tables
+    WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`
+  const all: Tables = {}
+  for (const { tablename } of tables) {
+    const rows = await db.$queryRawUnsafe<{ row: Row }[]>(
+      `SELECT to_jsonb(t) AS row FROM "${tablename}" t`,
+    )
+    // step_progress has no id of its own: a done mark is a person's on a step.
+    const key = (row: Row) => String(row.id ?? `${String(row.user_id)}/${String(row.step_id)}`)
+    all[tablename] = new Map(rows.map(({ row }) => [key(row), row]))
+  }
+  return all
+}
+
+let before: Tables
+let after: Tables
+
+beforeAll(async () => {
+  // A database of its own, beside the one the other tests empty.
+  const admin = new PrismaClient({ datasourceUrl: testDatabaseUrl() })
+  try {
+    await admin.$executeRawUnsafe('DROP DATABASE IF EXISTS pfp_hub_switch_test WITH (FORCE)')
+    await admin.$executeRawUnsafe('CREATE DATABASE pfp_hub_switch_test')
+  } finally {
+    await admin.$disconnect()
+  }
+  // main's migrations, and no later one: `migrate deploy` takes all that lie beside its schema.
+  const main = mkdtempSync(join(tmpdir(), 'pfp-hub-main-'))
+  try {
+    writeFileSync(
+      join(main, 'schema.prisma'),
+      'datasource db {\n  provider = "postgresql"\n  url = env("DATABASE_URL")\n}\n',
+    )
+    for (const name of readdirSync('prisma/migrations')) {
+      if (name <= MAIN || name === 'migration_lock.toml') {
+        cpSync(join('prisma/migrations', name), join(main, 'migrations', name), { recursive: true })
+      }
+    }
+    prismaCli(['migrate', 'deploy', '--schema', join(main, 'schema.prisma')])
+  } finally {
+    rmSync(main, { recursive: true, force: true })
+  }
+  prismaCli(['db', 'execute', '--file', 'test/fixtures/main-database.sql', '--url', SWITCH])
+  before = await everything()
+  // The switch itself.
+  prismaCli(['migrate', 'deploy'])
+  after = await everything()
+}, 120_000)
+
+afterAll(() => db.$disconnect())
+
+const person = (email: string) =>
+  db.user.findUniqueOrThrow({ where: { email }, select: { standing: true, acceptedAt: true } })
+const group = (slug: string) => db.group.findUniqueOrThrow({ where: { slug } })
+
+describe('the switch to v2', () => {
+  it('starts from a database of main that holds every kind of thing', () => {
+    const count = (table: string) => before[table].size
+    expect(count('users')).toBe(21)
+    expect(count('groups')).toBe(14)
+    expect(count('memberships')).toBe(30)
+    expect(count('step_progress')).toBe(10)
+    expect(count('sessions')).toBe(2)
+    expect(count('sign_in_links')).toBe(2)
+    expect(count('feedback')).toBe(1)
+    expect(count('announcements')).toBe(1)
+    const kinds = [...before.groups.values()].map((row) => row.kind)
+    expect(new Set(kinds)).toEqual(
+      new Set(['stream', 'open_stream', 'getting_started', 'local_group', 'vacancy']),
+    )
+  })
+
+  it('reaches the schema, with nothing left over for a migration to do', () => {
+    // 0: no difference; 2: one. Anything else throws too.
+    expect(() =>
+      prismaCli([
+        'migrate',
+        'diff',
+        '--from-url',
+        SWITCH,
+        '--to-schema-datamodel',
+        'prisma/schema.prisma',
+        '--exit-code',
+      ]),
+    ).not.toThrow()
+  })
+
+  // What the switch changes of a row that was there: everything else of it stays as it was,
+  // to the letter. A later migration that changes more names it here, with its reason.
+  const CHANGED: Record<string, string[]> = {
+    // 13.1–13.4: the kinds; Getting started's name; a local group's meeting line and Luma
+    // link, which stand in its resources; the vacancies that are hidden.
+    groups: ['kind', 'name', 'resources', 'hidden'],
+  }
+  // The columns the switch takes away: a stream's days (13.2), and what moved (13.3).
+  const GONE: Record<string, string[]> = {
+    groups: ['first_day', 'last_day', 'apply_by', 'meeting_line', 'luma_url'],
+  }
+
+  it('keeps every row of every table, and of each row all it does not mean to change', () => {
+    for (const [table, rows] of Object.entries(before)) {
+      expect(after[table], table).toBeDefined()
+      for (const [key, row] of rows) {
+        const now = after[table].get(key)
+        expect(now, `${table} ${key}`).toBeDefined()
+        for (const [column, value] of Object.entries(row)) {
+          if (GONE[table]?.includes(column)) {
+            expect(now).not.toHaveProperty(column)
+          } else if (!CHANGED[table]?.includes(column)) {
+            expect(now![column], `${table}.${column} of ${key}`).toEqual(value)
+          }
+        }
+      }
+    }
+  })
+
+  it('adds one thing to what was there: the quest that comes with a local community', () => {
+    for (const table of Object.keys(before)) {
+      const added = [...after[table].keys()].filter((key) => !before[table].has(key))
+      expect(added, table).toHaveLength(table === 'groups' ? 1 : 0)
+    }
+    for (const table of ['tasks', 'requests', 'direct_links', 'resources_page']) {
+      expect(after[table].size, table).toBe(0)
+    }
+  })
+
+  it('makes admins members (Spec 11)', async () => {
+    const admin = await person('admin@seed.example')
+    expect(admin.standing).toBe('member')
+    expect(admin.acceptedAt).not.toBeNull()
+  })
+
+  it('counts whoever a lead accepted into a stream or a local group, or leads one, as invited', async () => {
+    const invited = [
+      'member@seed.example', // in a stream, in one that has ended, and in a local group
+      'chris.patel@seed.example', // accepted on answers to a stream's questions
+      'lead@seed.example', // leads a stream without being a member of it
+      'sam.okafor@seed.example', // leads streams, one of them hidden
+      'maya.johnson@seed.example', // leads a local group
+      'ruth.coleman@seed.example', // led one until an admin named another lead
+      'greg.wilson@seed.example', // that lead, named in Manage
+      'priya.raman@seed.example',
+      'dave.kowalski@seed.example',
+      'elena.novak@seed.example',
+      'daniel.salazar@seed.example',
+    ]
+    for (const email of invited) {
+      expect(await person(email), email).toEqual({ standing: 'invited', acceptedAt: null })
+    }
+  })
+
+  it('leaves everyone else signed up, to apply', async () => {
+    const signedUp = [
+      'new@seed.example', // never answered the onboarding
+      'robin.hale@fixture.example', // signed up on the website and never came
+      'toni.marsh@fixture.example', // signed in, and stopped at the onboarding
+      'lee.park@fixture.example', // joined a stream without application; an application waits
+      'far@seed.example', // accepted for a vacancy, which makes nobody a member
+      'applicant@seed.example', // applications that wait, and one rejected
+      'kevin.doyle@seed.example', // rejected by a lead
+      'maria.gonzalez@seed.example',
+      'nadia.haddad@seed.example',
+    ]
+    for (const email of signedUp) {
+      expect(await person(email), email).toEqual({ standing: 'signed_up', acceptedAt: null })
+    }
+    const standings = await db.user.groupBy({ by: ['standing'], _count: true })
+    expect(Object.fromEntries(standings.map((one) => [one.standing, one._count]))).toEqual({
+      member: 1,
+      invited: 11,
+      signed_up: 9,
+    })
+  })
+
+  it('keeps the onboarding’s answers as the profile, the wanted work as "Something else"', async () => {
+    const answered = await db.user.findUniqueOrThrow({ where: { email: 'applicant@seed.example' } })
+    expect(answered.about).toContain('Pharmacist')
+    expect(answered.whyAiRisk).toContain('My daughter is twelve')
+    expect(answered.wantedWork).toContain('Talking to my representatives')
+    expect(answered.hours).toBe('from_2_to_5')
+    expect(answered.interests).toEqual([])
+    // Under 1 hour is no longer offered, and whoever chose it keeps it.
+    const little = await db.user.findUniqueOrThrow({ where: { email: 'far@seed.example' } })
+    expect(little.hours).toBe('under_1')
+  })
+
+  it('makes Getting started the quest everyone is in, with its steps and done marks (13.1)', async () => {
+    const start = await db.group.findUniqueOrThrow({
+      where: { slug: 'getting-started' },
+      include: { steps: { include: { progress: true } }, memberships: true },
+    })
+    expect(start).toMatchObject({
+      kind: 'quest',
+      name: 'Get started',
+      enrolls: 'everyone',
+      byApplication: false,
+      listed: true,
+      ended: null,
+    })
+    expect(start.steps).toHaveLength(4)
+    expect(start.steps.flatMap((step) => step.progress)).toHaveLength(6)
+    expect(start.memberships).toHaveLength(0)
+  })
+
+  it('makes a stream a quest, listed, joined as before, with its lead (13.2)', async () => {
+    const applied = await db.group.findUniqueOrThrow({
+      where: { slug: 'op-eds' },
+      include: { lead: true, steps: true, memberships: true },
+    })
+    expect(applied).toMatchObject({
+      kind: 'quest',
+      byApplication: true,
+      listed: true,
+      enrolls: null,
+      ended: null,
+      teamId: null,
+      creatorId: null,
+    })
+    expect(applied.lead?.email).toBe('sam.okafor@seed.example')
+    expect(applied.steps).toHaveLength(3)
+    expect(applied.memberships.map((one) => one.status).sort()).toEqual(['member', 'rejected'])
+
+    const open = await group('social-media')
+    expect(open).toMatchObject({ kind: 'quest', byApplication: false, listed: true, leadId: null })
+  })
+
+  it('makes a stream that has ended a past project, and lets every other one take people again', async () => {
+    // Its last day was 2026-09-30.
+    expect((await group('summer-town-halls')).ended).toBe('done')
+    // Closed: begun on 2026-11-01, running until 2099. Open, with days far ahead. Without days.
+    expect((await group('calls-to-congress')).ended).toBeNull()
+    expect((await group('town-halls')).ended).toBeNull()
+    expect((await group('op-eds')).ended).toBeNull()
+  })
+
+  it('keeps what is hidden hidden', async () => {
+    expect(await group('campus-groups')).toMatchObject({ kind: 'quest', hidden: true })
+    const shown = await db.group.count({ where: { hidden: false, kind: { not: 'vacancy' } } })
+    expect(shown).toBe(11 + 1)
+  })
+
+  it('keeps a local group, its meeting line and Luma link in what its members read (13.3)', async () => {
+    const detroit = await group('detroit-area')
+    expect(detroit).toMatchObject({
+      kind: 'local_group',
+      byApplication: true,
+      listed: false,
+      zip: '48067',
+      place: 'Royal Oak, MI',
+    })
+    const was = before.groups.get(detroit.id)!
+    expect(detroit.resources).toBe(
+      `Next meeting: Thu Nov 12, 7 pm · Royal Oak Public Library\n\nhttps://lu.ma/pfp-detroit-area\n\n${String(was.resources)}`,
+    )
+    // What everyone reads is as it was.
+    expect(detroit.description).toBe(was.description)
+    // And what had neither is untouched.
+    for (const [id, row] of before.groups) {
+      if (row.meeting_line === '' && row.luma_url === null) {
+        expect(after.groups.get(id)!.resources).toBe(row.resources)
+      }
+    }
+  })
+
+  it('keeps "Start a local group" as the application to lead one, and hides the other vacancies (13.4)', async () => {
+    const start = await db.group.findUniqueOrThrow({
+      where: { slug: 'start-a-local-group' },
+      include: { memberships: true },
+    })
+    expect(start).toMatchObject({ kind: 'vacancy', hidden: false, byApplication: true })
+    expect(start.questions.split('\n')).toHaveLength(6)
+    expect(start.memberships).toMatchObject([{ status: 'member' }])
+    const other = await db.group.findUniqueOrThrow({
+      where: { slug: 'media-outreach' },
+      include: { memberships: true },
+    })
+    expect(other).toMatchObject({ kind: 'vacancy', hidden: true })
+    expect(other.memberships).toMatchObject([{ status: 'pending' }])
+  })
+
+  it('creates the quest that comes with a local community, without steps, at a free address (13.5)', async () => {
+    const quests = await db.group.findMany({
+      where: { enrolls: 'communities' },
+      include: { steps: true, memberships: true },
+    })
+    expect(quests).toHaveLength(1)
+    expect(quests[0]).toMatchObject({
+      kind: 'quest',
+      name: 'Getting started with local organizing',
+      // An admin had given a stream the address local-organizing.
+      slug: 'local-organizing-2',
+      byApplication: false,
+      listed: false,
+      hidden: false,
+      steps: [],
+      memberships: [],
+    })
+    expect(await group('local-organizing')).toMatchObject({ kind: 'quest', enrolls: null })
+  })
+
+  it('keeps every application with what was written, and makes nobody a trial team member', async () => {
+    const waiting = await db.membership.findMany({
+      where: { status: 'pending' },
+      include: { user: true, group: true },
+    })
+    expect(waiting).toHaveLength(9)
+    const answered = waiting.find((one) => one.user.email === 'lee.park@fixture.example')
+    expect(answered?.applicationAnswers).toEqual([
+      { question: 'Where do you live?', answer: 'Portland' },
+      { question: 'A link to a public profile of yours (optional)', answer: '' },
+    ])
+    const written = waiting.find(
+      (one) => one.user.email === 'applicant@seed.example' && one.group.slug === 'town-halls',
+    )
+    expect(written?.applicationText).toBe('I’m signed up for the workshop on Nov 10.')
+    expect(await db.membership.count({ where: { trial: true } })).toBe(0)
+  })
+})

@@ -4,17 +4,17 @@ import {
   discordRolesOf,
   linkDiscord,
   setGroupDiscord,
-  WITH_DISCORD,
 } from '@/data/discord'
 import type { Person } from '@/data/people'
-import type { GroupKind } from '@/generated/prisma/client'
 import { env } from './env'
+import { carriesDiscord } from './kinds'
 
 // Discord (Spec 23). Nobody is on PFP's volunteer server before an acceptance, and the hub is
 // the only way in: "Connect Discord" (app/api/discord/) sends a member through Discord's
 // consent screen (`identify` + `guilds.join`), and the bot adds them to the server with the
-// roles of the streams and local groups they are in. Each of those has a role and a private
-// channel only that role (and the server's admins) sees. The roles follow the memberships:
+// roles of what they are in, of what carries one: a team, a project that is listed for
+// everyone (lib/kinds.ts, `carriesDiscord`). Each of those has a role and a private channel
+// only that role (and the server's admins) sees. The roles follow the memberships:
 // `syncRoles` after an acceptance, an Undo, a newly named lead; a group that is removed takes
 // its role with it. The bot only ever adds or removes the roles the hub made; the others on
 // the server it leaves alone. Discord never signs anybody in, and the hub keeps no token.
@@ -88,9 +88,9 @@ export function discordOn(): boolean {
   return env.discord !== null
 }
 
-/** Whether a group of this kind has a Discord role and channel: a stream and a local group. */
-export function discordFor(kind: GroupKind): boolean {
-  return discordOn() && (WITH_DISCORD as readonly string[]).includes(kind)
+/** Whether a group has a Discord role and channel: it carries them, and Discord is on. */
+export function discordFor(group: Parameters<typeof carriesDiscord>[0]): boolean {
+  return discordOn() && carriesDiscord(group)
 }
 
 /** Where Discord sends a person back after its consent screen. */
@@ -280,10 +280,10 @@ function inTurn<Result>(groupId: string, work: () => Promise<Result>): Promise<R
 }
 
 /**
- * Gives a stream or a local group what it lacks of its role and its private channel (a new
- * one is named like its page's address). Returns false for a group that has none (Getting
- * started, a stream without application, a vacancy) or does not exist. Throws if Discord
- * refuses.
+ * Gives a group that carries them what it lacks of its role and its private channel (a new
+ * one is named like its page's address). Returns false for a group that has none (a team's
+ * project, an unlisted one, a quest nobody joins, a vacancy) or does not exist. Throws if
+ * Discord refuses.
  */
 export function ensureGroupDiscord(groupId: string): Promise<boolean> {
   return inTurn(groupId, () => ensure(groupId))
@@ -292,7 +292,7 @@ export function ensureGroupDiscord(groupId: string): Promise<boolean> {
 async function ensure(groupId: string): Promise<boolean> {
   const config = env.discord
   const group = await discordOfGroup(groupId)
-  if (!config || !group || !(WITH_DISCORD as readonly string[]).includes(group.kind)) return false
+  if (!config || !group || !carriesDiscord(group)) return false
   let roleId = group.discordRoleId
   if (!roleId) {
     const { data } = await call<{ id: string }>('POST', `/guilds/${config.guildId}/roles`, {
@@ -364,7 +364,7 @@ async function tie(groupId: string, channelId: string): Promise<true | false | '
     return 'unknown-channel'
   }
   const group = await discordOfGroup(groupId)
-  if (!group || !(WITH_DISCORD as readonly string[]).includes(group.kind)) return false
+  if (!group || !carriesDiscord(group)) return false
   if (group.discordChannelId === channelId) return true
   if (!group.discordRoleId) {
     // The role first, and with it no channel of its own: the tied one is.

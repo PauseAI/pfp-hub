@@ -13,26 +13,28 @@ import {
 } from '@/components/manage-form'
 import { Block, button, Crumb, PageHead } from '@/components/ui'
 import type { Person } from '@/data/people'
-import type { GroupKind } from '@/generated/prisma/client'
 import { discordFor } from '@/lib/discord'
-import { hasLead, KINDS, OPEN, readKind } from '@/lib/manage'
+import { hasLead, isProject } from '@/lib/kinds'
+import { added, KINDS, OPEN, readKind, type Added } from '@/lib/manage'
 import { requireOnboarded } from '@/lib/session'
 import { create } from './actions'
 
-// "Add to the hub" (Spec 15), from the main page, where only admins have it; anybody else finds
-// nothing here. What an admin adds: a stream, a local group or a vacancy, each opening its form
-// at `?kind=`; and the announcement bar, which has its own page. Nothing is added before the
-// form's "Create …": whoever leaves it leaves nothing behind. A stream's form has "People can
-// join without applying": ticked, it adds a stream without application (Spec 13), and the
-// fields such a stream has not are hidden (`data-field` in app/globals.css). Getting started is
-// never added: there is one.
+// "Add to the hub", from the main page, where only admins have it; anybody else finds nothing
+// here. What an admin adds, as before v2 (the project ",create hub v2", Spec 18, changes it):
+// a quest, a local group or a vacancy, each opening its form at `?kind=`; and the
+// announcement bar, which has its own page. Nothing is added before the form's "Create …":
+// whoever leaves it leaves nothing behind. A quest's form has "People can join without
+// applying": ticked, it adds one that anybody joins, and the fields such a quest has not are
+// hidden (`data-field` in app/globals.css). A quest nobody joins is never added.
 
 export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
   const person = await requireOnboarded()
   if (!person.isAdmin) notFound()
   const { kind, error, [OPEN]: open } = await searchParams
   const adding = readKind(kind)
-  if (adding) return <NewForm person={person} kind={adding} open={open === 'on'} error={error} />
+  if (adding) {
+    return <NewForm person={person} group={added(adding, open === 'on')} error={error} />
+  }
 
   return (
     <HubFrame person={person}>
@@ -58,24 +60,19 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
 }
 
 /**
- * The form of what is added: Manage's fields for its kind, empty, and what admins set of it.
- * A stream's or local group's lead is the admin who fills it in, unless they name another
- * (Spec 18). The bot
- * makes the Discord role and channel of a stream and of a local group once it is created.
+ * The form of what is added: Manage's fields for it, empty, and what admins set of it. The
+ * lead of what has one is the admin who fills it in, unless they name another. The bot makes
+ * the Discord role and channel of what carries them once it is created (lib/kinds.ts): a
+ * project an admin adds is listed for everyone.
  */
-function NewForm({
-  person,
-  kind,
-  open,
-  error,
-}: {
-  person: Person
-  kind: GroupKind
-  open: boolean
-  error: unknown
-}) {
+function NewForm({ person, group, error }: { person: Person; group: Added; error: unknown }) {
+  const { kind } = group
   const word = KIND[kind].toLowerCase()
-  const discord = discordFor(kind) && (
+  // The form shows every field of a quest by application: the box hides what one that anybody
+  // joins has not, in the browser.
+  const shown = added(kind, false)
+  const carries = { kind, listed: isProject(kind), teamId: null, enrolls: null }
+  const discord = discordFor(carries) && (
     <>
       The bot makes a role and a private channel named after the {word} when you create it. Fill
       this in only to use a channel that exists already instead: its link or ID.
@@ -87,21 +84,21 @@ function NewForm({
       <PageHead tool eyebrow="Manage" title={`New ${word}`} />
       <form action={create} data-testid="new-form">
         <input type="hidden" name="kind" value={kind} />
-        <Notice>{noticeOf(error, kind)}</Notice>
-        {kind === 'stream' && (
+        <Notice>{noticeOf(error, shown)}</Notice>
+        {isProject(kind) && (
           <CheckBox
             name={OPEN}
             label="People can join without applying"
-            defaultChecked={open}
+            defaultChecked={!group.byApplication}
             testId="open"
             className="mb-7"
           />
         )}
-        <ContentBlocks group={blank(kind)} />
+        <ContentBlocks group={blank(shown)} />
         <Block title="Admin" testId="admin">
           <AdminFields
-            kind={kind}
-            leadEmail={hasLead(kind) ? person.email : ''}
+            group={shown}
+            leadEmail={hasLead(shown) ? person.email : ''}
             discord={discord}
             hidden={false}
           />

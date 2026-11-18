@@ -1,5 +1,3 @@
-import type { Round } from './days'
-
 // How the pages word names, times, distances and links.
 
 /** The first word of a name: how the hub greets. */
@@ -45,18 +43,6 @@ export function dayOf(date: Date): string {
   })
 }
 
-/**
- * A day (YYYY-MM-DD) as the pages name it: "Nov 12". A stream's round lasts weeks, so its days
- * need no year: "Dec 3 – Jan 14" is this winter.
- */
-export function dayLabel(day: string): string {
-  return new Date(day).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  })
-}
-
 /** The day of an event, with its weekday: "Thu, Dec 3". */
 export function eventDayLabel(day: string): string {
   return new Date(day).toLocaleDateString('en-US', {
@@ -65,14 +51,6 @@ export function eventDayLabel(day: string): string {
     day: 'numeric',
     timeZone: 'UTC',
   })
-}
-
-/** When a stream runs: "Nov 12 – Dec 10", "From Nov 12", "Until Dec 10"; null without days. */
-export function roundLabel({ firstDay, lastDay }: Round): string | null {
-  const [first, last] = [firstDay, lastDay].map((day) => day && dayLabel(day))
-  if (first && last) return `${first} – ${last}`
-  if (first) return `From ${first}`
-  return last ? `Until ${last}` : null
 }
 
 /** A distance in whole miles, never under one: "34 mi from you". */

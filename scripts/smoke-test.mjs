@@ -1,9 +1,9 @@
 // `npm run smoke`: builds the Docker image as Railway does and proves it against a throwaway
 // Postgres in Docker. The container has to migrate and start; then the health check, a signup,
 // a whole sign-in, an admin filling the hub through Manage and a first visit to it (the
-// onboarding, a stream without application, a step marked done, Getting started) are run against it over HTTP, as a browser
-// without JavaScript would. Needs Docker and Node, nothing installed.
-// Every item ends with this passing on `main` (CLAUDE.md, rule 7).
+// onboarding, a quest that anybody joins, a step marked done, Get started) are run against it
+// over HTTP, as a browser without JavaScript would. Needs Docker and Node, nothing installed.
+// Every item ends with this passing (CLAUDE.md, rule 7).
 import { execFileSync, spawnSync } from 'node:child_process'
 
 const run = `pfp-hub-smoke-${process.pid}`
@@ -116,6 +116,11 @@ async function main() {
   check(
     'the migrations ran',
     Number(sql('select count(*) from _prisma_migrations where finished_at is not null')) >= 1,
+  )
+  check(
+    'and left one group in an empty hub: the quest that comes with a local community, without steps',
+    sql('select kind, enrolls, listed, (select count(*) from steps) from groups') ===
+      'quest|communities|f|0',
   )
 
   console.log('The backup job dumps the database')
@@ -331,12 +336,12 @@ async function main() {
   check(
     'an admin has: each kind opens its form',
     addPage.status === 200 &&
-      addPage.html.includes('href="/manage?kind=stream"') &&
-      !addPage.html.includes('kind=open_stream') &&
-      !addPage.html.includes('kind=getting_started') &&
+      addPage.html.includes('href="/manage?kind=quest"') &&
+      addPage.html.includes('href="/manage?kind=local_group"') &&
+      addPage.html.includes('href="/manage?kind=vacancy"') &&
       (await page('/')).html.includes('Add to the hub'),
   )
-  const newForm = await page('/manage?kind=stream')
+  const newForm = await page('/manage?kind=quest')
   const adding = formOf(newForm.html, 'new-form')
   adding.set('open', 'on')
   adding.set('name', 'Social media')
@@ -345,15 +350,16 @@ async function main() {
     'the form of what is added adds nothing by being opened',
     newForm.status === 200 &&
       newForm.html.includes('People can join without applying') &&
-      sql('select count(*) from groups') === '0',
+      sql('select count(*) from groups where enrolls is null') === '0',
   )
-  const added = await post('/manage?kind=stream', adding, { cookie })
+  const added = await post('/manage?kind=quest', adding, { cookie })
+  // The one group of the checks below; the quest that came with the migrations is the other.
+  const group = (columns) => sql(`select ${columns} from groups where slug = 'social-media'`)
   check(
-    'Create with the box ticked adds a stream without application with what the form held, and opens its page',
+    'Create with the box ticked adds a quest that anybody joins, listed, with what the form held, and opens its page',
     added.status === 303 &&
       added.headers.get('location') === '/s/social-media' &&
-      sql('select kind, slug, description from groups') ===
-        'open_stream|social-media|Do it **now**',
+      group('kind, by_application, listed, description') === 'quest|f|t|Do it **now**',
   )
   const contentForm = await page('/manage/social-media')
   const content = formOf(contentForm.html, 'manage-form')
@@ -365,7 +371,7 @@ async function main() {
     'Save comes back to Manage, with the content in the database',
     filled.status === 303 &&
       filled.headers.get('location') === '/manage/social-media?saved=1' &&
-      sql('select kind, resources from groups') === 'open_stream|Kept for members',
+      group('kind, resources') === 'quest|Kept for members',
   )
   const stepForm = await page('/manage/social-media/step')
   const step1 = formOf(stepForm.html, 'step-form')
@@ -388,15 +394,15 @@ async function main() {
   // A form that stands open while somebody else saves takes nothing back: of what it sends,
   // only what its user changed is written.
   const reopened = formOf((await page('/manage/social-media')).html, 'manage-form')
-  sql("update groups set resources = 'Saved by somebody else'")
+  sql("update groups set resources = 'Saved by somebody else' where slug = 'social-media'")
   reopened.set('description', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)!')
   reopened.set('resources', 'Kept for members')
   await post('/manage/social-media', reopened, { cookie })
   check(
     'a form opened earlier writes what was changed in it, and nothing else',
-    sql('select resources, right(description, 6) from groups') === 'Saved by somebody else|tool)!',
+    group('resources, right(description, 6)') === 'Saved by somebody else|tool)!',
   )
-  sql("update groups set resources = 'Kept for members'")
+  sql("update groups set resources = 'Kept for members' where slug = 'social-media'")
   asAdmin(false)
   content.set('name', 'Taken over')
   const refused = await post('/manage/social-media', content, { cookie })
@@ -404,7 +410,7 @@ async function main() {
     'Manage is closed to a volunteer, and what they post changes nothing',
     (await page('/manage/social-media')).status === 404 &&
       refused.headers.get('location') === '/' &&
-      sql('select name from groups') === 'Social media',
+      group('name') === 'Social media',
   )
 
   console.log('The pages')
@@ -444,19 +450,18 @@ async function main() {
       sql('select count(*) from step_progress') === '1',
   )
   check('the main page shows it', (await page('/')).html.includes('All steps done'))
-  // Getting started, which the migration of 2026-11-12 made of Quick actions: everyone is in it,
-  // without a membership, and its first step is an event.
+  // Get started, the quest everyone is in, without a membership; its first step is an event.
   sql(
-    "insert into groups (id, kind, name, slug, updated_at) values ('gs', 'getting_started', 'Getting started', 'getting-started', now())",
+    "insert into groups (id, kind, enrolls, listed, name, slug, updated_at) values ('gs', 'quest', 'everyone', true, 'Get started', 'getting-started', now())",
   )
   sql(
     "insert into steps (id, group_id, position, title, is_event, action_url) values ('gs-1', 'gs', 1, 'RSVP for the call', true, 'https://example.org/luma')",
   )
   const withStart = (await page('/')).html
   check(
-    'everyone is in Getting started, without a click, its event up next',
+    'everyone is in Get started, without a click, its event up next',
     withStart.includes('Your current activities') &&
-      withStart.indexOf('Getting started') < withStart.indexOf('Social media') &&
+      withStart.indexOf('Get started') < withStart.indexOf('Social media') &&
       withStart.includes('RSVP for the call'),
   )
   const event = await page('/s/getting-started/1')

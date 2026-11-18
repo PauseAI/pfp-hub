@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  dayLabel,
   eventDayLabel,
   firstNameOf,
   greetingNameOf,
   initialsOf,
   milesLabel,
   minutesLabel,
-  roundLabel,
   webLink,
 } from './format'
 
@@ -83,22 +81,8 @@ describe('webLink', () => {
 })
 
 describe('days', () => {
-  it('names a day by month and day', () => {
-    expect(dayLabel('2026-11-12')).toBe('Nov 12')
-    expect(dayLabel('2026-12-01')).toBe('Dec 1')
-    expect(dayLabel('2027-01-14')).toBe('Jan 14')
-  })
-
   it('names an event’s day with its weekday', () => {
     expect(eventDayLabel('2026-12-03')).toBe('Thu, Dec 3')
     expect(eventDayLabel('2026-11-23')).toBe('Mon, Nov 23')
-  })
-
-  it('names a stream’s round by the days it has', () => {
-    const round = { firstDay: '2026-12-03', lastDay: '2027-01-14', applyBy: null }
-    expect(roundLabel(round)).toBe('Dec 3 – Jan 14')
-    expect(roundLabel({ ...round, lastDay: null })).toBe('From Dec 3')
-    expect(roundLabel({ ...round, firstDay: null })).toBe('Until Jan 14')
-    expect(roundLabel({ firstDay: null, lastDay: null, applyBy: '2026-11-20' })).toBeNull()
   })
 })

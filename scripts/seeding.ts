@@ -1,0 +1,403 @@
+// What `npm run seed` and `npm run local` put into the local database: the invented world of
+// scripts/world.ts, in every table of v2, so that every state of every page can be looked at
+// (the project ",create hub v2", Spec 22). `CAST` says whom to sign in as.
+//
+// For the local stack only (all of it is invented; none of it may reach production): it
+// refuses a database that is not on this machine, and it replaces every project, team and
+// vacancy of the one it is given, with their members and applications, every request and
+// direct link, the announcement and the Resources page.
+import { prisma } from '@/data/prisma'
+import { hubToday } from '@/lib/days'
+import { INTERESTS } from '@/lib/profile'
+import { stateOfZip } from '@/lib/zip'
+import {
+  LEADING,
+  OLD_VACANCY,
+  PEOPLE,
+  PROJECTS,
+  RESOURCES_PAGE,
+  TEAMS,
+  type Person,
+  type PersonKey,
+} from './world'
+
+export const DOMAIN = 'seed.example'
+
+/** The address of one of the seed's people. */
+export const emailOf = (key: PersonKey) => `${key}@${DOMAIN}`
+
+/**
+ * Whom to sign in as, and what their hub shows: the prototype's six states first, then what
+ * it does not show (Spec 22). An item that adds a state adds its person here.
+ */
+export const CAST: readonly (readonly [string, PersonKey, string])[] = [
+  ['new', 'olivia', 'has signed up on the website and not applied'],
+  ['waiting', 'theo', 'has applied; the application waits'],
+  ['accepted', 'carmen', 'just accepted; no local team within 50 miles'],
+  [
+    'active',
+    'laura',
+    'some weeks in: created the Asheville community, trial team member of Comms, waits on Community engagement, a project of her own that waits to be listed',
+  ],
+  ['month-end', 'hannah', 'as active, and her trial month is over'],
+  ['accepted-nearby', 'marcus', 'just accepted; the Asheville community is 4 miles away'],
+  ['direct-link', 'isaac', 'came in by a direct link: his profile lacks the application’s answers'],
+  ['invited', 'gloria', 'was in the Madison group before the switch: one button lets her in'],
+  [
+    'before-switch',
+    'peter',
+    'signed up; his application to the Greenville group waits since before the switch',
+  ],
+  ['rejected', 'victor', 'was rejected three days ago, and may apply again'],
+  ['requested', 'emily', 'her trial month is over, and her request to become a member waits'],
+  [
+    'member',
+    'curtis',
+    'a member: in the Asheville community, through Talk to friends with its report',
+  ],
+  ['team-lead', 'alicia', 'leads the Community engagement team; two applications wait'],
+  ['group-lead', 'walt', 'leads the Greenville group; one application waits'],
+  [
+    'creator',
+    'mei',
+    'created T-shirts and stickers (two applications wait) and the Boise community, whose application to become a local group waits',
+  ],
+  ['admin', 'renee', 'an admin: one of every request waits, and three direct links'],
+]
+
+const DAY = 86_400_000
+
+/** The hub's day `offset` days from today, as a DATE. */
+const day = (offset: number) => new Date(Date.parse(hubToday()) + offset * DAY)
+
+/** `days` days ago, and an hour: whoever got in 30 days ago is past their month. */
+const ago = (days: number) => new Date(Date.now() - days * DAY - 3_600_000)
+
+// Made-up ids, in Discord's shape: its links show with any DISCORD_* values.
+let discordIds = 0
+const discordId = (prefix: number) => `${prefix}${String(++discordIds).padStart(17, '0')}`
+
+function personRow(key: PersonKey, person: Person) {
+  const inHub = person.standing === 'trial' || person.standing === 'member'
+  for (const interest of person.interests ?? []) {
+    if (!Object.hasOwn(INTERESTS, interest)) throw new Error(`No interest ${interest}`)
+  }
+  return {
+    email: emailOf(key),
+    emailVerified: true,
+    name: person.name,
+    zip: person.zip,
+    state: stateOfZip(person.zip),
+    source: 'seed',
+    standing: person.standing,
+    acceptedAt: inHub ? ago(person.days ?? 0) : null,
+    about: person.about,
+    whyAiRisk: person.why,
+    interests: [...(person.interests ?? [])],
+    wantedWork: person.other,
+    experience: person.experience,
+    hours: person.hours,
+    // Asked by the application alone: whoever answered it said yes or no.
+    beenToEvent: person.experience ? person.event !== undefined : null,
+    whichEvent: person.event,
+    isAdmin: person.admin ?? false,
+    discordUserId: person.discord ? discordId(2) : null,
+    discordName: person.discord,
+    lastActiveOn: person.active === undefined ? null : day(-person.active),
+  }
+}
+
+/** Replaces the local database's content with the invented world. */
+export async function seed(): Promise<void> {
+  const { hostname } = new URL(process.env.DATABASE_URL ?? '')
+  if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
+    throw new Error(`The seed is for the local stack only, not for the database at ${hostname}.`)
+  }
+
+  await prisma.request.deleteMany()
+  await prisma.directLink.deleteMany()
+  await prisma.group.deleteMany()
+  await prisma.user.deleteMany({ where: { email: { endsWith: `@${DOMAIN}` } } })
+
+  // The announcement bar, in every screenshot: a week from today.
+  const announcement = {
+    text: 'March for an AI Treaty, Saturday: DC, New York, San Francisco. Sign up on Luma',
+    url: 'https://lu.ma/peopleforapause',
+    lastDay: day(7),
+  }
+  await prisma.announcement.upsert({
+    where: { id: 1 },
+    create: { id: 1, ...announcement },
+    update: announcement,
+  })
+  await prisma.resourcesPage.upsert({
+    where: { id: 1 },
+    create: { id: 1, text: RESOURCES_PAGE },
+    update: { text: RESOURCES_PAGE },
+  })
+
+  const people = {} as Record<PersonKey, string>
+  for (const [key, person] of Object.entries(PEOPLE) as [PersonKey, Person][]) {
+    const { id } = await prisma.user.create({ data: personRow(key, person) })
+    people[key] = id
+  }
+  const admin = people.renee
+  // Decided a day ago, by whoever reviews it.
+  const decided = (by: string) => ({ decidedAt: ago(1), decidedById: by })
+
+  const teams: Record<string, string> = {}
+  for (const team of TEAMS) {
+    const byApplication = team.kind !== 'local_community'
+    const reviewer = team.lead ? people[team.lead] : admin
+    const { id } = await prisma.group.create({
+      data: {
+        kind: team.kind,
+        name: team.name,
+        slug: team.slug,
+        byApplication,
+        description: team.description,
+        place: team.place,
+        zip: team.zip,
+        resources: team.resources,
+        creatorId: team.creator && people[team.creator],
+        leadId: team.lead && people[team.lead],
+        // Every team carries a Discord role and channel (lib/kinds.ts).
+        discordChannelId: discordId(1),
+        discordRoleId: discordId(3),
+        memberships: {
+          create: [
+            ...team.members.map((key) => ({
+              userId: people[key],
+              status: 'member' as const,
+              trial: team.trial?.includes(key) ?? false,
+              // A community is joined with one click; a lead is a member without a decision.
+              ...(byApplication && key !== team.lead ? decided(reviewer) : {}),
+            })),
+            ...(team.applied ?? []).map(([key, applicationText]) => ({
+              userId: people[key],
+              status: 'pending' as const,
+              applicationText,
+            })),
+          ],
+        },
+      },
+    })
+    teams[team.slug] = id
+  }
+
+  const projects: Record<string, string> = {}
+  for (const project of PROJECTS) {
+    const { steps = [], tasks = [], members = [], applied = [], questions = [] } = project
+    const carries = project.listed && !project.team && !project.enrolls
+    const reviewer = people[(project.lead ?? project.creator) as PersonKey] ?? admin
+    const created = await prisma.group.create({
+      data: {
+        kind: project.kind,
+        name: project.name,
+        slug: project.slug,
+        byApplication: project.byApplication ?? false,
+        enrolls: project.enrolls,
+        teamId: project.team && teams[project.team],
+        creatorId: project.creator && people[project.creator],
+        leadId: project.lead && people[project.lead],
+        description: project.description,
+        commitment: project.time,
+        questions: questions.join('\n'),
+        resources: project.resources,
+        listed: project.listed ?? false,
+        recommended: project.recommended,
+        template: project.template ?? false,
+        ended: project.ended,
+        hidden: project.hidden ?? false,
+        discordChannelId: carries ? discordId(1) : null,
+        discordRoleId: carries ? discordId(3) : null,
+        steps: {
+          create: steps.map((step, index) => ({
+            position: index + 1,
+            title: step.title,
+            minutes: step.minutes,
+            body: step.body,
+            resources: step.resources,
+            actionUrl: step.action?.url,
+            actionLabel: step.action?.label,
+            connectsDiscord: step.action?.discord ?? false,
+            isEvent: step.workshop !== undefined,
+            day: step.workshop && day(step.workshop.inDays),
+            recordingUrl: step.workshop?.recording,
+            reportQuestion: step.report,
+          })),
+        },
+        tasks: {
+          create: tasks.map((task, index) => ({
+            position: index + 1,
+            title: task.title,
+            assigneeId: task.who && people[task.who],
+            done: task.done ?? false,
+          })),
+        },
+        memberships: {
+          create: [
+            ...members.map((key) => ({
+              userId: people[key],
+              status: 'member' as const,
+              ...(project.byApplication && key !== project.lead && key !== project.creator
+                ? decided(reviewer)
+                : {}),
+            })),
+            ...applied.map(([key, answers]) => ({
+              userId: people[key],
+              status: 'pending' as const,
+              applicationAnswers: questions.map((question, index) => ({
+                question,
+                answer: answers[index] ?? '',
+              })),
+            })),
+          ],
+        },
+      },
+      select: {
+        id: true,
+        steps: { orderBy: { position: 'asc' }, select: { id: true, reportQuestion: true } },
+      },
+    })
+    projects[project.slug] = created.id
+    for (const [key, done] of Object.entries(project.done ?? {}) as [PersonKey, number[]][]) {
+      await prisma.stepProgress.createMany({
+        data: done.map((index) => {
+          const step = created.steps[index]
+          // A step that asks for a report is done by sending one.
+          const report = step.reportQuestion ? (project.reports?.[key] ?? null) : null
+          return { userId: people[key], stepId: step.id, report }
+        }),
+      })
+    }
+  }
+
+  // "Apply to lead a local group", and a vacancy of before v2 that the switch hid.
+  await prisma.group.create({
+    data: {
+      kind: 'vacancy',
+      name: LEADING.name,
+      slug: LEADING.slug,
+      byApplication: true,
+      description: LEADING.description,
+      commitment: LEADING.time,
+      questions: LEADING.questions.join('\n'),
+      memberships: {
+        create: LEADING.applied.map(([key, answers]) => ({
+          userId: people[key],
+          status: 'pending' as const,
+          applicationAnswers: LEADING.questions.map((question, index) => ({
+            question,
+            answer: answers[index],
+          })),
+        })),
+      },
+    },
+  })
+  await prisma.group.create({
+    data: {
+      kind: 'vacancy',
+      name: OLD_VACANCY.name,
+      slug: OLD_VACANCY.slug,
+      byApplication: true,
+      hidden: true,
+      description: OLD_VACANCY.description,
+      commitment: OLD_VACANCY.time,
+      memberships: {
+        create: OLD_VACANCY.applied.map(([key, applicationText]) => ({
+          userId: people[key],
+          status: 'pending' as const,
+          applicationText,
+        })),
+      },
+    },
+  })
+
+  // What waits for the core team, one of each kind (Spec 19), and what was decided.
+  const mine = (key: PersonKey) => ({ userId: people[key], senderId: people[key] })
+  const accepted = (days: number) => ({
+    status: 'accepted' as const,
+    createdAt: ago(days + 1),
+    decidedAt: ago(days),
+    decidedById: admin,
+  })
+  const trial = (Object.entries(PEOPLE) as [PersonKey, Person][]).filter(
+    // Whoever is in their first month applied, but for who came in by a direct link.
+    ([, person]) => person.standing === 'trial' && person.about,
+  )
+  await prisma.request.createMany({
+    data: [
+      // Applications to the hub: one waits, one was rejected, the trial members' were accepted.
+      { kind: 'hub', ...mine('theo'), createdAt: ago(1) },
+      {
+        kind: 'hub',
+        ...mine('victor'),
+        status: 'rejected',
+        createdAt: ago(4),
+        decidedAt: ago(3),
+        decidedById: admin,
+      },
+      ...trial.map(([key, person]) => ({
+        kind: 'hub' as const,
+        ...mine(key),
+        ...accepted(person.days ?? 0),
+      })),
+      // To become a member, after the trial month: one waits, one was accepted.
+      { kind: 'member', ...mine('emily'), createdAt: ago(2) },
+      { kind: 'member', ...mine('curtis'), ...accepted(44) },
+      // To list a project for everyone.
+      {
+        kind: 'listing',
+        groupId: projects['a-talk-for-churches-and-civic-clubs'],
+        senderId: people.laura,
+        createdAt: ago(3),
+      },
+      // A community's application to become a local group, naming who would lead.
+      {
+        kind: 'local_group',
+        groupId: teams.boise,
+        senderId: people.mei,
+        leadId: people.mei,
+        text: 'Two of us have met every other week since October. We put up 150 stickers downtown, and the library has offered us a room from January.',
+        createdAt: ago(2),
+      },
+    ],
+  })
+
+  // Three direct links: one that lets people in, to a project's page, and through which
+  // somebody came; one an admin ended; one whose last day has passed.
+  const workshop = await prisma.directLink.create({
+    data: {
+      token: 'seed-lobbying-workshop',
+      label: 'Lobbying workshop, November',
+      groupId: projects['meet-your-representative'],
+      lastDay: day(28),
+      createdById: admin,
+      createdAt: ago(2),
+    },
+  })
+  await prisma.directLink.createMany({
+    data: [
+      {
+        token: 'seed-volunteer-form',
+        label: 'Old volunteer form',
+        lastDay: day(10),
+        endedAt: ago(1),
+        createdById: admin,
+        createdAt: ago(20),
+      },
+      {
+        token: 'seed-info-session',
+        label: 'Local groups info session',
+        lastDay: day(-5),
+        createdById: admin,
+        createdAt: ago(35),
+      },
+    ],
+  })
+  await prisma.user.update({
+    where: { id: people.isaac },
+    data: { directLinkId: workshop.id },
+  })
+}

@@ -4,21 +4,14 @@ import { join, joinAsAdmin, leaveGroup, withdrawApplication } from '@/app/s/[slu
 import type { GroupPage } from '@/data/groups'
 import { listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
-import { LEAVABLE } from '@/data/rules'
-import {
-  eventDayLabel,
-  firstNameOf,
-  initialsOf,
-  milesLabel,
-  minutesLabel,
-  roundLabel,
-  webLink,
-} from '@/lib/format'
+import { leavable } from '@/data/rules'
+import { eventDayLabel, firstNameOf, initialsOf, milesLabel, minutesLabel } from '@/lib/format'
 import { applyPath, groupPath, managePath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
 import { discordFor, discordLink } from '@/lib/discord'
-import { FIELDS, hasSteps } from '@/lib/manage'
+import { hasSteps, isLocal, isProject, isTeam } from '@/lib/kinds'
+import { fieldsOf } from '@/lib/manage'
 import { ConnectDiscord, DiscordConsent, DiscordNotice } from './discord'
-import { applyLine, EventMark, KIND, milesTo } from './group-cards'
+import { endedLine, EventMark, kindOf, milesTo } from './group-cards'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
 import { Markdown } from './markdown'
@@ -26,7 +19,6 @@ import {
   Block,
   button,
   Crumb,
-  ExternalMark,
   HiddenBadge,
   MetaItem,
   MetaList,
@@ -37,20 +29,20 @@ import {
   WaitingCount,
 } from './ui'
 
-// The page of a stream (with or without application), of Getting started, of a local group and
-// of a vacancy: one page in every state (Spec 11–13, 16), the same for everyone. What only
-// members get (the instructions, the resources, the next meeting, the other members, their own
-// progress) follows from the data alone: `group.memberContent` is there for a member and for
-// whoever manages the group, `group.membership` says where the person stands (in Getting
-// started everyone is a member). Nothing here asks who the person is.
+// The page of a project, a team and a vacancy, as it was before v2 for a stream, a local
+// group and a vacancy, on v2's kinds (the pages of v2 replace it): one page in every state,
+// the same for everyone. What only members get (the instructions, the resources, the other
+// members, their own progress) follows from the data alone: `group.memberContent` is there
+// for a member and for whoever manages the group, `group.membership` says where the person
+// stands (in Get started everyone is a member). Nothing here asks who the person is.
 //
-// Its lead and admins get Manage beside the link back (Spec 18; `group.canManage`), with the
-// number of applications that wait, where they change all of it and decide the applications
+// Its lead and admins get Manage beside the link back (`group.canManage`), with the number of
+// applications that wait, where they change all of it and decide the applications
 // (app/manage/).
 //
-// Discord (Spec 23; Simon, 11-12): a member of a stream or a local group gets one blurple bar at
-// the top, `DiscordBar`: "Connect Discord" with the line on what Discord asks, then "Open
-// channel". Whoever is no member sees nothing of Discord here, admins too (they connect on their
+// Discord: a member of what carries a role (lib/kinds.ts) gets one blurple bar at the top,
+// `DiscordBar`: "Connect Discord" with the line on what Discord asks, then "Open channel".
+// Whoever is no member sees nothing of Discord here, admins too (they connect on their
 // profile, rule 15). An admin has "Join stream" ("Join group") where they are no member (rule
 // 17; `group.canJoin`). The way in is app/api/discord/ (lib/discord.ts).
 //
@@ -58,13 +50,12 @@ import {
 // the steps.
 //
 // The way out (rule 21): "Withdraw application" below an application that waits, and "Leave
-// stream" ("Leave group") at the foot of the page of a stream or a local group, for a member; each
+// stream" ("Leave group") at the foot of the page of a project or a team, for a member; each
 // opens the button that does it. Its lead is told there how someone else takes over first.
 //
-// A stream's days (the revamp's Spec 3) stand in its head: when it runs, in the chip above its
-// title, and until when one applies while it is open. Once it is closed, or has ended, it says
-// so where Apply was; for its members and its lead the page stays as it was. Its next event
-// (Spec 5) stands first among the facts of its head, to everyone.
+// A project that has ended says so where Apply or Join was; for its members and its lead the
+// page stays as it was. A quest's next event stands first among the facts of its head, to
+// everyone.
 
 export async function GroupView({
   person,
@@ -79,13 +70,9 @@ export async function GroupView({
   const isVacancy = group.kind === 'vacancy'
   // Start a local group is no volunteer vacancy (Spec 16): it leads back to the main page.
   const isListed = isVacancy && group.slug !== START_A_GROUP_SLUG
-  const miles = group.kind === 'local_group' ? milesTo(person, group) : null
-  const members = group.kind === 'local_group' ? await listMembers(person, group.id) : null
+  const miles = isLocal(group.kind) ? milesTo(person, group) : null
+  const members = isTeam(group.kind) ? await listMembers(person, group.id) : null
   const about = <About group={group} />
-  // A stream's days: when it runs, in the red chip beside what it is ("Stream · Nov 12 – Dec 10"),
-  // and while it is open until when one applies ("Apply by Nov 10"), with the other facts.
-  const round = roundLabel(group)
-  const applyBy = group.phase === 'open' ? applyLine(group) : null
 
   return (
     <HubFrame person={person}>
@@ -96,22 +83,12 @@ export async function GroupView({
         {isListed ? 'Volunteer vacancies' : 'Your hub'}
       </Crumb>
       <PageHead
-        eyebrow={
-          isVacancy && !isListed ? (
-            'Local groups'
-          ) : round ? (
-            <>
-              {KIND[group.kind]} · <span data-testid="round">{round}</span>
-            </>
-          ) : (
-            KIND[group.kind]
-          )
-        }
+        eyebrow={isVacancy && !isListed ? 'Local groups' : kindOf(group)}
         title={group.name}
         badge={
           <>
-            {/* Everyone is in Getting started: nobody joined it (rule 7). */}
-            {group.kind !== 'getting_started' && (
+            {/* Nobody joined a quest nobody joins (rule 7). */}
+            {group.enrolls === null && (
               <StatusBadge status={group.membership} vacancy={isVacancy} />
             )}
             <HiddenBadge hidden={group.hidden} />
@@ -136,18 +113,11 @@ export async function GroupView({
             </MetaItem>
           )}
           {group.commitment && (
-            <MetaItem icon={group.kind === 'local_group' ? 'calendar' : 'clock'}>
-              {group.commitment}
-            </MetaItem>
+            <MetaItem icon={isTeam(group.kind) ? 'calendar' : 'clock'}>{group.commitment}</MetaItem>
           )}
           {(group.place || miles !== null) && (
             <MetaItem icon="pin">
               {[group.place, miles === null ? null : milesLabel(miles)].filter(Boolean).join(' · ')}
-            </MetaItem>
-          )}
-          {applyBy && (
-            <MetaItem icon="calendar">
-              <span data-testid="apply-by">{applyBy}</span>
             </MetaItem>
           )}
         </MetaList>
@@ -207,30 +177,31 @@ function About({ group }: { group: GroupPage }) {
 
 /**
  * The call to action beside the title; a member has none (Discord is `DiscordBar`), and
- * everyone is a member of Getting started. While the person is not in and does not wait: Join
- * for a stream without application; "Apply to join" for a stream or a local group and "Apply"
- * for a vacancy, to its apply page (Spec 14, 16), again after a rejection. A stream that is
- * closed, or has ended, says so in their place. A lead does not apply to their own group, and a
- * hidden one takes no applications (rule 14). An admin joins a stream or a local group at once
- * (rule 17): "Join stream", "Join group".
+ * nobody joins a quest nobody joins. While the person is not in and does not wait: Join for
+ * what anybody joins; "Apply to join" for what is joined by application and "Apply" for a
+ * vacancy, to its apply page, again after a rejection. A project that has ended says so in
+ * their place. A lead does not apply to their own group, and a hidden one takes no
+ * applications (rule 14). An admin joins what others apply to at once (rule 17): "Join
+ * stream", "Join group".
  */
 function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
   if (group.canJoin) {
-    const label = group.kind === 'stream' ? 'Join stream' : 'Join group'
+    const label = isProject(group.kind) ? 'Join stream' : 'Join group'
     return <Join action={joinAsAdmin} slug={group.slug} label={label} />
   }
+  if (group.enrolls !== null) return null
   if (group.membership === 'member' || group.membership === 'pending') return null
-  if (group.phase !== 'open') {
+  if (group.ended) {
     return (
       <p
         className="inline-flex min-h-11 min-w-[150px] items-center justify-center border-2 border-dashed border-[#b9b9b3] px-[18px] py-2.5 font-bold text-muted"
         data-testid="closed"
       >
-        {applyLine(group)}
+        {endedLine(group)}
       </p>
     )
   }
-  if (group.kind === 'open_stream') return <Join action={join} slug={group.slug} label="Join" />
+  if (!group.byApplication) return <Join action={join} slug={group.slug} label="Join" />
   if (group.lead?.id === person.id || group.hidden) return null
   return (
     <Link href={applyPath(group)} className={`${button.primary} min-w-[150px]`} data-testid="apply">
@@ -239,10 +210,7 @@ function CallToAction({ person, group }: { person: Person; group: GroupPage }) {
   )
 }
 
-/**
- * A button that makes a member at once: of a stream without application anybody, of a stream
- * or a local group an admin.
- */
+/** A button that makes a member at once: anybody of what anybody joins, an admin of the rest. */
 function Join({
   action,
   slug,
@@ -262,9 +230,9 @@ function Join({
   )
 }
 
-/** Whether this page offers Discord (Spec 23): to a member of this stream or local group. */
+/** Whether this page offers Discord: to a member of what carries a role (lib/kinds.ts). */
 function hasDiscord(group: GroupPage): boolean {
-  return discordFor(group.kind) && group.membership === 'member'
+  return discordFor(group) && group.membership === 'member'
 }
 
 /**
@@ -331,13 +299,10 @@ function Pending({ group }: { group: GroupPage }) {
   )
 }
 
-/**
- * Whether the page offers Leave (rule 21): to a member of a stream, with or without
- * application, or of a local group, and to its lead.
- */
+/** Whether the page offers Leave (rule 21): to a member of a project or a team, and to its lead. */
 function offersLeave(person: Person, group: GroupPage): boolean {
   const isLead = group.lead?.id === person.id
-  return LEAVABLE.includes(group.kind) && (group.membership === 'member' || isLead)
+  return leavable(group) && (group.membership === 'member' || isLead)
 }
 
 /**
@@ -349,7 +314,7 @@ function Leave({ person, group }: { person: Person; group: GroupPage }) {
   return (
     <details className="mt-12" data-testid="leave">
       <summary className={quietAction}>
-        {group.kind === 'local_group' ? 'Leave group' : 'Leave stream'}
+        {isTeam(group.kind) ? 'Leave group' : 'Leave stream'}
       </summary>
       {group.lead?.id === person.id ? (
         <p className="mt-3" data-testid="leave-lead">
@@ -371,9 +336,8 @@ function Leave({ person, group }: { person: Person; group: GroupPage }) {
 }
 
 /**
- * What a member gets (Spec 11–13): a local group's next meeting; the steps, first, since they
- * are what a member comes for; below them a stream's instructions and the resources; a local
- * group's members.
+ * What a member gets: the steps, first, since they are what a member comes for; below them a
+ * project's instructions and the resources; a team's members.
  */
 function MemberParts({
   group,
@@ -384,36 +348,11 @@ function MemberParts({
   content: NonNullable<GroupPage['memberContent']>
   members: { id: string; name: string }[] | null
 }) {
-  const luma = webLink(content.lumaUrl)
   return (
     <>
-      {group.kind === 'local_group' && (content.meetingLine || luma) && (
-        <div
-          className="mt-7 flex items-start gap-3 border-2 border-ink bg-paper px-4 py-3.5"
-          data-testid="next-meeting"
-        >
-          <Icon name="calendar" className="mt-0.5 text-[22px] text-blue" />
-          <div>
-            <p className="font-bold">Next meeting</p>
-            {content.meetingLine && <p>{content.meetingLine}</p>}
-            {luma && (
-              <a
-                href={luma.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`${textLink} text-[15px]`}
-                data-testid="luma"
-              >
-                {luma.text}
-                <ExternalMark />
-              </a>
-            )}
-          </div>
-        </div>
-      )}
       {hasSteps(group.kind) && <Steps group={group} />}
-      {/* A local group has no instructions (Spec 12): what may be left from before stays unshown. */}
-      {content.instructions && FIELDS[group.kind].includes('instructions') && (
+      {/* A team has no instructions: what may be left from before stays unshown. */}
+      {content.instructions && fieldsOf(group).includes('instructions') && (
         <Block title="Instructions" testId="instructions">
           <Markdown>{content.instructions}</Markdown>
         </Block>

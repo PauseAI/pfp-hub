@@ -20,11 +20,11 @@ import {
 } from '@/components/ui'
 import { getManaged, type ManagedGroup } from '@/data/manage'
 import { listApplications, listMembers } from '@/data/memberships'
-import type { GroupKind } from '@/generated/prisma/client'
 import { channelNameOf, discordFor, discordLink } from '@/lib/discord'
 import { dayOf, eventDayLabel, firstNameOf, minutesLabel } from '@/lib/format'
+import { hasSteps, isProject } from '@/lib/kinds'
 import { groupPath } from '@/lib/links'
-import { FIELDS, hasSteps } from '@/lib/manage'
+import { fieldsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
 import { requireOnboarded } from '@/lib/session'
 import { stateName } from '@/lib/zip'
@@ -40,35 +40,34 @@ import {
   undoApplication,
 } from './actions'
 
-// Manage (Spec 18): the one page of a group's lead and of admins, for a stream (with or without
-// application), a local group, Getting started and a vacancy. Top to bottom: the members, each
-// but the lead with Remove; what
-// the group's pages show, first what everyone reads, then what is kept for members; the steps
-// as a list; and for admins alone the lead, the page's address and the way out of the hub
-// (Spec 15). Getting started, which everyone is in, has no members to list, and stays in the
-// hub. Anybody else finds nothing here.
+// Manage: the one page of a group's lead and of admins, for a project, a team and a vacancy,
+// as it was before v2 (the project ",create hub v2", Spec 14.1, adds what the new kinds
+// need). Top to bottom: the members, each but the lead with Remove; what the group's pages
+// show, first what everyone reads, then what is kept for members; a quest's steps as a list;
+// and for admins alone the lead, the page's address and the way out of the hub. A quest
+// nobody joins has no members to list, and stays in the hub. Anybody else finds nothing here.
 //
 // The whole page is one form with one Save at its foot. Every other button in it (a step's
 // arrows, its line, "Add a step") saves too before doing its part (./actions.ts), so that no
 // button takes typed text away. A step's own texts are in a form of its own, behind its line.
 //
 // First come the applications that wait, with Accept and Reject, and the decided ones with
-// Undo: buttons of this form like the arrows (Spec 18). Each shows what its applicant wrote:
-// their answers under the questions as they were asked, or the one text; a decided one behind
-// "Application". A stream without application and Getting started take none.
+// Undo: buttons of this form like the arrows. Each shows what its applicant wrote: their
+// answers under the questions as they were asked, or the one text; a decided one behind
+// "Application". What anybody joins and a quest nobody joins take none.
 //
-// Discord (Spec 23): the members who have connected it are marked; Admin names the channel the
+// Discord: the members who have connected it are marked; Admin names the channel the
 // group has, and takes the link or id of one that exists already to use in its place
 // (lib/discord.ts). Why a form came back stands where its fields are: at the top for the
 // content, in Admin for what admins set, where the page then opens.
 
 // What goes with a group that is removed: the status line beside the button, after its name.
-// Getting started is not removed (rule 11).
-const LOST: Record<Exclude<GroupKind, 'getting_started'>, string> = {
-  stream: 'with its steps, members and applications.',
-  open_stream: 'with its steps and members.',
-  local_group: 'with its members and applications.',
-  vacancy: 'with its applications.',
+// A quest nobody joins is not removed (rule 11).
+function lostWith({ kind, byApplication }: ManagedGroup): string {
+  if (kind === 'vacancy') return 'with its applications.'
+  const people = byApplication ? 'members and applications' : 'members'
+  if (isProject(kind)) return `with its ${kind === 'quest' ? 'steps' : 'tasks'} and ${people}.`
+  return `with its ${people} and its projects.`
 }
 
 export default async function ManagePage({ params, searchParams }: PageProps<'/manage/[slug]'>) {
@@ -79,23 +78,18 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   // Why the form came back: the content's reason at the top, what admins set in Admin.
   const notices = [error]
     .flat()
-    .map((one) => noticeOf(one, group.kind))
+    .map((one) => noticeOf(one, group))
     .filter((notice) => notice !== null)
   const atTop = error === 'content'
-  // A vacancy has applicants and no members (Spec 16); everyone is in Getting started (rule 7).
+  // A vacancy has applicants and no members; whom a quest nobody joins enrolls is in it (rule 7).
   const members =
-    group.kind === 'vacancy' || group.kind === 'getting_started'
-      ? null
-      : await listMembers(person, group.id)
-  const applications =
-    group.kind === 'open_stream' || group.kind === 'getting_started'
-      ? null
-      : await listApplications(person, group.id)
-  const fields = FIELDS[group.kind]
+    group.kind === 'vacancy' || group.enrolls !== null ? null : await listMembers(person, group.id)
+  const applications = group.byApplication ? await listApplications(person, group.id) : null
+  const fields = fieldsOf(group)
   const settings: Record<string, string | boolean | null> = person.isAdmin
     ? { slug: group.slug, leadEmail: group.leadEmail, hidden: group.hidden }
     : {}
-  const hasDiscord = discordFor(group.kind)
+  const hasDiscord = discordFor(group)
   const channel = hasDiscord && person.isAdmin ? <Channel group={group} /> : null
 
   return (
@@ -140,13 +134,13 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           <Block title="Admin" id="admin" testId="admin">
             {!atTop && notices.map((notice) => <Notice key={notice}>{notice}</Notice>)}
             <AdminFields
-              kind={group.kind}
+              group={group}
               leadEmail={group.leadEmail ?? ''}
               slug={group.slug}
               discord={channel}
               hidden={group.hidden}
             />
-            {group.kind !== 'getting_started' && (
+            {group.enrolls === null && (
               <details className="mt-5" data-testid="remove">
                 <summary className={`${quietAction} text-red`}>Remove from the hub</summary>
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -159,7 +153,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
                     Remove
                   </button>
                   <p className="text-[15px] text-muted" data-testid="remove-what">
-                    {group.name}, {LOST[group.kind]}
+                    {group.name}, {lostWith(group)}
                   </p>
                 </div>
               </details>

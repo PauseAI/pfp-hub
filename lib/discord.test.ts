@@ -131,7 +131,7 @@ const groupRow = (id: string) => prisma.group.findUniqueOrThrow({ where: { id } 
 
 describe('a group’s role and channel', () => {
   it('are made for a stream: a role, and a channel named like its page that only the role sees', async () => {
-    const group = await createGroup({ kind: 'stream', name: 'Town halls', slug: 'town-halls' })
+    const group = await createGroup({ name: 'Town halls', slug: 'town-halls' })
 
     expect(await ensureGroupDiscord(group.id)).toBe(true)
 
@@ -165,9 +165,35 @@ describe('a group’s role and channel', () => {
     expect([...channels.keys()]).toEqual([(await groupRow(group.id)).discordChannelId])
   })
 
-  it('are not made for a stream without application, Getting started or a vacancy', async () => {
-    for (const kind of ['open_stream', 'getting_started', 'vacancy'] as const) {
-      const group = await createGroup({ kind })
+  it('are made for every team, and for a project that is listed for everyone (Spec 17)', async () => {
+    const team = await createGroup({ kind: 'national_team' })
+    const carrying = [
+      team,
+      await createGroup({ kind: 'local_community', byApplication: false, zip: '28801' }),
+      await createGroup({ kind: 'local_group', zip: '29609' }),
+      await createGroup({ kind: 'quest', byApplication: false }),
+      await createGroup({ kind: 'collab' }),
+    ]
+    for (const group of carrying) {
+      expect(await ensureGroupDiscord(group.id)).toBe(true)
+      expect((await groupRow(group.id)).discordRoleId).not.toBeNull()
+    }
+    expect(roles.size).toBe(1 + carrying.length)
+  })
+
+  it('are not made for a team’s project, an unlisted one, a quest nobody joins or a vacancy', async () => {
+    const team = await createGroup({ kind: 'national_team' })
+    const without = [
+      // A team's project is talked about in its team's channel, listed or not.
+      { kind: 'collab', teamId: team.id, listed: false },
+      { kind: 'collab', teamId: team.id },
+      { kind: 'quest', listed: false },
+      { kind: 'quest', enrolls: 'everyone' },
+      { kind: 'quest', enrolls: 'communities', listed: false },
+      { kind: 'vacancy' },
+    ] as const
+    for (const sort of without) {
+      const group = await createGroup(sort)
       expect(await ensureGroupDiscord(group.id)).toBe(false)
     }
     expect(calls).toEqual([])

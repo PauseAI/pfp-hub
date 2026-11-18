@@ -1,5 +1,8 @@
-// The hub's whole schema (Spec 20): Better Auth's four tables, the profile on the user row,
-// one table for everything joinable, one for applications and memberships alike.
+// The hub's whole schema: Better Auth's four tables, the profile on the user row, one table
+// for everything joinable (projects, teams, a vacancy), one for applications and memberships
+// alike (the project `,create hub v2`, Spec 12), one for what waits for the core team, the
+// direct links, a collab's tasks, and the Resources page. What each of the hub's kinds before
+// v2 became: CLAUDE.md, The data.
 // Tables and columns are snake_case in Postgres; text fields shown on pages are markdown.
 // What this file cannot express (the ZIP format, lower-cased emails) is checked in server code.
 
@@ -25,17 +28,50 @@ enum Hours {
   @@map("hours")
 }
 
-/// In the order of Postgres's type: `getting_started` was `quick_actions` until 2026-11-12.
+/// Where a person stands with the hub (Spec 6, 11). Only `trial` and `member` are in it.
+enum Standing {
+  /// Signed up on the website, or was rejected, or was taken out: may apply.
+  signed_up
+  /// Vetted before the hub asked: one button lets them in (Spec 11).
+  invited
+  /// Their application waits: a `hub` request that is `pending`.
+  applied
+  /// In the hub, in the month that begins with `accepted_at` or after it (Spec 9).
+  trial
+  member
+
+  @@map("standing")
+}
+
+/// A project is a quest (steps that everyone goes through) or a collab (tasks); a team is a
+/// local community, a local group or a national team; and the vacancy that is left (Spec 12).
 enum GroupKind {
-  stream
+  quest
+  collab
+  local_community
   local_group
-  /// The one Getting started, which everyone signed in is in, without a membership (rule 7).
-  getting_started
+  national_team
   vacancy
-  /// A stream anybody joins with one click, without applying.
-  open_stream
 
   @@map("group_kind")
+}
+
+/// A quest nobody joins: who is in it, without a membership (Spec 12).
+enum Enrolls {
+  /// Everyone in the hub: Get started.
+  everyone
+  /// Everyone in a local community: the quest that comes with one.
+  communities
+
+  @@map("enrolls")
+}
+
+/// How a project ended (P 15.5): it is among the past projects.
+enum Ending {
+  done
+  cancelled
+
+  @@map("ending")
 }
 
 /// A `pending` membership is an application.
@@ -45,6 +81,29 @@ enum MembershipStatus {
   rejected
 
   @@map("membership_status")
+}
+
+/// What waits for the core team besides applications to a team, a project or the vacancy,
+/// which are memberships (Spec 19).
+enum RequestKind {
+  /// An application to the hub (Spec 7): its answers are the person's profile.
+  hub
+  /// A trial member's request to become a member (Spec 9).
+  member
+  /// A creator's request to list their project for everyone (Spec 14.3).
+  listing
+  /// A local community's application to become a local group (Spec 15).
+  local_group
+
+  @@map("request_kind")
+}
+
+enum RequestStatus {
+  pending
+  accepted
+  rejected
+
+  @@map("request_status")
 }
 
 /// One row per person: Better Auth's user (id, name, email, emailVerified, image, createdAt,
@@ -66,31 +125,59 @@ model User {
   state                    String?
   /// Where the signup came from: the form's `src`.
   source                   String?
-  /// The onboarding's answers (Spec 6), all required; why AI risk and wanted work only since
-  /// 2026-11-15, so whoever onboarded before may have none.
+  /// Where they stand with the hub: what every page asks first (Spec 6).
+  standing                 Standing    @default(signed_up)
+  /// When they got into the hub, as a trial member: accepted, or let in by a direct link or
+  /// as someone invited. The trial month counts from it (Spec 9).
+  acceptedAt               DateTime?   @map("accepted_at") @db.Timestamptz(3)
+  /// The direct link they came in through (Spec 8).
+  directLinkId             String?     @map("direct_link_id")
+  directLink               DirectLink? @relation("DirectLinkPeople", fields: [directLinkId], references: [id], onDelete: SetNull)
+  /// The application's answers, which are the profile (Spec 7; P 11). `about`, `why_ai_risk`,
+  /// `wanted_work` and `hours` were the onboarding's before v2, and whoever answered it
+  /// before 2026-11-15 may have neither of the middle two.
   about                    String?
-  whyAiRisk                String?   @map("why_ai_risk")
-  wantedWork               String?   @map("wanted_work")
+  whyAiRisk                String?     @map("why_ai_risk")
+  /// What they would like to help with: keys of `INTERESTS` (lib/profile.ts).
+  interests                String[]    @default([])
+  /// "Something else", the line below the interests: before v2, the onboarding's "What kind
+  /// of work might you want to do?" (Spec 11).
+  wantedWork               String?     @map("wanted_work")
+  experience               String?
+  /// `under_1` is no longer offered (P 11.4); whoever chose it keeps it.
   hours                    Hours?
+  /// "Have you been to one of our events?" and which one: for whoever reviews the application,
+  /// on no profile (P 11.5).
+  beenToEvent              Boolean?    @map("been_to_event")
+  whichEvent               String?     @map("which_event")
+  /// The hub's day (lib/days.ts) of their last visit signed in (Spec 16).
+  lastActiveOn             DateTime?   @map("last_active_on") @db.Date
   /// The core team: sees Manage everywhere and reads everything (Spec 18, 21).
-  isAdmin                  Boolean   @default(false) @map("is_admin")
-  discordUserId            String?   @unique @map("discord_user_id")
-  discordName              String?   @map("discord_name")
+  isAdmin                  Boolean     @default(false) @map("is_admin")
+  discordUserId            String?     @unique @map("discord_user_id")
+  discordName              String?     @map("discord_name")
   /// Set by MailerLite's unsubscribe webhook; empty = subscribed (Spec 25).
-  newsletterUnsubscribedAt DateTime? @map("newsletter_unsubscribed_at") @db.Timestamptz(3)
+  newsletterUnsubscribedAt DateTime?   @map("newsletter_unsubscribed_at") @db.Timestamptz(3)
   /// When the welcome email went out (Spec 5).
-  welcomedAt               DateTime? @map("welcomed_at") @db.Timestamptz(3)
+  welcomedAt               DateTime?   @map("welcomed_at") @db.Timestamptz(3)
   /// When it last could not be sent: whoever failed is tried after the others (data/welcome.ts).
-  welcomeFailedAt          DateTime? @map("welcome_failed_at") @db.Timestamptz(3)
+  welcomeFailedAt          DateTime?   @map("welcome_failed_at") @db.Timestamptz(3)
 
-  sessions    Session[]
-  accounts    Account[]
-  signInLinks SignInLink[]
-  memberships Membership[]
-  decisions   Membership[]   @relation("MembershipDecider")
-  ledGroups   Group[]        @relation("GroupLead")
-  progress    StepProgress[]
-  feedback    Feedback[]
+  sessions         Session[]
+  accounts         Account[]
+  signInLinks      SignInLink[]
+  memberships      Membership[]
+  decisions        Membership[]   @relation("MembershipDecider")
+  ledGroups        Group[]        @relation("GroupLead")
+  createdGroups    Group[]        @relation("GroupCreator")
+  tasks            Task[]
+  progress         StepProgress[]
+  feedback         Feedback[]
+  requests         Request[]      @relation("RequestUser")
+  sentRequests     Request[]      @relation("RequestSender")
+  namedInRequests  Request[]      @relation("RequestLead")
+  requestDecisions Request[]      @relation("RequestDecider")
+  directLinks      DirectLink[]   @relation("DirectLinkCreator")
 
   @@map("users")
 }
@@ -156,83 +243,139 @@ model SignInLink {
   usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  /// The direct link whose invitation it carries: whoever signs in with it is let into the
+  /// hub, their address proven (Spec 8).
+  directLinkId String?     @map("direct_link_id")
+  directLink   DirectLink? @relation(fields: [directLinkId], references: [id], onDelete: SetNull)
+
   @@index([userId])
   @@index([expiresAt])
   @@map("sign_in_links")
 }
 
-/// Everything a person can join or apply to: a stream (with or without application), a local
-/// group, a vacancy; and Getting started, which everyone is in.
+/// Everything a person can join or apply to (Spec 12): a project, a team, the vacancy.
 model Group {
-  id     String    @id @default(uuid())
-  kind   GroupKind
-  name   String
+  id   String    @id @default(uuid())
+  kind GroupKind
+  name String
   /// The last part of its page's address.
-  slug   String    @unique
-  /// Getting started and a stream without application have none; the core team reviews vacancies.
-  leadId String?   @map("lead_id")
-  lead   User?     @relation("GroupLead", fields: [leadId], references: [id], onDelete: SetNull)
+  slug String    @unique
 
+  /// Joined by an application that somebody accepts; otherwise with one click. A project's
+  /// creator sets it; a local group, a national team and a vacancy always have it, a local
+  /// community never.
+  byApplication Boolean  @default(false) @map("by_application")
+  /// A quest nobody joins (Spec 12): none for everything else.
+  enrolls       Enrolls?
+
+  /// The team whose project it is; none for a project of nobody's team, and for a team.
+  teamId    String? @map("team_id")
+  team      Group?  @relation("TeamProjects", fields: [teamId], references: [id], onDelete: Cascade)
+  projects  Group[] @relation("TeamProjects")
+  /// Who created it: a project, a local community. None for what the core team added.
+  creatorId String? @map("creator_id")
+  creator   User?   @relation("GroupCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  /// Who leads it: a local group, a national team, and a project whose lead an admin named
+  /// (every stream of before v2). A local community has none (P 17.1).
+  leadId    String? @map("lead_id")
+  lead      User?   @relation("GroupLead", fields: [leadId], references: [id], onDelete: SetNull)
+
+  /// Its first paragraph is the line on its card.
   description  String @default("")
   /// For members only, like `resources`.
   instructions String @default("")
-  /// What the lead asks of applicants; shown on the apply page.
+  /// What is asked of applicants; shown on the apply page.
   expectations String @default("")
-  /// What the apply page asks, one question to a line; none: its one text field (Spec 14).
+  /// What the apply page asks, one question to a line; none: its one text field.
   questions    String @default("")
   resources    String @default("")
-  /// One line: the time a stream or vacancy takes; for a local group, how often it meets.
+  /// One line: the time it takes.
   commitment   String @default("")
-  /// One line, the Spec's "where": "From home", or a local group's town.
+  /// One line: a local team's town; "From home".
   place        String @default("")
 
-  /// A local group's location, for distances between ZIP centroids.
-  zip         String?
-  /// A local group's next meeting in one line: date, time, place.
-  meetingLine String  @default("") @map("meeting_line")
-  lumaUrl     String? @map("luma_url")
+  /// A local team's location, for distances between ZIP centroids: a community's is its
+  /// creator's (Spec 14.8).
+  zip String?
 
   discordChannelId String? @map("discord_channel_id")
   discordRoleId    String? @map("discord_role_id")
 
-  /// A stream's round, with or without application: its first and last day, and the last day
-  /// it takes applications (none: the first day). Days of the hub's day, each included
-  /// (lib/days.ts); none at all: it takes applications and never ends.
-  firstDay DateTime? @map("first_day") @db.Date
-  lastDay  DateTime? @map("last_day") @db.Date
-  applyBy  DateTime? @map("apply_by") @db.Date
+  /// A project among the national projects everyone browses (Spec 14.3). A team's project is
+  /// never listed, and it means nothing for a team or the vacancy.
+  listed      Boolean @default(false)
+  /// A listed project's place among the recommended ones; none: not recommended.
+  recommended Int?
+  /// A project that "Create from template" copies; it stands in no list (Spec 14.4).
+  template    Boolean @default(false)
+  /// How a project ended; none while it runs.
+  ended       Ending?
 
-  /// Left out of every list and page for whoever does not manage it, until it is ready (rule 14).
+  /// Left out of every list and page for whoever does not manage it, until it is ready.
   hidden Boolean @default(false)
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   steps       Step[]
+  tasks       Task[]
   memberships Membership[]
+  requests    Request[]
+  directLinks DirectLink[]
 
+  @@index([teamId])
   @@map("groups")
 }
 
+/// A quest's step.
 model Step {
-  id        String    @id @default(uuid())
-  groupId   String    @map("group_id")
-  group     Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  position  Int
-  title     String
-  minutes   Int?
+  id              String    @id @default(uuid())
+  groupId         String    @map("group_id")
+  group           Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  position        Int
+  title           String
+  minutes         Int?
   /// The how-to.
-  body      String    @default("")
-  actionUrl String?   @map("action_url")
+  body            String    @default("")
+  /// What to read for it (Spec 14.5).
+  resources       String    @default("")
+  /// The link to act on: an address of the web, or a page of the hub.
+  actionUrl       String?   @map("action_url")
+  /// What its button says; empty: the page words it from the link.
+  actionLabel     String    @default("") @map("action_label")
+  /// Its action is "Connect Discord", and connecting marks it done (Spec 14.2).
+  connectsDiscord Boolean   @default(false) @map("connects_discord")
   /// An event on Luma: its link is "RSVP", and done means RSVPed.
-  isEvent   Boolean   @default(false) @map("is_event")
+  isEvent         Boolean   @default(false) @map("is_event")
   /// An event's day, of the hub's day (lib/days.ts); none for a step that is no event.
-  day       DateTime? @db.Date
+  day             DateTime? @db.Date
+  /// A workshop is an event with its recording's link: it can be done after its day too.
+  recordingUrl    String?   @map("recording_url")
+  /// The question of a step that asks for a report; empty: it asks for none.
+  reportQuestion  String    @default("") @map("report_question")
 
   progress StepProgress[]
 
   @@index([groupId, position])
   @@map("steps")
+}
+
+/// A collab's task: a title, whose it is, done or not (Spec 12).
+model Task {
+  id         String  @id @default(uuid())
+  groupId    String  @map("group_id")
+  group      Group   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  position   Int
+  title      String
+  /// Whose it is; none: open, for a member to take.
+  assigneeId String? @map("assignee_id")
+  assignee   User?   @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  done       Boolean @default(false)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([groupId, position])
+  @@map("tasks")
 }
 
 /// Applications and memberships alike: one row per person and group, re-used when someone
@@ -244,6 +387,9 @@ model Membership {
   groupId            String           @map("group_id")
   group              Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
   status             MembershipStatus @default(pending)
+  /// A team's trial team member: accepted from an application, until its lead makes them a
+  /// team member; the same rights either way (P 17.4). Never set in a project.
+  trial              Boolean          @default(false)
   applicationText    String?          @map("application_text")
   /// The answers to the group's questions, each with its question as it stood: [{ question, answer }].
   applicationAnswers Json             @default("[]") @map("application_answers")
@@ -264,9 +410,74 @@ model StepProgress {
   stepId String   @map("step_id")
   step   Step     @relation(fields: [stepId], references: [id], onDelete: Cascade)
   doneAt DateTime @default(now()) @map("done_at") @db.Timestamptz(3)
+  /// What they answered to the step's report question (Spec 14.2).
+  report String?
 
   @@id([userId, stepId])
   @@map("step_progress")
+}
+
+/// What waits for the core team (Spec 19): one row per kind and person (`hub`, `member`), or
+/// per kind and group (`listing`, `local_group`), used again when it is sent again after a
+/// decision, as a membership is. The two unique indexes say so: a person's request has no
+/// group, a group's no `user_id`.
+model Request {
+  id   String      @id @default(uuid())
+  kind RequestKind
+
+  /// Whose it is: the applicant to the hub, the trial member. None for a group's request.
+  userId   String? @map("user_id")
+  user     User?   @relation("RequestUser", fields: [userId], references: [id], onDelete: Cascade)
+  /// What it is about: the project to list, the community. None for a person's request.
+  groupId  String? @map("group_id")
+  group    Group?  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  /// Who sent it and hears what was decided: for a person's request the person.
+  senderId String? @map("sender_id")
+  sender   User?   @relation("RequestSender", fields: [senderId], references: [id], onDelete: SetNull)
+  /// `local_group`: whom the community names as its lead, one of its members (P 19).
+  leadId   String? @map("lead_id")
+  lead     User?   @relation("RequestLead", fields: [leadId], references: [id], onDelete: SetNull)
+  /// `local_group`: what the community has done so far. An application to the hub has none:
+  /// its answers are on the person's row.
+  text     String?
+
+  status      RequestStatus @default(pending)
+  decidedAt   DateTime?     @map("decided_at") @db.Timestamptz(3)
+  decidedById String?       @map("decided_by_id")
+  decidedBy   User?         @relation("RequestDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  /// When it was sent, the last time.
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([kind, userId])
+  @@unique([kind, groupId])
+  @@index([status])
+  @@map("requests")
+}
+
+/// A link that lets into the hub whom a human has vetted already (Spec 8): an admin makes
+/// it, sees who came in through it (`people`), and ends it.
+model DirectLink {
+  id      String    @id @default(uuid())
+  /// The secret in its address. Kept as it is: the admins copy the link from their list.
+  token   String    @unique
+  label   String
+  /// The page it leads on to, of a project or a team; none: Projects.
+  groupId String?   @map("group_id")
+  group   Group?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  /// The last day it lets anybody in, a day of the hub's (lib/days.ts).
+  lastDay DateTime  @map("last_day") @db.Date
+  /// Set when an admin ends it before that day.
+  endedAt DateTime? @map("ended_at") @db.Timestamptz(3)
+
+  createdById String?  @map("created_by_id")
+  createdBy   User?    @relation("DirectLinkCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  people      User[]       @relation("DirectLinkPeople")
+  signInLinks SignInLink[]
+
+  @@map("direct_links")
 }
 
 /// The bar below the top bar of every page behind sign-in: one row or none. It shows until
@@ -294,4 +505,13 @@ model Feedback {
 
   @@index([userId, createdAt])
   @@map("feedback")
+}
+
+/// The Resources page (Spec 14.5): one markdown text, which admins edit. One row or none.
+model ResourcesPage {
+  id        Int      @id @default(1)
+  text      String
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("resources_page")
 }

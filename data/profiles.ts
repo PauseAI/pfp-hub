@@ -20,7 +20,7 @@ export type Profile = Prisma.UserGetPayload<{ select: typeof profileFields }>
 
 /**
  * Rule 6: someone's profile as `viewer` may see it, null if they may not. The Discord name
- * shows only to viewers who have connected Discord themselves (Spec 17), and to admins.
+ * shows only to viewers who have connected Discord themselves, and to admins.
  */
 export async function getProfile(viewer: Person, userId: string): Promise<Profile | null> {
   const own = viewer.id === userId
@@ -31,8 +31,8 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
         some: {
           status: 'member',
           group: {
-            // Not a stream without application or a vacancy: they show nobody to anybody.
-            kind: { in: [...SHARED] },
+            // Not a project anybody joins or a vacancy: they show nobody to anybody.
+            ...SHARED,
             memberships: { some: { userId: viewer.id, status: 'member' } },
           },
         },

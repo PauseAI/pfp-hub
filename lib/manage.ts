@@ -3,93 +3,45 @@ import type { GroupKind } from '@/generated/prisma/client'
 import { isDay } from './days'
 import { normalizeEmail } from './email-address'
 import { webLink } from './format'
+import { isLocal, isProject, type Joining } from './kinds'
 import { lines, markdown, oneLine } from './text'
 import { isZip } from './zip'
 
-// What Manage saves (Spec 18, 20): which fields a stream (with or without application), a local
-// group, Getting started and a vacancy have, and what each may hold. The forms of app/manage/
-// are built from this, and their actions read them with it; a field a kind does not have is
-// never read.
+// What Manage saves: which fields a project, a team and the vacancy have (lib/kinds.ts), and
+// what each may hold. The forms of app/manage/ are built from this, and their actions read
+// them with it; a field a group does not have is never read.
 
 /** The texts: markdown, rendered by components/markdown.tsx. */
 const TEXTS = ['description', 'expectations', 'instructions', 'resources'] as const
 
-/** A stream's round (lib/days.ts): its first and last day, the last day it takes applications. */
-export const DAYS = ['firstDay', 'lastDay', 'applyBy'] as const
-export type DayField = (typeof DAYS)[number]
-
 /**
- * Besides the texts: a line each, of a card and a page's head; a ZIP code; a link; what the
- * apply page asks, a question to a line (lib/applications.ts); and a stream's days.
+ * Besides the texts: a line each, of a card and a page's head; a ZIP code; and what the apply
+ * page asks, a question to a line (lib/applications.ts).
  */
 export type ContentField =
-  | (typeof TEXTS)[number]
-  | 'name'
-  | 'commitment'
-  | 'place'
-  | 'meetingLine'
-  | 'zip'
-  | 'lumaUrl'
-  | 'questions'
-  | DayField
+  (typeof TEXTS)[number] | 'name' | 'commitment' | 'place' | 'zip' | 'questions'
 
 /** What a group keeps for its members (data/rules.ts, rule 3): the form sets them apart. */
-export const FOR_MEMBERS: readonly ContentField[] = [
-  'meetingLine',
-  'lumaUrl',
-  'instructions',
-  'resources',
-]
+export const FOR_MEMBERS: readonly ContentField[] = ['instructions', 'resources']
 
-/** A kind's fields, in the order of its form: first what everyone reads, then the members'. */
-export const FIELDS: Record<GroupKind, readonly ContentField[]> = {
-  stream: [
-    'name',
-    'commitment',
-    'place',
-    ...DAYS,
-    'description',
-    'expectations',
-    'questions',
-    'instructions',
-    'resources',
-  ],
-  open_stream: ['name', 'commitment', ...DAYS, 'description', 'instructions', 'resources'],
-  getting_started: ['name', 'commitment', 'description', 'instructions', 'resources'],
-  local_group: [
-    'name',
-    'place',
-    'zip',
-    'commitment',
-    'description',
-    'expectations',
-    'questions',
-    'meetingLine',
-    'lumaUrl',
-    'resources',
-  ],
-  vacancy: ['name', 'commitment', 'place', 'description', 'questions'],
-}
+/** How a group is joined decides, with its kind, which fields it has. */
+type Shaped = Pick<Joining, 'kind' | 'byApplication'>
 
 /**
- * A stream, with or without application, and Getting started have steps (Spec 11, 13): the
- * kinds whose pages are at /s/.
+ * A group's fields, in the order of its form: first what everyone reads, then the members'.
+ * What is joined by application says what it expects of applicants and what it asks them; a
+ * local team has its ZIP code, from which its distances are measured; the vacancy keeps
+ * nothing for members.
  */
-export function hasSteps(kind: GroupKind): boolean {
-  return kind === 'stream' || kind === 'open_stream' || kind === 'getting_started'
-}
-
-/**
- * A stream, with or without application, runs in rounds: it has days (the revamp's Spec 3).
- * Getting started, a local group and a vacancy have none, and are always open.
- */
-export function hasRound(kind: GroupKind): boolean {
-  return kind === 'stream' || kind === 'open_stream'
-}
-
-/** A stream and a local group have a lead; the core team answers for the rest (Spec 13, 16). */
-export function hasLead(kind: GroupKind): boolean {
-  return kind === 'stream' || kind === 'local_group'
+export function fieldsOf({ kind, byApplication }: Shaped): readonly ContentField[] {
+  if (kind === 'vacancy') return ['name', 'commitment', 'place', 'description', 'questions']
+  const asked: ContentField[] = byApplication ? ['expectations', 'questions'] : []
+  if (isProject(kind)) {
+    const place: ContentField[] = byApplication ? ['place'] : []
+    return ['name', 'commitment', ...place, 'description', ...asked, 'instructions', 'resources']
+  }
+  const zip: ContentField[] = isLocal(kind) ? ['zip'] : []
+  return ['name', 'place', ...zip, 'commitment', 'description', ...asked, 'resources']
 }
 
 export const NAME_MAX = 100
@@ -113,33 +65,15 @@ export function readLink(value: unknown): string | null | undefined {
   return typed.length <= URL_MAX && webLink(typed) ? typed : undefined
 }
 
-export type GroupContent = { name: string } & Partial<
-  Record<Exclude<ContentField, 'name' | 'lumaUrl' | DayField>, string> &
-    Record<'lumaUrl' | DayField, string | null>
->
+export type GroupContent = { name: string } & Partial<Record<Exclude<ContentField, 'name'>, string>>
 
 /**
- * The fields of a kind's form (Spec 11–13, 16); null unless all of it is sound: a name, a
- * local group's ZIP code (its distances are measured from it), a link that is one, days of
- * the calendar, of which the last is not before the first.
+ * The fields of a group's form; null unless all of it is sound: a name, and a local team's
+ * ZIP code (its distances are measured from it).
  */
-export function readContent(kind: GroupKind, form: FormData): GroupContent | null {
+export function readContent(group: Shaped, form: FormData): GroupContent | null {
   const content: GroupContent = { name: '' }
-  for (const field of FIELDS[kind]) {
-    if ((DAYS as readonly string[]).includes(field)) {
-      // As with the questions: a form opened before the hub had days takes back none set since.
-      if (!form.has(field)) continue
-      const day = oneLine(form.get(field))
-      if (day && !isDay(day)) return null
-      content[field as DayField] = day || null
-      continue
-    }
-    if (field === 'lumaUrl') {
-      const link = readLink(form.get(field))
-      if (link === undefined) return null
-      content.lumaUrl = link
-      continue
-    }
+  for (const field of fieldsOf(group)) {
     if (field === 'questions') {
       // A form that does not hold the field was opened before the hub had it: its Save must
       // not take back the questions set since, so they are not read, and stay as they are.
@@ -154,10 +88,8 @@ export function readContent(kind: GroupKind, form: FormData): GroupContent | nul
     const value = isText ? markdown(form.get(field)) : oneLine(form.get(field))
     const max = isText ? TEXT_MAX : field === 'name' ? NAME_MAX : LINE_MAX
     if (length(value) > max || (field === 'zip' && !isZip(value))) return null
-    content[field as Exclude<ContentField, DayField | 'lumaUrl'>] = value
+    content[field] = value
   }
-  const { firstDay, lastDay } = content
-  if (firstDay && lastDay && lastDay < firstDay) return null
   return content.name ? content : null
 }
 
@@ -172,8 +104,8 @@ export type StepContent = {
 }
 
 /**
- * A step's form (Spec 11, 18): a title; the minutes it takes, its how-to and its link if any;
- * whether it is an event (its box), and an event's day.
+ * A step's form: a title; the minutes it takes, its how-to and its link if any; whether it is
+ * an event (its box), and an event's day.
  */
 export function readStep(form: FormData): StepContent | null {
   const title = oneLine(form.get('title'))
@@ -189,7 +121,7 @@ export function readStep(form: FormData): StepContent | null {
   }
   const isEvent = form.get('isEvent') === 'on'
   const step = { title, minutes, body, actionUrl, isEvent }
-  // As with a group's days: a form opened before steps had days takes back no day set since.
+  // As with the questions: a form opened before steps had days takes back no day set since.
   if (!form.has('day')) return step
   const day = oneLine(form.get('day'))
   if (day && !isDay(day)) return null
@@ -259,11 +191,10 @@ export function changed<Read extends object>(read: Read, form: FormData): Partia
 }
 
 /**
- * The kinds, in the order "Add to the hub" offers them. A stream without application is a
- * stream whose form had "People can join without applying" ticked (`addedKind`); Getting
- * started is never added.
+ * The kinds "Add to the hub" offers, in its order: what it offered before v2, in v2's kinds
+ * (the project ",create hub v2", Spec 18, changes them). A quest nobody joins is never added.
  */
-export const KINDS: readonly GroupKind[] = ['stream', 'local_group', 'vacancy']
+export const KINDS: readonly GroupKind[] = ['quest', 'local_group', 'vacancy']
 
 /** The kind of what is added, as "Add to the hub" and its form name it; null for anything else. */
 export function readKind(value: unknown): GroupKind | null {
@@ -271,11 +202,23 @@ export function readKind(value: unknown): GroupKind | null {
   return KINDS.includes(kind) ? kind : null
 }
 
-/** The checkbox of a new stream's form that makes it one anybody joins without applying. */
+/** The checkbox of a new project's form that makes it one anybody joins without applying. */
 export const OPEN = 'open'
 
-/** What a form of "Add to the hub" adds: a stream with OPEN ticked is one without application. */
-export function addedKind(form: FormData): GroupKind | null {
+/** What is added, and how it will be joined: nobody joins a quest nobody joins by adding it. */
+export type Added = Joining & { enrolls: null }
+
+/**
+ * How a new one of a kind is joined: a project as whoever adds it says, a local community
+ * with one click, everything else by application.
+ */
+export function added(kind: GroupKind, open: boolean): Added {
+  const byApplication = isProject(kind) ? !open : kind !== 'local_community'
+  return { kind, byApplication, enrolls: null }
+}
+
+/** What a form of "Add to the hub" adds: a quest with OPEN ticked is one anybody joins. */
+export function addedBy(form: FormData): Added | null {
   const kind = readKind(form.get('kind'))
-  return kind === 'stream' && form.get(OPEN) === 'on' ? 'open_stream' : kind
+  return kind && added(kind, form.get(OPEN) === 'on')
 }

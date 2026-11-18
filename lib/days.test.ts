@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  closesOn,
-  dateOfDay,
-  dayOfDate,
-  hasPassed,
-  hubToday,
-  isDay,
-  nextEventOf,
-  phaseOf,
-  type Round,
-} from './days'
+import { dateOfDay, dayOfDate, hasPassed, hubToday, isDay, nextEventOf } from './days'
 
 describe('hubToday', () => {
   it('is the day in Pacific time', () => {
@@ -34,38 +24,6 @@ describe('dayOfDate and dateOfDay', () => {
     expect(dateOfDay('2026-11-12')).toEqual(new Date('2026-11-12T00:00:00Z'))
     expect(dayOfDate(null)).toBeNull()
     expect(dateOfDay(null)).toBeNull()
-  })
-})
-
-describe('phaseOf', () => {
-  const round = (days: Partial<Round>): Round => ({
-    firstDay: null,
-    lastDay: null,
-    applyBy: null,
-    ...days,
-  })
-  const today = '2026-11-12'
-
-  it('takes applications through the apply-by day, else through the first day', () => {
-    expect(closesOn(round({ firstDay: '2026-11-20', applyBy: '2026-11-15' }))).toBe('2026-11-15')
-    expect(closesOn(round({ firstDay: '2026-11-20' }))).toBe('2026-11-20')
-    expect(phaseOf(round({ applyBy: today, firstDay: '2026-11-01' }), today)).toBe('open')
-    expect(phaseOf(round({ applyBy: '2026-11-11', firstDay: '2026-11-20' }), today)).toBe('closed')
-    expect(phaseOf(round({ firstDay: today }), today)).toBe('open')
-    expect(phaseOf(round({ firstDay: '2026-11-11' }), today)).toBe('closed')
-  })
-
-  it('has ended after the last day, the day itself included', () => {
-    expect(phaseOf(round({ lastDay: today }), today)).toBe('open')
-    expect(phaseOf(round({ firstDay: '2026-11-01', lastDay: today }), today)).toBe('closed')
-    expect(phaseOf(round({ lastDay: '2026-11-11' }), today)).toBe('past')
-    // Past whatever the apply-by day says.
-    expect(phaseOf(round({ lastDay: '2026-11-11', applyBy: '2026-12-01' }), today)).toBe('past')
-  })
-
-  it('keeps a stream without days open for good', () => {
-    expect(phaseOf(round({}), today)).toBe('open')
-    expect(phaseOf(round({ lastDay: '2027-01-01' }), today)).toBe('open')
   })
 })
 

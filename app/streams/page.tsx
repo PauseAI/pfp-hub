@@ -1,18 +1,17 @@
-import { StreamCard, streamOrder } from '@/components/group-cards'
+import { StreamCard } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { Crumb, Empty, Grid, PageHead } from '@/components/ui'
 import { listGroups } from '@/data/groups'
-import { hasRound } from '@/lib/manage'
+import { isProject } from '@/lib/kinds'
 import { requireOnboarded } from '@/lib/session'
 
-// Every stream that has not ended, from "Browse all streams" on the main page (the revamp's
-// Spec 4): the open ones first, the nearest day to apply by first, then the closed ones, which
-// the main page leaves out; each with its days and your standing in it.
+// Every listed project that has not ended, from "Browse all streams" on the main page, by
+// name, each with your standing in it.
 export default async function AllStreamsPage() {
   const person = await requireOnboarded()
-  const streams = (await listGroups(person))
-    .filter((group) => hasRound(group.kind) && group.phase !== 'past')
-    .sort(streamOrder)
+  const streams = (await listGroups(person)).filter(
+    (group) => isProject(group.kind) && group.listed && group.ended === null,
+  )
 
   return (
     <HubFrame person={person} wide>

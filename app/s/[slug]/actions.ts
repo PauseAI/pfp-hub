@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
-import { admitAdmin, joinOpenStream, leave } from '@/data/memberships'
+import { admitAdmin, joinOpen, leave } from '@/data/memberships'
 import { setStepDone } from '@/data/progress'
 import { syncRolesLogged } from '@/lib/discord'
 import { groupPath, stepPath } from '@/lib/links'
@@ -13,17 +13,18 @@ import { oneLine } from '@/lib/text'
 // Each action changes what other pages show too (the main page's cards): `revalidatePath`
 // makes the browser fetch every page afresh, also on the way back.
 
-/** The Join button of a stream without application (Spec 13): in at once. */
+/** The Join button of what anybody joins (rule 7): in at once. */
 export async function join(formData: FormData): Promise<void> {
   const person = await requireOnboarded()
-  const slug = oneLine(formData.get('slug'))
-  const joined = await joinOpenStream(person, slug)
+  const group = await joinOpen(person, oneLine(formData.get('slug')))
+  // A member from here on: their Discord role begins, where the group carries one.
+  if (group) after(() => syncRolesLogged(person.id))
   revalidatePath('/', 'layout')
-  redirect(joined ? groupPath({ kind: 'open_stream', slug }) : '/')
+  redirect(group ? groupPath(group) : '/')
 }
 
 /**
- * "Join stream" or "Join group", which an admin has on a stream or a local group they are no
+ * "Join stream" or "Join group", which an admin has on what others apply to and they are no
  * member of (rule 17): in at once.
  */
 export async function joinAsAdmin(formData: FormData): Promise<void> {
@@ -48,7 +49,7 @@ async function leaveAs(formData: FormData, status: 'pending' | 'member'): Promis
   redirect(group ? groupPath(group) : '/')
 }
 
-/** Leave, at the foot of the page of a stream or a local group the person is a member of. */
+/** Leave, at the foot of the page of a project or a team the person is a member of. */
 export async function leaveGroup(formData: FormData): Promise<void> {
   await leaveAs(formData, 'member')
 }

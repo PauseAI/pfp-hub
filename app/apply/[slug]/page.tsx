@@ -12,6 +12,7 @@ import {
   soleQuestion,
 } from '@/lib/applications'
 import { firstNameOf } from '@/lib/format'
+import { isProject } from '@/lib/kinds'
 import { groupPath } from '@/lib/links'
 import { requireOnboarded } from '@/lib/session'
 import { sendApplication } from './actions'
@@ -22,22 +23,22 @@ const NOTICE = {
   questions: 'Answer every question, and tick the box.',
 }
 
-// The apply page of a stream, a local group or a vacancy (Spec 14, 16): what the lead expects,
-// the questions that were set for it in Manage or, where there are none, one text, and for a
-// stream the commitment ticked. Whoever cannot apply here (a stream without application or
-// Getting started, which take none; one they are in, wait on or lead; a stream after its
-// apply-by day) is sent to its page.
+// The apply page of what is joined by application (a project, a local group, a national
+// team, a vacancy): what the lead expects, the questions that were set for it in Manage or,
+// where there are none, one text, and for a project the commitment ticked. Whoever cannot
+// apply here (one they are in, wait on or lead; a project that has ended) is sent to its page;
+// what anybody joins and a quest nobody joins have no apply page.
 export default async function ApplyPage({ params, searchParams }: PageProps<'/apply/[slug]'>) {
   const person = await requireOnboarded()
   const group = await getGroup(person, (await params).slug)
-  if (!group || group.kind === 'open_stream' || group.kind === 'getting_started') notFound()
+  if (!group || !group.byApplication || group.enrolls !== null) notFound()
   const { error } = await searchParams
   const closed =
     group.membership === 'member' ||
     group.membership === 'pending' ||
     group.lead?.id === person.id ||
     group.hidden ||
-    group.phase !== 'open'
+    group.ended !== null
   if (closed) redirect(groupPath(group))
   const isVacancy = group.kind === 'vacancy'
   const questions = questionsOf(group)
@@ -85,7 +86,7 @@ export default async function ApplyPage({ params, searchParams }: PageProps<'/ap
             testId="application-text"
           />
         )}
-        {group.kind === 'stream' && (
+        {isProject(group.kind) && (
           <label className="flex cursor-pointer items-start gap-3 font-semibold">
             <input
               type="checkbox"

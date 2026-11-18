@@ -11,12 +11,23 @@ export function createPerson(data: Partial<Prisma.UserCreateInput> = {}) {
   })
 }
 
+/**
+ * A group: what a stream was before v2, unless told otherwise: a quest that is joined by
+ * application and listed for everyone.
+ */
 export function createGroup(
   data: Partial<Prisma.GroupUncheckedCreateInput> & { kind?: GroupKind } = {},
 ) {
   count += 1
   return prisma.group.create({
-    data: { kind: 'stream', name: `Group ${count}`, slug: `group-${count}`, ...data },
+    data: {
+      kind: 'quest',
+      byApplication: true,
+      listed: true,
+      name: `Group ${count}`,
+      slug: `group-${count}`,
+      ...data,
+    },
   })
 }
 

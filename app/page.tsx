@@ -1,27 +1,28 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { LocalGroupCard, milesTo, OwnCard, StreamCard, streamOrder } from '@/components/group-cards'
+import { LocalGroupCard, milesTo, OwnCard, StreamCard } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { button, Empty, Grid, PageHead, Section, WaitingCount } from '@/components/ui'
-import { isPastActivity, listGroups, listOwnGroups } from '@/data/groups'
+import { isPastActivity, listGroups, listOwnGroups, type OwnGroup } from '@/data/groups'
 import { listWaiting } from '@/data/memberships'
 import { firstNameOf } from '@/lib/format'
+import { isLocal, isProject, isTeam } from '@/lib/kinds'
 import { groupPath, NEARBY_MILES, START_A_GROUP_SLUG } from '@/lib/links'
 import { requireOnboarded } from '@/lib/session'
 
-// The order of your cards, Getting started first.
-const ORDER = ['getting_started', 'local_group', 'stream', 'open_stream', 'vacancy']
-const byKind = (a: { kind: string }, b: { kind: string }) =>
-  ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)
+// The order of your cards, Get started first, then your teams, then your projects.
+const rank = (group: OwnGroup) =>
+  group.enrolls === 'everyone' ? 0 : isTeam(group.kind) ? 1 : group.byApplication ? 2 : 3
+const byKind = (a: OwnGroup, b: OwnGroup) => rank(a) - rank(b)
 
-// The main page (Spec 7–10), top to bottom: your current activities, which are Getting started
-// and what you are in, wait on or lead until it has ended, with the way to your past activities
-// below them; the local groups near you, while you are in none and wait on none; the streams
-// open for applications that you are not in, the nearest day to apply by first, with the way to
-// all streams; and in every state "Want to do more?", the two ways to more. An admin has three
-// tools here: every application that waits, with their number (Spec 18), what came in through
-// the feedback button, and "Add to the hub" (Spec 15), behind which is all they add, the
-// announcement bar included.
+// The main page, as it was before v2, on v2's kinds (Projects, the page of the project
+// ",create hub v2", replaces it), top to bottom: your current activities, which are Get
+// started and what you are in, wait on or lead until it has ended, with the way to your past
+// activities below them; the local teams near you, while you are in none and wait on none;
+// the listed projects that you are not in, with the way to all of them; and in every state
+// "Want to do more?", the two ways to more. An admin has three tools here: every application
+// that waits, with their number, what came in through the feedback button, and "Add to the
+// hub", behind which is all they add, the announcement bar included.
 export default async function MainPage() {
   const person = await requireOnboarded()
   const [groups, own, waiting] = await Promise.all([
@@ -31,23 +32,21 @@ export default async function MainPage() {
   ])
 
   // A vacancy is nothing you are in: an application to one shows on the vacancies page. A
-  // stream that has ended is off this page, for its members and its lead too.
-  const yours = own
-    .filter((group) => group.kind !== 'vacancy' && group.phase !== 'past')
-    .sort(byKind)
+  // project that has ended is off this page, for its members and its lead too.
+  const yours = own.filter((group) => group.kind !== 'vacancy' && group.ended === null).sort(byKind)
   const isYours = new Set(own.map((group) => group.id))
-  const inLocalGroup = yours.some((group) => group.kind === 'local_group')
+  const inLocalGroup = yours.some((group) => isLocal(group.kind))
   const hasPast = groups.some((group) => isPastActivity(person, group))
 
   const nearby = groups
-    .filter((group) => group.kind === 'local_group')
+    .filter((group) => isLocal(group.kind))
     .map((group) => ({ group, miles: milesTo(person, group) ?? Infinity }))
     .filter(({ miles }) => miles <= NEARBY_MILES)
     .sort((a, b) => a.miles - b.miles)
+  // The projects that are listed for everyone: a team's own stand on its team's page.
   const streams = groups
-    .filter((group) => group.kind === 'stream' || group.kind === 'open_stream')
-    .filter((group) => !isYours.has(group.id) && group.phase === 'open')
-    .sort(streamOrder)
+    .filter((group) => isProject(group.kind) && group.listed)
+    .filter((group) => !isYours.has(group.id) && group.ended === null)
   const startAGroup = groups.find(
     (group) => group.kind === 'vacancy' && group.slug === START_A_GROUP_SLUG,
   )

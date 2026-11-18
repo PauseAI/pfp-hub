@@ -2,7 +2,10 @@ import type { Hours } from '@/generated/prisma/client'
 import { lines, oneLine } from './text'
 import { isZip } from './zip'
 
-/** The onboarding's choice of hours a week (Spec 6), in its order. */
+/**
+ * The choice of hours a week, in its order. The application offers all but the first (P 11.4);
+ * whoever chose it in the onboarding of before v2 keeps it.
+ */
 export const HOURS: Record<Hours, string> = {
   under_1: 'Under 1 hour',
   from_1_to_2: '1–2 hours',
@@ -10,6 +13,25 @@ export const HOURS: Record<Hours, string> = {
   from_5_to_10: '5–10 hours',
   over_10: 'Over 10 hours',
 }
+
+/**
+ * What someone would like to help with (P 11.2), in the application's order: picked there,
+ * changed on the profile, shown on People. `users.interests` holds the keys; a key that is no
+ * longer here shows nowhere.
+ */
+export const INTERESTS = {
+  local_group: 'Starting or joining a local group',
+  flyering: 'Flyering and tabling',
+  events: 'Organizing events',
+  lawmakers: 'Meeting lawmakers',
+  writing: 'Writing',
+  social_media: 'Social media',
+  media: 'Media outreach',
+  design: 'Graphic design',
+  video: 'Video',
+  volunteers: 'Supporting volunteers',
+} as const
+export type Interest = keyof typeof INTERESTS
 
 export const NAME_MAX = 100
 /** The longest answer to each of the onboarding's questions of text. */

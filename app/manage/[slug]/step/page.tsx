@@ -12,8 +12,9 @@ import {
 import { HubFrame } from '@/components/hub-frame'
 import { button, Crumb, MarkdownLink, PageHead, quietAction } from '@/components/ui'
 import { getManaged } from '@/data/manage'
+import { hasSteps } from '@/lib/kinds'
 import { managePath } from '@/lib/links'
-import { hasSteps, LINE_MAX, MINUTES_MAX, TEXT_MAX, URL_MAX } from '@/lib/manage'
+import { LINE_MAX, MINUTES_MAX, TEXT_MAX, URL_MAX } from '@/lib/manage'
 import { requireOnboarded } from '@/lib/session'
 import { deleteStep, saveStep } from '../actions'
 

@@ -2,12 +2,15 @@ import { LocalGroupCard, milesTo } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { Crumb, Empty, Grid, PageHead } from '@/components/ui'
 import { listGroups } from '@/data/groups'
+import { isLocal } from '@/lib/kinds'
 import { requireOnboarded } from '@/lib/session'
 
-// Every local group (Spec 9), nearest first, each with its distance and your standing in it.
+// Every local team, community or group, nearest first, each with its distance and your
+// standing in it.
 export default async function AllLocalGroupsPage() {
   const person = await requireOnboarded()
-  const groups = (await listGroups(person, 'local_group'))
+  const groups = (await listGroups(person))
+    .filter((group) => isLocal(group.kind))
     .map((group) => ({ group, miles: milesTo(person, group) }))
     .sort((a, b) => (a.miles ?? Infinity) - (b.miles ?? Infinity))
 

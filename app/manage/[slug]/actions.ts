@@ -24,6 +24,7 @@ import {
   syncRolesLogged,
   tieTypedChannel,
 } from '@/lib/discord'
+import { isTeam } from '@/lib/kinds'
 import { adminErrorsPath, managePath, stepFormPath, stepPath } from '@/lib/links'
 import { changed, readContent, readSettings, readStep } from '@/lib/manage'
 import { requireOnboarded } from '@/lib/session'
@@ -48,7 +49,7 @@ async function save(formData: FormData): Promise<GroupPlace> {
   const person = await requireOnboarded()
   const group = await getManaged(person, { id: oneLine(formData.get('group')) })
   if (!group) redirect('/')
-  const content = readContent(group.kind, formData)
+  const content = readContent(group, formData)
   if (!content) redirect(`${managePath(group)}?error=content`)
   if (!(await updateContent(person, group.id, changed(content, formData)))) redirect('/')
   let place: GroupPlace = group
@@ -71,7 +72,7 @@ async function save(formData: FormData): Promise<GroupPlace> {
       revalidatePath('/', 'layout')
       redirect(adminErrorsPath(place, errors))
     }
-    // A stream or a local group gets the Discord role and channel it lacks.
+    // What carries a Discord role and channel gets what it lacks of them.
     after(() => ensureGroupDiscordLogged(group.id))
   }
   revalidatePath('/', 'layout')
@@ -142,7 +143,7 @@ export async function deleteGroup(formData: FormData): Promise<void> {
   // Its Discord role goes with it; the channel stays, for the server's admins only.
   if (kind) after(() => dropGroupRoleLogged(discord?.discordRoleId ?? null))
   revalidatePath('/', 'layout')
-  redirect(kind === 'vacancy' ? '/vacancies' : kind === 'local_group' ? '/groups' : '/')
+  redirect(kind === 'vacancy' ? '/vacancies' : kind && isTeam(kind) ? '/groups' : '/')
 }
 
 async function decideApplication(

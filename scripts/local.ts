@@ -1,0 +1,57 @@
+// `npm run local`: the seeded hub on this machine, in one command (the project ",create hub
+// v2", Spec 22). It starts the local Postgres (docker compose), brings it to the latest
+// migration, fills it with the invented world (scripts/seeding.ts), prints a sign-in link for
+// each of the people to look at it as, and starts the hub. `-- --keep` leaves the database
+// as it is, so that what was changed by hand stays, and only prints fresh links.
+//
+// Nothing here reaches beyond this machine: without `RESEND_API_KEY` every email is printed
+// to this terminal instead of being sent, and without the `DISCORD_*` values Discord is off.
+import { execFileSync, spawn } from 'node:child_process'
+import { copyFileSync, existsSync } from 'node:fs'
+
+// A first run: the settings of the local stack. What stands in the environment wins.
+if (!existsSync('.env')) copyFileSync('.env.example', '.env')
+process.loadEnvFile('.env')
+
+const run = (command: string, ...args: string[]) =>
+  execFileSync(command, args, { stdio: 'inherit' })
+
+async function main() {
+  const keep = process.argv.includes('--keep')
+  const url = new URL(process.env.BETTER_AUTH_URL ?? 'http://localhost:3000')
+
+  run('docker', 'compose', 'up', '-d', '--wait', 'db')
+  run('npx', 'prisma', 'migrate', 'deploy')
+
+  // Imported here: the database's address has to be in the environment first.
+  const { prisma } = await import('@/data/prisma')
+  const { createSignInUrl, LINK_LIFETIME } = await import('@/lib/sign-in')
+  const { CAST, emailOf, seed } = await import('./seeding')
+  const { PEOPLE } = await import('./world')
+
+  if (!keep) await seed()
+  const links: string[] = []
+  for (const [state, key, shows] of CAST) {
+    const person = await prisma.user.findUnique({ where: { email: emailOf(key) } })
+    if (!person) throw new Error(`${emailOf(key)} is not in the database: run without --keep.`)
+    const link = await createSignInUrl(person.id, LINK_LIFETIME.welcome)
+    links.push(`${state.padEnd(16)} ${PEOPLE[key].name}: ${shows}\n  ${link}\n`)
+  }
+  await prisma.$disconnect()
+
+  console.log(`\nHub v2 at ${url.origin}, with invented people. Sign in as:\n`)
+  console.log(links.join('\n'))
+  console.log(
+    'Each link signs in once, in the browser that opens it: one private window per person\n' +
+      'shows several side by side. A fresh link: npm run sign-in-link -- <name>@seed.example\n',
+  )
+
+  const hub = spawn('npx', ['next', 'dev', '-p', url.port || '3000'], { stdio: 'inherit' })
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => hub.kill(signal))
+  hub.on('exit', (code) => process.exit(code ?? 0))
+}
+
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error)
+  process.exit(1)
+})
