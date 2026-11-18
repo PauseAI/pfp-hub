@@ -14,22 +14,7 @@ import {
 } from '@/components/ui'
 import { firstNameOf } from '@/lib/format'
 import { at, teamPage } from '@/lib/links'
-import {
-  STANDINGS,
-  stateThatShows,
-  TEAM_KINDS,
-  type PersonView,
-  type Role,
-  type View,
-} from '@/world'
-
-/** What someone is in a team, as a profile names it. */
-const ROLES: Record<Role, string> = {
-  lead: 'Lead',
-  member: 'Member',
-  trial: 'Trial member',
-  applied: 'Application sent',
-}
+import { ROLES, STANDINGS, stateThatShows, TEAM_KINDS, type PersonView, type View } from '@/world'
 
 /**
  * A profile (Spec 20), the volunteer's own and anybody's: today's, with the town in place of

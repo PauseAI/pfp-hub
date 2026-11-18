@@ -199,6 +199,35 @@ export function SmallLinks({ children }: { children: ReactNode }) {
   return <p className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[15px]">{children}</p>
 }
 
+/**
+ * At the foot of a page, below a rule: the way to apply for more, as today's "Want to do more?"
+ * has it, in red. `children` stand beside it.
+ */
+export function FootLink({
+  href,
+  testId,
+  label,
+  children,
+}: {
+  href: string
+  testId: string
+  label: string
+  children?: ReactNode
+}) {
+  return (
+    <div className="mt-11 flex flex-wrap items-center gap-x-6 gap-y-2 border-t-2 border-ink pt-6">
+      <Link
+        href={href}
+        className="text-xl font-bold text-red underline hover:text-red-deep sm:text-[22px]"
+        data-testid={testId}
+      >
+        {label}
+      </Link>
+      {children}
+    </div>
+  )
+}
+
 /** What stands where a list has nothing: one status line. */
 export function Empty({ testId, children }: { testId?: string; children: ReactNode }) {
   return (
@@ -242,10 +271,10 @@ export function Card({
       data-testid={testId}
     >
       {(kind || badge) && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {kind ? (
             <span
-              className={`border-2 px-[5px] text-[11px] leading-[1.45] font-extrabold tracking-[0.08em] uppercase ${
+              className={`border-2 px-[5px] text-[11px] leading-[1.45] font-extrabold tracking-[0.08em] whitespace-nowrap uppercase ${
                 tone === 'blue' ? 'border-blue text-blue' : 'border-red text-red'
               }`}
             >
@@ -334,7 +363,7 @@ export function PersonList({
   people: { id: string; name: string; href: string; note?: string }[]
 }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-4 gap-y-2.5 text-[15px]">
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-4 gap-y-2.5 text-[15px]">
       {people.map((person) => (
         <li key={person.id} className="flex items-center gap-2">
           <span

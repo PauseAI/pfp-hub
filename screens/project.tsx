@@ -139,7 +139,8 @@ export function ProjectPage({ view, project }: { view: View; project: ProjectVie
 /**
  * The one main action, beside the title. For whoever is not in the project: Join with one
  * click, or "Apply to join", as its creator set; Join leads to the state in which the volunteer
- * is in it, where one is. For a member of a quest: their next step. For the creator of a project
+ * is in it, where one is. A project of a team that is not listed for everyone is joined from
+ * within the team: whoever is not in it has "Join the team first", to the team's page. For a member of a quest: their next step. For the creator of a project
  * that waits for approval: inviting the people who may see it until then.
  */
 function MainAction({ view, project }: { view: View; project: ProjectView }) {
@@ -161,6 +162,18 @@ function MainAction({ view, project }: { view: View; project: ProjectView }) {
         Invite people
       </Act>
     ) : null
+  }
+  // A team's own project is its members': whoever is not in the team gets the way to the team.
+  if (project.team && project.listing === 'unlisted' && !project.team.joined) {
+    return (
+      <Link
+        href={at(view.state, teamPage(project.team.slug))}
+        className={wide}
+        data-testid="join-team"
+      >
+        Join the team first
+      </Link>
+    )
   }
   if (project.join === 'application') {
     return (

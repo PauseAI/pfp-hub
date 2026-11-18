@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { HubFrame } from '@/components/hub-frame'
 import { Act } from '@/components/mock'
 import { ProjectCard } from '@/components/project-card'
+import { NearbyTeam } from '@/components/team-card'
 import {
   button,
   Callout,
@@ -12,9 +13,9 @@ import {
   SmallLinks,
   textLink,
 } from '@/components/ui'
-import { firstNameOf, milesLabel } from '@/lib/format'
-import { at, teamPage } from '@/lib/links'
-import { NEARBY_MILES, RECOMMENDED, TEAM_KINDS, type TeamView, type View } from '@/world'
+import { firstNameOf } from '@/lib/format'
+import { at } from '@/lib/links'
+import { inLocalTeam, nearbyTeams, RECOMMENDED, type View } from '@/world'
 
 /**
  * Projects, the page the hub opens on (Spec 14), top to bottom: what the hub asks at this
@@ -29,10 +30,7 @@ export function ProjectsPage({ view }: { view: View }) {
   const recommended = RECOMMENDED.flatMap((slug) =>
     current.filter((project) => project.slug === slug && !project.joined),
   )
-  const inLocalTeam = view.teams.some((team) => team.miles !== null && team.role)
-  const nearby = view.teams
-    .filter((team) => team.miles !== null && team.miles <= NEARBY_MILES)
-    .sort((a, b) => a.miles! - b.miles!)[0]
+  const nearby = inLocalTeam(view) ? undefined : nearbyTeams(view)[0]
 
   return (
     <HubFrame view={view} tab="projects" wide>
@@ -50,7 +48,7 @@ export function ProjectsPage({ view }: { view: View }) {
             <p>Did you get to your 5 hours?</p>
           </Callout>
         )}
-        {nearby && !inLocalTeam && <Nearby view={view} team={nearby} />}
+        {nearby && <NearbyTeam view={view} team={nearby} label="Near you" />}
       </PageHead>
 
       <Section title="Your projects" testId="yours">
@@ -91,37 +89,6 @@ export function ProjectsPage({ view }: { view: View }) {
         </Link>
       </div>
     </HubFrame>
-  )
-}
-
-/** The nearest local team, for whoever is in none yet: a community is joined with one click. */
-function Nearby({ view, team }: { view: View; team: TeamView }) {
-  const page = at(view.state, teamPage(team.slug))
-  return (
-    <Callout
-      label="Near you"
-      title={
-        <Link href={page} className="hover:underline" data-testid="nearby-team">
-          {team.name}
-        </Link>
-      }
-      action={
-        team.kind === 'community' ? (
-          <Act className={`${button.primary} min-w-[150px]`} testId="nearby-join">
-            Join
-          </Act>
-        ) : (
-          <Act to={page} className={`${button.primary} min-w-[150px]`} testId="nearby-join">
-            Apply to join
-          </Act>
-        )
-      }
-      testId="nearby"
-    >
-      <p>
-        {TEAM_KINDS[team.kind]} · {milesLabel(team.miles!)} · {team.people.length} members
-      </p>
-    </Callout>
   )
 }
 

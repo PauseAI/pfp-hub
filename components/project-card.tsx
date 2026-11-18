@@ -18,16 +18,18 @@ export function Ended({ how }: { how: keyof typeof ENDINGS }) {
  * description, the time it takes and its team, which opens the team's page. On one the
  * volunteer is in: their next step, or their task. Get started says "Start here" until its
  * steps are done. `standing` adds "Joined" where they are in it: in a list of projects that are
- * not all theirs.
+ * not all theirs. `ofTeam` leaves the team out: on the team's own page.
  */
 export function ProjectCard({
   view,
   project,
   standing = false,
+  ofTeam = false,
 }: {
   view: View
   project: ProjectView
   standing?: boolean
+  ofTeam?: boolean
 }) {
   const isStart = project.slug === START
   const step = project.next === null ? null : project.steps[project.next]
@@ -55,7 +57,7 @@ export function ProjectCard({
     >
       <p>{project.line}</p>
       <CardMeta icon="clock" parts={[project.time]} />
-      {project.team && (
+      {project.team && !ofTeam && (
         <p className="flex items-center gap-1.5 text-sm text-muted">
           <Icon name="users" className="text-blue" />
           <Link

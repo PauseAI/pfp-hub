@@ -1,5 +1,6 @@
 import type { PersonId } from './people'
 import type { DocId } from './resources'
+import { LOCAL_GROUP } from './teams'
 
 // The invented projects. A quest is a project whose steps everyone goes through; a collab is
 // one where people work on one goal, each with tasks of their own.
@@ -161,7 +162,7 @@ export const PROJECTS = [
       {
         title: 'Apply to become a local group',
         minutes: 15,
-        body: 'A local group is recognized by People for a Pause: it has a lead, it is on our website, and it gets more of our help. A community that meets regularly and has someone ready to lead it can apply.\n\nThe application is on your community’s page in [Teams](/teams).',
+        body: `${LOCAL_GROUP} A community that meets regularly and has someone ready to lead it can apply.\n\nThe application is on your community’s page in [Teams](/teams).`,
         action: OPEN_TEAMS,
       },
     ],
@@ -353,6 +354,61 @@ export const PROJECTS = [
     members: ['caleb'],
     docs: ['blog_style'],
   },
+  // One project each of the Lobbying team, the Community engagement team and the Greenville
+  // group.
+  {
+    slug: 'meeting-prep-calls',
+    name: 'Meeting prep calls',
+    kind: 'collab',
+    line: 'A call every other Thursday for volunteers who have a meeting with a congressional office coming up.',
+    time: '1–2 hours a week',
+    team: 'lobbying',
+    creator: 'rob',
+    join: 'open',
+    listing: 'unlisted',
+    tasks: [
+      { title: 'Run this Thursday’s call', who: 'rob' },
+      { title: 'Update the list of staffers who handle AI policy', who: 'darnell' },
+      { title: 'Write up what offices asked our volunteers in October' },
+    ],
+    members: ['rob', 'darnell'],
+    docs: ['meeting_guide'],
+  },
+  {
+    slug: 'welcome-calls',
+    name: 'Welcome calls',
+    kind: 'collab',
+    line: 'The weekly video call where new volunteers introduce themselves and take one action together.',
+    time: '1–2 hours a week',
+    team: 'community-engagement',
+    creator: 'alicia',
+    join: 'open',
+    listing: 'unlisted',
+    tasks: [
+      { title: 'Host this week’s call', who: 'alicia' },
+      { title: 'Write to everyone who came last week', who: 'nadia' },
+      { title: 'Host the call on December 2' },
+    ],
+    members: ['alicia', 'nadia'],
+  },
+  {
+    slug: 'saturday-market-table',
+    name: 'Saturday market table',
+    kind: 'collab',
+    line: 'Our table at the downtown market, every Saturday morning.',
+    time: '3 hours on a Saturday',
+    team: 'greenville',
+    creator: 'walt',
+    join: 'open',
+    listing: 'unlisted',
+    tasks: [
+      { title: 'Print 200 flyers', who: 'tasha', done: true },
+      { title: 'Staff the table on November 21', who: 'walt' },
+      { title: 'Staff the table on November 28' },
+    ],
+    members: ['walt', 'tasha'],
+    docs: ['tabling', 'signup_sheet'],
+  },
   {
     slug: 'movie-night',
     name: 'Movie night',
@@ -360,7 +416,7 @@ export const PROJECTS = [
     line: 'A film and a talk afterwards, for people who haven’t heard of us yet.',
     time: 'One evening, and some planning',
     team: 'asheville',
-    creator: 'hannah',
+    creator: 'laura',
     join: 'open',
     listing: 'unlisted',
     tasks: [

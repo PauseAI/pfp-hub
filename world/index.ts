@@ -2,7 +2,7 @@ import { milesBetween } from '@/lib/zip'
 import { PEOPLE, type Person, type PersonId } from './people'
 import type { DocId } from './resources'
 import { PROJECTS, type Project, type QuestSlug, type Step } from './projects'
-import { TEAMS, type Role, type Team } from './teams'
+import { isLocal, TEAMS, type Role, type Team } from './teams'
 
 export * from './people'
 export * from './projects'
@@ -125,6 +125,8 @@ export type PersonView = Omit<Person, 'discord'> & {
 export type TeamView = Omit<Team, 'people'> & {
   /** What the volunteer is in it; null if nothing. */
   role: Role | null
+  /** Whether they are in it: its lead, a member or a trial member. An application that waits is not. */
+  joined: boolean
   /** A local team's miles from the volunteer. */
   miles: number | null
   lead: PersonView | null
@@ -213,9 +215,11 @@ function build(state: StateId): View {
   const teams = (TEAMS as readonly Team[]).filter(exists).map((team): TeamView => {
     const people = team.people.filter((entry) => isIn(entry.person))
     const lead = people.find((entry) => entry.role === 'lead')
+    const role = people.find((entry) => entry.person === me)?.role ?? null
     return {
       ...team,
-      role: people.find((entry) => entry.person === me)?.role ?? null,
+      role,
+      joined: role !== null && role !== 'applied',
       miles: team.zip ? milesBetween(home, team.zip) : null,
       lead: lead ? person(lead.person) : null,
       people: people.flatMap((entry) =>
@@ -277,6 +281,23 @@ function build(state: StateId): View {
     teams,
     projects,
   }
+}
+
+/** The local teams, communities and groups, nearest first. */
+export function localTeams(view: View): TeamView[] {
+  return view.teams.filter(isLocal).sort((a, b) => (a.miles ?? Infinity) - (b.miles ?? Infinity))
+}
+
+/** Whether the volunteer is in one of them. */
+export function inLocalTeam(view: View): boolean {
+  return localTeams(view).some((team) => team.joined)
+}
+
+/** Those within `NEARBY_MILES` that the volunteer is not in and has not applied to. */
+export function nearbyTeams(view: View): TeamView[] {
+  return localTeams(view).filter(
+    (team) => team.role === null && team.miles !== null && team.miles <= NEARBY_MILES,
+  )
 }
 
 /**

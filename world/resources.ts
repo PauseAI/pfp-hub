@@ -17,6 +17,8 @@ export const DOCS = {
   press_list: 'Reporters we have talked to',
   newsletter_plan: 'Newsletter: plan for the next three issues',
   blog_style: 'Blog posts: what we publish',
+  comms_handbook: 'Comms team: who does what, and who signs off',
+  asheville_notes: 'People for a Pause Asheville: meeting notes',
   print_shops: 'Print shops and prices',
 } as const
 

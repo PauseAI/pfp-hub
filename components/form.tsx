@@ -38,7 +38,8 @@ export function Note({ of, children }: { of: string; children: ReactNode }) {
 
 /**
  * One line. `before` stands in front of the field: the part of a name that is given. `note`
- * stands between the label and the field.
+ * stands between the label and the field. `value` and `onChange` are for a client component
+ * that follows what is typed.
  */
 export function TextField({
   name,
@@ -49,7 +50,16 @@ export function TextField({
   ...input
 }: Field & { before?: string; note?: ReactNode } & Pick<
     ComponentProps<'input'>,
-    'type' | 'required' | 'autoComplete' | 'inputMode' | 'pattern' | 'maxLength' | 'min' | 'max'
+    | 'type'
+    | 'required'
+    | 'autoComplete'
+    | 'inputMode'
+    | 'pattern'
+    | 'maxLength'
+    | 'min'
+    | 'max'
+    | 'value'
+    | 'onChange'
   >) {
   const id = useId()
   return (
