@@ -1,22 +1,16 @@
 # Dependencies
 /node_modules
 
-# Next.js
+# Next.js: its cache, and the static export that scripts/publish.sh publishes
 /.next/
+/out/
 next-env.d.ts
 *.tsbuildinfo
 
-# Prisma client, generated from prisma/schema.prisma
-/generated
-
-# Environment: secrets never go into git (CLAUDE.md, rule 3)
+# No secret belongs to the prototype; none goes into git either
 .env*
-!.env.example
 
 # Tooling
 .eslintcache
-/coverage
-/tmp/
-
 
 .DS_Store

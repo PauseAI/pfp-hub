@@ -1,39 +1,22 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
-import { mark } from '@/lib/manage'
 
-// The pieces of the hub's forms: a card, labelled fields, a row of buttons. A form is a plain
-// `<form action={serverAction}>` and works without JavaScript; what a field may hold is told
-// to the browser here (required, maxLength, pattern, type) and checked again by the action.
+// The pieces of the hub's forms: a card, labelled fields, a row of buttons. In the prototype no
+// form sends anything: its fields can be filled in, and its button is an `Act`
+// (components/mock.tsx). So the card is no <form>, which Enter would send.
 
 const LABEL = 'text-[17px] font-bold'
 const INPUT =
   'w-full border-2 border-ink bg-white px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none'
 
-/** The frame of a form; `notice` says why it came back, marked in red. */
-export function FormCard({
-  action,
-  notice,
-  testId,
-  children,
-}: {
-  action: (formData: FormData) => Promise<void>
-  notice?: string
-  testId: string
-  children: ReactNode
-}) {
+/** The frame of a form. */
+export function FormCard({ testId, children }: { testId: string; children: ReactNode }) {
   return (
-    <form
-      action={action}
+    <div
       className="flex flex-col gap-5 border-2 border-ink bg-paper p-[18px] sm:p-6"
       data-testid={testId}
     >
-      {notice && (
-        <p role="status" className="border-l-4 border-red pl-3 font-bold" data-testid="notice">
-          {notice}
-        </p>
-      )}
       {children}
-    </form>
+    </div>
   )
 }
 
@@ -42,24 +25,10 @@ export function FormActions({ children }: { children: ReactNode }) {
   return <div className="flex flex-wrap items-center gap-3">{children}</div>
 }
 
-/**
- * What a form shows when it is opened, as marks: its action then writes only the fields its
- * user changed (`changed` in lib/manage.ts), and takes back nothing that another has saved
- * while the form stood open.
- */
-export function Marks({ of }: { of: Record<string, string | number | boolean | null> }) {
-  return Object.entries(of).map(([field, value]) => (
-    <input key={field} type="hidden" name={`was.${field}`} value={mark(value)} />
-  ))
-}
+type Field = { name: string; label: string; defaultValue?: string }
 
-type Field = { name: string; label: string; defaultValue: string }
-
-/** For a `pattern`: something besides spaces, which `required` alone does not ask for. */
-export const NOT_BLANK = '.*\\S.*'
-
-/** What stands between a label and its field, where a field needs a word (CLAUDE.md, rule 5). */
-function Note({ of, children }: { of: string; children: ReactNode }) {
+/** A line of small print: between a label and its field, or below a box to tick. */
+export function Note({ of, children }: { of: string; children: ReactNode }) {
   return (
     <p className="text-[15px] text-muted" data-testid={`${of}-note`}>
       {children}
@@ -68,9 +37,8 @@ function Note({ of, children }: { of: string; children: ReactNode }) {
 }
 
 /**
- * One line. `before` stands in front of the field: the part of an address that is given.
- * `note` stands between the label and the field, where a field is filled in only by
- * exception: what there is without it (Manage's Discord channel, its application questions).
+ * One line. `before` stands in front of the field: the part of a name that is given. `note`
+ * stands between the label and the field.
  */
 export function TextField({
   name,
@@ -99,9 +67,8 @@ export function TextField({
 }
 
 /**
- * Several lines; it grows with its text where the browser can do that. `note` as above, or
- * the examples asked for under the onboarding's question of work. `optional` says so beside
- * the label.
+ * Several lines; it grows with its text where the browser can do that. `note` as above.
+ * `optional` says so beside the label.
  */
 export function TextArea({
   name,
@@ -143,13 +110,13 @@ export function TextArea({
 export function CheckBox({
   name,
   label,
-  defaultChecked,
+  defaultChecked = false,
   testId,
   className = '',
 }: {
   name: string
   label: string
-  defaultChecked: boolean
+  defaultChecked?: boolean
   testId: string
   className?: string
 }) {
@@ -159,7 +126,7 @@ export function CheckBox({
         type="checkbox"
         name={name}
         defaultChecked={defaultChecked}
-        className="size-5 accent-ink"
+        className="size-5 flex-none accent-ink"
         data-testid={testId}
       />
       {label}
@@ -179,7 +146,7 @@ export function Choice({
   legend: string
   /** Value and label, in the order they stand. */
   options: Record<string, string>
-  defaultValue: string | null
+  defaultValue?: string
   testId: string
 }) {
   return (
@@ -195,13 +162,64 @@ export function Choice({
               type="radio"
               name={name}
               value={value}
-              required
               defaultChecked={value === defaultValue}
               className="size-5 accent-blue"
             />
             {label}
           </label>
         ))}
+      </div>
+    </fieldset>
+  )
+}
+
+/**
+ * Any of several, as tags to pick: each a box to tick that shows as a tag, blue once picked.
+ * `first` is a group that stands before the others, under its name.
+ */
+export function TagPicker({
+  name,
+  legend,
+  tags,
+  first,
+  picked = [],
+  testId,
+}: {
+  name: string
+  legend: string
+  /** Value and label, in the order they stand. */
+  tags: Record<string, string>
+  first?: { name: string; tags: readonly string[] }
+  picked?: readonly string[]
+  testId: string
+}) {
+  const tag = (value: string) => (
+    <label
+      key={value}
+      className="inline-flex cursor-pointer items-center border-2 border-line bg-white px-3 py-1.5 text-[15px] font-semibold hover:border-blue has-checked:border-blue has-checked:bg-blue has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue"
+    >
+      <input
+        type="checkbox"
+        name={name}
+        value={value}
+        defaultChecked={picked.includes(value)}
+        className="sr-only"
+      />
+      {tags[value]}
+    </label>
+  )
+  const others = Object.keys(tags).filter((value) => !first?.tags.includes(value))
+  return (
+    <fieldset>
+      <legend className={`${LABEL} mb-2`}>{legend}</legend>
+      <div className="flex flex-col gap-3" data-testid={testId}>
+        {first && (
+          <div className="border-l-4 border-blue bg-paper-2 px-3.5 py-3">
+            <p className="mb-2 text-[15px] font-bold">{first.name}</p>
+            <div className="flex flex-wrap gap-2">{first.tags.map(tag)}</div>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">{others.map(tag)}</div>
       </div>
     </fieldset>
   )

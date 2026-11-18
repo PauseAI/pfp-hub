@@ -1,39 +1,46 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { currentAnnouncement, type Announcement } from '@/data/announcement'
-import type { Person } from '@/data/people'
-import { hubToday } from '@/lib/days'
-import { initialsOf, webLink } from '@/lib/format'
-import { PRIVACY_URL } from '@/lib/links'
-import { FeedbackButton } from './feedback'
-import { ExternalMark, quietAction, textLink } from './ui'
+import { initialsOf } from '@/lib/format'
+import { at, PRIVACY_URL } from '@/lib/links'
+import type { View } from '@/world'
+import { ExternalMark, textLink } from './ui'
+
+/** The tabs of the top bar, in their order. Each is a page of every state past acceptance. */
+export const TABS = {
+  projects: 'Projects',
+  resources: 'Resources',
+  teams: 'Teams',
+  people: 'People',
+} as const
+export type Tab = keyof typeof TABS
 
 /**
- * The frame of every page, signed in or not: the top bar and the page's column, `wide` for the
- * card grids, narrow for reading. The bar is sticky, so its red and blue ribbon is in every
- * screenful; the person's initials open their profile (Spec 17). Below it, while there is one,
- * the announcement an admin set (`/announcement`, which its Edit opens for admins). At the foot
- * of every page, the website's privacy page. In the bottom right corner, for whoever is signed
- * in, the feedback button; the foot ends with room enough that it covers nothing there.
+ * The frame of every page of the hub: the top bar and the page's column, `wide` for the card
+ * grids, narrow for reading. The bar is sticky, so its red and blue ribbon is in every
+ * screenful. Before acceptance it holds the name alone. After it: the tabs, `tab` marking the
+ * one the page belongs to, and the volunteer's initials, which open their profile. At the foot
+ * of every page, the website's privacy page.
  */
-export async function HubFrame({
-  person,
+export function HubFrame({
+  view,
+  tab,
   wide = false,
   children,
 }: {
-  person: Person | null
+  view: View
+  tab?: Tab
   wide?: boolean
   children: ReactNode
 }) {
-  const announcement = person && (await currentAnnouncement(person, hubToday()))
+  const inside = view.hub === 'accepted'
   const column = wide ? 'max-w-[1040px]' : 'max-w-[800px]'
   return (
     <>
       <header className="sticky top-0 z-10 bg-paper">
-        <div className="mx-auto flex min-h-14 w-full max-w-[1040px] items-center justify-between gap-4 px-4 sm:min-h-16 sm:px-6">
+        <div className="mx-auto flex min-h-14 w-full max-w-[1040px] flex-wrap items-center gap-x-8 px-4 sm:min-h-16 sm:px-6">
           <Link
-            href="/"
-            className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3"
+            href={inside ? at(view.state, 'projects') : at(view.state)}
+            className="flex flex-col py-2 sm:flex-row sm:items-baseline sm:gap-3"
             data-testid="home"
           >
             <span className="text-lg font-black tracking-[-0.03em] whitespace-nowrap sm:text-xl">
@@ -43,21 +50,40 @@ export async function HubFrame({
               Volunteer hub
             </span>
           </Link>
-          {person && (
-            <Link
-              href="/me"
-              className="grid size-[38px] flex-none place-items-center bg-ink text-sm font-extrabold text-white hover:bg-[#3a3e46]"
-              title="Your profile"
-              aria-label="Your profile"
-              data-testid="me"
-            >
-              {initialsOf(person.name, person.email)}
-            </Link>
+          {inside && (
+            <>
+              <nav
+                className="order-last flex w-full justify-between border-t border-line md:order-none md:w-auto md:justify-start md:gap-7 md:self-stretch md:border-t-0"
+                data-testid="tabs"
+              >
+                {Object.entries(TABS).map(([page, label]) => (
+                  <Link
+                    key={page}
+                    href={at(view.state, page)}
+                    aria-current={page === tab ? 'page' : undefined}
+                    className={`flex items-center border-b-[3px] px-1 py-2 text-base font-bold ${
+                      page === tab ? 'border-blue text-blue' : 'border-transparent hover:text-blue'
+                    }`}
+                    data-testid={`tab-${page}`}
+                  >
+                    {label}
+                  </Link>
+                ))}
+              </nav>
+              <Link
+                href={at(view.state, 'me')}
+                className="ml-auto grid size-[38px] flex-none place-items-center bg-ink text-sm font-extrabold text-white hover:bg-[#3a3e46]"
+                title="Your profile"
+                aria-label="Your profile"
+                data-testid="me"
+              >
+                {initialsOf(view.me.name)}
+              </Link>
+            </>
           )}
         </div>
         <div className="h-[5px] bg-[linear-gradient(90deg,var(--color-red)_50%,var(--color-blue)_50%)]" />
       </header>
-      {announcement && <AnnouncementBar announcement={announcement} edit={person.isAdmin} />}
       <main className={`mx-auto w-full px-4 pt-6 pb-12 sm:px-6 sm:pt-8 ${column}`}>{children}</main>
       <footer className={`mx-auto w-full px-4 pb-20 sm:px-6 ${column}`}>
         <div className="border-t border-line pt-4">
@@ -73,42 +99,6 @@ export async function HubFrame({
           </a>
         </div>
       </footer>
-      {person && <FeedbackButton />}
     </>
-  )
-}
-
-/** The announcement: its text, all of it the link where it has one; for admins, its Edit. */
-function AnnouncementBar({ announcement, edit }: { announcement: Announcement; edit: boolean }) {
-  const link = webLink(announcement.url)
-  return (
-    <div className="border-b-2 border-ink bg-blue-tint">
-      <div className="mx-auto flex w-full max-w-[1040px] items-baseline gap-4 px-4 py-2.5 sm:px-6">
-        <p className="min-w-0 flex-1 text-[15px] font-bold" data-testid="announcement">
-          {link ? (
-            <a
-              href={link.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline decoration-blue decoration-2 underline-offset-2 hover:text-blue"
-            >
-              {announcement.text}
-              <ExternalMark />
-            </a>
-          ) : (
-            announcement.text
-          )}
-        </p>
-        {edit && (
-          <Link
-            href="/announcement"
-            className={`${quietAction} flex-none`}
-            data-testid="edit-announcement"
-          >
-            Edit
-          </Link>
-        )}
-      </div>
-    </div>
   )
 }

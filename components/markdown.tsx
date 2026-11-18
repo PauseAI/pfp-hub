@@ -2,36 +2,25 @@ import { compiler, type MarkdownToJSX } from 'markdown-to-jsx'
 import Link from 'next/link'
 import { createElement, Fragment, type ReactNode } from 'react'
 import { webLink } from '@/lib/format'
-import { isHubPage } from '@/lib/links'
-import { ExternalMark } from './ui'
+import { at } from '@/lib/links'
+import type { StateId } from '@/world'
+import { Out } from './mock'
 
-// The texts of a stream, group or vacancy and of their steps are markdown (Spec 20), written
-// by leads and the core team in Manage. Rendered as elements, never as HTML: raw HTML in a
-// text stays text. Links go to the web (a new tab, marked), to a page of the hub, or to an
-// email address, and nowhere else; images are not loaded, their description stands instead.
-// An element carries nothing a writer could set but its children, and whatever a text holds,
-// its page is served.
+// The texts of projects, teams and their steps are markdown. Rendered as elements, never as
+// HTML: raw HTML in a text stays text. A link to a page of the hub is written as that page's
+// address within a state (`/teams`) and leads there in the state at hand; a link to the web is
+// made up like every link out of the hub, and opens nothing (components/mock.tsx). Images are
+// not loaded, their description stands instead. An element carries nothing a writer could set
+// but its children.
 
-function MarkdownLink({ href = '', children }: { href?: string; children?: ReactNode }) {
-  const web = webLink(href)
-  if (web) {
-    return (
-      <a href={web.href} target="_blank" rel="noopener noreferrer">
-        {children}
-        <ExternalMark />
-      </a>
-    )
+function linkIn(state: StateId) {
+  return function MarkdownLink({ href = '', children }: { href?: string; children?: ReactNode }) {
+    if (webLink(href)) return <Out>{children}</Out>
+    if (/^(?:\/[A-Za-z0-9_-]+)+$/.test(href)) {
+      return <Link href={at(state, href.slice(1))}>{children}</Link>
+    }
+    return <>{children}</>
   }
-  // Not fetched before it is clicked: a text may hold many links, and each would be a request.
-  if (isHubPage(href)) {
-    return (
-      <Link href={href} prefetch={false}>
-        {children}
-      </Link>
-    )
-  }
-  if (/^mailto:[^\s?]+$/i.test(href)) return <a href={href}>{children}</a>
-  return <>{children}</>
 }
 
 // The attributes an element of a text keeps, of those the library gives it: where a numbered
@@ -60,7 +49,7 @@ function element(
   return createElement(type, props, ...children)
 }
 
-const options: MarkdownToJSX.Options = {
+const optionsIn = (state: StateId): MarkdownToJSX.Options => ({
   forceBlock: true,
   wrapper: Fragment,
   disableParsingRawHTML: true,
@@ -68,7 +57,7 @@ const options: MarkdownToJSX.Options = {
   preserveFrontmatter: true,
   createElement: element as MarkdownToJSX.Options['createElement'],
   overrides: {
-    a: MarkdownLink,
+    a: linkIn(state),
     img: ({ alt }: { alt?: string }) => <>{alt}</>,
     // A text's headings stay below the page's own.
     h1: { component: 'h3' },
@@ -77,12 +66,13 @@ const options: MarkdownToJSX.Options = {
     h5: { component: 'h4' },
     h6: { component: 'h4' },
   },
-}
+})
 
-export function Markdown({ children }: { children: string }) {
+/** `state`: the state of the page the text stands on, for its links into the hub. */
+export function Markdown({ state, children }: { state: StateId; children: string }) {
   let text: ReactNode
   try {
-    text = compiler(children, options)
+    text = compiler(children, optionsIn(state))
   } catch (error) {
     // A text the library cannot read is shown as it was typed, and the page stays up.
     console.error('[markdown] could not render a text', error)

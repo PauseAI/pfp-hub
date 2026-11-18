@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import type { MembershipStatus } from '@/generated/prisma/client'
-import { MARKDOWN_URL, PRIVACY_URL } from '@/lib/links'
+import { PRIVACY_URL } from '@/lib/links'
 import { Icon, type IconName } from './icon'
 
 // The pieces the pages are built from. Colors follow the roles in app/globals.css.
@@ -11,21 +10,14 @@ const SHAPE =
 const BUTTON = `${SHAPE} min-h-11 px-[18px] py-2.5 text-base`
 
 /**
- * A page's one main action is `primary`, red; an action beside it `secondary`, blue. What only
- * leads and admins get is ink, so that their tools tip no screen's balance of red and blue:
- * `ink` saves a form of Manage, `tool` is every smaller one (Manage itself, Edit, Add, a step's
- * way up and down). `danger` takes something out of the hub. `discord` is Discord's, `onDiscord` the same on Discord's blurple.
+ * A page's one main action is `primary`, red; an action beside it `secondary`, blue. `danger`
+ * takes something out of the hub. `discord` is Discord's, in Discord's blurple.
  */
 export const button = {
   primary: `${BUTTON} border-red bg-red text-white hover:border-red-deep hover:bg-red-deep`,
   secondary: `${BUTTON} border-blue bg-white text-blue hover:bg-blue-tint`,
-  ink: `${BUTTON} border-ink bg-ink text-white hover:border-[#3a3e46] hover:bg-[#3a3e46]`,
-  tool: `${SHAPE} min-h-9 border-ink bg-white px-3 py-1 text-[15px] text-ink hover:bg-paper-2`,
   danger: `${BUTTON} border-red bg-white text-red hover:bg-red hover:text-white`,
-  /** Discord's own button, in Discord's blurple (Spec 23, 27). */
   discord: `${BUTTON} border-[#5865F2] bg-[#5865F2] text-white hover:border-[#4752C4] hover:bg-[#4752C4]`,
-  /** Discord's button on a blurple bar: white, in Discord's blurple. */
-  onDiscord: `${BUTTON} border-white bg-white text-[#5865F2] hover:bg-[#E3E5FC]`,
 }
 
 /** A link in a line of text: in the color of the text around it, underlined in blue. */
@@ -35,21 +27,10 @@ export const textLink =
 /** A small action that should not draw the eye: Cancel, Undo, Sign out. */
 export const quietAction = 'cursor-pointer text-[15px] font-semibold underline'
 
-/**
- * The link back, above a page's head. `aside` stands at the other end of its row: the tool a
- * lead or an admin has for this page (Manage, Edit).
- */
-export function Crumb({
-  href,
-  aside,
-  children,
-}: {
-  href: string
-  aside?: ReactNode
-  children: ReactNode
-}) {
+/** The link back, above a page's head. */
+export function Crumb({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <div className="mb-6 flex items-center justify-between gap-4">
+    <div className="mb-6">
       <Link
         href={href}
         className="inline-flex items-center gap-1.5 text-[15px] font-semibold hover:underline"
@@ -57,7 +38,6 @@ export function Crumb({
       >
         <Icon name="left" /> {children}
       </Link>
-      {aside}
     </div>
   )
 }
@@ -65,9 +45,7 @@ export function Crumb({
 /**
  * A page's head: the red chip, the blue title with a badge, and beside the title (on a phone
  * right below it) the page's call to action, so that both colors stand in the first screen.
- * `before` stands left of it all: a profile's initials. A `tool` page, which only leads and
- * admins get, has both in ink: no red call to action stands beside its title, and a long
- * name in blue would tip the screen.
+ * `before` stands left of it all: a profile's initials.
  */
 export function PageHead({
   eyebrow,
@@ -75,7 +53,6 @@ export function PageHead({
   badge,
   action,
   before,
-  tool = false,
   children,
 }: {
   eyebrow?: ReactNode
@@ -83,7 +60,6 @@ export function PageHead({
   badge?: ReactNode
   action?: ReactNode
   before?: ReactNode
-  tool?: boolean
   children?: ReactNode
 }) {
   return (
@@ -91,16 +67,12 @@ export function PageHead({
       {before}
       <div className="min-w-0 flex-1">
         {eyebrow && (
-          <p
-            className={`mb-2.5 inline-block px-2 py-[3px] text-[13px] font-extrabold tracking-[0.07em] text-white uppercase ${tool ? 'bg-ink' : 'bg-red'}`}
-          >
+          <p className="mb-2.5 inline-block bg-red px-2 py-[3px] text-[13px] font-extrabold tracking-[0.07em] text-white uppercase">
             {eyebrow}
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5">
-          <h1
-            className={`flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[34px] leading-[1.05] font-black tracking-[-0.035em] sm:text-[44px] ${tool ? 'text-ink' : 'text-blue'}`}
-          >
+          <h1 className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[34px] leading-[1.05] font-black tracking-[-0.035em] text-blue sm:text-[44px]">
             {title}
             {badge}
           </h1>
@@ -248,52 +220,21 @@ const BADGE =
   'inline-flex items-center gap-[5px] border-2 bg-white px-2 py-px text-[13px] leading-[1.3] font-bold tracking-[0.02em] whitespace-nowrap'
 
 /**
- * A person's standing in a group, next to its name: Joined, or Pending while an application
- * waits (for a vacancy, where nobody becomes a member, Sent, and Accepted once the core team
- * wants a call). Nothing otherwise.
+ * Where a person stands in something, next to its name: blue for what they are in ("Trial
+ * member"), ink for what waits ("Application sent").
  */
-export function StatusBadge({
-  status,
-  vacancy = false,
+export function Badge({
+  icon,
+  waits = false,
+  children,
 }: {
-  status: MembershipStatus | null
-  vacancy?: boolean
+  icon?: IconName
+  waits?: boolean
+  children: ReactNode
 }) {
-  if (status === 'member') {
-    return (
-      <span className={`${BADGE} border-blue text-blue`} data-testid="badge">
-        <Icon name="check" /> {vacancy ? 'Accepted' : 'Joined'}
-      </span>
-    )
-  }
-  if (status === 'pending') {
-    return (
-      <span className={`${BADGE} border-ink text-ink`} data-testid="badge">
-        <Icon name={vacancy ? 'check' : 'clock'} /> {vacancy ? 'Sent' : 'Pending'}
-      </span>
-    )
-  }
-  return null
-}
-
-/** For those who manage a group, in ink: it is hidden (rule 14). */
-export function HiddenBadge({ hidden }: { hidden: boolean }) {
-  return hidden ? (
-    <span className={`${BADGE} border-ink text-ink`} data-testid="hidden">
-      Hidden
-    </span>
-  ) : null
-}
-
-/** How many applications wait, on Manage and on a lead's card (Spec 18); none when none. */
-export function WaitingCount({ count, label = false }: { count: number | null; label?: boolean }) {
-  if (!count) return null
   return (
-    <span
-      className="inline-grid min-w-6 place-items-center bg-ink px-1.5 text-[13px] leading-6 font-extrabold text-white"
-      data-testid="waiting"
-    >
-      {label ? `${count} to review` : count}
+    <span className={`${BADGE} ${waits ? 'border-ink text-ink' : 'border-blue text-blue'}`}>
+      {icon && <Icon name={icon} />} {children}
     </span>
   )
 }
@@ -303,36 +244,18 @@ export function ExternalMark() {
   return <Icon name="external" className="ml-1 text-red" />
 }
 
-/** A link at the end of a form's last row, to a page outside the hub. */
-function FormLink({ href, testId, children }: { href: string; testId: string; children: string }) {
+/** Stands wherever the hub asks for data, at the end of a form's last row: the website's privacy page. */
+export function PrivacyLink() {
   return (
     <a
-      href={href}
+      href={PRIVACY_URL}
       target="_blank"
       rel="noopener noreferrer"
       className={`${textLink} ml-auto text-[15px]`}
-      data-testid={testId}
+      data-testid="privacy"
     >
-      {children}
+      Privacy
       <ExternalMark />
     </a>
-  )
-}
-
-/** Stands wherever the hub asks for data: the website's privacy page. */
-export function PrivacyLink() {
-  return (
-    <FormLink href={PRIVACY_URL} testId="privacy">
-      Privacy
-    </FormLink>
-  )
-}
-
-/** Stands where a form's texts are markdown: how to write it. */
-export function MarkdownLink() {
-  return (
-    <FormLink href={MARKDOWN_URL} testId="markdown">
-      Markdown
-    </FormLink>
   )
 }

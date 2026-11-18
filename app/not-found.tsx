@@ -1,14 +1,15 @@
-import { HubFrame } from '@/components/hub-frame'
-import { Crumb, PageHead } from '@/components/ui'
-import { currentPerson } from '@/lib/session'
+import Link from 'next/link'
+import { textLink } from '@/components/ui'
 
-// An address the hub has nothing at: a stream, group, vacancy, step or person that does not
-// exist, or that this person may not see.
-export default async function NotFound() {
+export default function NotFound() {
   return (
-    <HubFrame person={await currentPerson()}>
-      <Crumb href="/">Your hub</Crumb>
-      <PageHead eyebrow="404" title="Page not found" />
-    </HubFrame>
+    <main className="mx-auto w-full max-w-[800px] px-4 py-10 sm:px-6">
+      <p className="text-lg">
+        There’s no page here.{' '}
+        <Link href="/" className={textLink}>
+          The prototype’s states
+        </Link>
+      </p>
+    </main>
   )
 }

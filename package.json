@@ -1,45 +1,26 @@
 {
-  "name": "pfp-hub",
+  "name": "pfp-hub-v2-prototype",
   "version": "0.1.0",
   "private": true,
-  "description": "People for a Pause volunteer hub",
+  "description": "People for a Pause volunteer hub: click-through prototype of v2",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
-    "start": "next start",
-    "generate": "prisma generate",
-    "migrate": "prisma migrate deploy",
-    "new-migration": "tsx scripts/new-migration.ts",
-    "sign-in-link": "tsx scripts/sign-in-link.ts",
-    "mirror-newsletter": "tsx scripts/mirror-newsletter.ts",
-    "welcome-everyone": "tsx scripts/welcome-everyone.ts",
-    "discord-sync": "tsx scripts/discord-sync.ts",
-    "delete-person": "tsx scripts/delete-person.ts",
-    "generate-zip-states": "tsx scripts/generate-zip-states.ts",
-    "generate-zip-centroids": "tsx scripts/generate-zip-centroids.ts",
-    "seed": "tsx scripts/seed.ts",
+    "build": "next build",
+    "publish-site": "bash scripts/publish.sh",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run",
-    "check": "npm run generate && npm run typecheck && npm run lint && npm run format:check && npm test",
-    "smoke": "node scripts/smoke-test.mjs"
+    "check": "npm run typecheck && npm run lint && npm run format:check"
   },
   "dependencies": {
-    "@prisma/client": "6.19.3",
-    "@react-email/components": "^1.0.12",
-    "better-auth": "1.7.19",
     "markdown-to-jsx": "9.10.6",
     "next": "16.4.6",
-    "prisma": "6.19.3",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "resend": "^6.37.0",
-    "zod": "^4.6.7"
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.3",
@@ -50,18 +31,6 @@
     "eslint-config-next": "16.4.6",
     "prettier": "^3",
     "tailwindcss": "4.3.3",
-    "tsx": "^4",
-    "typescript": "^5",
-    "vitest": "^5"
-  },
-  "overrides": {
-    "@react-email/render": "2.2.0",
-    "deepmerge-ts": "^8.0.2"
-  },
-  "allowScripts": {
-    "@prisma/client@6.19.3": true,
-    "prisma@6.19.3": true,
-    "@prisma/engines@6.19.3": true,
-    "esbuild@0.28.2": true
+    "typescript": "^5"
   }
 }
