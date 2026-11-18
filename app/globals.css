@@ -7,10 +7,14 @@
    - a page head pairs its blue title with the red chip above it and the red call to action
      beside it;
    - red marks what you can do (the main buttons, a card's arrow, the mark of a link that leaves
-     the hub), blue where you are and what things are (titles, the current tab, badges, picked
-     tags, done marks, icons, the second button);
-   - section titles, initials and body text are ink; a link in a text is ink too, underlined in
-     blue, so that a text full of links tips no screen;
+     the hub, a task that is open), blue where you are and what things are (titles, the current
+     tab, badges, picked tags, done marks, icons, the second button);
+   - a project's stamp is blue on a quest and red on a collab, and what has ended is Done in
+     blue or Cancelled in red;
+   - a callout below a page's head pairs its blue title with its red button, as the head does;
+   - section titles, initials, the facts below a title, the small buttons in the rows of a list
+     and body text are ink; a link in a text is ink too, underlined in blue, so that a text full
+     of links tips no screen;
    - the prototype's own bar is ink and white: it counts for neither color. */
 @theme inline {
   --font-sans: var(--font-grotesk), 'Helvetica Neue', Helvetica, Arial, sans-serif;

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { initialsOf } from '@/lib/format'
 import { PRIVACY_URL } from '@/lib/links'
 import { Icon, type IconName } from './icon'
 
@@ -12,15 +13,19 @@ const BUTTON = `${SHAPE} min-h-11 px-[18px] py-2.5 text-base`
 /**
  * A page's one main action is `primary`, red; an action beside it `secondary`, blue. `blue` is
  * an email's second button, filled like the button of the emails the hub sends today: beside
- * the red one it keeps the two colors in balance where the subject has scrolled away. `danger`
- * takes something out of the hub. `discord` is Discord's, in Discord's blurple.
+ * the red one it keeps the two colors in balance where the subject has scrolled away. `small`
+ * is an action in a row of a list, of which a page may have many: ink, so that they tip no
+ * screen's balance. `danger` takes something out of the hub. `discord` is Discord's, in
+ * Discord's blurple, `onDiscord` the same on a blurple bar.
  */
 export const button = {
   primary: `${BUTTON} border-red bg-red text-white hover:border-red-deep hover:bg-red-deep`,
   secondary: `${BUTTON} border-blue bg-white text-blue hover:bg-blue-tint`,
   blue: `${BUTTON} border-blue bg-blue text-white hover:border-blue-deep hover:bg-blue-deep`,
+  small: `${SHAPE} min-h-9 border-ink bg-white px-3 py-1 text-[15px] text-ink hover:bg-paper-2`,
   danger: `${BUTTON} border-red bg-white text-red hover:bg-red hover:text-white`,
   discord: `${BUTTON} border-[#5865F2] bg-[#5865F2] text-white hover:border-[#4752C4] hover:bg-[#4752C4]`,
+  onDiscord: `${BUTTON} border-white bg-white text-[#5865F2] hover:bg-[#E3E5FC]`,
 }
 
 /** A link in a line of text: in the color of the text around it, underlined in blue. */
@@ -87,24 +92,61 @@ export function PageHead({
   )
 }
 
-/** The line of facts below a title: who leads, how much time, where. */
+/** The line of facts below a title: how much time, whose it is. In ink, its icons in blue. */
 export function MetaList({ children }: { children: ReactNode }) {
   return (
-    <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[15px] font-medium text-blue">
-      {children}
-    </ul>
+    <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[15px] font-medium">{children}</ul>
   )
 }
 
 export function MetaItem({ icon, children }: { icon: IconName; children: ReactNode }) {
   return (
     <li className="inline-flex items-center gap-1.5">
-      <Icon name={icon} /> <span>{children}</span>
+      <Icon name={icon} className="text-blue" /> <span>{children}</span>
     </li>
   )
 }
 
-/** A section of the main page. */
+/**
+ * Below a page's head: what the hub asks of the volunteer at this moment, and the one thing to
+ * do about it. Like the head itself it pairs a blue title with its red `action`, which stands
+ * beside the text (on a phone below it). `label` says in a word why it is there.
+ */
+export function Callout({
+  label,
+  title,
+  action,
+  testId,
+  children,
+}: {
+  label?: string
+  title: ReactNode
+  action: ReactNode
+  testId: string
+  children?: ReactNode
+}) {
+  return (
+    <section
+      className="mt-[22px] flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-2 border-ink bg-paper p-[18px] sm:px-6 sm:py-5"
+      data-testid={testId}
+    >
+      <div className="min-w-0 flex-1 basis-[260px]">
+        {label && (
+          <p className="mb-1 text-xs font-extrabold tracking-[0.07em] text-blue uppercase">
+            {label}
+          </p>
+        )}
+        <p className="text-[22px] leading-tight font-extrabold tracking-[-0.02em] text-blue">
+          {title}
+        </p>
+        {children}
+      </div>
+      {action}
+    </section>
+  )
+}
+
+/** A section of a tab's page. */
 export function Section({
   title,
   testId,
@@ -152,6 +194,11 @@ export function Grid({ children }: { children: ReactNode }) {
   )
 }
 
+/** The small links below a section's cards: to all of a kind, to what has ended. */
+export function SmallLinks({ children }: { children: ReactNode }) {
+  return <p className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[15px]">{children}</p>
+}
+
 /** What stands where a list has nothing: one status line. */
 export function Empty({ testId, children }: { testId?: string; children: ReactNode }) {
   return (
@@ -165,13 +212,15 @@ export function Empty({ testId, children }: { testId?: string; children: ReactNo
 }
 
 /**
- * A card has no button (Spec 7): its title is a link stretched over the whole card, and the
- * arrow only says that it opens a page.
+ * A card has no button: its title is a link stretched over the whole card, and the arrow only
+ * says that it opens a page. `kind` says in a word what the thing is, as a small stamp in the
+ * color `tone`. A link inside a card needs `relative` to lie above the title's.
  */
 export function Card({
   href,
   title,
   kind,
+  tone = 'red',
   badge,
   testId,
   children,
@@ -179,10 +228,14 @@ export function Card({
   href: string
   title: string
   kind?: string
+  tone?: 'red' | 'blue'
   badge?: ReactNode
   testId: string
   children?: ReactNode
 }) {
+  // The arrow stays on the line of the title's last word.
+  const words = title.split(' ')
+  const last = words.pop()
   return (
     <article
       className="relative flex flex-col gap-2 border-2 border-ink bg-paper p-5 has-[h3_a:hover]:shadow-[5px_5px_0_var(--color-ink)]"
@@ -190,15 +243,28 @@ export function Card({
     >
       {(kind || badge) && (
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[13px] font-bold tracking-[0.07em] text-red uppercase">{kind}</span>
+          {kind ? (
+            <span
+              className={`border-2 px-[5px] text-[11px] leading-[1.45] font-extrabold tracking-[0.08em] uppercase ${
+                tone === 'blue' ? 'border-blue text-blue' : 'border-red text-red'
+              }`}
+            >
+              {kind}
+            </span>
+          ) : (
+            <span />
+          )}
           {badge}
         </div>
       )}
       <h3 className="text-[22px] leading-[1.15] font-extrabold tracking-[-0.02em]">
         <Link href={href} className="after:absolute after:inset-0">
-          {title}
+          {words.join(' ')}{' '}
+          <span className="whitespace-nowrap">
+            {last}
+            <Icon name="right" className="ml-2 align-[-0.05em] text-[0.85em] text-red" />
+          </span>
         </Link>
-        <Icon name="right" className="ml-2 align-[-0.05em] text-[0.85em] text-red" />
       </h3>
       {children}
     </article>
@@ -222,23 +288,70 @@ export function CardMeta({ icon, parts }: { icon: IconName; parts: (string | nul
 const BADGE =
   'inline-flex items-center gap-[5px] border-2 bg-white px-2 py-px text-[13px] leading-[1.3] font-bold tracking-[0.02em] whitespace-nowrap'
 
+const BADGE_TONES = {
+  blue: 'border-blue text-blue',
+  ink: 'border-ink text-ink',
+  red: 'border-red text-red',
+}
+
 /**
- * Where a person stands in something, next to its name: blue for what they are in ("Trial
- * member"), ink for what waits ("Application sent").
+ * Where something stands, next to its name: blue for what a person is in and for what is done
+ * ("Trial member", "Joined", "Done"), ink for what waits ("Application sent", "Waiting for
+ * approval"), red for what was called off ("Cancelled").
  */
 export function Badge({
   icon,
-  waits = false,
+  tone = 'blue',
   children,
 }: {
   icon?: IconName
-  waits?: boolean
+  tone?: keyof typeof BADGE_TONES
   children: ReactNode
 }) {
   return (
-    <span className={`${BADGE} ${waits ? 'border-ink text-ink' : 'border-blue text-blue'}`}>
+    <span className={`${BADGE} ${BADGE_TONES[tone]}`}>
       {icon && <Icon name={icon} />} {children}
     </span>
+  )
+}
+
+/** A red chip beside a title or on a card, like the one above a page's title: "Start here". */
+export function Chip({ children }: { children: ReactNode }) {
+  return (
+    <span className="bg-red px-2 py-[3px] text-[13px] leading-[1.3] font-extrabold tracking-[0.07em] whitespace-nowrap text-white uppercase">
+      {children}
+    </span>
+  )
+}
+
+/**
+ * People by name, each opening their profile: a project's or a team's members. `note` says
+ * what one of them is there: "lead".
+ */
+export function PersonList({
+  people,
+}: {
+  people: { id: string; name: string; href: string; note?: string }[]
+}) {
+  return (
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-4 gap-y-2.5 text-[15px]">
+      {people.map((person) => (
+        <li key={person.id} className="flex items-center gap-2">
+          <span
+            className="grid size-[26px] flex-none place-items-center border border-line bg-paper text-[11px] font-extrabold"
+            aria-hidden="true"
+          >
+            {initialsOf(person.name)}
+          </span>
+          <span>
+            <Link href={person.href} className="hover:underline">
+              {person.name}
+            </Link>
+            {person.note && <span className="text-muted"> · {person.note}</span>}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 

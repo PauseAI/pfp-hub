@@ -1,0 +1,23 @@
+// The invented resources: Google Docs that a step, a project or a team links. None exists, and
+// a link to one opens nothing (components/mock.tsx).
+
+export const DOCS = {
+  flyering: 'Flyering: where to stand and what to say',
+  tabling: 'Running a table',
+  signup_sheet: 'Sign-up sheet to print',
+  first_event: 'Three first events and how to run them',
+  movie_night: 'Movie night: films, licenses, a plan for the evening',
+  news_stories: 'AI risk news, November',
+  conversation_guide: 'Bringing up AI risk with people you know',
+  meeting_guide: 'Meeting your representative',
+  meeting_request: 'Meeting request to copy',
+  handout: 'One-page handout for lawmakers',
+  letter_guide: 'Letters to the editor that got printed',
+  posting_guide: 'How we post',
+  press_list: 'Reporters we have talked to',
+  newsletter_plan: 'Newsletter: plan for the next three issues',
+  blog_style: 'Blog posts: what we publish',
+  print_shops: 'Print shops and prices',
+} as const
+
+export type DocId = keyof typeof DOCS

@@ -1,10 +1,12 @@
 import { milesBetween } from '@/lib/zip'
 import { PEOPLE, type Person, type PersonId } from './people'
-import { PROJECTS, type Project, type ProjectSlug } from './projects'
+import type { DocId } from './resources'
+import { PROJECTS, type Project, type QuestSlug, type Step } from './projects'
 import { TEAMS, type Role, type Team } from './teams'
 
 export * from './people'
 export * from './projects'
+export * from './resources'
 export * from './teams'
 
 // The invented world (README, The world): the one place people, teams and projects come from.
@@ -21,24 +23,18 @@ export const TODAY = '2026-11-18'
 /** The first volunteer: in the early moment she is in nothing but Get started. */
 const FIRST: PersonId = 'laura'
 
-/** What the volunteer has done in a project: a quest's steps, a collab's task. */
-export type Part = {
-  /** A quest: the steps marked done, counted from 0. */
-  done?: readonly number[]
-  /** A collab: the task that is theirs. */
-  task?: string
-}
-type Parts = Partial<Record<ProjectSlug, Part>>
+/**
+ * The quests a volunteer is in, each with the steps they have marked done, counted from 0.
+ * Which collabs they are in, and which tasks are theirs, the collabs say (world/projects.ts).
+ */
+type Quests = Partial<Record<QuestSlug, readonly number[]>>
 
-const JUST_ACCEPTED: Parts = { 'get-started': { done: [] } }
+const JUST_ACCEPTED: Quests = { 'get-started': [] }
 
-const SOME_WEEKS_IN: Parts = {
-  'get-started': { done: [0, 2, 3] },
-  'start-organizing-locally': { done: [0, 1] },
-  'letter-to-the-editor': { done: [0] },
-  newsletter: { task: 'Write the volunteer story for the December issue' },
-  'movie-night': { task: 'Book a room' },
-  'a-talk-for-churches-and-civic-clubs': {},
+const SOME_WEEKS_IN: Quests = {
+  'get-started': [0, 2, 3],
+  'start-organizing-locally': [0, 1],
+  'letter-to-the-editor': [0],
 }
 
 /**
@@ -52,7 +48,7 @@ export const STATES = {
     hub: 'signed-up',
     late: false,
     days: 0,
-    parts: {},
+    quests: {},
   },
   waiting: {
     line: 'Has applied.',
@@ -60,7 +56,7 @@ export const STATES = {
     hub: 'applied',
     late: false,
     days: 0,
-    parts: {},
+    quests: {},
   },
   accepted: {
     line: 'Just accepted. No local team within 50 miles.',
@@ -68,7 +64,7 @@ export const STATES = {
     hub: 'accepted',
     late: false,
     days: 0,
-    parts: JUST_ACCEPTED,
+    quests: JUST_ACCEPTED,
   },
   active: {
     line: 'Some weeks in: started a local community, on trial in the Comms team, waiting on the Lobbying team, Get started half done, a project of her own.',
@@ -76,7 +72,7 @@ export const STATES = {
     hub: 'accepted',
     late: true,
     days: 19,
-    parts: SOME_WEEKS_IN,
+    quests: SOME_WEEKS_IN,
   },
   'month-end': {
     line: 'As active, at the end of the trial month.',
@@ -84,7 +80,7 @@ export const STATES = {
     hub: 'accepted',
     late: true,
     days: 30,
-    parts: SOME_WEEKS_IN,
+    quests: SOME_WEEKS_IN,
   },
   'accepted-nearby': {
     line: 'A second volunteer, just accepted, with a local team 4 miles away.',
@@ -92,7 +88,7 @@ export const STATES = {
     hub: 'accepted',
     late: true,
     days: 0,
-    parts: JUST_ACCEPTED,
+    quests: JUST_ACCEPTED,
   },
 } as const satisfies Record<
   string,
@@ -102,7 +98,7 @@ export const STATES = {
     hub: 'signed-up' | 'applied' | 'accepted'
     late: boolean
     days: number
-    parts: Parts
+    quests: Quests
   }
 >
 
@@ -134,12 +130,32 @@ export type TeamView = Omit<Team, 'people'> & {
   people: { person: PersonView; role: Exclude<Role, 'applied'> }[]
 }
 
-export type ProjectView = Omit<Project, 'team' | 'creator' | 'members'> & {
+export type TaskView = {
+  title: string
+  who: PersonView | null
+  /** Whether it is the volunteer's own. */
+  mine: boolean
+  done: boolean
+}
+
+export type ProjectView = Omit<
+  Project,
+  'team' | 'creator' | 'steps' | 'tasks' | 'members' | 'docs'
+> & {
   team: TeamView | null
   creator: PersonView | null
+  /** A quest's steps; none for a collab. */
+  steps: readonly Step[]
+  /** A collab's tasks, members and Google Docs; none for a quest. */
+  tasks: TaskView[]
   members: PersonView[]
-  /** What the volunteer has done in it; null if they are not in it. */
-  part: Part | null
+  docs: readonly DocId[]
+  /** Whether the volunteer is in it: in a quest of theirs, among a collab's members. */
+  joined: boolean
+  /** A quest they are in: the steps they have marked done, counted from 0. */
+  done: readonly number[]
+  /** And their next step: the first that is not done; null once all are, and for a collab. */
+  next: number | null
 }
 
 /** What one state's volunteer sees of the world: what a page is given. */
@@ -154,7 +170,7 @@ export type View = {
   /** Everyone else in the hub, nearest first. */
   people: PersonView[]
   teams: TeamView[]
-  /** Every project they may see. */
+  /** Every project they may see, the past ones (`ended`) too. */
   projects: ProjectView[]
 }
 
@@ -167,7 +183,8 @@ export function viewOf(state: StateId): View {
 }
 
 function build(state: StateId): View {
-  const { me, hub, late, days, parts } = STATES[state]
+  const { me, hub, late, days } = STATES[state]
+  const quests: Quests = STATES[state].quests
   const exists = (thing: { late?: true }) => late || !thing.late
   // In the early moment the first volunteer is in no team and in no collab.
   const isIn = (id: PersonId) => late || id !== FIRST
@@ -206,18 +223,30 @@ function build(state: StateId): View {
     .filter(exists)
     .map((project): ProjectView => {
       const members = (project.members ?? []).filter(isIn)
+      const steps: readonly Step[] = project.steps ?? []
+      const done = quests[project.slug as QuestSlug]
+      const next = done ? steps.findIndex((_, index) => !done.includes(index)) : -1
       return {
         ...project,
         team: project.team ? team(project.team) : null,
         creator: project.creator ? person(project.creator) : null,
+        steps,
+        // A task of someone who is not in the project yet is still open.
+        tasks: (project.tasks ?? []).map(({ title, who, done = false }) => ({
+          title,
+          who: who && isIn(who) ? person(who) : null,
+          mine: who === me && isIn(me),
+          done,
+        })),
         members: members.map(person),
-        part: (parts as Parts)[project.slug as ProjectSlug] ?? null,
+        docs: project.docs ?? [],
+        joined: done !== undefined || members.includes(me),
+        done: done ?? [],
+        next: next < 0 ? null : next,
       }
     })
     // One that waits to be listed: only for its creator and whoever they invited.
-    .filter(
-      (project) => project.listing !== 'waiting' || project.members.some(({ id }) => id === me),
-    )
+    .filter((project) => project.listing !== 'waiting' || project.joined)
   for (const { name, startQuest } of teams) {
     if (startQuest)
       found(
@@ -238,6 +267,18 @@ function build(state: StateId): View {
     teams,
     projects,
   }
+}
+
+/**
+ * Where a click's result shows (Spec 6): the state at hand if `shows` holds in it, else the next
+ * later state of the same volunteer in which it does. Null if none does: the button then does
+ * nothing.
+ */
+export function stateThatShows(from: View, shows: (view: View) => boolean): StateId | null {
+  const later = STATE_IDS.slice(STATE_IDS.indexOf(from.state) + 1).filter(
+    (state) => STATES[state].me === from.me.id,
+  )
+  return [from.state, ...later].find((state) => shows(viewOf(state))) ?? null
 }
 
 /** The world names something that this state has not: a mistake in the world, so the build fails. */

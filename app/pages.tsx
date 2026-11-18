@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react'
 import { TABS, type Tab } from '@/components/hub-frame'
-import { at } from '@/lib/links'
+import { at, personPage, projectPage, stepPage, teamPage } from '@/lib/links'
 import { AcceptanceEmailPage } from '@/screens/acceptance-email'
 import { ApplyPage } from '@/screens/apply'
 import { BarePage } from '@/screens/bare'
+import { NewProjectPage } from '@/screens/new-project'
+import { ProjectPage } from '@/screens/project'
+import { BrowseProjectsPage, PastProjectsPage, ProjectsPage } from '@/screens/projects'
+import { StepPage } from '@/screens/step'
 import { WaitingPage } from '@/screens/waiting'
 import { WelcomeEmailPage } from '@/screens/welcome-email'
 import { STATE_IDS, viewOf, type StateId, type View } from '@/world'
@@ -26,22 +30,45 @@ export function pagesOf(state: StateId): Pages {
   }
   if (view.hub === 'applied') return { '': () => <WaitingPage view={view} /> }
   // The page the hub opens on.
-  const projects = bare(view, 'projects')
+  const projects = () => <ProjectsPage view={view} />
   return {
     // Where the stage begins: the email that says so, or, some weeks in, the hub itself.
     '': view.days === 0 ? () => <AcceptanceEmailPage view={view} /> : projects,
     projects,
+    'projects/browse': () => <BrowseProjectsPage view={view} />,
+    'projects/new': () => <NewProjectPage view={view} />,
+    'projects/past': () => <PastProjectsPage view={view} />,
+    // Every project the volunteer may see, and below a quest each of its steps.
+    ...Object.fromEntries(
+      view.projects.flatMap((project) => [
+        [projectPage(project.slug), () => <ProjectPage view={view} project={project} />],
+        ...project.steps.map((_, index) => [
+          stepPage(project.slug, index + 1),
+          () => <StepPage view={view} project={project} index={index} />,
+        ]),
+      ]),
+    ),
     resources: bare(view, 'resources'),
     teams: bare(view, 'teams'),
+    // Where a project's team and the people in it lead: a team's page, a profile.
+    ...Object.fromEntries(
+      view.teams.map((team) => [teamPage(team.slug), bare(view, 'teams', team.name)]),
+    ),
     people: bare(view, 'people'),
+    ...Object.fromEntries(
+      view.people.map((person) => [
+        personPage(person.id, view.me.id),
+        bare(view, 'people', person.name),
+      ]),
+    ),
     me: () => <BarePage view={view} title={view.me.name} />,
   }
 }
 
-// A tab's page, until it is built.
-function bare(view: View, tab: Tab) {
+// A page that is not built yet: a tab's own, or one below it.
+function bare(view: View, tab: Tab, title: string = TABS[tab]) {
   return function Bare() {
-    return <BarePage view={view} tab={tab} title={TABS[tab]} />
+    return <BarePage view={view} tab={tab} title={title} />
   }
 }
 
