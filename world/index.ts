@@ -33,6 +33,7 @@ const JUST_ACCEPTED: Quests = { 'get-started': [] }
 
 const SOME_WEEKS_IN: Quests = {
   'get-started': [0, 2, 3],
+  'local-organizing': [0, 1],
   'meet-your-representative': [0, 1],
 }
 
@@ -153,7 +154,10 @@ export type ProjectView = Omit<
   tasks: TaskView[]
   members: PersonView[]
   docs: readonly DocId[]
-  /** Whether the volunteer is in it: in a quest of theirs, among a collab's members. */
+  /**
+   * Whether the volunteer is in it: in a quest of theirs, among a collab's members, or in a
+   * local community and so in the quest that comes with one.
+   */
   joined: boolean
   /** A quest they are in: the steps they have marked done, counted from 0. */
   done: readonly number[]
@@ -232,6 +236,7 @@ function build(state: StateId): View {
       `team ${slug}`,
     )
 
+  const inCommunity = teams.some((team) => team.kind === 'community' && team.joined)
   const projects = (PROJECTS as readonly Project[])
     .filter(exists)
     .map((project): ProjectView => {
@@ -253,13 +258,14 @@ function build(state: StateId): View {
         })),
         members: members.map(person),
         docs: project.docs ?? [],
-        joined: done !== undefined || members.includes(me),
+        joined: project.enrolls ? inCommunity : done !== undefined || members.includes(me),
         done: done ?? [],
         next: next < 0 ? null : next,
       }
     })
-    // One that waits to be listed: only for its creator and whoever they invited.
-    .filter((project) => project.listing !== 'waiting' || project.joined)
+    // One that waits to be listed: only for its creator and whoever they invited. One that
+    // comes with a community: only for whoever is in one.
+    .filter((project) => (project.listing !== 'waiting' && !project.enrolls) || project.joined)
   return {
     state,
     me: person(me),

@@ -34,8 +34,8 @@ import {
  * red, and where there is none, "Create your local community" as the main button; the national
  * teams you are not in and have not applied to; at the foot, applying to lead a local group.
  * No team stands twice. For whoever is in no local team the local teams are "Get started with
- * local organizing": joining or creating one is the first step, and the community's page goes
- * on from there.
+ * local organizing": joining or creating one is the first step, and the quest that comes with
+ * a community goes on from there.
  */
 export function TeamsPage({ view }: { view: View }) {
   const yours = view.teams.filter((team) => team.role !== null)
@@ -57,7 +57,7 @@ export function TeamsPage({ view }: { view: View }) {
         </Section>
       )}
 
-      <Section title={settled ? 'Join a local team' : LOCAL_START.title} testId="local">
+      <Section title={settled ? 'Join a local team' : LOCAL_START} testId="local">
         {nearby.length > 0 ? (
           nearby.map((team, index) => (
             <NearbyTeam key={team.slug} view={view} team={team} main={index === 0} />
@@ -143,7 +143,7 @@ export function NewCommunityPage({ view }: { view: View }) {
   return (
     <HubFrame view={view} tab="teams">
       <Crumb href={back}>Teams</Crumb>
-      <PageHead eyebrow={LOCAL_START.title} title="Create your local community" />
+      <PageHead eyebrow={LOCAL_START} title="Create your local community" />
       <FormCard testId="community-form">
         <CommunityFields town={taken ? '' : view.me.town.split(',')[0]} />
         <TextArea name="about" label="Description" optional rows={3} testId="description" />

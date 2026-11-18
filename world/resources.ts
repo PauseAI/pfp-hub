@@ -2,7 +2,7 @@
 // a link to one opens nothing (components/mock.tsx).
 
 export const DOCS = {
-  local_organizing: 'Get started with local organizing',
+  local_organizing: 'Local organizing: your first weeks',
   flyering: 'Flyering: where to stand and what to say',
   tabling: 'Running a table',
   signup_sheet: 'Sign-up sheet to print',

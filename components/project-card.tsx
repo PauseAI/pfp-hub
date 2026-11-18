@@ -17,8 +17,8 @@ export function Ended({ how }: { how: keyof typeof ENDINGS }) {
  * A project's card (Spec 14.5): its name, the stamp Quest (blue) or Collab (red), a line of
  * description, the time it takes and its team, which opens the team's page. On one the
  * volunteer is in: their next step, or their task. Get started says "Start here" until its
- * steps are done. `standing` adds "Joined" where they are in it: in a list of projects that are
- * not all theirs. `ofTeam` leaves the team out: on the team's own page.
+ * steps are done. `standing` adds "Joined" where they are in it and joined it themselves: in a
+ * list of projects that are not all theirs. `ofTeam` leaves the team out: on the team's own page.
  */
 export function ProjectCard({
   view,
@@ -50,7 +50,10 @@ export function ProjectCard({
         ) : isStart && step ? (
           <Chip>Start here</Chip>
         ) : (
-          standing && project.joined && !isStart && <Badge icon="check">Joined</Badge>
+          standing &&
+          project.joined &&
+          !isStart &&
+          !project.enrolls && <Badge icon="check">Joined</Badge>
         )
       }
       testId={`card-${project.slug}`}

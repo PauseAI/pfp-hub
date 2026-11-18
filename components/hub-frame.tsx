@@ -17,8 +17,9 @@ export type Tab = keyof typeof TABS
 /**
  * The frame of every page of the hub: the top bar and the page's column, `wide` for the card
  * grids, narrow for reading. The bar is sticky, so its red and blue ribbon is in every
- * screenful. Before acceptance it holds the name alone. After it: the tabs, `tab` marking the
- * one the page belongs to, and the volunteer's initials, which open their profile. At the foot
+ * screenful. Before acceptance it holds the name alone. After it: the tabs, the one the page
+ * belongs to (`tab`) in red, beside the blue of "Volunteer hub" and with no line of its own
+ * above the ribbon, and the volunteer's initials, which open their profile. At the foot
  * of every page, the website's privacy page.
  */
 export function HubFrame({
@@ -61,8 +62,8 @@ export function HubFrame({
                     key={page}
                     href={at(view.state, page)}
                     aria-current={page === tab ? 'page' : undefined}
-                    className={`flex items-center border-b-[3px] px-1 py-2 text-base font-bold ${
-                      page === tab ? 'border-blue text-blue' : 'border-transparent hover:text-blue'
+                    className={`flex items-center px-1 py-2.5 text-base font-bold ${
+                      page === tab ? 'text-red' : 'hover:text-red'
                     }`}
                     data-testid={`tab-${page}`}
                   >

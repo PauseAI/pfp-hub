@@ -142,16 +142,11 @@ export const TEAMS = [
 export type TeamSlug = (typeof TEAMS)[number]['slug']
 
 /**
- * Getting started with local organizing: what a local community's page tells its members to do
- * first, in markdown, and the guide to read. There is no quest for it: Teams leads into a
- * community, and the community's page goes on from there.
+ * What Teams calls its local teams for whoever is in none: joining or creating a local
+ * community is how local organizing starts. With the community comes a quest that goes on from
+ * there (`enrolls` in world/projects.ts).
  */
-export const LOCAL_START = {
-  title: 'Get started with local organizing',
-  steps:
-    '1. Read the guide below. It takes ten minutes.\n2. Open [People](/people). The nearest stand first, each with their Discord name. Message the ones within reach on Discord: say who you are, and ask whether they’d like to join or meet up.\n3. Pick a first project under “Start a team project” on this page, and split its tasks among you.',
-  doc: 'local_organizing',
-} as const satisfies { title: string; steps: string; doc: DocId }
+export const LOCAL_START = 'Get started with local organizing'
 
 /** What a local group is, to a community that may become one. */
 export const LOCAL_GROUP =

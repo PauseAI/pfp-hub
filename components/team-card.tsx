@@ -107,7 +107,8 @@ export function NearbyTeam({
 }
 
 /**
- * A team's card (Spec 18): its name, its kind as a red stamp, a local team's town and miles, a
+ * A team's card (Spec 18): its name, its kind as a stamp, red on a local team and blue on a
+ * national one, a local team's town and miles, a
  * national team's description, how many are in it and who leads it. `standing` adds what the
  * volunteer is there.
  */
@@ -126,6 +127,7 @@ export function TeamCard({
       href={at(view.state, teamPage(team.slug))}
       title={team.name}
       kind={TEAM_KINDS[team.kind]}
+      tone={local ? 'red' : 'blue'}
       badge={standing && <RoleBadge role={team.role} />}
       testId={`card-${team.slug}`}
     >

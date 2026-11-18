@@ -30,8 +30,9 @@ import { PROJECT_KINDS, START, stateThatShows, type ProjectView, type View } fro
  */
 export function ProjectPage({ view, project }: { view: View; project: ProjectView }) {
   const isMine = project.creator?.id === view.me.id
-  // Everyone is in Get started: nobody joined it, and Discord is its first step.
-  const isStart = project.slug === START
+  // Everyone is in Get started: nobody joined it, and Discord is its first step. Nobody joined
+  // the quest that comes with a community either.
+  const isStart = project.slug === START || project.enrolls !== undefined
   const isMember = project.joined && !project.ended
   // A team's project is talked about in the team's channel. A project that is listed for
   // everyone has a channel of its own, and no other has one.

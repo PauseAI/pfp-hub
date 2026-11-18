@@ -63,6 +63,11 @@ export type Project = {
   docs?: readonly DocId[]
   /** How its creator ended it: it is among the past projects, and nothing of it is deleted. */
   ended?: 'done' | 'cancelled'
+  /**
+   * `community`: nobody joins it. Whoever creates or joins a local community is in it, and
+   * nobody else sees it.
+   */
+  enrolls?: 'community'
   /** Exists only in the later states (world/index.ts). */
   late?: true
 }
@@ -96,20 +101,50 @@ export const PROJECTS = [
       {
         title: 'Get started with local organizing',
         minutes: 10,
-        body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local teams within 50 miles of you.\n2. Join one of them. If there is none, create your local community: it takes a minute, and people who sign up near you will find it.\n3. Its page tells you what to do first.',
+        body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local teams within 50 miles of you.\n2. Join one of them. If there is none, create your local community: it takes a minute, and people who sign up near you will find it.\n3. With a community comes the quest “Getting started with local organizing”. You’ll find it among your projects.',
         action: OPEN_TEAMS,
       },
       {
         title: 'Find a project or a team',
         minutes: 15,
-        body: 'Look through [the projects you can join](/projects/browse). A quest is a set of steps you go through yourself; in a collab you take tasks and work on one goal with others. The national teams are in [Teams](/teams): Comms and Community engagement.\n\nJoin a project or apply to a team, then mark this done.',
-        action: { label: 'Browse projects', to: 'projects/browse' },
+        body: 'Look through [the national projects](/projects/browse) you can join. A quest is a set of steps you go through yourself; in a collab you take tasks and work on one goal with others. The national teams are in [Teams](/teams): Comms and Community engagement.\n\nJoin a project or apply to a team, then mark this done.',
+        action: { label: 'Browse national projects', to: 'projects/browse' },
       },
       {
         title: 'Write to your members of Congress',
         minutes: 2,
         body: '1. Open ControlAI’s tool and enter your address. It finds your representative and your two senators.\n2. It drafts the message for you. Add a sentence in your own words: personal messages count more.\n3. Sign and send. Their staff log your position and brief the lawmaker.',
         action: { label: 'Open act.controlai.org' },
+      },
+    ],
+  },
+  {
+    slug: 'local-organizing',
+    name: 'Getting started with local organizing',
+    kind: 'quest',
+    line: 'What to do first in your local community.',
+    time: 'About 1 hour',
+    join: 'open',
+    listing: 'unlisted',
+    enrolls: 'community',
+    steps: [
+      {
+        title: 'Read the guide',
+        minutes: 10,
+        body: 'The guide says what a local community does in its first weeks, and in what order.',
+        docs: ['local_organizing'],
+      },
+      {
+        title: 'Message the people near you',
+        minutes: 20,
+        body: '1. Open [People](/people). The nearest stand first, each with their Discord name.\n2. Message the ones within reach on Discord: say who you are, and ask whether they’d like to join or meet up.',
+        action: { label: 'Open People', to: 'people' },
+      },
+      {
+        title: 'Create your first team project',
+        minutes: 10,
+        body: '1. Open your community’s page in [Teams](/teams) and choose “Create team project”.\n2. Pick a template, like Flyering or Movie night. It brings the tasks and the how-to.\n3. Split the tasks among you.',
+        action: OPEN_TEAMS,
       },
     ],
   },
@@ -399,7 +434,7 @@ export const START: ProjectSlug = 'get-started'
 
 /**
  * What a project can be created from: a template fills in the form that creates it and brings
- * its tasks and its how-to along. A local team's page suggests them as first projects.
+ * its tasks and its how-to along.
  */
 export const TEMPLATES = [
   {

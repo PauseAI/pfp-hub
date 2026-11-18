@@ -50,7 +50,7 @@ export function ProjectsPage({ view }: { view: View }) {
               name="commitment"
               label="Yes, I renew my commitment: at least 5 hours a month."
               testId="renew"
-              className="mt-3"
+              className="mt-3 text-blue"
             />
           </Callout>
         )}
@@ -65,7 +65,7 @@ export function ProjectsPage({ view }: { view: View }) {
         </Grid>
       </Section>
 
-      <Section title="Join projects" testId="join">
+      <Section title="Join national projects" testId="join">
         <Grid>
           {recommended.map((project) => (
             <ProjectCard key={project.slug} view={view} project={project} />
@@ -77,7 +77,7 @@ export function ProjectsPage({ view }: { view: View }) {
             className="text-red underline hover:text-red-deep"
             data-testid="browse"
           >
-            Browse more projects
+            Browse more national projects
           </Link>
         </SmallLinks>
       </Section>
@@ -98,7 +98,10 @@ export function ProjectsPage({ view }: { view: View }) {
   )
 }
 
-/** "Browse more projects": every listed project, the recommended ones first. */
+/**
+ * "Browse more national projects": every project that is listed for everyone, the recommended
+ * ones first. A team's own project is not among them: it stands on its team's page.
+ */
 export function BrowseProjectsPage({ view }: { view: View }) {
   const listed = view.projects.filter((project) => project.listing === 'listed' && !project.ended)
   const rank = (slug: string) => (RECOMMENDED as readonly string[]).indexOf(slug)
@@ -109,7 +112,7 @@ export function BrowseProjectsPage({ view }: { view: View }) {
   return (
     <HubFrame view={view} tab="projects" wide>
       <Crumb href={at(view.state, 'projects')}>Projects</Crumb>
-      <PageHead eyebrow="Join projects" title="All projects" />
+      <PageHead eyebrow="Join national projects" title="All national projects" />
       <Grid>
         {projects.map((project) => (
           <ProjectCard key={project.slug} view={view} project={project} standing />
