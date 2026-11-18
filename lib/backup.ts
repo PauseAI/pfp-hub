@@ -63,7 +63,7 @@ export async function runBackup(): Promise<BackupResult> {
 // ── B2's native API ──────────────────────────────────────────────────────────────────────
 
 type B2Config = { keyId: string; appKey: string; bucket: string }
-type B2Auth = { authorizationToken: string; apiUrl: string; accountId: string }
+export type B2Auth = { authorizationToken: string; apiUrl: string; accountId: string }
 
 function b2Config(): B2Config | null {
   const { B2_KEY_ID: keyId, B2_APP_KEY: appKey, B2_BUCKET: bucket } = process.env
@@ -97,22 +97,40 @@ async function b2BucketId(auth: B2Auth, bucketName: string): Promise<string> {
   return buckets[0].bucketId
 }
 
-async function b2Upload(auth: B2Auth, bucketId: string, fileName: string, data: Buffer) {
-  const { uploadUrl, authorizationToken } = await b2Call<{
-    uploadUrl: string
-    authorizationToken: string
-  }>(auth, 'b2_get_upload_url', { bucketId })
-  const res = await fetch(uploadUrl, {
-    method: 'POST',
-    headers: {
-      Authorization: authorizationToken,
-      'X-Bz-File-Name': fileName,
-      'Content-Type': 'application/octet-stream',
-      'X-Bz-Content-Sha1': createHash('sha1').update(data).digest('hex'),
-    },
-    body: new Uint8Array(data),
-  })
-  if (!res.ok) throw new Error(`B2 b2_upload_file: ${res.status} ${await res.text()}`)
+export const UPLOAD_ATTEMPTS = 5
+
+/**
+ * B2 now and then answers an upload with 503 ("no tomes available": the storage behind that
+ * upload URL is full or busy; it failed the backup of 2026-11-18, 07:00 UTC) and wants a new
+ * upload URL and another try. Every failure is tried again so, up to UPLOAD_ATTEMPTS times,
+ * a second longer apart each time.
+ */
+export async function b2Upload(auth: B2Auth, bucketId: string, fileName: string, data: Buffer) {
+  const sha1 = createHash('sha1').update(data).digest('hex')
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const { uploadUrl, authorizationToken } = await b2Call<{
+        uploadUrl: string
+        authorizationToken: string
+      }>(auth, 'b2_get_upload_url', { bucketId })
+      const res = await fetch(uploadUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: authorizationToken,
+          'X-Bz-File-Name': fileName,
+          'Content-Type': 'application/octet-stream',
+          'X-Bz-Content-Sha1': sha1,
+        },
+        body: new Uint8Array(data),
+      })
+      if (res.ok) return
+      throw new Error(`B2 b2_upload_file: ${res.status} ${await res.text()}`)
+    } catch (error) {
+      if (attempt >= UPLOAD_ATTEMPTS) throw error
+      console.warn(`[backup] upload, attempt ${attempt} of ${UPLOAD_ATTEMPTS}, failed:`, error)
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000))
+    }
+  }
 }
 
 /** Deletes every version under PREFIX older than RETENTION_DAYS; returns how many. */
