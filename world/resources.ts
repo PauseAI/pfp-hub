@@ -21,3 +21,19 @@ export const DOCS = {
 } as const
 
 export type DocId = keyof typeof DOCS
+
+/** The Resources page: the Google Docs for everyone, in its groups. */
+export const RESOURCE_GROUPS = [
+  { name: 'Local organizing', docs: ['flyering', 'tabling', 'first_event', 'movie_night'] },
+  { name: 'Lobbying', docs: ['meeting_guide', 'meeting_request', 'handout'] },
+  { name: 'Talking about AI risk', docs: ['conversation_guide', 'news_stories'] },
+] as const satisfies readonly { name: string; docs: readonly DocId[] }[]
+
+/** And its tools. */
+export const TOOLS = [
+  {
+    slug: 'flyer-creator',
+    name: 'Flyer creator',
+    line: 'Our flyer with your event’s date and place on it, to print.',
+  },
+] as const

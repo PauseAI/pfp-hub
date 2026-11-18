@@ -32,6 +32,9 @@ export const LOCAL_ORGANIZING = {
   tags: ['local_group', 'flyering', 'events'],
 } as const satisfies { name: string; tags: readonly Tag[] }
 
+/** Where someone stands in the hub, as the pages name it beside their name. */
+export const STANDINGS = { trial: 'Trial member', member: 'Member' } as const
+
 export type Person = {
   id: string
   name: string
@@ -42,7 +45,7 @@ export type Person = {
   interests: readonly Tag[]
   discord: string
   /** In the hub: everyone starts with a month as a trial member. */
-  standing: 'trial' | 'member'
+  standing: keyof typeof STANDINGS
   /** "Tell us about yourself" and "Why do you care about AI risk?", as they answered. */
   about: string
   why: string

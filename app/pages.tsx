@@ -5,8 +5,11 @@ import { AcceptanceEmailPage } from '@/screens/acceptance-email'
 import { ApplyPage } from '@/screens/apply'
 import { BarePage } from '@/screens/bare'
 import { NewProjectPage } from '@/screens/new-project'
+import { PeoplePage } from '@/screens/people'
+import { ProfilePage } from '@/screens/profile'
 import { ProjectPage } from '@/screens/project'
 import { BrowseProjectsPage, PastProjectsPage, ProjectsPage } from '@/screens/projects'
+import { ResourcesPage } from '@/screens/resources'
 import { StepPage } from '@/screens/step'
 import { WaitingPage } from '@/screens/waiting'
 import { WelcomeEmailPage } from '@/screens/welcome-email'
@@ -48,20 +51,20 @@ export function pagesOf(state: StateId): Pages {
         ]),
       ]),
     ),
-    resources: bare(view, 'resources'),
+    resources: () => <ResourcesPage view={view} />,
     teams: bare(view, 'teams'),
     // Where a project's team and the people in it lead: a team's page, a profile.
     ...Object.fromEntries(
       view.teams.map((team) => [teamPage(team.slug), bare(view, 'teams', team.name)]),
     ),
-    people: bare(view, 'people'),
+    people: () => <PeoplePage view={view} />,
     ...Object.fromEntries(
       view.people.map((person) => [
         personPage(person.id, view.me.id),
-        bare(view, 'people', person.name),
+        () => <ProfilePage view={view} person={person} />,
       ]),
     ),
-    me: () => <BarePage view={view} title={view.me.name} />,
+    me: () => <ProfilePage view={view} person={view.me} />,
   }
 }
 

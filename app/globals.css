@@ -15,6 +15,10 @@
    - section titles, initials, the facts below a title, the small buttons in the rows of a list
      and body text are ink; a link in a text is ink too, underlined in blue, so that a text full
      of links tips no screen;
+   - a list of many rows (People, Resources) gives each row as much red as blue: a person's
+     standing is a small red stamp beside the blue icons of their facts, a doc's red mark stands
+     beside its blue icon, and its title has no blue line. On a profile the standing is the
+     head's red chip, beside the name and not above it, so that it scrolls with the title;
    - the prototype's own bar is ink and white: it counts for neither color. */
 @theme inline {
   --font-sans: var(--font-grotesk), 'Helvetica Neue', Helvetica, Arial, sans-serif;

@@ -115,7 +115,9 @@ export const TRIAL_DAYS = 30
 /** A local team counts as nearby within this many miles. */
 export const NEARBY_MILES = 50
 
-export type PersonView = Person & {
+export type PersonView = Omit<Person, 'discord'> & {
+  /** Their Discord name; null until they have joined our Discord (Get started's first step). */
+  discord: string | null
   /** From the volunteer; null for the volunteer themselves. */
   miles: number | null
 }
@@ -189,14 +191,22 @@ function build(state: StateId): View {
   // In the early moment the first volunteer is in no team and in no collab.
   const isIn = (id: PersonId) => late || id !== FIRST
   const home = PEOPLE.find((person) => person.id === me)!.zip
+  // Of the two volunteers the states say whether they have joined our Discord at this moment:
+  // Get started's first step. Everyone else has.
+  const onDiscord = (id: string) =>
+    Object.values(STATES)
+      .filter((state) => state.me === id && state.late === late)
+      .every((state) => (state.quests as Quests)['get-started']?.includes(0))
 
   const everyone = new Map<PersonId, PersonView>(
-    (PEOPLE as readonly Person[])
-      .filter(exists)
-      .map((person) => [
-        person.id as PersonId,
-        { ...person, miles: person.id === me ? null : milesBetween(home, person.zip) },
-      ]),
+    (PEOPLE as readonly Person[]).filter(exists).map((person) => [
+      person.id as PersonId,
+      {
+        ...person,
+        discord: onDiscord(person.id) ? person.discord : null,
+        miles: person.id === me ? null : milesBetween(home, person.zip),
+      },
+    ]),
   )
   const person = (id: PersonId) => found(everyone.get(id), `person ${id}`)
 
