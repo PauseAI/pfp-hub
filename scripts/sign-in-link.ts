@@ -2,7 +2,8 @@
 //
 // Prints a link that signs the person with this address in: valid 14 days, once. Until sign-in
 // mail can be delivered it is the only way into the hub. `--create` adds the person if nobody
-// has that address; `--admin` makes them an admin. It talks to the database in DATABASE_URL
+// has that address; `--admin` makes them an admin, and with that a member of the hub (the
+// project ",create hub v2", Spec 11). It talks to the database in DATABASE_URL
 // and builds the link from BETTER_AUTH_URL: to act on production, set both to production's
 // (README, Deploy).
 import './load-env'
@@ -33,7 +34,10 @@ async function main() {
   }
   person ??= await prisma.user.create({ data: { email, name: values.name ?? '' } })
   if (values.admin && !person.isAdmin) {
-    await prisma.user.update({ where: { id: person.id }, data: { isAdmin: true } })
+    await prisma.user.update({
+      where: { id: person.id },
+      data: { isAdmin: true, standing: 'member', acceptedAt: person.acceptedAt ?? new Date() },
+    })
   }
 
   console.log(await createSignInUrl(person.id, LINK_LIFETIME.welcome))
