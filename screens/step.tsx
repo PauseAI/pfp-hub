@@ -95,7 +95,13 @@ export function StepPage({
             </>
           ) : (
             <>
-              {step.action && <StepAction view={view} action={step.action} />}
+              {step.action && (
+                <StepAction
+                  view={view}
+                  action={step.action}
+                  done={canMark ? whenDone : undefined}
+                />
+              )}
               {step.workshop && (
                 <Out className={button.secondary} solid testId="recording">
                   Watch the recording
@@ -118,8 +124,19 @@ export function StepPage({
   )
 }
 
-/** The link a step acts on: a page of the hub, Discord's own button, or a link out of the hub. */
-function StepAction({ view, action }: { view: View; action: NonNullable<Step['action']> }) {
+/**
+ * The link a step acts on: a page of the hub, Discord's own button, or a link out of the hub.
+ * Connecting Discord is what does that step: its button leads where Mark done leads (`done`).
+ */
+function StepAction({
+  view,
+  action,
+  done,
+}: {
+  view: View
+  action: NonNullable<Step['action']>
+  done?: string
+}) {
   if (action.to) {
     return (
       <Link href={at(view.state, action.to)} className={button.primary} data-testid="step-action">
@@ -129,7 +146,7 @@ function StepAction({ view, action }: { view: View; action: NonNullable<Step['ac
   }
   if (action.discord) {
     return (
-      <Act className={button.discord} testId="step-action">
+      <Act to={done} className={button.discord} testId="step-action">
         {action.label}
       </Act>
     )

@@ -173,7 +173,7 @@ export function Choice({
               name={name}
               value={value}
               defaultChecked={value === defaultValue}
-              className="size-5 accent-blue"
+              className="size-5 flex-none accent-blue"
             />
             {label}
           </label>

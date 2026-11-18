@@ -59,7 +59,7 @@ export function ProjectsPage({ view }: { view: View }) {
         </Grid>
       </Section>
 
-      <Section title="Join a project" testId="join">
+      <Section title="Join projects" testId="join">
         <Grid>
           {recommended.map((project) => (
             <ProjectCard key={project.slug} view={view} project={project} />
@@ -103,7 +103,7 @@ export function BrowseProjectsPage({ view }: { view: View }) {
   return (
     <HubFrame view={view} tab="projects" wide>
       <Crumb href={at(view.state, 'projects')}>Projects</Crumb>
-      <PageHead eyebrow="Join a project" title="All projects" />
+      <PageHead eyebrow="Join projects" title="All projects" />
       <Grid>
         {projects.map((project) => (
           <ProjectCard key={project.slug} view={view} project={project} standing />

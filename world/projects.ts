@@ -132,13 +132,13 @@ export const PROJECTS = [
         title: 'Join the training call',
         minutes: 60,
         workshop: '2026-11-24',
-        body: 'An hour on video with the Community engagement team: how to flyer and run a table, what to say when someone stops, and what other communities have tried. Bring your questions.\n\nThe call is at 8 pm ET, every other Tuesday.',
+        body: 'An hour on video with the Community engagement team. They show how to flyer and run a table and what to say when someone stops, and you hear what other communities have tried.\n\nThe call is at 8 pm ET, every other Tuesday.',
         action: { label: 'RSVP' },
       },
       {
         title: 'Go flyering',
         minutes: 90,
-        body: '1. Make a flyer with the flyer creator in [Resources](/resources) and print 50.\n2. Pick a place where people walk slowly: a farmers market, the library steps, a campus quad.\n3. Go for an hour, with a second person if you can. The guide has an opening line, and answers to the five questions you’ll hear most.',
+        body: '1. Make a flyer with the flyer creator in [Resources](/resources) and print 50.\n2. Pick a place where people walk slowly, like a farmers market or the library steps.\n3. Go for an hour, with a second person if you can. The guide has an opening line, and answers to the five questions you’ll hear most.',
         docs: ['flyering'],
       },
       {
@@ -150,7 +150,7 @@ export const PROJECTS = [
       {
         title: 'Hold your first event',
         minutes: 240,
-        body: 'A movie night, a talk at the library, a meetup in a café: something that people who have only seen your flyer can come to. The resources have a plan for each.\n\n1. Start it as a project of your community, so that others can take tasks.\n2. Put it on Luma, and invite the people near you from [People](/people).',
+        body: 'Hold something that people who have only seen your flyer can come to. The resources have a plan for a movie night, for a talk at the library and for a meetup in a café.\n\n1. Start it as a project of your community, so that others can take tasks.\n2. Put it on Luma, and invite the people near you from [People](/people).',
         docs: ['first_event', 'movie_night'],
       },
       {
@@ -186,7 +186,7 @@ export const PROJECTS = [
       {
         title: 'Pick a news story',
         minutes: 15,
-        body: '1. Open this month’s list of stories.\n2. Pick one you could bring up at dinner: a new model, something a lab’s own researchers said, a bill in Congress.\n3. Read it, and write down in one sentence why it worries you.',
+        body: '1. Open this month’s list of stories.\n2. Pick one you could bring up at dinner, such as a new model or something a lab’s own researchers said.\n3. Read it, and write down in one sentence why it worries you.',
         docs: ['news_stories'],
       },
       {
@@ -218,7 +218,7 @@ export const PROJECTS = [
       {
         title: 'Read the resources',
         minutes: 30,
-        body: '1. Read the meeting guide: how a district office works, who you’ll meet there and what to ask for.\n2. Read the one-page handout, which you’ll leave behind.',
+        body: '1. Read the meeting guide. It covers who you’ll meet in a district office and what to ask for.\n2. Read the one-page handout, which you’ll leave behind.',
         docs: ['meeting_guide', 'handout'],
       },
       {
@@ -271,7 +271,7 @@ export const PROJECTS = [
       {
         title: 'Write and send your letter',
         minutes: 60,
-        body: '1. Write 150 to 200 words: the story you’re answering, why it worries you, what Congress should do.\n2. If you’d like an editor to read it first, post your draft in the Comms team’s channel.\n3. Send it through the paper’s letters form, with your name, town and phone number.',
+        body: '1. Write 150 to 200 words. Name the story you’re answering, and say why it worries you and what Congress should do.\n2. If you’d like an editor to read it first, post your draft in the Comms team’s channel.\n3. Send it through the paper’s letters form, with your name, town and phone number.',
       },
       {
         title: 'Report back',
