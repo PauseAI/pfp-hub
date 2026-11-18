@@ -17,7 +17,7 @@ import {
   textLink,
 } from '@/components/ui'
 import { eventDayLabel, minutesLabel } from '@/lib/format'
-import { at, personPage, projectPage, stepPage, teamPage } from '@/lib/links'
+import { at, personPage, projectApplyPage, projectPage, stepPage, teamPage } from '@/lib/links'
 import { PROJECT_KINDS, START, stateThatShows, type ProjectView, type View } from '@/world'
 
 /**
@@ -33,6 +33,9 @@ export function ProjectPage({ view, project }: { view: View; project: ProjectVie
   // Everyone is in Get started: nobody joined it, and Discord is its first step.
   const isStart = project.slug === START
   const isMember = project.joined && !project.ended
+  // A team's project is talked about in the team's channel. A project that is listed for
+  // everyone has a channel of its own, and no other has one.
+  const channel = project.team?.name ?? (project.listing === 'listed' ? project.name : null)
   return (
     <HubFrame view={view} tab="projects">
       {project.ended ? (
@@ -41,7 +44,13 @@ export function ProjectPage({ view, project }: { view: View; project: ProjectVie
         <Crumb href={at(view.state, 'projects')}>Projects</Crumb>
       )}
       <PageHead
-        eyebrow={PROJECT_KINDS[project.kind]}
+        // A member of a quest reads how far they are in the red chip: the head has no red
+        // button for them, since their next step is named in the list alone.
+        eyebrow={
+          isMember && project.steps.length > 0
+            ? `${PROJECT_KINDS[project.kind]} · ${project.done.length} of ${project.steps.length} done`
+            : PROJECT_KINDS[project.kind]
+        }
         title={project.name}
         badge={
           project.ended ? (
@@ -87,7 +96,7 @@ export function ProjectPage({ view, project }: { view: View; project: ProjectVie
             Until the core team approves it, only you and the people you invite see it.
           </p>
         )}
-        {isMember && !isStart && <DiscordBar name={project.name} />}
+        {isMember && !isStart && channel && <DiscordBar name={channel} />}
       </PageHead>
 
       <div data-testid="about">
@@ -138,25 +147,16 @@ export function ProjectPage({ view, project }: { view: View; project: ProjectVie
 
 /**
  * The one main action, beside the title. For whoever is not in the project: Join with one
- * click, or "Apply to join", as its creator set; Join leads to the state in which the volunteer
- * is in it, where one is. A project of a team that is not listed for everyone is joined from
- * within the team: whoever is not in it has "Join the team first", to the team's page. For a member of a quest: their next step. For the creator of a project
- * that waits for approval: inviting the people who may see it until then.
+ * click, or "Apply to join", as its creator set, which opens the creator's questions where
+ * there are any; Join leads to the state in which the volunteer is in it, where one is. A
+ * project of a team that is not listed for everyone is joined from within the team: whoever is
+ * not in it has "Join the team first", to the team's page. A member has none: a quest names
+ * their next step in its list. Except the creator of a project that waits for approval, who
+ * invites the people who may see it until then.
  */
 function MainAction({ view, project }: { view: View; project: ProjectView }) {
   const wide = `${button.primary} min-w-[150px]`
   if (project.joined) {
-    if (project.next !== null) {
-      return (
-        <Link
-          href={at(view.state, stepPage(project.slug, project.next + 1))}
-          className={button.primary}
-          data-testid="next-step"
-        >
-          Next: {project.steps[project.next].title} <Icon name="right" />
-        </Link>
-      )
-    }
     return project.listing === 'waiting' && project.creator?.id === view.me.id ? (
       <Act className={wide} testId="invite">
         Invite people
@@ -176,7 +176,15 @@ function MainAction({ view, project }: { view: View; project: ProjectView }) {
     )
   }
   if (project.join === 'application') {
-    return (
+    return project.questions ? (
+      <Link
+        href={at(view.state, projectApplyPage(project.slug))}
+        className={wide}
+        data-testid="apply"
+      >
+        Apply to join
+      </Link>
+    ) : (
       <Act className={wide} testId="apply">
         Apply to join
       </Act>

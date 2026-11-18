@@ -12,7 +12,7 @@ export * from './teams'
 // The invented world (README, The world): the one place people, teams and projects come from.
 // It has two moments. In the early one the first volunteer, Laura, has done nothing yet. In
 // the later one she is some weeks in: she has started the Asheville community, which three
-// others joined, is on trial in the Comms team and waits on the Lobbying team; and a second
+// others joined, is on trial in the Comms team and waits on the Community engagement team; and a second
 // volunteer, Marcus, who lives 4 miles from that community, has just been accepted. A state
 // is one of the two volunteers at one of the two moments, as `STATES` says; `viewOf` gives a
 // page what that volunteer sees.
@@ -33,8 +33,7 @@ const JUST_ACCEPTED: Quests = { 'get-started': [] }
 
 const SOME_WEEKS_IN: Quests = {
   'get-started': [0, 2, 3],
-  'start-organizing-locally': [0, 1],
-  'letter-to-the-editor': [0],
+  'meet-your-representative': [0, 1],
 }
 
 /**
@@ -67,7 +66,7 @@ export const STATES = {
     quests: JUST_ACCEPTED,
   },
   active: {
-    line: 'Some weeks in: started a local community, on trial in the Comms team, waiting on the Lobbying team, Get started half done, a project of her own.',
+    line: 'Some weeks in: started a local community, on trial in the Comms team, waiting on the Community engagement team, Get started half done, a project of her own.',
     me: 'laura',
     hub: 'accepted',
     late: true,
@@ -125,12 +124,12 @@ export type PersonView = Omit<Person, 'discord'> & {
 export type TeamView = Omit<Team, 'people'> & {
   /** What the volunteer is in it; null if nothing. */
   role: Role | null
-  /** Whether they are in it: its lead, a member or a trial member. An application that waits is not. */
+  /** Whether they are in it: its lead, a team member or a trial team member. An application that waits is not. */
   joined: boolean
   /** A local team's miles from the volunteer. */
   miles: number | null
   lead: PersonView | null
-  /** Its lead, members and trial members; whoever only applied is not among them. */
+  /** Its lead, team members and trial team members; whoever only applied is not among them. */
   people: { person: PersonView; role: Exclude<Role, 'applied'> }[]
 }
 
@@ -261,14 +260,6 @@ function build(state: StateId): View {
     })
     // One that waits to be listed: only for its creator and whoever they invited.
     .filter((project) => project.listing !== 'waiting' || project.joined)
-  for (const { name, startQuest } of teams) {
-    if (startQuest)
-      found(
-        projects.find((project) => project.slug === startQuest),
-        `the quest ${name} starts with`,
-      )
-  }
-
   return {
     state,
     me: person(me),

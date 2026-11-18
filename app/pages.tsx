@@ -2,7 +2,10 @@ import type { ReactNode } from 'react'
 import {
   at,
   becomeGroupPage,
+  EDIT_PROFILE,
+  newProjectPage,
   personPage,
+  projectApplyPage,
   projectPage,
   stepPage,
   teamApplyPage,
@@ -10,20 +13,28 @@ import {
   teamProjectPage,
 } from '@/lib/links'
 import { AcceptanceEmailPage } from '@/screens/acceptance-email'
-import { BecomeGroupPage, LeadPage, TeamApplyPage } from '@/screens/application'
+import { BecomeGroupPage, LeadPage, ProjectApplyPage, TeamApplyPage } from '@/screens/application'
 import { ApplyPage } from '@/screens/apply'
 import { NewProjectPage } from '@/screens/new-project'
 import { PeoplePage } from '@/screens/people'
-import { ProfilePage } from '@/screens/profile'
+import { EditProfilePage, ProfilePage } from '@/screens/profile'
 import { ProjectPage } from '@/screens/project'
 import { BrowseProjectsPage, PastProjectsPage, ProjectsPage } from '@/screens/projects'
 import { ResourcesPage } from '@/screens/resources'
 import { StepPage } from '@/screens/step'
-import { suggestionsOf, TeamPage, TeamProjectPage } from '@/screens/team'
+import { TeamPage, TeamProjectPage } from '@/screens/team'
 import { LocalTeamsPage, NewCommunityPage, TeamsPage } from '@/screens/teams'
 import { WaitingPage } from '@/screens/waiting'
 import { WelcomeEmailPage } from '@/screens/welcome-email'
-import { inLocalTeam, STATE_IDS, viewOf, type StateId, type TeamView, type View } from '@/world'
+import {
+  inLocalTeam,
+  STATE_IDS,
+  TEMPLATES,
+  viewOf,
+  type StateId,
+  type TeamView,
+  type View,
+} from '@/world'
 
 // Every page of the prototype (README, Addresses). A page's address is /<state>/<page>/, and
 // `pagesOf` says for one state which pages it has and what stands there. From this table come
@@ -49,9 +60,16 @@ export function pagesOf(state: StateId): Pages {
     '': view.days === 0 ? () => <AcceptanceEmailPage view={view} /> : projects,
     projects,
     'projects/browse': () => <BrowseProjectsPage view={view} />,
-    'projects/new': () => <NewProjectPage view={view} />,
+    // "Create a project": the form, empty and filled in from each template.
+    ...Object.fromEntries(
+      [undefined, ...TEMPLATES].map((template) => [
+        newProjectPage(template?.slug),
+        () => <NewProjectPage view={view} template={template} />,
+      ]),
+    ),
     'projects/past': () => <PastProjectsPage view={view} />,
-    // Every project the volunteer may see, and below a quest each of its steps.
+    // Every project the volunteer may see; below a quest each of its steps, and below one that
+    // asks its applicants questions the application, for whoever is not in it.
     ...Object.fromEntries(
       view.projects.flatMap((project) => [
         [projectPage(project.slug), () => <ProjectPage view={view} project={project} />],
@@ -59,6 +77,14 @@ export function pagesOf(state: StateId): Pages {
           stepPage(project.slug, index + 1),
           () => <StepPage view={view} project={project} index={index} />,
         ]),
+        ...(project.questions && !project.joined && !project.ended
+          ? [
+              [
+                projectApplyPage(project.slug),
+                () => <ProjectApplyPage view={view} project={project} />,
+              ],
+            ]
+          : []),
       ]),
     ),
     resources: () => <ResourcesPage view={view} />,
@@ -76,13 +102,14 @@ export function pagesOf(state: StateId): Pages {
       ]),
     ),
     me: () => <ProfilePage view={view} person={view.me} />,
+    [EDIT_PROFILE]: () => <EditProfilePage view={view} />,
   }
 }
 
 /**
  * A team's page, and below it what the volunteer can do there: apply, where one applies and
- * they have not; as a member start a team project, from nothing or from a suggestion, and in
- * a community apply to become a local group.
+ * they have not; as a member start a team project, from nothing or from a template, and in a
+ * community apply to become a local group.
  */
 function teamPages(view: View, team: TeamView): Pages {
   const pages: Pages = { [teamPage(team.slug)]: () => <TeamPage view={view} team={team} /> }
@@ -90,9 +117,9 @@ function teamPages(view: View, team: TeamView): Pages {
     pages[teamApplyPage(team.slug)] = () => <TeamApplyPage view={view} team={team} />
   }
   if (team.joined) {
-    for (const suggestion of [undefined, ...suggestionsOf(team)]) {
-      pages[teamProjectPage(team.slug, suggestion?.slug)] = () => (
-        <TeamProjectPage view={view} team={team} suggestion={suggestion} />
+    for (const template of [undefined, ...TEMPLATES]) {
+      pages[teamProjectPage(team.slug, template?.slug)] = () => (
+        <TeamProjectPage view={view} team={team} template={template} />
       )
     }
     if (team.kind === 'community') {

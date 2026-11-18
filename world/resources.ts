@@ -2,6 +2,7 @@
 // a link to one opens nothing (components/mock.tsx).
 
 export const DOCS = {
+  local_organizing: 'Get started with local organizing',
   flyering: 'Flyering: where to stand and what to say',
   tabling: 'Running a table',
   signup_sheet: 'Sign-up sheet to print',
@@ -12,7 +13,6 @@ export const DOCS = {
   meeting_guide: 'Meeting your representative',
   meeting_request: 'Meeting request to copy',
   handout: 'One-page handout for lawmakers',
-  letter_guide: 'Letters to the editor that got printed',
   posting_guide: 'How we post',
   press_list: 'Reporters we have talked to',
   newsletter_plan: 'Newsletter: plan for the next three issues',
@@ -26,7 +26,10 @@ export type DocId = keyof typeof DOCS
 
 /** The Resources page: the Google Docs for everyone, in its groups. */
 export const RESOURCE_GROUPS = [
-  { name: 'Local organizing', docs: ['flyering', 'tabling', 'first_event', 'movie_night'] },
+  {
+    name: 'Local organizing',
+    docs: ['local_organizing', 'flyering', 'tabling', 'first_event', 'movie_night'],
+  },
   { name: 'Lobbying', docs: ['meeting_guide', 'meeting_request', 'handout'] },
   { name: 'Talking about AI risk', docs: ['conversation_guide', 'news_stories'] },
 ] as const satisfies readonly { name: string; docs: readonly DocId[] }[]

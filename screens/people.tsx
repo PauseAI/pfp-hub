@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { HubFrame } from '@/components/hub-frame'
 import { PeopleFilter } from '@/components/people-filter'
-import { Facts, Initials, Interests, Invite } from '@/components/person'
+import { Facts, Initials, Interests } from '@/components/person'
 import { PageHead } from '@/components/ui'
 import { at, personPage } from '@/lib/links'
 import { HOURS, STANDINGS, TAGS, type Hours, type PersonView, type View } from '@/world'
@@ -38,8 +38,8 @@ export function PeoplePage({ view }: { view: View }) {
 }
 
 /**
- * One person of the list. The name's link lies over the whole row, the invitation above it.
- * Beside the name, as a small red stamp like a card's: "Trial member" or "Member".
+ * One person of the list. The name's link lies over the whole row. Beside the name, as a small
+ * red stamp like a card's: "Trial member" or "Member".
  */
 function PersonRow({ view, person }: { view: View; person: PersonView }) {
   return (
@@ -65,7 +65,6 @@ function PersonRow({ view, person }: { view: View; person: PersonView }) {
         </ul>
         <Interests person={person} />
       </div>
-      <Invite view={view} person={person} className="relative" />
     </>
   )
 }

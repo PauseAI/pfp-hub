@@ -65,9 +65,9 @@ export function JoinTeam({
 }
 
 /**
- * A local team near the volunteer, with its way in on it (Spec 14.4, 18): its name, kind, miles
- * and members, and Join or "Apply to join", in red on the one that is the page's main action.
- * `label` says in a word why it is there.
+ * A local team near the volunteer, with its way in on it (Spec 14.4, 18): its kind as a stamp,
+ * like a card's, its name, miles and members, and Join or "Apply to join", in red on the one
+ * that is the page's main action. `label` says in a word why it is there.
  */
 export function NearbyTeam({
   view,
@@ -82,6 +82,7 @@ export function NearbyTeam({
 }) {
   return (
     <Callout
+      kind={TEAM_KINDS[team.kind]}
       label={label}
       title={
         <Link
@@ -98,8 +99,8 @@ export function NearbyTeam({
       testId="nearby"
     >
       <p>
-        {TEAM_KINDS[team.kind]}
-        {team.miles !== null && ` · ${milesLabel(team.miles)}`} · {membersLabel(team.people.length)}
+        {team.miles !== null && `${milesLabel(team.miles)} · `}
+        {membersLabel(team.people.length)}
       </p>
     </Callout>
   )

@@ -1,7 +1,6 @@
-import { initialsOf, milesLabel } from '@/lib/format'
-import { HOURS, NEARBY_MILES, TAGS, type PersonView, type Tag, type View } from '@/world'
-import { Act } from './mock'
-import { button, MetaItem } from './ui'
+import { activeLabel, initialsOf, milesLabel } from '@/lib/format'
+import { HOURS, TAGS, type PersonView, type Tag } from '@/world'
+import { MetaItem } from './ui'
 
 // What People and a profile say of a person in the same way.
 
@@ -19,8 +18,9 @@ export function Initials({ name, className }: { name: string; className: string 
 
 /**
  * The facts below a name, for a list to hold (`MetaList` on a profile, a smaller one in a row
- * of People): town and state with the miles from the volunteer, hours a week, and the Discord
- * name of whoever has joined our Discord. Never an email address.
+ * of People): town and state with the miles from the volunteer, hours a week, when they were
+ * last active, and the Discord name of whoever has joined our Discord, in bold ink: it is how
+ * to reach them. Never an email address.
  */
 export function Facts({ person }: { person: PersonView }) {
   return (
@@ -30,16 +30,21 @@ export function Facts({ person }: { person: PersonView }) {
         {person.miles !== null && ` · ${milesLabel(person.miles)}`}
       </MetaItem>
       <MetaItem icon="clock">{HOURS[person.hours]} a week</MetaItem>
+      <MetaItem icon="pulse">
+        <span data-testid="last-active">{activeLabel(person.active)}</span>
+      </MetaItem>
       {person.discord && (
         <MetaItem icon="message">
-          <span data-testid="discord-name">Discord: {person.discord}</span>
+          <span className="font-bold text-ink" data-testid="discord-name">
+            Discord: {person.discord}
+          </span>
         </MetaItem>
       )}
     </>
   )
 }
 
-/** What someone would like to help with: the tags they picked when they applied, in the tags' order. */
+/** What someone would like to help with: the tags they picked, in the tags' order. */
 export function Interests({ person }: { person: PersonView }) {
   const picked = (Object.keys(TAGS) as Tag[]).filter((tag) => person.interests.includes(tag))
   return (
@@ -50,34 +55,5 @@ export function Interests({ person }: { person: PersonView }) {
         </li>
       ))}
     </ul>
-  )
-}
-
-/**
- * "Invite to <community>": whoever is in a local community has it beside someone nearby who is
- * not in it. Nothing for everyone else. `className` places it.
- */
-export function Invite({
-  view,
-  person,
-  className = '',
-}: {
-  view: View
-  person: PersonView
-  className?: string
-}) {
-  const community = view.teams.find((team) => team.kind === 'community' && team.role !== null)
-  if (
-    !community ||
-    person.miles === null ||
-    person.miles > NEARBY_MILES ||
-    community.people.some((entry) => entry.person.id === person.id)
-  ) {
-    return null
-  }
-  return (
-    <Act className={`${button.small} ${className}`} testId="invite">
-      Invite to {community.name}
-    </Act>
   )
 }

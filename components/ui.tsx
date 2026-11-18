@@ -110,15 +110,18 @@ export function MetaItem({ icon, children }: { icon: IconName; children: ReactNo
 /**
  * Below a page's head: what the hub asks of the volunteer at this moment, and the one thing to
  * do about it. Like the head itself it pairs a blue title with its red `action`, which stands
- * beside the text (on a phone below it). `label` says in a word why it is there.
+ * beside the text (on a phone below it). `kind` says what the thing is, as a card's stamp does;
+ * `label` says in a word why it is there.
  */
 export function Callout({
+  kind,
   label,
   title,
   action,
   testId,
   children,
 }: {
+  kind?: string
   label?: string
   title: ReactNode
   action: ReactNode
@@ -131,9 +134,14 @@ export function Callout({
       data-testid={testId}
     >
       <div className="min-w-0 flex-1 basis-[260px]">
-        {label && (
-          <p className="mb-1 text-xs font-extrabold tracking-[0.07em] text-blue uppercase">
-            {label}
+        {(kind || label) && (
+          <p className="mb-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            {kind && <Stamp>{kind}</Stamp>}
+            {label && (
+              <span className="text-xs font-extrabold tracking-[0.07em] text-blue uppercase">
+                {label}
+              </span>
+            )}
           </p>
         )}
         <p className="text-[22px] leading-tight font-extrabold tracking-[-0.02em] text-blue">
@@ -201,21 +209,11 @@ export function SmallLinks({ children }: { children: ReactNode }) {
 
 /**
  * At the foot of a page, below a rule: the way to apply for more, as today's "Want to do more?"
- * has it, in red. `children` stand beside it.
+ * has it, in red.
  */
-export function FootLink({
-  href,
-  testId,
-  label,
-  children,
-}: {
-  href: string
-  testId: string
-  label: string
-  children?: ReactNode
-}) {
+export function FootLink({ href, testId, label }: { href: string; testId: string; label: string }) {
   return (
-    <div className="mt-11 flex flex-wrap items-center gap-x-6 gap-y-2 border-t-2 border-ink pt-6">
+    <div className="mt-11 border-t-2 border-ink pt-6">
       <Link
         href={href}
         className="text-xl font-bold text-red underline hover:text-red-deep sm:text-[22px]"
@@ -223,7 +221,6 @@ export function FootLink({
       >
         {label}
       </Link>
-      {children}
     </div>
   )
 }
@@ -240,10 +237,24 @@ export function Empty({ testId, children }: { testId?: string; children: ReactNo
   )
 }
 
+/** In a word what a thing is, as a small outlined stamp: Quest or Collab, a team's kind. */
+export function Stamp({ tone = 'red', children }: { tone?: 'red' | 'blue'; children: ReactNode }) {
+  return (
+    <span
+      className={`border-2 px-[5px] text-[11px] leading-[1.45] font-extrabold tracking-[0.08em] whitespace-nowrap uppercase ${
+        tone === 'blue' ? 'border-blue text-blue' : 'border-red text-red'
+      }`}
+      data-testid="stamp"
+    >
+      {children}
+    </span>
+  )
+}
+
 /**
  * A card has no button: its title is a link stretched over the whole card, and the arrow only
- * says that it opens a page. `kind` says in a word what the thing is, as a small stamp in the
- * color `tone`. A link inside a card needs `relative` to lie above the title's.
+ * says that it opens a page. `kind` says in a word what the thing is, as a stamp in the color
+ * `tone`. A link inside a card needs `relative` to lie above the title's.
  */
 export function Card({
   href,
@@ -272,17 +283,7 @@ export function Card({
     >
       {(kind || badge) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {kind ? (
-            <span
-              className={`border-2 px-[5px] text-[11px] leading-[1.45] font-extrabold tracking-[0.08em] whitespace-nowrap uppercase ${
-                tone === 'blue' ? 'border-blue text-blue' : 'border-red text-red'
-              }`}
-            >
-              {kind}
-            </span>
-          ) : (
-            <span />
-          )}
+          {kind ? <Stamp tone={tone}>{kind}</Stamp> : <span />}
           {badge}
         </div>
       )}
@@ -350,6 +351,22 @@ export function Chip({ children }: { children: ReactNode }) {
     <span className="bg-red px-2 py-[3px] text-[13px] leading-[1.3] font-extrabold tracking-[0.07em] whitespace-nowrap text-white uppercase">
       {children}
     </span>
+  )
+}
+
+/**
+ * What a page says about its team or project, folded away for whoever is in it already, as
+ * today's stream page folds its description: `title` opens it.
+ */
+export function Folded({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="group border-2 border-ink bg-paper" data-testid="about">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-bold [&::-webkit-details-marker]:hidden">
+        {title}
+        <Icon name="down" className="text-red group-open:rotate-180" />
+      </summary>
+      <div className="px-4 pb-4">{children}</div>
+    </details>
   )
 }
 

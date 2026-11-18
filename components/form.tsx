@@ -4,17 +4,15 @@ import { useId, type ComponentProps, type ReactNode } from 'react'
 // form sends anything: its fields can be filled in, and its button is an `Act`
 // (components/mock.tsx). So the card is no <form>, which Enter would send.
 
-const LABEL = 'text-[17px] font-bold'
-const INPUT =
+export const LABEL = 'text-[17px] font-bold'
+export const INPUT =
   'w-full border-2 border-ink bg-white px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none'
+export const FORM_CARD = 'flex flex-col gap-5 border-2 border-ink bg-paper p-[18px] sm:p-6'
 
 /** The frame of a form. */
 export function FormCard({ testId, children }: { testId: string; children: ReactNode }) {
   return (
-    <div
-      className="flex flex-col gap-5 border-2 border-ink bg-paper p-[18px] sm:p-6"
-      data-testid={testId}
-    >
+    <div className={FORM_CARD} data-testid={testId}>
       {children}
     </div>
   )
@@ -25,7 +23,12 @@ export function FormActions({ children }: { children: ReactNode }) {
   return <div className="flex flex-wrap items-center gap-3">{children}</div>
 }
 
-type Field = { name: string; label: string; defaultValue?: string }
+/** `optional` says so beside the label: a field that may stay empty. */
+type Field = { name: string; label: string; defaultValue?: string; optional?: boolean }
+
+function Optional() {
+  return <span className="font-normal text-muted"> (optional)</span>
+}
 
 /** A line of small print: between a label and its field, or below a box to tick. */
 export function Note({ of, children }: { of: string; children: ReactNode }) {
@@ -45,6 +48,7 @@ export function TextField({
   name,
   label,
   defaultValue,
+  optional,
   before,
   note,
   ...input
@@ -66,6 +70,7 @@ export function TextField({
     <div className="flex flex-col gap-1.5" data-field={name}>
       <label htmlFor={id} className={LABEL}>
         {label}
+        {optional && <Optional />}
       </label>
       {note && <Note of={name}>{note}</Note>}
       <div className="flex items-center gap-2">
@@ -76,10 +81,7 @@ export function TextField({
   )
 }
 
-/**
- * Several lines; it grows with its text where the browser can do that. `note` as above.
- * `optional` says so beside the label.
- */
+/** Several lines; it grows with its text where the browser can do that. `note` as above. */
 export function TextArea({
   name,
   label,
@@ -89,7 +91,7 @@ export function TextArea({
   optional,
   testId,
   ...textarea
-}: Field & { rows?: number; note?: ReactNode; optional?: boolean; testId?: string } & Pick<
+}: Field & { rows?: number; note?: ReactNode; testId?: string } & Pick<
     ComponentProps<'textarea'>,
     'required' | 'maxLength'
   >) {
@@ -98,7 +100,7 @@ export function TextArea({
     <div className="flex flex-col gap-1.5" data-field={name}>
       <label htmlFor={id} className={LABEL}>
         {label}
-        {optional && <span className="font-normal text-muted"> (optional)</span>}
+        {optional && <Optional />}
       </label>
       {note && <Note of={name}>{note}</Note>}
       <textarea
@@ -121,12 +123,14 @@ export function CheckBox({
   name,
   label,
   defaultChecked = false,
+  required,
   testId,
   className = '',
 }: {
   name: string
   label: string
   defaultChecked?: boolean
+  required?: boolean
   testId: string
   className?: string
 }) {
@@ -136,6 +140,7 @@ export function CheckBox({
         type="checkbox"
         name={name}
         defaultChecked={defaultChecked}
+        required={required}
         className="size-5 flex-none accent-ink"
         data-testid={testId}
       />
@@ -150,6 +155,7 @@ export function Choice({
   legend,
   options,
   defaultValue,
+  required,
   testId,
 }: {
   name: string
@@ -157,6 +163,7 @@ export function Choice({
   /** Value and label, in the order they stand. */
   options: Record<string, string>
   defaultValue?: string
+  required?: boolean
   testId: string
 }) {
   return (
@@ -173,6 +180,7 @@ export function Choice({
               name={name}
               value={value}
               defaultChecked={value === defaultValue}
+              required={required}
               className="size-5 flex-none accent-blue"
             />
             {label}
@@ -184,14 +192,14 @@ export function Choice({
 }
 
 /**
- * Any of several, as tags to pick: each a box to tick that shows as a tag, blue once picked.
- * `first` is a group that stands before the others, under its name.
+ * Any of several, as tags to pick: each a box to tick that shows as a tag, ink once picked.
+ * Ink, because a form may hold many picked tags, and they should tip no screen's balance of
+ * red and blue.
  */
 export function TagPicker({
   name,
   legend,
   tags,
-  first,
   picked = [],
   testId,
 }: {
@@ -199,37 +207,28 @@ export function TagPicker({
   legend: string
   /** Value and label, in the order they stand. */
   tags: Record<string, string>
-  first?: { name: string; tags: readonly string[] }
   picked?: readonly string[]
   testId: string
 }) {
-  const tag = (value: string) => (
-    <label
-      key={value}
-      className="inline-flex cursor-pointer items-center border-2 border-line bg-white px-3 py-1.5 text-[15px] font-semibold hover:border-blue has-checked:border-blue has-checked:bg-blue has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue"
-    >
-      <input
-        type="checkbox"
-        name={name}
-        value={value}
-        defaultChecked={picked.includes(value)}
-        className="sr-only"
-      />
-      {tags[value]}
-    </label>
-  )
-  const others = Object.keys(tags).filter((value) => !first?.tags.includes(value))
   return (
     <fieldset>
       <legend className={`${LABEL} mb-2`}>{legend}</legend>
-      <div className="flex flex-col gap-3" data-testid={testId}>
-        {first && (
-          <div className="border-l-4 border-blue bg-paper-2 px-3.5 py-3">
-            <p className="mb-2 text-[15px] font-bold">{first.name}</p>
-            <div className="flex flex-wrap gap-2">{first.tags.map(tag)}</div>
-          </div>
-        )}
-        <div className="flex flex-wrap gap-2">{others.map(tag)}</div>
+      <div className="flex flex-wrap gap-2" data-testid={testId}>
+        {Object.entries(tags).map(([value, label]) => (
+          <label
+            key={value}
+            className="relative inline-flex cursor-pointer items-center border-2 border-line bg-white px-3 py-1.5 text-[15px] font-semibold hover:border-ink has-checked:border-ink has-checked:bg-ink has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue"
+          >
+            <input
+              type="checkbox"
+              name={name}
+              value={value}
+              defaultChecked={picked.includes(value)}
+              className="sr-only"
+            />
+            {label}
+          </label>
+        ))}
       </div>
     </fieldset>
   )

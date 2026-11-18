@@ -1,7 +1,8 @@
 import Link from 'next/link'
+import { Choice, FormActions, FormCard, TagPicker, TextArea, TextField } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { Act } from '@/components/mock'
-import { Facts, Initials, Interests, Invite } from '@/components/person'
+import { Facts, Initials, Interests } from '@/components/person'
 import {
   Block,
   button,
@@ -9,19 +10,30 @@ import {
   Crumb,
   MetaList,
   PageHead,
+  PrivacyLink,
   quietAction,
   textLink,
 } from '@/components/ui'
 import { firstNameOf } from '@/lib/format'
-import { at, teamPage } from '@/lib/links'
-import { ROLES, STANDINGS, stateThatShows, TEAM_KINDS, type PersonView, type View } from '@/world'
+import { at, EDIT_PROFILE, teamPage } from '@/lib/links'
+import {
+  HOURS,
+  ROLES,
+  STANDINGS,
+  stateThatShows,
+  TAGS,
+  TEAM_KINDS,
+  type PersonView,
+  type View,
+} from '@/world'
 
 /**
  * A profile (Spec 20), the volunteer's own and anybody's: today's, with the town in place of
- * the state, the interests as tags where the answer on work stood, and the teams. "Trial
- * member" or "Member" is the red chip of the page's head: beside the name, so that both colors
- * stay in view as the page scrolls. One's own shows an application that waits and has Edit,
- * Sign out and Delete account, as today; another's has the way back to People.
+ * the state, the interests as tags where the answer on work stood, the answer on experience,
+ * and the teams. "Trial member" or "Member" is the red chip of the page's head: beside the
+ * name, so that both colors stay in view as the page scrolls. One's own shows an application
+ * that waits and has Edit, Sign out and Delete account, as today; another's has the way back
+ * to People.
  */
 export function ProfilePage({ view, person }: { view: View; person: PersonView }) {
   const own = person.id === view.me.id
@@ -41,18 +53,15 @@ export function ProfilePage({ view, person }: { view: View; person: PersonView }
         title={person.name}
         badge={<Chip>{STANDINGS[person.standing]}</Chip>}
         action={
-          own ? (
-            !person.discord && (
-              <Act
-                to={connectedIn ? at(connectedIn, 'me') : undefined}
-                className={button.discord}
-                testId="connect-discord"
-              >
-                Connect Discord
-              </Act>
-            )
-          ) : (
-            <Invite view={view} person={person} />
+          own &&
+          !person.discord && (
+            <Act
+              to={connectedIn ? at(connectedIn, 'me') : undefined}
+              className={button.discord}
+              testId="connect-discord"
+            >
+              Connect Discord
+            </Act>
           )
         }
         before={
@@ -76,6 +85,12 @@ export function ProfilePage({ view, person }: { view: View; person: PersonView }
           {first ? `What ${first} would like to help with` : 'What you’d like to help with'}
         </p>
         <Interests person={person} />
+        <div className="prose">
+          <p className={`${question} font-sans`}>
+            {first ? `${first}’s experience with this` : 'Your experience with this'}
+          </p>
+          <p data-testid="experience">{person.experience}</p>
+        </div>
       </Block>
 
       {teams.length > 0 && (
@@ -97,9 +112,13 @@ export function ProfilePage({ view, person }: { view: View; person: PersonView }
 
       {own && (
         <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 border-t-2 border-ink pt-6">
-          <Act className={button.primary} testId="edit-profile">
+          <Link
+            href={at(view.state, EDIT_PROFILE)}
+            className={button.primary}
+            data-testid="edit-profile"
+          >
             Edit
-          </Act>
+          </Link>
           <Act className={`${quietAction} min-h-11`} testId="sign-out">
             Sign out
           </Act>
@@ -108,6 +127,62 @@ export function ProfilePage({ view, person }: { view: View; person: PersonView }
           </Act>
         </div>
       )}
+    </HubFrame>
+  )
+}
+
+/**
+ * The form of one's own profile, behind Edit: today's fields, and what the application asked
+ * that one may change later: the interests, the experience and the hours a week. Save leads
+ * back to the profile.
+ */
+export function EditProfilePage({ view }: { view: View }) {
+  const { me } = view
+  const back = at(view.state, 'me')
+  return (
+    <HubFrame view={view}>
+      <Crumb href={back}>Your profile</Crumb>
+      <PageHead eyebrow="Your profile" title="Edit" />
+      <FormCard testId="profile-form">
+        <TextField name="name" label="Name" defaultValue={me.name} />
+        <TextField name="zip" label="ZIP code" defaultValue={me.zip} />
+        <TextArea name="about" label="Tell us about yourself" defaultValue={me.about} rows={3} />
+        <TextArea
+          name="why"
+          label="Why do you care about AI risk?"
+          defaultValue={me.why}
+          rows={3}
+        />
+        <TagPicker
+          name="interests"
+          legend="What would you like to help with?"
+          tags={TAGS}
+          picked={me.interests}
+          testId="interests"
+        />
+        <TextArea
+          name="experience"
+          label="What experience do you have with this?"
+          defaultValue={me.experience}
+          rows={3}
+        />
+        <Choice
+          name="hours"
+          legend="How many hours a week would you like to volunteer?"
+          options={HOURS}
+          defaultValue={me.hours}
+          testId="hours"
+        />
+        <FormActions>
+          <Act to={back} className={button.primary} testId="save-profile">
+            Save
+          </Act>
+          <Link href={back} className={`${quietAction} px-1.5`}>
+            Cancel
+          </Link>
+          <PrivacyLink />
+        </FormActions>
+      </FormCard>
     </HubFrame>
   )
 }

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { CheckBox } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { Act } from '@/components/mock'
 import { ProjectCard } from '@/components/project-card'
@@ -19,8 +20,8 @@ import { inLocalTeam, nearbyTeams, RECOMMENDED, type View } from '@/world'
 
 /**
  * Projects, the page the hub opens on (Spec 14), top to bottom: what the hub asks at this
- * moment, if anything (the local team nearby, for whoever is in none; whether to stay on, once
- * the trial month is over); your projects, Get started among them from the first minute; the
+ * moment, if anything (the local team nearby, for whoever is in none; whether to renew the
+ * commitment and ask to become a permanent member, once the trial month is over); your projects, Get started among them from the first minute; the
  * recommended projects you are not in, with the way to all of them; "Create a project" and
  * "Past projects".
  */
@@ -37,15 +38,20 @@ export function ProjectsPage({ view }: { view: View }) {
       <PageHead eyebrow={`Hi ${firstNameOf(view.me.name)}`} title="Projects">
         {view.monthEnd && view.me.standing === 'trial' && (
           <Callout
-            title="Your first month is over."
+            title="Your first month is over. Do you want to become a permanent member?"
             action={
               <Act className={button.primary} testId="stay-on">
-                Stay on as a member
+                Send request
               </Act>
             }
             testId="month-end"
           >
-            <p>Did you get to your 5 hours?</p>
+            <CheckBox
+              name="commitment"
+              label="Yes, I renew my commitment: at least 5 hours a month."
+              testId="renew"
+              className="mt-3"
+            />
           </Callout>
         )}
         {nearby && <NearbyTeam view={view} team={nearby} label="Near you" />}

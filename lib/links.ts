@@ -17,6 +17,16 @@ export function projectPage(slug: string): string {
   return `projects/${slug}`
 }
 
+/** "Create a project": the form, empty or filled in from a template. */
+export function newProjectPage(template?: string): string {
+  return template ? `projects/new/${template}` : 'projects/new'
+}
+
+/** The application to a project whose creator set questions for applicants. */
+export function projectApplyPage(slug: string): string {
+  return `projects/${slug}/apply`
+}
+
 /** A quest's step, by its number among the quest's steps, from 1. */
 export function stepPage(slug: string, number: number): string {
   return `projects/${slug}/${number}`
@@ -31,15 +41,18 @@ export function teamApplyPage(slug: string): string {
   return `teams/${slug}/apply`
 }
 
-/** "Start a team project": the form, empty or filled in from a suggestion. */
-export function teamProjectPage(slug: string, suggestion?: string): string {
-  return suggestion ? `teams/${slug}/new-project/${suggestion}` : `teams/${slug}/new-project`
+/** "Start a team project": the form, empty or filled in from a template. */
+export function teamProjectPage(slug: string, template?: string): string {
+  return template ? `teams/${slug}/new-project/${template}` : `teams/${slug}/new-project`
 }
 
 /** A community's application to become a local group. */
 export function becomeGroupPage(slug: string): string {
   return `teams/${slug}/become-a-group`
 }
+
+/** Where the volunteer changes their own profile. */
+export const EDIT_PROFILE = 'me/edit'
 
 /** A person's profile; the volunteer's own is `me`, behind their initials. */
 export function personPage(id: string, me: string): string {

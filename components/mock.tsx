@@ -8,7 +8,8 @@ import { button, ExternalMark, textLink } from './ui'
 
 /**
  * A button that would save something. Where a state shows its result, `to` is that page
- * (`at('waiting')` for Apply) and the button leads there; without `to` it does nothing.
+ * (the community's page for "Create community") and the button leads there; without `to` it
+ * does nothing.
  */
 export function Act({
   to,

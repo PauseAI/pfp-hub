@@ -10,6 +10,7 @@ import {
   button,
   Crumb,
   Empty,
+  Folded,
   FootLink,
   Grid,
   MetaItem,
@@ -29,42 +30,40 @@ import {
 } from '@/lib/links'
 import {
   isLocal,
+  LOCAL_START,
   ROLES,
   stateThatShows,
-  SUGGESTIONS,
   TEAM_KINDS,
+  TEMPLATES,
   viewOf,
-  type Suggestion,
   type TeamView,
+  type Template,
   type View,
 } from '@/world'
 
-/** What a team of this kind can start from (Spec 19): a local team has suggestions. */
-export function suggestionsOf(team: TeamView): readonly Suggestion[] {
-  return isLocal(team) ? SUGGESTIONS : []
-}
-
 /**
- * A team's page (Spec 19), the same for everyone, top to bottom: the description, with Join or
- * "Apply to join" for whoever is not in it; the quest to start with, where it has one; for its
- * members the Discord channel and the team's resources; its projects, all of them; for its
- * members "Start a team project"; who is in it. A member of a community has "Invite people
- * nearby" beside the title and, at the foot, the community's application to become a local
- * group.
+ * A team's page (Spec 19), the same for everyone, top to bottom: the description, what the
+ * team does and who should apply, with Join or "Apply to join" for whoever is not in it, and
+ * folded away for its members; for its members the Discord channel, where its projects are
+ * talked about too; for a community's members "Get started with local organizing", what to do
+ * first, which stands in for a quest; for its members the team's resources; its projects, all
+ * of them; for its members "Start a team project", in a local team with the templates as
+ * suggestions; who is in it. A member of a community has, at the foot, the community's
+ * application to become a local group.
  */
 export function TeamPage({ view, team }: { view: View; team: TeamView }) {
-  // Its lead, members and trial members have the same rights.
+  // Its lead, team members and trial team members have the same rights.
   const member = team.joined
-  const isCommunity = team.kind === 'community'
-  const start = view.projects.find((project) => project.slug === team.startQuest)
-  // The quest to start with has its place above them.
   const projects = view.projects.filter(
-    (project) => project.team?.slug === team.slug && !project.ended && project !== start,
+    (project) => project.team?.slug === team.slug && !project.ended,
   )
-  const suggestions = suggestionsOf(team)
-  // Lead, members, trial members.
+  const suggestions = isLocal(team) ? TEMPLATES : []
+  // Lead, team members, trial team members.
   const order = Object.keys(ROLES)
   const people = [...team.people].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))
+  const about = (
+    <Markdown state={view.state}>{[team.about, team.more].filter(Boolean).join('\n\n')}</Markdown>
+  )
 
   return (
     <HubFrame view={view} tab="teams" wide>
@@ -73,18 +72,7 @@ export function TeamPage({ view, team }: { view: View; team: TeamView }) {
         eyebrow={TEAM_KINDS[team.kind]}
         title={team.name}
         badge={<RoleBadge role={team.role} />}
-        action={
-          team.role === null ? (
-            <JoinTeam view={view} team={team} />
-          ) : (
-            member &&
-            isCommunity && (
-              <Link href={at(view.state, 'people')} className={button.primary} data-testid="invite">
-                Invite people nearby
-              </Link>
-            )
-          )
-        }
+        action={team.role === null && <JoinTeam view={view} team={team} />}
       >
         <MetaList>
           {team.town && (
@@ -114,29 +102,21 @@ export function TeamPage({ view, team }: { view: View; team: TeamView }) {
         )}
       </PageHead>
 
-      <div data-testid="about">
-        <Markdown state={view.state}>{team.about}</Markdown>
-      </div>
-
-      {start && (
-        <Block title="Start with this quest" testId="start-quest">
-          <Grid>
-            <ProjectCard view={view} project={start} ofTeam />
-          </Grid>
-          {!member ? (
-            <p className="mt-3 text-[15px]">
-              Anyone in the hub can do it. Whoever has done it is accepted sooner.
-            </p>
-          ) : (
-            team.role === 'trial' &&
-            start.next !== null && (
-              <p className="mt-3 text-[15px]">Trial members do this quest first.</p>
-            )
-          )}
-        </Block>
+      {member ? (
+        <Folded title={`About ${team.name}`}>{about}</Folded>
+      ) : (
+        <div data-testid="about">{about}</div>
       )}
 
       {member && <DiscordBar name={team.name} />}
+      {member && team.kind === 'community' && (
+        <Block title={LOCAL_START.title} testId="local-start">
+          <Markdown state={view.state}>{LOCAL_START.steps}</Markdown>
+          <div className="mt-4">
+            <DocList docs={[LOCAL_START.doc]} />
+          </div>
+        </Block>
+      )}
       {member && team.docs && (
         <Block title="Resources" testId="resources">
           <DocList docs={team.docs} />
@@ -197,12 +177,12 @@ export function TeamPage({ view, team }: { view: View; team: TeamView }) {
             id: person.id,
             name: person.name,
             href: at(view.state, personPage(person.id, view.me.id)),
-            note: role === 'lead' ? 'lead' : role === 'trial' ? 'trial member' : undefined,
+            note: role === 'lead' ? 'lead' : role === 'trial' ? 'trial team member' : undefined,
           }))}
         />
       </Block>
 
-      {member && isCommunity && (
+      {member && team.kind === 'community' && (
         <FootLink
           href={at(view.state, becomeGroupPage(team.slug))}
           testId="become-group"
@@ -215,23 +195,23 @@ export function TeamPage({ view, team }: { view: View; team: TeamView }) {
 
 /**
  * "Start a team project" (Spec 19): the form of "Create a project", empty or filled in from a
- * suggestion. Create leads to the project the volunteer has started from that suggestion in
- * this team, in the state that has it.
+ * template, which is where a suggestion's Start leads. Create leads to the project the
+ * volunteer has started from that template in this team, in the state that has it.
  */
 export function TeamProjectPage({
   view,
   team,
-  suggestion,
+  template,
 }: {
   view: View
   team: TeamView
-  suggestion?: Suggestion
+  template?: Template
 }) {
   const started = (later: View) =>
     later.projects.find(
       (project) =>
         project.team?.slug === team.slug &&
-        project.name === suggestion?.name &&
+        project.name === template?.name &&
         project.creator?.id === later.me.id,
     )
   const created = stateThatShows(view, (later) => started(later) !== undefined)
@@ -243,9 +223,8 @@ export function TeamProjectPage({
       <ProjectForm
         to={created ? at(created, projectPage(started(viewOf(created))!.slug)) : undefined}
         back={back}
-        defaults={
-          suggestion && { name: suggestion.name, kind: 'collab', description: suggestion.line }
-        }
+        template={template}
+        pageOf={(slug) => at(view.state, teamProjectPage(team.slug, slug))}
       />
     </HubFrame>
   )

@@ -1,42 +1,47 @@
 import type { ReactNode } from 'react'
 import { Choice, FormActions, FormCard, TextArea } from '@/components/form'
-import { HubFrame } from '@/components/hub-frame'
+import { HubFrame, type Tab } from '@/components/hub-frame'
 import { Markdown } from '@/components/markdown'
 import { Act } from '@/components/mock'
-import { button, Crumb, MetaItem, MetaList, PageHead, PrivacyLink } from '@/components/ui'
-import { at, teamPage } from '@/lib/links'
-import { LEADING, LOCAL_GROUP, stateThatShows, type TeamView, type View } from '@/world'
+import { button, Crumb, PageHead, PrivacyLink } from '@/components/ui'
+import { at, projectPage, teamPage } from '@/lib/links'
+import {
+  LEADING,
+  LOCAL_GROUP,
+  stateThatShows,
+  type ProjectView,
+  type TeamView,
+  type View,
+} from '@/world'
 
 /**
- * An application within Teams, as today's apply page: what is applied for, what it is about
- * where that needs saying, the questions, and "Send application", which leads to `to`: the
- * page that shows the application sent, where a state has one.
+ * An application to a team or a project, as today's apply page: what is applied for, what it
+ * is about where that needs saying, the questions, and "Send application", which leads to
+ * `to`: the page that shows the application sent, where a state has one.
  */
 function Application({
   view,
+  tab = 'teams',
   back,
   backLabel,
   title,
-  facts,
   about,
   to,
   children,
 }: {
   view: View
+  tab?: Tab
   back: string
   backLabel: string
   title: string
-  facts?: ReactNode
   about?: string
   to?: string
   children: ReactNode
 }) {
   return (
-    <HubFrame view={view} tab="teams">
+    <HubFrame view={view} tab={tab}>
       <Crumb href={back}>{backLabel}</Crumb>
-      <PageHead eyebrow="Apply" title={title}>
-        {facts}
-      </PageHead>
+      <PageHead eyebrow="Apply" title={title} />
       {about && (
         <div className="mb-7" data-testid="about">
           <Markdown state={view.state}>{about}</Markdown>
@@ -80,6 +85,26 @@ export function TeamApplyPage({ view, team }: { view: View; team: TeamView }) {
   )
 }
 
+/**
+ * Applying to a project that is joined by application (Spec 15.3): the questions its creator
+ * set. One without questions has no such page: there "Apply to join" is the whole application.
+ */
+export function ProjectApplyPage({ view, project }: { view: View; project: ProjectView }) {
+  return (
+    <Application
+      view={view}
+      tab="projects"
+      back={at(view.state, projectPage(project.slug))}
+      backLabel={project.name}
+      title={project.name}
+    >
+      {(project.questions ?? []).map((question, index) => (
+        <TextArea key={question} name={`answer-${index}`} label={question} rows={3} />
+      ))}
+    </Application>
+  )
+}
+
 /** "Apply to lead a local group" (Spec 18), from the foot of Teams: today's questions. */
 export function LeadPage({ view }: { view: View }) {
   return (
@@ -88,11 +113,6 @@ export function LeadPage({ view }: { view: View }) {
       back={at(view.state, 'teams')}
       backLabel="Teams"
       title="Lead a local group"
-      facts={
-        <MetaList>
-          <MetaItem icon="clock">{LEADING.time}</MetaItem>
-        </MetaList>
-      }
       about={LEADING.about}
     >
       {LEADING.questions.map((question, index) => (

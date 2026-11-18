@@ -12,7 +12,7 @@ export function AcceptanceEmailPage({ view }: { view: View }) {
       <p>Hi {firstNameOf(view.me.name)},</p>
       <p>
         You’re in! You start as a trial member, and after your first month we’ll ask whether you
-        want to stay on as a member.
+        want to renew your commitment and become a permanent member.
       </p>
       <EmailActions>
         <Act to={at(view.state, 'projects')} className={button.primary} testId="open-hub">

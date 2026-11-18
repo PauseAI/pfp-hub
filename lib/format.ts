@@ -44,6 +44,12 @@ export function milesLabel(miles: number): string {
   return `${Math.max(1, Math.round(miles)).toLocaleString('en-US')} mi from you`
 }
 
+/** When someone was last active in the hub, by the days since: "Active 3 days ago". */
+export function activeLabel(days: number): string {
+  if (days < 2) return days < 1 ? 'Active today' : 'Active yesterday'
+  return days < 14 ? `Active ${days} days ago` : `Active ${Math.round(days / 7)} weeks ago`
+}
+
 /** How many people a team has: "1 member", "4 members". */
 export function membersLabel(count: number): string {
   return count === 1 ? '1 member' : `${count} members`

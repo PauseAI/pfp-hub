@@ -8,9 +8,9 @@ import { ExternalMark, textLink } from './ui'
 /** The tabs of the top bar, in their order. Each is a page of every state past acceptance. */
 export const TABS = {
   projects: 'Projects',
-  resources: 'Resources',
   teams: 'Teams',
   people: 'People',
+  resources: 'Resources',
 } as const
 export type Tab = keyof typeof TABS
 
