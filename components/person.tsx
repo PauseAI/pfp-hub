@@ -99,13 +99,16 @@ function standingOf({ standing }: Pick<PersonRow, 'standing'>): string | null {
   return standing === 'trial' || standing === 'member' ? STANDINGS[standing] : null
 }
 
-/** On People, as a small red stamp like a card's. */
+/**
+ * On People, as a small red label: unframed, so that a row has about as much red as the blue
+ * icons of its facts (a stamp's frame tripled it).
+ */
 export function StandingStamp({ person }: { person: Pick<PersonRow, 'standing'> }) {
   const standing = standingOf(person)
   return (
     standing && (
       <span
-        className="border-2 border-red px-1.5 text-xs leading-[1.5] font-extrabold tracking-[0.08em] whitespace-nowrap text-red uppercase"
+        className="text-xs leading-[1.5] font-extrabold tracking-[0.08em] whitespace-nowrap text-red uppercase"
         data-testid="standing"
       >
         {standing}

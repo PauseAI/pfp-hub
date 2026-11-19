@@ -315,7 +315,11 @@ function Steps({ project }: { project: ProjectPage }) {
           const isNext = step.id === next?.id
           const isWorkshop = step.isEvent && step.recordingUrl !== null
           const rsvp = step.isEvent && !isWorkshop
-          const mark = isDone || isNext ? 'border-blue text-blue' : 'border-line-strong text-muted'
+          const mark = isNext
+            ? 'border-blue text-blue'
+            : isDone
+              ? 'border-ink text-ink'
+              : 'border-line-strong text-muted'
           const day = !step.isEvent
             ? null
             : isWorkshop
@@ -402,7 +406,7 @@ function Tasks({ project }: { project: ProjectPage }) {
               data-testid={task.done ? 'task-done' : task.assignee ? 'task' : 'task-open'}
             >
               <span
-                className={`grid size-7 flex-none place-items-center border-2 bg-paper ${task.done ? 'border-blue text-blue' : 'border-line-strong'}`}
+                className={`grid size-7 flex-none place-items-center border-2 bg-paper ${task.done ? 'border-ink text-ink' : 'border-line-strong'}`}
               >
                 {task.done && <Icon name="check" />}
               </span>
