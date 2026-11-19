@@ -115,11 +115,43 @@ export async function listProjects(person: Person): Promise<ProjectLists> {
     FOR_EVERYONE,
     ...(enrolled ? [FOR_COMMUNITIES] : []),
   ]
+  const cards = await cardsOf(person, enrolled, {
+    OR: [{ listed: true, template: false }, ...own],
+  })
+  const first = (card: ProjectCard) =>
+    card.enrolls === 'everyone' ? 0 : card.enrolls === 'communities' ? 1 : 2
+  const place = (card: ProjectCard) => card.recommended ?? Infinity
+  const listed = cards.filter((card) => card.listed && card.enrolls === null)
+  return {
+    yours: cards.filter((card) => card.mine && !card.ended).sort((a, b) => first(a) - first(b)),
+    recommended: listed
+      .filter((card) => card.recommended !== null && !card.ended && !card.mine)
+      .sort((a, b) => place(a) - place(b)),
+    national: listed.filter((card) => !card.ended).sort((a, b) => place(a) - place(b)),
+    past: cards.filter((card) => card.ended),
+  }
+}
+
+/**
+ * Rule 30: a team's projects, by name, as the team's page lists them (P 19): all of them that
+ * the person may see, also those they have no part in and those that have ended. None for a
+ * team that is hidden from them.
+ */
+export async function listTeamProjects(person: Person, teamSlug: string): Promise<ProjectCard[]> {
+  if (!inHub(person)) return []
+  return cardsOf(person, await inCommunity(person), {
+    team: { slug: teamSlug, AND: [visibleTo(person)] },
+  })
+}
+
+/** The projects that pass `where`, of those the person may see, by name, as cards. */
+async function cardsOf(
+  person: Person,
+  enrolled: boolean,
+  where: Prisma.GroupWhereInput,
+): Promise<ProjectCard[]> {
   const rows = await prisma.group.findMany({
-    where: {
-      ...ONLY_PROJECTS,
-      AND: [visibleTo(person, enrolled), { OR: [{ listed: true, template: false }, ...own] }],
-    },
+    where: { ...ONLY_PROJECTS, AND: [visibleTo(person, enrolled), where] },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
     select: {
       ...cardFields,
@@ -136,7 +168,7 @@ export async function listProjects(person: Person): Promise<ProjectLists> {
     rows.filter((row) => canManage(person, row)).map(({ id }) => id),
   )
   const today = hubToday()
-  const cards = rows.map((row): ProjectCard => {
+  return rows.map((row): ProjectCard => {
     const { memberships, requests, tasks, steps, leadId, creatorId, team, ...rest } = row
     const { template: _template, ...card } = rest
     const status = statusIn(row, memberships, enrolled)
@@ -161,18 +193,6 @@ export async function listProjects(person: Person): Promise<ProjectLists> {
       waiting: canManage(person, row) ? (waiting.get(row.id) ?? 0) : null,
     }
   })
-  const first = (card: ProjectCard) =>
-    card.enrolls === 'everyone' ? 0 : card.enrolls === 'communities' ? 1 : 2
-  const place = (card: ProjectCard) => card.recommended ?? Infinity
-  const listed = cards.filter((card) => card.listed && card.enrolls === null)
-  return {
-    yours: cards.filter((card) => card.mine && !card.ended).sort((a, b) => first(a) - first(b)),
-    recommended: listed
-      .filter((card) => card.recommended !== null && !card.ended && !card.mine)
-      .sort((a, b) => place(a) - place(b)),
-    national: listed.filter((card) => !card.ended).sort((a, b) => place(a) - place(b)),
-    past: cards.filter((card) => card.ended),
-  }
 }
 
 // Rule 31: a project's page, to whoever opens it, with the person's own part in it and in

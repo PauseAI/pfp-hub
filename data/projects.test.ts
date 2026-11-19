@@ -12,6 +12,7 @@ import {
   endProject,
   getProject,
   listProjects,
+  listTeamProjects,
   listTemplates,
   requestListing,
   setTaskDone,
@@ -176,6 +177,36 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
     expect((await listProjects(teamLead)).yours).toMatchObject([
       { slug: 'newsletter', task: 'Proofread', membership: null, team: { slug: 'comms' } },
     ])
+  })
+
+  it('lists a team’s projects on its page, to anyone in the hub: also those they have no part in', async () => {
+    await createGroup({
+      kind: 'collab',
+      listed: false,
+      teamId: team.id,
+      name: 'Blog',
+      slug: 'blog',
+      ended: 'done',
+    })
+    await createGroup({
+      kind: 'collab',
+      listed: false,
+      teamId: team.id,
+      name: 'Secret',
+      slug: 'secret',
+      hidden: true,
+    })
+    for (const person of [stranger, inTeam]) {
+      expect(slugs(await listTeamProjects(person, 'comms'))).toEqual(['blog', 'newsletter'])
+    }
+    expect(slugs(await listTeamProjects(teamLead, 'comms'))).toEqual([
+      'blog',
+      'newsletter',
+      'secret',
+    ])
+    expect(await listTeamProjects(stranger, 'no-such-team')).toEqual([])
+    await prisma.group.update({ where: { id: team.id }, data: { hidden: true } })
+    expect(await listTeamProjects(stranger, 'comms')).toEqual([])
   })
 
   it('opens an unlisted project to anyone in the hub who has its address', async () => {
