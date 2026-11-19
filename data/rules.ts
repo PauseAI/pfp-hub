@@ -20,9 +20,13 @@ import type { Person } from './people'
  *    them, with what a lead reviews of each applicant.
  * 5. Admins read and manage everything; they alone have the one list of every application
  *    that waits, hub-wide.
- * 6. A profile is read by its owner; by anyone if it is a lead's, whose name stands on public
- *    pages; by the members of a team, or of a project joined by application, that the person
- *    is a member of; by the lead of a group they are in or applied to.
+ * 6. A profile is read by its owner, and of whoever is in the hub by everyone in the hub, who
+ *    finds them on People (the project ",create hub v2", Spec 16). Of whoever is not (someone
+ *    invited, an application of before v2), as before v2: by anyone if it is a lead's, whose
+ *    name stands on public pages; by the members of a team, or of a project joined by
+ *    application, that the person is a member of; by the lead of a group they are in or applied
+ *    to. A profile shows the teams the person is in, of those the reader may see (14). The
+ *    email address reaches admins alone; a Discord name, whoever has connected Discord.
  *
  * 7. Everyone signed in is a member of Get started (`enrolls`), without joining it and without
  *    a membership of their own, and nobody leaves it. Anyone signed in joins what is not
@@ -57,8 +61,9 @@ import type { Person } from './people'
  *     what they are a member of, of what carries one (lib/kinds.ts, `carriesDiscord`: a team,
  *     a listed project), and only those of the hub's roles (lib/discord.ts). Nobody else gets
  *     onto the server through the hub.
- * 16. Anyone signed in reads the announcement until its last day has passed; admins alone set
- *     it, change it, and take it down (data/announcement.ts).
+ * 16. Anyone signed in reads the announcement until its last day has passed, and the Resources
+ *     page (Spec 14.5); admins alone set the announcement, change it, and take it down
+ *     (data/announcement.ts), and change the Resources page (data/resources.ts).
  * 17. An admin joins what is joined by application, but a vacancy, at once, without an
  *     application: a member from then on, like one whose application was accepted. Nobody
  *     else does.

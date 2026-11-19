@@ -53,6 +53,19 @@ export function eventDayLabel(day: string): string {
   })
 }
 
+/**
+ * When someone was last in the hub, from the hub's day of their last visit (Spec 16): "Active
+ * today", "Active yesterday", "Active 3 days ago", "Active 2 weeks ago", "Active 3 months ago".
+ */
+export function activeLabel(day: string, today: string): string {
+  const days = Math.max(0, Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000))
+  if (days < 2) return days < 1 ? 'Active today' : 'Active yesterday'
+  if (days < 14) return `Active ${days} days ago`
+  return days < 60
+    ? `Active ${Math.round(days / 7)} weeks ago`
+    : `Active ${Math.round(days / 30)} months ago`
+}
+
 /** A distance in whole miles, never under one: "34 mi from you". */
 export function milesLabel(miles: number): string {
   return `${Math.max(1, Math.round(miles)).toLocaleString('en-US')} mi from you`

@@ -19,5 +19,5 @@ export async function takeOutOfHub(formData: FormData): Promise<void> {
   const out = await takeOut(person, userId)
   if (out) after(() => syncRolesLogged(userId))
   revalidatePath('/', 'layout')
-  redirect(out ? `/p/${encodeURIComponent(userId)}?out=1` : '/')
+  redirect(out ? `/people/${encodeURIComponent(userId)}?out=1` : '/')
 }

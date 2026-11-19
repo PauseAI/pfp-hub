@@ -19,6 +19,28 @@ const among = (kinds: readonly GroupKind[]) => (kind: GroupKind) => kinds.includ
 export const isProject = among(PROJECTS)
 export const isTeam = among(TEAMS)
 
+export type TeamKind = (typeof TEAMS)[number]
+
+/** A team's kind as the pages name it (P 17). */
+export const TEAM_KINDS = {
+  local_community: 'Local community',
+  local_group: 'Local group',
+  national_team: 'National team',
+} as const satisfies Record<TeamKind, string>
+
+/**
+ * What someone is in a team, as the pages name it (P 17.4): its lead; where one applies, a
+ * trial team member, then a team member, with the same rights; `applied` an application that
+ * waits. Apart from the hub's own words, "Trial member" and "Member" (`STANDINGS`).
+ */
+export const TEAM_ROLES = {
+  lead: 'Lead',
+  member: 'Team member',
+  trial: 'Trial team member',
+  applied: 'Application sent',
+} as const
+export type TeamRole = keyof typeof TEAM_ROLES
+
 /** A team of one place: it has a ZIP code, and its miles from a person are counted from it. */
 export const isLocal = among(['local_community', 'local_group'])
 

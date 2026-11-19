@@ -1,67 +1,115 @@
+import Link from 'next/link'
 import type { ReactNode } from 'react'
 import type { Profile } from '@/data/profiles'
-import { firstNameOf, initialsOf } from '@/lib/format'
-import { ABOUT_MAX, HOURS, NAME_MAX } from '@/lib/profile'
-import { stateName } from '@/lib/zip'
-import { Choice, TextArea, TextField } from './form'
-import { Block, MetaItem, MetaList, PageHead } from './ui'
+import { firstNameOf } from '@/lib/format'
+import { TEAM_KINDS, TEAM_ROLES } from '@/lib/kinds'
+import { groupPath } from '@/lib/links'
+import { NAME_MAX } from '@/lib/profile'
+import { TextField } from './form'
+import { Facts, Initials, Interests, StandingChip } from './person'
+import { Block, PageHead, textLink } from './ui'
 
-// A person's profile (Spec 17), yours and anybody's, and the fields you fill it with: your
-// profile's form still asks the four questions of before v2 (`OnboardingFields`), until v2's
-// profile is built; the application's questions are in components/way-in.tsx.
+// A profile (the project ",create hub v2", Spec 16; P 20), one's own and anybody's, and the
+// fields of name and ZIP code; the form of one's profile asks the application's questions
+// (`ApplicationFields` in components/way-in.tsx).
 
 /**
- * Name, place (the state of their ZIP code), hours a week, the Discord name (shown only to
- * whom data/profiles.ts gives it, Spec 17) and what they wrote about themselves. `action`
- * stands beside the name and `notice` below the facts: "Connect Discord" on your own profile,
- * and how it ended.
+ * Today's profile with the town in place of the state, "Trial member" or "Member" as the red
+ * chip beside the name, and below its facts the answers: about, why, the interests as tags
+ * with "Something else", the experience; then the teams, linked. `miles` from the reader,
+ * none on one's own; `action` stands beside the name and `notice` below the facts: "Connect
+ * Discord" on one's own profile, and how it ended.
  */
 export function ProfileView({
   profile,
   own,
+  miles,
+  today,
   action,
   notice,
 }: {
   profile: Profile
   own: boolean
+  miles: number | null
+  today: string
   action?: ReactNode
   notice?: ReactNode
 }) {
+  const first = own ? null : firstNameOf(profile.name)
+  const question = 'mt-4 font-sans text-[17px] font-bold sm:text-lg'
+  const helps = profile.interests.length > 0 || profile.wantedWork
   return (
     <>
       <PageHead
-        eyebrow={own ? 'Your profile' : 'Profile'}
         title={profile.name}
+        badge={<StandingChip person={profile} />}
         action={action}
         before={
-          <span
-            className="grid size-16 flex-none place-items-center bg-ink text-2xl font-extrabold text-white sm:size-[84px] sm:text-3xl"
-            aria-hidden="true"
-          >
-            {initialsOf(profile.name)}
-          </span>
+          <Initials name={profile.name} className="size-16 text-2xl sm:size-[84px] sm:text-3xl" />
         }
       >
-        <MetaList>
-          {profile.state && <MetaItem icon="pin">{stateName(profile.state)}</MetaItem>}
-          {profile.hours && <MetaItem icon="clock">{HOURS[profile.hours]} a week</MetaItem>}
-          {profile.discordName && (
-            <MetaItem icon="user">
-              <span data-testid="profile-discord">Discord: {profile.discordName}</span>
-            </MetaItem>
-          )}
-        </MetaList>
+        <ul
+          className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[15px] font-medium"
+          data-testid="facts"
+        >
+          <Facts person={profile} miles={miles} today={today} email={profile.email} />
+        </ul>
         {notice}
       </PageHead>
-      {(profile.about || profile.whyAiRisk || profile.wantedWork) && (
-        <Block
-          title={own ? 'About you' : `About ${firstNameOf(profile.name)}`}
-          testId="profile-about"
-        >
+
+      {(profile.about || profile.whyAiRisk || helps || profile.experience) && (
+        <Block title={first ? `About ${first}` : 'About you'} testId="profile-about">
           <div className="prose">
             {profile.about && <p className="whitespace-pre-line">{profile.about}</p>}
-            <MoreAnswers person={profile} first={own ? null : firstNameOf(profile.name)} />
+            {profile.whyAiRisk && (
+              <>
+                <p className={question}>
+                  {first ? `Why ${first} cares about AI risk` : 'Why you care about AI risk'}
+                </p>
+                <p className="whitespace-pre-line">{profile.whyAiRisk}</p>
+              </>
+            )}
           </div>
+          {helps && (
+            <>
+              <p className={`${question} mb-2.5`}>
+                {first ? `What ${first} would like to help with` : 'What you’d like to help with'}
+              </p>
+              <Interests interests={profile.interests} />
+              {profile.wantedWork && (
+                <p className="prose mt-2.5" data-testid="something-else">
+                  {profile.wantedWork}
+                </p>
+              )}
+            </>
+          )}
+          {profile.experience && (
+            <div className="prose">
+              <p className={question}>
+                {first ? `${first}’s experience with this` : 'Your experience with this'}
+              </p>
+              <p className="whitespace-pre-line" data-testid="experience">
+                {profile.experience}
+              </p>
+            </div>
+          )}
+        </Block>
+      )}
+
+      {profile.teams.length > 0 && (
+        <Block title={own ? 'Your teams' : 'Teams'} testId="profile-teams">
+          <ul className="flex flex-col gap-2">
+            {profile.teams.map((team) => (
+              <li key={team.slug} className="flex flex-wrap items-baseline gap-x-3">
+                <Link href={groupPath(team)} className={textLink}>
+                  {team.name}
+                </Link>
+                <span className="text-[15px] text-muted">
+                  {TEAM_KINDS[team.kind]} · {TEAM_ROLES[team.role]}
+                </span>
+              </li>
+            ))}
+          </ul>
         </Block>
       )}
     </>
@@ -69,10 +117,10 @@ export function ProfileView({
 }
 
 /**
- * What someone answered of the onboarding's questions of why and what work (Spec 6), each
- * under its question: on a profile and on an application in Manage. Whoever onboarded before
- * they were required may have left them empty. `first` is their first name; null
- * where they are the one who reads it.
+ * What someone answered of the onboarding's questions of why and what work (v1's Spec 6), each
+ * under its question: on an application in Manage. Whoever onboarded before they were
+ * required may have left them empty. `first` is their first name; null where they are the one
+ * who reads it.
  */
 export function MoreAnswers({
   person,
@@ -129,54 +177,5 @@ export function ZipField({ defaultValue }: { defaultValue: string }) {
       pattern="\d{5}"
       maxLength={5}
     />
-  )
-}
-
-/**
- * The four questions the onboarding asked before v2, as they were answered, all four needed:
- * what the profile's form still holds.
- */
-export function OnboardingFields({
-  person,
-}: {
-  person: Pick<Profile, 'about' | 'whyAiRisk' | 'wantedWork' | 'hours'>
-}) {
-  return (
-    <>
-      <TextArea
-        name="about"
-        label="Tell us about yourself"
-        defaultValue={person.about ?? ''}
-        required
-        maxLength={ABOUT_MAX}
-        testId="about"
-      />
-      <TextArea
-        name="why"
-        label="Why do you care about AI risk?"
-        defaultValue={person.whyAiRisk ?? ''}
-        required
-        rows={3}
-        maxLength={ABOUT_MAX}
-        testId="why"
-      />
-      <TextArea
-        name="work"
-        label="What kind of work might you want to do?"
-        note="For example: social media, local organizing, meeting with Congress, writing or design."
-        defaultValue={person.wantedWork ?? ''}
-        required
-        rows={2}
-        maxLength={ABOUT_MAX}
-        testId="work"
-      />
-      <Choice
-        name="hours"
-        legend="How many hours a week would you like to volunteer?"
-        options={HOURS}
-        defaultValue={person.hours}
-        testId="hours"
-      />
-    </>
   )
 }

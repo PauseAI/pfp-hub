@@ -9,14 +9,19 @@ import { deletionRecord, eraseTraces, tracesOf, type Traces } from '@/lib/deleti
 import { readProfile } from '@/lib/profile'
 import { requireInHub, requirePerson, sessionHeaders } from '@/lib/session'
 
-/** The form of your profile (Spec 17): your name, ZIP code, answers to the onboarding and hours. */
+/**
+ * The form of your profile (P 20): your name, ZIP code and answers. Without a tag picked, which
+ * the browser cannot ask for, the rest is saved, the tags stay as they were, and the form
+ * comes back saying so.
+ */
 export async function saveProfile(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const profile = readProfile(formData)
   if (!profile) redirect('/me/edit?error=1')
-  await updateOwnProfile(person, profile)
+  const { interests, ...rest } = profile
+  await updateOwnProfile(person, interests.length > 0 ? profile : rest)
   revalidatePath('/', 'layout')
-  redirect('/me')
+  redirect(interests.length > 0 ? '/me' : '/me/edit?error=1')
 }
 
 /**

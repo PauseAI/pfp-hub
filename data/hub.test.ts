@@ -48,8 +48,9 @@ import {
 } from './memberships'
 import { getPerson, markActive, type Person } from './people'
 import { prisma } from './prisma'
-import { getProfile, updateOwnProfile } from './profiles'
+import { getProfile, listPeople, updateOwnProfile } from './profiles'
 import { setStepDone } from './progress'
+import { getResources, setResources } from './resources'
 import { createSignInToken, redeemSignInToken } from './sign-in-links'
 
 // One test per rule of who is in the hub (data/rules.ts, 22 to 28; the project ",create hub
@@ -142,6 +143,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     removeMember: (person) => removeMember(person, group.id, member.id),
     leave: (person) => leave(person, open.slug, 'member'),
     getProfile: (person) => getProfile(person, member.id),
+    listPeople: (person) => listPeople(person),
     setStepDone: (person) => setStepDone(person, stepId, true),
     sendFeedback: (person) => sendFeedback(person, { text: 'Hello', page: '/' }),
     listFeedback: (person) => listFeedback(person),
@@ -149,6 +151,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     getAnnouncement: (person) => getAnnouncement(person),
     setAnnouncement: (person) =>
       setAnnouncement(person, { text: 'Mine', url: null, lastDay: '2030-01-01' }),
+    getResources: (person) => getResources(person),
+    setResources: (person) => setResources(person, 'Mine'),
     canConnectDiscord: (person) => canConnectDiscord(person),
     linkDiscord: (person) => linkDiscord(person, '333333333333333333', 'me'),
     getManaged: (person) => getManaged(person, { id: group.id }),
@@ -255,6 +259,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     const trial = await createPerson({ standing: 'trial', isAdmin: true })
     expect((await listGroups(trial)).length).toBe(2)
     expect(await getProfile(trial, member.id)).not.toBeNull()
+    expect(await listPeople(trial)).toHaveLength(3)
+    expect(await getResources(trial)).toBe('')
     expect(await listWaiting(trial)).toEqual([])
     expect(await listRequests(trial)).toEqual({ waiting: [], decided: [] })
   })

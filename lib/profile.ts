@@ -14,6 +14,9 @@ export const HOURS: Record<Hours, string> = {
   over_10: 'Over 10 hours',
 }
 
+/** Where someone in the hub stands, as People and a profile say it beside their name (P 20). */
+export const STANDINGS = { trial: 'Trial member', member: 'Member' } as const
+
 /**
  * What someone would like to help with (P 11.2), in the application's order: picked there,
  * changed on the profile, shown on People. `users.interests` holds the keys; a key that is no
@@ -77,15 +80,6 @@ function answer(form: FormData, field: string): string | null {
   return text && length(text) <= ABOUT_MAX ? text : null
 }
 
-function answers(form: FormData) {
-  const about = answer(form, 'about')
-  const whyAiRisk = answer(form, 'why')
-  const wantedWork = answer(form, 'work')
-  const hours = oneLine(form.get('hours'))
-  if (!about || !whyAiRisk || !wantedWork || !Object.hasOwn(HOURS, hours)) return null
-  return { about, whyAiRisk, wantedWork, hours: hours as Hours }
-}
-
 /** The longest name of an event (P 11.5). */
 export const EVENT_MAX = 200
 
@@ -114,11 +108,17 @@ export function readAnswers(form: FormData): Answers {
   }
 }
 
-/** What a person may change of their profile (Spec 17); null unless all of it is sound. */
+/**
+ * The form of one's profile (P 20): name, ZIP code and the application's answers but those on
+ * events, which are for whoever reviews an application. Null unless all that the browser
+ * checks is sound: name, ZIP code and every answer but "Something else". That a tag is picked
+ * the browser cannot check: `interests` is then empty, and the action says so.
+ */
 export function readProfile(form: FormData) {
-  const given = answers(form)
   const name = oneLine(form.get('name'))
   const zip = oneLine(form.get('zip'))
-  if (!given || !name || length(name) > NAME_MAX || !isZip(zip)) return null
-  return { name, zip, ...given }
+  const { about, whyAiRisk, interests, wantedWork, experience, hours } = readAnswers(form)
+  if (!name || length(name) > NAME_MAX || !isZip(zip)) return null
+  if (!about || !whyAiRisk || !experience || !hours) return null
+  return { name, zip, about, whyAiRisk, interests, wantedWork, experience, hours }
 }

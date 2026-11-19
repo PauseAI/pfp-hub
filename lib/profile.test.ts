@@ -12,8 +12,10 @@ const sound = {
   zip: '48104',
   about: ' I care.\r\n\r\n\r\nA lot. ',
   why: ' My kids. ',
-  work: 'Social media',
+  other: '',
+  experience: 'Two years of canvassing.',
   hours: 'from_2_to_5',
+  event: 'yes',
 }
 
 const application = {
@@ -88,28 +90,32 @@ describe('readAnswers', () => {
 })
 
 describe('readProfile', () => {
-  it('reads name, ZIP code and the answers', () => {
-    expect(readProfile(form(sound))).toEqual({
+  it('reads name, ZIP code and the answers, but none on events', () => {
+    expect(readProfile(applicationForm(sound, ['video']))).toEqual({
       name: 'Jordan Miller',
       zip: '48104',
       about: 'I care.\n\nA lot.',
       whyAiRisk: 'My kids.',
-      wantedWork: 'Social media',
+      interests: ['video'],
+      wantedWork: null,
+      experience: 'Two years of canvassing.',
       hours: 'from_2_to_5',
     })
   })
 
-  it('takes no answer to why or what work away', () => {
-    expect(readProfile(form({ ...sound, why: '' }))).toBeNull()
-    expect(readProfile(form({ ...sound, work: '' }))).toBeNull()
+  it('takes no answer away but "Something else", and reads no tag as none', () => {
+    for (const field of ['about', 'why', 'experience', 'hours']) {
+      expect(readProfile(applicationForm({ ...sound, [field]: ' ' })), field).toBeNull()
+    }
+    expect(readProfile(applicationForm(sound, []))).toMatchObject({ interests: [] })
   })
 
   it('wants a name and a ZIP code of five digits', () => {
-    expect(readProfile(form({ ...sound, name: '  ' }))).toBeNull()
-    expect(readProfile(form({ ...sound, name: 'a'.repeat(NAME_MAX + 1) }))).toBeNull()
+    expect(readProfile(applicationForm({ ...sound, name: '  ' }))).toBeNull()
+    expect(readProfile(applicationForm({ ...sound, name: 'a'.repeat(NAME_MAX + 1) }))).toBeNull()
     for (const zip of ['', '4810', '48104-1234', 'abcde']) {
-      expect(readProfile(form({ ...sound, zip }))).toBeNull()
+      expect(readProfile(applicationForm({ ...sound, zip }))).toBeNull()
     }
-    expect(readProfile(form({ ...sound, hours: 'many' }))).toBeNull()
+    expect(readProfile(applicationForm({ ...sound, hours: 'many' }))).toBeNull()
   })
 })

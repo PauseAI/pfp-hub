@@ -4,16 +4,18 @@ import { signOut } from '@/app/sign-in/actions'
 import { ConnectDiscord, DiscordConsent, DiscordNotice } from '@/components/discord'
 import { HubFrame } from '@/components/hub-frame'
 import { ProfileView } from '@/components/profile'
-import { button, Crumb, quietAction } from '@/components/ui'
+import { button, quietAction } from '@/components/ui'
 import { canConnectDiscord } from '@/data/discord'
 import { getProfile } from '@/data/profiles'
+import { hubToday } from '@/lib/days'
 import { discordOn } from '@/lib/discord'
 import { requireInHub } from '@/lib/session'
 
-// Your profile (Spec 17), from your initials in the top bar: as others see it, with Edit.
+// Your profile (the project ",create hub v2", Spec 16; P 20), from your initials in the top
+// bar: as others see it, with your teams and the applications to teams that wait, and Edit.
 // Whoever has not connected Discord gets "Connect Discord" here (rule 15: everyone in the hub
-// may); once connected, the profile shows the Discord name. Signing out is here as well, and the way to
-// delete your account (rule 20).
+// may); once connected, the profile shows the Discord name. Signing out is here as well, and
+// the way to delete your account (rule 20).
 export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>) {
   const person = await requireInHub()
   const profile = await getProfile(person, person.id)
@@ -22,10 +24,11 @@ export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>)
 
   return (
     <HubFrame person={person}>
-      <Crumb href="/">Projects</Crumb>
       <ProfileView
         profile={profile}
         own
+        miles={null}
+        today={hubToday()}
         action={connects && <ConnectDiscord back="/me" />}
         notice={
           <>

@@ -33,8 +33,9 @@ import { currentAnnouncement, getAnnouncement, setAnnouncement } from './announc
 import { deleteOwnAccount, ownAccount } from './deletion'
 import { canConnectDiscord, linkDiscord } from './discord'
 import { listFeedback, sendFeedback } from './feedback'
-import { getProfile, updateOwnProfile } from './profiles'
+import { getProfile, listPeople, updateOwnProfile } from './profiles'
 import { setStepDone } from './progress'
+import { getResources, setResources } from './resources'
 
 // One test per access rule of data/rules.ts, on the same small world:
 // a stream (a quest joined by application) led by `lead` with a member, an applicant and a
@@ -428,31 +429,87 @@ describe('rule 5: admins read everything', () => {
 })
 
 describe('rule 6: who reads a profile', () => {
-  it('shows a lead’s profile to anyone', async () => {
-    expect(await getProfile(stranger, lead.id)).toMatchObject({ name: 'Lead' })
-  })
-
-  it('shows a member’s profile to the members of the same group', async () => {
-    await createMembership(stranger.id, localGroup.id, 'member')
-
-    expect(await getProfile(stranger, member.id)).toMatchObject({ about: 'About the member' })
+  it('shows everyone in the hub to everyone in the hub: on People, and by their profile', async () => {
+    const outside = await createPerson({ name: 'Outside', standing: 'invited' })
+    const people = await listPeople(stranger)
+    expect(people?.map((person) => person.name).sort()).toEqual(
+      ['Admin', 'Applicant', 'Lead', 'Member', 'Other Lead', 'Rejected'].sort(),
+    )
+    expect(people?.map((person) => person.id)).not.toContain(outside.id)
+    for (const person of [member, applicant, rejected, otherLead]) {
+      expect(await getProfile(stranger, person.id)).toMatchObject({ name: person.name })
+    }
     expect(await getProfile(member, stranger.id)).toMatchObject({ about: 'About the stranger' })
   })
 
-  it('shows the lead the profiles of their members and applicants', async () => {
-    for (const person of [member, applicant, rejected]) {
-      expect(await getProfile(lead, person.id)).toMatchObject({ name: person.name })
+  it('shows whoever is not in the hub as before v2: a lead’s to anyone', async () => {
+    await prisma.user.update({ where: { id: lead.id }, data: { standing: 'invited' } })
+    expect(await getProfile(stranger, lead.id)).toMatchObject({ name: 'Lead' })
+  })
+
+  it('and a member’s to the members of the same group and to its lead, and to nobody else', async () => {
+    await createMembership(stranger.id, localGroup.id, 'member')
+    for (const person of [member, applicant]) {
+      await prisma.user.update({ where: { id: person.id }, data: { standing: 'invited' } })
+    }
+
+    expect(await getProfile(stranger, member.id)).toMatchObject({ about: 'About the member' })
+    expect(await getProfile(lead, member.id)).toMatchObject({ name: 'Member' })
+    expect(await getProfile(lead, applicant.id)).toMatchObject({ name: 'Applicant' })
+    expect(await getProfile(admin, applicant.id)).toMatchObject({ name: 'Applicant' })
+    // Not to someone in the hub who shares nothing with them, not to the lead of another group.
+    expect(await getProfile(rejected, member.id)).toBeNull()
+    expect(await getProfile(otherLead, applicant.id)).toBeNull()
+    expect(await getProfile(stranger, applicant.id)).toBeNull()
+    expect(await getProfile(stranger, 'no-such-id')).toBeNull()
+  })
+
+  it('gives the email address to admins alone, and never on People', async () => {
+    expect((await getProfile(admin, member.id))?.email).toBe(member.email)
+    for (const person of [stranger, lead, member]) {
+      expect((await getProfile(person, member.id))?.email).toBeNull()
+    }
+    for (const person of [stranger, admin]) {
+      expect(JSON.stringify(await listPeople(person))).not.toContain('@example.com')
     }
   })
 
-  it('shows a profile to nobody else', async () => {
-    // Not to a stranger, not to an applicant of the same group, not to the lead of another one.
-    expect(await getProfile(stranger, member.id)).toBeNull()
-    expect(await getProfile(applicant, member.id)).toBeNull()
-    expect(await getProfile(member, applicant.id)).toBeNull()
-    expect(await getProfile(otherLead, applicant.id)).toBeNull()
-    expect(await getProfile(lead, stranger.id)).toBeNull()
-    expect(await getProfile(stranger, 'no-such-id')).toBeNull()
+  it('lists the teams someone is in, with what they are there, of those the reader may see', async () => {
+    const community = await createGroup({
+      kind: 'local_community',
+      byApplication: false,
+      name: 'Ames',
+      creatorId: member.id,
+    })
+    const national = await createGroup({ kind: 'national_team', name: 'Comms', leadId: lead.id })
+    const hidden = await createGroup({ kind: 'national_team', name: 'Secret', hidden: true })
+    const applied = await createGroup({ kind: 'national_team', name: 'Events' })
+    await createMembership(member.id, community.id, 'member')
+    await prisma.membership.create({
+      data: { userId: member.id, groupId: national.id, status: 'member', trial: true },
+    })
+    await createMembership(member.id, hidden.id, 'member')
+    await createMembership(member.id, applied.id, 'pending')
+    await createMembership(otherLead.id, national.id, 'member')
+
+    // Not the stream, a project; Iowa City led by another; the hidden team for admins alone.
+    expect((await getProfile(stranger, member.id))?.teams).toEqual([
+      { name: 'Ames', slug: community.slug, kind: 'local_community', role: 'member' },
+      { name: 'Iowa City', slug: 'iowa-city', kind: 'local_group', role: 'member' },
+      { name: 'Comms', slug: national.slug, kind: 'national_team', role: 'trial' },
+    ])
+    expect((await getProfile(admin, member.id))?.teams.map((team) => team.name)).toContain('Secret')
+    expect((await getProfile(stranger, otherLead.id))?.teams).toMatchObject([
+      { name: 'Iowa City', role: 'lead' },
+      { name: 'Comms', role: 'member' },
+    ])
+    // One's own also has the applications that wait.
+    expect((await getProfile(member, member.id))?.teams).toContainEqual({
+      name: 'Events',
+      slug: applied.slug,
+      kind: 'national_team',
+      role: 'applied',
+    })
   })
 
   it('shows the Discord name only to those who have connected Discord themselves', async () => {
@@ -468,6 +525,11 @@ describe('rule 6: who reads a profile', () => {
     expect((await getProfile(stranger, lead.id))?.discordName).toBeNull()
     expect((await getProfile(admin, lead.id))?.discordName).toBe('discord-1')
     expect((await getProfile(await withDiscord(lead, 1), lead.id))?.discordName).toBe('discord-1')
+    const named = async (viewer: Person) =>
+      (await listPeople(viewer))?.find((person) => person.id === lead.id)?.discordName
+    expect(await named(connected)).toBe('discord-1')
+    expect(await named(admin)).toBe('discord-1')
+    expect(await named(stranger)).toBeNull()
   })
 })
 
@@ -522,6 +584,8 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
     for (const person of [stranger, member, admin]) {
       expect(await listMembers(person, group.id)).toBeNull()
     }
+    // Everyone in the hub sees everyone in it (rule 6); whoever is outside, Get started shows to nobody.
+    await prisma.user.update({ where: { id: applicant.id }, data: { standing: 'invited' } })
     expect(await getProfile(stranger, applicant.id)).toBeNull()
   })
 
@@ -554,8 +618,9 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
     await joinOpen(applicant, 'share-the-video')
 
     expect(await listMembers(stranger, open.id)).toBeNull()
+    // Whoever is outside the hub (since the switch: invited) stays unseen by those in it too.
+    await prisma.user.update({ where: { id: applicant.id }, data: { standing: 'invited' } })
     expect(await getProfile(stranger, applicant.id)).toBeNull()
-    expect(await getProfile(applicant, stranger.id)).toBeNull()
     // Whoever manages it still sees who is in it.
     expect(await listMembers(admin, open.id)).toHaveLength(2)
   })
@@ -566,8 +631,8 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
     await createMembership(applicant.id, vacancy.id, 'member')
 
     expect(await listMembers(stranger, vacancy.id)).toBeNull()
+    await prisma.user.update({ where: { id: applicant.id }, data: { standing: 'invited' } })
     expect(await getProfile(stranger, applicant.id)).toBeNull()
-    expect(await getProfile(applicant, stranger.id)).toBeNull()
   })
 
   it('makes nobody a member of one that has ended', async () => {
@@ -1539,6 +1604,18 @@ describe('rule 16: anyone signed in reads the announcement; admins alone set it'
     expect(await currentAnnouncement(stranger, '2026-11-15')).toBeNull()
     expect(await getAnnouncement(admin)).toEqual(march)
   })
+
+  it('has the Resources page for everyone, which admins alone change', async () => {
+    expect(await getResources(stranger)).toBe('')
+    for (const person of [lead, member, stranger]) {
+      expect(await setResources(person, 'Mine')).toBe(false)
+    }
+    expect(await getResources(stranger)).toBe('')
+    expect(await setResources(admin, '### Lobbying')).toBe(true)
+    expect(await setResources(admin, '### Lobbying\n\n- A guide')).toBe(true)
+    expect(await getResources(stranger)).toBe('### Lobbying\n\n- A guide')
+    expect(await prisma.resourcesPage.count()).toBe(1)
+  })
 })
 
 describe('rule 17: an admin joins a stream or a local group at once, without an application', () => {
@@ -1683,7 +1760,6 @@ describe('rule 21: a person withdraws their application that waits, and leaves w
     })
     const left = await listApplications(lead, stream.id)
     expect(left?.map(({ user }) => user.name)).toEqual(['Applicant', 'Rejected'])
-    expect(await getProfile(lead, member.id)).toBeNull() // the lead of what they left no more
     expect((await getGroup(member, 'iowa-city'))?.membership).toBe('member') // only that group
     expect(await leave(member, 'town-halls', 'member')).toBeNull() // gone already
     expect(await applyTo(member, stream.id, 'Let me in again')).not.toBeNull()
@@ -1712,7 +1788,6 @@ describe('rule 21: a person withdraws their application that waits, and leaves w
 
     expect((await getGroup(applicant, 'town-halls'))?.membership).toBeNull()
     expect(await listWaiting(admin)).toEqual([])
-    expect(await getProfile(lead, applicant.id)).toBeNull()
     expect(await applyTo(applicant, stream.id, 'Let me in after all')).not.toBeNull()
 
     const vacancy = await createGroup({ ...VACANCY, slug: 'media' })

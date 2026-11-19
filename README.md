@@ -2,7 +2,7 @@
 
 People for a Pause volunteer hub, version 2: a Next.js app with Prisma on Postgres and Better Auth. What it has to do and why: the shared vault's project `,create hub v2` (its Spec; "Spec N" below), built from the prototype of `,prototype hub v2` (https://simonskade1.github.io/pfp-hub-v2-prototype/, branch `v2-prototype`). How we code here, and how v2's data is laid out: `CLAUDE.md`.
 
-> **Status, 2026-11-19:** being built, not published. On this branch so far: v2's data (the schema of the whole of v2, the migration that takes over a database of the live hub in place, with its test), the seed of the prototype's invented world, one command that brings it up (`npm run local`), and the way in (below): nobody sees anything of the hub before a human let them in. Behind the frame's four tabs the pages are still those of the live hub, running on v2's data; v2's own pages replace them item by item. The live hub is `main`, launched 2026-11-12 and untouched by this branch: the sections from Environment on describe it, and hold for v2 once it is published (Publishing, below).
+> **Status, 2026-11-19:** being built, not published. On this branch so far: v2's data (the schema of the whole of v2, the migration that takes over a database of the live hub in place, with its test), the seed of the prototype's invented world, one command that brings it up (`npm run local`), the way in (below): nobody sees anything of the hub before a human let them in, and People with the profiles and Resources (below). Behind the other tabs the pages are still those of the live hub, running on v2's data; v2's own pages replace them item by item. The live hub is `main`, launched 2026-11-12 and untouched by this branch: the sections from Environment on describe it, and hold for v2 once it is published (Publishing, below).
 
 ## Limits
 
@@ -47,6 +47,7 @@ npm run local             # the seeded hub, and a sign-in link for each of its p
 | `npm run format` | Prettier, over everything. |
 | `npm run generate-zip-states` | Rebuilds `lib/zip3-states.json` (ZIP to state) from the Census Bureau's file. |
 | `npm run generate-zip-centroids` | Rebuilds `lib/zip-centroids.json` (where each ZIP code area lies, for distances) from the Census Bureau's gazetteer. Needs `unzip`. |
+| `npm run generate-zip-towns` | Rebuilds `lib/zip-towns.json` (the town each ZIP code area is known by, which People and a profile show) from the Census Bureau's files that relate ZIP code areas to places (People and Resources, 2). |
 
 ## Layout
 
@@ -65,13 +66,15 @@ What is served: the way in (below), and behind it still the pages of the live hu
 | `/apply` | The way in for whoever has signed up: the application to join the hub, and once it is sent the waiting page (The way in, below). For whoever is in the hub without the application's answers: the same questions, from the callout on Projects. |
 | `/join`, `/join/<token>` | The way in without an application: for whoever is invited, the page with its one button; a direct link's page (The way in, 4, 5). |
 | `/`, `/projects` | `/` opens Projects, for now the main page of before v2: your current activities (Get started first, then what you are in, wait on or lead, until it has ended), local teams near you, the listed projects to join; above them what the way in asks (the request at the end of the trial month, the application's answers of whoever came in without them). |
-| `/teams`, `/people`, `/resources` | The other three tabs: their place in the frame, until their pages are built. |
+| `/teams` | The tab Teams: its place in the frame, until its page is built. |
+| `/people`, `/people/<id>` | People: everyone in the hub, nearest first, with two filters (People and Resources, below); somebody's profile, where an admin also has their address and "Take out of the hub". `/p/<id>`, a profile's address of before v2, leads there. |
+| `/resources`, `/resources/edit` | Resources, one text for everyone; its form, for admins, from Edit on the page. |
 | `/streams`, `/past` | Every listed project that has not ended ("Browse all streams"); your past activities, the projects that have ended that you were in or led, for an admin all of them ("Your past activities", there only for whoever has one). |
 | `/s/<slug>`, `/s/<slug>/<n>` | A project: a quest (Get started among them) or a collab, whose tasks no page shows yet; a quest's n-th step. |
 | `/g/<slug>`, `/groups` | A team: a local community, a local group, a national team; all local teams, nearest first. |
 | `/v/<slug>`, `/vacancies` | A vacancy; the vacancies that are not hidden. The main page's last line links the vacancy with the slug `start-a-local-group`, which the list leaves out. |
 | `/apply/<slug>` | The apply page of what is joined by application (a project, a local group, a national team, a vacancy): its questions (Manage, 10), or one text field where it has none; sent, it goes back to the group's page. |
-| `/me`, `/me/edit`, `/me/delete`, `/p/<id>` | Your profile, its form, deleting your account (Deleting a person, below; also before acceptance), somebody else's profile, where an admin has "Take out of the hub". |
+| `/me`, `/me/edit`, `/me/delete` | Your profile, its form, deleting your account (Deleting a person, below; also before acceptance). |
 | `/manage/<slug>`, `/manage/<slug>/step`, `/manage/<slug>/step?id=<id>` | Manage, for a group's lead and for admins: its applications, its members, its content, a quest's steps and what admins set, one form; the form of a new step, and of an existing one. |
 | `/manage`, `/manage?kind=<kind>` | "Add to the hub", for admins: what can be added (a quest, a local group, a vacancy) and the way to the announcement bar; with a kind, the form of a new one, which "Create …" adds. |
 | `/announcement` | The announcement bar, for admins, from "Add to the hub": a text, a link, the last day (Pacific time) it shows below the top bar of every page; Take down ends it at once. |
@@ -92,6 +95,17 @@ Who is in the hub, and how the core team runs it without code (Spec 6 to 11). A 
 7. **The trial month** ends 30 days after someone got in. From then Projects shows them "Your first month is over. Do you want to become a permanent member?" with a box to tick and "Send request". The request is in the admins' list with Accept and Decline; each emails them. Accept makes a member; after Decline they stay a trial member and the box is back. Nobody is emailed to ask, and nothing happens to whoever never sends it.
 8. **Taking a person out of the hub**: an admin, at the foot of the person's profile. Their memberships and applications end, their open tasks are open again, their Discord roles are taken away, and they are signed up again; nobody is emailed. It is on record like a rejection: what they wrote is deleted after 30 days (3), and Undo in "Decided" puts their application back before the admins. Not for an admin or the lead of a group: someone else takes over first.
 9. **Discord**: everyone in the hub may connect (their profile), nobody else.
+
+## People and Resources
+
+Spec 14.5, 16; P 20, 21. Who sees whom: rule 6 of `data/rules.ts`.
+
+1. **People** (`/people`) lists everyone in the hub but the reader, trial members and members alike, nearest first: name, "Trial member" or "Member", town and state with the miles, hours a week, when they were last active, the Discord name (to whoever has connected Discord, and to admins), the interests. Never an email address. Filters: interests (whoever has any of those picked) and at least so many hours a week; a form the server answers, folded behind "Filters" on a phone. Whoever is invited and has not clicked yet is on no list (The way in, 4).
+2. **Where someone lives** is the town of their ZIP code and its state, "Asheville, NC" (`placeOf` in `lib/zip.ts`): the Census place (a city, town, village or CDP) of the ZIP code's state where most of the ZIP code area's people lived in 2010, or for an area the 2010 file does not know the place that covers most of its land in 2020; without its kind ("Asheville city" is "Asheville"), and a few names as people say them (Boise, Honolulu, Nashville). 28,934 of the 33,791 areas have one; the others (the country between towns, a post office's boxes) show the state alone. `npm run generate-zip-towns` makes the file anew.
+3. **"Last active"** is the day of someone's last visit signed in, of the hub's day ("Active today", "Active 3 days ago", "Active 2 weeks ago"); nobody has one before their first visit after the switch.
+4. **A profile** (`/people/<id>`; one's own at `/me`, behind the initials) is everyone in the hub's for everyone in the hub. It shows the facts of People, the answers (about, why, the interests with "Something else", the experience; not whether someone has been to an event, which is for whoever reviews an application) and the teams the person is in, with their role there; one's own also the applications to teams that wait. For admins it shows the email address, and "Take out of the hub" (The way in, 8). Whoever is outside the hub, someone invited or an application of before the switch, shows as before v2: to the members of a team they are in, to the lead of a group they are in or applied to, and anybody's if they lead a group.
+5. **Edit** (`/me/edit`): name, ZIP code and the application's questions but the one on events. Without a tag picked, the rest is saved, the tags stay as they were, and the form comes back asking for one.
+6. **Resources** (`/resources`) is one markdown text, which an admin changes with Edit on the page (`/resources/edit`). Each heading (`#`, `##` or `###`) opens a card of the page's grid, with what follows it up to the next heading; what stands before the first heading stands above the cards. Its links are underlined in ink, not blue.
 
 ## Manage
 
@@ -122,7 +136,7 @@ python3 scripts/walkthrough.py        # seeds anew, signs in as each of the seed
 python3 scripts/color_balance.py      # fails where one color has over 3 times the other's pixels in a screenful
 ```
 
-The walkthrough (Spec 22) holds what holds for any page: it signs in as each of the seed's people (`CAST`), at desktop and phone width, opens each of their pages (`PAGES` in the script, by the person's state; `*` is everyone's), and fails on a page that does not answer, lacks the frame or the link to the privacy page, or raises a console error. What one page has to show stands in its `checks`: the tabs for whoever is in the hub and for nobody else, and what the way in shows each state. Its `story` then goes the way in, saved for real: an application that comes back and is sent, an admin's Accept, the invitation's button, a direct link signed in and signed out, the request at the end of the trial month, taking a person out and its Undo. An item that builds a page adds it to `PAGES` for whoever has it, and what it has to show to `checks`. The screenshots land in `/tmp/pfp-hub-walkthrough` (`desktop-NNN-state-page.png`, `phone-NNN-state-page.png`): look at them. It takes the hub's address from `.env` (`BETTER_AUTH_URL`) unless one is given, and needs Python Playwright with Chromium, the color check numpy and Pillow. Neither runs in CI. Before v2 the walkthrough went through every page of the live hub by hand (`main` has it): those pages are replaced, so their steps went.
+The walkthrough (Spec 22) holds what holds for any page: it signs in as each of the seed's people (`CAST`), at desktop and phone width, opens each of their pages (`PAGES` in the script, by the person's state; `*` is everyone's), and fails on a page that does not answer, lacks the frame or the link to the privacy page, or raises a console error. What one page has to show stands in its `checks`: the tabs for whoever is in the hub and for nobody else, and what the way in shows each state. Its `story` then goes the way in, saved for real: an application that comes back and is sent, an admin's Accept, the invitation's button, a direct link signed in and signed out, the request at the end of the trial month, taking a person out and its Undo; and `people` goes People and Resources: the filters, a profile from People, Edit with and without a tag, an admin's view of a profile and the old address that leads there, an admin's Edit of Resources. An item that builds a page adds it to `PAGES` for whoever has it, and what it has to show to `checks`. The screenshots land in `/tmp/pfp-hub-walkthrough` (`desktop-NNN-state-page.png`, `phone-NNN-state-page.png`): look at them. It takes the hub's address from `.env` (`BETTER_AUTH_URL`) unless one is given, and needs Python Playwright with Chromium, the color check numpy and Pillow. Neither runs in CI. Before v2 the walkthrough went through every page of the live hub by hand (`main` has it): those pages are replaced, so their steps went.
 
 ## The switch
 
@@ -157,6 +171,10 @@ Not done, and not this branch's to do (Spec 27): the list of what publishing v2 
    6. The server deletes what rejected applicants wrote once an hour, from its start: no cron service is needed, and a deploy runs it at once.
    7. Every admin is emailed for each application to the hub and each request to become a member, up to 50 a day of each: who reviews (4) may want them to go to fewer people.
 8. **Decisions the switch makes for what is there** (The switch, 2), to confirm before it runs on production: a local group's meeting line and Luma link go into what its members read, not into its description (Spec 13.3 names the description; today only members read the two); a stream that was closed for applications takes them again; the vacancies that are hidden keep their applications until the admins have decided them.
+10. **People and profiles**, as built (People and Resources, above), to settle with the privacy page (3):
+    1. Everyone in the hub sees of everyone in it: name, town and miles, every answer of the application but the one on events (the hours and interests among them), "last active", the teams, and, if they have connected Discord themselves, the Discord name. The line on who sees what (`WhoSees`) names name, town, Discord name and the answers: "last active" and the teams are not in it.
+    2. An email address only admins see, on a profile.
+    3. The towns are the Census Bureau's places, which are not always the name on someone's mail: an area between two places shows the one where most of its people lived in 2010 (North Asheville, 28804, is Asheville rather than Woodfin), and some show a CDP (29615, Greenville's east side, is Wade Hampton).
 
 ## Environment
 

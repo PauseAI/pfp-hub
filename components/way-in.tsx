@@ -16,9 +16,10 @@ import { button, Callout, quietAction } from './ui'
  * the onboarding's answers of before v2 (its question of work is "Something else": Spec 11),
  * or what they sent before. Every one needs an answer but the two that say "(optional)"; that
  * a tag is picked, the browser cannot ask for. Whether someone has been to an event, and to
- * which, is for whoever reviews the application, and shows on no profile.
+ * which, is for whoever reviews the application, and shows on no profile: the form of one's
+ * profile asks the others alone (`events` false; P 20).
  */
-export function ApplicationFields({ person }: { person: Person }) {
+export function ApplicationFields({ person, events = true }: { person: Person; events?: boolean }) {
   const event = person.beenToEvent === null ? null : person.beenToEvent ? 'yes' : 'no'
   return (
     <>
@@ -71,24 +72,26 @@ export function ApplicationFields({ person }: { person: Person }) {
         testId="hours"
       />
       {/* The name of the event is asked of whoever says yes. */}
-      <div className="group flex flex-col gap-3">
-        <Choice
-          name="event"
-          legend="Have you been to one of our events?"
-          options={{ yes: 'Yes', no: 'No' }}
-          defaultValue={event}
-          testId="event"
-        />
-        <div className="hidden group-has-[[value=yes]:checked]:block">
-          <TextField
-            name="which-event"
-            label="Which one?"
-            defaultValue={person.whichEvent ?? ''}
-            optional
-            maxLength={EVENT_MAX}
+      {events && (
+        <div className="group flex flex-col gap-3">
+          <Choice
+            name="event"
+            legend="Have you been to one of our events?"
+            options={{ yes: 'Yes', no: 'No' }}
+            defaultValue={event}
+            testId="event"
           />
+          <div className="hidden group-has-[[value=yes]:checked]:block">
+            <TextField
+              name="which-event"
+              label="Which one?"
+              defaultValue={person.whichEvent ?? ''}
+              optional
+              maxLength={EVENT_MAX}
+            />
+          </div>
         </div>
-      </div>
+      )}
     </>
   )
 }

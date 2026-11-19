@@ -15,7 +15,9 @@ answers, has the hub's frame and the link to the privacy page, and raises no con
 screenshotted. An item that builds a page adds it to PAGES, for whoever has it, and what the page has to show to
 `checks`. Whoever is in the hub has the frame's tabs on every page, and nobody else has (Spec 6). Then `story` goes
 the way into the hub, saved for real: applying, an admin's Accept, the invitation's one button, a direct link signed
-in and signed out, the request at the end of the trial month, taking a person out and its Undo.
+in and signed out, the request at the end of the trial month, taking a person out and its Undo. `people` goes People
+and profiles and Resources (Spec 14.5, 16): the filters, a profile from People, Edit, an admin's view of a profile,
+and an admin's Edit of Resources.
 Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too.
 """
@@ -52,9 +54,11 @@ OUTSIDE = {"new", "waiting", "invited", "before-switch", "rejected"}
 PAGES = {
     "*": ["/"],
     "new": ["/me/delete"],
-    "direct-link": ["/apply"],
+    "accepted": ["/people", "/me"],
+    "direct-link": ["/apply", "/me"],
     "active": [
         "/me",
+        "/me/edit",
         "/teams",
         "/people",
         "/resources",
@@ -69,6 +73,9 @@ PAGES = {
     "creator": ["/s/t-shirts-and-stickers", "/g/boise"],
     "group-lead": ["/manage/greenville"],
     "admin": [
+        "/people",
+        "/resources",
+        "/resources/edit",
         "/applications",
         "/direct-links",
         "/manage",
@@ -125,6 +132,34 @@ def checks(w, state, path):
         expect(w.tid("link")).to_have_count(3)
         expect(w.tid("end-link")).to_have_count(1)
         expect(w.tid("came-in")).to_contain_text("Isaac Brennan")
+    if path == "/people":
+        # Spec 16: everyone in the hub, nearest first, never an email address; Discord names to whoever has connected.
+        expect(w.tid("person").first).to_be_visible()
+        expect(w.page.get_by_text("@seed.example")).to_have_count(0)
+        if state == "accepted":
+            expect(w.tid("discord-name")).to_have_count(0)
+        else:
+            expect(w.tid("discord-name").first).to_be_visible()
+        if state == "active":
+            expect(w.tid("person").first.get_by_test_id("place")).to_contain_text("Asheville, NC")
+    if path == "/me":
+        expect(w.tid("email")).to_have_count(0)
+        if state == "active":
+            expect(w.tid("place")).to_have_text("Asheville, NC")
+            expect(w.tid("standing")).to_have_text("Trial member")
+            expect(w.tid("profile-teams")).to_contain_text("Comms team")
+            expect(w.tid("profile-teams")).to_contain_text("Application sent")
+        if state == "direct-link":
+            expect(w.tid("profile-about")).to_have_count(0)
+    if path == "/me/edit":
+        # P 20: the application's questions, but not the one on events.
+        expect(w.tid("interests")).to_be_visible()
+        expect(w.tid("event")).to_have_count(0)
+    if path == "/resources":
+        expect(w.tid("resource-group").first).to_be_visible()
+        expect(w.tid("edit-resources")).to_have_count(1 if state == "admin" else 0)
+    if path == "/resources/edit":
+        expect(w.tid("resources-text")).not_to_be_empty()
 
 
 def npm(*args):
@@ -282,6 +317,91 @@ def story(browser, width, options, shots, errors, emails):
     admin.close()
 
 
+def people(browser, width, options, shots, errors, emails):
+    """People, profiles and Resources, saved for real (Spec 14.5, 16), on the seed as the pages above left it."""
+
+    def walk(state):
+        w = Walk(browser, width, options, shots, errors)
+        w.sign_in(emails[state])
+        return w
+
+    # The filters, a form the server answers, folded on a phone: whoever picked any of the interests, with the hours.
+    active = walk("active")
+    active.goto("/people")
+    if width == "phone":
+        expect(active.tid("filters")).to_be_hidden()
+        active.tid("filters-toggle").click()
+    active.tid("filter-interests").get_by_text("Graphic design").click()
+    active.tid("filter-hours").get_by_text("2 or more").click()
+    active.tid("filter").click()
+    expect(active.page).to_have_url(URL + "/people?interests=design&hours=from_2_to_5")
+    expect(active.tid("people-count")).to_contain_text(" of ")
+    rows = active.tid("person")
+    expect(rows.first).to_be_visible()
+    for row in rows.all():
+        expect(row.get_by_test_id("interests")).to_contain_text("Graphic design")
+        expect(row).not_to_contain_text("1–2 hours")
+    active.shot("story-people-filtered")
+    # A row opens the profile, with the miles from the reader and no email address.
+    rows.first.get_by_role("link").click()
+    expect(active.page).to_have_url(re.compile(r"/people/[0-9a-f-]{36}$"))
+    expect(active.tid("place")).to_contain_text("mi from you")
+    expect(active.tid("email")).to_have_count(0)
+    expect(active.tid("take-out")).to_have_count(0)
+    active.shot("story-profile")
+    # Resources' form is for admins alone (asked without the page, whose console would report the 404).
+    assert active.context.request.get(URL + "/resources/edit").status == 404
+    active.close()
+
+    # Edit: the answers, saved; without a tag the rest is saved and the form comes back.
+    carmen = walk("accepted")
+    carmen.goto("/me/edit")
+    carmen.page.locator("input[name=other]").fill("Spanish translations")
+    carmen.tid("interests").get_by_text("Video").click()
+    carmen.tid("save-profile").click()
+    expect(carmen.page).to_have_url(URL + "/me")
+    expect(carmen.tid("something-else")).to_have_text("Spanish translations")
+    expect(carmen.tid("interests")).to_contain_text("Video")
+    carmen.goto("/me/edit")
+    picked = carmen.tid("interests").locator("label:has(input:checked)")
+    while picked.count() > 0:
+        picked.first.click()
+    carmen.tid("experience").fill("I ran the books for a campaign.")
+    carmen.tid("save-profile").click()
+    expect(carmen.page).to_have_url(URL + "/me/edit?error=1")
+    expect(carmen.tid("notice")).to_be_visible()
+    expect(carmen.tid("experience")).to_have_value("I ran the books for a campaign.")
+    expect(carmen.tid("interests").locator("input:checked")).to_have_count(3)
+    carmen.shot("story-edit-without-a-tag")
+    carmen.close()
+
+    # An admin: the email address on a profile, and the way out of the hub; the old address leads there.
+    admin = walk("admin")
+    admin.goto("/people")
+    admin.tid("person").filter(has_text="Carmen Ortiz").get_by_role("link").click()
+    expect(admin.tid("email")).to_have_text("carmen@seed.example")
+    expect(admin.tid("take-out")).to_be_visible()
+    admin.shot("story-admin-profile")
+    profile = admin.page.url[len(URL) :]
+    admin.goto(profile.replace("/people/", "/p/"))
+    expect(admin.page).to_have_url(URL + profile)
+    # Whoever is not in the hub reads nobody's profile.
+    outside = walk("rejected")
+    outside.goto(profile)
+    expect(outside.page).to_have_url(URL + "/apply")
+    outside.close()
+    # Resources: one markdown text, its headings the cards.
+    admin.goto("/resources")
+    admin.tid("edit-resources").click()
+    text = admin.tid("resources-text")
+    text.fill(text.input_value() + "\n\n### Fundraising\n\n- [Asking friends](https://example.com/docs/asking)")
+    admin.tid("save").click()
+    expect(admin.page).to_have_url(URL + "/resources")
+    expect(admin.tid("resource-group").filter(has_text="Fundraising")).to_contain_text("Asking friends")
+    admin.shot("story-admin-resources")
+    admin.close()
+
+
 def run(browser, width, options):
     cast = json.loads(npm("seed", "--", "--json"))
     unknown = set(PAGES) - {"*"} - {person["state"] for person in cast}
@@ -314,7 +434,9 @@ def run(browser, width, options):
             w.shot(f"{state}{path.rstrip('/').replace('/', '-') or '-home'}")
         w.close()
 
-    story(browser, width, options, shots, errors, {person["state"]: person["email"] for person in cast})
+    emails = {person["state"]: person["email"] for person in cast}
+    story(browser, width, options, shots, errors, emails)
+    people(browser, width, options, shots, errors, emails)
 
     if errors:
         raise AssertionError(f"{width}: " + "; ".join(errors))

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  activeLabel,
   eventDayLabel,
   firstNameOf,
   greetingNameOf,
@@ -46,6 +47,17 @@ describe('minutesLabel', () => {
     expect(minutesLabel(60)).toBe('1 hour')
     expect(minutesLabel(90)).toBe('1.5 hours')
     expect(minutesLabel(120)).toBe('2 hours')
+  })
+})
+
+describe('activeLabel', () => {
+  it('says how long ago someone was last in the hub, in days, weeks or months', () => {
+    const today = '2026-11-19'
+    expect(activeLabel('2026-11-19', today)).toBe('Active today')
+    expect(activeLabel('2026-11-18', today)).toBe('Active yesterday')
+    expect(activeLabel('2026-11-06', today)).toBe('Active 13 days ago')
+    expect(activeLabel('2026-11-05', today)).toBe('Active 2 weeks ago')
+    expect(activeLabel('2026-09-01', today)).toBe('Active 3 months ago')
   })
 })
 
