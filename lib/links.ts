@@ -6,6 +6,9 @@ export const PRIVACY_URL = 'https://peopleforapause.org/privacy/'
 /** The website's signup form (Spec 4): the sign-in page links it for whoever has not signed up. */
 export const JOIN_URL = 'https://peopleforapause.org/join/'
 
+/** Our events, on Luma: beside the application in the welcome email, and while one waits (P 10, 12). */
+export const EVENTS_URL = 'https://luma.com/pfp'
+
 /** How to write markdown, in a minute: linked where a form's texts are markdown. */
 export const MARKDOWN_URL = 'https://commonmark.org/help/'
 
@@ -91,6 +94,11 @@ export function adminErrorsPath(group: { slug: string }, errors: string[]): stri
 /** The form of a step in Manage: of the step with this id, or of a new one. */
 export function stepFormPath(group: { slug: string }, stepId?: string): string {
   return `${managePath(group)}/step${stepId ? `?id=${encodeURIComponent(stepId)}` : ''}`
+}
+
+/** A direct link's page (Spec 8): what an admin copies and sends to whoever was vetted. */
+export function directLinkPath(token: string): string {
+  return `/join/${encodeURIComponent(token)}`
 }
 
 /** The apply page of a stream, a local group or a vacancy (Spec 14, 16). */

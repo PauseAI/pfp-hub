@@ -2,7 +2,7 @@ import type { GroupKind } from '@/generated/prisma/client'
 import { stepOrder } from './groups'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { statusIn } from './rules'
+import { inHub, statusIn } from './rules'
 
 /**
  * Rule 8: a member marks a step of their quest as done by them, or as not done again, and
@@ -29,6 +29,7 @@ export async function setStepDone(
       },
     },
   })
+  if (!inHub(person)) return null
   if (!step || statusIn(step.group, step.group.memberships) !== 'member') return null
   if (done) {
     // ON CONFLICT DO NOTHING: a second click on Mark done finds the step done already.

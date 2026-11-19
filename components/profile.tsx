@@ -6,8 +6,9 @@ import { stateName } from '@/lib/zip'
 import { Choice, TextArea, TextField } from './form'
 import { Block, MetaItem, MetaList, PageHead } from './ui'
 
-// A person's profile (Spec 17), yours and anybody's, and the fields you fill it with: the
-// onboarding asks those of `OnboardingFields` (Spec 6), your profile's form all.
+// A person's profile (Spec 17), yours and anybody's, and the fields you fill it with: your
+// profile's form still asks the four questions of before v2 (`OnboardingFields`), until v2's
+// profile is built; the application's questions are in components/way-in.tsx.
 
 /**
  * Name, place (the state of their ZIP code), hours a week, the Discord name (shown only to
@@ -132,7 +133,8 @@ export function ZipField({ defaultValue }: { defaultValue: string }) {
 }
 
 /**
- * The onboarding's questions (Spec 6), as they were answered, all four needed.
+ * The four questions the onboarding asked before v2, as they were answered, all four needed:
+ * what the profile's form still holds.
  */
 export function OnboardingFields({
   person,

@@ -1,0 +1,98 @@
+import { redirect } from 'next/navigation'
+import { FormActions, FormCard, TextField } from '@/components/form'
+import { HubFrame } from '@/components/hub-frame'
+import { NameField, ZipField } from '@/components/profile'
+import { button, PageHead, PrivacyLink } from '@/components/ui'
+import { AccountFoot, WhoSees } from '@/components/way-in'
+import { enterByLink, findOpenLink } from '@/data/direct-links'
+import { inHub } from '@/data/rules'
+import { groupPath } from '@/lib/links'
+import { currentPerson } from '@/lib/session'
+import { joinByDirectLink, signUpByDirectLink } from '../actions'
+
+const NOTICES: Record<string, string> = {
+  invalid: 'A name, a valid email address and a five-digit ZIP code are needed.',
+  'rate-limited': 'Too many attempts. Try again later.',
+}
+
+// A direct link's page (the project ",create hub v2", Spec 8), for whoever a human has vetted
+// already: it says who will see what, and lets into the hub without an application. Signed
+// in, one button, "Join the volunteer hub": a trial member at once, and on to the page the
+// link leads to. Signed out, the form to sign up or in right there (name, email, ZIP code),
+// answered with "Check your inbox." for every address: the email's link carries the
+// invitation, so that only a proven address gets in. Whoever is in the hub already goes
+// straight on. The page names nothing of the hub: not the link's label, not where it leads.
+// A link that has ended, and one that never was, say the same.
+export default async function DirectLinkPage({ params, searchParams }: PageProps<'/join/[token]'>) {
+  const { token } = await params
+  const { sent, error } = await searchParams
+  const person = await currentPerson()
+  if (person && inHub(person)) {
+    const entered = await enterByLink(person, token)
+    redirect(entered?.to ? groupPath(entered.to) : '/')
+  }
+  const link = await findOpenLink(token)
+
+  return (
+    <HubFrame person={person}>
+      <div className="mx-auto max-w-lg">
+        <PageHead
+          eyebrow={link ? 'You’re invited' : 'Volunteer hub'}
+          title="Join the volunteer hub"
+        />
+        {!link ? (
+          <p role="status" className="text-lg" data-testid="link-ended">
+            This link has ended.
+          </p>
+        ) : person ? (
+          <form
+            action={joinByDirectLink}
+            className="flex flex-col items-start gap-5"
+            data-testid="join"
+          >
+            <input type="hidden" name="token" value={token} />
+            <WhoSees answers="what your profile says about you" />
+            <button className={button.primary} data-testid="join-hub">
+              Join the volunteer hub
+            </button>
+          </form>
+        ) : sent ? (
+          <p role="status" className="text-lg" data-testid="link-sent">
+            Check your inbox.
+          </p>
+        ) : (
+          <FormCard
+            action={signUpByDirectLink}
+            notice={
+              typeof error === 'string' && Object.hasOwn(NOTICES, error)
+                ? NOTICES[error]
+                : undefined
+            }
+            testId="join"
+          >
+            <input type="hidden" name="token" value={token} />
+            <NameField defaultValue="" />
+            <TextField
+              name="email"
+              label="Email"
+              defaultValue=""
+              type="email"
+              required
+              autoComplete="email"
+              maxLength={254}
+            />
+            <ZipField defaultValue="" />
+            <WhoSees answers="what your profile says about you" />
+            <FormActions>
+              <button className={button.primary} data-testid="join-hub">
+                Join the volunteer hub
+              </button>
+              <PrivacyLink />
+            </FormActions>
+          </FormCard>
+        )}
+        {person && <AccountFoot />}
+      </div>
+    </HubFrame>
+  )
+}

@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { HubFrame } from '@/components/hub-frame'
 import { Crumb, Empty, PageHead, textLink } from '@/components/ui'
 import { listFeedback } from '@/data/feedback'
-import { requireOnboarded } from '@/lib/session'
+import { requireInHub } from '@/lib/session'
 
 const when = (date: Date) =>
   date.toLocaleString('en-US', {
@@ -18,13 +18,13 @@ const when = (date: Date) =>
 // What came in through the feedback button (rule 18), newest first: who, from which page,
 // when. From the main page, where only admins have it; anybody else finds nothing here.
 export default async function FeedbackPage() {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const feedback = await listFeedback(person)
   if (!feedback) notFound()
 
   return (
     <HubFrame person={person}>
-      <Crumb href="/">Your hub</Crumb>
+      <Crumb href="/">Projects</Crumb>
       <PageHead tool eyebrow="Manage" title="Feedback" />
       {feedback.length > 0 ? (
         <ul className="flex flex-col gap-4">

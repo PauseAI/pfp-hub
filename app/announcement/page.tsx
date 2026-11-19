@@ -7,14 +7,14 @@ import { getAnnouncement } from '@/data/announcement'
 import { ANNOUNCEMENT_MAX } from '@/lib/announcement'
 import { hubToday } from '@/lib/days'
 import { URL_MAX } from '@/lib/manage'
-import { requireOnboarded } from '@/lib/session'
+import { requireInHub } from '@/lib/session'
 import { save, takeDown } from './actions'
 
 // Where an admin sets the bar below the top bar of every page: a text, a link, the last day it
 // shows (Pacific time). From "Add to the hub", which only admins have. Not under /manage/,
 // whose addresses are the groups'.
 export default async function AnnouncementPage({ searchParams }: PageProps<'/announcement'>) {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   if (!person.isAdmin) notFound()
   const [announcement, { error, saved }] = await Promise.all([
     getAnnouncement(person),

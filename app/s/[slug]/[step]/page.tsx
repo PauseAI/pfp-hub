@@ -8,7 +8,7 @@ import { getGroup } from '@/data/groups'
 import { eventDayLabel, minutesLabel, webLink } from '@/lib/format'
 import { hasSteps } from '@/lib/kinds'
 import { groupPath, stepFormPath, stepPath } from '@/lib/links'
-import { requireOnboarded } from '@/lib/session'
+import { requireInHub } from '@/lib/session'
 import { markDone, undoDone } from '../actions'
 
 // A step's page (Spec 11): the how-to with its links, the step's action button where it has
@@ -18,7 +18,7 @@ import { markDone, undoDone } from '../actions'
 // RSVP, and marking it done says that one has RSVPed. Once its day has passed it says "Past
 // event", and offers neither RSVP nor Mark done; whoever had RSVPed keeps it.
 export default async function StepPage({ params }: PageProps<'/s/[slug]/[step]'>) {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const { slug, step: number } = await params
   const group = await getGroup(person, slug)
   const step =
@@ -34,7 +34,7 @@ export default async function StepPage({ params }: PageProps<'/s/[slug]/[step]'>
   const stepId = <input type="hidden" name="step" value={step.id} />
 
   return (
-    <HubFrame person={person}>
+    <HubFrame person={person} tab="projects">
       <Crumb
         href={groupPath(group)}
         aside={

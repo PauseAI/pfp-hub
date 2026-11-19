@@ -26,7 +26,7 @@ import { hasSteps, isProject } from '@/lib/kinds'
 import { groupPath } from '@/lib/links'
 import { fieldsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
-import { requireOnboarded } from '@/lib/session'
+import { requireInHub } from '@/lib/session'
 import { stateName } from '@/lib/zip'
 import {
   acceptApplication,
@@ -71,7 +71,7 @@ function lostWith({ kind, byApplication }: ManagedGroup): string {
 }
 
 export default async function ManagePage({ params, searchParams }: PageProps<'/manage/[slug]'>) {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
   if (!group) notFound()
   const { error, saved } = await searchParams

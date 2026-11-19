@@ -13,7 +13,7 @@ import { stepOrder } from './groups'
 import { admit } from './memberships'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { managedBy } from './rules'
+import { isAdmin, managedBy } from './rules'
 
 // What Manage reads and writes: rule 10 for a group's lead and for admins, rule 11
 // for admins alone. Each write carries its rule in its own statement, so that it changes
@@ -288,7 +288,7 @@ export async function addGroup(
   content: GroupContent,
   { leadEmail, hidden }: NewSettings = { leadEmail: null, hidden: false },
 ): Promise<(GroupPlace & { id: string; leadUnknown: boolean }) | null> {
-  if (!person.isAdmin) return null
+  if (!isAdmin(person)) return null
   const led = hasLead({ kind, byApplication })
   const named =
     leadEmail && led
@@ -345,7 +345,7 @@ export async function updateSettings(
   groupId: string,
   { slug, leadEmail, hidden }: Partial<Settings>,
 ): Promise<GroupPlace | 'unknown-lead' | 'address-taken' | null> {
-  if (!person.isAdmin) return null
+  if (!isAdmin(person)) return null
   const group = await prisma.group.findUnique({
     where: { id: groupId },
     select: { ...place, leadId: true, byApplication: true, enrolls: true },
@@ -387,7 +387,7 @@ export async function updateSettings(
  * The action then has the bot delete its Discord role.
  */
 export async function removeGroup(person: Person, groupId: string): Promise<GroupKind | null> {
-  if (!person.isAdmin) return null
+  if (!isAdmin(person)) return null
   const group = await prisma.group.findUnique({
     where: { id: groupId },
     select: { kind: true, enrolls: true },

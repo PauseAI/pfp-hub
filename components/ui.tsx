@@ -129,6 +129,46 @@ export function MetaItem({ icon, children }: { icon: IconName; children: ReactNo
   )
 }
 
+/**
+ * Below a page's head: what the hub asks of the volunteer at this moment, and the one thing to
+ * do about it (P 14.4; Spec 8). Like the head itself it pairs a blue title with its red
+ * `action`, which stands beside the text (on a phone below it). `label` says in a word why it
+ * is there.
+ */
+export function Callout({
+  label,
+  title,
+  action,
+  testId,
+  children,
+}: {
+  label?: string
+  title: ReactNode
+  action: ReactNode
+  testId: string
+  children?: ReactNode
+}) {
+  return (
+    <section
+      className="mt-[22px] flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-2 border-ink bg-paper p-[18px] sm:px-6 sm:py-5"
+      data-testid={testId}
+    >
+      <div className="min-w-0 flex-1 basis-[260px]">
+        {label && (
+          <p className="mb-1.5 text-xs font-extrabold tracking-[0.07em] text-blue uppercase">
+            {label}
+          </p>
+        )}
+        <p className="text-[22px] leading-tight font-extrabold tracking-[-0.02em] text-blue">
+          {title}
+        </p>
+        {children}
+      </div>
+      {action}
+    </section>
+  )
+}
+
 /** A section of the main page. */
 export function Section({
   title,

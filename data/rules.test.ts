@@ -1482,42 +1482,22 @@ describe('rule 14: a hidden group is for those who manage it only', () => {
   })
 })
 
-describe('rule 15: a member of what carries a Discord role, and an admin, connects their own Discord', () => {
-  it('lets a member and an admin connect, and nobody else who is in nothing that carries a role', async () => {
-    expect(await canConnectDiscord(member)).toBe(true)
-    expect(await canConnectDiscord(admin)).toBe(true)
-    for (const person of [applicant, rejected, stranger, lead]) {
-      expect(await canConnectDiscord(person)).toBe(false)
+describe('rule 15: everyone in the hub connects their own Discord, and nobody else', () => {
+  it('lets a trial member, a member and an admin connect, in a group or in none', async () => {
+    const trial = await createPerson({ standing: 'trial' })
+    for (const person of [member, admin, stranger, applicant, trial]) {
+      expect(canConnectDiscord(person)).toBe(true)
     }
-    // Not whoever is only in Get started, in a project that is not listed, in a team's
-    // project, or accepted for a vacancy.
-    await createGroup({ ...GET_STARTED, slug: 'getting-started' })
-    const team = await createGroup({ ...added('national_team', false) })
-    for (const sort of [
-      { ...OPEN_QUEST, listed: false },
-      { ...added('collab', true), teamId: team.id },
-      VACANCY,
-    ]) {
-      const group = await createGroup(sort)
-      await createMembership(stranger.id, group.id, 'member')
-    }
-    expect(await canConnectDiscord(stranger)).toBe(false)
   })
 
-  it('lets a member of any team, and of a project that is listed for everyone, connect', async () => {
-    const sorts = [
-      added('local_community', false),
-      added('local_group', false),
-      added('national_team', false),
-      OPEN_QUEST,
-      added('collab', false),
-    ]
-    for (const sort of sorts) {
-      const person = await createPerson()
-      const group = await createGroup(sort)
-      await createMembership(person.id, group.id, 'member')
-      expect(await canConnectDiscord(person), sort.kind).toBe(true)
+  it('lets nobody connect who is not in the hub, whatever they are a member of', async () => {
+    for (const standing of ['signed_up', 'invited', 'applied'] as const) {
+      const outside = await createPerson({ standing })
+      await createMembership(outside.id, localGroup.id, 'member')
+      expect(canConnectDiscord(outside), standing).toBe(false)
+      expect(await linkDiscord(outside, '222222222222222222', 'outside')).toBe('taken')
     }
+    expect(await prisma.user.count({ where: { discordUserId: { not: null } } })).toBe(0)
   })
 
   it('links an account to one person only', async () => {

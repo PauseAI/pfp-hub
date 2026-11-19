@@ -7,11 +7,11 @@ import { updateOwnProfile } from '@/data/profiles'
 import { auth } from '@/lib/auth'
 import { deletionRecord, eraseTraces, tracesOf, type Traces } from '@/lib/deletion'
 import { readProfile } from '@/lib/profile'
-import { requireOnboarded, sessionHeaders } from '@/lib/session'
+import { requireInHub, requirePerson, sessionHeaders } from '@/lib/session'
 
 /** The form of your profile (Spec 17): your name, ZIP code, answers to the onboarding and hours. */
 export async function saveProfile(formData: FormData): Promise<void> {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const profile = readProfile(formData)
   if (!profile) redirect('/me/edit?error=1')
   await updateOwnProfile(person, profile)
@@ -20,13 +20,13 @@ export async function saveProfile(formData: FormData): Promise<void> {
 }
 
 /**
- * "Delete my account" (rule 20): the person's subscriber at MailerLite and the hub's roles on
+ * "Delete my account" (rule 20), in the hub or before acceptance: the person's subscriber at MailerLite and the hub's roles on
  * their Discord account first (lib/deletion.ts), then their row with everything that hangs on
  * it, then the cookie. If Discord or MailerLite fails, the account stays, and the page says to
  * try again. An admin or a lead is sent back to the page, which says why.
  */
 export async function deleteAccount(): Promise<void> {
-  const person = await requireOnboarded()
+  const person = await requirePerson()
   const account = await ownAccount(person)
   if (!account || account.isAdmin || account.leads.length > 0) redirect('/me/delete')
   let traces: Traces

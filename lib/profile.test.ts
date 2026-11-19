@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ABOUT_MAX, NAME_MAX, readOnboarding, readProfile } from './profile'
+import { ABOUT_MAX, EVENT_MAX, hasAnswers, NAME_MAX, readAnswers, readProfile } from './profile'
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData()
@@ -16,31 +16,74 @@ const sound = {
   hours: 'from_2_to_5',
 }
 
-describe('readOnboarding', () => {
-  it('reads the answers', () => {
-    expect(readOnboarding(form(sound))).toEqual({
+const application = {
+  about: ' I care.\r\n\r\n\r\nA lot. ',
+  why: ' My kids. ',
+  other: ' Phone  calls ',
+  experience: 'None.',
+  hours: 'from_2_to_5',
+  event: 'yes',
+  'which-event': ' The march ',
+}
+
+/** The application's form, with these interests picked. */
+function applicationForm(fields: Record<string, string>, interests = ['writing', 'flyering']) {
+  const data = form(fields)
+  for (const interest of interests) data.append('interests', interest)
+  return data
+}
+
+describe('readAnswers', () => {
+  it('reads the application, the interests in their own order', () => {
+    const answers = readAnswers(applicationForm(application))
+    expect(answers).toEqual({
       about: 'I care.\n\nA lot.',
       whyAiRisk: 'My kids.',
-      wantedWork: 'Social media',
+      interests: ['flyering', 'writing'],
+      wantedWork: 'Phone calls',
+      experience: 'None.',
       hours: 'from_2_to_5',
+      beenToEvent: true,
+      whichEvent: 'The march',
     })
+    expect(hasAnswers(answers)).toBe(true)
   })
 
-  it('wants all four answers, none of spaces, hours from the choice, and none too long', () => {
-    for (const field of ['about', 'why', 'work']) {
-      expect(readOnboarding(form({ ...sound, [field]: ' \n ' }))).toBeNull()
-      const without = form(sound)
-      without.delete(field)
-      expect(readOnboarding(without)).toBeNull()
+  it('needs every answer but "Something else" and which event', () => {
+    const optional = applicationForm({ ...application, other: '', 'which-event': '' })
+    expect(readAnswers(optional)).toMatchObject({ wantedWork: null, whichEvent: null })
+    expect(hasAnswers(readAnswers(optional))).toBe(true)
+    for (const field of ['about', 'why', 'experience', 'hours', 'event']) {
+      const answers = readAnswers(applicationForm({ ...application, [field]: ' ' }))
+      expect(hasAnswers(answers), field).toBe(false)
     }
-    expect(readOnboarding(form({ about: 'I care.', hours: sound.hours }))).toBeNull()
-    for (const hours of ['', '2-5', 'constructor', 'OVER_10']) {
-      expect(readOnboarding(form({ ...sound, hours }))).toBeNull()
+    expect(hasAnswers(readAnswers(applicationForm(application, [])))).toBe(false)
+  })
+
+  it('takes no interest the hub has not, no hours outside the choice, no text too long', () => {
+    const answers = readAnswers(
+      applicationForm({ ...application, hours: 'constructor' }, ['toString', 'video', 'video']),
+    )
+    expect(answers).toMatchObject({ interests: ['video'], hours: null })
+    for (const field of ['about', 'why', 'experience', 'other']) {
+      const long = applicationForm({ ...application, [field]: 'a'.repeat(ABOUT_MAX + 1) })
+      const [taken] = Object.values(
+        readAnswers(applicationForm({ ...application, [field]: 'a'.repeat(ABOUT_MAX) })),
+      )
+      expect(taken).not.toBeNull()
+      const read = readAnswers(long)
+      expect([read.about, read.whyAiRisk, read.experience, read.wantedWork]).toContain(null)
     }
-    for (const field of ['about', 'why', 'work']) {
-      expect(readOnboarding(form({ ...sound, [field]: 'a'.repeat(ABOUT_MAX) }))).not.toBeNull()
-      expect(readOnboarding(form({ ...sound, [field]: 'a'.repeat(ABOUT_MAX + 1) }))).toBeNull()
-    }
+    const event = readAnswers(
+      applicationForm({ ...application, 'which-event': 'a'.repeat(EVENT_MAX + 1) }),
+    )
+    expect(event.whichEvent).toBeNull()
+  })
+
+  it('keeps which event only of whoever has been to one', () => {
+    const no = readAnswers(applicationForm({ ...application, event: 'no' }))
+    expect(no).toMatchObject({ beenToEvent: false, whichEvent: null })
+    expect(hasAnswers(no)).toBe(true)
   })
 })
 

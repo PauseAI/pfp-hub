@@ -7,7 +7,7 @@ import { admitAdmin, joinOpen, leave } from '@/data/memberships'
 import { setStepDone } from '@/data/progress'
 import { syncRolesLogged } from '@/lib/discord'
 import { groupPath, stepPath } from '@/lib/links'
-import { requireOnboarded } from '@/lib/session'
+import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
 // Each action changes what other pages show too (the main page's cards): `revalidatePath`
@@ -15,7 +15,7 @@ import { oneLine } from '@/lib/text'
 
 /** The Join button of what anybody joins (rule 7): in at once. */
 export async function join(formData: FormData): Promise<void> {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const group = await joinOpen(person, oneLine(formData.get('slug')))
   // A member from here on: their Discord role begins, where the group carries one.
   if (group) after(() => syncRolesLogged(person.id))
@@ -28,7 +28,7 @@ export async function join(formData: FormData): Promise<void> {
  * member of (rule 17): in at once.
  */
 export async function joinAsAdmin(formData: FormData): Promise<void> {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const group = await admitAdmin(person, oneLine(formData.get('slug')))
   // A member from here on: their Discord role begins.
   if (group) after(() => syncRolesLogged(person.id))
@@ -41,7 +41,7 @@ export async function joinAsAdmin(formData: FormData): Promise<void> {
  * to that page, where Apply (or Join) stands again.
  */
 async function leaveAs(formData: FormData, status: 'pending' | 'member'): Promise<never> {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const group = await leave(person, oneLine(formData.get('slug')), status)
   // A member's Discord role ends with the membership; an application that waits has none.
   if (group && status === 'member') after(() => syncRolesLogged(person.id))
@@ -60,7 +60,7 @@ export async function withdrawApplication(formData: FormData): Promise<void> {
 }
 
 async function mark(formData: FormData, done: boolean): Promise<never> {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const step = await setStepDone(person, oneLine(formData.get('step')), done)
   revalidatePath('/', 'layout')
   redirect(step ? stepPath(step, step.number) : '/')

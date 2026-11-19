@@ -1,8 +1,10 @@
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { cache } from 'react'
-import { getPerson, type Person } from '@/data/people'
+import { getPerson, markActive, type Person } from '@/data/people'
+import { inHub } from '@/data/rules'
 import { auth } from './auth'
+import { dayOfDate, hubToday } from './days'
 import { ASKED_FOR, withNext } from './links'
 
 /** The request's cookies and nothing else: all Better Auth needs to find the session. */
@@ -40,18 +42,21 @@ export async function requirePerson(): Promise<Person> {
 }
 
 /**
- * The signed-in person once they have answered the onboarding's questions about themselves
- * and their hours (Spec 6; the other two count for nothing here: they were optional until
- * 2026-11-15, and whoever onboarded before may have left them empty): what
- * every page of the hub starts with. Whoever has not is sent to answer them first, and from
- * there on to the page they asked for.
+ * The signed-in person, who is in the hub, a trial member or a member (the project ",create
+ * hub v2", Spec 6): what every page behind acceptance starts with. Everybody else is sent to
+ * their way in: whoever is invited to the page with its one button, which leads on to the
+ * page they asked for; whoever has signed up or applied to the application, which is the
+ * waiting page once it is sent. Notes the day of the visit, once a day (Spec 16).
  */
-export async function requireOnboarded(): Promise<Person> {
+export async function requireInHub(): Promise<Person> {
   const person = await requirePerson()
-  if (!isOnboarded(person)) redirect(await thenBack('/welcome'))
+  if (!inHub(person)) redirect(await wayIn(person))
+  const today = hubToday()
+  if (dayOfDate(person.lastActiveOn) !== today) await markActive(person, today)
   return person
 }
 
-export function isOnboarded(person: Person): boolean {
-  return Boolean(person.about?.trim()) && person.hours !== null
+/** Where a signed-in person who is not in the hub goes from any page of it. */
+async function wayIn(person: Person): Promise<string> {
+  return person.standing === 'invited' ? thenBack('/join') : '/apply'
 }

@@ -2,6 +2,7 @@ import type { Prisma } from '@/generated/prisma/client'
 import { PROJECTS, TEAMS } from '@/lib/kinds'
 import type { Person } from './people'
 import { prisma } from './prisma'
+import { inHub } from './rules'
 
 // What the hub keeps of Discord: a person's Discord account, a group's channel and role.
 // lib/discord.ts talks to Discord and calls these; the functions without a `Person` are the
@@ -20,27 +21,22 @@ export const WITH_DISCORD = {
   ],
 } satisfies Prisma.GroupWhereInput
 
-/**
- * Rule 15: whether the person may connect Discord: a member of what carries a role, and every
- * admin.
- */
-export async function canConnectDiscord(person: Person): Promise<boolean> {
-  if (person.isAdmin) return true
-  const count = await prisma.membership.count({
-    where: { userId: person.id, status: 'member', group: WITH_DISCORD },
-  })
-  return count > 0
+/** Rule 15: whether the person may connect Discord: everyone in the hub, and nobody else. */
+export function canConnectDiscord(person: Person): boolean {
+  return inHub(person)
 }
 
 /**
  * Rule 15: links a Discord account to the person, by its id and name. 'taken', changing
- * nothing, if another person in the hub has linked it.
+ * nothing, if another person in the hub has linked it; and nothing changes for whoever is not
+ * in the hub, whom `canConnectDiscord` has turned away before.
  */
 export async function linkDiscord(
   person: Person,
   discordUserId: string,
   discordName: string,
 ): Promise<'linked' | 'taken'> {
+  if (!inHub(person)) return 'taken'
   const other = await prisma.user.findFirst({
     where: { discordUserId, id: { not: person.id } },
     select: { id: true },

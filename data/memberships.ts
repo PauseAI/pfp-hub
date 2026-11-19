@@ -1,7 +1,16 @@
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
 import { listAdminEmails, type Person } from './people'
 import { prisma } from './prisma'
-import { canManage, LEAVABLE, managedBy, seesMemberContent, shares, visibleTo } from './rules'
+import {
+  canManage,
+  inHub,
+  isAdmin,
+  LEAVABLE,
+  managedBy,
+  seesMemberContent,
+  shares,
+  visibleTo,
+} from './rules'
 
 // Where a membership begins and ends (for the Discord roles: README, Discord): it begins in
 // `decide` (Accept), in `joinOpen` (Join, of what anybody joins), in `admitAdmin` (an admin's
@@ -46,7 +55,8 @@ function answersOf(stored: unknown): Answer[] {
 }
 
 /** Rule 2: what the person is in or has applied to, newest first. */
-export function listOwnMemberships(person: Person) {
+export async function listOwnMemberships(person: Person) {
+  if (!inHub(person)) return []
   return prisma.membership.findMany({
     where: { userId: person.id },
     orderBy: { createdAt: 'desc' },
@@ -130,7 +140,7 @@ export async function listApplications(person: Person, groupId: string) {
  * whose Manage decides it: the admins' one list of them (Spec 18). Null for anybody else.
  */
 export async function listWaiting(person: Person) {
-  if (!person.isAdmin) return null
+  if (!isAdmin(person)) return null
   return prisma.membership.findMany({
     where: { status: 'pending' },
     orderBy: { createdAt: 'asc' },
@@ -169,8 +179,8 @@ export async function joinOpen(
 /**
  * A membership that begins without an application: a lead's when they are named, an admin's
  * who joins what others apply to. Whatever the person was in the group before, they are a
- * member now; one who is a member already stays as they were. For a transaction of the
- * caller's.
+ * member now; one who is a member already stays as they were. Whoever is outside the hub is
+ * invited with that (rule 24). For a transaction of the caller's.
  */
 export function admit(userId: string, groupId: string, deciderId: string) {
   const admitted = { status: 'member', decidedAt: new Date(), decidedById: deciderId } as const
@@ -183,6 +193,26 @@ export function admit(userId: string, groupId: string, deciderId: string) {
       data: [{ userId, groupId, ...admitted }],
       skipDuplicates: true,
     }),
+    ...invite(userId),
+  ]
+}
+
+/**
+ * Rule 24: whoever is accepted into a project or a team, or named its lead, while they are
+ * outside the hub is invited: one click lets them in. An application of theirs to the hub,
+ * waiting or rejected, is settled with that. Nothing changes for whoever is in the hub. For a
+ * transaction of the caller's; `acceptedAs` names the application whose acceptance invites,
+ * so that one decided otherwise at the same moment invites nobody.
+ */
+function invite(userId: string, acceptedAs?: string) {
+  const outside = {
+    id: userId,
+    standing: { in: ['signed_up', 'applied'] },
+    ...(acceptedAs && { memberships: { some: { id: acceptedAs, status: 'member' } } }),
+  } satisfies Prisma.UserWhereInput
+  return [
+    prisma.request.deleteMany({ where: { kind: 'hub', user: outside } }),
+    prisma.user.updateMany({ where: outside, data: { standing: 'invited' } }),
   ]
 }
 
@@ -196,7 +226,7 @@ export async function admitAdmin(
   person: Person,
   slug: string,
 ): Promise<{ kind: GroupKind; slug: string } | null> {
-  if (!person.isAdmin) return null
+  if (!isAdmin(person)) return null
   const group = await prisma.group.findFirst({
     where: { slug, ...LEAVABLE, byApplication: true },
     select: { id: true, kind: true, slug: true },
@@ -235,6 +265,7 @@ export async function applyTo(
   text: string | null,
   answers: Answer[] = [],
 ): Promise<Application | null> {
+  if (!inHub(person)) return null
   const group = await prisma.group.findFirst({
     where: {
       id: groupId,
@@ -281,7 +312,8 @@ export type Decision = {
 /**
  * Rule 13: the lead of the group or an admin accepts (`member`) or rejects an application that
  * waits. Returns what its email needs; null, changing nothing, for anybody else and for one
- * that waits no more.
+ * that waits no more. Whoever is accepted into a project or a team from outside the hub, with
+ * an application from before the switch, is invited (rule 24).
  */
 export async function decide(
   person: Person,
@@ -298,10 +330,14 @@ export async function decide(
   })
   if (!application) return null
   // Only the row that still waits: of two who decide at once, the first one's stands.
-  const { count } = await prisma.membership.updateMany({
-    where,
-    data: { status, decidedAt: new Date(), decidedById: person.id },
-  })
+  const invites = status === 'member' && application.group.kind !== 'vacancy'
+  const [{ count }] = await prisma.$transaction([
+    prisma.membership.updateMany({
+      where,
+      data: { status, decidedAt: new Date(), decidedById: person.id },
+    }),
+    ...(invites ? invite(application.user.id, membershipId) : []),
+  ])
   if (count === 0) return null
   // Accepted into a project or a team, the person is a member from here on, and their
   // Discord role begins (the caller's `syncRolesLogged`).
@@ -328,10 +364,24 @@ export async function undoDecision(
     select: { userId: true, group: { select: { kind: true, slug: true, leadId: true } } },
   })
   if (!membership || membership.userId === membership.group.leadId) return null
-  await prisma.membership.updateMany({
-    where: { id: membershipId, status: { in: ['member', 'rejected'] }, group: managedBy(person) },
-    data: { status: 'pending', decidedAt: null, decidedById: null },
-  })
+  await prisma.$transaction([
+    prisma.membership.updateMany({
+      where: { id: membershipId, status: { in: ['member', 'rejected'] }, group: managedBy(person) },
+      data: { status: 'pending', decidedAt: null, decidedById: null },
+    }),
+    // Rule 24: an invitation that stood on this acceptance alone is taken back.
+    prisma.user.updateMany({
+      where: {
+        id: membership.userId,
+        standing: 'invited',
+        ledGroups: { none: {} },
+        memberships: {
+          none: { status: 'member', group: { byApplication: true, kind: { not: 'vacancy' } } },
+        },
+      },
+      data: { standing: 'signed_up' },
+    }),
+  ])
   const { kind, slug } = membership.group
   return { kind, slug, userId: membership.userId }
 }
@@ -378,6 +428,7 @@ export async function leave(
   slug: string,
   status: 'pending' | 'member',
 ): Promise<{ kind: GroupKind; slug: string } | null> {
+  if (!inHub(person)) return null
   const group = await prisma.group.findUnique({
     where: { slug },
     select: { id: true, kind: true, slug: true },

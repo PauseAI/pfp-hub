@@ -2,38 +2,55 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { currentAnnouncement, type Announcement } from '@/data/announcement'
 import type { Person } from '@/data/people'
+import { inHub } from '@/data/rules'
 import { hubToday } from '@/lib/days'
 import { initialsOf, webLink } from '@/lib/format'
 import { PRIVACY_URL } from '@/lib/links'
 import { FeedbackButton } from './feedback'
 import { ExternalMark, quietAction, textLink } from './ui'
 
+/** The tabs of the top bar, in their order, each at its address (P; Spec 21). */
+export const TABS = {
+  projects: 'Projects',
+  teams: 'Teams',
+  people: 'People',
+  resources: 'Resources',
+} as const
+export type Tab = keyof typeof TABS
+
 /**
  * The frame of every page, signed in or not: the top bar and the page's column, `wide` for the
  * card grids, narrow for reading. The bar is sticky, so its red and blue ribbon is in every
- * screenful; the person's initials open their profile (Spec 17). Below it, while there is one,
- * the announcement an admin set (`/announcement`, which its Edit opens for admins). At the foot
- * of every page, the website's privacy page. In the bottom right corner, for whoever is signed
- * in, the feedback button; the foot ends with room enough that it covers nothing there.
+ * screenful. Before acceptance it holds the name alone (Spec 6): whoever is signed out, has
+ * signed up, is invited or has applied sees no tab, no announcement and no feedback button.
+ * For whoever is in the hub: the four tabs, the one the page belongs to (`tab`) in red, beside
+ * the blue of "Volunteer hub" and with no line of its own above the ribbon; their initials,
+ * which open their profile; below the bar, while there is one, the announcement an admin set
+ * (`/announcement`, which its Edit opens for admins); and in the bottom right corner the
+ * feedback button. At the foot of every page, the website's privacy page; the foot ends with
+ * room enough that the feedback button covers nothing there.
  */
 export async function HubFrame({
   person,
+  tab,
   wide = false,
   children,
 }: {
   person: Person | null
+  tab?: Tab
   wide?: boolean
   children: ReactNode
 }) {
-  const announcement = person && (await currentAnnouncement(person, hubToday()))
+  const inside = person !== null && inHub(person)
+  const announcement = inside ? await currentAnnouncement(person, hubToday()) : null
   const column = wide ? 'max-w-[1040px]' : 'max-w-[800px]'
   return (
     <>
       <header className="sticky top-0 z-10 bg-paper">
-        <div className="mx-auto flex min-h-14 w-full max-w-[1040px] items-center justify-between gap-4 px-4 sm:min-h-16 sm:px-6">
+        <div className="mx-auto flex min-h-14 w-full max-w-[1040px] flex-wrap items-center gap-x-8 px-4 sm:min-h-16 sm:px-6">
           <Link
             href="/"
-            className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3"
+            className="flex flex-col py-2 sm:flex-row sm:items-baseline sm:gap-3"
             data-testid="home"
           >
             <span className="text-lg font-black tracking-[-0.03em] whitespace-nowrap sm:text-xl">
@@ -43,21 +60,41 @@ export async function HubFrame({
               Volunteer hub
             </span>
           </Link>
-          {person && (
-            <Link
-              href="/me"
-              className="grid size-[38px] flex-none place-items-center bg-ink text-sm font-extrabold text-white hover:bg-[#3a3e46]"
-              title="Your profile"
-              aria-label="Your profile"
-              data-testid="me"
-            >
-              {initialsOf(person.name, person.email)}
-            </Link>
+          {inside && (
+            <>
+              <nav
+                className="order-last flex w-full justify-between border-t border-line sm:justify-start sm:gap-7 lg:order-none lg:w-auto lg:self-stretch lg:border-t-0"
+                data-testid="tabs"
+              >
+                {Object.entries(TABS).map(([page, label]) => (
+                  <Link
+                    key={page}
+                    href={`/${page}`}
+                    aria-current={page === tab ? 'page' : undefined}
+                    className={`flex items-center px-1 py-2.5 text-base font-bold ${
+                      page === tab ? 'text-red' : 'hover:text-red'
+                    }`}
+                    data-testid={`tab-${page}`}
+                  >
+                    {label}
+                  </Link>
+                ))}
+              </nav>
+              <Link
+                href="/me"
+                className="ml-auto grid size-[38px] flex-none place-items-center bg-ink text-sm font-extrabold text-white hover:bg-[#3a3e46]"
+                title="Your profile"
+                aria-label="Your profile"
+                data-testid="me"
+              >
+                {initialsOf(person.name, person.email)}
+              </Link>
+            </>
           )}
         </div>
         <div className="h-[5px] bg-[linear-gradient(90deg,var(--color-red)_50%,var(--color-blue)_50%)]" />
       </header>
-      {announcement && <AnnouncementBar announcement={announcement} edit={person.isAdmin} />}
+      {announcement && <AnnouncementBar announcement={announcement} edit={person!.isAdmin} />}
       <main className={`mx-auto w-full px-4 pt-6 pb-12 sm:px-6 sm:pt-8 ${column}`}>{children}</main>
       <footer className={`mx-auto w-full px-4 pb-20 sm:px-6 ${column}`}>
         <div className="border-t border-line pt-4">
@@ -73,7 +110,7 @@ export async function HubFrame({
           </a>
         </div>
       </footer>
-      {person && <FeedbackButton />}
+      {inside && <FeedbackButton />}
     </>
   )
 }

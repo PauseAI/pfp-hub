@@ -3,10 +3,11 @@ import { PROJECTS, TEAMS, type Joining } from '@/lib/kinds'
 import type { Person } from './people'
 
 /**
- * The access rules: today's, in v2's kinds (lib/kinds.ts; CLAUDE.md, The data). Who is in the
- * hub at all (the project ",create hub v2", Spec 6) is not among them yet. A function in
- * this folder that takes a `Person` answers for that signed-in person and gives them no more
- * than these allow:
+ * The access rules (the project ",create hub v2", Spec 6 to 11): rules 1 to 21 are those of
+ * before v2, in v2's kinds (lib/kinds.ts; CLAUDE.md, The data), and hold for whoever is in the
+ * hub, which rule 22 says: wherever they say "anyone signed in", read "anyone in the hub". A
+ * function in this folder that takes a `Person` answers for that signed-in person and gives
+ * them no more than these allow:
  *
  * 1. Anyone signed in reads the public content: a group's page texts, steps, lead and size,
  *    and the questions its apply page asks.
@@ -31,8 +32,9 @@ import type { Person } from './people'
  *    members, not by opening a profile to those who are in it too.
  * 8. A member marks their own progress on the steps of their quest, and everyone on those of
  *    Get started: nobody else's, and not on the steps of a quest they are not a member of.
- * 9. A person changes their own profile, and of it only their name, ZIP code, their answers to
- *    the onboarding (about text, why AI risk, what work) and hours.
+ * 9. A person changes their own profile, and of it only their name, ZIP code and the
+ *    application's answers (lib/profile.ts): in the hub, and before it until the application
+ *    is sent. What was sent they cannot change while it waits (23).
  * 10. The lead of a group and admins change what its pages show: its name, lines and texts,
  *     the questions its apply page asks, and a quest's steps. Nobody else changes any of it,
  *     and a lead nothing of a group that is not theirs.
@@ -50,11 +52,11 @@ import type { Person } from './people'
  *     and of a group without a lead. A lead's own membership is nobody's to undo.
  * 14. A hidden group is left out of every list and page for whoever does not manage it, and
  *     takes no applications; a hidden one that anybody could join nobody joins.
- * 15. A member of what carries a Discord role (lib/kinds.ts, `carriesDiscord`: a team, a
- *     listed project), and every admin, connects Discord: links a Discord account to
- *     themselves, one that no other person has linked. The bot then gives them on the server
- *     the roles of what they are a member of, and only those of the hub's roles
- *     (lib/discord.ts). Nobody else gets onto the server through the hub.
+ * 15. Everyone in the hub connects Discord (Spec 17): links a Discord account to themselves,
+ *     one that no other person has linked. The bot then gives them on the server the roles of
+ *     what they are a member of, of what carries one (lib/kinds.ts, `carriesDiscord`: a team,
+ *     a listed project), and only those of the hub's roles (lib/discord.ts). Nobody else gets
+ *     onto the server through the hub.
  * 16. Anyone signed in reads the announcement until its last day has passed; admins alone set
  *     it, change it, and take it down (data/announcement.ts).
  * 17. An admin joins what is joined by application, but a vacancy, at once, without an
@@ -66,15 +68,48 @@ import type { Person } from './people'
  *     ends as if there had been none, and whoever was removed may apply, or join, again. An
  *     admin removes anyone, themselves included; nobody removes the group's lead, who is a
  *     member while they lead it (11).
- * 20. A person deletes their own account, and with it everything the hub has of them
- *     (data/deletion.ts): not while they are an admin or lead a group, which someone else
- *     takes over first. Nobody deletes anyone else's in the hub; the team does, on request,
+ * 20. A person deletes their own account, in the hub or not, and with it everything the hub
+ *     has of them (data/deletion.ts): not while they are an admin or lead a group, which
+ *     someone else takes over first. Nobody deletes anyone else's in the hub; the team does, on request,
  *     with `npm run delete-person`.
  * 21. A person withdraws an application of theirs that waits, and leaves a project or a team
  *     they are a member of: not one they lead, which someone else leads first (11). The
  *     membership ends as if there had been none (19), with what they wrote, and nobody is
  *     emailed; they may apply, or join, again. Nobody leaves a quest nobody joins (7), and
  *     nobody but the person ends their application this way.
+ *
+ * Who is in the hub (data/hub.ts, data/direct-links.ts):
+ *
+ * 22. In the hub is whoever a human let in: a trial member or a member (`users.standing`), the
+ *     two with the same rights. Rules 1 to 19 and 21 hold for them alone. To everybody else,
+ *     whoever has signed up, is invited, has applied, was rejected or was taken out, every
+ *     function here that takes a `Person` gives nothing of any person, team or project and
+ *     changes nothing, whatever else they are: a member of a group since before v2, its lead,
+ *     an admin. Theirs are their own account (20), their own answers until they are sent (9),
+ *     and the way in (23 to 25).
+ * 23. Whoever has signed up applies to the hub, once the application's answers are on their
+ *     row: it waits, and they are `applied` until it is decided. Admins alone read the
+ *     applications, with all they say and the applicant's address, and decide them: Accept
+ *     makes a trial member, Reject leaves them signed up, to apply again. Undo makes a
+ *     decision of the last 30 days wait again; whoever was accepted is out of the hub with
+ *     that, as in 27.
+ * 24. Whoever is invited lets themselves in with one click, a trial member at once: at the
+ *     switch, whoever a lead had accepted or who leads a group; later, whoever a lead or an
+ *     admin accepts into a project or a team, or names its lead, while they are outside the
+ *     hub (an application from before the switch). An Undo of that acceptance takes the
+ *     invitation back, unless another acceptance or a group they lead still carries it.
+ * 25. A direct link lets in, as a trial member, whoever opens it signed in or signs in with a
+ *     link that carries its invitation, through its last day and until an admin ends it.
+ *     Admins alone make one, read them with who came in through each, and end one.
+ * 26. A trial member whose month is over, 30 days after they got in, asks to become a member.
+ *     Admins alone decide it: Accept makes a member, Decline leaves a trial member, who may
+ *     ask again; Undo as in 23, and a member is a trial member again.
+ * 27. Admins alone take a person out of the hub: their memberships and applications end, their
+ *     open tasks are open again, and they are signed up again, on record as rejected. Not an
+ *     admin, and not who leads a group, which someone else leads first.
+ * 28. What a rejected applicant wrote, their answers and what they wrote applying to a project
+ *     or a team, is deleted 30 days after the rejection, with its record, unless they have
+ *     applied again or got in since.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
@@ -83,6 +118,22 @@ import type { Person } from './people'
  */
 
 type Led = Pick<Group, 'leadId'>
+
+/** Rule 22: whether the person is in the hub: a trial member or a member. */
+export function inHub(person: Pick<Person, 'standing'>): boolean {
+  return person.standing === 'trial' || person.standing === 'member'
+}
+
+/** The same as a filter on people. */
+export const IN_HUB = { standing: { in: ['trial', 'member'] } } satisfies Prisma.UserWhereInput
+
+/** Rules 5 and 22: an admin who is in the hub, as every admin is (`npm run sign-in-link`). */
+export function isAdmin(person: Pick<Person, 'standing' | 'isAdmin'>): boolean {
+  return inHub(person) && person.isAdmin
+}
+
+/** Rule 22: a filter that no group passes: what there is for whoever is not in the hub. */
+const NOTHING = { id: { in: [] } } satisfies Prisma.GroupWhereInput
 
 /** What a project or a team is, of the kinds: everything but the vacancy. */
 const JOINABLE = [...PROJECTS, ...TEAMS]
@@ -136,7 +187,7 @@ export function statusIn(
 
 /** Rules 4, 5 and 10: the group's lead, or an admin. */
 export function canManage(person: Person, group: Led): boolean {
-  return person.isAdmin || group.leadId === person.id
+  return inHub(person) && (person.isAdmin || group.leadId === person.id)
 }
 
 /**
@@ -144,11 +195,16 @@ export function canManage(person: Person, group: Led): boolean {
  * nothing for anybody else, whatever happened between the page and the click.
  */
 export function managedBy(person: Person): Prisma.GroupWhereInput {
+  if (!inHub(person)) return NOTHING
   return person.isAdmin ? {} : { leadId: person.id }
 }
 
-/** Rule 14: the groups the person may see at all: every one they manage, and those not hidden. */
+/**
+ * Rules 14 and 22: the groups the person may see at all: every one they manage, and those not
+ * hidden; none for whoever is not in the hub.
+ */
 export function visibleTo(person: Person): Prisma.GroupWhereInput {
+  if (!inHub(person)) return NOTHING
   return person.isAdmin ? {} : { OR: [{ hidden: false }, { leadId: person.id }] }
 }
 
@@ -158,5 +214,5 @@ export function seesMemberContent(
   group: Led,
   membership: MembershipStatus | null,
 ): boolean {
-  return membership === 'member' || canManage(person, group)
+  return inHub(person) && (membership === 'member' || canManage(person, group))
 }

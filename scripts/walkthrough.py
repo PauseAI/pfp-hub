@@ -13,7 +13,10 @@ scripts/seeding.ts) with a link from `npm run sign-in-link`.
 This is what holds for any page (the project ",create hub v2", Spec 22): everyone can sign in; each of their pages
 answers, has the hub's frame and the link to the privacy page, and raises no console error; and each is
 screenshotted. An item that builds a page adds it to PAGES, for whoever has it, and what the page has to show to
-`checks`. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
+`checks`. Whoever is in the hub has the frame's tabs on every page, and nobody else has (Spec 6). Then `story` goes
+the way into the hub, saved for real: applying, an admin's Accept, the invitation's one button, a direct link signed
+in and signed out, the request at the end of the trial month, taking a person out and its Undo.
+Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too.
 """
 
@@ -40,17 +43,34 @@ VIEWPORTS = {
     "phone": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True),
 }
 
-# The pages each of the seed's people opens, by their state in `CAST`; "*" is everyone's. Until v2's own pages are
-# built, these are the pages of before v2 on v2's data: whoever has not answered the onboarding is sent to it.
+# Who is in the hub, of the states in `CAST`: they have the tabs. Everybody else has their way in, and nothing else.
+OUTSIDE = {"new", "waiting", "invited", "before-switch", "rejected"}
+
+# The pages each of the seed's people opens, by their state in `CAST`; "*" is everyone's: `/` opens Projects for
+# whoever is in the hub, and leads everybody else to their way in (the application, the waiting page, the page with
+# the one button). Behind the tabs are still the pages of before v2 on v2's data, until v2's own are built.
 PAGES = {
     "*": ["/"],
-    "active": ["/me", "/s/get-started", "/s/get-started/2", "/g/asheville", "/g/comms", "/s/newsletter"],
+    "new": ["/me/delete"],
+    "direct-link": ["/apply"],
+    "active": [
+        "/me",
+        "/teams",
+        "/people",
+        "/resources",
+        "/s/get-started",
+        "/s/get-started/2",
+        "/g/asheville",
+        "/g/comms",
+        "/s/newsletter",
+    ],
     "member": ["/s/talk-to-friends", "/s/talk-to-friends/1", "/g/greenville", "/v/start-a-local-group"],
     "team-lead": ["/manage/community-engagement"],
     "creator": ["/s/t-shirts-and-stickers", "/g/boise"],
     "group-lead": ["/manage/greenville"],
     "admin": [
         "/applications",
+        "/direct-links",
         "/manage",
         "/manage/get-started",
         "/manage/boise",
@@ -63,10 +83,48 @@ PAGES = {
 }
 
 
+# What `/` shows to each state that the way in has something for: the test id that has to be there.
+WAY_IN = {
+    "new": "application",
+    "before-switch": "application",
+    "rejected": "application",
+    "waiting": "waiting-status",
+    "invited": "join-hub",
+    "direct-link": "answers-callout",
+    "month-end": "month-end",
+    "requested": "month-requested",
+}
+
+
 def checks(w, state, path):
     """What a page has to show beyond the frame: an item adds its own here, by state and page."""
+    # Spec 6: the tabs for whoever is in the hub, and for nobody else; before acceptance, the way out at the foot.
+    expect(w.tid("tabs")).to_have_count(0 if state in OUTSIDE else 1)
+    if state in OUTSIDE:
+        expect(w.tid("me")).to_have_count(0)
+        expect(w.tid("feedback-button")).to_have_count(0)
+        if path == "/":
+            expect(w.tid("sign-out")).to_be_visible()
+            expect(w.tid("delete-account")).to_be_visible()
+    if path == "/" and state in WAY_IN:
+        expect(w.tid(WAY_IN[state])).to_be_visible()
+    if path == "/" and state not in ("direct-link", "invited", *OUTSIDE):
+        expect(w.tid("answers-callout")).to_have_count(0)
+    if state == "before-switch" and path == "/":
+        # Spec 11: the application, filled in from the onboarding's answers.
+        expect(w.tid("about")).not_to_be_empty()
+        expect(w.page.locator("input[name=other]")).to_have_value("Handing out flyers at the plant gate.")
     if state == "active" and path == "/":
         expect(w.tid("card-get-started")).to_be_visible()
+        expect(w.tid("month-end")).to_have_count(0)
+    if state == "admin" and path == "/applications":
+        expect(w.tid("hub-application")).to_have_count(1)
+        expect(w.tid("member-request")).to_have_count(1)
+        expect(w.tid("decided-request").first).to_be_visible()
+    if state == "admin" and path == "/direct-links":
+        expect(w.tid("link")).to_have_count(3)
+        expect(w.tid("end-link")).to_have_count(1)
+        expect(w.tid("came-in")).to_contain_text("Isaac Brennan")
 
 
 def npm(*args):
@@ -96,7 +154,8 @@ class Walk:
         self.goto(link[link.index("/sign-in/link") :])
         expect(self.page.get_by_text(email)).to_be_visible()
         self.page.get_by_role("button", name="Sign in").click()
-        expect(self.tid("me")).to_be_visible()
+        expect(self.page).not_to_have_url(re.compile("/sign-in"))
+        expect(self.tid("home")).to_be_visible()
 
     def shot(self, label):
         self.shots[0] += 1
@@ -111,17 +170,137 @@ class Walk:
         self.context.close()
 
 
+def story(browser, width, options, shots, errors, emails):
+    """The way into the hub, saved for real (Spec 6 to 11), on the seed as the pages above left it."""
+
+    def walk(state):
+        w = Walk(browser, width, options, shots, errors)
+        w.sign_in(emails[state])
+        return w
+
+    # Applying: a form without a tag comes back, with what was typed; complete, it waits.
+    new = walk("new")
+    new.goto("/people")
+    expect(new.page).to_have_url(URL + "/apply")
+    new.tid("about").fill("I teach music in Tulsa.")
+    new.tid("why").fill("My students.")
+    new.tid("experience").fill("None.")
+    new.tid("hours").get_by_text("2–5 hours").click()
+    new.tid("event").get_by_text("Yes").click()
+    new.page.locator("input[name=which-event]").fill("The march in Tulsa")
+    new.tid("commitment").check()
+    new.tid("apply").click()
+    expect(new.tid("notice")).to_be_visible()
+    expect(new.tid("about")).to_have_value("I teach music in Tulsa.")
+    new.shot("story-application-without-a-tag")
+    new.tid("interests").get_by_text("Organizing events").click()
+    new.tid("commitment").check()
+    new.tid("apply").click()
+    expect(new.tid("waiting-status")).to_be_visible()
+
+    # An admin reads it with all it says, and accepts: a trial member, with the tabs.
+    admin = walk("admin")
+    admin.goto("/applications")
+    application = admin.tid("hub-application").filter(has_text="Olivia Hartman")
+    expect(application).to_contain_text("The march in Tulsa")
+    expect(application).to_contain_text("olivia@seed.example")
+    application.get_by_test_id("accept").click()
+    expect(admin.tid("hub-application").filter(has_text="Olivia Hartman")).to_have_count(0)
+    expect(admin.tid("decided-request").filter(has_text="Olivia Hartman")).to_contain_text("Accepted")
+    new.goto("/")
+    expect(new.page).to_have_url(URL + "/projects")
+    expect(new.tid("tabs")).to_be_visible()
+    expect(new.tid("answers-callout")).to_have_count(0)
+    new.close()
+
+    # Invited at the switch: one button, and on to the page that was asked for; then the callout.
+    invited = walk("invited")
+    invited.goto("/g/madison")
+    expect(invited.page).to_have_url(URL + "/join?next=%2Fg%2Fmadison")
+    invited.tid("join-hub").click()
+    expect(invited.page).to_have_url(URL + "/g/madison")
+    invited.goto("/")
+    expect(invited.tid("answers-callout")).to_be_visible()
+    invited.tid("answer").click()
+    expect(invited.tid("commitment")).to_have_count(0)
+    invited.shot("story-invited-answers")
+    invited.close()
+
+    # A direct link, signed in: one button, a trial member at once, and on to its page.
+    before = walk("before-switch")
+    before.goto("/join/seed-lobbying-workshop")
+    before.shot("story-direct-link-signed-in")
+    before.tid("join-hub").click()
+    expect(before.page).to_have_url(URL + "/s/meet-your-representative")
+    expect(before.tid("tabs")).to_be_visible()
+    before.goto("/join/seed-lobbying-workshop")
+    expect(before.page).to_have_url(URL + "/s/meet-your-representative")
+    before.close()
+    # Signed out: name, email, ZIP code, and the same answer for every address. One that has ended lets nobody in.
+    visitor = Walk(browser, width, options, shots, errors)
+    visitor.goto("/join/seed-lobbying-workshop")
+    visitor.page.locator("input[name=name]").fill("Nora Feld")
+    visitor.page.locator("input[name=email]").fill(f"nora-{width}@seed.example")
+    visitor.page.locator("input[name=zip]").fill("29601")
+    visitor.tid("join-hub").click()
+    expect(visitor.tid("link-sent")).to_be_visible()
+    visitor.shot("story-direct-link-sent")
+    visitor.close()
+    rejected = walk("rejected")
+    rejected.goto("/join/seed-volunteer-form")
+    expect(rejected.tid("link-ended")).to_be_visible()
+    expect(rejected.tid("join-hub")).to_have_count(0)
+    rejected.close()
+
+    # The end of the trial month: the box sends the request, and an admin makes a member.
+    month = walk("month-end")
+    month.goto("/")
+    month.tid("renew").check()
+    month.tid("stay-on").click()
+    expect(month.tid("month-requested")).to_be_visible()
+    month.close()
+    admin.goto("/applications")
+    admin.tid("member-request").filter(has_text="Hannah Brandt").get_by_test_id("accept").click()
+    expect(admin.tid("decided-request").filter(has_text="Hannah Brandt")).to_contain_text("Made a member")
+    admin.shot("story-admin-decided")
+
+    # An admin takes a person out of the hub, on their profile; Undo puts the decision back before the admins.
+    admin.tid("decided-request").filter(has_text="Marcus Ellery").get_by_role("link", name="Marcus Ellery").click()
+    admin.tid("take-out").locator("summary").click()
+    admin.shot("story-admin-take-out")
+    admin.tid("take-out-confirm").click()
+    expect(admin.tid("taken-out")).to_be_visible()
+    expect(admin.tid("take-out")).to_have_count(0)
+    out = walk("accepted-nearby")
+    out.goto("/people")
+    expect(out.page).to_have_url(URL + "/apply")
+    expect(out.tid("tabs")).to_have_count(0)
+    out.close()
+    admin.goto("/applications")
+    admin.tid("decided-request").filter(has_text="Marcus Ellery").get_by_test_id("undo-request").click()
+    expect(admin.tid("hub-application").filter(has_text="Marcus Ellery")).to_be_visible()
+    admin.close()
+
+
 def run(browser, width, options):
     cast = json.loads(npm("seed", "--", "--json"))
     unknown = set(PAGES) - {"*"} - {person["state"] for person in cast}
     assert not unknown, f"PAGES names states the seed has not: {unknown}"
     shots, errors = [0], []
 
-    # Signed out: the sign-in page, where every address of the hub leads.
+    # Signed out: the sign-in page, where every address of the hub leads; and a direct link's page (Spec 8), one that
+    # lets people in and one an admin has ended.
     signed_out = Walk(browser, width, options, shots, errors)
     signed_out.goto("/")
     expect(signed_out.page).to_have_url(URL + "/sign-in")
     signed_out.shot("signed-out")
+    signed_out.goto("/join/seed-lobbying-workshop")
+    expect(signed_out.tid("join-hub")).to_be_visible()
+    expect(signed_out.page.get_by_text("Lobbying workshop")).to_have_count(0)
+    signed_out.shot("signed-out-direct-link")
+    signed_out.goto("/join/seed-volunteer-form")
+    expect(signed_out.tid("link-ended")).to_be_visible()
+    signed_out.shot("signed-out-direct-link-ended")
     signed_out.close()
 
     for person in cast:
@@ -130,10 +309,12 @@ def run(browser, width, options):
         w.sign_in(person["email"])
         for path in PAGES["*"] + PAGES.get(state, []):
             w.goto(path)
-            expect(w.tid("me")).to_be_visible()
+            expect(w.tid("home")).to_be_visible()
             checks(w, state, path)
             w.shot(f"{state}{path.rstrip('/').replace('/', '-') or '-home'}")
         w.close()
+
+    story(browser, width, options, shots, errors, {person["state"]: person["email"] for person in cast})
 
     if errors:
         raise AssertionError(f"{width}: " + "; ".join(errors))

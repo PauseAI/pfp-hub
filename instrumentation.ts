@@ -11,6 +11,15 @@ export async function register() {
       console.error(error instanceof Error ? error.message : error)
       process.exit(1)
     }
+    // Deletes, once an hour, what whoever was rejected 30 days ago wrote (the project ",create
+    // hub v2", Spec 7; data/hub.ts).
+    const { forgetRejected } = await import('./data/hub')
+    const forget = () =>
+      forgetRejected()
+        .then((people) => people && console.log(`[hub] deleted what ${people} rejected wrote`))
+        .catch((error: unknown) => console.error('[hub] deleting what the rejected wrote', error))
+    void forget()
+    setInterval(forget, HOUR)
     if (env.HUB_LIVE) {
       // Welcomes, once an hour, those whom `join` left over the cap or whose mail failed.
       const { welcomeEveryone } = await import('./lib/welcome')

@@ -27,7 +27,7 @@ import {
 import { isTeam } from '@/lib/kinds'
 import { adminErrorsPath, managePath, stepFormPath, stepPath } from '@/lib/links'
 import { changed, readContent, readSettings, readStep } from '@/lib/manage'
-import { requireOnboarded } from '@/lib/session'
+import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
 // The actions of Manage (Spec 18). Who may do what is the data-access module's (rules 10 and
@@ -46,7 +46,7 @@ import { oneLine } from '@/lib/text'
  * saying why: of what admins set, each value that was not taken, in Admin.
  */
 async function save(formData: FormData): Promise<GroupPlace> {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const group = await getManaged(person, { id: oneLine(formData.get('group')) })
   if (!group) redirect('/')
   const content = readContent(group, formData)
@@ -93,7 +93,7 @@ export async function openStep(stepId: string, formData: FormData): Promise<void
 
 async function move(stepId: string, formData: FormData, by: -1 | 1): Promise<never> {
   const saved = await save(formData)
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const group = await moveStep(person, oneLine(stepId), by)
   revalidatePath('/', 'layout')
   redirect(group ? `${managePath(saved)}#steps` : '/')
@@ -114,7 +114,7 @@ export async function moveStepDown(stepId: string, formData: FormData): Promise<
  * next one is added; a step that was changed is shown on its page.
  */
 export async function saveStep(formData: FormData): Promise<void> {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const group = await getManaged(person, { id: oneLine(formData.get('group')) })
   if (!group) redirect('/')
   const stepId = oneLine(formData.get('step'))
@@ -128,7 +128,7 @@ export async function saveStep(formData: FormData): Promise<void> {
 
 /** Remove, in a step's form. */
 export async function deleteStep(formData: FormData): Promise<void> {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const group = await removeStep(person, oneLine(formData.get('step')))
   revalidatePath('/', 'layout')
   redirect(group ? `${managePath(group)}#steps` : '/')
@@ -136,7 +136,7 @@ export async function deleteStep(formData: FormData): Promise<void> {
 
 /** Remove from the hub: an admin takes the group out, with all that hangs on it. */
 export async function deleteGroup(formData: FormData): Promise<void> {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const groupId = oneLine(formData.get('group'))
   const discord = await discordOfGroup(groupId)
   const kind = await removeGroup(person, groupId)
@@ -152,7 +152,7 @@ async function decideApplication(
   status: 'member' | 'rejected',
 ): Promise<never> {
   const saved = await save(formData)
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const decision = await decide(person, oneLine(membershipId), status)
   // The applicant is told after the response (Spec 14, 16).
   if (decision) after(() => notifyApplicant(decision))
@@ -174,7 +174,7 @@ export async function rejectApplication(membershipId: string, formData: FormData
 /** Remove, beside a member: they are in the group no more, and nobody is emailed. */
 export async function removeMemberOf(userId: string, formData: FormData): Promise<void> {
   const saved = await save(formData)
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const member = oneLine(userId)
   // Their Discord role ends with the membership (Spec 23).
   const group = oneLine(formData.get('group'))
@@ -186,7 +186,7 @@ export async function removeMemberOf(userId: string, formData: FormData): Promis
 /** Undo, of a decided application: it waits again, and nobody is emailed. */
 export async function undoApplication(membershipId: string, formData: FormData): Promise<void> {
   const saved = await save(formData)
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const undone = await undoDecision(person, oneLine(membershipId))
   if (undone) after(() => syncRolesLogged(undone.userId))
   revalidatePath('/', 'layout')

@@ -14,7 +14,7 @@ import {
 import { firstNameOf } from '@/lib/format'
 import { isProject } from '@/lib/kinds'
 import { groupPath } from '@/lib/links'
-import { requireOnboarded } from '@/lib/session'
+import { requireInHub } from '@/lib/session'
 import { sendApplication } from './actions'
 
 // Why the form came back: the browser asks for the same before it sends (components/form.tsx).
@@ -29,7 +29,7 @@ const NOTICE = {
 // apply here (one they are in, wait on or lead; a project that has ended) is sent to its page;
 // what anybody joins and a quest nobody joins have no apply page.
 export default async function ApplyPage({ params, searchParams }: PageProps<'/apply/[slug]'>) {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const group = await getGroup(person, (await params).slug)
   if (!group || !group.byApplication || group.enrolls !== null) notFound()
   const { error } = await searchParams

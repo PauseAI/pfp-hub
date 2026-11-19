@@ -15,7 +15,7 @@ import { getManaged } from '@/data/manage'
 import { hasSteps } from '@/lib/kinds'
 import { managePath } from '@/lib/links'
 import { LINE_MAX, MINUTES_MAX, TEXT_MAX, URL_MAX } from '@/lib/manage'
-import { requireOnboarded } from '@/lib/session'
+import { requireInHub } from '@/lib/session'
 import { deleteStep, saveStep } from '../actions'
 
 // A step's form in Manage (Spec 18): its title, whether it is an event (Spec 11) and then its day
@@ -26,7 +26,7 @@ export default async function StepFormPage({
   params,
   searchParams,
 }: PageProps<'/manage/[slug]/step'>) {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
   if (!group || !hasSteps(group.kind)) notFound()
   const { id, error } = await searchParams

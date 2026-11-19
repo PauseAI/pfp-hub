@@ -3,12 +3,12 @@ import { FormActions, FormCard } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { NameField, OnboardingFields, ZipField } from '@/components/profile'
 import { button, Crumb, PageHead, PrivacyLink, quietAction } from '@/components/ui'
-import { requireOnboarded } from '@/lib/session'
+import { requireInHub } from '@/lib/session'
 import { saveProfile } from '../actions'
 
 // The form of your profile (Spec 17): what you may change of it.
 export default async function EditProfilePage({ searchParams }: PageProps<'/me/edit'>) {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const { error } = await searchParams
 
   return (

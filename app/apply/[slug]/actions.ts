@@ -7,7 +7,7 @@ import { getGroup } from '@/data/groups'
 import { applyTo } from '@/data/memberships'
 import { notifyReviewers, readApplication } from '@/lib/applications'
 import { applyPath, groupPath } from '@/lib/links'
-import { requireOnboarded } from '@/lib/session'
+import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
 /**
@@ -16,7 +16,7 @@ import { oneLine } from '@/lib/text'
  * (the person is in or waits already, or leads it) goes to the group's page as it is.
  */
 export async function sendApplication(formData: FormData): Promise<void> {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const group = await getGroup(person, oneLine(formData.get('slug')))
   if (!group) redirect('/')
   const written = readApplication(group, formData)

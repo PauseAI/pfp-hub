@@ -8,7 +8,7 @@ import { discordFor, ensureGroupDiscordLogged, tieTypedChannel } from '@/lib/dis
 import { isProject } from '@/lib/kinds'
 import { adminErrorsPath, groupPath } from '@/lib/links'
 import { addedBy, OPEN, readContent, readNewSettings } from '@/lib/manage'
-import { requireOnboarded } from '@/lib/session'
+import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
 /**
@@ -18,7 +18,7 @@ import { oneLine } from '@/lib/text'
  * the same, and its Manage says so, where both are set.
  */
 export async function create(formData: FormData): Promise<void> {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const adding = addedBy(formData)
   if (!adding) redirect('/manage')
   const { kind } = adding

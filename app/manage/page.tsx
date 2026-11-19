@@ -16,19 +16,19 @@ import type { Person } from '@/data/people'
 import { discordFor } from '@/lib/discord'
 import { hasLead, isProject } from '@/lib/kinds'
 import { added, KINDS, OPEN, readKind, type Added } from '@/lib/manage'
-import { requireOnboarded } from '@/lib/session'
+import { requireInHub } from '@/lib/session'
 import { create } from './actions'
 
 // "Add to the hub", from the main page, where only admins have it; anybody else finds nothing
 // here. What an admin adds, as before v2 (the project ",create hub v2", Spec 18, changes it):
-// a quest, a local group or a vacancy, each opening its form at `?kind=`; and the
-// announcement bar, which has its own page. Nothing is added before the form's "Create …":
+// a quest, a local group or a vacancy, each opening its form at `?kind=`; a direct link (Spec
+// 8) and the announcement bar, which have their own pages. Nothing is added before the form's "Create …":
 // whoever leaves it leaves nothing behind. A quest's form has "People can join without
 // applying": ticked, it adds one that anybody joins, and the fields such a quest has not are
 // hidden (`data-field` in app/globals.css). A quest nobody joins is never added.
 
 export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   if (!person.isAdmin) notFound()
   const { kind, error, [OPEN]: open } = await searchParams
   const adding = readKind(kind)
@@ -38,7 +38,7 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
 
   return (
     <HubFrame person={person}>
-      <Crumb href="/">Your hub</Crumb>
+      <Crumb href="/">Projects</Crumb>
       <PageHead tool eyebrow="Manage" title="Add to the hub" />
       <div className="flex flex-wrap gap-3">
         {KINDS.map((kind) => (
@@ -51,6 +51,9 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
             {KIND[kind]}
           </Link>
         ))}
+        <Link href="/direct-links" className={button.tool} data-testid="direct-links-link">
+          Direct link
+        </Link>
         <Link href="/announcement" className={button.tool} data-testid="announcement-link">
           Announcement
         </Link>

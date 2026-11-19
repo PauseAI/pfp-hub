@@ -1,8 +1,9 @@
-import type { Hours, Prisma } from '@/generated/prisma/client'
+import type { Prisma } from '@/generated/prisma/client'
+import type { Answers } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { SHARED } from './rules'
+import { inHub, isAdmin, SHARED } from './rules'
 
 const profileFields = {
   id: true,
@@ -23,6 +24,7 @@ export type Profile = Prisma.UserGetPayload<{ select: typeof profileFields }>
  * shows only to viewers who have connected Discord themselves, and to admins.
  */
 export async function getProfile(viewer: Person, userId: string): Promise<Profile | null> {
+  if (!inHub(viewer)) return null
   const own = viewer.id === userId
   const visible: Prisma.UserWhereInput[] = [
     { ledGroups: { some: {} } },
@@ -41,34 +43,32 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
     { memberships: { some: { group: { leadId: viewer.id } } } },
   ]
   const profile = await prisma.user.findFirst({
-    where: own || viewer.isAdmin ? { id: userId } : { id: userId, OR: visible },
+    where: own || isAdmin(viewer) ? { id: userId } : { id: userId, OR: visible },
     select: profileFields,
   })
   if (!profile) return null
-  const seesDiscord = own || viewer.isAdmin || viewer.discordUserId !== null
+  const seesDiscord = own || isAdmin(viewer) || viewer.discordUserId !== null
   return seesDiscord ? profile : { ...profile, discordName: null }
 }
 
-export type ProfileChanges = {
-  name?: string
-  zip?: string
-  about?: string
-  /** Null takes the answer away. */
-  whyAiRisk?: string | null
-  wantedWork?: string | null
-  hours?: Hours
-}
+/** Null takes an answer away. */
+export type ProfileChanges = Partial<Answers> & { name?: string; zip?: string }
 
 /**
  * Rule 9: a person changes their own profile, and of it only their name, their ZIP code (the
- * state follows from it), their answers to the onboarding and their hours. The caller has
- * checked the values (lib/profile.ts).
+ * state follows from it) and the application's answers, of these what it is given. The caller
+ * has checked the values (lib/profile.ts). Nothing changes while their application to the hub
+ * waits: what was sent stays as it was sent (rule 23).
  */
 export async function updateOwnProfile(person: Person, changes: ProfileChanges): Promise<void> {
-  const { name, zip, about, whyAiRisk, wantedWork, hours } = changes
+  const { name, zip, about, whyAiRisk, interests, wantedWork, experience, hours } = changes
+  const { beenToEvent, whichEvent } = changes
   const state = zip === undefined ? undefined : stateOfZip(zip)
-  await prisma.user.update({
-    where: { id: person.id },
-    data: { name, zip, state, about, whyAiRisk, wantedWork, hours },
+  await prisma.user.updateMany({
+    where: { id: person.id, standing: { not: 'applied' } },
+    data: {
+      ...{ name, zip, state, about, whyAiRisk, interests, wantedWork, experience, hours },
+      ...{ beenToEvent, whichEvent },
+    },
   })
 }

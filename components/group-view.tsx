@@ -75,12 +75,12 @@ export async function GroupView({
   const about = <About group={group} />
 
   return (
-    <HubFrame person={person}>
+    <HubFrame person={person} tab={isProject(group.kind) ? 'projects' : 'teams'}>
       <Crumb
         href={isListed ? '/vacancies' : '/'}
         aside={group.canManage && <ManageLink group={group} />}
       >
-        {isListed ? 'Volunteer vacancies' : 'Your hub'}
+        {isListed ? 'Volunteer vacancies' : 'Projects'}
       </Crumb>
       <PageHead
         eyebrow={isVacancy && !isListed ? 'Local groups' : kindOf(group)}

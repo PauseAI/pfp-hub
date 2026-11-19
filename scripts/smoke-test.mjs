@@ -1,8 +1,9 @@
 // `npm run smoke`: builds the Docker image as Railway does and proves it against a throwaway
 // Postgres in Docker. The container has to migrate and start; then the health check, a signup,
-// a whole sign-in, an admin filling the hub through Manage and a first visit to it (the
-// onboarding, a quest that anybody joins, a step marked done, Get started) are run against it
-// over HTTP, as a browser without JavaScript would. Needs Docker and Node, nothing installed.
+// a whole sign-in, the way into the hub (the application, an admin's Accept, a direct link),
+// an admin filling the hub through Manage and a visit to it (a quest that anybody joins, a
+// step marked done, Get started) are run against it over HTTP, as a browser without
+// JavaScript would. Needs Docker and Node, nothing installed.
 // Every item ends with this passing (CLAUDE.md, rule 7).
 import { execFileSync, spawnSync } from 'node:child_process'
 
@@ -296,33 +297,150 @@ async function main() {
     return { status: response.status, html: (await response.text()).replaceAll('<!-- -->', '') }
   }
 
-  console.log('The first visit')
+  const cookieOf = (response) =>
+    response.headers
+      .getSetCookie()
+      .map((line) => line.split(';')[0])
+      .join('; ')
+  /** Signs somebody in with a link the script prints; `flags` as `npm run sign-in-link` takes them. */
+  const signIn = async (email, ...flags) => {
+    const printed = docker(
+      ...['exec', app, 'npm', 'run', '-s', 'sign-in-link', '--', email, ...flags],
+    )
+    const link = '/sign-in/link?token=' + new URL(printed).searchParams.get('token')
+    return cookieOf(await post(link, formOf(await (await get(link)).text())))
+  }
+  const standing = (email) => sql(`select standing from users where email = '${email}'`)
+
+  console.log('The way in')
   const first = await get('/', { cookie })
   check(
-    'a first visit goes to the onboarding',
-    first.status === 307 && first.headers.get('location') === '/welcome',
+    'a first visit goes to the application',
+    first.status === 307 && first.headers.get('location') === '/apply',
+    first.headers.get('location'),
   )
-  const welcome = await page('/welcome')
+  const apply = await page('/apply')
   check(
-    'which greets the person',
-    welcome.status === 200 && welcome.html.includes('Welcome, Smoke'),
+    'which greets the person, and shows nothing of the hub: no tab, no profile, no feedback button',
+    apply.status === 200 &&
+      apply.html.includes('Welcome, Smoke') &&
+      apply.html.includes('Apply to join') &&
+      !apply.html.includes('data-testid="tabs"') &&
+      !apply.html.includes('data-testid="me"') &&
+      !apply.html.includes('data-testid="feedback-button"'),
   )
-  const answers = formOf(welcome.html)
-  answers.set('about', 'I am the smoke test.')
-  answers.set('why', 'So that the hub works.')
-  answers.set('work', 'Testing.')
-  answers.set('hours', 'from_1_to_2')
-  const onboarded = await post('/welcome', answers, { cookie })
+  for (const closed of [
+    '/projects',
+    '/people',
+    '/me',
+    '/s/social-media',
+    '/manage',
+    '/applications',
+  ]) {
+    const answer = await get(closed, { cookie })
+    check(
+      `${closed} is closed before acceptance`,
+      answer.status === 307 && answer.headers.get('location') === '/apply',
+      `${answer.status} ${answer.headers.get('location')}`,
+    )
+  }
+  // As the browser sends the form: its radio buttons and boxes are picked below.
+  const application = formOf(apply.html, 'application')
+  application.set('about', 'I am the smoke test.')
+  application.set('why', 'So that the hub works.')
+  application.set('experience', 'Every deploy.')
+  application.set('other', 'Testing.')
+  application.set('hours', 'from_1_to_2')
+  application.set('event', 'yes')
+  application.set('which-event', 'The last deploy')
+  application.set('commitment', 'on')
+  application.delete('interests')
+  const untagged = await post('/apply', application, { cookie })
   check(
-    'the answers open the hub and are on the profile',
-    onboarded.status === 303 &&
-      onboarded.headers.get('location') === '/' &&
+    'an application without a tag comes back, and what was typed is kept',
+    untagged.status === 303 &&
+      untagged.headers.get('location') === '/apply?error=1' &&
+      sql("select standing, about from users where email = 'smoke@example.com'") ===
+        'signed_up|I am the smoke test.' &&
+      (await page('/apply?error=1')).html.includes('I am the smoke test.'),
+    untagged.headers.get('location'),
+  )
+  application.set('interests', 'writing')
+  const applied = await post('/apply', application, { cookie })
+  check(
+    'complete, it waits: the answers are the profile, and the admins have a request',
+    applied.status === 303 &&
+      applied.headers.get('location') === '/apply' &&
       sql(
-        "select about, why_ai_risk, wanted_work, hours from users where email = 'smoke@example.com'",
-      ) === 'I am the smoke test.|So that the hub works.|Testing.|from_1_to_2',
+        "select standing, about, why_ai_risk, interests, wanted_work, experience, hours, been_to_event, which_event from users where email = 'smoke@example.com'",
+      ) ===
+        'applied|I am the smoke test.|So that the hub works.|{writing}|Testing.|Every deploy.|from_1_to_2|t|The last deploy' &&
+      sql('select kind, status from requests') === 'hub|pending',
   )
-  const home = await page('/')
-  check('the hub knows who is signed in', home.status === 200 && home.html.includes('Hi Smoke'))
+  const waitingPage = await page('/apply')
+  check(
+    'the waiting page says so, and offers no form to change it',
+    waitingPage.html.includes('Your application is in') &&
+      !waitingPage.html.includes('data-testid="application"') &&
+      (await get('/projects', { cookie })).headers.get('location') === '/apply',
+  )
+  const admin = await signIn('admin@example.com', '--create', '--admin', '--name', 'Admin Person')
+  const pageAs = async (path, as) => {
+    const response = await get(path, { cookie: as })
+    return { status: response.status, html: (await response.text()).replaceAll('<!-- -->', '') }
+  }
+  const list = await pageAs('/applications', admin)
+  check(
+    'an admin reads the application, with all it says and the address',
+    list.status === 200 &&
+      list.html.includes('Smoke Test') &&
+      list.html.includes('smoke@example.com') &&
+      list.html.includes('So that the hub works.') &&
+      list.html.includes('The last deploy'),
+  )
+  const accepted = await post('/applications', formOf(list.html, 'accept-form'), { cookie: admin })
+  check(
+    'Accept makes a trial member',
+    accepted.status === 303 &&
+      sql(
+        "select standing, accepted_at is not null from users where email = 'smoke@example.com'",
+      ) === 'trial|t' &&
+      sql('select status from requests') === 'accepted',
+  )
+  await until(
+    'the acceptance email is handed to the transport',
+    () => appLog().includes('Subject: Your application was accepted'),
+    10,
+  )
+  const opened = await get('/', { cookie })
+  check(
+    'and `/` opens Projects',
+    opened.status === 307 && opened.headers.get('location') === '/projects',
+    opened.headers.get('location'),
+  )
+  const home = await page('/projects')
+  check(
+    'the hub knows who is signed in, and has its tabs',
+    home.status === 200 &&
+      home.html.includes('Hi Smoke') &&
+      home.html.includes('data-testid="tabs"') &&
+      sql("select last_active_on is not null from users where email = 'smoke@example.com'") === 't',
+  )
+  const undone = await post(
+    '/applications',
+    formOf((await pageAs('/applications', admin)).html, 'undo-form'),
+    { cookie: admin },
+  )
+  check(
+    'Undo makes the application wait again, and the hub is closed again',
+    undone.status === 303 &&
+      standing('smoke@example.com') === 'applied' &&
+      (await get('/projects', { cookie })).headers.get('location') === '/apply',
+  )
+  await post('/applications', formOf((await pageAs('/applications', admin)).html, 'accept-form'), {
+    cookie: admin,
+  })
+  check('accepted again, it is open again', (await page('/projects')).status === 200)
 
   console.log('Manage')
   check(
@@ -339,7 +457,7 @@ async function main() {
       addPage.html.includes('href="/manage?kind=quest"') &&
       addPage.html.includes('href="/manage?kind=local_group"') &&
       addPage.html.includes('href="/manage?kind=vacancy"') &&
-      (await page('/')).html.includes('Add to the hub'),
+      (await page('/projects')).html.includes('Add to the hub'),
   )
   const newForm = await page('/manage?kind=quest')
   const adding = formOf(newForm.html, 'new-form')
@@ -449,7 +567,7 @@ async function main() {
       marked.headers.get('location') === '/s/social-media/1' &&
       sql('select count(*) from step_progress') === '1',
   )
-  check('the main page shows it', (await page('/')).html.includes('All steps done'))
+  check('the main page shows it', (await page('/projects')).html.includes('All steps done'))
   // Get started, the quest everyone is in, without a membership; its first step is an event.
   sql(
     "insert into groups (id, kind, enrolls, listed, name, slug, updated_at) values ('gs', 'quest', 'everyone', true, 'Get started', 'getting-started', now())",
@@ -457,7 +575,7 @@ async function main() {
   sql(
     "insert into steps (id, group_id, position, title, is_event, action_url) values ('gs-1', 'gs', 1, 'RSVP for the call', true, 'https://example.org/luma')",
   )
-  const withStart = (await page('/')).html
+  const withStart = (await page('/projects')).html
   check(
     'everyone is in Get started, without a click, its event up next',
     withStart.includes('Your current activities') &&
@@ -500,11 +618,6 @@ async function main() {
     const token = new URL(printed).searchParams.get('token')
     return `/sign-in/link?token=${token}&next=${encodeURIComponent(next)}`
   }
-  const cookieOf = (response) =>
-    response.headers
-      .getSetCookie()
-      .map((line) => line.split(';')[0])
-      .join('; ')
   const stepLink = linkFor('second@example.com', '/s/social-media/1')
   const arrived = await post(stepLink, formOf(await (await get(stepLink)).text()))
   const second = cookieOf(arrived)
@@ -515,21 +628,81 @@ async function main() {
   )
   const held = await get('/s/social-media/1', { cookie: second })
   check(
-    'the onboarding comes first, and takes the page along',
-    held.status === 307 && held.headers.get('location') === '/welcome?next=%2Fs%2Fsocial-media%2F1',
+    'which is closed to whoever has only signed up: the application comes first',
+    held.status === 307 && held.headers.get('location') === '/apply',
     held.headers.get('location'),
   )
-  const onboarding = '/welcome?next=%2Fs%2Fsocial-media%2F1'
-  const answers2 = formOf(await (await get(onboarding, { cookie: second })).text())
-  answers2.set('about', 'I came by a link.')
-  answers2.set('why', 'A friend told me.')
-  answers2.set('work', 'Anything.')
-  answers2.set('hours', 'under_1')
-  const through = await post(onboarding, answers2, { cookie: second })
+
+  console.log('A direct link')
+  const linkForm = formOf((await pageAs('/direct-links', admin)).html, 'link-form')
+  linkForm.set('label', 'Smoke workshop')
+  linkForm.set('page', 'social-media')
+  const made = await post('/direct-links', linkForm, { cookie: admin })
+  const token = sql('select token from direct_links')
   check(
-    'and the answers open it',
-    through.status === 303 && through.headers.get('location') === '/s/social-media/1',
-    through.headers.get('location'),
+    'an admin makes one, with a secret, to a project’s page, for 30 days',
+    made.status === 303 &&
+      made.headers.get('location') === '/direct-links' &&
+      /^[\w-]{24}$/.test(token) &&
+      sql(
+        'select label, last_day - current_date between 29 and 31, (select slug from groups where id = group_id) from direct_links',
+      ) === 'Smoke workshop|t|social-media',
+    token,
+  )
+  check('nobody else has the page of the links', (await page('/direct-links')).status === 404)
+  const linkPage = await (await get(`/join/${token}`)).text()
+  check(
+    'its page asks a signed-out visitor for name, email and ZIP code, and names nothing of the hub',
+    linkPage.includes('Join the volunteer hub') &&
+      linkPage.includes('name="zip"') &&
+      !linkPage.includes('Smoke workshop') &&
+      !linkPage.includes('Social media'),
+  )
+  const visitor = formOf(linkPage, 'join')
+  visitor.set('name', 'Third Person')
+  visitor.set('email', 'Third@Example.com')
+  visitor.set('zip', '10001')
+  const signedUp = await post(`/join/${token}`, visitor)
+  check(
+    'the form is answered "Check your inbox."',
+    signedUp.status === 303 && signedUp.headers.get('location') === `/join/${token}?sent=1`,
+    signedUp.headers.get('location'),
+  )
+  await until(
+    'the signup is recorded, with a sign-in link that carries the invitation, and no welcome to come',
+    () =>
+      sql(
+        "select standing, state, source, welcomed_at is not null, (select count(*) from sign_in_links l where l.user_id = u.id and l.direct_link_id is not null) from users u where email = 'third@example.com'",
+      ) === 'signed_up|NY|direct-link|t|1',
+    10,
+  )
+  const invitation = await get(`/join/${token}`, { cookie: second })
+  const invitationHtml = await invitation.text()
+  check(
+    'signed in, the page has its one button',
+    invitation.status === 200 && invitationHtml.includes('data-testid="join-hub"'),
+  )
+  const entered = await post(`/join/${token}`, formOf(invitationHtml, 'join'), { cookie: second })
+  check(
+    'which lets in at once, as a trial member who came in through the link, and leads on to its page',
+    entered.status === 303 &&
+      entered.headers.get('location') === '/s/social-media' &&
+      sql(
+        "select standing, direct_link_id is not null from users where email = 'second@example.com'",
+      ) === 'trial|t' &&
+      (await get('/s/social-media/1', { cookie: second })).status === 200,
+    entered.headers.get('location'),
+  )
+  const ended = await post(
+    '/direct-links',
+    formOf((await pageAs('/direct-links', admin)).html, 'end-form'),
+    { cookie: admin },
+  )
+  check(
+    'ended by an admin, it lets nobody in',
+    ended.status === 303 &&
+      (await (await get(`/join/${token}`)).text()).includes('This link has ended.') &&
+      !(await (await get(`/join/${token}`)).text()).includes('name="zip"'),
   )
   const forgedLink = linkFor('second@example.com', '/groups')
   const forged = formOf(await (await get(forgedLink)).text())
@@ -543,7 +716,7 @@ async function main() {
     refusedNext.headers.get('location'),
   )
   // The checks below count on one person and one session.
-  sql("delete from users where email = 'second@example.com'")
+  sql("delete from users where email <> 'smoke@example.com'")
 
   console.log('The session')
 
@@ -595,7 +768,7 @@ async function main() {
     'signing out goes to /sign-in',
     out.status === 303 && out.headers.get('location') === '/sign-in',
   )
-  check('and ends the session', (await get('/', { cookie })).status === 307)
+  check('and ends the session', (await get('/', { cookie })).headers.get('location') === '/sign-in')
 
   console.log('A deploy that cannot work')
   const broken = spawnSync(

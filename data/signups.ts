@@ -7,6 +7,11 @@ export type Signup = {
   zip: string
   state: string | null
   source: string | null
+  /**
+   * Set for whoever signs up on a direct link's page: their one email is the link that lets
+   * them in, and no welcome email follows (the project ",create hub v2", Spec 8).
+   */
+  welcomedAt?: Date
 }
 
 /**
