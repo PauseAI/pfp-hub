@@ -12,9 +12,9 @@ import {
   WaitingCount,
 } from '@/components/ui'
 import { AnswersCallout, MonthEnd } from '@/components/way-in'
-import { listRequests, trialMonthOf } from '@/data/hub'
-import { listWaiting } from '@/data/memberships'
+import { trialMonthOf } from '@/data/hub'
 import { listProjects } from '@/data/projects'
+import { countAllWaiting } from '@/data/requests'
 import { listTeams } from '@/data/teams'
 import { firstNameOf } from '@/lib/format'
 import { newProjectPath } from '@/lib/links'
@@ -32,11 +32,10 @@ import { requireInHub } from '@/lib/session'
 // add, the announcement bar included.
 export default async function ProjectsPage() {
   const person = await requireInHub()
-  const [{ yours, recommended }, teams, waiting, requests, month] = await Promise.all([
+  const [{ yours, recommended }, teams, waiting, month] = await Promise.all([
     listProjects(person),
     listTeams(person),
-    listWaiting(person),
-    listRequests(person),
+    countAllWaiting(person),
     trialMonthOf(person),
   ])
   const first = firstNameOf(person.name)
@@ -50,15 +49,14 @@ export default async function ProjectsPage() {
         eyebrow={first ? `Hi ${first}` : 'Hi'}
         title="Projects"
         action={
-          waiting && (
+          waiting !== null && (
             <div className="flex flex-wrap gap-2">
               <Link
                 href="/applications"
                 className={`${button.tool} gap-2`}
                 data-testid="applications-link"
               >
-                Applications{' '}
-                <WaitingCount count={waiting.length + (requests?.waiting.length ?? 0)} />
+                Applications <WaitingCount count={waiting} />
               </Link>
               <Link href="/feedback" className={button.tool} data-testid="feedback-link">
                 Feedback

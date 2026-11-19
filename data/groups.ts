@@ -65,6 +65,12 @@ export const stepOrder = [
   { id: 'asc' },
 ] satisfies Prisma.StepOrderByWithRelationInput[]
 
+/** A collab's tasks in the order of its page. */
+export const taskOrder = [
+  { position: 'asc' },
+  { id: 'asc' },
+] satisfies Prisma.TaskOrderByWithRelationInput[]
+
 // Rule 2: whether the person has marked a step done.
 export const ownProgress = (person: Person) =>
   ({ where: { userId: person.id }, select: { doneAt: true } }) satisfies Prisma.Step$progressArgs

@@ -10,7 +10,7 @@ import { hubToday } from '@/lib/days'
 import { env } from '@/lib/env'
 import { eventDayLabel } from '@/lib/format'
 import { isProject, isTeam } from '@/lib/kinds'
-import { directLinkPath } from '@/lib/links'
+import { directLinkPath, profilePath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { endDirectLink, makeLink } from './actions'
 
@@ -124,7 +124,7 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
                     {link.people.map(({ id, name }, index) => (
                       <span key={id}>
                         {index > 0 && ', '}
-                        <Link href={`/p/${id}`} className={textLink}>
+                        <Link href={profilePath(id)} className={textLink}>
                           {name}
                         </Link>
                       </span>

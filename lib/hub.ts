@@ -1,33 +1,44 @@
 import type { RequestDecision } from '@/data/hub'
+import type { GroupDecision } from '@/data/requests'
 import {
   HubAcceptedEmail,
   hubAcceptedSubject,
   HubRejectedEmail,
   hubRejectedSubject,
+  ListedEmail,
+  listedSubject,
+  LocalGroupEmail,
+  localGroupSubject,
   MemberAcceptedEmail,
   memberAcceptedSubject,
   MemberDeclinedEmail,
   memberDeclinedSubject,
   NEW_REQUEST,
   NewRequestEmail,
+  NoLocalGroupEmail,
+  noLocalGroupSubject,
+  NotListedEmail,
+  notListedSubject,
 } from '@/emails/hub'
 import { tellAdmins } from './admin-alarm'
 import { sendEmail } from './email'
 import { env } from './env'
 import { greetingNameOf } from './format'
+import { groupPath } from './links'
 import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 
-// The emails of the way into the hub (the project ",create hub v2", Spec 7, 9, 19): what
-// follows an application to the hub, a request to become a member, and a decision on either.
-// The actions send them after the response (`after()`): an email that fails is logged and
-// changes nothing that was saved.
+// The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9,
+// 14.3, 15, 19): what follows an application to the hub, a request to become a member, a
+// request to list a project and a community's application to become a local group, and a
+// decision on any of them. The actions send them after the response (`after()`): an email that
+// fails is logged and changes nothing that was saved.
 
 /** Emails to the admins about one kind of request, hub-wide, in a day: a flood is read in the hub. */
 const REQUEST_MAILS_PER_DAY = 50
 
 /**
- * Tells every admin that an application to the hub, or a request to become a member, came in
- * (Spec 19): each new one, up to `REQUEST_MAILS_PER_DAY` a day of each kind.
+ * Tells every admin that something came in that waits for them (Spec 19): each new one, up to
+ * `REQUEST_MAILS_PER_DAY` a day of each kind.
  */
 export async function tellAdminsOfRequest(kind: keyof typeof NEW_REQUEST): Promise<void> {
   await tellAdmins(
@@ -63,5 +74,34 @@ export async function tellOfDecision({ kind, status, person }: RequestDecision):
     }
   } catch (error) {
     console.error(`[hub] the email about a ${kind} request could not be sent`, error)
+  }
+}
+
+/**
+ * Tells whoever sent a request to list a project, or a community's application to become a
+ * local group, what was decided (Spec 19); a community that became a local group also its
+ * lead, where somebody else sent it.
+ */
+export async function tellOfGroupDecision(decision: GroupDecision): Promise<void> {
+  const { kind, status, group, sender, lead } = decision
+  const of = { group: group.name, url: `${env.BETTER_AUTH_URL}${groupPath(group)}` }
+  const to = [sender?.email, lead?.email].filter((email) => email !== undefined)
+  const email =
+    kind === 'listing'
+      ? status === 'accepted'
+        ? { subject: listedSubject(group.name), body: ListedEmail(of) }
+        : { subject: notListedSubject(group.name), body: NotListedEmail(of) }
+      : status === 'accepted' && lead
+        ? {
+            subject: localGroupSubject(group.name),
+            body: LocalGroupEmail({ ...of, lead: lead.name }),
+          }
+        : { subject: noLocalGroupSubject(group.name), body: NoLocalGroupEmail(of) }
+  for (const address of new Set(to)) {
+    try {
+      await sendEmail({ to: address, ...email })
+    } catch (error) {
+      console.error(`[hub] the email about a ${kind} request could not be sent`, error)
+    }
   }
 }

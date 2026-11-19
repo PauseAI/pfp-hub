@@ -14,7 +14,7 @@ import { sendEmail } from './email'
 import { env } from './env'
 import { firstNameOf } from './format'
 import { isProject } from './kinds'
-import { groupPath, managePath } from './links'
+import { groupPath, managePath, START_A_GROUP_SLUG } from './links'
 import { mark } from './manage'
 import { lines } from './text'
 
@@ -88,9 +88,14 @@ async function send(what: string, email: Parameters<typeof sendEmail>[0]): Promi
   }
 }
 
-/** Tells the group's lead, or the admins where it has none, that an application came in. */
+/**
+ * Tells whoever reviews it that an application came in (rule 29): the email leads to its
+ * Manage, and one to lead a local group to the admins' list, where those are decided.
+ */
 export async function notifyReviewers({ group, reviewers }: Application): Promise<void> {
-  const url = `${env.BETTER_AUTH_URL}${managePath(group)}#applications`
+  const leading = group.kind === 'vacancy' && group.slug === START_A_GROUP_SLUG
+  const where = leading ? '/applications' : `${managePath(group)}#applications`
+  const url = `${env.BETTER_AUTH_URL}${where}`
   for (const to of reviewers) {
     await send('new-application', {
       to,

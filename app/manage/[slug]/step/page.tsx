@@ -14,14 +14,17 @@ import { button, Crumb, MarkdownLink, PageHead, quietAction } from '@/components
 import { getManaged } from '@/data/manage'
 import { hasSteps } from '@/lib/kinds'
 import { managePath } from '@/lib/links'
-import { LINE_MAX, MINUTES_MAX, TEXT_MAX, URL_MAX } from '@/lib/manage'
+import { LABEL_MAX, LINE_MAX, MINUTES_MAX, TEXT_MAX, URL_MAX } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { deleteStep, saveStep } from '../actions'
 
-// A step's form in Manage (Spec 18): its title, whether it is an event (Spec 11) and then its day
-// (the revamp's Spec 5; the field shows while the box is ticked), the minutes it takes, the link
-// of its button and its how-to. With `?id=` the step of that id, to change or to remove;
-// without, a new one, which goes to the end of the list.
+// A step's form in Manage (the project ",create hub v2", Spec 14.1, 14.2): its title; whether
+// it is an event, and then its day and its recording's link, which makes it a workshop (the
+// two fields show while the box is ticked); the minutes it takes; its how-to and its
+// resources; the link of its button, a page of the web or of the hub, with what the button
+// says, or "Connect Discord" in the link's place; and the question of a step that asks for a
+// report. With `?id=` the step of that id, to change or to remove; without, a new one, which
+// goes to the end of the list.
 export default async function StepFormPage({
   params,
   searchParams,
@@ -45,7 +48,7 @@ export default async function StepFormPage({
       />
       <FormCard
         action={saveStep}
-        notice={error ? 'Check the title, the day, the minutes and the link.' : undefined}
+        notice={error ? 'Check the title, the day, the minutes and the links.' : undefined}
         testId="step-form"
       >
         <input type="hidden" name="group" value={group.id} />
@@ -56,9 +59,14 @@ export default async function StepFormPage({
               title: step.title,
               minutes: step.minutes,
               body: step.body,
+              resources: step.resources,
               actionUrl: step.actionUrl,
+              actionLabel: step.actionLabel,
+              connectsDiscord: step.connectsDiscord,
               isEvent: step.isEvent,
               day: step.day,
+              recordingUrl: step.recordingUrl,
+              reportQuestion: step.reportQuestion,
             }}
           />
         )}
@@ -77,12 +85,21 @@ export default async function StepFormPage({
             defaultChecked={step?.isEvent ?? false}
             testId="is-event"
           />
-          <div className="hidden group-has-checked/event:block">
+          <div className="hidden flex-col gap-5 group-has-[[name=isEvent]:checked]/event:flex">
             <TextField
               name="day"
               label="Day of the event"
               type="date"
               defaultValue={step?.day ?? ''}
+            />
+            <TextField
+              name="recordingUrl"
+              label="Link to its recording"
+              type="url"
+              optional
+              pattern="https?://.+"
+              maxLength={URL_MAX}
+              defaultValue={step?.recordingUrl ?? ''}
             />
           </div>
         </div>
@@ -95,20 +112,50 @@ export default async function StepFormPage({
           max={MINUTES_MAX}
           defaultValue={step?.minutes?.toString() ?? ''}
         />
-        <TextField
-          name="actionUrl"
-          label="Link of its button"
-          type="url"
-          pattern="https?://.+"
-          maxLength={URL_MAX}
-          defaultValue={step?.actionUrl ?? ''}
-        />
         <TextArea
           name="body"
           label="How-to"
           rows={10}
           maxLength={TEXT_MAX}
           defaultValue={step?.body ?? ''}
+        />
+        <TextArea
+          name="resources"
+          label="Resources"
+          rows={3}
+          maxLength={TEXT_MAX}
+          defaultValue={step?.resources ?? ''}
+        />
+        <div className="group/discord flex flex-col gap-5">
+          <CheckBox
+            name="connectsDiscord"
+            label="Its button is “Connect Discord”"
+            defaultChecked={step?.connectsDiscord ?? false}
+            testId="connects-discord"
+          />
+          <div className="flex flex-col gap-5 group-has-[[name=connectsDiscord]:checked]/discord:hidden">
+            <TextField
+              name="actionUrl"
+              label="Link of its button"
+              pattern="(https?://.+|/.*)"
+              maxLength={URL_MAX}
+              defaultValue={step?.actionUrl ?? ''}
+            />
+            <TextField
+              name="actionLabel"
+              label="What its button says"
+              optional
+              maxLength={LABEL_MAX}
+              defaultValue={step?.actionLabel ?? ''}
+            />
+          </div>
+        </div>
+        <TextField
+          name="reportQuestion"
+          label="Question to report back on"
+          optional
+          maxLength={LINE_MAX}
+          defaultValue={step?.reportQuestion ?? ''}
         />
         <FormActions>
           <button className={button.ink} data-testid="save-step">

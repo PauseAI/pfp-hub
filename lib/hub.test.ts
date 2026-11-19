@@ -5,7 +5,7 @@ import { prisma } from '@/data/prisma'
 import { redeemSignInToken } from '@/data/sign-in-links'
 import { createPerson } from '@/test/factories'
 import { outbox } from '@/test/outbox'
-import { tellAdminsOfRequest, tellOfDecision } from './hub'
+import { tellAdminsOfRequest, tellOfDecision, tellOfGroupDecision } from './hub'
 import { admitLinkSignup, joinByLink, readLinkSignup } from './join'
 import { resetRateLimits } from './rate-limit'
 import { welcomeEveryone } from './welcome'
@@ -50,6 +50,80 @@ describe('what the admins hear of a request', () => {
     await createPerson({ email: 'one@admin.example', isAdmin: true })
     for (let sent = 0; sent < 55; sent++) await tellAdminsOfRequest('hub')
     expect(outbox).toHaveLength(50)
+  })
+})
+
+describe('what whoever sent a project’s or a team’s request hears of a decision', () => {
+  const sender = { id: 'laura', email: 'laura@example.com' }
+  const project = { id: 'p', kind: 'collab', name: 'A talk for churches', slug: 'a-talk' } as const
+  const team = { id: 't', kind: 'local_group', name: 'PFP Boise', slug: 'boise' } as const
+
+  it('tells the creator that their project is listed, or is not and stays as it is', async () => {
+    await tellOfGroupDecision({
+      kind: 'listing',
+      status: 'accepted',
+      group: project,
+      sender,
+      lead: null,
+    })
+    await tellOfGroupDecision({
+      kind: 'listing',
+      status: 'rejected',
+      group: project,
+      sender,
+      lead: null,
+    })
+    expect(outbox.map(({ to, subject }) => [to, subject])).toEqual([
+      ['laura@example.com', 'A talk for churches is listed for everyone'],
+      ['laura@example.com', 'Your request to list A talk for churches'],
+    ])
+    expect(outbox[0].text).toContain('https://hub.test/projects/a-talk')
+    expect(outbox[1].text).toContain('send the request again')
+  })
+
+  it('tells the sender and the new lead that their community is a local group, each once', async () => {
+    const lead = { id: 'mei', name: 'Mei Zhao', email: 'mei@example.com' }
+    await tellOfGroupDecision({
+      kind: 'local_group',
+      status: 'accepted',
+      group: team,
+      sender,
+      lead,
+    })
+    expect(outbox.map(({ to, subject }) => [to, subject])).toEqual([
+      ['laura@example.com', 'PFP Boise is a local group now'],
+      ['mei@example.com', 'PFP Boise is a local group now'],
+    ])
+    expect(outbox[0].text).toContain('Mei Zhao leads it')
+    expect(outbox[0].text).toContain('https://hub.test/teams/boise')
+    // Who sent it would lead it: one email.
+    outbox.length = 0
+    const self = { ...lead, ...sender }
+    await tellOfGroupDecision({
+      kind: 'local_group',
+      status: 'accepted',
+      group: team,
+      sender,
+      lead: self,
+    })
+    expect(outbox).toHaveLength(1)
+  })
+
+  it('tells the sender that it stays a community, to apply again; and nobody where the sender is gone', async () => {
+    const community = { ...team, kind: 'local_community' } as const
+    const declined = {
+      kind: 'local_group',
+      status: 'rejected',
+      group: community,
+      lead: null,
+    } as const
+    await tellOfGroupDecision({ ...declined, sender })
+    expect(outbox.map(({ to, subject }) => [to, subject])).toEqual([
+      ['laura@example.com', 'PFP Boise’s application to become a local group'],
+    ])
+    expect(outbox[0].text).toContain('apply again')
+    await tellOfGroupDecision({ ...declined, sender: null })
+    expect(outbox).toHaveLength(1)
   })
 })
 

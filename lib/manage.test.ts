@@ -8,12 +8,17 @@ import {
   LINE_MAX,
   mark,
   NAME_MAX,
+  NEW_TASK,
+  projectSettingsOf,
   readContent,
   readKind,
   readNewSettings,
+  readNewTask,
   readSettings,
   readStep,
+  readTasks,
   slugOf,
+  taskField,
   TEXT_MAX,
 } from './manage'
 
@@ -55,7 +60,6 @@ describe('readContent', () => {
   it('reads a local group’s fields: lines as one line, texts as markdown', () => {
     expect(readContent(LOCAL_GROUP, form(typed))).toEqual({
       name: 'Detroit area',
-      commitment: 'Every other Thursday, 7 pm',
       place: 'Royal Oak, MI',
       zip: '48067',
       description: 'We meet.\n\n- One\n  - Inside',
@@ -75,8 +79,6 @@ describe('readContent', () => {
     }
     expect(readContent(VACANCY, form(typed))).toEqual({
       name: 'Detroit area',
-      commitment: 'Every other Thursday, 7 pm',
-      place: 'Royal Oak, MI',
       description: 'We meet.\n\n- One\n  - Inside',
       questions: 'Where would your group be?\nA public profile (optional)',
     })
@@ -94,6 +96,16 @@ describe('readContent', () => {
     expect(all.filter((group) => fieldsOf(group).includes('zip'))).toEqual([LOCAL_GROUP, COMMUNITY])
     expect(fieldsOf(NATIONAL_TEAM)).not.toContain('instructions')
     expect(fieldsOf(QUEST)).toContain('instructions')
+    // Only what a page of v2 shows: a project the time it takes and no place, a team its
+    // town and no meeting rhythm.
+    for (const project of [QUEST, OPEN_QUEST, added('collab', true)]) {
+      expect(fieldsOf(project)).toContain('commitment')
+      expect(fieldsOf(project)).not.toContain('place')
+    }
+    for (const team of [LOCAL_GROUP, COMMUNITY, NATIONAL_TEAM]) {
+      expect(fieldsOf(team).includes('place')).toBe(team !== NATIONAL_TEAM)
+      expect(fieldsOf(team)).not.toContain('commitment')
+    }
     for (const group of [...all, VACANCY]) {
       expect(readContent(group, form(typed))).not.toHaveProperty('firstDay')
       expect(readContent(group, form(typed))).not.toHaveProperty('meetingLine')
@@ -103,7 +115,6 @@ describe('readContent', () => {
   it('empties what is left empty', () => {
     expect(readContent(LOCAL_GROUP, form({ name: 'Detroit area', zip: '48067' }))).toEqual({
       name: 'Detroit area',
-      commitment: '',
       place: '',
       zip: '48067',
       description: '',
@@ -144,62 +155,108 @@ describe('readContent', () => {
     const actionUrl = `https://lu.ma/pfp?text=${'a b é '.repeat(70)}`
     const step = readStep(form({ title: 'Tweet it', minutes: '05', actionUrl }))!
     expect(step.actionUrl).toBe(actionUrl.trim())
-    expect(readStep(form({ ...step, minutes: String(step.minutes) } as never))).toEqual(step)
+    const again = { title: step.title, minutes: String(step.minutes), actionUrl: step.actionUrl! }
+    expect(readStep(form(again))).toEqual(step)
   })
 
   it('takes no more than a field holds', () => {
-    const fits = { ...typed, name: 'n'.repeat(NAME_MAX), place: 'p'.repeat(LINE_MAX) }
+    const fits = { ...typed, name: 'n'.repeat(NAME_MAX), commitment: 'p'.repeat(LINE_MAX) }
     expect(readContent(QUEST, form({ ...fits, description: 'd'.repeat(TEXT_MAX) }))).not.toBeNull()
     expect(readContent(QUEST, form({ ...typed, name: 'n'.repeat(NAME_MAX + 1) }))).toBeNull()
-    expect(readContent(QUEST, form({ ...typed, place: 'p'.repeat(LINE_MAX + 1) }))).toBeNull()
+    expect(readContent(QUEST, form({ ...typed, commitment: 'p'.repeat(LINE_MAX + 1) }))).toBeNull()
     expect(readContent(QUEST, form({ ...typed, resources: 'r'.repeat(TEXT_MAX + 1) }))).toBeNull()
   })
 })
 
 describe('readStep', () => {
-  it('reads a step: its title, minutes, how-to, link and whether it is an event', () => {
+  // What a step holds when its form says nothing else.
+  const plain = {
+    minutes: null,
+    body: '',
+    resources: '',
+    actionUrl: null,
+    actionLabel: '',
+    connectsDiscord: false,
+    isEvent: false,
+    day: null,
+    recordingUrl: null,
+    reportQuestion: '',
+  }
+
+  it('reads a step: its title, minutes, how-to, resources, its button and whether it is an event', () => {
     expect(
       readStep(
         form({
           title: ' Message your  representatives ',
           minutes: '2',
           body: '1. Open the tool.\r\n2. Send.',
+          resources: '- [The handout](https://example.org/handout)',
           actionUrl: 'https://act.controlai.org',
+          actionLabel: ' Open the  tool ',
         }),
       ),
     ).toEqual({
+      ...plain,
       title: 'Message your representatives',
       minutes: 2,
       body: '1. Open the tool.\n2. Send.',
+      resources: '- [The handout](https://example.org/handout)',
       actionUrl: 'https://act.controlai.org',
-      isEvent: false,
+      actionLabel: 'Open the tool',
     })
-    expect(readStep(form({ title: 'Report back' }))).toEqual({
-      title: 'Report back',
-      minutes: null,
-      body: '',
-      actionUrl: null,
-      isEvent: false,
-    })
+    expect(readStep(form({ title: 'Report back' }))).toEqual({ ...plain, title: 'Report back' })
     // The box, ticked.
     expect(readStep(form({ title: 'RSVP for the call', isEvent: 'on' }))).toMatchObject({
       isEvent: true,
     })
   })
 
-  it('reads an event’s day, and keeps none for a step that is no event', () => {
+  it('reads an event’s day and its recording, and keeps neither for a step that is no event', () => {
     const call = { title: 'RSVP for the call', isEvent: 'on' }
+    const recordingUrl = 'https://example.org/recording'
     expect(readStep(form({ ...call, day: '2026-11-23' }))).toMatchObject({ day: '2026-11-23' })
-    expect(readStep(form({ ...call, day: '' }))).toMatchObject({ day: null })
-    expect(readStep(form({ title: 'Report back', day: '2026-11-23' }))).toMatchObject({
-      isEvent: false,
-      day: null,
+    expect(readStep(form({ ...call, day: '' }))).toMatchObject({ day: null, recordingUrl: null })
+    expect(readStep(form(call))).toMatchObject({ day: null })
+    // A workshop: an event with its recording's link (Spec 14.2).
+    expect(readStep(form({ ...call, day: '2026-11-23', recordingUrl }))).toMatchObject({
+      day: '2026-11-23',
+      recordingUrl,
     })
+    expect(readStep(form({ title: 'Report back', day: '2026-11-23', recordingUrl }))).toMatchObject(
+      { isEvent: false, day: null, recordingUrl: null },
+    )
     for (const day of ['2026-02-30', 'Nov 23', '2026-11-23T20:00']) {
       expect(readStep(form({ ...call, day }))).toBeNull()
     }
-    // A form opened before steps had days leaves the day as it is.
-    expect(readStep(form(call))).not.toHaveProperty('day')
+    expect(readStep(form({ ...call, recordingUrl: 'example.org/recording' }))).toBeNull()
+  })
+
+  it('reads a button that leads to a page of the hub, and one that connects Discord in a link’s place', () => {
+    expect(readStep(form({ title: 'Find a team', actionUrl: '/teams' }))).toMatchObject({
+      actionUrl: '/teams',
+    })
+    for (const actionUrl of ['//example.org', '/teams/../x', '/a b']) {
+      expect(readStep(form({ title: 'Find a team', actionUrl }))).toBeNull()
+    }
+    expect(
+      readStep(
+        form({
+          title: 'Join our Discord',
+          connectsDiscord: 'on',
+          actionUrl: 'https://example.org',
+          actionLabel: 'Open',
+        }),
+      ),
+    ).toMatchObject({ connectsDiscord: true, actionUrl: null, actionLabel: '' })
+  })
+
+  it('reads the question of a step that asks for a report', () => {
+    expect(
+      readStep(form({ title: 'Report back', reportQuestion: ' Who did you  meet? ' })),
+    ).toMatchObject({ reportQuestion: 'Who did you meet?' })
+    expect(
+      readStep(form({ title: 'Report back', reportQuestion: 'q'.repeat(LINE_MAX + 1) })),
+    ).toBeNull()
   })
 
   it('wants a title, whole minutes and a link that is one', () => {
@@ -221,6 +278,8 @@ describe('readStep', () => {
       expect(readStep(form({ title: 'Report back', actionUrl }))).toBeNull()
     }
     expect(readStep(form({ title: 'Report back', body: 'b'.repeat(TEXT_MAX + 1) }))).toBeNull()
+    expect(readStep(form({ title: 'Report back', resources: 'r'.repeat(TEXT_MAX + 1) }))).toBeNull()
+    expect(readStep(form({ title: 'Report back', actionLabel: 'l'.repeat(41) }))).toBeNull()
   })
 })
 
@@ -241,18 +300,22 @@ describe('slugOf', () => {
 })
 
 describe('readSettings', () => {
+  // A team: the address, the lead, Hide. A project of its own: its listing, place and Template too.
+  const TEAM = { kind: 'local_group', teamId: null, enrolls: null } as const
+  const PROJECT = { kind: 'collab', teamId: null, enrolls: null } as const
+  const OF_TEAM = { kind: 'collab', teamId: 'a-team', enrolls: null } as const
+  const FOR_EVERYONE = { kind: 'quest', teamId: null, enrolls: 'everyone' } as const
+
   it('reads the address and the lead’s email address, none for no lead', () => {
-    expect(readSettings(form({ slug: 'town-halls', leadEmail: ' Dana@Example.org ' }))).toEqual({
-      slug: 'town-halls',
-      leadEmail: 'dana@example.org',
-      hidden: false,
-    })
-    expect(readSettings(form({ slug: 'town-halls-2', leadEmail: '' }))).toEqual({
+    expect(
+      readSettings(TEAM, form({ slug: 'town-halls', leadEmail: ' Dana@Example.org ' })),
+    ).toEqual({ slug: 'town-halls', leadEmail: 'dana@example.org', hidden: false })
+    expect(readSettings(TEAM, form({ slug: 'town-halls-2', leadEmail: '' }))).toEqual({
       slug: 'town-halls-2',
       leadEmail: null,
       hidden: false,
     })
-    expect(readSettings(form({ slug: 'getting-started' }))).toEqual({
+    expect(readSettings(FOR_EVERYONE, form({ slug: 'getting-started', listed: 'on' }))).toEqual({
       slug: 'getting-started',
       leadEmail: null,
       hidden: false,
@@ -260,8 +323,38 @@ describe('readSettings', () => {
   })
 
   it('reads the hidden checkbox: ticked is hidden, absent is shown', () => {
-    expect(readSettings(form({ slug: 'town-halls', hidden: 'on' }))?.hidden).toBe(true)
-    expect(readSettings(form({ slug: 'town-halls' }))?.hidden).toBe(false)
+    expect(readSettings(TEAM, form({ slug: 'town-halls', hidden: 'on' }))?.hidden).toBe(true)
+    expect(readSettings(TEAM, form({ slug: 'town-halls' }))?.hidden).toBe(false)
+  })
+
+  it('reads of a project whether it is listed, its place among the recommended, and Template', () => {
+    expect(projectSettingsOf(PROJECT)).toBe('all')
+    expect(projectSettingsOf(OF_TEAM)).toBe('template')
+    expect(projectSettingsOf(TEAM)).toBeNull()
+    expect(projectSettingsOf(FOR_EVERYONE)).toBeNull()
+    const base = { slug: 'flyers', leadEmail: null, hidden: false }
+    expect(readSettings(PROJECT, form({ slug: 'flyers' }))).toEqual({
+      ...base,
+      listed: false,
+      recommended: null,
+      template: false,
+    })
+    expect(
+      readSettings(
+        PROJECT,
+        form({ slug: 'flyers', listed: 'on', recommended: '2', template: 'on' }),
+      ),
+    ).toEqual({ ...base, listed: true, recommended: 2, template: true })
+    // A team's project is never listed: only Template is read.
+    expect(
+      readSettings(
+        OF_TEAM,
+        form({ slug: 'flyers', listed: 'on', recommended: '2', template: 'on' }),
+      ),
+    ).toEqual({ ...base, template: true })
+    for (const recommended of ['0', '-1', '1.5', 'first', '100']) {
+      expect(readSettings(PROJECT, form({ slug: 'flyers', recommended }))).toBeNull()
+    }
   })
 
   it('wants an address of lower-case letters, digits and hyphens, and an email address', () => {
@@ -277,9 +370,9 @@ describe('readSettings', () => {
       '..',
       'x'.repeat(61),
     ]) {
-      expect(readSettings(form({ slug }))).toBeNull()
+      expect(readSettings(TEAM, form({ slug }))).toBeNull()
     }
-    expect(readSettings(form({ slug: 'town-halls', leadEmail: 'Dana Whitfield' }))).toBeNull()
+    expect(readSettings(TEAM, form({ slug: 'town-halls', leadEmail: 'Dana Whitfield' }))).toBeNull()
   })
 })
 
@@ -298,12 +391,81 @@ describe('readNewSettings', () => {
   })
 })
 
+describe('readTasks', () => {
+  // Two tasks as Manage's form showed them: one open, one somebody's and done.
+  const shown = {
+    [taskField('a', 'title')]: 'Book a room',
+    [taskField('a', 'assigneeId')]: null,
+    [taskField('a', 'done')]: false,
+    [taskField('b', 'title')]: 'Design the poster',
+    [taskField('b', 'assigneeId')]: 'priya',
+    [taskField('b', 'done')]: true,
+  }
+  const marks = Object.fromEntries(
+    Object.entries(shown).map(([field, value]) => [`was.${field}`, mark(value)]),
+  )
+  const sent = (fields: Record<string, string>) =>
+    form({
+      [taskField('a', 'title')]: 'Book a room',
+      [taskField('a', 'assigneeId')]: '',
+      [taskField('b', 'title')]: 'Design the poster',
+      [taskField('b', 'assigneeId')]: 'priya',
+      [taskField('b', 'done')]: 'on',
+      ...fields,
+      ...marks,
+    })
+
+  it('finds of each task what its user changed, and nothing of a task they left alone', () => {
+    expect(readTasks(sent({}), ['a', 'b'])).toEqual([])
+    expect(
+      readTasks(
+        sent({
+          [taskField('a', 'title')]: ' Book the  library’s room ',
+          [taskField('a', 'assigneeId')]: 'laura',
+        }),
+        ['a', 'b'],
+      ),
+    ).toEqual([{ id: 'a', change: { title: 'Book the library’s room', assigneeId: 'laura' } }])
+    // Given to nobody: open again. A box that is ticked no more: not done.
+    const reopened = sent({ [taskField('b', 'assigneeId')]: '' })
+    reopened.delete(taskField('b', 'done'))
+    expect(readTasks(reopened, ['a', 'b'])).toEqual([
+      { id: 'b', change: { assigneeId: null, done: false } },
+    ])
+  })
+
+  it('leaves alone a task the form does not hold, and one it was not asked about', () => {
+    expect(readTasks(sent({}), ['a', 'b', 'added-since'])).toEqual([])
+    expect(readTasks(sent({ [taskField('b', 'title')]: 'Mine now' }), ['a'])).toEqual([])
+  })
+
+  it('wants a title of every task', () => {
+    expect(readTasks(sent({ [taskField('a', 'title')]: ' ' }), ['a', 'b'])).toBeNull()
+    expect(
+      readTasks(sent({ [taskField('a', 'title')]: 't'.repeat(LINE_MAX + 1) }), ['a', 'b']),
+    ).toBeNull()
+  })
+
+  it('reads the task that was typed below them, if any', () => {
+    expect(readNewTask(form({}))).toBeNull()
+    expect(readNewTask(form({ [NEW_TASK.title]: ' ', [NEW_TASK.assigneeId]: 'laura' }))).toBeNull()
+    expect(readNewTask(form({ [NEW_TASK.title]: ' Put up  posters ' }))).toEqual({
+      title: 'Put up posters',
+      assigneeId: null,
+    })
+    expect(
+      readNewTask(form({ [NEW_TASK.title]: 'Put up posters', [NEW_TASK.assigneeId]: 'laura' })),
+    ).toEqual({ title: 'Put up posters', assigneeId: 'laura' })
+    expect(readNewTask(form({ [NEW_TASK.title]: 't'.repeat(LINE_MAX + 1) }))).toBeUndefined()
+  })
+})
+
 describe('readKind', () => {
-  it('reads one of the three kinds that are offered, and nothing else', () => {
-    for (const kind of ['quest', 'local_group', 'vacancy']) {
+  it('reads one of the two kinds that are offered, and nothing else (Spec 18)', () => {
+    for (const kind of ['national_team', 'local_group']) {
       expect(readKind(kind)).toBe(kind)
     }
-    const others = ['', 'group', 'stream', 'collab', 'QUEST', ['quest'], undefined, null]
+    const others = ['', 'group', 'quest', 'collab', 'vacancy', 'local_community', ['quest'], null]
     for (const kind of others) {
       expect(readKind(kind)).toBeNull()
     }
@@ -311,11 +473,11 @@ describe('readKind', () => {
 })
 
 describe('added', () => {
-  it('says how a new one of a kind is joined: a project as its form says, a team by its kind', () => {
+  it('says how a new one of a kind is joined: a project as is said, a team by its kind', () => {
     expect(added('quest', false)).toEqual({ kind: 'quest', byApplication: true, enrolls: null })
     expect(added('quest', true)).toEqual({ kind: 'quest', byApplication: false, enrolls: null })
     expect(added('collab', true).byApplication).toBe(false)
-    // The box counts for nothing but a project.
+    // It counts for nothing but a project.
     for (const open of [true, false]) {
       expect(added('local_community', open).byApplication).toBe(false)
       expect(added('local_group', open).byApplication).toBe(true)
@@ -324,12 +486,11 @@ describe('added', () => {
     }
   })
 
-  it('makes a quest with the box ticked one that anybody joins, and nothing else', () => {
-    expect(addedBy(form({ kind: 'quest' }))).toEqual(QUEST)
-    expect(addedBy(form({ kind: 'quest', open: 'on' }))).toEqual(OPEN_QUEST)
+  it('adds, by the form of "Add to the hub", a national team or a local group', () => {
+    expect(addedBy(form({ kind: 'national_team' }))).toEqual(NATIONAL_TEAM)
     expect(addedBy(form({ kind: 'local_group', open: 'on' }))).toEqual(LOCAL_GROUP)
-    expect(addedBy(form({ kind: 'stream' }))).toBeNull()
-    expect(addedBy(form({ kind: 'collab' }))).toBeNull()
+    expect(addedBy(form({ kind: 'quest' }))).toBeNull()
+    expect(addedBy(form({ kind: 'vacancy' }))).toBeNull()
   })
 })
 
@@ -356,10 +517,10 @@ describe('changed', () => {
     expect(changed(readContent(QUEST, sent({ resources: '- A link' }))!, sent({}))).toEqual({
       resources: '- A link',
     })
-    const emptied = sent({ description: '', place: 'From home' })
+    const emptied = sent({ description: '', commitment: 'An evening' })
     expect(changed(readContent(QUEST, emptied)!, emptied)).toEqual({
       description: '',
-      place: 'From home',
+      commitment: 'An evening',
     })
   })
 

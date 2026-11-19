@@ -1,0 +1,609 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createGroup, createMembership, createPerson } from '@/test/factories'
+import { START_A_GROUP_SLUG } from '@/lib/links'
+import {
+  addTask,
+  getManaged,
+  listReports,
+  removeTask,
+  updateSettings,
+  updateStep,
+  updateTask,
+} from './manage'
+import {
+  applyTo,
+  decide,
+  joinOpen,
+  leave,
+  listLeadApplications,
+  listMembers,
+  makeTeamMember,
+} from './memberships'
+import type { Person } from './people'
+import { prisma } from './prisma'
+import { setStepDone } from './progress'
+import {
+  endProject,
+  getProject,
+  listEnrolling,
+  listProjects,
+  reopenProject,
+  requestListing,
+  setTaskDone,
+  takeTask,
+} from './projects'
+import {
+  countAllWaiting,
+  decideGroupRequest,
+  listGroupRequests,
+  undoGroupRequest,
+} from './requests'
+import { getTeam, requestLocalGroup } from './teams'
+
+// One test per rule of Manage and the admins' one list (data/rules.ts, 44 to 48, and what 13
+// and 35 got with them; the project ",create hub v2", Spec 14.1, 14.3, 15, 18, 19), on a small
+// world: an admin; a national team with its lead, a team member and a trial team member, and a
+// project of the team; a collab of its creator's with one member; a quest whose lead an admin
+// named, with a step that asks for a report; a local community of its creator's with two
+// members; and somebody who is in the hub and in nothing.
+
+const DAY = 86_400_000
+
+let admin: Person, lead: Person, teamMember: Person, trial: Person
+let creator: Person, helper: Person, questLead: Person, reporter: Person
+let founder: Person, neighbor: Person, third: Person, stranger: Person
+let comms: { id: string; slug: string }, teamProject: { id: string; slug: string }
+let merch: { id: string; slug: string }, quest: { id: string; slug: string }
+let community: { id: string; slug: string }
+let reportStep: string
+
+const row = (group: { id: string }) => prisma.group.findUniqueOrThrow({ where: { id: group.id } })
+const membership = (person: Person, group: { id: string }) =>
+  prisma.membership.findUnique({
+    where: { userId_groupId: { userId: person.id, groupId: group.id } },
+  })
+const tasksOf = (group: { id: string }) =>
+  prisma.task.findMany({ where: { groupId: group.id }, orderBy: { position: 'asc' } })
+const requestOf = (kind: 'listing' | 'local_group', group: { id: string }) =>
+  prisma.request.findUniqueOrThrow({ where: { kind_groupId: { kind, groupId: group.id } } })
+
+beforeEach(async () => {
+  admin = await createPerson({ name: 'Admin', isAdmin: true })
+  lead = await createPerson({ name: 'Lead' })
+  teamMember = await createPerson({ name: 'Team Member' })
+  trial = await createPerson({ name: 'Trial' })
+  creator = await createPerson({ name: 'Creator' })
+  helper = await createPerson({ name: 'Helper' })
+  questLead = await createPerson({ name: 'Quest Lead' })
+  reporter = await createPerson({ name: 'Reporter' })
+  founder = await createPerson({ name: 'Founder', zip: '28804', state: 'NC' })
+  neighbor = await createPerson({ name: 'Neighbor', zip: '28806', state: 'NC' })
+  third = await createPerson({ name: 'Third', zip: '28787', state: 'NC' })
+  stranger = await createPerson({ name: 'Stranger' })
+
+  comms = await createGroup({ kind: 'national_team', slug: 'comms', leadId: lead.id })
+  await createMembership(lead.id, comms.id, 'member')
+  await createMembership(teamMember.id, comms.id, 'member')
+  // Accepted from an application: a trial team member (rule 41).
+  await applyTo(trial, comms.id, 'Please')
+  await decide(lead, (await membership(trial, comms))!.id, 'member')
+  teamProject = await createGroup({
+    kind: 'collab',
+    byApplication: false,
+    listed: false,
+    slug: 'newsletter',
+    teamId: comms.id,
+    creatorId: teamMember.id,
+  })
+  await createMembership(teamMember.id, teamProject.id, 'member')
+
+  merch = await createGroup({
+    kind: 'collab',
+    byApplication: false,
+    listed: false,
+    slug: 'merch',
+    name: 'Merch',
+    creatorId: creator.id,
+  })
+  await createMembership(creator.id, merch.id, 'member')
+  await createMembership(helper.id, merch.id, 'member')
+
+  quest = await createGroup({
+    kind: 'quest',
+    byApplication: false,
+    slug: 'meet',
+    leadId: questLead.id,
+  })
+  await createMembership(reporter.id, quest.id, 'member')
+  const steps = await prisma.step.createManyAndReturn({
+    data: [
+      { groupId: quest.id, position: 1, title: 'Read' },
+      { groupId: quest.id, position: 2, title: 'Report back', reportQuestion: 'Who did you meet?' },
+    ],
+  })
+  reportStep = steps[1].id
+
+  community = await createGroup({
+    kind: 'local_community',
+    byApplication: false,
+    slug: 'asheville',
+    name: 'People for a Pause Asheville',
+    place: 'Asheville, NC',
+    zip: '28801',
+    creatorId: founder.id,
+  })
+  for (const person of [founder, neighbor, third]) {
+    await createMembership(person.id, community.id, 'member')
+  }
+})
+
+describe('rule 44: whoever manages a team makes a trial team member a team member', () => {
+  it('lets its lead, and an admin: the same rights, and the word changes', async () => {
+    expect((await getTeam(trial, 'comms'))?.role).toBe('trial')
+    const listed = await listMembers(lead, comms.id)
+    expect(listed?.find(({ id }) => id === trial.id)?.trial).toBe(true)
+    expect(listed?.find(({ id }) => id === teamMember.id)?.trial).toBe(false)
+    expect(await makeTeamMember(lead, comms.id, trial.id)).toBe(true)
+    expect((await getTeam(trial, 'comms'))?.role).toBe('member')
+    expect((await membership(trial, comms))?.status).toBe('member')
+    // Once more: there is no trial team member to make one of.
+    expect(await makeTeamMember(lead, comms.id, trial.id)).toBe(false)
+    expect(await makeTeamMember(admin, comms.id, teamMember.id)).toBe(false)
+
+    await prisma.membership.updateMany({ where: { userId: trial.id }, data: { trial: true } })
+    expect(await makeTeamMember(admin, comms.id, trial.id)).toBe(true)
+  })
+
+  it('lets nobody else: the trial team member, a team member, another team’s lead', async () => {
+    const other = await createGroup({ kind: 'national_team', leadId: questLead.id })
+    for (const person of [trial, teamMember, questLead, stranger]) {
+      expect(await makeTeamMember(person, comms.id, trial.id)).toBe(false)
+    }
+    expect(await makeTeamMember(lead, other.id, trial.id)).toBe(false)
+    expect((await membership(trial, comms))?.trial).toBe(true)
+  })
+})
+
+describe('rule 45: whoever manages a collab changes its tasks while it runs', () => {
+  it('lets its creator add a task, give it to a member, change it, mark it done and reopen it', async () => {
+    expect(await addTask(creator, merch.id, { title: 'Get quotes', assigneeId: null })).toBe(true)
+    expect(await addTask(creator, merch.id, { title: 'Draw designs', assigneeId: helper.id })).toBe(
+      true,
+    )
+    const [quotes, designs] = await tasksOf(merch)
+    expect(quotes).toMatchObject({
+      title: 'Get quotes',
+      assigneeId: null,
+      done: false,
+      position: 1,
+    })
+    expect(designs).toMatchObject({ title: 'Draw designs', assigneeId: helper.id, position: 2 })
+    expect((await getManaged(creator, { slug: 'merch' }))?.tasks.map(({ title }) => title)).toEqual(
+      ['Get quotes', 'Draw designs'],
+    )
+
+    expect(await updateTask(creator, quotes.id, { assigneeId: helper.id })).toBe(true)
+    expect(await updateTask(creator, quotes.id, { title: 'Get three quotes', done: true })).toBe(
+      true,
+    )
+    expect((await tasksOf(merch))[0]).toMatchObject({
+      title: 'Get three quotes',
+      assigneeId: helper.id,
+      done: true,
+    })
+    // Reopened, and open again for a member to take (rule 36).
+    expect(await updateTask(creator, quotes.id, { done: false, assigneeId: null })).toBe(true)
+    expect(await takeTask(helper, quotes.id)).toMatchObject({ slug: 'merch' })
+    expect(await setTaskDone(helper, quotes.id, true)).not.toBeNull()
+
+    expect(await removeTask(creator, designs.id)).toBe(true)
+    expect(await tasksOf(merch)).toHaveLength(1)
+  })
+
+  it('lets its team’s lead and an admin, of a team’s project too', async () => {
+    expect(await addTask(lead, teamProject.id, { title: 'Send it', assigneeId: null })).toBe(true)
+    const [task] = await tasksOf(teamProject)
+    expect(await updateTask(admin, task.id, { assigneeId: teamMember.id })).toBe(true)
+    expect(await removeTask(lead, task.id)).toBe(true)
+  })
+
+  it('adds a task once when its Save is sent twice', async () => {
+    const task = { title: 'Get quotes', assigneeId: null }
+    expect(await addTask(creator, merch.id, task)).toBe(true)
+    expect(await addTask(creator, merch.id, task)).toBe(true)
+    expect(await tasksOf(merch)).toHaveLength(1)
+  })
+
+  it('lets nobody else, gives a task to no one outside the project, and changes none of a quest or a past project', async () => {
+    await addTask(creator, merch.id, { title: 'Get quotes', assigneeId: null })
+    const [task] = await tasksOf(merch)
+    for (const person of [helper, lead, stranger]) {
+      expect(await addTask(person, merch.id, { title: 'Mine', assigneeId: null })).toBe(false)
+      expect(await updateTask(person, task.id, { title: 'Mine' })).toBe(false)
+      expect(await removeTask(person, task.id)).toBe(false)
+    }
+    // Whose it is: a member of the project.
+    expect(await updateTask(creator, task.id, { assigneeId: stranger.id })).toBe(false)
+    expect(await addTask(creator, merch.id, { title: 'Theirs', assigneeId: stranger.id })).toBe(
+      false,
+    )
+    expect(await addTask(questLead, quest.id, { title: 'A task', assigneeId: null })).toBe(false)
+    expect(await tasksOf(merch)).toMatchObject([{ title: 'Get quotes', assigneeId: null }])
+
+    await endProject(creator, 'merch', 'done')
+    expect(await updateTask(creator, task.id, { title: 'Later' })).toBe(false)
+    expect(await addTask(creator, merch.id, { title: 'Later', assigneeId: null })).toBe(false)
+    expect(await removeTask(admin, task.id)).toBe(false)
+  })
+})
+
+describe('rule 46: whoever manages a quest reads the reports its steps got', () => {
+  beforeEach(async () => {
+    await setStepDone(
+      reporter,
+      reportStep,
+      true,
+      'The district director. She asked for the handout.',
+    )
+  })
+
+  it('shows its lead and an admin each step that asks for a report, with what was sent and by whom', async () => {
+    for (const person of [questLead, admin]) {
+      expect(await listReports(person, quest.id)).toMatchObject([
+        {
+          title: 'Report back',
+          reportQuestion: 'Who did you meet?',
+          reports: [
+            {
+              report: 'The district director. She asked for the handout.',
+              user: { id: reporter.id, name: 'Reporter' },
+            },
+          ],
+        },
+      ])
+    }
+    // A step that asks for one and has none yet is there, empty; one that asks for none is not.
+    await setStepDone(reporter, reportStep, false)
+    expect(await listReports(questLead, quest.id)).toMatchObject([{ reports: [] }])
+  })
+
+  it('keeps a report that was sent when its step asks no more', async () => {
+    await updateStep(questLead, reportStep, { reportQuestion: '' })
+    expect(await listReports(questLead, quest.id)).toMatchObject([
+      { title: 'Report back', reportQuestion: '', reports: [{ user: { id: reporter.id } }] },
+    ])
+  })
+
+  it('shows them to nobody else: not to a member, not to who leads something else', async () => {
+    for (const person of [reporter, lead, creator, stranger]) {
+      expect(await listReports(person, quest.id)).toBeNull()
+    }
+  })
+})
+
+describe('rule 35: whoever manages a project that has ended reopens it', () => {
+  it('lets its creator and an admin: it runs again, with all it had', async () => {
+    await addTask(creator, merch.id, { title: 'Get quotes', assigneeId: helper.id })
+    await endProject(creator, 'merch', 'cancelled')
+    expect((await listProjects(helper)).past.map(({ slug }) => slug)).toEqual(['merch'])
+    expect(await reopenProject(creator, 'merch')).toMatchObject({ slug: 'merch' })
+    expect(await getProject(helper, 'merch')).toMatchObject({ ended: null, membership: 'member' })
+    expect((await listProjects(helper)).yours.map(({ slug }) => slug)).toContain('merch')
+    expect(await tasksOf(merch)).toHaveLength(1)
+
+    await endProject(creator, 'merch', 'done')
+    expect(await reopenProject(admin, 'merch')).not.toBeNull()
+  })
+
+  it('lets nobody else, and changes nothing of a project that runs', async () => {
+    expect(await reopenProject(creator, 'merch')).toBeNull()
+    await endProject(creator, 'merch', 'done')
+    for (const person of [helper, lead, stranger]) {
+      expect(await reopenProject(person, 'merch')).toBeNull()
+    }
+    expect((await row(merch)).ended).toBe('done')
+  })
+})
+
+describe('rule 47: admins alone list a project, recommend it and make it a template', () => {
+  it('lets an admin set them in Manage, and nobody else', async () => {
+    expect(
+      await updateSettings(admin, merch.id, { listed: true, recommended: 2, template: false }),
+    ).toMatchObject({ slug: 'merch' })
+    expect(await row(merch)).toMatchObject({ listed: true, recommended: 2, template: false })
+    expect((await listProjects(stranger)).recommended.map(({ slug }) => slug)).toEqual(['merch'])
+    expect(await getManaged(admin, { slug: 'merch' })).toMatchObject({
+      listed: true,
+      recommended: 2,
+    })
+
+    await updateSettings(admin, merch.id, { listed: false, recommended: null, template: true })
+    expect(await row(merch)).toMatchObject({ listed: false, recommended: null, template: true })
+    // A template stands in no list, and its page opens for whoever manages it alone (rule 30).
+    expect(await getProject(stranger, 'merch')).toBeNull()
+
+    for (const person of [creator, lead, stranger]) {
+      expect(await updateSettings(person, merch.id, { listed: true, template: false })).toBeNull()
+    }
+    expect(await row(merch)).toMatchObject({ listed: false, template: true })
+  })
+
+  it('never lists a team’s project, and sets none of them for a quest nobody joins', async () => {
+    await updateSettings(admin, teamProject.id, { listed: true, recommended: 1, template: true })
+    expect(await row(teamProject)).toMatchObject({
+      listed: false,
+      recommended: null,
+      template: true,
+    })
+    const start = await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone' })
+    await updateSettings(admin, start.id, { listed: false, recommended: 1, template: true })
+    expect(await row(start)).toMatchObject({ listed: true, recommended: null, template: false })
+  })
+
+  it('has the admins decide a request to list a project: Accept lists it', async () => {
+    expect(await requestListing(creator, 'merch')).toBe(true)
+    expect(await countAllWaiting(admin)).toBe(1)
+    const { waiting } = (await listGroupRequests(admin))!
+    expect(waiting).toMatchObject([
+      {
+        kind: 'listing',
+        group: { slug: 'merch', name: 'Merch', size: 2 },
+        sender: { id: creator.id, name: 'Creator' },
+      },
+    ])
+    const decision = await decideGroupRequest(admin, waiting[0].id, 'accepted')
+    expect(decision).toMatchObject({
+      kind: 'listing',
+      status: 'accepted',
+      group: { slug: 'merch' },
+      sender: { email: creator.email },
+      lead: null,
+    })
+    expect(await row(merch)).toMatchObject({ listed: true })
+    expect((await listProjects(stranger)).national.map(({ slug }) => slug)).toContain('merch')
+    expect(await getProject(creator, 'merch')).toMatchObject({ listing: false, canList: false })
+    expect((await listGroupRequests(admin))?.waiting).toEqual([])
+    expect(await countAllWaiting(admin)).toBe(0)
+    // Decided once: a second click decides nothing.
+    expect(await decideGroupRequest(admin, waiting[0].id, 'rejected')).toBeNull()
+  })
+
+  it('leaves a project that was declined as it is, to be asked for again', async () => {
+    await requestListing(creator, 'merch')
+    const { id } = await requestOf('listing', merch)
+    expect(await decideGroupRequest(admin, id, 'rejected')).toMatchObject({ status: 'rejected' })
+    expect(await row(merch)).toMatchObject({ listed: false })
+    expect(await getProject(creator, 'merch')).toMatchObject({ listing: false, canList: true })
+    expect((await listGroupRequests(admin))?.decided).toMatchObject([{ id, status: 'rejected' }])
+    expect(await requestListing(creator, 'merch')).toBe(true)
+    expect((await listGroupRequests(admin))?.waiting).toMatchObject([{ id }])
+  })
+
+  it('lets nobody but an admin read or decide the requests', async () => {
+    await requestListing(creator, 'merch')
+    const { id } = await requestOf('listing', merch)
+    for (const person of [creator, lead, stranger]) {
+      expect(await listGroupRequests(person)).toBeNull()
+      expect(await countAllWaiting(person)).toBeNull()
+      expect(await decideGroupRequest(person, id, 'accepted')).toBeNull()
+      expect(await undoGroupRequest(person, id)).toBeNull()
+    }
+    expect(await requestOf('listing', merch)).toMatchObject({ status: 'pending' })
+    expect((await row(merch)).listed).toBe(false)
+  })
+
+  it('settles a request that waits when an admin lists the project in Manage', async () => {
+    await requestListing(creator, 'merch')
+    await updateSettings(admin, merch.id, { listed: true })
+    expect(await requestOf('listing', merch)).toMatchObject({
+      status: 'accepted',
+      decidedById: admin.id,
+    })
+    expect(await getProject(creator, 'merch')).toMatchObject({ listed: true, listing: false })
+  })
+
+  it('undoes a decision of the last 30 days: the request waits again, and the project is unlisted', async () => {
+    await requestListing(creator, 'merch')
+    const { id } = await requestOf('listing', merch)
+    await decideGroupRequest(admin, id, 'accepted')
+    await updateSettings(admin, merch.id, { recommended: 1 })
+    expect(await undoGroupRequest(admin, id)).toEqual({ groupId: merch.id })
+    expect(await row(merch)).toMatchObject({ listed: false, recommended: null })
+    expect(await requestOf('listing', merch)).toMatchObject({ status: 'pending', decidedAt: null })
+    expect(await getProject(creator, 'merch')).toMatchObject({ listing: true })
+    // One that waits is not undone; a rejection is, and an old decision is not.
+    expect(await undoGroupRequest(admin, id)).toBeNull()
+    await decideGroupRequest(admin, id, 'rejected')
+    const later = new Date(Date.now() + 31 * DAY)
+    expect((await listGroupRequests(admin, later))?.decided).toEqual([])
+    expect(await undoGroupRequest(admin, id, later)).toBeNull()
+    expect(await undoGroupRequest(admin, id)).toEqual({ groupId: merch.id })
+    expect(await requestOf('listing', merch)).toMatchObject({ status: 'pending' })
+  })
+})
+
+describe('rule 48: admins alone make a local community a local group', () => {
+  const asked = () => requestLocalGroup(founder, 'asheville', neighbor.id, 'We ran two tables.')
+
+  it('shows the admins its application: the lead it names, and what it has done', async () => {
+    expect(await asked()).toBe(true)
+    expect((await listGroupRequests(admin))?.waiting).toMatchObject([
+      {
+        kind: 'local_group',
+        text: 'We ran two tables.',
+        group: { slug: 'asheville', place: 'Asheville, NC', size: 3 },
+        sender: { id: founder.id },
+        lead: { id: neighbor.id, name: 'Neighbor' },
+        leadStands: true,
+      },
+    ])
+  })
+
+  it('makes it a local group with the lead it names, on Accept: the same members, joined by application', async () => {
+    await asked()
+    const { id } = await requestOf('local_group', community)
+    const decision = await decideGroupRequest(admin, id, 'accepted')
+    expect(decision).toMatchObject({
+      kind: 'local_group',
+      status: 'accepted',
+      group: { kind: 'local_group', slug: 'asheville' },
+      sender: { email: founder.email },
+      lead: { name: 'Neighbor', email: neighbor.email },
+    })
+    expect(await row(community)).toMatchObject({
+      kind: 'local_group',
+      byApplication: true,
+      leadId: neighbor.id,
+    })
+    expect(await getTeam(neighbor, 'asheville')).toMatchObject({ role: 'lead', canManage: true })
+    // Its members stay team members, and its creator manages it no more (rule 39).
+    expect(await getTeam(founder, 'asheville')).toMatchObject({ role: 'member', canManage: false })
+    expect(await getManaged(founder, { slug: 'asheville' })).toBeNull()
+    expect((await getTeam(stranger, 'asheville'))?.members).toHaveLength(3)
+    // From now on one applies, and its lead accepts: a trial team member.
+    expect(await joinOpen(stranger, 'asheville')).toBeNull()
+    expect((await getTeam(stranger, 'asheville'))?.way).toBe('apply')
+    await applyTo(stranger, community.id, 'Please')
+    await decide(neighbor, (await membership(stranger, community))!.id, 'member')
+    expect((await getTeam(stranger, 'asheville'))?.role).toBe('trial')
+  })
+
+  it('does not accept one whose lead has left the community, or the hub', async () => {
+    await asked()
+    const { id } = await requestOf('local_group', community)
+    await leave(neighbor, 'asheville', 'member')
+    expect((await listGroupRequests(admin))?.waiting).toMatchObject([{ leadStands: false }])
+    expect(await decideGroupRequest(admin, id, 'accepted')).toBeNull()
+    await createMembership(neighbor.id, community.id, 'member')
+    await prisma.user.update({ where: { id: neighbor.id }, data: { standing: 'signed_up' } })
+    expect((await listGroupRequests(admin))?.waiting).toMatchObject([{ leadStands: false }])
+    expect(await decideGroupRequest(admin, id, 'accepted')).toBeNull()
+    expect(await row(community)).toMatchObject({ kind: 'local_community', leadId: null })
+    expect(await requestOf('local_group', community)).toMatchObject({ status: 'pending' })
+    // It can still be declined.
+    expect(await decideGroupRequest(admin, id, 'rejected')).toMatchObject({ status: 'rejected' })
+  })
+
+  it('leaves a community that was declined as it is, to apply again; and lets nobody else decide', async () => {
+    await asked()
+    const { id } = await requestOf('local_group', community)
+    for (const person of [founder, neighbor, lead]) {
+      expect(await decideGroupRequest(person, id, 'accepted')).toBeNull()
+    }
+    expect(await decideGroupRequest(admin, id, 'rejected')).toMatchObject({ lead: null })
+    expect(await row(community)).toMatchObject({ kind: 'local_community', byApplication: false })
+    expect((await getTeam(founder, 'asheville'))?.becoming).toBe('open')
+    expect(await requestLocalGroup(third, 'asheville', third.id, 'Three tables now.')).toBe(true)
+    expect((await listGroupRequests(admin))?.waiting).toMatchObject([
+      { text: 'Three tables now.', lead: { id: third.id }, sender: { id: third.id } },
+    ])
+  })
+
+  it('makes it one when an admin names its lead in Manage, whatever application waits', async () => {
+    await asked()
+    expect(await updateSettings(founder, community.id, { leadEmail: third.email })).toBeNull()
+    expect(await updateSettings(admin, community.id, { leadEmail: 'nobody@example.com' })).toBe(
+      'unknown-lead',
+    )
+    expect(await row(community)).toMatchObject({ kind: 'local_community' })
+    // No lead named: a community has none to take away.
+    await updateSettings(admin, community.id, { leadEmail: null, hidden: false })
+    expect(await row(community)).toMatchObject({ kind: 'local_community', leadId: null })
+
+    expect(await updateSettings(admin, community.id, { leadEmail: third.email })).toEqual({
+      kind: 'local_group',
+      slug: 'asheville',
+    })
+    expect(await row(community)).toMatchObject({
+      kind: 'local_group',
+      byApplication: true,
+      leadId: third.id,
+    })
+    expect(await requestOf('local_group', community)).toMatchObject({ status: 'accepted' })
+    expect((await getTeam(founder, 'asheville'))?.becoming).toBeNull()
+  })
+
+  it('makes whoever is named its lead a member, and invites them if they are outside the hub', async () => {
+    const outside = await createPerson({ name: 'Outside', standing: 'signed_up' })
+    await updateSettings(admin, community.id, { leadEmail: outside.email })
+    expect(await row(community)).toMatchObject({ kind: 'local_group', leadId: outside.id })
+    expect(await membership(outside, community)).toMatchObject({ status: 'member', trial: false })
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: outside.id } })).standing).toBe(
+      'invited',
+    )
+  })
+
+  it('undoes an acceptance within 30 days: a community again, and the applications that wait in it go', async () => {
+    await asked()
+    const { id } = await requestOf('local_group', community)
+    await decideGroupRequest(admin, id, 'accepted')
+    await applyTo(stranger, community.id, 'Please')
+    await applyTo(helper, community.id, 'Me too')
+    await decide(neighbor, (await membership(helper, community))!.id, 'member')
+
+    expect(await undoGroupRequest(admin, id)).toEqual({ groupId: community.id })
+    expect(await row(community)).toMatchObject({
+      kind: 'local_community',
+      byApplication: false,
+      leadId: null,
+    })
+    expect(await requestOf('local_group', community)).toMatchObject({ status: 'pending' })
+    expect(await membership(stranger, community)).toBeNull()
+    expect(await membership(helper, community)).toMatchObject({ status: 'member', trial: false })
+    expect(await getManaged(founder, { slug: 'asheville' })).not.toBeNull()
+    expect(await joinOpen(stranger, 'asheville')).toMatchObject({ slug: 'asheville' })
+    // An old decision stands.
+    await decideGroupRequest(admin, id, 'accepted')
+    expect(await undoGroupRequest(admin, id, new Date(Date.now() + 31 * DAY))).toBeNull()
+    expect(await row(community)).toMatchObject({ kind: 'local_group' })
+  })
+})
+
+describe('rule 13: the admins decide the applications to lead a local group in their one list', () => {
+  it('gives an admin those that wait, with what was written and the address, and nobody else', async () => {
+    const leading = await createGroup({ kind: 'vacancy', slug: START_A_GROUP_SLUG, listed: false })
+    const other = await createGroup({ kind: 'vacancy', slug: 'media-lead', listed: false })
+    await prisma.group.update({ where: { id: leading.id }, data: { questions: 'Where?' } })
+    await applyTo(stranger, leading.id, null, [{ question: 'Where?', answer: 'Charlotte' }])
+    await applyTo(helper, other.id, 'I know reporters.')
+    expect(await listLeadApplications(admin)).toMatchObject([
+      {
+        answers: [{ question: 'Where?', answer: 'Charlotte' }],
+        user: { id: stranger.id, name: 'Stranger', email: stranger.email },
+      },
+    ])
+    for (const person of [stranger, lead, creator]) {
+      expect(await listLeadApplications(person)).toBeNull()
+    }
+    // Both wait for the admins, and count.
+    expect(await countAllWaiting(admin)).toBe(2)
+    // Accept is a call: it makes nobody a member of anything, and the list is empty again.
+    const [{ id }] = (await listLeadApplications(admin))!
+    expect(await decide(admin, id, 'member')).toMatchObject({ group: { kind: 'vacancy' } })
+    expect(await listLeadApplications(admin)).toEqual([])
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: stranger.id } })).standing).toBe(
+      'member',
+    )
+  })
+})
+
+describe('rule 5: admins find what no list has', () => {
+  it('gives an admin the quests nobody joins, Get started first, and nobody else', async () => {
+    await createGroup({
+      kind: 'quest',
+      byApplication: false,
+      listed: false,
+      enrolls: 'communities',
+      slug: 'local-organizing',
+      name: 'Getting started with local organizing',
+    })
+    await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone', slug: 'start' })
+    expect((await listEnrolling(admin))?.map(({ slug, enrolls }) => [slug, enrolls])).toEqual([
+      ['start', 'everyone'],
+      ['local-organizing', 'communities'],
+    ])
+    for (const person of [lead, creator, founder]) {
+      expect(await listEnrolling(person)).toBeNull()
+    }
+  })
+})

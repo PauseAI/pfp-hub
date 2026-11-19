@@ -55,14 +55,22 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
     'curtis',
     'a member: in the Asheville community, through Talk to friends with its report, waits on T-shirts and stickers',
   ],
-  ['team-lead', 'alicia', 'leads the Community engagement team; two applications wait'],
+  [
+    'team-lead',
+    'alicia',
+    'leads the Community engagement team: two applications wait, and Nadia is a trial team member',
+  ],
   ['group-lead', 'walt', 'leads the Greenville group; one application waits'],
   [
     'creator',
     'mei',
     'created T-shirts and stickers (two applications wait) and the Boise community, whose application to become a local group waits',
   ],
-  ['admin', 'renee', 'an admin: one of every request waits, and three direct links'],
+  [
+    'admin',
+    'renee',
+    'an admin: in Applications waits one of every kind (to the hub, to become a member, to list a project, to become a local group, to lead one); three direct links; Add to the hub',
+  ],
 ]
 
 const DAY = 86_400_000

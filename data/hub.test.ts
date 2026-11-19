@@ -25,13 +25,17 @@ import {
 import {
   addGroup,
   addStep,
+  addTask,
   getManaged,
+  listReports,
   moveStep,
   removeGroup,
   removeStep,
+  removeTask,
   updateContent,
   updateSettings,
   updateStep,
+  updateTask,
 } from './manage'
 import {
   admitAdmin,
@@ -40,9 +44,11 @@ import {
   joinOpen,
   leave,
   listApplications,
+  listLeadApplications,
   listMembers,
   listOwnMemberships,
   listWaiting,
+  makeTeamMember,
   removeMember,
   undoDecision,
 } from './memberships'
@@ -57,11 +63,19 @@ import {
   getProject,
   listProjects,
   listTeamProjects,
+  listEnrolling,
   listTemplates,
+  reopenProject,
   requestListing,
   setTaskDone,
   takeTask,
 } from './projects'
+import {
+  countAllWaiting,
+  decideGroupRequest,
+  listGroupRequests,
+  undoGroupRequest,
+} from './requests'
 import { createSignInToken, redeemSignInToken } from './sign-in-links'
 import { createCommunity, getTeam, listTeams, requestLocalGroup } from './teams'
 
@@ -225,6 +239,28 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // outside the hub who is in none.
     createCommunity: (person) => createCommunity(person, { town: 'Mine', description: '' }),
     requestLocalGroup: (person) => requestLocalGroup(person, 'their-community', person.id, 'Mine'),
+    // Manage and the admins' one list (rules 44 to 48).
+    makeTeamMember: (person) => makeTeamMember(person, group.id, member.id),
+    listLeadApplications: (person) => listLeadApplications(person),
+    addTask: async (person) => {
+      const theirs = await prisma.group.findUniqueOrThrow({ where: { slug: 'theirs' } })
+      return addTask(person, theirs.id, { title: 'Mine', assigneeId: person.id })
+    },
+    updateTask: (person) => updateTask(person, taskId, { title: 'Mine', assigneeId: person.id }),
+    removeTask: (person) => removeTask(person, taskId),
+    listReports: (person) => listReports(person, open.id),
+    reopenProject: (person) => reopenProject(person, 'theirs-ended'),
+    listEnrolling: (person) => listEnrolling(person),
+    countAllWaiting: (person) => countAllWaiting(person),
+    listGroupRequests: (person) => listGroupRequests(person),
+    decideGroupRequest: async (person) => {
+      const waiting = await prisma.request.findFirstOrThrow({ where: { kind: 'listing' } })
+      return decideGroupRequest(person, waiting.id, 'accepted')
+    },
+    undoGroupRequest: async (person) => {
+      const decided = await prisma.request.findFirstOrThrow({ where: { kind: 'local_group' } })
+      return undoGroupRequest(person, decided.id)
+    },
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
   // answers until they are sent (9), and the way in (23 to 25), each with a test of its own.
@@ -292,6 +328,31 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
         creatorId: outsider.id,
       })
       await createMembership(outsider.id, community.id, 'member')
+      // What Manage and the admins' list act on: a trial team member of the group they lead, a
+      // step that asks for a report, a project of theirs that has ended, a request to list
+      // their project that waits, and their community's application, declined.
+      await prisma.membership.updateMany({ where: { userId: member.id }, data: { trial: true } })
+      await prisma.step.update({ where: { id: stepId }, data: { reportQuestion: 'How was it?' } })
+      await createGroup({
+        kind: 'collab',
+        listed: false,
+        slug: 'theirs-ended',
+        creatorId: outsider.id,
+        ended: 'done',
+      })
+      await prisma.request.createMany({
+        data: [
+          { kind: 'listing', groupId: theirs.id, senderId: outsider.id },
+          {
+            kind: 'local_group',
+            groupId: community.id,
+            senderId: outsider.id,
+            leadId: outsider.id,
+            status: 'rejected',
+            decidedAt: new Date(),
+          },
+        ],
+      })
 
       for (const [name, call] of Object.entries(calls)) {
         const before = await snapshot()

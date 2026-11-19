@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
-import type { GroupKind } from '@/generated/prisma/client'
+import type { Enrolls, GroupKind } from '@/generated/prisma/client'
 import { isDay } from './days'
 import { normalizeEmail } from './email-address'
 import { webLink } from './format'
 import { isLocal, isProject, type Joining } from './kinds'
-import { RESERVED_SLUGS } from './links'
+import { isHubPage, RESERVED_SLUGS } from './links'
 import { lines, markdown, oneLine } from './text'
 import { isZip } from './zip'
 
@@ -30,19 +30,19 @@ type Shaped = Pick<Joining, 'kind' | 'byApplication'>
 
 /**
  * A group's fields, in the order of its form: first what everyone reads, then the members'.
- * What is joined by application says what it expects of applicants and what it asks them; a
- * local team has its ZIP code, from which its distances are measured; the vacancy keeps
- * nothing for members.
+ * Only what a page of v2 shows: a project has the time it takes (`commitment`), a local team
+ * its town (`place`) and its ZIP code, from which its distances are measured. What is joined
+ * by application says what it expects of applicants and what it asks them; the vacancy has
+ * what its page says and asks, and keeps nothing for members.
  */
 export function fieldsOf({ kind, byApplication }: Shaped): readonly ContentField[] {
-  if (kind === 'vacancy') return ['name', 'commitment', 'place', 'description', 'questions']
+  if (kind === 'vacancy') return ['name', 'description', 'questions']
   const asked: ContentField[] = byApplication ? ['expectations', 'questions'] : []
   if (isProject(kind)) {
-    const place: ContentField[] = byApplication ? ['place'] : []
-    return ['name', 'commitment', ...place, 'description', ...asked, 'instructions', 'resources']
+    return ['name', 'commitment', 'description', ...asked, 'instructions', 'resources']
   }
-  const zip: ContentField[] = isLocal(kind) ? ['zip'] : []
-  return ['name', 'place', ...zip, 'commitment', 'description', ...asked, 'resources']
+  const where: ContentField[] = isLocal(kind) ? ['place', 'zip'] : []
+  return ['name', ...where, 'description', ...asked, 'resources']
 }
 
 export const NAME_MAX = 100
@@ -52,6 +52,10 @@ export const TEXT_MAX = 20_000
 export const URL_MAX = 500
 export const SLUG_MAX = 60
 export const MINUTES_MAX = 10_000
+/** What a step's button says. */
+export const LABEL_MAX = 40
+/** A project's place among the recommended ones. */
+export const PLACE_MAX = 99
 
 const length = (text: string) => Array.from(text).length
 
@@ -98,15 +102,40 @@ export type StepContent = {
   title: string
   minutes: number | null
   body: string
+  /** What to read for it: markdown, like the how-to. */
+  resources: string
   actionUrl: string | null
+  /** What its button says; empty: the page words it from the link. */
+  actionLabel: string
+  /** Its action is "Connect Discord", and connecting marks it done. */
+  connectsDiscord: boolean
   isEvent: boolean
-  /** An event's day, if any (lib/days.ts); absent where the form had no field for it. */
-  day?: string | null
+  /** An event's day, if any (lib/days.ts). */
+  day: string | null
+  /** A workshop's recording: an event that has one can be done after its day too. */
+  recordingUrl: string | null
+  /** What a step that asks for a report asks; empty: it asks for none. */
+  reportQuestion: string
+}
+
+/** A step that is added: its title, and of the rest what is said; the database has the others' defaults. */
+export type NewStep = Pick<StepContent, 'title'> & Partial<StepContent>
+
+/**
+ * A link somebody typed for a step's button: a page of the web, or a page of the hub
+ * (`/teams`). Null for none, undefined for one no page may link.
+ */
+function readAction(value: unknown): string | null | undefined {
+  const typed = oneLine(value)
+  return isHubPage(typed) ? typed : readLink(typed)
 }
 
 /**
- * A step's form: a title; the minutes it takes, its how-to and its link if any; whether it is
- * an event (its box), and an event's day.
+ * A step's form (the project ",create hub v2", Spec 14.2): a title; the minutes it takes; its
+ * how-to and its resources; the link of its button with what the button says, or "Connect
+ * Discord" in the link's place; whether it is an event (its box), an event's day and its
+ * recording's link; and the question of a step that asks for a report. Null unless all of it
+ * is sound.
  */
 export function readStep(form: FormData): StepContent | null {
   const title = oneLine(form.get('title'))
@@ -114,19 +143,37 @@ export function readStep(form: FormData): StepContent | null {
   // Whatever a number field sends for a whole number: 5, 05, 5.0.
   const minutes = typed ? Number(typed) : null
   const body = markdown(form.get('body'))
-  const actionUrl = readLink(form.get('actionUrl'))
-  if (!title || length(title) > LINE_MAX || length(body) > TEXT_MAX) return null
-  if (actionUrl === undefined) return null
+  const resources = markdown(form.get('resources'))
+  const actionUrl = readAction(form.get('actionUrl'))
+  const actionLabel = oneLine(form.get('actionLabel'))
+  const recordingUrl = readLink(form.get('recordingUrl'))
+  const reportQuestion = oneLine(form.get('reportQuestion'))
+  if (!title || length(title) > LINE_MAX) return null
+  if (length(body) > TEXT_MAX || length(resources) > TEXT_MAX) return null
+  if (length(actionLabel) > LABEL_MAX || length(reportQuestion) > LINE_MAX) return null
+  if (actionUrl === undefined || recordingUrl === undefined) return null
   if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= MINUTES_MAX)) {
     return null
   }
   const isEvent = form.get('isEvent') === 'on'
-  const step = { title, minutes, body, actionUrl, isEvent }
-  // As with the questions: a form opened before steps had days takes back no day set since.
-  if (!form.has('day')) return step
   const day = oneLine(form.get('day'))
   if (day && !isDay(day)) return null
-  return { ...step, day: isEvent ? day || null : null }
+  const connectsDiscord = form.get('connectsDiscord') === 'on'
+  return {
+    title,
+    minutes,
+    body,
+    resources,
+    // Discord's button stands in the link's place.
+    actionUrl: connectsDiscord ? null : actionUrl,
+    actionLabel: connectsDiscord ? '' : actionLabel,
+    connectsDiscord,
+    isEvent,
+    // Only an event has a day and a recording.
+    day: isEvent ? day || null : null,
+    recordingUrl: isEvent ? recordingUrl : null,
+    reportQuestion,
+  }
 }
 
 /**
@@ -151,7 +198,24 @@ export function slugOf(name: string): string {
 }
 
 export type NewSettings = { leadEmail: string | null; hidden: boolean }
-export type Settings = NewSettings & { slug: string }
+
+/**
+ * What only admins set of a project (the project ",create hub v2", Spec 14.1): whether it is
+ * listed for everyone (not a team's project), its place among the recommended ones (none: not
+ * recommended), and whether it is a template.
+ */
+export type ProjectSettings = { listed: boolean; recommended: number | null; template: boolean }
+
+export type Settings = NewSettings & { slug: string } & Partial<ProjectSettings>
+
+/** What says which settings a group has. */
+type Set = { kind: GroupKind; teamId: string | null; enrolls: Enrolls | null }
+
+/** Whether admins set a project's Template, and with `listed` its listing and its place. */
+export function projectSettingsOf({ kind, teamId, enrolls }: Set): 'all' | 'template' | null {
+  if (!isProject(kind) || enrolls !== null) return null
+  return teamId === null ? 'all' : 'template'
+}
 
 /**
  * What only admins set of a group that is being added (Spec 15): the lead by their email
@@ -165,11 +229,78 @@ export function readNewSettings(form: FormData): NewSettings | null {
   return { leadEmail, hidden: form.get('hidden') === 'on' }
 }
 
-/** And of one that exists: the page's address too. Null unless that and the email are sound. */
-export function readSettings(form: FormData): Settings | null {
+/**
+ * And of one that exists: the page's address too, and of a project what `projectSettingsOf`
+ * says it has. Null unless the address, the email and the place are sound.
+ */
+export function readSettings(group: Set, form: FormData): Settings | null {
   const slug = oneLine(form.get('slug'))
   const settings = readNewSettings(form)
-  return settings && isSlug(slug) ? { slug, ...settings } : null
+  if (!settings || !isSlug(slug)) return null
+  const has = projectSettingsOf(group)
+  if (!has) return { slug, ...settings }
+  const template = form.get('template') === 'on'
+  if (has === 'template') return { slug, ...settings, template }
+  const typed = oneLine(form.get('recommended'))
+  const recommended = typed ? Number(typed) : null
+  const sound =
+    recommended === null ||
+    (Number.isInteger(recommended) && recommended >= 1 && recommended <= PLACE_MAX)
+  if (!sound) return null
+  return { slug, ...settings, template, listed: form.get('listed') === 'on', recommended }
+}
+
+/** A collab's task as Manage changes it: its title, whose it is (null: open), done or not. */
+export type TaskContent = { title: string; assigneeId: string | null; done: boolean }
+
+/** The name of one of a task's fields in Manage's form. */
+export const taskField = (taskId: string, field: keyof TaskContent) => `task.${taskId}.${field}`
+
+/** The fields of the task that Manage's form adds. */
+export const NEW_TASK = { title: 'newTask.title', assigneeId: 'newTask.assigneeId' } as const
+
+const readAssignee = (value: unknown) => oneLine(value).slice(0, 100) || null
+
+/**
+ * The tasks of Manage's form, of those with these ids: of each what its user changed
+ * (`changed`), so that a form that stood open takes back nothing a member did since. A task
+ * the form does not hold was added after it was opened, and stays as it is. Null if a title
+ * is missing or too long.
+ */
+export function readTasks(
+  form: FormData,
+  ids: readonly string[],
+): { id: string; change: Partial<TaskContent> }[] | null {
+  const changes = []
+  for (const id of ids) {
+    if (!form.has(taskField(id, 'title'))) continue
+    const read: TaskContent = {
+      title: oneLine(form.get(taskField(id, 'title'))),
+      assigneeId: readAssignee(form.get(taskField(id, 'assigneeId'))),
+      done: form.get(taskField(id, 'done')) === 'on',
+    }
+    if (!read.title || length(read.title) > LINE_MAX) return null
+    const fields = Object.entries(read).map(([field, value]) => [
+      taskField(id, field as keyof TaskContent),
+      value,
+    ])
+    const now = changed(Object.fromEntries(fields) as Record<string, string | boolean | null>, form)
+    const change = Object.fromEntries(
+      Object.entries(read).filter(([field]) => taskField(id, field as keyof TaskContent) in now),
+    ) as Partial<TaskContent>
+    if (Object.keys(change).length > 0) changes.push({ id, change })
+  }
+  return changes
+}
+
+/** The task Manage's form adds, if a title was typed for one: null for none, undefined for one too long. */
+export function readNewTask(
+  form: FormData,
+): Pick<TaskContent, 'title' | 'assigneeId'> | null | undefined {
+  const title = oneLine(form.get(NEW_TASK.title))
+  if (!title) return null
+  if (length(title) > LINE_MAX) return undefined
+  return { title, assigneeId: readAssignee(form.get(NEW_TASK.assigneeId)) }
 }
 
 /** What a form shows of a value, to tell on Save whether its user changed it. */
@@ -195,10 +326,11 @@ export function changed<Read extends object>(read: Read, form: FormData): Partia
 }
 
 /**
- * The kinds "Add to the hub" offers, in its order: what it offered before v2, in v2's kinds
- * (the project ",create hub v2", Spec 18, changes them). A quest nobody joins is never added.
+ * The kinds "Add to the hub" offers, in its order (the project ",create hub v2", Spec 18): a
+ * national team and a local group. A project is created by "Create a project", like anyone's,
+ * and listed in its Manage; a local community by "Create your local community".
  */
-export const KINDS: readonly GroupKind[] = ['quest', 'local_group', 'vacancy']
+export const KINDS: readonly GroupKind[] = ['national_team', 'local_group']
 
 /** The kind of what is added, as "Add to the hub" and its form name it; null for anything else. */
 export function readKind(value: unknown): GroupKind | null {
@@ -206,23 +338,20 @@ export function readKind(value: unknown): GroupKind | null {
   return KINDS.includes(kind) ? kind : null
 }
 
-/** The checkbox of a new project's form that makes it one anybody joins without applying. */
-export const OPEN = 'open'
-
 /** What is added, and how it will be joined: nobody joins a quest nobody joins by adding it. */
 export type Added = Joining & { enrolls: null }
 
 /**
- * How a new one of a kind is joined: a project as whoever adds it says, a local community
- * with one click, everything else by application.
+ * How a new one of a kind is joined: a project as whoever adds it says (`open`: with one
+ * click), a local community with one click, everything else by application.
  */
-export function added(kind: GroupKind, open: boolean): Added {
+export function added(kind: GroupKind, open = false): Added {
   const byApplication = isProject(kind) ? !open : kind !== 'local_community'
   return { kind, byApplication, enrolls: null }
 }
 
-/** What a form of "Add to the hub" adds: a quest with OPEN ticked is one anybody joins. */
+/** What a form of "Add to the hub" adds. */
 export function addedBy(form: FormData): Added | null {
   const kind = readKind(form.get('kind'))
-  return kind && added(kind, form.get(OPEN) === 'on')
+  return kind && added(kind)
 }

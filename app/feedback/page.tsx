@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { HubFrame } from '@/components/hub-frame'
 import { Crumb, Empty, PageHead, textLink } from '@/components/ui'
 import { listFeedback } from '@/data/feedback'
+import { profilePath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 
 const when = (date: Date) =>
@@ -35,7 +36,7 @@ export default async function FeedbackPage() {
               data-testid="feedback-item"
             >
               <p className="text-[15px] text-muted">
-                <Link href={`/p/${user.id}`} className="font-bold text-ink hover:underline">
+                <Link href={profilePath(user.id)} className="font-bold text-ink hover:underline">
                   {user.name || user.email}
                 </Link>{' '}
                 · {user.email} · {when(createdAt)} ·{' '}

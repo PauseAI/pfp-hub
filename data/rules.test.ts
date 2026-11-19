@@ -324,7 +324,7 @@ describe('rule 3: a member reads what their group keeps for members', () => {
 
   it('shows a member who else is a member, and no applicants', async () => {
     expect(await listMembers(member, stream.id)).toEqual([
-      { id: member.id, name: 'Member', discord: false },
+      { id: member.id, name: 'Member', trial: false, discord: false },
     ])
   })
 

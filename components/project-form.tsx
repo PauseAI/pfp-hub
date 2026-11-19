@@ -72,7 +72,12 @@ export function ProjectForm({
           </div>
         </form>
       )}
-      <form action={createProject} key={template?.slug ?? ''} className="flex flex-col gap-5">
+      <form
+        action={createProject}
+        key={template?.slug ?? ''}
+        className="flex flex-col gap-5"
+        data-testid="create-project-form"
+      >
         {template && <input type="hidden" name="template" value={template.slug} />}
         {team && <input type="hidden" name="team" value={team} />}
         {template && (

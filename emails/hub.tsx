@@ -1,9 +1,11 @@
 import { ActionButton, EmailLayout, Paragraph } from './layout'
 
-// The emails of the way into the hub (the project ",create hub v2", Spec 7, 9, 19): to the
-// admins when an application to the hub or a request to become a member comes in, and to the
-// person when it is decided. Their texts are placeholders for the core team to approve (Spec
-// 20). Those to the admins name nobody and quote nothing: they read it in the hub.
+// The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9, 14.3,
+// 15, 19): to the admins when an application to the hub, a request to become a member, a
+// request to list a project or a community's application to become a local group comes in,
+// and to whoever sent it when it is decided. Their texts are placeholders for the core team to
+// approve (Spec 20). Those to the admins name nobody and quote nothing: they read it in the
+// hub. Those about a project or a team name it: its creator typed that name.
 
 export const NEW_REQUEST = {
   hub: {
@@ -99,6 +101,77 @@ export function MemberDeclinedEmail({ url }: { url: string }) {
       </Paragraph>
       <Paragraph>You can send the request again from the hub.</Paragraph>
       <ActionButton href={url}>Open the volunteer hub</ActionButton>
+      <Paragraph>The People for a Pause team</Paragraph>
+    </EmailLayout>
+  )
+}
+
+type Of = { group: string; url: string }
+
+export const listedSubject = (project: string) => `${project} is listed for everyone`
+
+/** To the project's creator: the request to list it was accepted (Spec 14.3). `url` is its page. */
+export function ListedEmail({ group, url }: Of) {
+  return (
+    <EmailLayout preview={`${group} is listed for everyone.`}>
+      <Paragraph>
+        You asked us to list {group} for everyone. It is listed now: everyone in the volunteer hub
+        finds it among the national projects.
+      </Paragraph>
+      <ActionButton href={url}>Open {group}</ActionButton>
+      <Paragraph>The People for a Pause team</Paragraph>
+    </EmailLayout>
+  )
+}
+
+export const notListedSubject = (project: string) => `Your request to list ${project}`
+
+/** To the project's creator: the request was declined; it stays unlisted, and they may ask again. */
+export function NotListedEmail({ group, url }: Of) {
+  return (
+    <EmailLayout preview={`About your request to list ${group}.`}>
+      <Paragraph>
+        You asked us to list {group} for everyone. We’re not listing it for now. The project stays
+        as it is: whoever has its link can open it and join.
+      </Paragraph>
+      <Paragraph>You can send the request again from the project’s page.</Paragraph>
+      <ActionButton href={url}>Open {group}</ActionButton>
+      <Paragraph>The People for a Pause team</Paragraph>
+    </EmailLayout>
+  )
+}
+
+export const localGroupSubject = (team: string) => `${team} is a local group now`
+
+/**
+ * To whoever sent a community's application, and to the lead it named: it was accepted (Spec
+ * 15). `lead` is the lead's name, as the hub shows it on the group's page.
+ */
+export function LocalGroupEmail({ group, url, lead }: Of & { lead: string }) {
+  return (
+    <EmailLayout preview={`${group} is a local group now.`}>
+      <Paragraph>
+        {group} applied to become a local group, and it is one now. {lead} leads it. People who want
+        to join apply from here on, and its lead accepts them.
+      </Paragraph>
+      <ActionButton href={url}>Open {group}</ActionButton>
+      <Paragraph>The People for a Pause team</Paragraph>
+    </EmailLayout>
+  )
+}
+
+export const noLocalGroupSubject = (team: string) => `${team}’s application to become a local group`
+
+/** To whoever sent a community's application: declined; it stays a community, and may apply again. */
+export function NoLocalGroupEmail({ group, url }: Of) {
+  return (
+    <EmailLayout preview={`About ${group}’s application to become a local group.`}>
+      <Paragraph>
+        {group} applied to become a local group. We’re not making it one yet: it stays a local
+        community, and nothing changes for its members.
+      </Paragraph>
+      <Paragraph>You can apply again from the community’s page.</Paragraph>
+      <ActionButton href={url}>Open {group}</ActionButton>
       <Paragraph>The People for a Pause team</Paragraph>
     </EmailLayout>
   )

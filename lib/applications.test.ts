@@ -116,6 +116,20 @@ describe('the emails', () => {
     expect(outbox[0].text).toContain('https://hub.test/manage/town-halls#applications')
   })
 
+  it('leads the admins to their one list for an application to lead a local group', async () => {
+    const leading = { id: 'v', kind: 'vacancy', name: 'Start a local group' } as const
+    await notifyReviewers({
+      group: { ...leading, slug: 'start-a-local-group' },
+      reviewers: ['dana@example.org'],
+    })
+    await notifyReviewers({
+      group: { ...leading, slug: 'media-lead' },
+      reviewers: ['dana@example.org'],
+    })
+    expect(outbox[0].text).toContain('https://hub.test/applications')
+    expect(outbox[1].text).toContain('https://hub.test/manage/media-lead#applications')
+  })
+
   it('tells the accepted the way to their group', async () => {
     await notifyApplicant({ status: 'member', group, applicant, decider })
 

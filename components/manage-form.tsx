@@ -1,14 +1,16 @@
 import type { ReactNode } from 'react'
 import type { ManagedGroup } from '@/data/manage'
-import { hasLead, isLocal, isTeam, type Joining } from '@/lib/kinds'
+import { hasLead, isLocal, isProject, type Joining } from '@/lib/kinds'
 import {
   fieldsOf,
   FOR_MEMBERS,
   LINE_MAX,
   NAME_MAX,
+  PLACE_MAX,
   SLUG_MAX,
   TEXT_MAX,
   type ContentField,
+  type ProjectSettings,
 } from '@/lib/manage'
 import { soleQuestion } from '@/lib/applications'
 import { groupPath } from '@/lib/links'
@@ -24,7 +26,11 @@ const NOTICES: Record<string, string> = {
   content: 'Check the name and the ZIP code.',
   // Only a local team has a ZIP code (lib/manage.ts, `readContent`).
   'content-name': 'Check the name.',
+  // A collab's tasks stand in the same form.
+  'content-tasks': 'Check the name and the tasks.',
   invalid: 'Check the address and the lead’s email.',
+  // A project has its place among the recommended ones too.
+  'invalid-project': 'Check the address, the lead’s email and the place.',
   'unknown-lead': 'Nobody has signed up with that email.',
   'address-taken': 'Another page has that address.',
   'channel-format':
@@ -40,7 +46,9 @@ export function noticeOf(error: unknown, group: Joining): string | null {
       ? `Nobody has signed up with the lead’s email you gave: you lead the ${KIND[group.kind].toLowerCase()} until you name somebody who has.`
       : null
   }
+  if (error === 'content' && group.kind === 'collab') return NOTICES['content-tasks']
   if (error === 'content' && !isLocal(group.kind)) return NOTICES['content-name']
+  if (error === 'invalid' && isProject(group.kind)) return NOTICES['invalid-project']
   return typeof error === 'string' && Object.hasOwn(NOTICES, error) ? NOTICES[error] : null
 }
 
@@ -52,21 +60,17 @@ export function Notice({ children }: { children: ReactNode }) {
   ) : null
 }
 
+// A project's `commitment` is the time it takes, a local team's `place` its town.
 const LABELS: Record<ContentField, string> = {
   name: 'Name',
-  commitment: 'Commitment',
-  place: 'Where',
+  commitment: 'Time it takes',
+  place: 'Town',
   zip: 'ZIP code',
   description: 'Description',
   expectations: 'Expectations',
   questions: 'Application questions',
   instructions: 'Instructions',
   resources: 'Resources',
-}
-// A team has a rhythm and a place where a project has a commitment and a where.
-const TEAM_LABELS: Partial<Record<ContentField, string>> = {
-  commitment: 'Meeting rhythm',
-  place: 'Place',
 }
 const ROWS: Partial<Record<ContentField, number>> = { description: 8 }
 
@@ -113,8 +117,7 @@ function Fields({ group, fields }: { group: Shown; fields: ContentField[] }) {
 }
 
 function Field({ group, field }: { group: Shown; field: ContentField }) {
-  const label = (isTeam(group.kind) && TEAM_LABELS[field]) || LABELS[field]
-  const shared = { name: field, label, defaultValue: group[field] ?? '' }
+  const shared = { name: field, label: LABELS[field], defaultValue: group[field] ?? '' }
   switch (field) {
     case 'name':
       return <TextField {...shared} required pattern={NOT_BLANK} maxLength={NAME_MAX} />
@@ -139,22 +142,27 @@ function Field({ group, field }: { group: Shown; field: ContentField }) {
 
 /**
  * What only admins set, in a card: the lead of what has one (lib/kinds.ts), by their email
- * address (required); the page's address, of a group that is there (a new one's comes from
- * its name); the Discord channel, where `discord` says what the group has or gets: the field
- * itself is only for a channel that exists already (lib/discord.ts); and whether the group is
- * hidden, which a quest nobody joins never is (rule 11).
+ * address (required), and of a local community, which has none, the lead whose naming makes
+ * it a local group (Spec 15); the page's address, of a project or a team that is there (a new
+ * one's comes from its name; a vacancy's stays); the Discord channel, where `discord` says what the group has or gets: the
+ * field itself is only for a channel that exists already (lib/discord.ts); of a project
+ * (`project`: lib/manage.ts, `projectSettingsOf`) whether it is listed for everyone, its
+ * place among the recommended ones, and whether it is a template (Spec 14.1); and whether the
+ * group is hidden, which a quest nobody joins never is (rule 11).
  */
 export function AdminFields({
   group,
   leadEmail,
   slug,
   discord,
+  project,
   hidden,
 }: {
   group: Joining
   leadEmail: string
   slug?: string
   discord?: ReactNode
+  project?: Partial<ProjectSettings>
   hidden: boolean
 }) {
   const { kind } = group
@@ -170,7 +178,20 @@ export function AdminFields({
           maxLength={254}
         />
       )}
-      {slug !== undefined && (
+      {kind === 'local_community' && slug !== undefined && (
+        <TextField
+          name="leadEmail"
+          label="Lead’s email"
+          type="email"
+          note="A local community has no lead. Naming one makes it a local group."
+          defaultValue=""
+          maxLength={254}
+        />
+      )}
+      {/* A vacancy has no page of its own, and "Apply to lead a local group" finds its one by
+          its address (lib/links.ts): it stays as it is. */}
+      {slug !== undefined && kind === 'vacancy' && <input type="hidden" name="slug" value={slug} />}
+      {slug !== undefined && kind !== 'vacancy' && (
         <TextField
           name="slug"
           label="Address"
@@ -188,6 +209,34 @@ export function AdminFields({
           note={discord}
           defaultValue=""
           maxLength={200}
+        />
+      )}
+      {project?.listed !== undefined && (
+        <>
+          <CheckBox
+            name="listed"
+            label="Listed for everyone"
+            defaultChecked={project.listed}
+            testId="listed"
+          />
+          <TextField
+            name="recommended"
+            label="Place among the recommended projects"
+            type="number"
+            inputMode="numeric"
+            optional
+            min={1}
+            max={PLACE_MAX}
+            defaultValue={project.recommended?.toString() ?? ''}
+          />
+        </>
+      )}
+      {project?.template !== undefined && (
+        <CheckBox
+          name="template"
+          label="Template"
+          defaultChecked={project.template}
+          testId="template"
         />
       )}
       {group.enrolls === null && (

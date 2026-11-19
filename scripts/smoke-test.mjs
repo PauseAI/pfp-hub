@@ -64,7 +64,15 @@ function formOf(html, testId) {
   }
   for (const [input] of html.matchAll(/<input[^>]*>/g)) {
     const name = /name="([^"]*)"/.exec(input)?.[1]
-    if (name) form.set(name, unescape(/value="([^"]*)"/.exec(input)?.[1] ?? ''))
+    if (!name) continue
+    const value = /value="([^"]*)"/.exec(input)?.[1]
+    // A box that is ticked sends its value ("on" where it has none), and one that is not
+    // sends nothing; of radio buttons the one that is picked.
+    if (/type="(?:checkbox|radio)"/.test(input)) {
+      if (/\schecked[\s=>/]/.test(input)) form.set(name, unescape(value ?? 'on'))
+      continue
+    }
+    form.set(name, unescape(value ?? ''))
   }
   return form
 }
@@ -447,49 +455,70 @@ async function main() {
     'a volunteer has no way to add to the hub',
     !home.html.includes('Add to the hub') && (await page('/manage')).status === 404,
   )
+  // An admin creates a project as anyone does, with "Create a project": a quest that anybody
+  // joins. It is unlisted until an admin lists it in its Manage.
+  const projectForm = formOf((await pageAs('/projects/new', admin)).html, 'create-project-form')
+  projectForm.set('name', 'Social media')
+  projectForm.set('kind', 'quest')
+  projectForm.set('join', 'open')
+  projectForm.set('description', 'Do it **now**')
+  const createdProject = await post('/projects/new', projectForm, { cookie: admin })
+  // The one project of the checks below; the quest that came with the migrations is the other.
+  const group = (columns) => sql(`select ${columns} from groups where slug = 'social-media'`)
+  check(
+    'Create project makes a quest that anybody joins, unlisted, with what the form held, and opens its page',
+    createdProject.status === 303 &&
+      createdProject.headers.get('location') === '/projects/social-media' &&
+      group('kind, by_application, listed, description') === 'quest|f|f|Do it **now**',
+    createdProject.headers.get('location'),
+  )
   const asAdmin = (is) =>
     sql(`update users set is_admin = ${is} where email = 'smoke@example.com' returning is_admin`)
   asAdmin(true)
   const addPage = await page('/manage')
   check(
-    'an admin has: each kind opens its form',
+    'an admin has "Add to the hub": a national team and a local group, each opening its form',
     addPage.status === 200 &&
-      addPage.html.includes('href="/manage?kind=quest"') &&
+      addPage.html.includes('href="/manage?kind=national_team"') &&
       addPage.html.includes('href="/manage?kind=local_group"') &&
-      addPage.html.includes('href="/manage?kind=vacancy"') &&
+      !addPage.html.includes('kind=quest') &&
       (await page('/projects')).html.includes('Add to the hub'),
   )
-  const newForm = await page('/manage?kind=quest')
+  const newForm = await page('/manage?kind=national_team')
   const adding = formOf(newForm.html, 'new-form')
-  adding.set('open', 'on')
-  adding.set('name', 'Social media')
-  adding.set('description', 'Do it **now**')
+  adding.set('name', 'Comms team')
+  adding.set('description', 'What we say in public.')
   check(
     'the form of what is added adds nothing by being opened',
     newForm.status === 200 &&
-      newForm.html.includes('People can join without applying') &&
-      sql('select count(*) from groups where enrolls is null') === '0',
+      sql("select count(*) from groups where kind = 'national_team'") === '0',
   )
-  const added = await post('/manage?kind=quest', adding, { cookie })
-  // The one group of the checks below; the quest that came with the migrations is the other.
-  const group = (columns) => sql(`select ${columns} from groups where slug = 'social-media'`)
+  const added = await post('/manage?kind=national_team', adding, { cookie })
   check(
-    'Create with the box ticked adds a quest that anybody joins, listed, with what the form held, and opens its page',
+    'Create adds a national team, led by the admin who added it, and opens its page',
     added.status === 303 &&
-      added.headers.get('location') === '/projects/social-media' &&
-      group('kind, by_application, listed, description') === 'quest|f|t|Do it **now**',
+      added.headers.get('location') === '/teams/comms-team' &&
+      sql(
+        "select g.kind, g.by_application, u.email, m.status from groups g join users u on u.id = g.lead_id join memberships m on m.group_id = g.id and m.user_id = u.id where g.slug = 'comms-team'",
+      ) === 'national_team|t|smoke@example.com|member',
+    added.headers.get('location'),
   )
+  // Out of the hub again, with its lead's membership: the checks below count on one project.
+  sql("delete from groups where slug = 'comms-team'")
   const contentForm = await page('/manage/social-media')
   const content = formOf(contentForm.html, 'manage-form')
   content.set('name', 'Social media')
   content.set('description', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)')
   content.set('instructions', 'Kept for members')
+  content.set('listed', 'on')
+  content.set('recommended', '1')
   const filled = await post('/manage/social-media', content, { cookie })
   check(
-    'Save comes back to Manage, with the content in the database',
+    'Save comes back to Manage, with the content in the database, and the project listed and recommended as the admin set',
     filled.status === 303 &&
       filled.headers.get('location') === '/manage/social-media?saved=1' &&
-      group('kind, instructions') === 'quest|Kept for members',
+      group('kind, instructions, listed, recommended') === 'quest|Kept for members|t|1',
+    group('kind, instructions, listed, recommended'),
   )
   const stepForm = await page('/manage/social-media/step')
   const step1 = formOf(stepForm.html, 'step-form')
@@ -546,7 +575,9 @@ async function main() {
     'Join makes a member at once',
     joining.status === 303 &&
       joining.headers.get('location') === '/projects/social-media' &&
-      sql('select status from memberships') === 'member',
+      sql(
+        "select m.status from memberships m join users u on u.id = m.user_id where u.email = 'smoke@example.com'",
+      ) === 'member',
   )
   const inside = await page('/projects/social-media')
   check(

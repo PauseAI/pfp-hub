@@ -2,6 +2,7 @@ import {
   connectedMembersOf,
   discordOfGroup,
   discordRolesOf,
+  everythingOnDiscord,
   linkDiscord,
   setGroupDiscord,
 } from '@/data/discord'
@@ -184,8 +185,9 @@ async function setRoles(discordUserId: string, wanted: string[], managed: string
 }
 
 /**
- * Gives the person on the server the roles of the streams and local groups they are a member
- * of and takes away the hub's other roles. Does nothing for one who has not connected Discord.
+ * Gives the person on the server the roles of what they are a member of, of what carries one
+ * (a team, a project that is listed for everyone), and takes away the hub's other roles. Does
+ * nothing for one who has not connected Discord.
  */
 export async function syncRoles(userId: string): Promise<void> {
   if (!env.discord) return
@@ -338,7 +340,7 @@ export function channelIdOf(typed: string): string | null {
 }
 
 /**
- * An admin ties an existing channel of the server to a stream or a local group (Town halls,
+ * An admin ties an existing channel of the server to a team or a listed project (Town halls,
  * Op-eds), in place of the one it had: the channel becomes private to the group's role. The
  * one it had goes if the hub made it and nobody has written in it. 'unknown-channel' if the
  * server has no such channel, false for a group without Discord; throws if Discord refuses.
@@ -402,6 +404,47 @@ export async function dropGroupRoleLogged(roleId: string | null): Promise<void> 
   } catch (error) {
     console.error('[discord] a removed group’s role could not be deleted', error)
   }
+}
+
+/**
+ * After what a group carries of Discord may have changed (Spec 17): a project that was listed
+ * for everyone, or is no longer; a community that became a local group. It gets the role and
+ * channel it lacks, if it carries them; either way its members' roles follow.
+ */
+export async function syncGroupLogged(groupId: string): Promise<void> {
+  if (!discordOn()) return
+  await ensureGroupDiscordLogged(groupId)
+  await syncRolesLogged(...(await connectedMembersOf(groupId)))
+}
+
+/**
+ * `npm run discord-sync`: brings Discord up to the hub. Everything that carries a role and a
+ * channel (Spec 17: every team, a local community too, and every project that is listed for
+ * everyone) gets what it lacks of them, and everyone who connected Discord the roles of what
+ * they are a member of, of those, and loses the hub's other roles: those of a project that is
+ * listed no more, of a team they left, of all of them once they are out of the hub. For when
+ * Discord failed an action; safe to repeat. `failed` names what Discord refused.
+ */
+export async function syncEverything(): Promise<{
+  groups: number
+  people: number
+  failed: string[]
+}> {
+  const { groups, people } = await everythingOnDiscord()
+  const failed: string[] = []
+  for (const { id, slug } of groups) {
+    await ensureGroupDiscord(id).catch((error) => {
+      failed.push(slug)
+      console.error(`failed: ${slug}`, error)
+    })
+  }
+  for (const id of people) {
+    await syncRoles(id).catch((error) => {
+      failed.push(`person ${id}`)
+      console.error(`failed: person ${id}`, error)
+    })
+  }
+  return { groups: groups.length, people: people.length, failed }
 }
 
 /** After a lead was named: the lead, a member now, gets the group's role. */

@@ -8,6 +8,8 @@ import {
   connectDiscord,
   ensureGroupDiscord,
   setDiscordFetch,
+  syncEverything,
+  syncGroupLogged,
   syncRoles,
   tieChannel,
   tieTypedChannel,
@@ -221,6 +223,82 @@ describe('a group’s role and channel', () => {
     const { discordRoleId, discordChannelId } = await groupRow(community!.id)
     expect(channels.get(discordChannelId!)?.name).toBe('asheville')
     expect(members.get(USER)).toEqual([discordRoleId])
+  })
+})
+
+describe('a project that is listed, and one that is listed no more (Spec 17)', () => {
+  it('gets its role and channel once it is listed, and its members the role', async () => {
+    const person = await createPerson({ discordUserId: USER })
+    members.set(USER, [OTHER_ROLE])
+    const project = await createGroup({ kind: 'collab', byApplication: false, listed: false })
+    await createMembership(person.id, project.id, 'member')
+    await syncGroupLogged(project.id)
+    expect((await groupRow(project.id)).discordRoleId).toBeNull()
+    expect(members.get(USER)).toEqual([OTHER_ROLE])
+
+    // An admin accepts its request to be listed, or ticks Listed in its Manage.
+    await prisma.group.update({ where: { id: project.id }, data: { listed: true } })
+    await syncGroupLogged(project.id)
+    const { discordRoleId, discordChannelId } = await groupRow(project.id)
+    expect(channels.get(discordChannelId!)?.name).toBe(project.slug)
+    expect(members.get(USER)).toEqual([OTHER_ROLE, discordRoleId])
+
+    // Unlisted again: it carries no role, and its members lose it; the channel stays.
+    await prisma.group.update({ where: { id: project.id }, data: { listed: false } })
+    await syncGroupLogged(project.id)
+    expect(members.get(USER)).toEqual([OTHER_ROLE])
+    expect(channels.has(discordChannelId!)).toBe(true)
+    // Listed once more, whoever joined in between gets the role it had.
+    await prisma.group.update({ where: { id: project.id }, data: { listed: true } })
+    await syncGroupLogged(project.id)
+    expect(members.get(USER)).toEqual([OTHER_ROLE, discordRoleId])
+    expect(roles.size).toBe(2)
+  })
+})
+
+describe('npm run discord-sync', () => {
+  it('brings Discord up to the hub, for v2’s kinds: what carries a role gets it, and people the roles of what they are in', async () => {
+    const person = await createPerson({ discordUserId: USER })
+    const team = await createGroup({ kind: 'national_team', slug: 'comms' })
+    const community = await createGroup({
+      kind: 'local_community',
+      byApplication: false,
+      slug: 'asheville',
+    })
+    const listed = await createGroup({ kind: 'collab', byApplication: false, slug: 'merch' })
+    const unlisted = await createGroup({ kind: 'collab', listed: false, slug: 'a-talk' })
+    const ofTeam = await createGroup({ kind: 'collab', listed: false, teamId: team.id })
+    const start = await createGroup({ kind: 'quest', enrolls: 'everyone', slug: 'get-started' })
+    // Listed once, and no more: its role is still the hub's, and nobody's to hold.
+    const once = await createGroup({
+      kind: 'quest',
+      listed: false,
+      discordRoleId: '500000000000000001',
+    })
+    for (const group of [team, listed, unlisted, ofTeam, once]) {
+      await createMembership(person.id, group.id, 'member')
+    }
+    members.set(USER, [OTHER_ROLE, '500000000000000001'])
+
+    expect(await syncEverything()).toEqual({ groups: 3, people: 1, failed: [] })
+
+    const role = async (group: { id: string }) => (await groupRow(group.id)).discordRoleId
+    for (const group of [team, community, listed]) expect(await role(group)).not.toBeNull()
+    for (const group of [unlisted, ofTeam, start]) expect(await role(group)).toBeNull()
+    expect([...channels.values()].map(({ name }) => name).sort()).toEqual([
+      'asheville',
+      'comms',
+      'merch',
+    ])
+    expect(members.get(USER)).toEqual([OTHER_ROLE, await role(team), await role(listed)])
+
+    // Run again, it changes nothing; out of the hub, the memberships have ended, and the roles go.
+    const before = calls.filter((call) => !call.startsWith('GET')).length
+    expect(await syncEverything()).toEqual({ groups: 3, people: 1, failed: [] })
+    expect(calls.filter((call) => !call.startsWith('GET'))).toHaveLength(before)
+    await prisma.membership.deleteMany({ where: { userId: person.id } })
+    await syncEverything()
+    expect(members.get(USER)).toEqual([OTHER_ROLE])
   })
 })
 

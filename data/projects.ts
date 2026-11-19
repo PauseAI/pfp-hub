@@ -1,7 +1,7 @@
 import type { Ending, MembershipStatus, Prisma } from '@/generated/prisma/client'
 import { hubToday, nextEventOf } from '@/lib/days'
 import { carriesDiscord, PROJECTS, TEAMS } from '@/lib/kinds'
-import { countWaiting, inCommunity, shownStep, stepOrder, stepState } from './groups'
+import { countWaiting, inCommunity, shownStep, stepOrder, stepState, taskOrder } from './groups'
 import { createAtFreeAddress, type GroupPlace } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -11,6 +11,7 @@ import {
   FOR_EVERYONE,
   IN_COMMUNITY,
   inHub,
+  isAdmin,
   MANAGED,
   managedBy,
   statusIn,
@@ -24,12 +25,6 @@ import {
 // changes data/manage.ts.
 
 const ONLY_PROJECTS = { kind: { in: [...PROJECTS] } } satisfies Prisma.GroupWhereInput
-
-/** A collab's tasks in the order of its page. */
-const taskOrder = [
-  { position: 'asc' },
-  { id: 'asc' },
-] satisfies Prisma.TaskOrderByWithRelationInput[]
 
 // Rule 30: what a card says of a project, to anyone who may see it.
 const cardFields = {
@@ -410,6 +405,22 @@ export async function listTemplates(person: Person): Promise<Template[]> {
   }))
 }
 
+/**
+ * Rules 5 and 7: the quests nobody joins, for admins: Get started, which everyone in the hub
+ * is in, then the quest that comes with a local community. No list of Projects has the
+ * second for whoever is in no community, so "Add to the hub" leads to their Manage. Null for
+ * anybody else.
+ */
+export async function listEnrolling(person: Person) {
+  if (!isAdmin(person)) return null
+  const quests = await prisma.group.findMany({
+    where: { ...ONLY_PROJECTS, enrolls: { not: null } },
+    orderBy: [{ enrolls: 'asc' }, { name: 'asc' }],
+    select: { slug: true, name: true, enrolls: true },
+  })
+  return quests.flatMap(({ enrolls, ...quest }) => (enrolls ? [{ ...quest, enrolls }] : []))
+}
+
 export type NewProject = {
   name: string
   kind: (typeof PROJECTS)[number]
@@ -567,6 +578,23 @@ export async function endProject(
     }),
   ])
   return count > 0 ? { kind: project.kind, slug: project.slug } : null
+}
+
+/**
+ * Rule 35: whoever manages a project that has ended reopens it: it runs again, with all it
+ * had. Returns the project; null, changing nothing, for anybody else and for one that runs.
+ */
+export async function reopenProject(person: Person, slug: string): Promise<GroupPlace | null> {
+  const ended = {
+    slug,
+    ...ONLY_PROJECTS,
+    ended: { not: null },
+    AND: [managedBy(person)],
+  } satisfies Prisma.GroupWhereInput
+  const project = await prisma.group.findFirst({ where: ended, select: { kind: true, slug: true } })
+  if (!project) return null
+  const { count } = await prisma.group.updateMany({ where: ended, data: { ended: null } })
+  return count > 0 ? project : null
 }
 
 /** A task of a project that runs, with where its page is. */

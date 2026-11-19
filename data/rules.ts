@@ -41,8 +41,9 @@ import type { Person } from './people'
  *    application's answers (lib/profile.ts): in the hub, and before it until the application
  *    is sent. What was sent they cannot change while it waits (23).
  * 10. The lead of a group and admins change what its pages show: its name, lines and texts,
- *     the questions its apply page asks, and a quest's steps. Nobody else changes any of it,
- *     and a lead nothing of a group that is not theirs.
+ *     the questions its apply page asks, and a quest's steps, with all a step has (its how-to
+ *     and resources, its button, an event's day and recording, the question of its report).
+ *     Nobody else changes any of it, and a lead nothing of a group that is not theirs.
  * 11. Admins alone add a group to the hub, name or change its lead (who becomes a member with
  *     that), change its page's address, hide it and show it again, and take it out of the hub.
  *     What is joined by application is added with its lead: the admin who adds it, unless they
@@ -54,7 +55,8 @@ import type { Person } from './people'
  *     applications that wait are still decided (13). Whoever was rejected applies again.
  * 13. The lead of a group and admins decide its applications: accept or reject one that waits,
  *     and undo a decision, which makes it wait again. Admins alone decide those of a vacancy
- *     and of a group without a lead. A lead's own membership is nobody's to undo.
+ *     (those to lead a local group, in their one list) and of a group without a lead. A
+ *     lead's own membership is nobody's to undo.
  * 14. A hidden group is left out of every list and page for whoever does not manage it, and
  *     takes no applications; a hidden one that anybody could join nobody joins.
  * 15. Everyone in the hub connects Discord (Spec 17): links a Discord account to themselves,
@@ -144,6 +146,7 @@ import type { Person } from './people'
  *     or later, and again after a refusal: the request waits for the admins.
  * 35. Whoever manages a project ends it, as done or cancelled: it is a past project, takes
  *     nobody, and nothing of it is deleted. Not a quest nobody joins, and not a template.
+ *     They reopen one that has ended: it runs again, with all it had.
  * 36. A member of a collab takes a task that is open; whoever has a task marks it done, or
  *     not done again. Nobody takes a task another has, and no task changes in a project that
  *     has ended.
@@ -173,6 +176,27 @@ import type { Person } from './people'
  * 43. A member of a local community asks that it become a local group, naming one of its
  *     members, who is in the hub, to lead it, and saying what it has done: the request waits
  *     for the admins, one at a time, and is sent again after a refusal.
+ *
+ * Manage and the admins' one list (data/manage.ts, data/requests.ts; Spec 14.1, 14.3, 15, 18,
+ * 19), tested in managing.test.ts:
+ *
+ * 44. Whoever manages a team makes a trial team member a team member (41). Nobody else does.
+ * 45. Whoever manages a collab changes its tasks while it runs: adds one, changes its title,
+ *     gives it to a member of the project or opens it again, marks it done or not done, and
+ *     removes it. A member still takes an open task and marks their own (36).
+ * 46. Whoever manages a quest reads the reports its steps got, each with who sent it. Nobody
+ *     else reads another's report (37).
+ * 47. Admins alone list a project for everyone and unlist it, give it its place among the
+ *     recommended ones, and make it a template: never a team's project listed, and none of
+ *     these for a quest nobody joins. They decide a request to list one (34): Accept lists
+ *     it, Decline leaves it as it is, to be asked again, and whoever asked is told. Undo
+ *     makes a decision of the last 30 days wait again, and a project it listed is unlisted.
+ * 48. Admins alone make a local community a local group: by accepting its application (43)
+ *     with the lead it names, while that lead is in it and in the hub, or by naming its lead
+ *     in Manage. It is joined by application from then on, its members stay team members, and
+ *     its lead manages it alone (39). Decline leaves it a community, to apply again; whoever
+ *     sent it is told, and its new lead. Undo, within 30 days, makes it a community again:
+ *     without a lead, joined with one click, and the applications that wait in it go.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
