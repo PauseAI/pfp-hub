@@ -32,7 +32,7 @@ group added; a step's form with what Spec 14.2 adds, and the reports; and a proj
 `journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
 in its form. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
-the device's light or dark mode: run it once with --dark as well.
+the device's light or dark mode until someone presses its switch: run it once with --dark as well.
 """
 
 import json
@@ -640,8 +640,9 @@ class Walk:
 
     def shot(self, label):
         self.shots[0] += 1
-        # Every page links the privacy page at its foot.
+        # Every page links the privacy page at its foot, beside the switch between light and dark.
         expect(self.tid("footer-privacy")).to_have_attribute("href", "https://peopleforapause.org/privacy/")
+        expect(self.tid("theme-switch")).to_be_visible()
         # No field keeps the focus: its blue frame is no part of the page's colors.
         self.page.evaluate("document.activeElement?.blur(); window.scrollTo(0, 0)")
         self.page.wait_for_timeout(200)

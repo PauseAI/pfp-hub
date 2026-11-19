@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import localFont from 'next/font/local'
+import { cookies } from 'next/headers'
+import { themeOf, THEME_COOKIE } from '@/lib/theme'
 import './globals.css'
 
 // The website's two typefaces (peopleforapause.org), under the Open Font License (app/fonts/).
@@ -23,9 +25,12 @@ export const metadata: Metadata = {
 // Every page is one person's view of the database: rendered per request, never at build time.
 export const dynamic = 'force-dynamic'
 
-export default function RootLayout({ children }: LayoutProps<'/'>) {
+// Light or dark as the person chose it with the switch at the foot (components/theme-switch.tsx);
+// without a choice, the device's setting (app/globals.css).
+export default async function RootLayout({ children }: LayoutProps<'/'>) {
+  const theme = themeOf((await cookies()).get(THEME_COOKIE)?.value)
   return (
-    <html lang="en" className={`${grotesk.variable} ${sourceSerif.variable}`}>
+    <html lang="en" className={`${grotesk.variable} ${sourceSerif.variable}`} data-theme={theme}>
       <body className="font-sans antialiased">{children}</body>
     </html>
   )

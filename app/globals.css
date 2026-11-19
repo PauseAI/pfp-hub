@@ -18,8 +18,10 @@
      its page heads included: it holds names and texts of any length, and no call to action
      stands beside them. Red there is only what removes something, and the bar beside what a
      form says when it comes back.
-   Dark mode follows the device's setting (prefers-color-scheme): the same roles, with paper
-   dark and ink light, and red and blue lighter so that they read on it. So a page names
+   Dark mode follows the device's setting (prefers-color-scheme) until someone presses the
+   switch at the foot of a page (components/theme-switch.tsx), which keeps the choice in that
+   browser: the same roles, with paper dark and ink light, and red and blue lighter so that
+   they read on it. So a page names
    colors only by these roles, never white or black: what stands on a fill of red, blue or
    ink is paper (white in the light), whatever is meant to stay one color in both (Discord's
    blurple) excepted. */
@@ -47,13 +49,23 @@
 /* Dark mode. Red and blue are as strong as the check counts them (scripts/color_balance.py: a
    paler blue would not count, nor one bluer than 229 degrees), and each has 4.5:1 or more
    against paper, paper-2 and blue-tint, and so has paper on it. Their hover shades are lighter
-   here, not deeper. */
-:root {
-  color-scheme: light dark;
+   here, not deeper.
+   `dark:` is either: the device set to dark and no choice made, or the choice dark. */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme='light']), :root:not([data-theme='light']) *) {
+      @slot;
+    }
+  }
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
+:root {
+  color-scheme: light;
+  @variant dark {
+    color-scheme: dark;
     --color-ink: #e6e7ea;
     --color-ink-hover: #c3c6cc;
     --color-muted: #a0a4ac;

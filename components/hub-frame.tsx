@@ -8,6 +8,7 @@ import { initialsOf, webLink } from '@/lib/format'
 import { PRIVACY_URL } from '@/lib/links'
 import { FeedbackButton } from './feedback'
 import { Icon } from './icon'
+import { ThemeSwitch } from './theme-switch'
 import { ExternalMark, quietAction } from './ui'
 
 /** The tabs of the top bar, in their order, each at its address (P; Spec 21). */
@@ -29,8 +30,9 @@ export type Tab = keyof typeof TABS
  * which open their profile; below the bar, while there is one, the announcement an admin set
  * (`/announcement`, which its Edit opens for admins); and in the bottom right corner the
  * feedback button. At the foot of every page, at the bottom of the window however short the
- * page, the website's privacy page: small and in grey, so that it draws no eye; it stands
- * on the line of the feedback button, at the other end, so that the button covers nothing.
+ * page, the website's privacy page and the switch between light and dark (`ThemeSwitch`):
+ * small and in grey, so that they draw no eye; they stand on the line of the feedback button,
+ * at the other end, so that the button covers nothing.
  */
 export async function HubFrame({
   person,
@@ -101,7 +103,7 @@ export async function HubFrame({
         {children}
       </main>
       <footer className={`mx-auto w-full px-4 pb-6 sm:px-6 sm:pb-8 ${column}`}>
-        <div className="border-t border-line pt-4">
+        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t border-line pt-4">
           <a
             href={PRIVACY_URL}
             target="_blank"
@@ -112,6 +114,7 @@ export async function HubFrame({
             Privacy
             <Icon name="external" className="ml-1" />
           </a>
+          <ThemeSwitch />
         </div>
       </footer>
       {inside && <FeedbackButton />}

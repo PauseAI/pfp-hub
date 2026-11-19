@@ -170,7 +170,7 @@ How the content gets into the hub, and how leads and the core team run it: no se
 
 ## The look check
 
-Red and blue have to be in balance on every screenful, at desktop and phone width (Spec 21), in the light and in dark mode, which the hub takes from the device's setting (`prefers-color-scheme`; the colors of both in `app/globals.css`). With the local stack up (`npm run local` or `npm run dev`; with the four `DISCORD_*` set to any values, Discord's buttons show):
+Red and blue have to be in balance on every screenful, at desktop and phone width (Spec 21), in the light and in dark mode, which the hub takes from the device's setting (`prefers-color-scheme`; the colors of both in `app/globals.css`) until someone presses the switch at the foot of a page (`components/theme-switch.tsx`), whose choice a cookie keeps in that browser. With the local stack up (`npm run local` or `npm run dev`; with the four `DISCORD_*` set to any values, Discord's buttons show):
 
 ```sh
 python3 scripts/walkthrough.py        # seeds anew, signs in as each of the seed's people, screenshots their pages
@@ -198,7 +198,7 @@ Not done, and not this branch's to do (Spec 27): the list of what publishing v2 
    2. If `main` has moved since `1795811`, bring it into `v2` first; if it got a migration, make the fixture anew (The switch, 4).
    3. Discord and the emails are to be tried for real: on this branch Discord runs against a fake in the tests and is off locally, and emails are printed. With the switch, a project that is listed for everyone carries a Discord role and channel (Spec 17), so the first Save of Manage by an admin, or `npm run discord-sync`, makes a role and a private channel for every stream without application of before, which had none. Of its members, those who are invited or in the hub get the role; those who joined it before v2 and have only signed up or applied since get none until a human lets them in (rule 15).
 2. **The content**, which the core team types in: the national teams, the quests' steps, the templates, the Resources page, Get started's steps, the emails' texts. The switch leaves the quest that comes with a local community without steps: it shows once an admin has given it some.
-3. **The privacy page**, which changes before members see each other, and whether seeing each other is 18+.
+3. **The privacy page**, which changes before members see each other, and whether seeing each other is 18+. Its "Cookies and logs" names the hub's two cookies: v2 has a third, `theme`, kept for a year once someone presses the switch between light and dark at the foot of a page, which says only which of the two they chose.
 4. **Who reviews applications.**
 5. **An address where the core team can open v2 before it is live.** Until then: `npm run local` on a laptop.
    1. Locally Discord is off, so no page shows "Connect Discord": with the four `DISCORD_*` set to anything it shows, but leads to Discord itself.
