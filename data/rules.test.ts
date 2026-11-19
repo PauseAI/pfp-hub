@@ -31,7 +31,7 @@ import type { Person } from './people'
 import { prisma } from './prisma'
 import { currentAnnouncement, getAnnouncement, setAnnouncement } from './announcement'
 import { deleteOwnAccount, ownAccount } from './deletion'
-import { canConnectDiscord, linkDiscord } from './discord'
+import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
 import { listFeedback, sendFeedback } from './feedback'
 import { getProfile, listPeople, updateOwnProfile } from './profiles'
 import { setStepDone } from './progress'
@@ -326,6 +326,22 @@ describe('rule 3: a member reads what their group keeps for members', () => {
     expect(await listMembers(member, stream.id)).toEqual([
       { id: member.id, name: 'Member', trial: false, discord: false },
     ])
+  })
+
+  it('makes whoever is accepted for a vacancy a member of nothing', async () => {
+    const vacancy = await createGroup({
+      ...VACANCY,
+      slug: 'start-a-local-group',
+      instructions: 'For the core team',
+      resources: 'For the core team',
+      discordChannelId: '456',
+    })
+    await createMembership(stranger.id, vacancy.id, 'member')
+    expect(await getGroup(stranger, 'start-a-local-group')).toMatchObject({
+      membership: 'member',
+      memberContent: null,
+    })
+    expect(await listMembers(stranger, vacancy.id)).toBeNull()
   })
 
   it('shows none of it to an applicant, a rejected applicant or a stranger', async () => {
@@ -1523,7 +1539,10 @@ describe('rule 14: a hidden group is for those who manage it only', () => {
   it('lets nobody join a stream without application that is hidden', async () => {
     const open = await createGroup({ ...OPEN_QUEST, slug: 'share-the-video', hidden: true })
 
-    expect(await joinOpen(stranger, 'share-the-video')).toBeNull()
+    // Nobody: an admin, who sees it, neither.
+    for (const person of [stranger, admin]) {
+      expect(await joinOpen(person, 'share-the-video')).toBeNull()
+    }
     expect(await prisma.membership.count({ where: { groupId: open.id } })).toBe(0)
   })
 
@@ -1560,6 +1579,24 @@ describe('rule 15: everyone in the hub connects their own Discord, and nobody el
       expect(await linkDiscord(outside, '222222222222222222', 'outside')).toBe('taken')
     }
     expect(await prisma.user.count({ where: { discordUserId: { not: null } } })).toBe(0)
+  })
+
+  it('gives roles on the server to whom a human let in alone, whatever else they are in', async () => {
+    // A stream without application of before v2 is a listed quest: it carries a role from
+    // its first Save (Spec 17), and kept the members who joined it, whom nobody vetted.
+    const open = await createGroup({ ...OPEN_QUEST, discordRoleId: 'role-open' })
+    await prisma.group.update({ where: { id: localGroup.id }, data: { discordRoleId: 'role-g' } })
+    const roles = async (standing: Person['standing'], n: number) => {
+      const person = await createPerson({ standing, discordUserId: `55555555555555555${n}` })
+      await createMembership(person.id, open.id, 'member')
+      await createMembership(person.id, localGroup.id, 'member')
+      return (await discordRolesOf(person.id))?.wanted.sort()
+    }
+    expect(await roles('signed_up', 1)).toEqual([])
+    expect(await roles('applied', 2)).toEqual([])
+    // Whom a lead let in before the switch keeps what they had; whoever is in the hub too.
+    expect(await roles('invited', 3)).toEqual(['role-g', 'role-open'])
+    expect(await roles('trial', 4)).toEqual(['role-g', 'role-open'])
   })
 
   it('links an account to one person only', async () => {

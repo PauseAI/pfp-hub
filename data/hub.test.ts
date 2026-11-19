@@ -161,7 +161,11 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     listWaiting: (person) => listWaiting(person),
     joinOpen: (person) => joinOpen(person, 'open-two'),
     admitAdmin: (person) => admitAdmin(person, 'by-application'),
-    applyTo: (person) => applyTo(person, group.id, 'Please'),
+    // Not the group they lead, which nobody applies to: one that is joined by application.
+    applyTo: async (person) => {
+      const other = await prisma.group.findUniqueOrThrow({ where: { slug: 'by-application' } })
+      return applyTo(person, other.id, 'Please')
+    },
     decide: async (person, other) => {
       const waiting = await createMembership(other.id, group.id, 'pending')
       return decide(person, waiting.id, 'member')
@@ -176,7 +180,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     leave: (person) => leave(person, open.slug, 'member'),
     getProfile: (person) => getProfile(person, member.id),
     listPeople: (person) => listPeople(person),
-    setStepDone: (person) => setStepDone(person, stepId, true),
+    // The step asks for a report: with one, as a member would send it.
+    setStepDone: (person) => setStepDone(person, stepId, true, 'My report'),
     sendFeedback: (person) => sendFeedback(person, { text: 'Hello', page: '/' }),
     listFeedback: (person) => listFeedback(person),
     currentAnnouncement: (person) => currentAnnouncement(person, '2026-01-01'),
@@ -310,6 +315,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       await prisma.announcement.create({
         data: { id: 1, text: 'For the hub', lastDay: new Date('2030-01-01') },
       })
+      await prisma.resourcesPage.create({ data: { id: 1, text: 'For the hub' } })
       // A collab the outsider created and is in, with an open task and one of their own; a
       // template; and a local community they are in.
       const theirs = await createGroup({
@@ -648,6 +654,14 @@ describe('rule 25: a direct link lets in whoever opens it signed in, until it en
       project: await createGroup({ kind: 'collab', byApplication: false, slug: 'open-collab' }),
       template: await createGroup({ kind: 'collab', template: true, slug: 'a-template' }),
       hidden: await createGroup({ kind: 'quest', hidden: true, slug: 'a-hidden-quest' }),
+      // A project of a hidden team is hidden with it (rule 14).
+      ofHiddenTeam: await createGroup({
+        kind: 'collab',
+        byApplication: false,
+        slug: 'a-hidden-teams-collab',
+        teamId: (await createGroup({ kind: 'national_team', hidden: true, slug: 'hidden-team' }))
+          .id,
+      }),
       ended: await createGroup({ kind: 'collab', ended: 'done', slug: 'an-ended-collab' }),
       everyone: await createGroup({ kind: 'quest', enrolls: 'everyone', slug: 'everyone-quest' }),
       vacancy: await createGroup({ kind: 'vacancy', slug: 'a-vacancy' }),

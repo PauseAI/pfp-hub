@@ -21,7 +21,7 @@ const STATE_SECONDS = 600
  * action is "Connect Discord"), a team's page, their profile, or the main page.
  */
 export function backPath(value: string | null | undefined): string {
-  const page = /^\/(?:me|g\/[a-z0-9-]{1,80}|projects\/[a-z0-9-]{1,80}(?:\/[1-9]\d{0,3})?)$/
+  const page = /^\/(?:me|teams\/[a-z0-9-]{1,80}|projects\/[a-z0-9-]{1,80}(?:\/[1-9]\d{0,3})?)$/
   return value && page.test(value) ? value : '/'
 }
 

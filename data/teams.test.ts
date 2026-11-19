@@ -437,6 +437,9 @@ describe('rule 43: a member of a local community asks that it become a local gro
     // A local group is one already.
     expect(await requestLocalGroup(groupLead, 'greenville', groupLead.id, 'Mine')).toBe(false)
     expect((await getTeam(groupLead, 'greenville'))?.becoming).toBeNull()
+    // A hidden community takes no application (rule 14), this one neither.
+    await prisma.group.update({ where: { id: community.id }, data: { hidden: true } })
+    expect(await requestLocalGroup(member, 'asheville', creator.id, 'Mine')).toBe(false)
     expect(await prisma.request.count()).toBe(0)
   })
 })

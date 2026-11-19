@@ -1089,6 +1089,11 @@ def teams(browser, width, options, shots, errors, emails):
     expect(applicant.page).to_have_url(URL + "/teams/lead")
     applicant.goto("/vacancies")
     expect(applicant.page).to_have_url(URL + "/teams")
+    # An apply page's address of before v2, and the onboarding's.
+    applicant.goto("/apply/comms")
+    expect(applicant.page).to_have_url(URL + "/teams/comms/apply")
+    applicant.goto("/welcome")
+    expect(applicant.page).to_have_url(URL + "/apply")
     applicant.close()
 
 

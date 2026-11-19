@@ -36,6 +36,8 @@ const nextConfig: NextConfig = {
       { source: '/groups', destination: '/teams/local', permanent: true },
       { source: '/v/start-a-local-group', destination: '/teams/lead', permanent: true },
       { source: '/vacancies', destination: '/teams', permanent: true },
+      // The onboarding of before v2: its questions are the application's now.
+      { source: '/welcome', destination: '/apply', permanent: true },
     ]
   },
 }

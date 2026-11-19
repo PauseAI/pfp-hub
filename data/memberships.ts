@@ -13,6 +13,8 @@ import {
   managedBy,
   seesMemberContent,
   shares,
+  SHOWN,
+  vetted,
   visibleTo,
 } from './rules'
 
@@ -321,21 +323,26 @@ export async function admitAdmin(
 }
 
 /** Who reviews applications to a group, and the group as its emails name it. */
+const reviewer = { select: { email: true, standing: true } } as const
 const reviewed = {
   id: true,
   kind: true,
   name: true,
   slug: true,
-  lead: { select: { email: true } },
-  creator: { select: { email: true } },
-  team: { select: { lead: { select: { email: true } } } },
+  lead: reviewer,
+  creator: reviewer,
+  team: { select: { lead: reviewer } },
 } as const
+
+/** Rule 29: one who reviews, if a human let them in: not a creator taken out of the hub since. */
+const ifVetted = (one: { email: string; standing: Person['standing'] } | null | undefined) =>
+  one && vetted(one) ? one : null
 
 export type Application = {
   group: { id: string; kind: GroupKind; name: string; slug: string }
   /**
    * Whom to tell that it came in (rule 29): the group's lead; of a project without one its
-   * creator, else its team's lead; the admins where there is none of them.
+   * creator, else its team's lead; the admins where there is none of them whom a human let in.
    */
   reviewers: string[]
 }
@@ -361,8 +368,8 @@ export async function applyTo(
       byApplication: true,
       enrolls: null,
       ended: null,
-      // Not hidden (rule 14), whoever the person is; and not their own group.
-      hidden: false,
+      // Not hidden, nor of a hidden team (rule 14), whoever the person is; and not their own group.
+      ...SHOWN,
       OR: [{ leadId: null }, { leadId: { not: person.id } }],
       AND: [joinableBy(person)],
     },
@@ -387,7 +394,8 @@ export async function applyTo(
     if (again.count === 0) return null
   }
   const { lead, creator, team, ...named } = group
-  const manager = lead ?? (isProject(group.kind) ? (creator ?? team?.lead) : null)
+  const manager =
+    ifVetted(lead) ?? (isProject(group.kind) ? (ifVetted(creator) ?? ifVetted(team?.lead)) : null)
   const reviewers = manager ? [manager.email] : await listAdminEmails()
   return { group: named, reviewers }
 }

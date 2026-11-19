@@ -3,7 +3,12 @@ import { backPath } from './discord-connect'
 
 describe('where Connect Discord brings a person back to', () => {
   it('is the page of a project, of a step or of a team, or their profile', () => {
-    for (const path of ['/projects/town-halls', '/projects/get-started/1', '/g/iowa-city', '/me']) {
+    for (const path of [
+      '/projects/town-halls',
+      '/projects/get-started/1',
+      '/teams/iowa-city',
+      '/me',
+    ]) {
       expect(backPath(path)).toBe(path)
     }
   })

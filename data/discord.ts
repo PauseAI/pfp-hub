@@ -2,7 +2,7 @@ import type { Prisma } from '@/generated/prisma/client'
 import { PROJECTS, TEAMS } from '@/lib/kinds'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { inHub } from './rules'
+import { inHub, vetted } from './rules'
 
 // What the hub keeps of Discord: a person's Discord account, a group's channel and role.
 // lib/discord.ts talks to Discord and calls these; the functions without a `Person` are the
@@ -49,13 +49,16 @@ export async function linkDiscord(
 /**
  * A person's Discord account, the roles of what they are a member of, of what carries one
  * (`wanted`), and every role the hub manages (`managed`): the others on the server it leaves
- * alone. Null if the person has not connected Discord.
+ * alone. Null if the person has not connected Discord. Rule 15: whom no human let in wants
+ * none, whatever they are a member of (`vetted`): a member since before v2 of a project
+ * anybody joins, which carries a role once it is listed, who has only signed up or applied.
  */
 export async function discordRolesOf(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       discordUserId: true,
+      standing: true,
       memberships: {
         where: { status: 'member', group: WITH_DISCORD },
         select: { group: { select: { discordRoleId: true } } },
@@ -71,7 +74,7 @@ export async function discordRolesOf(userId: string) {
     rows.flatMap(({ discordRoleId }) => (discordRoleId ? [discordRoleId] : []))
   return {
     discordUserId: user.discordUserId,
-    wanted: ids(user.memberships.map(({ group }) => group)),
+    wanted: vetted(user) ? ids(user.memberships.map(({ group }) => group)) : [],
     managed: ids(groups),
   }
 }

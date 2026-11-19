@@ -58,12 +58,16 @@ import type { Person } from './people'
  *     (those to lead a local group, in their one list) and of a group without a lead. A
  *     lead's own membership is nobody's to undo.
  * 14. A hidden group is left out of every list and page for whoever does not manage it, and
- *     takes no applications; a hidden one that anybody could join nobody joins.
+ *     takes no applications; a hidden one that anybody could join nobody joins. A hidden
+ *     team's projects are hidden with it.
  * 15. Everyone in the hub connects Discord (Spec 17): links a Discord account to themselves,
  *     one that no other person has linked. The bot then gives them on the server the roles of
  *     what they are a member of, of what carries one (lib/kinds.ts, `carriesDiscord`: a team,
  *     a listed project), and only those of the hub's roles (lib/discord.ts). Nobody else gets
- *     onto the server through the hub.
+ *     onto the server through the hub, nor a role there: of whoever connected before v2, the
+ *     bot gives the roles of what they are a member of to whoever is invited (24), whom a lead
+ *     let in, and none to whoever has only signed up or applied, whom nobody let in (a member
+ *     of a project anybody joins since before v2: `vetted`).
  * 16. Anyone signed in reads the announcement until its last day has passed, and the Resources
  *     page (Spec 14.5); admins alone set the announcement, change it, and take it down
  *     (data/announcement.ts), and change the Resources page (data/resources.ts).
@@ -126,7 +130,8 @@ import type { Person } from './people'
  * 29. A project is managed by its creator, by its team's lead and by the lead an admin named
  *     for it, besides admins: where 4, 10, 13 and 19 say "the lead of a group", read for a
  *     project "whoever manages it". A new application to it is told to the first of them
- *     there is: its lead, its creator, its team's lead, else the admins.
+ *     there is whom a human let in (`vetted`): its lead, its creator, its team's lead, else
+ *     the admins. A creator who was taken out of the hub hears of none.
  * 30. What stands in a list: a project is among the national projects once it is listed and
  *     while it has not ended; among the past projects once it has ended, if it is listed or
  *     the person's own. An unlisted project stands in no list but that of its own people
@@ -154,8 +159,9 @@ import type { Person } from './people'
  *     has ended.
  * 37. A step that asks for a report is marked done with one, which is saved with the done
  *     mark and is the person's own to read. A step whose action is "Connect Discord" is done
- *     for whoever has connected. A workshop, an event with its recording, is done after its
- *     day too.
+ *     for whoever has connected. An event is done no more once its day has passed
+ *     (lib/days.ts, `hasPassed`), but a workshop, an event with its recording, which is done
+ *     after its day too.
  * 38. When a membership ends (19, 21), the open tasks of whoever left are open again; with a
  *     team's, also their memberships and applications in the team's projects (32).
  *
@@ -233,10 +239,25 @@ export function inHub(person: Pick<Person, 'standing'>): boolean {
 /** The same as a filter on people. */
 export const IN_HUB = { standing: { in: ['trial', 'member'] } } satisfies Prisma.UserWhereInput
 
+/**
+ * Rules 15 and 29: whether a human let the person in: they are in the hub, or invited (24),
+ * whom a lead accepted. Not whoever has only signed up or applied, though they may be a
+ * member of a project anybody joins since before v2, nor whoever was taken out since.
+ */
+export function vetted(person: Pick<Person, 'standing'>): boolean {
+  return inHub(person) || person.standing === 'invited'
+}
+
 /** Rules 5 and 22: an admin who is in the hub, as every admin is (`npm run sign-in-link`). */
 export function isAdmin(person: Pick<Person, 'standing' | 'isAdmin'>): boolean {
   return inHub(person) && person.isAdmin
 }
+
+/** Rule 14: a group that is not hidden, nor a project of a team that is. */
+export const SHOWN = {
+  hidden: false,
+  NOT: { team: { is: { hidden: true } } },
+} satisfies Prisma.GroupWhereInput
 
 /** Rule 22: a filter that no group passes: what there is for whoever is not in the hub. */
 const NOTHING = { id: { in: [] } } satisfies Prisma.GroupWhereInput
@@ -265,11 +286,6 @@ export const SHARED = {
  * Nobody leaves a quest nobody joins (7), and whoever is accepted for a vacancy is a member of
  * nothing.
  */
-export function leavable({ kind, enrolls }: Pick<Joining, 'kind' | 'enrolls'>): boolean {
-  return enrolls === null && kind !== 'vacancy'
-}
-
-/** The same as a filter. */
 export const LEAVABLE = {
   kind: { in: JOINABLE },
   enrolls: null,
@@ -351,7 +367,7 @@ export function visibleTo(person: Person, inCommunity = false): Prisma.GroupWher
   if (!inHub(person)) return NOTHING
   if (person.isAdmin) return {}
   const open = {
-    hidden: false,
+    ...SHOWN,
     template: false,
     OR: [{ enrolls: null }, FOR_EVERYONE],
   } satisfies Prisma.GroupWhereInput

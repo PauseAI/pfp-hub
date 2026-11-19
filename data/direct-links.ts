@@ -5,7 +5,7 @@ import { PROJECTS, TEAMS } from '@/lib/kinds'
 import { enterHub } from './hub'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { isAdmin } from './rules'
+import { isAdmin, SHOWN } from './rules'
 
 // Direct links (the project ",create hub v2", Spec 8; rule 25): a link that lets into the
 // hub whom a human has vetted already, the attendees of an event, say. An admin makes one,
@@ -78,7 +78,7 @@ export function enterByInvitation(
  * nothing to do there.
  */
 const LINK_PAGE = {
-  hidden: false,
+  ...SHOWN,
   OR: [
     { kind: { in: [...TEAMS] } },
     { kind: { in: [...PROJECTS] }, template: false, ended: null, enrolls: null },

@@ -14,6 +14,7 @@ import {
   isAdmin,
   MANAGED,
   managedBy,
+  SHOWN,
   statusIn,
   visibleTo,
 } from './rules'
@@ -385,7 +386,7 @@ export type Template = {
 export async function listTemplates(person: Person): Promise<Template[]> {
   if (!inHub(person)) return []
   const templates = await prisma.group.findMany({
-    where: { ...ONLY_PROJECTS, template: true, hidden: false },
+    where: { ...ONLY_PROJECTS, template: true, ...SHOWN },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
     select: {
       slug: true,
@@ -454,7 +455,7 @@ export async function createProject(
   if (!inHub(person)) return null
   const template = project.template
     ? await prisma.group.findFirst({
-        where: { slug: project.template, ...ONLY_PROJECTS, template: true, hidden: false },
+        where: { slug: project.template, ...ONLY_PROJECTS, template: true, ...SHOWN },
         select: {
           kind: true,
           commitment: true,
