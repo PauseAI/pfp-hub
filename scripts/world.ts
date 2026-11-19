@@ -967,12 +967,13 @@ export const PROJECTS: readonly Project[] = [
 ]
 
 /**
- * "Apply to lead a local group" (P 18): the vacancy "Start a local group" of before v2, with
- * what leading takes and what its application asks. One application waits.
+ * "Apply to lead a local group" (P 18): the vacancy "Start a local group" of before v2, named
+ * as the prototype titles its page, with what leading takes and what its application asks. One
+ * application waits.
  */
 export const LEADING = {
   slug: 'start-a-local-group',
-  name: 'Start a local group',
+  name: 'Lead a local group',
   time: '10–15 hours a week',
   description:
     'Leading a local group is a lot of work: expect 10–15 hours a week. You recruit members, run the meetings and a public event every month, and meet with your representatives’ offices.\n\nYou won’t do it alone. Group leads have regular calls with the other leads, and get resources and media support from us. We interview every applicant.\n\nMost groups start as a local community of three to five people. In your application, tell us where your group would be and who you could start with.',

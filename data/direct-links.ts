@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
 import { dayOfDate, hubToday } from '@/lib/days'
-import { isProject, isTeam } from '@/lib/kinds'
+import { PROJECTS, TEAMS } from '@/lib/kinds'
 import { enterHub } from './hub'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -71,6 +71,30 @@ export function enterByInvitation(
   return enterBy(userId, { id: directLinkId })
 }
 
+/**
+ * What a link may lead on to (rule 25): a page that whoever came in through it opens, a team
+ * or a project that takes people. No template, nothing hidden, no project that has ended, and
+ * neither of the quests nobody joins: the newcomer would meet a page they may not open, or
+ * nothing to do there.
+ */
+const LINK_PAGE = {
+  hidden: false,
+  OR: [
+    { kind: { in: [...TEAMS] } },
+    { kind: { in: [...PROJECTS] }, template: false, ended: null, enrolls: null },
+  ],
+} satisfies Prisma.GroupWhereInput
+
+/** Rule 25: the pages a link may lead on to, by name, for the admins' form. Null for anybody else. */
+export async function listLinkPages(person: Person) {
+  if (!isAdmin(person)) return null
+  return prisma.group.findMany({
+    where: LINK_PAGE,
+    orderBy: { name: 'asc' },
+    select: { id: true, kind: true, name: true, slug: true },
+  })
+}
+
 export type NewLink = {
   label: string
   /** The address of the project or team whose page it leads on to; null: Projects. */
@@ -80,8 +104,8 @@ export type NewLink = {
 }
 
 /**
- * Rule 25: an admin makes a direct link, with a secret of its own. A page that is no
- * project's or team's counts as none. Null, making nothing, for anybody else.
+ * Rule 25: an admin makes a direct link, with a secret of its own. A page it may not lead to
+ * (`LINK_PAGE`) counts as none. Null, making nothing, for anybody else.
  */
 export async function createLink(
   person: Person,
@@ -89,14 +113,13 @@ export async function createLink(
 ): Promise<{ id: string } | null> {
   if (!isAdmin(person)) return null
   const group = slug
-    ? await prisma.group.findUnique({ where: { slug }, select: { id: true, kind: true } })
+    ? await prisma.group.findFirst({ where: { slug, ...LINK_PAGE }, select: { id: true } })
     : null
-  const leadsTo = group && (isProject(group.kind) || isTeam(group.kind)) ? group.id : null
   return prisma.directLink.create({
     data: {
       token: randomBytes(18).toString('base64url'),
       label,
-      groupId: leadsTo,
+      groupId: group?.id ?? null,
       lastDay: new Date(lastDay),
       createdById: person.id,
     },

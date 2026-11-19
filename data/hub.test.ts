@@ -5,7 +5,14 @@ import { added } from '@/lib/manage'
 import { hasAnswers, type Answers } from '@/lib/profile'
 import { currentAnnouncement, getAnnouncement, setAnnouncement } from './announcement'
 import { deleteOwnAccount, ownAccount } from './deletion'
-import { createLink, endLink, enterByLink, findOpenLink, listLinks } from './direct-links'
+import {
+  createLink,
+  endLink,
+  enterByLink,
+  findOpenLink,
+  listLinkPages,
+  listLinks,
+} from './direct-links'
 import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
 import { listFeedback, sendFeedback } from './feedback'
 import { getGroup, inCommunity, listGroups } from './groups'
@@ -206,6 +213,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     createLink: (person) =>
       createLink(person, { label: 'Mine', slug: null, lastDay: '2030-01-01' }),
     listLinks: (person) => listLinks(person),
+    listLinkPages: (person) => listLinkPages(person),
     endLink: async (person) => {
       const link = await prisma.directLink.findFirstOrThrow()
       return endLink(person, link.id)
@@ -632,6 +640,27 @@ describe('rule 25: a direct link lets in whoever opens it signed in, until it en
     expect(await endLink(admin, created!.id)).toBe(true)
     expect(await endLink(admin, created!.id)).toBe(false)
     expect((await listLinks(admin))![1]).toMatchObject({ state: 'ended' })
+  })
+
+  it('leads on to a team or a project that takes people, never to a page the newcomer may not open', async () => {
+    const pages = {
+      team: group,
+      project: await createGroup({ kind: 'collab', byApplication: false, slug: 'open-collab' }),
+      template: await createGroup({ kind: 'collab', template: true, slug: 'a-template' }),
+      hidden: await createGroup({ kind: 'quest', hidden: true, slug: 'a-hidden-quest' }),
+      ended: await createGroup({ kind: 'collab', ended: 'done', slug: 'an-ended-collab' }),
+      everyone: await createGroup({ kind: 'quest', enrolls: 'everyone', slug: 'everyone-quest' }),
+      vacancy: await createGroup({ kind: 'vacancy', slug: 'a-vacancy' }),
+    }
+    const offered = (await listLinkPages(admin))!.map(({ slug }) => slug)
+    for (const [which, page] of Object.entries(pages)) {
+      const leads = which === 'team' || which === 'project'
+      expect(offered.includes(page.slug), which).toBe(leads)
+      await createLink(admin, { label: which, slug: page.slug, lastDay: '2099-01-01' })
+      const made = (await listLinks(admin))!.find(({ label }) => label === which)!
+      expect(made.group?.slug ?? null, which).toBe(leads ? page.slug : null)
+    }
+    for (const person of [lead, member]) expect(await listLinkPages(person)).toBeNull()
   })
 
   it('lets in whoever opens it signed in, a trial member who came in through it', async () => {

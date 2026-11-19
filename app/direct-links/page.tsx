@@ -4,12 +4,10 @@ import { FormCard, TextField } from '@/components/form'
 import { KIND } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { Block, button, Crumb, Empty, PageHead, textLink } from '@/components/ui'
-import { listLinks } from '@/data/direct-links'
-import { listGroups } from '@/data/groups'
+import { listLinkPages, listLinks } from '@/data/direct-links'
 import { hubToday } from '@/lib/days'
 import { env } from '@/lib/env'
 import { eventDayLabel } from '@/lib/format'
-import { isProject, isTeam } from '@/lib/kinds'
 import { directLinkPath, profilePath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { endDirectLink, makeLink } from './actions'
@@ -28,15 +26,9 @@ const dayFrom = (days: number) =>
 // its address to copy, who came in through it, and End, which lets nobody in from then.
 export default async function DirectLinksPage({ searchParams }: PageProps<'/direct-links'>) {
   const person = await requireInHub()
-  const links = await listLinks(person)
-  if (!links) notFound()
+  const [links, pages] = await Promise.all([listLinks(person), listLinkPages(person)])
+  if (!links || !pages) notFound()
   const { error } = await searchParams
-  // What a link can lead to: a team, and a project that takes people.
-  const pages = (await listGroups(person)).filter(
-    (group) =>
-      isTeam(group.kind) ||
-      (isProject(group.kind) && group.ended === null && group.enrolls === null),
-  )
 
   return (
     <HubFrame person={person}>

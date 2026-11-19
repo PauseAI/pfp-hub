@@ -96,10 +96,12 @@ export function MemberDeclinedEmail({ url }: { url: string }) {
   return (
     <EmailLayout preview="About your request to become a permanent member.">
       <Paragraph>
-        Thank you for asking to become a permanent member. We’re not saying yes yet: you stay a
-        trial member, and nothing changes in what you can do in the hub.
+        We’ve looked at your request to become a permanent member, and the answer is no for now.
       </Paragraph>
-      <Paragraph>You can send the request again from the hub.</Paragraph>
+      <Paragraph>
+        You stay a trial member, with the hub open to you as before. When you want to, send the
+        request again from the box on Projects.
+      </Paragraph>
       <ActionButton href={url}>Open the volunteer hub</ActionButton>
       <Paragraph>The People for a Pause team</Paragraph>
     </EmailLayout>
@@ -131,10 +133,10 @@ export function NotListedEmail({ group, url }: Of) {
   return (
     <EmailLayout preview={`About your request to list ${group}.`}>
       <Paragraph>
-        You asked us to list {group} for everyone. We’re not listing it for now. The project stays
-        as it is: whoever has its link can open it and join.
+        We won’t list {group} for everyone for now. Anyone you give its link to can still open it
+        and join.
       </Paragraph>
-      <Paragraph>You can send the request again from the project’s page.</Paragraph>
+      <Paragraph>You can send the request again from the foot of its page.</Paragraph>
       <ActionButton href={url}>Open {group}</ActionButton>
       <Paragraph>The People for a Pause team</Paragraph>
     </EmailLayout>
@@ -167,10 +169,9 @@ export function NoLocalGroupEmail({ group, url }: Of) {
   return (
     <EmailLayout preview={`About ${group}’s application to become a local group.`}>
       <Paragraph>
-        {group} applied to become a local group. We’re not making it one yet: it stays a local
-        community, and nothing changes for its members.
+        We haven’t made {group} a local group: it stays a local community for now. Nothing changes
+        for its members, and any of them can apply again from the community’s page.
       </Paragraph>
-      <Paragraph>You can apply again from the community’s page.</Paragraph>
       <ActionButton href={url}>Open {group}</ActionButton>
       <Paragraph>The People for a Pause team</Paragraph>
     </EmailLayout>

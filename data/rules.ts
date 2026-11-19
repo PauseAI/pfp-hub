@@ -108,7 +108,9 @@ import type { Person } from './people'
  *     invitation back, unless another acceptance or a group they lead still carries it.
  * 25. A direct link lets in, as a trial member, whoever opens it signed in or signs in with a
  *     link that carries its invitation, through its last day and until an admin ends it.
- *     Admins alone make one, read them with who came in through each, and end one.
+ *     Admins alone make one, read them with who came in through each, and end one. It leads
+ *     on to a page the newcomer opens or to none: a team, or a project that takes people, and
+ *     neither a template nor anything hidden.
  * 26. A trial member whose month is over, 30 days after they got in, asks to become a member.
  *     Admins alone decide it: Accept makes a member, Decline leaves a trial member, who may
  *     ask again; Undo as in 23, and a member is a trial member again.

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { takeOut } from '@/data/hub'
+import { applyTo, decide, joinOpen, leave } from '@/data/memberships'
 import { prisma } from '@/data/prisma'
-import { createCommunity } from '@/data/teams'
+import { decideGroupRequest } from '@/data/requests'
+import { createCommunity, requestLocalGroup } from '@/data/teams'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
 import {
   channelIdOf,
@@ -519,5 +522,89 @@ describe('the roles follow the memberships', () => {
     const gone = await createPerson({ discordUserId: USER })
     await syncRoles(gone.id)
     expect(calls).toEqual([`GET /guilds/${GUILD}/members/${USER}`])
+  })
+})
+
+describe('Spec 17 as a whole: one volunteer’s way through the hub', () => {
+  it('gives the roles of what carries one, as each part of the hub begins and ends a membership', async () => {
+    // What each step's action does: the data function, then the call to Discord in its `after()`.
+    const admin = await createPerson({ isAdmin: true })
+    const lead = await createPerson()
+    const laura = await createPerson({ zip: '28804', state: 'NC' })
+    members.set(USER, [OTHER_ROLE])
+    const roleOf = async (id: string) => (await groupRow(id)).discordRoleId!
+    const held = () =>
+      members
+        .get(USER)!
+        .filter((role) => role !== OTHER_ROLE)
+        .sort()
+
+    // Anyone in the hub connects; nothing of the hub carries a role for her yet.
+    expect(await connectDiscord(laura, 'code')).toBe('connected')
+    expect(held()).toEqual([])
+
+    // She creates a local community: it gets its role and channel, and she the role.
+    const community = (await createCommunity(laura, { town: 'Asheville', description: '' }))!
+    await ensureGroupDiscord(community.id)
+    expect(held()).toEqual([await roleOf(community.id)])
+
+    // A national team, added by an admin; its lead accepts her application: a trial team
+    // member, with the role.
+    const team = await createGroup({ kind: 'national_team', slug: 'comms', leadId: lead.id })
+    await createMembership(lead.id, team.id, 'member')
+    await ensureGroupDiscord(team.id)
+    expect(await applyTo(laura, team.id, 'I write.')).not.toBeNull()
+    const application = await prisma.membership.findFirstOrThrow({
+      where: { userId: laura.id, groupId: team.id },
+    })
+    const decision = (await decide(lead, application.id, 'member'))!
+    await syncRoles(decision.applicant.id)
+    expect(
+      (await prisma.membership.findUniqueOrThrow({ where: { id: application.id } })).trial,
+    ).toBe(true)
+    expect(held()).toEqual([await roleOf(community.id), await roleOf(team.id)].sort())
+
+    // A project listed for everyone gives its role; the team's own project none.
+    const listed = await createGroup({ kind: 'collab', byApplication: false, slug: 'merch' })
+    await ensureGroupDiscord(listed.id)
+    const ofTeam = await createGroup({
+      kind: 'collab',
+      byApplication: false,
+      listed: false,
+      teamId: team.id,
+      slug: 'newsletter',
+    })
+    for (const slug of ['merch', 'newsletter']) {
+      expect(await joinOpen(laura, slug)).not.toBeNull()
+      await syncRoles(laura.id)
+    }
+    expect((await groupRow(ofTeam.id)).discordRoleId).toBeNull()
+    const three = [community, team, listed]
+    expect(held()).toEqual((await Promise.all(three.map(({ id }) => roleOf(id)))).sort())
+
+    // The community becomes a local group: the same role and channel, hers still.
+    const before = await groupRow(community.id)
+    expect(await requestLocalGroup(laura, community.slug, laura.id, 'Two tables.')).toBe(true)
+    const request = await prisma.request.findFirstOrThrow({ where: { groupId: community.id } })
+    expect(await decideGroupRequest(admin, request.id, 'accepted')).not.toBeNull()
+    await syncGroupLogged(community.id)
+    expect(await groupRow(community.id)).toMatchObject({
+      kind: 'local_group',
+      discordRoleId: before.discordRoleId,
+      discordChannelId: before.discordChannelId,
+    })
+    expect(held()).toEqual((await Promise.all(three.map(({ id }) => roleOf(id)))).sort())
+
+    // She leaves the national team: its role goes, and with it its project.
+    expect(await leave(laura, 'comms', 'member')).not.toBeNull()
+    await syncRoles(laura.id)
+    expect(held()).toEqual([await roleOf(community.id), await roleOf(listed.id)].sort())
+
+    // Taken out of the hub, she holds none of the hub's roles; the server's others stay.
+    // (A lead hands the group over first.)
+    await prisma.group.update({ where: { id: community.id }, data: { leadId: lead.id } })
+    expect(await takeOut(admin, laura.id)).toBe(true)
+    await syncRoles(laura.id)
+    expect(members.get(USER)).toEqual([OTHER_ROLE])
   })
 })

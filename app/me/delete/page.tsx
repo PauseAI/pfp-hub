@@ -55,12 +55,12 @@ export default async function DeleteAccountPage({ searchParams }: PageProps<'/me
         >
           <p>
             This deletes everything the hub has about you: your profile, your applications, the
-            groups and streams you’re in, and your progress. It also takes you off our newsletter.
+            teams and projects you’re in, and your progress. It also takes you off our newsletter.
             You can’t undo it.
           </p>
           {account.discordUserId && (
             <p data-testid="delete-discord">
-              On Discord you’ll lose the channels of your groups and streams, but you’ll stay on our
+              On Discord you’ll lose the channels of your teams and projects, but you’ll stay on our
               server. You can leave it in Discord.
             </p>
           )}

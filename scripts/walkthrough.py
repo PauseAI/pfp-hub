@@ -27,8 +27,9 @@ Manage and the admins' screens (Spec 14.1, 15, 18, 19) as a project's creator, a
 tasks, an application accepted, "End project" and its way back; "Make team member" and Remove; the admins' one list
 with a request to list a project, a community's application to become a local group and an application to lead one,
 each decided there, and Undo; a project listed in its Manage; a community's lead named; a national team and a local
-group added; a step's form with what Spec 14.2 adds, and the reports; and a project made a template.
-Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
+group added; a step's form with what Spec 14.2 adds, and the reports; and a project made a template. And
+`journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
+in its form. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too.
 """
 
@@ -421,7 +422,8 @@ def teams_checks(w, state, path):
         expect(w.tid("application-text")).to_be_visible()
         expect(w.tid("commit")).to_have_count(0)
     if path == "/teams/lead" and state == "accepted":
-        # Spec 13.4: the application that was "Start a local group".
+        # Spec 13.4: the application that was "Start a local group", titled with the name its Manage sets.
+        expect(w.tid("page-head")).to_contain_text("Lead a local group")
         expect(w.tid("about")).to_contain_text("Leading a local group is a lot of work")
         expect(w.tid("answer")).to_have_count(6)
         expect(w.tid("manage")).to_have_count(0)
@@ -521,7 +523,7 @@ def manage_checks(w, state, path):
         expect(lead.get_by_test_id("accept")).to_be_visible()
         # The applications to lead a local group stand in their own part, the other vacancy's with the rest.
         expect(w.tid("waiting-in")).to_have_count(5)
-        expect(w.tid("group-applications")).not_to_contain_text("Start a local group")
+        expect(w.tid("group-applications")).not_to_contain_text("Lead a local group")
         expect(w.tid("decided-request").first).to_be_visible()
     if state == "admin" and path == "/manage":
         # Spec 18: a national team, a local group, a direct link; the announcement stays. And the templates.
@@ -1320,6 +1322,96 @@ def manage(browser, width, options, shots, errors, emails):
     other.close()
 
 
+def journey(browser, width, options, shots, errors, emails):
+    """One volunteer the whole way through the parts of the hub, saved for real (Purpose 3 and 4), on the seed as the
+    stories above left it: Olivia, whom `story` let in, from Get started to a local group of her own, with an
+    application to a national team on the way; and a direct link made in its form, which leads a newcomer to her
+    group's page. Each part's own story holds its details; this one holds that the parts lead into each other."""
+
+    def walk(state):
+        w = Walk(browser, width, options, shots, errors)
+        w.sign_in(emails[state])
+        return w
+
+    olivia = walk("new")
+    olivia.goto("/projects/get-started")
+    olivia.tid("step-next").get_by_role("link").click()
+    olivia.tid("mark-done").click()
+    expect(olivia.tid("done")).to_be_visible()
+    # No local team within 50 miles of Tulsa: she creates a community, and with it comes its quest.
+    olivia.goto("/teams")
+    olivia.tid("create-community").click()
+    olivia.tid("create").click()
+    expect(olivia.page).to_have_url(URL + "/teams/tulsa")
+    expect(olivia.tid("projects").locator("h3").first).to_have_text("Getting started with local organizing")
+    # A team project from a template, with a task of hers done.
+    olivia.tid("create-project").click()
+    olivia.tid("template").select_option("template-tabling")
+    olivia.tid("use-template").click()
+    olivia.tid("create").click()
+    expect(olivia.tid("team")).to_have_text("People for a Pause Tulsa")
+    olivia.tid("take-task").first.click()
+    olivia.tid("task-mark-done").click()
+    expect(olivia.tid("task-done")).to_have_count(1)
+    olivia.goto("/")
+    expect(olivia.tid("yours").get_by_test_id("card-get-started")).to_contain_text("1 of 5 steps done")
+    expect(olivia.tid("yours").get_by_test_id("card-local-organizing")).to_be_visible()
+    olivia.shot("journey-projects")
+    # People, nearest first, and a profile from there.
+    olivia.goto("/people")
+    olivia.tid("person").first.get_by_role("link").click()
+    expect(olivia.page).to_have_url(re.compile(r"/people/[0-9a-f-]{36}$"))
+    # A national team: her application, which its lead accepts.
+    olivia.goto("/teams/community-engagement")
+    olivia.tid("apply").click()
+    olivia.tid("application-text").fill("I like calling people.")
+    olivia.tid("send-application").click()
+    expect(olivia.tid("pending")).to_be_visible()
+    lead = walk("team-lead")
+    lead.goto("/manage/community-engagement")
+    lead.tid("application").filter(has_text="Olivia Hartman").get_by_test_id("accept").click()
+    expect(lead.tid("application").filter(has_text="Olivia Hartman")).to_have_count(0)
+    lead.close()
+    olivia.goto("/me")
+    expect(olivia.tid("profile-teams")).to_contain_text("Community engagement team")
+    expect(olivia.tid("profile-teams")).to_contain_text("Trial team member")
+    # Her community applies to become a local group, with her as its lead, and an admin accepts.
+    olivia.goto("/teams/tulsa/become-a-group")
+    olivia.tid("lead").locator("label").first.click()
+    for answer in olivia.tid("answer").all():
+        answer.fill("Two tables at the library.")
+    olivia.tid("send-application").click()
+    expect(olivia.tid("becoming")).to_be_visible()
+    admin = walk("admin")
+    admin.goto("/applications")
+    admin.tid("local-group-request").filter(has_text="People for a Pause Tulsa").get_by_test_id("accept").click()
+    decided = admin.tid("decided-request").filter(has_text="People for a Pause Tulsa")
+    expect(decided).to_contain_text("Made a local group")
+    olivia.goto("/teams/tulsa")
+    expect(olivia.tid("page-head")).to_contain_text("Lead")
+    expect(olivia.tid("manage")).to_be_visible()
+    olivia.shot("journey-local-group")
+    olivia.close()
+
+    # The core team: a direct link made in its form leads whoever comes in through it to the group's page.
+    admin.goto("/direct-links")
+    admin.page.locator("input[name=label]").fill("Tulsa info session")
+    admin.tid("link-page").select_option(label="Local group: People for a Pause Tulsa")
+    admin.tid("create-link").click()
+    made = admin.tid("link").filter(has_text="Tulsa info session")
+    address = made.get_by_test_id("link-address").inner_text().strip()
+    admin.shot("journey-direct-link")
+    newcomer = walk("rejected")
+    newcomer.page.goto(address)
+    newcomer.tid("join-hub").click()
+    expect(newcomer.page).to_have_url(URL + "/teams/tulsa")
+    expect(newcomer.tid("apply")).to_be_visible()
+    newcomer.close()
+    admin.goto("/direct-links")
+    expect(made.get_by_test_id("came-in")).to_contain_text("Victor Hale")
+    admin.close()
+
+
 def run(browser, width, options):
     cast = json.loads(npm("seed", "--", "--json"))
     unknown = set(PAGES) - {"*"} - {person["state"] for person in cast}
@@ -1359,6 +1451,7 @@ def run(browser, width, options):
     people(browser, width, options, shots, errors, emails)
     projects(browser, width, options, shots, errors, emails)
     manage(browser, width, options, shots, errors, emails)
+    journey(browser, width, options, shots, errors, emails)
 
     if errors:
         raise AssertionError(f"{width}: " + "; ".join(errors))
