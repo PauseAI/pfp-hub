@@ -19,7 +19,10 @@ in and signed out, the request at the end of the trial month, taking a person ou
 and profiles and Resources (Spec 14.5, 16): the filters, a profile from People, Edit, an admin's view of a profile,
 and an admin's Edit of Resources. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
 done, a report, a task taken and done, an application with its creator's questions and its Withdraw, Leave, a project
-created from a template, its request to be listed, and "End project".
+created from a template, its request to be listed, and "End project". And `teams` goes through Teams (P 17 to 19):
+the local team nearby, joined with one click from Projects, and left; a community created, a project of it from a
+template, and its application to become a local group; an application to a team, withdrawn, sent again and accepted by
+its lead; the application to lead a local group; and a local group's old address.
 Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too.
 """
@@ -52,12 +55,11 @@ OUTSIDE = {"new", "waiting", "invited", "before-switch", "rejected"}
 
 # The pages each of the seed's people opens, by their state in `CAST`; "*" is everyone's: `/` opens Projects for
 # whoever is in the hub, and leads everybody else to their way in (the application, the waiting page, the page with
-# the one button). Projects and its pages are v2's (P 14 to 16); behind the other tabs, and at /g/ and /v/, are still
-# the pages of before v2 on v2's data, until v2's own are built.
+# the one button). Projects, Teams, People and Resources are v2's (P 14 to 21); Manage and the admins' pages are still
+# those of before v2 on v2's data, until v2's own are built.
 PAGES = {
     "*": ["/"],
     "new": ["/me/delete"],
-    "direct-link": ["/apply", "/me"],
     "accepted": [
         "/people",
         "/me",
@@ -66,8 +68,14 @@ PAGES = {
         "/projects/get-started/1",
         "/projects/get-started/3",
         "/projects/talk-to-friends",
+        "/teams",
+        "/teams/new",
+        "/teams/local",
+        "/teams/comms",
+        "/teams/comms/apply",
+        "/teams/lead",
     ],
-    "accepted-nearby": ["/projects/talk-to-friends/1", "/projects/movie-night"],
+    "accepted-nearby": ["/projects/talk-to-friends/1", "/projects/movie-night", "/teams", "/teams/asheville"],
     "active": [
         "/me",
         "/me/edit",
@@ -86,8 +94,13 @@ PAGES = {
         "/projects/new?template=template-movie-night",
         "/projects/past",
         "/projects/senate-hearing-phone-bank",
-        "/g/asheville",
-        "/g/comms",
+        "/teams/local",
+        "/teams/asheville",
+        "/teams/asheville/new-project",
+        "/teams/asheville/new-project?template=template-flyering",
+        "/teams/asheville/become-a-group",
+        "/teams/comms",
+        "/teams/community-engagement",
     ],
     "month-end": ["/projects/t-shirts-and-stickers", "/projects/t-shirts-and-stickers/apply"],
     "member": [
@@ -95,12 +108,18 @@ PAGES = {
         "/projects/talk-to-friends",
         "/projects/talk-to-friends/4",
         "/projects/t-shirts-and-stickers",
-        "/g/greenville",
-        "/v/start-a-local-group",
+        "/teams/greenville",
     ],
-    "team-lead": ["/manage/community-engagement", "/projects/welcome-calls"],
-    "creator": ["/projects/t-shirts-and-stickers", "/manage/t-shirts-and-stickers", "/g/boise"],
-    "group-lead": ["/manage/greenville"],
+    "direct-link": ["/apply", "/me", "/teams", "/teams/greenville", "/teams/greenville/apply"],
+    "team-lead": ["/teams", "/teams/community-engagement", "/manage/community-engagement", "/projects/welcome-calls"],
+    "creator": [
+        "/projects/t-shirts-and-stickers",
+        "/manage/t-shirts-and-stickers",
+        "/teams",
+        "/teams/boise",
+        "/manage/boise",
+    ],
+    "group-lead": ["/teams/greenville", "/manage/greenville"],
     "admin": [
         "/people",
         "/resources",
@@ -110,12 +129,14 @@ PAGES = {
         "/manage",
         "/manage/get-started",
         "/manage/boise",
+        "/manage/start-a-local-group",
         "/projects/browse",
         "/projects/past",
         "/projects/campus-groups",
         "/projects/template-flyering",
-        "/groups",
-        "/vacancies",
+        "/teams",
+        "/teams/greenville",
+        "/teams/lead",
         "/feedback",
     ],
 }
@@ -155,6 +176,7 @@ def checks(w, state, path):
     if state == "active" and path == "/":
         expect(w.tid("month-end")).to_have_count(0)
     projects_checks(w, state, path)
+    teams_checks(w, state, path)
     if state == "admin" and path == "/applications":
         expect(w.tid("hub-application")).to_have_count(1)
         expect(w.tid("member-request")).to_have_count(1)
@@ -244,7 +266,7 @@ def projects_checks(w, state, path):
         expect(w.tid("mark-done")).to_have_count(0)
     if state == "accepted-nearby" and path == "/projects/movie-night":
         # P 15.3: a team's project is joined from within the team; all of it can be read before.
-        expect(w.tid("join-team")).to_have_attribute("href", "/g/asheville")
+        expect(w.tid("join-team")).to_have_attribute("href", "/teams/asheville")
         expect(w.tid("join")).to_have_count(0)
         expect(w.tid("tasks").locator("li")).to_have_count(5)
         expect(w.tid("take-task")).to_have_count(0)
@@ -307,6 +329,150 @@ def projects_checks(w, state, path):
         # Spec 14.4: a template stands in no list and takes nobody; an admin opens it by its address.
         expect(w.tid("join")).to_have_count(0)
         expect(w.tid("manage")).to_be_visible()
+
+
+def teams_checks(w, state, path):
+    """Teams and its pages (P 14.4, 17 to 19; Spec 14.8, 15), as the seed's people meet them."""
+    if path == "/" and state not in OUTSIDE:
+        # P 14.4: the local team nearby, above Projects, for whoever is in none and has one within 50 miles.
+        near = w.tid("nearby")
+        if state == "accepted-nearby":
+            expect(near).to_contain_text("People for a Pause Asheville")
+            expect(near).to_contain_text("4 mi from you · 4 members")
+            expect(near.get_by_test_id("stamp")).to_have_text("Local community")
+            expect(near.get_by_test_id("join")).to_be_visible()
+        elif state == "direct-link":
+            # A local group is joined by application.
+            expect(near).to_contain_text("People for a Pause Greenville")
+            expect(near.get_by_test_id("apply")).to_have_attribute("href", "/teams/greenville/apply")
+        else:
+            expect(near).to_have_count(0)
+    if path == "/teams":
+        local = w.tid("local")
+        expect(w.tid("lead")).to_have_attribute("href", "/teams/lead")
+        expect(w.tid("all-local")).to_be_visible()
+        if state in ("accepted", "team-lead"):
+            # P 18: in no local team, and none within 50 miles: creating one is the main button.
+            expect(local.locator("h2")).to_have_text("Get started with local organizing")
+            expect(local.get_by_test_id("none-nearby")).to_contain_text("No local team within 50 miles of you.")
+            expect(local.get_by_test_id("create-community")).to_have_attribute("href", "/teams/new")
+        if state == "accepted":
+            expect(w.tid("yours")).to_have_count(0)
+            expect(w.tid("national").locator("article")).to_have_count(2)
+        if state == "team-lead":
+            # Her own team stands among hers, with the applications that wait, and not among those to join.
+            expect(w.tid("yours").get_by_test_id("card-community-engagement")).to_contain_text("Lead")
+            expect(w.tid("yours").get_by_test_id("waiting")).to_have_text("2 to review")
+            expect(w.tid("national").locator("article")).to_have_count(1)
+        if state == "accepted-nearby":
+            # The teams within 50 miles, nearest first, each with its way in; the nearest's is the main button.
+            expect(local.get_by_test_id("nearby-team")).to_have_text(
+                ["People for a Pause Asheville", "People for a Pause Greenville"]
+            )
+            expect(local.get_by_test_id("nearby").first.get_by_test_id("join")).to_be_visible()
+            expect(local.get_by_test_id("nearby").last.get_by_test_id("apply")).to_be_visible()
+            expect(local.get_by_test_id("create-community")).to_have_text("Create a local community")
+        if state == "active":
+            # P 18: your teams, each with what you are there; whoever is in a local team creates no second.
+            yours = w.tid("yours")
+            expect(yours.get_by_test_id("card-asheville")).to_contain_text("Team member")
+            expect(yours.get_by_test_id("card-comms")).to_contain_text("Trial team member")
+            expect(yours.get_by_test_id("card-community-engagement")).to_contain_text("Application sent")
+            expect(local.locator("h2")).to_have_text("Join a local team")
+            expect(w.tid("create-community")).to_have_count(0)
+            expect(w.tid("national")).to_have_count(0)
+        if state == "creator":
+            expect(w.tid("yours").get_by_test_id("card-boise")).to_contain_text("Boise, ID")
+    if path == "/teams/local":
+        # Every community and group, nearest first, with its miles.
+        expect(w.page.locator("article")).to_have_count(4)
+        if state == "active":
+            expect(w.page.locator("article").first).to_contain_text("People for a Pause Asheville")
+            expect(w.page.locator("article").first).to_contain_text("Team member")
+    if state == "accepted" and path == "/teams/new":
+        # Spec 14.8, P 18: the town is the person's own, in front of it the name that follows from it.
+        expect(w.page.locator("input[name=town]")).to_have_value("Albuquerque")
+        expect(w.tid("community-form")).to_contain_text("People for a Pause")
+    if state == "accepted" and path == "/teams/comms":
+        # P 19: whoever is not in it reads what it does and who is in it, and has the way in; nothing of its members'.
+        expect(w.tid("apply")).to_have_attribute("href", "/teams/comms/apply")
+        expect(w.tid("about")).to_contain_text("Who should apply")
+        expect(w.tid("projects").locator("article")).to_have_count(4)
+        expect(w.tid("members").locator("li")).to_have_text(
+            [re.compile("Diane Kowalski · lead"), re.compile("Caleb Pike"), re.compile("trial team member")]
+        )
+        for members_only in ("resources", "create-project", "leave", "manage"):
+            expect(w.tid(members_only)).to_have_count(0)
+    if state == "accepted" and path == "/teams/comms/apply":
+        # P 17.4: a team's application asks one question.
+        expect(w.tid("application-text")).to_be_visible()
+        expect(w.tid("commit")).to_have_count(0)
+    if path == "/teams/lead" and state == "accepted":
+        # Spec 13.4: the application that was "Start a local group".
+        expect(w.tid("about")).to_contain_text("Leading a local group is a lot of work")
+        expect(w.tid("answer")).to_have_count(6)
+        expect(w.tid("manage")).to_have_count(0)
+    if path == "/teams/lead" and state == "admin":
+        expect(w.tid("manage").get_by_test_id("waiting")).to_have_text("1")
+    if state == "accepted-nearby" and path == "/teams/asheville":
+        expect(w.tid("join")).to_be_visible()
+        expect(w.tid("place")).to_have_text("Asheville, NC · 4 mi from you")
+        expect(w.tid("size")).to_have_text("4 members")
+        # The quest that comes with a community is its members'.
+        expect(w.tid("card-local-organizing")).to_have_count(0)
+        expect(w.tid("card-movie-night")).to_be_visible()
+        expect(w.tid("become-group")).to_have_count(0)
+    if state == "active" and path == "/teams/asheville":
+        # P 19: for a member the description is folded, the quest stands first among the projects, and she creates
+        # a team project; a community's creator manages it (Spec 14.1), and any member applies for it to become a
+        # local group.
+        expect(w.tid("page-head")).to_contain_text("Team member")
+        expect(w.tid("about").locator("summary")).to_have_text("About People for a Pause Asheville")
+        expect(w.tid("resources")).to_contain_text("meeting notes")
+        expect(w.tid("projects").locator("h3")).to_have_text(["Getting started with local organizing", "Movie night"])
+        expect(w.tid("create-project")).to_have_attribute("href", "/teams/asheville/new-project")
+        expect(w.tid("members").locator("li")).to_have_count(4)
+        expect(w.tid("manage")).to_be_visible()
+        expect(w.tid("become-group")).to_have_attribute("href", "/teams/asheville/become-a-group")
+        expect(w.tid("leave")).to_be_visible()
+    if state == "active" and path == "/teams/asheville/new-project?template=template-flyering":
+        expect(w.tid("template-brings").locator("li")).to_have_count(5)
+        expect(w.tid("listed")).to_have_count(0)
+    if state == "active" and path == "/teams/asheville/become-a-group":
+        expect(w.tid("lead").locator("label")).to_have_count(4)
+    if state == "active" and path == "/teams/comms":
+        # P 17.4: a trial team member has a team member's rights.
+        expect(w.tid("page-head")).to_contain_text("Trial team member")
+        expect(w.tid("resources")).to_be_visible()
+        expect(w.tid("create-project")).to_be_visible()
+        expect(w.tid("card-newsletter")).to_contain_text("Your task")
+        expect(w.tid("manage")).to_have_count(0)
+    if state == "active" and path == "/teams/community-engagement":
+        expect(w.tid("page-head")).to_contain_text("Application sent")
+        expect(w.tid("pending")).to_contain_text("Alicia usually reviews")
+        expect(w.tid("withdraw")).to_be_visible()
+        expect(w.tid("apply")).to_have_count(0)
+        expect(w.tid("resources")).to_have_count(0)
+    if state == "member" and path == "/teams/greenville":
+        expect(w.tid("lead")).to_have_text("Walt Hensley")
+        expect(w.tid("apply")).to_have_attribute("href", "/teams/greenville/apply")
+    if state == "team-lead" and path == "/teams/community-engagement":
+        expect(w.tid("page-head")).to_contain_text("Lead")
+        expect(w.tid("manage").get_by_test_id("waiting")).to_have_text("2")
+        w.tid("leave").locator("summary").click()
+        expect(w.tid("leave-lead")).to_be_visible()
+    if state == "creator" and path == "/teams/boise":
+        # Spec 15: the community's application to become a local group waits for the admins.
+        expect(w.tid("becoming")).to_be_visible()
+        expect(w.tid("become-group")).to_have_count(0)
+        expect(w.tid("manage")).to_be_visible()
+    if state == "creator" and path == "/manage/boise":
+        # Spec 14.1: a community's creator manages it.
+        expect(w.tid("manage-member")).to_have_count(2)
+    if state == "admin" and path == "/teams/greenville":
+        # Rule 17: an admin joins at once what others apply to.
+        expect(w.tid("join")).to_be_visible()
+        expect(w.tid("apply")).to_have_count(0)
 
 
 def npm(*args):
@@ -397,10 +563,11 @@ def story(browser, width, options, shots, errors, emails):
 
     # Invited at the switch: one button, and on to the page that was asked for; then the callout.
     invited = walk("invited")
-    invited.goto("/g/madison")
-    expect(invited.page).to_have_url(URL + "/join?next=%2Fg%2Fmadison")
+    invited.goto("/teams/madison")
+    expect(invited.page).to_have_url(URL + "/join?next=%2Fteams%2Fmadison")
     invited.tid("join-hub").click()
-    expect(invited.page).to_have_url(URL + "/g/madison")
+    expect(invited.page).to_have_url(URL + "/teams/madison")
+    expect(invited.tid("page-head")).to_contain_text("Team member")
     invited.goto("/")
     expect(invited.tid("answers-callout")).to_be_visible()
     invited.tid("answer").click()
@@ -660,6 +827,143 @@ def projects(browser, width, options, shots, errors, emails):
     old.close()
 
 
+def teams(browser, width, options, shots, errors, emails):
+    """Teams, saved for real (P 17 to 19; Spec 14.7, 14.8, 15), on the seed as the pages above left it."""
+
+    def walk(state):
+        w = Walk(browser, width, options, shots, errors)
+        w.sign_in(emails[state])
+        return w
+
+    # The local team nearby, joined with one click from Projects: a team member, with the quest that comes with a
+    # community; and Leave, after which Join stands on its page again.
+    near = walk("accepted-nearby")
+    near.goto("/")
+    near.tid("nearby").get_by_test_id("join").click()
+    expect(near.page).to_have_url(URL + "/teams/asheville")
+    expect(near.tid("page-head")).to_contain_text("Team member")
+    expect(near.tid("size")).to_have_text("5 members")
+    expect(near.tid("projects").locator("h3").first).to_have_text("Getting started with local organizing")
+    near.shot("teams-joined-community")
+    near.goto("/")
+    expect(near.tid("nearby")).to_have_count(0)
+    expect(near.tid("yours").get_by_test_id("card-local-organizing")).to_be_visible()
+    near.goto("/teams/asheville")
+    near.tid("leave").locator("summary").click()
+    near.tid("leave-confirm").click()
+    expect(near.tid("join")).to_be_visible()
+    expect(near.tid("size")).to_have_text("4 members")
+    near.close()
+
+    # Creating a community: named after its town, at its town's address, its creator a member who manages it.
+    new = walk("accepted")
+    new.goto("/teams")
+    new.tid("create-community").click()
+    new.tid("description").fill("For anyone in or near Albuquerque.")
+    new.tid("create").click()
+    expect(new.page).to_have_url(URL + "/teams/albuquerque")
+    expect(new.tid("page-head")).to_contain_text("People for a Pause Albuquerque")
+    expect(new.tid("page-head")).to_contain_text("Team member")
+    expect(new.tid("place")).to_contain_text("Albuquerque, NM")
+    # The quest that comes with a community is hers from here on, first among its projects.
+    expect(new.tid("projects").locator("h3")).to_have_text(["Getting started with local organizing"])
+    expect(new.tid("manage")).to_be_visible()
+    new.shot("teams-community-created")
+    # Whoever is in a local team creates no second one.
+    new.goto("/teams/new")
+    expect(new.page).to_have_url(URL + "/teams")
+    expect(new.tid("yours").get_by_test_id("card-albuquerque")).to_contain_text("Team member")
+    expect(new.tid("create-community")).to_have_count(0)
+    # A team project from a template: its tasks come along, and it stands on the team's page, never listed.
+    new.goto("/teams/albuquerque")
+    new.tid("create-project").click()
+    new.tid("template").select_option("template-tabling")
+    new.tid("use-template").click()
+    expect(new.page).to_have_url(URL + "/teams/albuquerque/new-project?template=template-tabling")
+    new.tid("create").click()
+    expect(new.page).to_have_url(URL + "/projects/tabling")
+    expect(new.tid("team")).to_have_text("People for a Pause Albuquerque")
+    expect(new.tid("tasks").locator("li")).to_have_count(5)
+    expect(new.tid("invite")).to_have_count(0)
+    new.tid("team").click()
+    expect(new.tid("card-tabling")).to_contain_text("Joined")
+    # Its application to become a local group: who would lead, and what it has done; then it waits.
+    new.tid("become-group").click()
+    new.tid("lead").get_by_text("Carmen Ortiz").click()
+    new.tid("answer").fill("We ran a table at the growers’ market twice.")
+    new.shot("teams-become-a-group")
+    new.tid("send-application").click()
+    expect(new.page).to_have_url(URL + "/teams/albuquerque")
+    expect(new.tid("becoming")).to_be_visible()
+    expect(new.tid("become-group")).to_have_count(0)
+
+    # An application to a team: sent, withdrawn, sent again.
+    new.goto("/teams/comms")
+    new.tid("apply").click()
+    new.tid("application-text").fill("I write for a living.")
+    new.tid("send-application").click()
+    expect(new.page).to_have_url(URL + "/teams/comms")
+    expect(new.tid("page-head")).to_contain_text("Application sent")
+    new.tid("withdraw").locator("summary").click()
+    new.tid("withdraw-confirm").click()
+    expect(new.tid("apply")).to_be_visible()
+    new.tid("apply").click()
+    new.tid("application-text").fill("I write for a living, and I’d like to edit.")
+    new.tid("send-application").click()
+    expect(new.tid("pending")).to_contain_text("Diane usually reviews")
+    # Applying to lead a local group: sent, the page says so in the form's place; Withdraw brings the form back.
+    new.goto("/teams")
+    new.tid("lead").click()
+    expect(new.tid("answer")).to_have_count(6)
+    for answer in new.tid("answer").all()[:5]:
+        answer.fill("Albuquerque, with two neighbors.")
+    new.tid("send-application").click()
+    expect(new.page).to_have_url(URL + "/teams/lead")
+    expect(new.tid("page-head")).to_contain_text("Application sent")
+    expect(new.tid("apply-form")).to_have_count(0)
+    new.shot("teams-lead-sent")
+    new.tid("withdraw").locator("summary").click()
+    new.tid("withdraw-confirm").click()
+    expect(new.tid("apply-form")).to_be_visible()
+    new.close()
+
+    # A local group is joined by application, which its lead accepts in Manage: a trial team member (P 17.4).
+    applicant = walk("direct-link")
+    applicant.goto("/")
+    applicant.tid("nearby").get_by_test_id("apply").click()
+    applicant.tid("application-text").fill("I live ten minutes from the market.")
+    applicant.tid("send-application").click()
+    expect(applicant.page).to_have_url(URL + "/teams/greenville")
+    lead = walk("group-lead")
+    lead.goto("/teams/greenville")
+    expect(lead.tid("manage").get_by_test_id("waiting")).to_have_text("2")
+    lead.tid("manage").click()
+    lead.tid("application").filter(has_text="Isaac Brennan").get_by_test_id("accept").click()
+    expect(lead.tid("decided-application").filter(has_text="Isaac Brennan")).to_contain_text("Accepted")
+    lead.close()
+    applicant.goto("/teams/greenville")
+    expect(applicant.tid("page-head")).to_contain_text("Trial team member")
+    expect(applicant.tid("members").locator("li").last).to_contain_text("Isaac Brennan · trial team member")
+    expect(applicant.tid("create-project")).to_be_visible()
+    expect(applicant.tid("card-saturday-market-table")).to_be_visible()
+    applicant.shot("teams-trial-team-member")
+    # In a local team now: none is offered above Projects, and Teams has "Join a local team".
+    applicant.goto("/")
+    expect(applicant.tid("nearby")).to_have_count(0)
+    applicant.goto("/teams")
+    expect(applicant.tid("local").locator("h2")).to_have_text("Join a local team")
+    # A local group's old address leads to its new page, and so do the others of before v2 (Spec 13.6).
+    applicant.goto("/g/greenville")
+    expect(applicant.page).to_have_url(URL + "/teams/greenville")
+    applicant.goto("/groups")
+    expect(applicant.page).to_have_url(URL + "/teams/local")
+    applicant.goto("/v/start-a-local-group")
+    expect(applicant.page).to_have_url(URL + "/teams/lead")
+    applicant.goto("/vacancies")
+    expect(applicant.page).to_have_url(URL + "/teams")
+    applicant.close()
+
+
 def run(browser, width, options):
     cast = json.loads(npm("seed", "--", "--json"))
     unknown = set(PAGES) - {"*"} - {person["state"] for person in cast}
@@ -693,6 +997,8 @@ def run(browser, width, options):
         w.close()
 
     emails = {person["state"]: person["email"] for person in cast}
+    # Teams first: the way in then takes out of the hub who joins a community here.
+    teams(browser, width, options, shots, errors, emails)
     story(browser, width, options, shots, errors, emails)
     people(browser, width, options, shots, errors, emails)
     projects(browser, width, options, shots, errors, emails)

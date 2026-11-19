@@ -12,17 +12,20 @@ export const EVENTS_URL = 'https://luma.com/pfp'
 /** How to write markdown, in a minute: linked where a form's texts are markdown. */
 export const MARKDOWN_URL = 'https://commonmark.org/help/'
 
-/** The main page lists the local groups within this many miles (Spec 9). */
+/** A local team is near a person within this many miles (P 14.4, 18). */
 export const NEARBY_MILES = 50
 
 /**
- * The page the main page's last line links to lead a local group (Spec 7, 16): a vacancy at a
- * fixed address, but not one of the volunteer vacancies, which are national roles: it is not
- * on their list, and its page leads back to the main page.
+ * The vacancy behind "Apply to lead a local group", at the foot of Teams (P 18; the project
+ * ",create hub v2", Spec 13.4): "Start a local group" of before v2, by its fixed address. It
+ * is the one vacancy that still has a page, `LEAD_PATH`.
  */
 export const START_A_GROUP_SLUG = 'start-a-local-group'
 
-// A page of the hub, as the hub writes its addresses: /, /groups, /projects/town-halls/2,
+/** "Apply to lead a local group": its application, and what became of it once it is sent. */
+export const LEAD_PATH = '/teams/lead'
+
+// A page of the hub, as the hub writes its addresses: /, /teams, /projects/town-halls/2,
 // /manage/town-halls/step?id=…. Nothing with dots, backslashes, empty segments or escapes,
 // which a browser may read as another site (//example.org, /..//example.org).
 const HUB_PAGE = /^\/$|^(?:\/[A-Za-z0-9_-]+)+\/?(?:\?[A-Za-z0-9_=&-]*)?$/
@@ -56,21 +59,17 @@ export function withNext(path: string, next: unknown): string {
     : `${path}${path.includes('?') ? '&' : '?'}next=${encodeURIComponent(page)}`
 }
 
-const PREFIX: Record<GroupKind, string> = {
-  quest: '/projects/',
-  collab: '/projects/',
-  local_community: '/g/',
-  local_group: '/g/',
-  national_team: '/g/',
-  vacancy: '/v/',
-}
-
 /**
- * A group's page: /projects/… for a project (P; Spec 21), and at the addresses of before v2
- * until their pages are there, /g/… for a team and /v/… the vacancy.
+ * A group's page (P; Spec 21): /projects/… for a project, /teams/… for a team. Of the
+ * vacancies only the application to lead a local group has a page; the others, which the
+ * switch hid (Spec 13.4), are decided from the admins' list, where their Manage leads back.
  */
 export function groupPath(group: { kind: GroupKind; slug: string }): string {
-  return PREFIX[group.kind] + encodeURIComponent(group.slug)
+  if (group.kind === 'vacancy') {
+    return group.slug === START_A_GROUP_SLUG ? LEAD_PATH : '/applications'
+  }
+  const tab = group.kind === 'quest' || group.kind === 'collab' ? 'projects' : 'teams'
+  return `/${tab}/${encodeURIComponent(group.slug)}`
 }
 
 /**
@@ -82,6 +81,16 @@ export const RESERVED_SLUGS: readonly string[] = ['browse', 'new', 'past', 'loca
 /** "Create a project": the form, empty or filled in from a template (P 15.4). */
 export function newProjectPath(template?: string): string {
   return template ? `/projects/new?template=${encodeURIComponent(template)}` : '/projects/new'
+}
+
+/** "Create team project", from a team's page: the same form, for a project of that team (P 19). */
+export function teamProjectPath(team: { slug: string }): string {
+  return `/teams/${encodeURIComponent(team.slug)}/new-project`
+}
+
+/** A community's application to become a local group (P 19; Spec 15). */
+export function becomeGroupPath(team: { slug: string }): string {
+  return `/teams/${encodeURIComponent(team.slug)}/become-a-group`
 }
 
 /** A person's profile. */
@@ -118,12 +127,9 @@ export function directLinkPath(token: string): string {
 }
 
 /**
- * The apply page of what is joined by application: a project's below its page (P 15.3), a
- * team's and the vacancy's at the address of before v2.
+ * The apply page of what is joined by application, below its own page (P 15.3, 17.4): a
+ * project's, a team's. The vacancy's page is its application.
  */
 export function applyPath(group: { kind: GroupKind; slug: string }): string {
-  const slug = encodeURIComponent(group.slug)
-  return group.kind === 'quest' || group.kind === 'collab'
-    ? `/projects/${slug}/apply`
-    : `/apply/${slug}`
+  return group.kind === 'vacancy' ? groupPath(group) : `${groupPath(group)}/apply`
 }

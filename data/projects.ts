@@ -9,6 +9,7 @@ import {
   canManage,
   FOR_COMMUNITIES,
   FOR_EVERYONE,
+  IN_COMMUNITY,
   inHub,
   MANAGED,
   managedBy,
@@ -133,15 +134,24 @@ export async function listProjects(person: Person): Promise<ProjectLists> {
 }
 
 /**
- * Rule 30: a team's projects, by name, as the team's page lists them (P 19): all of them that
- * the person may see, also those they have no part in and those that have ended. None for a
- * team that is hidden from them.
+ * Rule 30: a team's projects as the team's page lists them (P 19): all of them that the
+ * person may see, also those they have no part in, by name, those that have ended last. On
+ * the page of a local community the person is in, the quest that comes with one stands first.
+ * None for a team that is hidden from them.
  */
 export async function listTeamProjects(person: Person, teamSlug: string): Promise<ProjectCard[]> {
   if (!inHub(person)) return []
-  return cardsOf(person, await inCommunity(person), {
-    team: { slug: teamSlug, AND: [visibleTo(person)] },
+  const here = await prisma.membership.count({
+    where: { userId: person.id, ...IN_COMMUNITY, group: { ...IN_COMMUNITY.group, slug: teamSlug } },
   })
+  const cards = await cardsOf(person, here > 0, {
+    OR: [
+      { team: { slug: teamSlug, AND: [visibleTo(person)] } },
+      ...(here > 0 ? [FOR_COMMUNITIES] : []),
+    ],
+  })
+  const place = (card: ProjectCard) => (card.enrolls === 'communities' ? 0 : card.ended ? 2 : 1)
+  return cards.sort((a, b) => place(a) - place(b))
 }
 
 /** The projects that pass `where`, of those the person may see, by name, as cards. */

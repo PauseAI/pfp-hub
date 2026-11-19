@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
 import { hubToday } from '@/lib/days'
 import { added } from '@/lib/manage'
-import { getGroup, listGroups, listOwnGroups } from './groups'
+import { getGroup, listGroups } from './groups'
 import {
   addGroup,
   addStep,
@@ -35,7 +35,9 @@ import { canConnectDiscord, linkDiscord } from './discord'
 import { listFeedback, sendFeedback } from './feedback'
 import { getProfile, listPeople, updateOwnProfile } from './profiles'
 import { setStepDone } from './progress'
+import { listProjects } from './projects'
 import { getResources, setResources } from './resources'
+import { listTeams } from './teams'
 
 // One test per access rule of data/rules.ts, on the same small world:
 // a stream (a quest joined by application) led by `lead` with a member, an applicant and a
@@ -55,6 +57,12 @@ const OPEN_QUEST = added('quest', true)
 const LOCAL_GROUP = added('local_group', false)
 const VACANCY = added('vacancy', false)
 const GET_STARTED = { kind: 'quest', enrolls: 'everyone' } as const
+
+/** A person's own, as Teams and Projects list it: their teams, then their projects. */
+const ownOf = async (person: Person) => [
+  ...(await listTeams(person)).yours,
+  ...(await listProjects(person)).yours,
+]
 
 /** The hub's day `offset` days from today, as an event's DATE (lib/days.ts). */
 const dayFrom = (offset: number) => new Date(Date.parse(hubToday()) + offset * 86_400_000)
@@ -206,8 +214,8 @@ describe('rule 2: a person reads their own rows', () => {
     const [first] = (await getGroup(member, 'town-halls'))!.steps
     await setStepDone(member, first.id, true)
 
-    expect(await listOwnGroups(member)).toMatchObject([
-      { slug: 'iowa-city', membership: 'member' },
+    expect(await ownOf(member)).toMatchObject([
+      { slug: 'iowa-city', role: 'member' },
       {
         slug: 'town-halls',
         membership: 'member',
@@ -226,20 +234,19 @@ describe('rule 2: a person reads their own rows', () => {
       false,
       false,
     ])
-    expect(await listOwnGroups(applicant)).toMatchObject([
-      { slug: 'town-halls', membership: 'pending' },
-    ])
-    expect(await listOwnGroups(lead)).toMatchObject([{ slug: 'town-halls', membership: null }])
-    expect(await listOwnGroups(rejected)).toEqual([])
-    expect(await listOwnGroups(stranger)).toEqual([])
+    expect(await ownOf(applicant)).toMatchObject([{ slug: 'town-halls', membership: 'pending' }])
+    expect(await ownOf(lead)).toMatchObject([{ slug: 'town-halls', membership: null }])
+    expect(await ownOf(rejected)).toEqual([])
+    expect(await ownOf(stranger)).toEqual([])
   })
 
   it('has how a project ended', async () => {
     await prisma.group.update({ where: { id: stream.id }, data: { ended: 'done' } })
-    const ended = await listOwnGroups(member)
-    expect(ended).toContainEqual(expect.objectContaining({ slug: 'town-halls', ended: 'done' }))
+    const { yours, past } = await listProjects(member)
+    expect(past).toMatchObject([{ slug: 'town-halls', ended: 'done' }])
+    expect(yours).toEqual([])
     // A local group is never over.
-    expect(ended).toContainEqual(expect.objectContaining({ slug: 'iowa-city', ended: null }))
+    expect(await ownOf(member)).toMatchObject([{ slug: 'iowa-city' }])
   })
 
   it('has a stream’s next event, to everyone, and which of its events have passed', async () => {
@@ -266,19 +273,21 @@ describe('rule 2: a person reads their own rows', () => {
         [dayOf(1), false],
       ])
     }
-    expect((await listOwnGroups(member)).find(({ slug }) => slug === 'town-halls')).toMatchObject({
-      nextEvent: dayOf(7),
-      steps: expect.arrayContaining([
-        expect.objectContaining({
-          id: expect.any(String),
-          title: 'Last week',
-          isEvent: true,
-          day: dayOf(-7),
-          past: true,
-          done: false,
-        }),
-      ]),
-    })
+    expect((await listProjects(member)).yours).toMatchObject([
+      {
+        slug: 'town-halls',
+        nextEvent: dayOf(7),
+        steps: expect.arrayContaining([
+          expect.objectContaining({
+            id: expect.any(String),
+            title: 'Last week',
+            isEvent: true,
+            past: true,
+            done: false,
+          }),
+        ]),
+      },
+    ])
     // Once every day has passed there is none; a local group has none.
     await prisma.step.deleteMany({ where: { title: { in: ['Next month', 'Next week'] } } })
     expect((await getGroup(stranger, 'town-halls'))?.nextEvent).toBeNull()
@@ -288,12 +297,12 @@ describe('rule 2: a person reads their own rows', () => {
   it('keeps what a group keeps for its members from an applicant’s list', async () => {
     await createMembership(applicant.id, localGroup.id, 'pending')
 
-    const own = await listOwnGroups(applicant)
+    const own = await ownOf(applicant)
 
     expect(own.map((group) => group.slug)).toEqual(['iowa-city', 'town-halls'])
     expect(JSON.stringify(own)).not.toContain('the library')
     // Nor from the list of whoever is in it: a member reads it on the group's page.
-    expect(JSON.stringify(await listOwnGroups(member))).not.toContain('the library')
+    expect(JSON.stringify(await ownOf(member))).not.toContain('the library')
   })
 })
 
@@ -536,11 +545,11 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
       const page = await getGroup(person, 'getting-started')
       expect(page).toMatchObject({ membership: 'member', canJoin: false })
       expect(page?.memberContent).toMatchObject({ resources: 'Resources for everyone' })
-      expect((await listOwnGroups(person)).map(({ slug }) => slug)).toContain('getting-started')
+      expect((await ownOf(person)).map(({ slug }) => slug)).toContain('getting-started')
       const forEveryone = (await listGroups(person)).filter((one) => one.enrolls === 'everyone')
       expect(forEveryone).toMatchObject([{ slug: 'getting-started', membership: 'member' }])
     }
-    expect(await listOwnGroups(stranger)).toMatchObject([
+    expect(await ownOf(stranger)).toMatchObject([
       { slug: 'getting-started', steps: [{ title: 'RSVP', isEvent: true, done: false }] },
     ])
     // Nobody joins it, and nobody applies to it.
@@ -1506,7 +1515,7 @@ describe('rule 14: a hidden group is for those who manage it only', () => {
     for (const person of [member, applicant, stranger, otherLead]) {
       expect(await getGroup(person, 'town-halls')).toBeNull()
       expect((await listGroups(person)).map(({ slug }) => slug)).toEqual(['iowa-city'])
-      expect((await listOwnGroups(person)).map(({ slug }) => slug)).not.toContain('town-halls')
+      expect((await ownOf(person)).map(({ slug }) => slug)).not.toContain('town-halls')
     }
     expect(await applyTo(stranger, stream.id, 'Let me in')).toBeNull()
   })
@@ -1523,7 +1532,7 @@ describe('rule 14: a hidden group is for those who manage it only', () => {
       expect(await getGroup(person, 'town-halls')).toMatchObject({ hidden: true, waiting: 1 })
       expect((await listGroups(person)).map(({ slug }) => slug)).toContain('town-halls')
     }
-    expect(await listOwnGroups(lead)).toMatchObject([{ slug: 'town-halls', waiting: 1 }])
+    expect(await ownOf(lead)).toMatchObject([{ slug: 'town-halls', waiting: 1 }])
     expect((await getGroup(member, 'iowa-city'))?.waiting).toBeNull()
   })
 

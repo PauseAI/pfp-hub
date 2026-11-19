@@ -1,5 +1,5 @@
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
-import { isProject } from '@/lib/kinds'
+import { isProject, isTeam } from '@/lib/kinds'
 import { listAdminEmails, type Person } from './people'
 import { prisma } from './prisma'
 import {
@@ -25,7 +25,9 @@ import {
 // person (data/deletion.ts), whose roles are taken away before. A quest nobody joins has no
 // memberships: whom it enrolls is in it (rule 7); an accepted vacancy makes nobody a member of
 // anything and has no channel. With a membership end the person's open tasks, and with a
-// team's what they are in of the team's projects (rule 38: `ending`).
+// team's what they are in of the team's projects (rule 38: `ending`). Whoever is accepted into
+// a team from an application is a trial team member (rule 41: `trial`, set in `decide` alone);
+// every other way in makes a team member.
 
 /** The group's lead and the person's own status in it: what rules 3 and 4 are decided on. */
 async function standing(person: Person, groupId: string) {
@@ -199,7 +201,7 @@ export async function joinOpen(
   await prisma.membership.upsert({
     where: { userId_groupId: { userId: person.id, groupId: group.id } },
     create: { userId: person.id, groupId: group.id, status: 'member' },
-    update: { status: 'member' },
+    update: { status: 'member', trial: false },
   })
   return { kind: group.kind, slug: group.slug }
 }
@@ -207,8 +209,9 @@ export async function joinOpen(
 /**
  * A membership that begins without an application: a lead's when they are named, an admin's
  * who joins what others apply to. Whatever the person was in the group before, they are a
- * member now; one who is a member already stays as they were. Whoever is outside the hub is
- * invited with that (rule 24). For a transaction of the caller's.
+ * member now; one who is a member already stays as they were, but a team's trial team member
+ * is a team member with that (rule 41). Whoever is outside the hub is invited with that (rule
+ * 24). For a transaction of the caller's.
  */
 export function admit(userId: string, groupId: string, deciderId: string) {
   const admitted = { status: 'member', decidedAt: new Date(), decidedById: deciderId } as const
@@ -216,6 +219,10 @@ export function admit(userId: string, groupId: string, deciderId: string) {
     prisma.membership.updateMany({
       where: { userId, groupId, status: { not: 'member' } },
       data: admitted,
+    }),
+    prisma.membership.updateMany({
+      where: { userId, groupId, trial: true },
+      data: { trial: false },
     }),
     prisma.membership.createMany({
       data: [{ userId, groupId, ...admitted }],
@@ -347,8 +354,9 @@ export type Decision = {
 /**
  * Rule 13: the lead of the group or an admin accepts (`member`) or rejects an application that
  * waits. Returns what its email needs; null, changing nothing, for anybody else and for one
- * that waits no more. Whoever is accepted into a project or a team from outside the hub, with
- * an application from before the switch, is invited (rule 24).
+ * that waits no more. Whoever is accepted into a team is a trial team member (rule 41).
+ * Whoever is accepted into a project or a team from outside the hub, with an application from
+ * before the switch, is invited (rule 24).
  */
 export async function decide(
   person: Person,
@@ -366,10 +374,11 @@ export async function decide(
   if (!application) return null
   // Only the row that still waits: of two who decide at once, the first one's stands.
   const invites = status === 'member' && application.group.kind !== 'vacancy'
+  const trial = status === 'member' && isTeam(application.group.kind)
   const [{ count }] = await prisma.$transaction([
     prisma.membership.updateMany({
       where,
-      data: { status, decidedAt: new Date(), decidedById: person.id },
+      data: { status, trial, decidedAt: new Date(), decidedById: person.id },
     }),
     ...(invites ? invite(application.user.id, membershipId) : []),
   ])
@@ -406,7 +415,7 @@ export async function undoDecision(
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.membership.updateMany({
       where: { id: membershipId, status: 'member', group: managedBy(person) },
-      data: { status: 'pending', decidedAt: null, decidedById: null },
+      data: { status: 'pending', trial: false, decidedAt: null, decidedById: null },
     })
     // A member no more: what ends with a membership ends (rule 38).
     if (count > 0) await ending(tx, membership.userId, membership.groupId)

@@ -39,13 +39,18 @@ export function stateName(state: string): string {
   return STATE_NAMES[state] ?? state
 }
 
+/** The town a ZIP code area is known by, "Asheville"; null where it has none. */
+export function townOfZip(zip: string): string | null {
+  return towns[zip] ?? null
+}
+
 /**
  * Where someone lives, as People and a profile say it (Spec 16): the town of their ZIP code and
  * its state, "Asheville, NC"; the state alone where the ZIP code has no town (the country
  * between towns, a post office's boxes); null without either.
  */
 export function placeOf({ zip, state }: { zip: string | null; state: string | null }) {
-  const town = zip ? towns[zip] : undefined
+  const town = zip ? townOfZip(zip) : null
   if (town) return state ? `${town}, ${state}` : town
   return state ? stateName(state) : null
 }

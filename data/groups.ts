@@ -3,7 +3,6 @@ import type { Person } from './people'
 import { prisma } from './prisma'
 import {
   canManage,
-  FOR_EVERYONE,
   IN_COMMUNITY,
   inHub,
   MANAGED,
@@ -162,7 +161,12 @@ export async function listGroups(person: Person, kind?: GroupKind): Promise<Grou
   }))
 }
 
-/** One group's page: the public content, and for members what the group keeps for them. */
+/**
+ * One group, of any kind: the public content, and for members what the group keeps for them.
+ * What an apply form is read against (app/projects/actions.ts), and the page of the one
+ * vacancy that has one (app/teams/lead). A project's page is `getProject` (data/projects.ts),
+ * a team's `getTeam` (data/teams.ts).
+ */
 export async function getGroup(person: Person, slug: string): Promise<GroupPage | null> {
   const group = await prisma.group.findFirst({
     where: { slug, ...visibleTo(person) },
@@ -196,57 +200,4 @@ export async function getGroup(person: Person, slug: string): Promise<GroupPage 
         ? { instructions, resources, discordChannelId }
         : null,
   }
-}
-
-export type OwnGroup = GroupSummary & {
-  /** Its steps in order, each with whether the person has marked it done. */
-  steps: ShownStep<{ id: string; title: string; isEvent: boolean }>[]
-  /** The applications that wait; null unless the person manages the group. */
-  waiting: number | null
-}
-
-/**
- * Rules 2, 3, 4 and 7: the groups the person is a member of, waits on an application to, or
- * leads, and Get started, by name, with their own progress in each; also the projects that
- * have ended (`ended`). The pages of teams are built on it; Projects has its own list
- * (data/projects.ts).
- */
-export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
-  const groups = await prisma.group.findMany({
-    where: {
-      OR: [
-        { memberships: { some: { userId: person.id, status: { in: ['pending', 'member'] } } } },
-        { leadId: person.id },
-        FOR_EVERYONE,
-      ],
-      AND: [visibleTo(person)],
-    },
-    orderBy: { name: 'asc' },
-    select: {
-      ...publicFields,
-      ...sizeAndOwnStatus(person),
-      ...MANAGED,
-      steps: {
-        orderBy: stepOrder,
-        select: { id: true, title: true, ...stepState, progress: ownProgress(person) },
-      },
-    },
-  })
-  const waiting = await countWaiting(
-    groups.filter((group) => canManage(person, group)).map(({ id }) => id),
-  )
-  const today = hubToday()
-  return groups.map(({ _count, memberships, leadId, creatorId, team, steps, ...group }) => {
-    const membership = statusIn(group, memberships)
-    const shown = steps.map((step) => shownStep(step, person, today))
-    const manages = canManage(person, { kind: group.kind, leadId, creatorId, team })
-    return {
-      ...group,
-      nextEvent: nextEventOf(shown, today),
-      memberCount: _count.memberships,
-      membership,
-      steps: shown,
-      waiting: manages ? (waiting.get(group.id) ?? 0) : null,
-    }
-  })
 }

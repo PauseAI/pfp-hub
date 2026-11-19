@@ -8,7 +8,7 @@ import { deleteOwnAccount, ownAccount } from './deletion'
 import { createLink, endLink, enterByLink, findOpenLink, listLinks } from './direct-links'
 import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
 import { listFeedback, sendFeedback } from './feedback'
-import { getGroup, inCommunity, listGroups, listOwnGroups } from './groups'
+import { getGroup, inCommunity, listGroups } from './groups'
 import {
   acceptInvitation,
   applyToHub,
@@ -63,6 +63,7 @@ import {
   takeTask,
 } from './projects'
 import { createSignInToken, redeemSignInToken } from './sign-in-links'
+import { createCommunity, getTeam, listTeams, requestLocalGroup } from './teams'
 
 // One test per rule of who is in the hub (data/rules.ts, 22 to 28; the project ",create hub
 // v2", Spec 6 to 11), on a small world: an admin; a member who leads a local group; and
@@ -133,7 +134,6 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
   const calls: Record<string, (outsider: Person, other: Person) => unknown> = {
     listGroups: (person) => listGroups(person),
     getGroup: (person) => getGroup(person, group.slug),
-    listOwnGroups: (person) => listOwnGroups(person),
     listOwnMemberships: (person) => listOwnMemberships(person),
     listMembers: (person) => listMembers(person, group.id),
     listApplications: (person) => listApplications(person, group.id),
@@ -216,6 +216,15 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     endProject: (person) => endProject(person, 'theirs', 'done'),
     takeTask: (person) => takeTask(person, taskId),
     setTaskDone: (person) => setTaskDone(person, ownTaskId, true),
+    listTeams: async (person) =>
+      Object.values(await listTeams(person))
+        .flat()
+        .filter(Boolean),
+    getTeam: (person) => getTeam(person, group.slug),
+    // Refused to whoever is in a local community anyway: data/teams.test.ts has it for someone
+    // outside the hub who is in none.
+    createCommunity: (person) => createCommunity(person, { town: 'Mine', description: '' }),
+    requestLocalGroup: (person) => requestLocalGroup(person, 'their-community', person.id, 'Mine'),
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
   // answers until they are sent (9), and the way in (23 to 25), each with a test of its own.
@@ -276,7 +285,12 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       taskId = tasks[0].id
       ownTaskId = tasks[1].id
       await createGroup({ kind: 'collab', template: true, slug: 'a-template' })
-      const community = await createGroup({ kind: 'local_community', byApplication: false })
+      const community = await createGroup({
+        kind: 'local_community',
+        byApplication: false,
+        slug: 'their-community',
+        creatorId: outsider.id,
+      })
       await createMembership(outsider.id, community.id, 'member')
 
       for (const [name, call] of Object.entries(calls)) {

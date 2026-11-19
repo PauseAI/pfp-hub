@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import type { MembershipStatus } from '@/generated/prisma/client'
 import { initialsOf } from '@/lib/format'
 import { MARKDOWN_URL, PRIVACY_URL } from '@/lib/links'
 import { Icon, type IconName } from './icon'
@@ -230,6 +229,21 @@ export function SmallLinks({ children }: { children: ReactNode }) {
   return <p className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[15px]">{children}</p>
 }
 
+/** At the foot of a page, below a rule: the one thing few come for (P 18, 19). */
+export function FootLink({ href, testId, label }: { href: string; testId: string; label: string }) {
+  return (
+    <div className="mt-11 border-t-2 border-ink pt-6">
+      <Link
+        href={href}
+        className="text-xl font-bold text-red underline hover:text-red-deep sm:text-[22px]"
+        data-testid={testId}
+      >
+        {label}
+      </Link>
+    </div>
+  )
+}
+
 /** What stands where a list has nothing: one status line. */
 export function Empty({ testId, children }: { testId?: string; children: ReactNode }) {
   return (
@@ -360,6 +374,22 @@ export function Chip({ children }: { children: ReactNode }) {
 }
 
 /**
+ * What a page says about its team, folded away for whoever is in it already (P 19): `title`
+ * opens it.
+ */
+export function Folded({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="group border-2 border-ink bg-paper" data-testid="about">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-bold [&::-webkit-details-marker]:hidden">
+        {title}
+        <Icon name="down" className="text-red group-open:rotate-180" />
+      </summary>
+      <div className="px-4 pb-4">{children}</div>
+    </details>
+  )
+}
+
+/**
  * People by name, each opening their profile: a project's or a team's members. `note` says
  * what one of them is there: "lead".
  */
@@ -388,35 +418,6 @@ export function PersonList({
       ))}
     </ul>
   )
-}
-
-/**
- * A person's standing in a group, next to its name: Joined, or Pending while an application
- * waits (for a vacancy, where nobody becomes a member, Sent, and Accepted once the core team
- * wants a call). Nothing otherwise.
- */
-export function StatusBadge({
-  status,
-  vacancy = false,
-}: {
-  status: MembershipStatus | null
-  vacancy?: boolean
-}) {
-  if (status === 'member') {
-    return (
-      <span className={`${BADGE} border-blue text-blue`} data-testid="badge">
-        <Icon name="check" /> {vacancy ? 'Accepted' : 'Joined'}
-      </span>
-    )
-  }
-  if (status === 'pending') {
-    return (
-      <span className={`${BADGE} border-ink text-ink`} data-testid="badge">
-        <Icon name={vacancy ? 'check' : 'clock'} /> {vacancy ? 'Sent' : 'Pending'}
-      </span>
-    )
-  }
-  return null
 }
 
 /** For those who manage a group, in ink: it is hidden (rule 14). */

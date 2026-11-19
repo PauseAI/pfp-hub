@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
 import { hubToday } from '@/lib/days'
-import { getGroup, inCommunity, listGroups } from './groups'
+import { inCommunity, listGroups } from './groups'
 import { getManaged, updateContent } from './manage'
 import { applyTo, decide, joinOpen, leave, listApplications, removeMember } from './memberships'
 import type { Person } from './people'
@@ -116,17 +116,6 @@ describe('rule 29: a project is managed by its creator and by its team’s lead'
     expect((await getProject(stranger, 'a-talk'))?.canManage).toBe(false)
   })
 
-  it('makes the creator of a team no manager of it: that is not a project', async () => {
-    const community = await createGroup({
-      kind: 'local_community',
-      byApplication: false,
-      slug: 'asheville',
-      creatorId: creator.id,
-    })
-    expect(await getManaged(creator, { id: community.id })).toBeNull()
-    expect((await getGroup(creator, 'asheville'))?.canManage).toBe(false)
-  })
-
   it('has its creator decide its applications, and tells them of a new one', async () => {
     await prisma.group.update({ where: { id: talk.id }, data: { byApplication: true } })
     expect((await applyTo(stranger, talk.id, 'Please'))?.reviewers).toEqual([creator.email])
@@ -196,13 +185,14 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
       slug: 'secret',
       hidden: true,
     })
+    // Those that have ended stand last.
     for (const person of [stranger, inTeam]) {
-      expect(slugs(await listTeamProjects(person, 'comms'))).toEqual(['blog', 'newsletter'])
+      expect(slugs(await listTeamProjects(person, 'comms'))).toEqual(['newsletter', 'blog'])
     }
     expect(slugs(await listTeamProjects(teamLead, 'comms'))).toEqual([
-      'blog',
       'newsletter',
       'secret',
+      'blog',
     ])
     expect(await listTeamProjects(stranger, 'no-such-team')).toEqual([])
     await prisma.group.update({ where: { id: team.id }, data: { hidden: true } })
@@ -283,6 +273,14 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
     })
     expect(slugs((await listProjects(creator)).yours)).toEqual(['local-organizing', 'a-talk'])
     expect(await setStepDone(creator, step.id, true)).toMatchObject({ number: 1 })
+    // It stands first on the page of their community (P 19), and on no other team's.
+    await createGroup({ kind: 'collab', listed: false, teamId: community.id, slug: 'a-table' })
+    expect(slugs(await listTeamProjects(creator, 'asheville'))).toEqual([
+      'local-organizing',
+      'a-table',
+    ])
+    expect(slugs(await listTeamProjects(stranger, 'asheville'))).toEqual(['a-table'])
+    expect(slugs(await listTeamProjects(creator, 'comms'))).toEqual(['newsletter'])
     // Nobody else sees it, joins it or marks its steps.
     expect(await getProject(stranger, 'local-organizing')).toBeNull()
     expect(slugs((await listProjects(stranger)).yours)).toEqual([])

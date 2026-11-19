@@ -599,13 +599,40 @@ async function main() {
       sql("select count(*) from memberships where group_id = 'gs'") === '0',
   )
   for (const [path, text] of [
-    ['/groups', 'No local groups yet.'],
-    ['/vacancies', 'currently planning which vacancies to open'],
+    ['/teams', 'Create your local community'],
+    ['/teams/local', 'No local teams yet.'],
     ['/me/edit', 'ZIP code'],
   ]) {
     const { status, html } = await page(path)
     check(`${path} is served`, status === 200 && html.includes(text))
   }
+  // A local community: anyone in the hub creates one, named after its town.
+  const community = formOf((await page('/teams/new')).html, 'community-form')
+  community.set('town', 'Smoketown')
+  const created = await post('/teams/new', community, { cookie })
+  check(
+    'Create community makes it at its town’s address, its creator a member, and opens its page',
+    created.status === 303 &&
+      created.headers.get('location') === '/teams/smoketown' &&
+      sql(
+        "select g.kind, g.name, g.by_application, g.creator_id = m.user_id, m.status from groups g join memberships m on m.group_id = g.id where g.slug = 'smoketown'",
+      ) === 'local_community|People for a Pause Smoketown|f|t|member',
+    created.headers.get('location'),
+  )
+  const team = await page('/teams/smoketown')
+  check(
+    'its page has what a member gets: the team’s projects to add to, and the way to make it a local group',
+    team.status === 200 &&
+      team.html.includes('Create team project') &&
+      team.html.includes('Apply to become a local group') &&
+      (await page('/teams/new')).status === 307,
+  )
+  const oldTeam = await get('/g/smoketown', { cookie })
+  check(
+    'a local group’s old address leads to its new page',
+    oldTeam.status === 308 && oldTeam.headers.get('location') === '/teams/smoketown',
+    `${oldTeam.status} ${oldTeam.headers.get('location')}`,
+  )
   check(
     'an address nobody has answers 404',
     (await page('/projects/no-such-project')).status === 404,
@@ -714,7 +741,7 @@ async function main() {
       (await (await get(`/join/${token}`)).text()).includes('This link has ended.') &&
       !(await (await get(`/join/${token}`)).text()).includes('name="zip"'),
   )
-  const forgedLink = linkFor('second@example.com', '/groups')
+  const forgedLink = linkFor('second@example.com', '/teams')
   const forged = formOf(await (await get(forgedLink)).text())
   forged.set('next', '//evil.example/')
   const refusedNext = await post(forgedLink, forged)

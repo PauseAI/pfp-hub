@@ -143,7 +143,7 @@ export async function deleteGroup(formData: FormData): Promise<void> {
   // Its Discord role goes with it; the channel stays, for the server's admins only.
   if (kind) after(() => dropGroupRoleLogged(discord?.discordRoleId ?? null))
   revalidatePath('/', 'layout')
-  redirect(kind === 'vacancy' ? '/vacancies' : kind && isTeam(kind) ? '/groups' : '/')
+  redirect(kind === 'vacancy' ? '/applications' : kind && isTeam(kind) ? '/teams' : '/')
 }
 
 async function decideApplication(

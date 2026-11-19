@@ -18,6 +18,10 @@ export const NEW_REQUEST = {
     subject: 'New request to list a project',
     text: 'A volunteer has asked to list their project for everyone.',
   },
+  local_group: {
+    subject: 'New application to become a local group',
+    text: 'A local community has applied to become a local group.',
+  },
 }
 
 /** To every admin: an application to the hub, or a request to become a member, came in. */

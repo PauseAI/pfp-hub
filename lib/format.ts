@@ -76,6 +76,11 @@ export function milesLabel(miles: number): string {
   return `${Math.max(1, Math.round(miles)).toLocaleString('en-US')} mi from you`
 }
 
+/** How many people a team has: "1 member", "4 members". */
+export function membersLabel(count: number): string {
+  return count === 1 ? '1 member' : `${count} members`
+}
+
 /**
  * A link somebody typed, if a page may link it: an http or https address. Everything else
  * (`javascript:`, a path, a typo) is null. `host` and `text` are how the pages name it:

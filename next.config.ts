@@ -22,14 +22,20 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }]
   },
-  // What was a stream before v2 is a project, and its old address leads to its new page (the
-  // project ",create hub v2", Spec 13.6): links in emails and in the texts of steps still work.
+  // What was a stream before v2 is a project, and a local group a team: its old address leads
+  // to its new page (the project ",create hub v2", Spec 13.6), so that links in emails and in
+  // the texts of steps still work. Of the vacancies only "Start a local group" has a page,
+  // the application to lead a local group; their list is gone (Spec 13.4).
   async redirects() {
     return [
       { source: '/s/:slug', destination: '/projects/:slug', permanent: true },
       { source: '/s/:slug/:step', destination: '/projects/:slug/:step', permanent: true },
       { source: '/streams', destination: '/projects/browse', permanent: true },
       { source: '/past', destination: '/projects/past', permanent: true },
+      { source: '/g/:slug', destination: '/teams/:slug', permanent: true },
+      { source: '/groups', destination: '/teams/local', permanent: true },
+      { source: '/v/start-a-local-group', destination: '/teams/lead', permanent: true },
+      { source: '/vacancies', destination: '/teams', permanent: true },
     ]
   },
 }

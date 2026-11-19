@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { prisma } from '@/data/prisma'
+import { createCommunity } from '@/data/teams'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
 import {
   channelIdOf,
@@ -208,6 +209,18 @@ describe('a group’s role and channel', () => {
     await ensureGroupDiscord(group.id)
 
     expect(members.get(USER)).toEqual([(await groupRow(group.id)).discordRoleId])
+  })
+
+  it('are made for a local community once it is created, with its creator in the channel (Spec 17)', async () => {
+    const person = await createPerson({ discordUserId: USER, zip: '28804', state: 'NC' })
+    members.set(USER, [])
+    const community = await createCommunity(person, { town: 'Asheville', description: '' })
+
+    expect(await ensureGroupDiscord(community!.id)).toBe(true)
+
+    const { discordRoleId, discordChannelId } = await groupRow(community!.id)
+    expect(channels.get(discordChannelId!)?.name).toBe('asheville')
+    expect(members.get(USER)).toEqual([discordRoleId])
   })
 })
 

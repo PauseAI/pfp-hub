@@ -1,4 +1,4 @@
-import type { Group, MembershipStatus, Prisma } from '@/generated/prisma/client'
+import type { Group, GroupKind, MembershipStatus, Prisma } from '@/generated/prisma/client'
 import { isProject, PROJECTS, TEAMS, type Joining } from '@/lib/kinds'
 import type { Person } from './people'
 
@@ -15,7 +15,8 @@ import type { Person } from './people'
  *    when applying, their progress.
  * 3. A member reads what their group keeps for members: instructions, resources, the Discord
  *    channel, and who else is a member (not of a project anybody joins or a quest nobody
- *    joins: 7; and whoever is accepted for a vacancy is a member of nothing).
+ *    joins: 7; and whoever is accepted for a vacancy is a member of nothing). Who is in a
+ *    team, everyone in the hub reads (40).
  * 4. A lead also reads every membership of their groups: the applications, whatever came of
  *    them, with what a lead reviews of each applicant.
  * 5. Admins read and manage everything; they alone have the one list of every application
@@ -153,17 +154,38 @@ import type { Person } from './people'
  * 38. When a membership ends (19, 21), the open tasks of whoever left are open again; with a
  *     team's, also their memberships and applications in the team's projects (32).
  *
+ * Teams (data/teams.ts; Spec 12, 14 and 15, P 17 to 19), tested in teams.test.ts:
+ *
+ * 39. A team is managed by its lead, and a local community, which has none, by its creator,
+ *     besides admins: where 4, 10, 13 and 19 say "the lead of a group", read for a community
+ *     "its creator". A community's creator is no lead: they leave it like any member, and
+ *     nobody applies to them. Once it is a local group, its lead manages it alone.
+ * 40. Anyone in the hub reads a team's page: its description, its lead and size, its projects
+ *     (30), and who is in it, each by what they are there, of those who are in the hub; whoever
+ *     is in the team or manages it also reads those who are not (6). Its resources and its
+ *     Discord channel are its members' (3). A hidden team is as in 14.
+ * 41. Whoever is accepted into a team from an application is a trial team member, until its
+ *     lead makes them a team member; the two have the same rights. Whoever joins a community,
+ *     a lead who is named and an admin who joins (17) are team members at once.
+ * 42. Anyone in the hub who is in no local team, a community or a group, creates a local
+ *     community: named after its town, placed at their own ZIP code, joined with one click
+ *     (7). They are its creator and a member.
+ * 43. A member of a local community asks that it become a local group, naming one of its
+ *     members, who is in the hub, to lead it, and saying what it has done: the request waits
+ *     for the admins, one at a time, and is sent again after a refusal.
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).
- * Each rule has a test in rules.test.ts; a new rule gets a line here and a test there.
+ * Each rule has a test: 1 to 21 in rules.test.ts, the others where their heading says; a new
+ * rule gets a line here and a test there.
  */
 
 type Led = Pick<Group, 'leadId'>
 
 /**
- * What says who manages a group (rules 4 and 29): its lead; of a project also its creator and
- * its team's lead.
+ * What says who manages a group (rules 4, 29 and 39): its lead; of a project also its creator
+ * and its team's lead; of a local community its creator.
  */
 export type Managed = Pick<Group, 'kind' | 'leadId' | 'creatorId'> & {
   team: Led | null
@@ -262,15 +284,19 @@ export function statusIn(
 }
 
 /**
- * Rules 4, 5, 10 and 29: an admin, the group's lead, and of a project its creator and its
- * team's lead.
+ * Rules 4, 5, 10, 29 and 39: an admin, the group's lead, of a project its creator and its
+ * team's lead, and of a local community its creator.
  */
 export function canManage(person: Person, group: Managed): boolean {
   if (!inHub(person)) return false
   if (person.isAdmin || group.leadId === person.id) return true
+  if (group.kind === 'local_community') return group.creatorId === person.id
   if (!isProject(group.kind)) return false
   return group.creatorId === person.id || group.team?.leadId === person.id
 }
+
+/** Rules 29 and 39: the kinds whose creator manages them: a project, a local community. */
+const BY_CREATOR = [...PROJECTS, 'local_community'] as const satisfies readonly GroupKind[]
 
 /**
  * The same as a filter: the groups the person manages. A write that carries it changes
@@ -282,7 +308,7 @@ export function managedBy(person: Person): Prisma.GroupWhereInput {
   return {
     OR: [
       { leadId: person.id },
-      { kind: { in: [...PROJECTS] }, creatorId: person.id },
+      { kind: { in: [...BY_CREATOR] }, creatorId: person.id },
       // Only a project has a team.
       { team: { leadId: person.id } },
     ],

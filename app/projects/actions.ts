@@ -3,7 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
-import { admitAdmin, joinOpen, leave } from '@/data/memberships'
+import { getGroup } from '@/data/groups'
+import { admitAdmin, applyTo, joinOpen, leave } from '@/data/memberships'
 import { setStepDone } from '@/data/progress'
 import {
   createProject as create,
@@ -12,17 +13,18 @@ import {
   setTaskDone,
   takeTask as take,
 } from '@/data/projects'
-import { APPLICATION_MAX } from '@/lib/applications'
+import { APPLICATION_MAX, notifyReviewers, readApplication } from '@/lib/applications'
 import { syncRolesLogged } from '@/lib/discord'
 import { tellAdminsOfRequest } from '@/lib/hub'
-import { groupPath, newProjectPath, stepPath } from '@/lib/links'
+import { applyPath, groupPath, newProjectPath, stepPath } from '@/lib/links'
 import { readProject } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
 import { lines, oneLine } from '@/lib/text'
 
 // What a volunteer does in a project or a team from its page (the project ",create hub v2",
-// Spec 12, 14; P 15): join, leave and withdraw; a step's done mark; a collab's tasks; and,
-// for a project, creating it, asking to list it and ending it. Each changes what other pages
+// Spec 12, 14; P 15, 17): join, apply, leave and withdraw; a step's done mark; a collab's
+// tasks; and, for a project, creating it, asking to list it and ending it. What only a team
+// has (creating a community, its application to become a local group) is app/teams/actions.ts. Each changes what other pages
 // show too (the cards of Projects): `revalidatePath` makes the browser fetch every page
 // afresh, also on the way back.
 
@@ -44,6 +46,24 @@ export async function joinAsAdmin(formData: FormData): Promise<void> {
   if (group) after(() => syncRolesLogged(person.id))
   revalidatePath('/', 'layout')
   redirect(group ? groupPath(group) : '/')
+}
+
+/**
+ * "Send application", on an apply page (rule 12): the application waits, whoever reviews it is
+ * told after the response, and the page of what was applied to says what follows. One that
+ * cannot be sent (the person is in it or waits already, or leads it) goes to that page as it
+ * is.
+ */
+export async function sendApplication(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const group = await getGroup(person, oneLine(formData.get('slug')))
+  if (!group) redirect('/')
+  const written = readApplication(group, formData)
+  if (!written) redirect(`${applyPath(group)}?error=1`)
+  const application = await applyTo(person, group.id, written.text, written.answers)
+  if (application) after(() => notifyReviewers(application))
+  revalidatePath('/', 'layout')
+  redirect(groupPath(group))
 }
 
 /**

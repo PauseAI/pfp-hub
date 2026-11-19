@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { HubFrame } from '@/components/hub-frame'
 import { ProjectCard } from '@/components/project-card'
+import { NearbyTeam } from '@/components/team-card'
 import {
   button,
   Grid,
@@ -14,6 +15,7 @@ import { AnswersCallout, MonthEnd } from '@/components/way-in'
 import { listRequests, trialMonthOf } from '@/data/hub'
 import { listWaiting } from '@/data/memberships'
 import { listProjects } from '@/data/projects'
+import { listTeams } from '@/data/teams'
 import { firstNameOf } from '@/lib/format'
 import { newProjectPath } from '@/lib/links'
 import { hasAnswers } from '@/lib/profile'
@@ -21,7 +23,8 @@ import { requireInHub } from '@/lib/session'
 
 // Projects, the page the hub opens on (P 14; Spec 21), top to bottom: what the hub asks at
 // this moment, if anything (components/way-in.tsx: whether to become a permanent member, once
-// the trial month is over; the application's answers of whoever came in without them); your
+// the trial month is over; the application's answers of whoever came in without them; and for
+// whoever is in no local team the nearest one within 50 miles, with its way in: P 14.4); your
 // projects, Get started among them from the first minute; the recommended projects you are
 // not in, with the way to all of them; "Create a project" and "Past projects". An admin has
 // three tools beside the title: every application and request that waits, with their number,
@@ -29,13 +32,17 @@ import { requireInHub } from '@/lib/session'
 // add, the announcement bar included.
 export default async function ProjectsPage() {
   const person = await requireInHub()
-  const [{ yours, recommended }, waiting, requests, month] = await Promise.all([
+  const [{ yours, recommended }, teams, waiting, requests, month] = await Promise.all([
     listProjects(person),
+    listTeams(person),
     listWaiting(person),
     listRequests(person),
     trialMonthOf(person),
   ])
   const first = firstNameOf(person.name)
+  const near = teams.inLocal ? undefined : teams.nearby.at(0)
+  const asksMonth = month === 'over' || month === 'requested'
+  const asksAnswers = !hasAnswers(person)
 
   return (
     <HubFrame person={person} tab="projects" wide>
@@ -63,8 +70,10 @@ export default async function ProjectsPage() {
           )
         }
       >
-        {month && month !== 'running' && <MonthEnd month={month} />}
-        {!hasAnswers(person) && <AnswersCallout />}
+        {asksMonth && <MonthEnd month={month} />}
+        {asksAnswers && <AnswersCallout />}
+        {/* Its way in is the page's main action unless the hub asks something above it. */}
+        {near && <NearbyTeam team={near} label="Near you" main={!asksMonth && !asksAnswers} />}
       </PageHead>
 
       <Section title="Your projects" testId="yours">

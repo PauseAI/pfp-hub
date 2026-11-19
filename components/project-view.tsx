@@ -9,18 +9,18 @@ import {
   markTaskDone,
   takeTask,
   undoTaskDone,
-  withdrawApplication,
 } from '@/app/projects/actions'
 import type { Person } from '@/data/people'
 import type { ProjectPage } from '@/data/projects'
-import { discordLink, discordOn } from '@/lib/discord'
+import { discordOn } from '@/lib/discord'
 import { env } from '@/lib/env'
 import { eventDayLabel, firstNameOf, minutesLabel } from '@/lib/format'
 import { applyPath, groupPath, managePath, profilePath, stepPath } from '@/lib/links'
-import { ConnectDiscord, DiscordConsent, DiscordNotice } from './discord'
+import { DiscordNotice } from './discord'
 import { EventMark, KIND } from './group-cards'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
+import { Act, DiscordBar, Foot, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
 import { ProjectBadge } from './project-card'
 import {
@@ -180,7 +180,16 @@ export function ProjectView({
 
       {(project.leave || project.canList || project.canEnd) && (
         <div className="mt-12 flex flex-col gap-4">
-          {project.leave && <Leave project={project} admin={person.isAdmin} />}
+          {project.leave && (
+            <Leave
+              action={leaveGroup}
+              what="project"
+              name={project.name}
+              slug={project.slug}
+              lead={project.leave === 'lead'}
+              admin={person.isAdmin}
+            />
+          )}
           {project.canList && (
             <Foot summary="List it for everyone" testId="list">
               <p>
@@ -218,51 +227,6 @@ export function ProjectView({
 }
 
 type Action = (formData: FormData) => Promise<void>
-
-/** A button that does one thing to the project at `slug`: a form of its own. */
-function Act({
-  action,
-  slug,
-  how,
-  className = button.secondary,
-  testId,
-  children,
-}: {
-  action: Action
-  slug: string
-  how?: string
-  className?: string
-  testId: string
-  children: ReactNode
-}) {
-  return (
-    <form action={action}>
-      <input type="hidden" name="slug" value={slug} />
-      {how && <input type="hidden" name="how" value={how} />}
-      <button className={className} data-testid={testId}>
-        {children}
-      </button>
-    </form>
-  )
-}
-
-/** At the foot of the page: a quiet line that opens what it does, so that no click does it alone. */
-function Foot({
-  summary,
-  testId,
-  children,
-}: {
-  summary: string
-  testId: string
-  children: ReactNode
-}) {
-  return (
-    <details data-testid={testId}>
-      <summary className={quietAction}>{summary}</summary>
-      <div className="mt-3 flex flex-col gap-3">{children}</div>
-    </details>
-  )
-}
 
 /**
  * The one main action, beside the title (P 15.3), for whoever is not in the project: Join with
@@ -321,104 +285,6 @@ function MainAction({ project }: { project: ProjectPage }) {
     )
   }
   return null
-}
-
-/** What follows a sent application, until whoever manages the project has decided. */
-function Pending({ slug, reviewer }: { slug: string; reviewer?: string }) {
-  return (
-    <section
-      className="mt-[22px] border-2 border-ink bg-paper p-[18px] sm:px-6 sm:py-5"
-      data-testid="pending"
-    >
-      <p>
-        {reviewer ? firstNameOf(reviewer) : 'The core team'} usually reviews applications within two
-        days.
-      </p>
-      <details className="mt-3" data-testid="withdraw">
-        <summary className={quietAction}>Withdraw application</summary>
-        <div className="mt-3">
-          <Act
-            action={withdrawApplication}
-            slug={slug}
-            className={button.danger}
-            testId="withdraw-confirm"
-          >
-            Withdraw
-          </Act>
-        </div>
-      </details>
-    </section>
-  )
-}
-
-/**
- * The Discord channel a member has (Spec 17): the project's own where it is listed for
- * everyone, its team's on a team's project. One bar in Discord's blurple: "Connect Discord"
- * with the line on what Discord asks, until the person has connected; then the way to the
- * channel.
- */
-function DiscordBar({
-  person,
-  channel,
-  back,
-}: {
-  person: Person
-  channel: NonNullable<ProjectPage['discord']>
-  back: string
-}) {
-  const connected = person.discordUserId !== null
-  return (
-    <section
-      className="mt-[22px] flex flex-wrap items-center justify-between gap-x-5 gap-y-3 bg-[#5865F2] px-[18px] py-4 text-white sm:px-6"
-      data-testid="discord"
-    >
-      <div className="min-w-0 flex-1 basis-[260px]">
-        <p className="text-xl leading-tight font-extrabold">{channel.name} on Discord</p>
-        {!connected && <DiscordConsent className="mt-1 text-white/85" />}
-      </div>
-      {connected ? (
-        <a
-          href={discordLink(channel.channelId)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`${button.onDiscord} min-w-[150px]`}
-          data-testid="open-discord"
-        >
-          {channel.channelId ? 'Open channel' : 'Open Discord'}
-        </a>
-      ) : (
-        <ConnectDiscord back={back} className={button.onDiscord} />
-      )}
-    </section>
-  )
-}
-
-/**
- * Leave, at the foot of the page (rule 21): it opens the button that takes the person out.
- * Its lead leaves only once someone else leads it, and is told how.
- */
-function Leave({ project, admin }: { project: ProjectPage; admin: boolean }) {
-  return (
-    <Foot summary="Leave project" testId="leave">
-      {project.leave === 'lead' ? (
-        <p data-testid="leave-lead">
-          You lead {project.name}.{' '}
-          {admin
-            ? 'To leave, name another lead in Manage first.'
-            : 'Before you can leave, someone else has to take over. Write to us with the Feedback button in the corner of this page.'}
-        </p>
-      ) : (
-        <Act
-          action={leaveGroup}
-          slug={project.slug}
-          className={button.danger}
-          testId="leave-confirm"
-        >
-          Leave
-        </Act>
-      )}
-    </Foot>
-  )
 }
 
 /**
