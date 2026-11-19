@@ -120,7 +120,7 @@ describe('the emails', () => {
     await notifyApplicant({ status: 'member', group, applicant, decider })
 
     expect(outbox).toMatchObject([{ to: 'jo@example.com', subject: 'You’re in: Town halls' }])
-    expect(outbox[0].text).toContain('https://hub.test/s/town-halls')
+    expect(outbox[0].text).toContain('https://hub.test/projects/town-halls')
     expect(outbox[0].replyTo).toBeUndefined()
   })
 

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { join, joinAsAdmin, leaveGroup, withdrawApplication } from '@/app/s/[slug]/actions'
+import { join, joinAsAdmin, leaveGroup, withdrawApplication } from '@/app/projects/actions'
 import type { GroupPage } from '@/data/groups'
 import { listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'

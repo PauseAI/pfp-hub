@@ -22,6 +22,16 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }]
   },
+  // What was a stream before v2 is a project, and its old address leads to its new page (the
+  // project ",create hub v2", Spec 13.6): links in emails and in the texts of steps still work.
+  async redirects() {
+    return [
+      { source: '/s/:slug', destination: '/projects/:slug', permanent: true },
+      { source: '/s/:slug/:step', destination: '/projects/:slug/:step', permanent: true },
+      { source: '/streams', destination: '/projects/browse', permanent: true },
+      { source: '/past', destination: '/projects/past', permanent: true },
+    ]
+  },
 }
 
 export default nextConfig

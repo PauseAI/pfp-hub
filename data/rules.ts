@@ -1,5 +1,5 @@
 import type { Group, MembershipStatus, Prisma } from '@/generated/prisma/client'
-import { PROJECTS, TEAMS, type Joining } from '@/lib/kinds'
+import { isProject, PROJECTS, TEAMS, type Joining } from '@/lib/kinds'
 import type { Person } from './people'
 
 /**
@@ -116,6 +116,43 @@ import type { Person } from './people'
  *     or a team, is deleted 30 days after the rejection, with its record, unless they have
  *     applied again or got in since.
  *
+ * Projects (data/projects.ts; Spec 12 and 14, P 14 to 16), tested in projects.test.ts:
+ *
+ * 29. A project is managed by its creator, by its team's lead and by the lead an admin named
+ *     for it, besides admins: where 4, 10, 13 and 19 say "the lead of a group", read for a
+ *     project "whoever manages it". A new application to it is told to the first of them
+ *     there is: its lead, its creator, its team's lead, else the admins.
+ * 30. What stands in a list: a project is among the national projects once it is listed and
+ *     while it has not ended; among the past projects once it has ended, if it is listed or
+ *     the person's own. An unlisted project stands in no list but that of its own people
+ *     (whoever is in it, waits on it, created or leads it, or has a task in it), and anyone in
+ *     the hub who has its address opens it. A template shows to whoever manages it alone,
+ *     takes nobody, and gives everyone in the hub what "Create from template" copies. The
+ *     quest that comes with a local community shows to whoever is in one, once it has steps:
+ *     they are in it as everyone is in Get started (7), and nobody else sees it.
+ * 31. Whoever opens a project reads all of it: its steps with their how-tos and resources,
+ *     its tasks with whose each is, a collab's members (whatever 7 says of a project anybody
+ *     joins), its resources. Its instructions, its Discord channel and, of a team's project,
+ *     its team's channel are its members'.
+ * 32. A team's project is joined, or applied to, by the members of its team alone (7, 12).
+ * 33. Anyone in the hub creates a project: a quest or a collab, joined with one click or by
+ *     application with their questions, on its own or as a project of a team they are a
+ *     member of, from nothing or from a template, whose kind, time, resources and steps or
+ *     tasks it copies. They are its creator and a member, and it is unlisted.
+ * 34. The creator of a project outside a team asks to list it for everyone, when creating it
+ *     or later, and again after a refusal: the request waits for the admins.
+ * 35. Whoever manages a project ends it, as done or cancelled: it is a past project, takes
+ *     nobody, and nothing of it is deleted. Not a quest nobody joins, and not a template.
+ * 36. A member of a collab takes a task that is open; whoever has a task marks it done, or
+ *     not done again. Nobody takes a task another has, and no task changes in a project that
+ *     has ended.
+ * 37. A step that asks for a report is marked done with one, which is saved with the done
+ *     mark and is the person's own to read. A step whose action is "Connect Discord" is done
+ *     for whoever has connected. A workshop, an event with its recording, is done after its
+ *     day too.
+ * 38. When a membership ends (19, 21), the open tasks of whoever left are open again; with a
+ *     team's, also their memberships and applications in the team's projects (32).
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).
@@ -123,6 +160,22 @@ import type { Person } from './people'
  */
 
 type Led = Pick<Group, 'leadId'>
+
+/**
+ * What says who manages a group (rules 4 and 29): its lead; of a project also its creator and
+ * its team's lead.
+ */
+export type Managed = Pick<Group, 'kind' | 'leadId' | 'creatorId'> & {
+  team: Led | null
+}
+
+/** The same as what a query selects. */
+export const MANAGED = {
+  kind: true,
+  leadId: true,
+  creatorId: true,
+  team: { select: { leadId: true } },
+} satisfies Prisma.GroupSelect
 
 /** Rule 22: whether the person is in the hub: a trial member or a member. */
 export function inHub(person: Pick<Person, 'standing'>): boolean {
@@ -178,21 +231,45 @@ export const LEAVABLE = {
 export const FOR_EVERYONE = { enrolls: 'everyone' } satisfies Prisma.GroupWhereInput
 
 /**
- * Rules 2 and 7: the person's own status in a group, from their membership, if any: in Get
- * started everyone is a member. The quest that comes with a local community is nobody's yet
- * (the project ",create hub v2", Spec 12).
+ * Rule 30: the quest that comes with a local community, as whoever is in one sees it: once it
+ * has steps (the project ",create hub v2", Spec 13.5).
+ */
+export const FOR_COMMUNITIES = {
+  enrolls: 'communities',
+  hidden: false,
+  steps: { some: {} },
+} satisfies Prisma.GroupWhereInput
+
+/** Rule 30: being in a local community, as a filter on a person's memberships. */
+export const IN_COMMUNITY = {
+  status: 'member',
+  group: { kind: 'local_community' },
+} satisfies Prisma.MembershipWhereInput
+
+/**
+ * Rules 2, 7 and 30: the person's own status in a group, from their membership, if any: in
+ * Get started everyone is a member, and in the quest that comes with a local community
+ * whoever is in one (`inCommunity`: data/groups.ts).
  */
 export function statusIn(
   group: Pick<Joining, 'enrolls'>,
   own: { status: MembershipStatus }[],
+  inCommunity = false,
 ): MembershipStatus | null {
   if (group.enrolls === 'everyone') return 'member'
-  return group.enrolls === null ? (own[0]?.status ?? null) : null
+  if (group.enrolls === 'communities') return inCommunity ? 'member' : null
+  return own[0]?.status ?? null
 }
 
-/** Rules 4, 5 and 10: the group's lead, or an admin. */
-export function canManage(person: Person, group: Led): boolean {
-  return inHub(person) && (person.isAdmin || group.leadId === person.id)
+/**
+ * Rules 4, 5, 10 and 29: an admin, the group's lead, and of a project its creator and its
+ * team's lead.
+ */
+export function canManage(person: Person, group: Managed): boolean {
+  if (!inHub(person)) return false
+  if (person.isAdmin || group.leadId === person.id) return true
+  if (!isProject(group.kind)) return false
+  return group.creatorId === person.id || group.team?.leadId === person.id
 }
 
 /**
@@ -201,22 +278,49 @@ export function canManage(person: Person, group: Led): boolean {
  */
 export function managedBy(person: Person): Prisma.GroupWhereInput {
   if (!inHub(person)) return NOTHING
-  return person.isAdmin ? {} : { leadId: person.id }
+  if (person.isAdmin) return {}
+  return {
+    OR: [
+      { leadId: person.id },
+      { kind: { in: [...PROJECTS] }, creatorId: person.id },
+      // Only a project has a team.
+      { team: { leadId: person.id } },
+    ],
+  }
 }
 
 /**
- * Rules 14 and 22: the groups the person may see at all: every one they manage, and those not
- * hidden; none for whoever is not in the hub.
+ * Rules 14, 22 and 30: the groups the person may see at all: every one they manage; those
+ * that are neither hidden nor a template; and of the quests nobody joins Get started, and for
+ * whoever is in a local community (`inCommunity`) the quest that comes with one. None for
+ * whoever is not in the hub.
  */
-export function visibleTo(person: Person): Prisma.GroupWhereInput {
+export function visibleTo(person: Person, inCommunity = false): Prisma.GroupWhereInput {
   if (!inHub(person)) return NOTHING
-  return person.isAdmin ? {} : { OR: [{ hidden: false }, { leadId: person.id }] }
+  if (person.isAdmin) return {}
+  const open = {
+    hidden: false,
+    template: false,
+    OR: [{ enrolls: null }, FOR_EVERYONE],
+  } satisfies Prisma.GroupWhereInput
+  return { OR: [open, managedBy(person), ...(inCommunity ? [FOR_COMMUNITIES] : [])] }
+}
+
+/** Rule 32: the groups the person may get into, as far as a team decides it. */
+export function joinableBy(person: Person): Prisma.GroupWhereInput {
+  return {
+    template: false,
+    OR: [
+      { teamId: null },
+      { team: { memberships: { some: { userId: person.id, status: 'member' } } } },
+    ],
+  }
 }
 
 /** Rule 3: `membership` is the person's own status in the group, null if they have none. */
 export function seesMemberContent(
   person: Person,
-  group: Led,
+  group: Managed,
   membership: MembershipStatus | null,
 ): boolean {
   return inHub(person) && (membership === 'member' || canManage(person, group))

@@ -333,7 +333,7 @@ async function main() {
     '/projects',
     '/people',
     '/me',
-    '/s/social-media',
+    '/projects/social-media',
     '/manage',
     '/applications',
   ]) {
@@ -476,20 +476,20 @@ async function main() {
   check(
     'Create with the box ticked adds a quest that anybody joins, listed, with what the form held, and opens its page',
     added.status === 303 &&
-      added.headers.get('location') === '/s/social-media' &&
+      added.headers.get('location') === '/projects/social-media' &&
       group('kind, by_application, listed, description') === 'quest|f|t|Do it **now**',
   )
   const contentForm = await page('/manage/social-media')
   const content = formOf(contentForm.html, 'manage-form')
   content.set('name', 'Social media')
   content.set('description', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)')
-  content.set('resources', 'Kept for members')
+  content.set('instructions', 'Kept for members')
   const filled = await post('/manage/social-media', content, { cookie })
   check(
     'Save comes back to Manage, with the content in the database',
     filled.status === 303 &&
       filled.headers.get('location') === '/manage/social-media?saved=1' &&
-      group('kind, resources') === 'quest|Kept for members',
+      group('kind, instructions') === 'quest|Kept for members',
   )
   const stepForm = await page('/manage/social-media/step')
   const step1 = formOf(stepForm.html, 'step-form')
@@ -512,15 +512,15 @@ async function main() {
   // A form that stands open while somebody else saves takes nothing back: of what it sends,
   // only what its user changed is written.
   const reopened = formOf((await page('/manage/social-media')).html, 'manage-form')
-  sql("update groups set resources = 'Saved by somebody else' where slug = 'social-media'")
+  sql("update groups set instructions = 'Saved by somebody else' where slug = 'social-media'")
   reopened.set('description', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)!')
-  reopened.set('resources', 'Kept for members')
+  reopened.set('instructions', 'Kept for members')
   await post('/manage/social-media', reopened, { cookie })
   check(
     'a form opened earlier writes what was changed in it, and nothing else',
-    group('resources, right(description, 6)') === 'Saved by somebody else|tool)!',
+    group('instructions, right(description, 6)') === 'Saved by somebody else|tool)!',
   )
-  sql("update groups set resources = 'Kept for members' where slug = 'social-media'")
+  sql("update groups set instructions = 'Kept for members' where slug = 'social-media'")
   asAdmin(false)
   content.set('name', 'Taken over')
   const refused = await post('/manage/social-media', content, { cookie })
@@ -532,7 +532,7 @@ async function main() {
   )
 
   console.log('The pages')
-  const outside = await page('/s/social-media')
+  const outside = await page('/projects/social-media')
   check(
     'a page renders its markdown, and none of its HTML',
     outside.status === 200 &&
@@ -541,33 +541,33 @@ async function main() {
       outside.html.includes('&lt;b&gt;raw&lt;/b&gt;'),
   )
   check('what is kept for members is not on it', !outside.html.includes('Kept for members'))
-  const joining = await post('/s/social-media', formOf(outside.html), { cookie })
+  const joining = await post('/projects/social-media', formOf(outside.html), { cookie })
   check(
     'Join makes a member at once',
     joining.status === 303 &&
-      joining.headers.get('location') === '/s/social-media' &&
+      joining.headers.get('location') === '/projects/social-media' &&
       sql('select status from memberships') === 'member',
   )
-  const inside = await page('/s/social-media')
+  const inside = await page('/projects/social-media')
   check(
     'a member gets the member parts and their progress',
     inside.html.includes('Kept for members') && inside.html.includes('0 of 1 done'),
   )
-  const step = await page('/s/social-media/1')
+  const step = await page('/projects/social-media/1')
   check(
     'a step’s page has its action and Mark done',
     step.status === 200 &&
       step.html.includes('Open example.org') &&
       step.html.includes('Mark done'),
   )
-  const marked = await post('/s/social-media/1', formOf(step.html), { cookie })
+  const marked = await post('/projects/social-media/1', formOf(step.html), { cookie })
   check(
     'Mark done is recorded',
     marked.status === 303 &&
-      marked.headers.get('location') === '/s/social-media/1' &&
+      marked.headers.get('location') === '/projects/social-media/1' &&
       sql('select count(*) from step_progress') === '1',
   )
-  check('the main page shows it', (await page('/projects')).html.includes('All steps done'))
+  check('Projects shows it', (await page('/projects')).html.includes('1 of 1 steps done'))
   // Get started, the quest everyone is in, without a membership; its first step is an event.
   sql(
     "insert into groups (id, kind, enrolls, listed, name, slug, updated_at) values ('gs', 'quest', 'everyone', true, 'Get started', 'getting-started', now())",
@@ -578,11 +578,12 @@ async function main() {
   const withStart = (await page('/projects')).html
   check(
     'everyone is in Get started, without a click, its event up next',
-    withStart.includes('Your current activities') &&
-      withStart.indexOf('Get started') < withStart.indexOf('Social media') &&
+    withStart.includes('Your projects') &&
+      withStart.includes('card-social-media') &&
+      withStart.indexOf('card-getting-started') < withStart.indexOf('card-social-media') &&
       withStart.includes('RSVP for the call'),
   )
-  const event = await page('/s/getting-started/1')
+  const event = await page('/projects/getting-started/1')
   check(
     'an event’s page has RSVP and “I’ve RSVPed”',
     event.status === 200 &&
@@ -590,7 +591,7 @@ async function main() {
       event.html.includes('I’ve RSVPed') &&
       !event.html.includes('data-testid="join"'),
   )
-  const rsvped = await post('/s/getting-started/1', formOf(event.html), { cookie })
+  const rsvped = await post('/projects/getting-started/1', formOf(event.html), { cookie })
   check(
     'marking it is recorded, and nobody became a member',
     rsvped.status === 303 &&
@@ -605,7 +606,16 @@ async function main() {
     const { status, html } = await page(path)
     check(`${path} is served`, status === 200 && html.includes(text))
   }
-  check('an address nobody has answers 404', (await page('/s/no-such-stream')).status === 404)
+  check(
+    'an address nobody has answers 404',
+    (await page('/projects/no-such-project')).status === 404,
+  )
+  const old = await get('/s/social-media/1', { cookie })
+  check(
+    'a stream’s old address leads to its new page',
+    old.status === 308 && old.headers.get('location') === '/projects/social-media/1',
+    `${old.status} ${old.headers.get('location')}`,
+  )
   const me = await page('/me')
   check('/me is the person’s profile', me.status === 200 && me.html.includes('Smoke Test'))
 
@@ -618,15 +628,15 @@ async function main() {
     const token = new URL(printed).searchParams.get('token')
     return `/sign-in/link?token=${token}&next=${encodeURIComponent(next)}`
   }
-  const stepLink = linkFor('second@example.com', '/s/social-media/1')
+  const stepLink = linkFor('second@example.com', '/projects/social-media/1')
   const arrived = await post(stepLink, formOf(await (await get(stepLink)).text()))
   const second = cookieOf(arrived)
   check(
     'the button of a link that was sent for from a page goes on to that page',
-    arrived.status === 303 && arrived.headers.get('location') === '/s/social-media/1',
+    arrived.status === 303 && arrived.headers.get('location') === '/projects/social-media/1',
     arrived.headers.get('location'),
   )
-  const held = await get('/s/social-media/1', { cookie: second })
+  const held = await get('/projects/social-media/1', { cookie: second })
   check(
     'which is closed to whoever has only signed up: the application comes first',
     held.status === 307 && held.headers.get('location') === '/apply',
@@ -686,11 +696,11 @@ async function main() {
   check(
     'which lets in at once, as a trial member who came in through the link, and leads on to its page',
     entered.status === 303 &&
-      entered.headers.get('location') === '/s/social-media' &&
+      entered.headers.get('location') === '/projects/social-media' &&
       sql(
         "select standing, direct_link_id is not null from users where email = 'second@example.com'",
       ) === 'trial|t' &&
-      (await get('/s/social-media/1', { cookie: second })).status === 200,
+      (await get('/projects/social-media/1', { cookie: second })).status === 200,
     entered.headers.get('location'),
   )
   const ended = await post(
@@ -742,10 +752,10 @@ async function main() {
   console.log('Feedback')
   const feedback = formOf(step.html, 'feedback-form')
   feedback.set('text', 'Smoke feedback')
-  const sent = await post('/s/social-media/1', feedback, { cookie })
+  const sent = await post('/projects/social-media/1', feedback, { cookie })
   check(
     'the feedback button’s form, sent without JavaScript, is stored with its page',
-    sent.status === 200 && sql('select page from feedback') === '/s/social-media/1',
+    sent.status === 200 && sql('select page from feedback') === '/projects/social-media/1',
     sent.status,
   )
 

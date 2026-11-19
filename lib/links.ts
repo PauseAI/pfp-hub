@@ -22,7 +22,7 @@ export const NEARBY_MILES = 50
  */
 export const START_A_GROUP_SLUG = 'start-a-local-group'
 
-// A page of the hub, as the hub writes its addresses: /, /groups, /s/town-halls/2,
+// A page of the hub, as the hub writes its addresses: /, /groups, /projects/town-halls/2,
 // /manage/town-halls/step?id=…. Nothing with dots, backslashes, empty segments or escapes,
 // which a browser may read as another site (//example.org, /..//example.org).
 const HUB_PAGE = /^\/$|^(?:\/[A-Za-z0-9_-]+)+\/?(?:\?[A-Za-z0-9_=&-]*)?$/
@@ -57,8 +57,8 @@ export function withNext(path: string, next: unknown): string {
 }
 
 const PREFIX: Record<GroupKind, string> = {
-  quest: '/s/',
-  collab: '/s/',
+  quest: '/projects/',
+  collab: '/projects/',
   local_community: '/g/',
   local_group: '/g/',
   national_team: '/g/',
@@ -66,11 +66,27 @@ const PREFIX: Record<GroupKind, string> = {
 }
 
 /**
- * A group's page, at the addresses of before v2 until its pages are there: /s/… for a
- * project, /g/… for a team, /v/… the vacancy.
+ * A group's page: /projects/… for a project (P; Spec 21), and at the addresses of before v2
+ * until their pages are there, /g/… for a team and /v/… the vacancy.
  */
 export function groupPath(group: { kind: GroupKind; slug: string }): string {
   return PREFIX[group.kind] + encodeURIComponent(group.slug)
+}
+
+/**
+ * What stands below /projects/ and /teams/ beside the pages of projects and teams: no
+ * project or team gets one of these as its address (lib/manage.ts, `isSlug`).
+ */
+export const RESERVED_SLUGS: readonly string[] = ['browse', 'new', 'past', 'local', 'lead']
+
+/** "Create a project": the form, empty or filled in from a template (P 15.4). */
+export function newProjectPath(template?: string): string {
+  return template ? `/projects/new?template=${encodeURIComponent(template)}` : '/projects/new'
+}
+
+/** A person's profile. */
+export function profilePath(id: string): string {
+  return `/people/${encodeURIComponent(id)}`
 }
 
 /** A step's page: its number among its group's steps, from 1. */
@@ -101,7 +117,13 @@ export function directLinkPath(token: string): string {
   return `/join/${encodeURIComponent(token)}`
 }
 
-/** The apply page of a stream, a local group or a vacancy (Spec 14, 16). */
-export function applyPath(group: { slug: string }): string {
-  return `/apply/${encodeURIComponent(group.slug)}`
+/**
+ * The apply page of what is joined by application: a project's below its page (P 15.3), a
+ * team's and the vacancy's at the address of before v2.
+ */
+export function applyPath(group: { kind: GroupKind; slug: string }): string {
+  const slug = encodeURIComponent(group.slug)
+  return group.kind === 'quest' || group.kind === 'collab'
+    ? `/projects/${slug}/apply`
+    : `/apply/${slug}`
 }

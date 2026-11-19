@@ -14,6 +14,10 @@ export const NEW_REQUEST = {
     subject: 'New request to become a permanent member',
     text: 'A trial member has asked to become a permanent member.',
   },
+  listing: {
+    subject: 'New request to list a project',
+    text: 'A volunteer has asked to list their project for everyone.',
+  },
 }
 
 /** To every admin: an application to the hub, or a request to become a member, came in. */

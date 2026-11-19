@@ -2,6 +2,7 @@ import { Prisma, type GroupKind } from '@/generated/prisma/client'
 import { dateOfDay, dayOfDate, hasPassed, hubToday } from '@/lib/days'
 import { hasLead, hasSteps, isProject } from '@/lib/kinds'
 import {
+  isSlug,
   slugOf,
   type Added,
   type GroupContent,
@@ -304,25 +305,41 @@ export async function addGroup(
   if (twin) return { ...twin, leadUnknown }
   // A membership that begins without an application; the action gives the Discord role.
   const admitted = { status: 'member', decidedAt: new Date(), decidedById: person.id } as const
+  const { id, slug } = await createAtFreeAddress(kind, name, (slug) =>
+    prisma.group.create({
+      data: {
+        ...contentFields(content),
+        name,
+        kind,
+        byApplication,
+        listed: isProject(kind),
+        slug,
+        hidden,
+        leadId,
+        memberships: leadId ? { create: { userId: leadId, ...admitted } } : undefined,
+      },
+      select: { id: true, slug: true },
+    }),
+  )
+  return { id, kind, slug, leadUnknown }
+}
+
+/**
+ * Creates a group at the first free address its name gives: "Town halls" is town-halls, a
+ * second one town-halls-2; never an address the hub keeps for its own pages (`isSlug`).
+ * `create` writes the group at the address it is given.
+ */
+export async function createAtFreeAddress<Created>(
+  kind: GroupKind,
+  name: string,
+  create: (slug: string) => Promise<Created>,
+): Promise<Created> {
   const base = slugOf(name) || UNNAMED[kind]
   for (let n = 1; n <= 100; n++) {
     const slug = n === 1 ? base : `${base.slice(0, 56).replace(/-+$/, '')}-${n}`
+    if (!isSlug(slug)) continue
     try {
-      const { id } = await prisma.group.create({
-        data: {
-          ...contentFields(content),
-          name,
-          kind,
-          byApplication,
-          listed: isProject(kind),
-          slug,
-          hidden,
-          leadId,
-          memberships: leadId ? { create: { userId: leadId, ...admitted } } : undefined,
-        },
-        select: { id: true },
-      })
-      return { id, kind, slug, leadUnknown }
+      return await create(slug)
     } catch (error) {
       // P2002: the address is another group's, and the next is tried.
       if (!isCode(error, 'P2002')) throw error

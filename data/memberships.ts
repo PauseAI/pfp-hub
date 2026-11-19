@@ -1,11 +1,14 @@
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
+import { isProject } from '@/lib/kinds'
 import { listAdminEmails, type Person } from './people'
 import { prisma } from './prisma'
 import {
   canManage,
   inHub,
   isAdmin,
+  joinableBy,
   LEAVABLE,
+  MANAGED,
   managedBy,
   seesMemberContent,
   shares,
@@ -21,23 +24,40 @@ import {
 // actions bring the person's Discord roles up to date (lib/discord.ts). It also ends with the
 // person (data/deletion.ts), whose roles are taken away before. A quest nobody joins has no
 // memberships: whom it enrolls is in it (rule 7); an accepted vacancy makes nobody a member of
-// anything and has no channel.
+// anything and has no channel. With a membership end the person's open tasks, and with a
+// team's what they are in of the team's projects (rule 38: `ending`).
 
 /** The group's lead and the person's own status in it: what rules 3 and 4 are decided on. */
 async function standing(person: Person, groupId: string) {
   const group = await prisma.group.findUnique({
     where: { id: groupId },
     select: {
-      kind: true,
+      ...MANAGED,
       byApplication: true,
       enrolls: true,
-      leadId: true,
       memberships: { where: { userId: person.id }, select: { status: true } },
     },
   })
   if (!group) return null
   const { memberships, ...joining } = group
   return { ...joining, membership: memberships[0]?.status ?? null }
+}
+
+/**
+ * Rule 38: what ends with a person's membership of a group, for the transaction that ends
+ * it: their open tasks there are open again, and with a team's membership go their
+ * memberships and applications in the team's projects, which only its members are in (32),
+ * with their open tasks there.
+ */
+export function ending(tx: Prisma.TransactionClient, userId: string, groupId: string) {
+  const here = { OR: [{ id: groupId }, { teamId: groupId }] } satisfies Prisma.GroupWhereInput
+  return Promise.all([
+    tx.task.updateMany({
+      where: { assigneeId: userId, done: false, group: here },
+      data: { assigneeId: null },
+    }),
+    tx.membership.deleteMany({ where: { userId, group: { teamId: groupId } } }),
+  ])
 }
 
 /**
@@ -155,16 +175,24 @@ export async function listWaiting(person: Person) {
 
 /**
  * Rule 7: joins what anybody joins, at once: a project or a local community that is not
- * joined by application, until it has ended. Returns the group. Anything else is joined by an
- * application that its lead accepts, or not at all (a quest nobody joins): for anything else
- * this returns null and changes nothing, as it does for a hidden one (rule 14).
+ * joined by application, until it has ended; a team's project only from within the team (rule
+ * 32). Returns the group. Anything else is joined by an application that its lead accepts, or
+ * not at all (a quest nobody joins, a template): for anything else this returns null and
+ * changes nothing, as it does for a hidden one (rule 14).
  */
 export async function joinOpen(
   person: Person,
   slug: string,
 ): Promise<{ kind: GroupKind; slug: string } | null> {
   const group = await prisma.group.findFirst({
-    where: { slug, ...LEAVABLE, byApplication: false, ended: null, AND: [visibleTo(person)] },
+    where: {
+      slug,
+      ...LEAVABLE,
+      byApplication: false,
+      ended: null,
+      hidden: false,
+      AND: [visibleTo(person), joinableBy(person)],
+    },
     select: { id: true, kind: true, slug: true },
   })
   if (!group) return null
@@ -243,11 +271,16 @@ const reviewed = {
   name: true,
   slug: true,
   lead: { select: { email: true } },
+  creator: { select: { email: true } },
+  team: { select: { lead: { select: { email: true } } } },
 } as const
 
 export type Application = {
   group: { id: string; kind: GroupKind; name: string; slug: string }
-  /** Whom to tell that it came in: the group's lead, or the admins where it has none. */
+  /**
+   * Whom to tell that it came in (rule 29): the group's lead; of a project without one its
+   * creator, else its team's lead; the admins where there is none of them.
+   */
   reviewers: string[]
 }
 
@@ -256,8 +289,8 @@ export type Application = {
  * national team, a vacancy), with the one text or with their answers to its questions (the
  * caller has read them: lib/applications.ts). One who was rejected applies again, in the same
  * row. Null, changing nothing, for what anybody joins, a quest nobody joins, a group the
- * person leads, is in or waits on, a hidden one, a project that has ended, or one that does
- * not exist.
+ * person leads, is in or waits on, a hidden one, a template, a project that has ended, a
+ * team's project for whoever is not in the team (rule 32), or one that does not exist.
  */
 export async function applyTo(
   person: Person,
@@ -275,6 +308,7 @@ export async function applyTo(
       // Not hidden (rule 14), whoever the person is; and not their own group.
       hidden: false,
       OR: [{ leadId: null }, { leadId: { not: person.id } }],
+      AND: [joinableBy(person)],
     },
     select: reviewed,
   })
@@ -296,8 +330,9 @@ export async function applyTo(
     })
     if (again.count === 0) return null
   }
-  const { lead, ...named } = group
-  const reviewers = lead ? [lead.email] : await listAdminEmails()
+  const { lead, creator, team, ...named } = group
+  const manager = lead ?? (isProject(group.kind) ? (creator ?? team?.lead) : null)
+  const reviewers = manager ? [manager.email] : await listAdminEmails()
   return { group: named, reviewers }
 }
 
@@ -361,16 +396,26 @@ export async function undoDecision(
 ): Promise<{ kind: GroupKind; slug: string; userId: string } | null> {
   const membership = await prisma.membership.findFirst({
     where: { id: membershipId, status: { in: ['member', 'rejected'] }, group: managedBy(person) },
-    select: { userId: true, group: { select: { kind: true, slug: true, leadId: true } } },
+    select: {
+      userId: true,
+      groupId: true,
+      group: { select: { kind: true, slug: true, leadId: true } },
+    },
   })
   if (!membership || membership.userId === membership.group.leadId) return null
-  await prisma.$transaction([
-    prisma.membership.updateMany({
-      where: { id: membershipId, status: { in: ['member', 'rejected'] }, group: managedBy(person) },
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.membership.updateMany({
+      where: { id: membershipId, status: 'member', group: managedBy(person) },
       data: { status: 'pending', decidedAt: null, decidedById: null },
-    }),
+    })
+    // A member no more: what ends with a membership ends (rule 38).
+    if (count > 0) await ending(tx, membership.userId, membership.groupId)
+    await tx.membership.updateMany({
+      where: { id: membershipId, status: 'rejected', group: managedBy(person) },
+      data: { status: 'pending', decidedAt: null, decidedById: null },
+    })
     // Rule 24: an invitation that stood on this acceptance alone is taken back.
-    prisma.user.updateMany({
+    await tx.user.updateMany({
       where: {
         id: membership.userId,
         standing: 'invited',
@@ -380,8 +425,8 @@ export async function undoDecision(
         },
       },
       data: { standing: 'signed_up' },
-    }),
-  ])
+    })
+  })
   const { kind, slug } = membership.group
   return { kind, slug, userId: membership.userId }
 }
@@ -398,15 +443,18 @@ export async function removeMember(
   groupId: string,
   userId: string,
 ): Promise<boolean> {
-  const { count } = await prisma.membership.deleteMany({
-    where: {
-      userId,
-      groupId,
-      status: 'member',
-      group: { AND: [managedBy(person), leftBy(userId)] },
-    },
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.membership.deleteMany({
+      where: {
+        userId,
+        groupId,
+        status: 'member',
+        group: { AND: [managedBy(person), leftBy(userId)] },
+      },
+    })
+    if (count > 0) await ending(tx, userId, groupId)
+    return count > 0
   })
-  return count > 0
 }
 
 /** Rules 19 and 21: the groups whose members leave, or are removed, but for their lead. */
@@ -418,8 +466,8 @@ function leftBy(userId: string): Prisma.GroupWhereInput {
  * Rule 21: the person withdraws their application that waits (`pending`), to a project, a
  * team or a vacancy, or leaves a project or a team they are a member of (`member`), unless
  * they lead it. Their membership is gone, as if there
- * had been none, with what they wrote: they may apply, or join, again, and a member's Discord
- * role ends (the caller's `syncRolesLogged`). Nobody is emailed. Returns the group; null,
+ * had been none, with what they wrote: they may apply, or join, again, a member's open tasks
+ * are open again (rule 38), and their Discord role ends (the caller's `syncRolesLogged`). Nobody is emailed. Returns the group; null,
  * changing nothing, for anything else: also for an application decided in the meantime, and
  * for a lead named in the meantime.
  */
@@ -434,13 +482,18 @@ export async function leave(
     select: { id: true, kind: true, slug: true },
   })
   if (!group) return null
-  const { count } = await prisma.membership.deleteMany({
-    where: {
-      userId: person.id,
-      groupId: group.id,
-      status,
-      ...(status === 'member' && { group: leftBy(person.id) }),
-    },
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.membership.deleteMany({
+      where: {
+        userId: person.id,
+        groupId: group.id,
+        status,
+        ...(status === 'member' && { group: leftBy(person.id) }),
+      },
+    })
+    if (count === 0) return null
+    // A member's open tasks are open again (rule 38).
+    if (status === 'member') await ending(tx, person.id, group.id)
+    return { kind: group.kind, slug: group.slug }
   })
-  return count > 0 ? { kind: group.kind, slug: group.slug } : null
 }

@@ -1,0 +1,148 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { after } from 'next/server'
+import { admitAdmin, joinOpen, leave } from '@/data/memberships'
+import { setStepDone } from '@/data/progress'
+import {
+  createProject as create,
+  endProject as end,
+  requestListing,
+  setTaskDone,
+  takeTask as take,
+} from '@/data/projects'
+import { APPLICATION_MAX } from '@/lib/applications'
+import { syncRolesLogged } from '@/lib/discord'
+import { tellAdminsOfRequest } from '@/lib/hub'
+import { groupPath, newProjectPath, stepPath } from '@/lib/links'
+import { readProject } from '@/lib/projects'
+import { requireInHub } from '@/lib/session'
+import { lines, oneLine } from '@/lib/text'
+
+// What a volunteer does in a project or a team from its page (the project ",create hub v2",
+// Spec 12, 14; P 15): join, leave and withdraw; a step's done mark; a collab's tasks; and,
+// for a project, creating it, asking to list it and ending it. Each changes what other pages
+// show too (the cards of Projects): `revalidatePath` makes the browser fetch every page
+// afresh, also on the way back.
+
+/** The Join button of what anybody joins (rule 7): in at once. */
+export async function join(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const group = await joinOpen(person, oneLine(formData.get('slug')))
+  // A member from here on: their Discord role begins, where the group carries one.
+  if (group) after(() => syncRolesLogged(person.id))
+  revalidatePath('/', 'layout')
+  redirect(group ? groupPath(group) : '/')
+}
+
+/** Join, which an admin has on what others apply to and they are no member of (rule 17). */
+export async function joinAsAdmin(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const group = await admitAdmin(person, oneLine(formData.get('slug')))
+  // A member from here on: their Discord role begins.
+  if (group) after(() => syncRolesLogged(person.id))
+  revalidatePath('/', 'layout')
+  redirect(group ? groupPath(group) : '/')
+}
+
+/**
+ * Leave and Withdraw (rule 21), on the page of what the person is in or waits on: out, and back
+ * to that page, where Apply (or Join) stands again.
+ */
+async function leaveAs(formData: FormData, status: 'pending' | 'member'): Promise<never> {
+  const person = await requireInHub()
+  const group = await leave(person, oneLine(formData.get('slug')), status)
+  // A member's Discord role ends with the membership; an application that waits has none.
+  if (group && status === 'member') after(() => syncRolesLogged(person.id))
+  revalidatePath('/', 'layout')
+  redirect(group ? groupPath(group) : '/')
+}
+
+/** Leave, at the foot of the page of a project or a team the person is a member of. */
+export async function leaveGroup(formData: FormData): Promise<void> {
+  await leaveAs(formData, 'member')
+}
+
+/** Withdraw, below an application that waits. */
+export async function withdrawApplication(formData: FormData): Promise<void> {
+  await leaveAs(formData, 'pending')
+}
+
+async function mark(formData: FormData, done: boolean): Promise<never> {
+  const person = await requireInHub()
+  // A step that asks for a report is done by sending one (Spec 14.2).
+  const report = lines(formData.get('report')).slice(0, APPLICATION_MAX) || null
+  const step = await setStepDone(person, oneLine(formData.get('step')), done, report)
+  revalidatePath('/', 'layout')
+  redirect(step ? stepPath(step, step.number) : '/')
+}
+
+/** Mark done (an event's "I’ve RSVPed", a report's "Send report"), on a step's page. */
+export async function markDone(formData: FormData): Promise<void> {
+  await mark(formData, true)
+}
+
+/** Undo, on the page of a step marked done. */
+export async function undoDone(formData: FormData): Promise<void> {
+  await mark(formData, false)
+}
+
+/** "Take this task", on an open task of a collab the person is in (rule 36). */
+export async function takeTask(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const project = await take(person, oneLine(formData.get('task')))
+  revalidatePath('/', 'layout')
+  redirect(project ? groupPath(project) : '/')
+}
+
+async function markTask(formData: FormData, done: boolean): Promise<never> {
+  const person = await requireInHub()
+  const project = await setTaskDone(person, oneLine(formData.get('task')), done)
+  revalidatePath('/', 'layout')
+  redirect(project ? groupPath(project) : '/')
+}
+
+/** Mark done, on the person's own task. */
+export async function markTaskDone(formData: FormData): Promise<void> {
+  await markTask(formData, true)
+}
+
+/** Undo, on the person's own task that is done. */
+export async function undoTaskDone(formData: FormData): Promise<void> {
+  await markTask(formData, false)
+}
+
+/**
+ * "Create project" (rule 33): the project exists, and its page opens. With "List it for
+ * everyone" ticked the request waits, and the admins are told (Spec 19).
+ */
+export async function createProject(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const read = readProject(formData)
+  const template = oneLine(formData.get('template'))
+  const project = read && (await create(person, read))
+  if (!project) redirect(`${newProjectPath(template || undefined)}${template ? '&' : '?'}error=1`)
+  if (read.list && !read.team) after(() => tellAdminsOfRequest('listing'))
+  revalidatePath('/', 'layout')
+  redirect(groupPath(project))
+}
+
+/** "Send request", below "List it for everyone" at the foot of a creator's own project (rule 34). */
+export async function askListing(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const slug = oneLine(formData.get('slug'))
+  if (await requestListing(person, slug)) after(() => tellAdminsOfRequest('listing'))
+  revalidatePath('/', 'layout')
+  redirect(groupPath({ kind: 'collab', slug }))
+}
+
+/** "Set to Done" and "Set to Cancelled", below "End project" (rule 35): a past project. */
+export async function endProject(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const how = oneLine(formData.get('how'))
+  const slug = oneLine(formData.get('slug'))
+  const project = how === 'done' || how === 'cancelled' ? await end(person, slug, how) : null
+  revalidatePath('/', 'layout')
+  redirect(project ? groupPath(project) : '/')
+}

@@ -53,7 +53,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'member',
     'curtis',
-    'a member: in the Asheville community, through Talk to friends with its report',
+    'a member: in the Asheville community, through Talk to friends with its report, waits on T-shirts and stickers',
   ],
   ['team-lead', 'alicia', 'leads the Community engagement team; two applications wait'],
   ['group-lead', 'walt', 'leads the Greenville group; one application waits'],

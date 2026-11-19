@@ -27,6 +27,11 @@ export function initialsOf(name: string, email = ''): string {
   return (initials || Array.from(email)[0] || '?').toUpperCase()
 }
 
+/** The line on a card: the first paragraph of a description. */
+export function lineOf(description: string): string {
+  return description.trim().split(/\n\s*\n/)[0] ?? ''
+}
+
 /** The time a step takes: "20 min", "1 hour", "1.5 hours". */
 export function minutesLabel(minutes: number): string {
   if (minutes < 60) return `${minutes} min`

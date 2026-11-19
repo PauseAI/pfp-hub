@@ -843,8 +843,8 @@ export const PROJECTS: readonly Project[] = [
     members: ['mei', 'priya'],
     applied: [
       [
-        'caleb',
-        ['Film the unboxing and cut a clip for our accounts.', 'No, but I’ve ordered band shirts.'],
+        'curtis',
+        ['Hand them out at the Asheville table.', 'No, but I’ve ordered shirts for my crew.'],
       ],
       [
         'tasha',

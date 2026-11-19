@@ -25,12 +25,18 @@ export const dayOfDate = (date: Date | null): string | null =>
   date && date.toISOString().slice(0, 10)
 export const dateOfDay = (day: string | null): Date | null => (day ? new Date(day) : null)
 
-/** A step that is an event may carry its day: ahead through the day itself, passed after it. */
-export type EventDay = { isEvent: boolean; day: string | null }
+/**
+ * A step that is an event may carry its day: ahead through the day itself, passed after it.
+ * A workshop is an event with its recording's link (Spec 14.2).
+ */
+export type EventDay = { isEvent: boolean; day: string | null; recordingUrl?: string | null }
 
-/** Whether a step is an event whose day has passed. */
+/**
+ * Whether a step is an event whose day has passed: it can be done no more. A workshop never
+ * has: after its day it is done by watching its recording.
+ */
 export function hasPassed(step: EventDay, today = hubToday()): boolean {
-  return step.isEvent && step.day !== null && step.day < today
+  return step.isEvent && step.day !== null && step.day < today && !step.recordingUrl
 }
 
 /** A quest's next event: the nearest day of its event steps that has not passed; or none. */

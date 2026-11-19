@@ -1,7 +1,16 @@
 import type { GroupKind, MembershipStatus, Prisma, Step } from '@/generated/prisma/client'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { canManage, FOR_EVERYONE, seesMemberContent, statusIn, visibleTo } from './rules'
+import {
+  canManage,
+  FOR_EVERYONE,
+  IN_COMMUNITY,
+  inHub,
+  MANAGED,
+  seesMemberContent,
+  statusIn,
+  visibleTo,
+} from './rules'
 import { dayOfDate, hasPassed, hubToday, nextEventOf } from '@/lib/days'
 import { hasLead } from '@/lib/kinds'
 
@@ -58,12 +67,13 @@ export const stepOrder = [
 ] satisfies Prisma.StepOrderByWithRelationInput[]
 
 // Rule 2: whether the person has marked a step done.
-const ownProgress = (person: Person) =>
+export const ownProgress = (person: Person) =>
   ({ where: { userId: person.id }, select: { doneAt: true } }) satisfies Prisma.Step$progressArgs
 
 /**
  * A step as the pages show it: an event's day as a day, whether it has passed (an event that
- * has is no one's next step), and whether the person has marked it done.
+ * has is no one's next step; a workshop never has), and whether it is done for the person:
+ * they have marked it, or its action is "Connect Discord" and they have connected (rule 37).
  */
 export type ShownStep<Row> = Omit<Row, 'day' | 'progress'> & {
   day: string | null
@@ -71,12 +81,39 @@ export type ShownStep<Row> = Omit<Row, 'day' | 'progress'> & {
   done: boolean
 }
 
-function shownStep<Row extends { isEvent: boolean; day: Date | null; progress: unknown[] }>(
+type StepRow = {
+  isEvent: boolean
+  day: Date | null
+  recordingUrl: string | null
+  connectsDiscord: boolean
+  progress: unknown[]
+}
+
+export function shownStep<Row extends StepRow>(
   { progress, day, ...step }: Row,
+  person: Person,
   today: string,
 ): ShownStep<Row> {
   const shown = { ...step, day: dayOfDate(day) }
-  return { ...shown, past: hasPassed(shown, today), done: progress.length > 0 }
+  const connected = step.connectsDiscord && person.discordUserId !== null
+  return { ...shown, past: hasPassed(shown, today), done: progress.length > 0 || connected }
+}
+
+/** What `shownStep` asks of a step, besides the person's own progress. */
+export const stepState = {
+  isEvent: true,
+  day: true,
+  recordingUrl: true,
+  connectsDiscord: true,
+} satisfies Prisma.StepSelect
+
+/**
+ * Rule 30: whether the person is in a local community: the quest that comes with one is
+ * theirs then, as Get started is everyone's.
+ */
+export async function inCommunity(person: Person): Promise<boolean> {
+  if (!inHub(person)) return false
+  return (await prisma.membership.count({ where: { userId: person.id, ...IN_COMMUNITY } })) > 0
 }
 
 export type GroupPage = GroupSummary & {
@@ -92,7 +129,7 @@ export type GroupPage = GroupSummary & {
 }
 
 /** Rule 4: how many applications wait in each of these groups. */
-async function countWaiting(groupIds: string[]): Promise<Map<string, number>> {
+export async function countWaiting(groupIds: string[]): Promise<Map<string, number>> {
   if (groupIds.length === 0) return new Map()
   const counts = await prisma.membership.groupBy({
     by: ['groupId'],
@@ -125,15 +162,6 @@ export async function listGroups(person: Person, kind?: GroupKind): Promise<Grou
   }))
 }
 
-/**
- * Rules 2 and 5: whether a group is one of the person's past activities: a project that has
- * ended which they were a member of or led; for an admin, every one that has.
- */
-export function isPastActivity(person: Person, group: GroupSummary): boolean {
-  if (group.ended === null) return false
-  return person.isAdmin || group.membership === 'member' || group.lead?.id === person.id
-}
-
 /** One group's page: the public content, and for members what the group keeps for them. */
 export async function getGroup(person: Person, slug: string): Promise<GroupPage | null> {
   const group = await prisma.group.findFirst({
@@ -142,17 +170,18 @@ export async function getGroup(person: Person, slug: string): Promise<GroupPage 
       ...publicFields,
       ...memberFields,
       ...sizeAndOwnStatus(person),
-      leadId: true,
+      ...MANAGED,
       steps: { orderBy: stepOrder, include: { progress: ownProgress(person) } },
     },
   })
   if (!group) return null
-  const { instructions, resources, discordChannelId, leadId, _count, memberships, steps, ...page } =
-    group
+  const { instructions, resources, discordChannelId, _count, memberships, steps, ...rest } = group
+  const { leadId, creatorId, team, ...page } = rest
+  const managed = { kind: page.kind, leadId, creatorId, team }
   const membership = statusIn(page, memberships)
-  const manages = canManage(person, { leadId })
+  const manages = canManage(person, managed)
   const today = hubToday()
-  const shown = steps.map((step) => shownStep(step, today))
+  const shown = steps.map((step) => shownStep(step, person, today))
   return {
     ...page,
     nextEvent: nextEventOf(shown, today),
@@ -163,7 +192,7 @@ export async function getGroup(person: Person, slug: string): Promise<GroupPage 
     canJoin: person.isAdmin && hasLead(page) && membership !== 'member',
     waiting: manages ? ((await countWaiting([page.id])).get(page.id) ?? 0) : null,
     memberContent:
-      page.kind !== 'vacancy' && seesMemberContent(person, { leadId }, membership)
+      page.kind !== 'vacancy' && seesMemberContent(person, managed, membership)
         ? { instructions, resources, discordChannelId }
         : null,
   }
@@ -179,7 +208,8 @@ export type OwnGroup = GroupSummary & {
 /**
  * Rules 2, 3, 4 and 7: the groups the person is a member of, waits on an application to, or
  * leads, and Get started, by name, with their own progress in each; also the projects that
- * have ended (`ended`), which the main page leaves out.
+ * have ended (`ended`). The pages of teams are built on it; Projects has its own list
+ * (data/projects.ts).
  */
 export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
   const groups = await prisma.group.findMany({
@@ -195,10 +225,10 @@ export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
     select: {
       ...publicFields,
       ...sizeAndOwnStatus(person),
-      leadId: true,
+      ...MANAGED,
       steps: {
         orderBy: stepOrder,
-        select: { id: true, title: true, isEvent: true, day: true, progress: ownProgress(person) },
+        select: { id: true, title: true, ...stepState, progress: ownProgress(person) },
       },
     },
   })
@@ -206,16 +236,17 @@ export async function listOwnGroups(person: Person): Promise<OwnGroup[]> {
     groups.filter((group) => canManage(person, group)).map(({ id }) => id),
   )
   const today = hubToday()
-  return groups.map(({ _count, memberships, leadId, steps, ...group }) => {
+  return groups.map(({ _count, memberships, leadId, creatorId, team, steps, ...group }) => {
     const membership = statusIn(group, memberships)
-    const shown = steps.map((step) => shownStep(step, today))
+    const shown = steps.map((step) => shownStep(step, person, today))
+    const manages = canManage(person, { kind: group.kind, leadId, creatorId, team })
     return {
       ...group,
       nextEvent: nextEventOf(shown, today),
       memberCount: _count.memberships,
       membership,
       steps: shown,
-      waiting: canManage(person, { leadId }) ? (waiting.get(group.id) ?? 0) : null,
+      waiting: manages ? (waiting.get(group.id) ?? 0) : null,
     }
   })
 }

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
 import { hubToday } from '@/lib/days'
 import { added } from '@/lib/manage'
-import { getGroup, isPastActivity, listGroups, listOwnGroups } from './groups'
+import { getGroup, listGroups, listOwnGroups } from './groups'
 import {
   addGroup,
   addStep,
@@ -234,24 +234,12 @@ describe('rule 2: a person reads their own rows', () => {
     expect(await listOwnGroups(stranger)).toEqual([])
   })
 
-  it('has how a project ended, and the past activities of each', async () => {
+  it('has how a project ended', async () => {
     await prisma.group.update({ where: { id: stream.id }, data: { ended: 'done' } })
     const ended = await listOwnGroups(member)
     expect(ended).toContainEqual(expect.objectContaining({ slug: 'town-halls', ended: 'done' }))
     // A local group is never over.
     expect(ended).toContainEqual(expect.objectContaining({ slug: 'iowa-city', ended: null }))
-
-    // Its members and its lead were in it; an admin sees every one; not who applied or nobody.
-    const town = async (person: Person) =>
-      (await listGroups(person)).find(({ slug }) => slug === 'town-halls')!
-    for (const person of [member, lead, admin]) {
-      expect(isPastActivity(person, await town(person))).toBe(true)
-    }
-    for (const person of [applicant, rejected, stranger]) {
-      expect(isPastActivity(person, await town(person))).toBe(false)
-    }
-    const iowa = (await listGroups(member)).find(({ slug }) => slug === 'iowa-city')!
-    expect(isPastActivity(member, iowa)).toBe(false)
   })
 
   it('has a stream’s next event, to everyone, and which of its events have passed', async () => {
@@ -281,14 +269,14 @@ describe('rule 2: a person reads their own rows', () => {
     expect((await listOwnGroups(member)).find(({ slug }) => slug === 'town-halls')).toMatchObject({
       nextEvent: dayOf(7),
       steps: expect.arrayContaining([
-        {
+        expect.objectContaining({
           id: expect.any(String),
           title: 'Last week',
           isEvent: true,
           day: dayOf(-7),
           past: true,
           done: false,
-        },
+        }),
       ]),
     })
     // Once every day has passed there is none; a local group has none.

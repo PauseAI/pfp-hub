@@ -16,9 +16,13 @@ import { currentPerson } from './session'
 const COOKIE = 'discord_state'
 const STATE_SECONDS = 600
 
-/** Where the person goes back to: a page of a group, their profile, or the main page. */
+/**
+ * Where the person goes back to: the page of a project or of one of its steps (the step whose
+ * action is "Connect Discord"), a team's page, their profile, or the main page.
+ */
 export function backPath(value: string | null | undefined): string {
-  return value && /^\/(?:me|[sg]\/[a-z0-9-]{1,80})$/.test(value) ? value : '/'
+  const page = /^\/(?:me|g\/[a-z0-9-]{1,80}|projects\/[a-z0-9-]{1,80}(?:\/[1-9]\d{0,3})?)$/
+  return value && page.test(value) ? value : '/'
 }
 
 const withStatus = (back: string, status: string) => `${back}?discord=${status}`

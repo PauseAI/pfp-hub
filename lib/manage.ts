@@ -4,6 +4,7 @@ import { isDay } from './days'
 import { normalizeEmail } from './email-address'
 import { webLink } from './format'
 import { isLocal, isProject, type Joining } from './kinds'
+import { RESERVED_SLUGS } from './links'
 import { lines, markdown, oneLine } from './text'
 import { isZip } from './zip'
 
@@ -128,11 +129,14 @@ export function readStep(form: FormData): StepContent | null {
   return { ...step, day: isEvent ? day || null : null }
 }
 
-/** The last part of a page's address: lower-case letters and digits, joined by hyphens. */
+/**
+ * The last part of a page's address: lower-case letters and digits, joined by hyphens, and
+ * none of the addresses the hub keeps for its own pages (`RESERVED_SLUGS`).
+ */
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
 export function isSlug(value: string): boolean {
-  return value.length <= SLUG_MAX && SLUG.test(value)
+  return value.length <= SLUG_MAX && SLUG.test(value) && !RESERVED_SLUGS.includes(value)
 }
 
 /** The address a name gives its page: "Op-eds & letters" is op-eds-letters. May be empty. */
