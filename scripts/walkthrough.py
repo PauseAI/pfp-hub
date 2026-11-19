@@ -2,7 +2,8 @@
 """Walk through the hub in a browser as each of the seed's people, at desktop and phone width, and screenshot their
 pages.
 
-Usage: scripts/walkthrough.py [url] [out_dir]
+Usage: scripts/walkthrough.py [--dark] [url] [out_dir]
+  --dark   in dark mode (the browser asks for it, as a device set to dark does); out_dir's default then ends in -dark
   url      default: BETTER_AUTH_URL of .env, else http://localhost:3000: the local stack (`npm run local`, `npm run dev`)
   out_dir  default: /tmp/pfp-hub-walkthrough (screenshots desktop-NN-state-page.png, phone-NN-state-page.png)
 
@@ -30,7 +31,8 @@ each decided there, and Undo; a project listed in its Manage; a community's lead
 group added; a step's form with what Spec 14.2 adds, and the reports; and a project made a template. And
 `journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
 in its form. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
-Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too.
+Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
+the device's light or dark mode: run it once with --dark as well.
 """
 
 import json
@@ -49,11 +51,14 @@ def env_url():
     return found.group(1) if found else "http://localhost:3000"
 
 
-URL = (sys.argv[1] if len(sys.argv) > 1 else env_url()).rstrip("/")
-OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "/tmp/pfp-hub-walkthrough")
+DARK = "--dark" in sys.argv[1:]
+ARGS = [arg for arg in sys.argv[1:] if arg != "--dark"]
+URL = (ARGS[0] if ARGS else env_url()).rstrip("/")
+OUT = Path(ARGS[1] if len(ARGS) > 1 else "/tmp/pfp-hub-walkthrough" + ("-dark" if DARK else ""))
+SCHEME = dict(color_scheme="dark" if DARK else "light")
 VIEWPORTS = {
-    "desktop": dict(viewport={"width": 1440, "height": 900}),
-    "phone": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True),
+    "desktop": dict(viewport={"width": 1440, "height": 900}, **SCHEME),
+    "phone": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, **SCHEME),
 }
 
 # Who is in the hub, of the states in `CAST`: they have the tabs. Everybody else has their way in, and nothing else.

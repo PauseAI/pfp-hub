@@ -49,7 +49,7 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
             id="link-page"
             name="page"
             defaultValue=""
-            className="w-full border-2 border-ink bg-white px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none"
+            className="w-full border-2 border-ink bg-paper px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none"
             data-testid="link-page"
           >
             <option value="">Projects</option>

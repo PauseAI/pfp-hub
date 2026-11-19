@@ -19,7 +19,7 @@ const NOTICE: Record<Exclude<FeedbackState, 'sent' | null>, string> = {
 
 // Ink on white: it stands on every screen, and tips none of them to red or blue (Spec 27).
 const FEEDBACK =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 border-2 border-ink bg-white py-2.5 leading-tight font-bold text-ink hover:bg-paper-2'
+  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 border-2 border-ink bg-paper py-2.5 leading-tight font-bold text-ink hover:bg-paper-2'
 
 export function FeedbackButton() {
   // A new form each time it is closed: what was sent or said is gone when it opens again.
@@ -89,7 +89,7 @@ function FeedbackForm() {
         rows={4}
         required
         maxLength={FEEDBACK_MAX}
-        className="w-full resize-y border-2 border-ink bg-white px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none"
+        className="w-full resize-y border-2 border-ink bg-paper px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none"
         data-testid="feedback-text"
       />
       <input type="hidden" name="page" value={page} />

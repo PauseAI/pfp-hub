@@ -315,7 +315,7 @@ function Steps({ group }: { group: ManagedGroup }) {
               className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
               data-testid="manage-step"
             >
-              <span className="grid size-7 flex-none place-items-center border-2 border-[#9a9b9f] bg-white text-sm font-extrabold text-muted">
+              <span className="grid size-7 flex-none place-items-center border-2 border-line-strong bg-paper text-sm font-extrabold text-muted">
                 {index + 1}
               </span>
               <div className="min-w-0 flex-1">
@@ -382,7 +382,7 @@ function Move({
       // Bound: React takes a button's own name for the action it names.
       formAction={action.bind(null, step)}
       disabled={off}
-      className={`${button.tool} disabled:cursor-default disabled:opacity-25 disabled:hover:bg-white`}
+      className={`${button.tool} disabled:cursor-default disabled:opacity-25 disabled:hover:bg-paper`}
       aria-label={up ? 'Move up' : 'Move down'}
       data-testid={up ? 'move-up' : 'move-down'}
     >
@@ -392,7 +392,7 @@ function Move({
 }
 
 const FIELD =
-  'border-2 border-ink bg-white px-3 py-2 leading-[1.45] focus:border-blue focus:outline-none'
+  'border-2 border-ink bg-paper px-3 py-2 leading-[1.45] focus:border-blue focus:outline-none'
 
 type Member = NonNullable<Awaited<ReturnType<typeof listMembers>>>[number]
 

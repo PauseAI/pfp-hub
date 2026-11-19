@@ -251,7 +251,7 @@ function MainAction({ project }: { project: ProjectPage }) {
             id="invite-link"
             readOnly
             value={`${env.BETTER_AUTH_URL}${groupPath(project)}`}
-            className="mt-1.5 w-full border-2 border-ink bg-white px-3 py-2.5"
+            className="mt-1.5 w-full border-2 border-ink bg-paper px-3 py-2.5"
             data-testid="invite-link"
           />
         </div>
@@ -315,7 +315,7 @@ function Steps({ project }: { project: ProjectPage }) {
           const isNext = step.id === next?.id
           const isWorkshop = step.isEvent && step.recordingUrl !== null
           const rsvp = step.isEvent && !isWorkshop
-          const mark = isDone || isNext ? 'border-blue text-blue' : 'border-[#9a9b9f] text-muted'
+          const mark = isDone || isNext ? 'border-blue text-blue' : 'border-line-strong text-muted'
           const day = !step.isEvent
             ? null
             : isWorkshop
@@ -332,7 +332,7 @@ function Steps({ project }: { project: ProjectPage }) {
               data-testid={isNext ? 'step-next' : isDone ? 'step-done' : 'step'}
             >
               <span
-                className={`grid size-7 flex-none place-items-center border-2 bg-white text-sm font-extrabold ${mark}`}
+                className={`grid size-7 flex-none place-items-center border-2 bg-paper text-sm font-extrabold ${mark}`}
               >
                 {isDone ? <Icon name="check" /> : index + 1}
               </span>
@@ -359,7 +359,7 @@ function Steps({ project }: { project: ProjectPage }) {
                 )}
                 {isNext && (
                   <span
-                    className="mt-2.5 flex w-fit items-center gap-1.5 bg-red px-3.5 py-1.5 text-[15px] font-bold text-white"
+                    className="mt-2.5 flex w-fit items-center gap-1.5 bg-red px-3.5 py-1.5 text-[15px] font-bold text-paper"
                     aria-hidden="true"
                   >
                     {rsvp ? 'RSVP' : 'Start'} <Icon name="right" />
@@ -402,7 +402,7 @@ function Tasks({ project }: { project: ProjectPage }) {
               data-testid={task.done ? 'task-done' : task.assignee ? 'task' : 'task-open'}
             >
               <span
-                className={`grid size-7 flex-none place-items-center border-2 bg-white ${task.done ? 'border-blue text-blue' : 'border-[#9a9b9f]'}`}
+                className={`grid size-7 flex-none place-items-center border-2 bg-paper ${task.done ? 'border-blue text-blue' : 'border-line-strong'}`}
               >
                 {task.done && <Icon name="check" />}
               </span>

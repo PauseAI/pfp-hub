@@ -7,7 +7,8 @@ import { hubToday } from '@/lib/days'
 import { initialsOf, webLink } from '@/lib/format'
 import { PRIVACY_URL } from '@/lib/links'
 import { FeedbackButton } from './feedback'
-import { ExternalMark, quietAction, textLink } from './ui'
+import { Icon } from './icon'
+import { ExternalMark, quietAction } from './ui'
 
 /** The tabs of the top bar, in their order, each at its address (P; Spec 21). */
 export const TABS = {
@@ -27,8 +28,9 @@ export type Tab = keyof typeof TABS
  * the blue of "Volunteer hub" and with no line of its own above the ribbon; their initials,
  * which open their profile; below the bar, while there is one, the announcement an admin set
  * (`/announcement`, which its Edit opens for admins); and in the bottom right corner the
- * feedback button. At the foot of every page, the website's privacy page; the foot ends with
- * room enough that the feedback button covers nothing there.
+ * feedback button. At the foot of every page, at the bottom of the window however short the
+ * page, the website's privacy page: small and in grey, so that it draws no eye; it stands
+ * on the line of the feedback button, at the other end, so that the button covers nothing.
  */
 export async function HubFrame({
   person,
@@ -45,7 +47,7 @@ export async function HubFrame({
   const announcement = inside ? await currentAnnouncement(person, hubToday()) : null
   const column = wide ? 'max-w-[1040px]' : 'max-w-[800px]'
   return (
-    <>
+    <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-10 bg-paper">
         <div className="mx-auto flex min-h-14 w-full max-w-[1040px] flex-wrap items-center gap-x-8 px-4 sm:min-h-16 sm:px-6">
           <Link
@@ -82,7 +84,7 @@ export async function HubFrame({
               </nav>
               <Link
                 href="/me"
-                className="ml-auto grid size-[38px] flex-none place-items-center bg-ink text-sm font-extrabold text-white hover:bg-[#3a3e46]"
+                className="ml-auto grid size-[38px] flex-none place-items-center bg-ink text-sm font-extrabold text-paper hover:bg-ink-hover"
                 title="Your profile"
                 aria-label="Your profile"
                 data-testid="me"
@@ -95,23 +97,25 @@ export async function HubFrame({
         <div className="h-[5px] bg-[linear-gradient(90deg,var(--color-red)_50%,var(--color-blue)_50%)]" />
       </header>
       {announcement && <AnnouncementBar announcement={announcement} edit={person!.isAdmin} />}
-      <main className={`mx-auto w-full px-4 pt-6 pb-12 sm:px-6 sm:pt-8 ${column}`}>{children}</main>
-      <footer className={`mx-auto w-full px-4 pb-20 sm:px-6 ${column}`}>
+      <main className={`mx-auto w-full grow px-4 pt-6 pb-12 sm:px-6 sm:pt-8 ${column}`}>
+        {children}
+      </main>
+      <footer className={`mx-auto w-full px-4 pb-6 sm:px-6 sm:pb-8 ${column}`}>
         <div className="border-t border-line pt-4">
           <a
             href={PRIVACY_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className={`${textLink} text-[15px]`}
+            className="text-sm text-muted hover:text-ink hover:underline"
             data-testid="footer-privacy"
           >
             Privacy
-            <ExternalMark />
+            <Icon name="external" className="ml-1" />
           </a>
         </div>
       </footer>
       {inside && <FeedbackButton />}
-    </>
+    </div>
   )
 }
 

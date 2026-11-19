@@ -2,15 +2,16 @@
 """Red and blue per screenful (Spec 27), measured on the full-page screenshots of scripts/walkthrough.py.
 
 Usage: scripts/color_balance.py [shots_dir] [max_ratio]
-  shots_dir  default: /tmp/pfp-hub-walkthrough
+  shots_dir  default: /tmp/pfp-hub-walkthrough (`scripts/walkthrough.py --dark` writes /tmp/pfp-hub-walkthrough-dark)
   max_ratio  default: 3 (a screenful fails when one color has more than this many times the pixels of the other)
 
 Each screenshot is cut into screenfuls (1440x900 or 390x844, every half screen down the page). A screenful further
 down also holds the sticky top bar with its ribbon, so its pixels count there too. Counted: strongly red and strongly
-blue pixels (the hub's two colors, their hover shades and anti-aliased edges; pale tints don't count). Not counted:
-Discord's blurple (#5865F2, hue 235 degrees; the hub's blue is 222), the brand color of the Discord button, which the
-hub keeps as it is. A screenful with little color of either (under 0.05% of its pixels) passes: the top bar's ribbon
-is in it anyway. Prints the worst screenful of every screenshot; exit 1 if any fails. Needs numpy and Pillow.
+blue pixels (the hub's two colors, light and dark, their hover shades and anti-aliased edges; pale tints and the dark
+mode's dark one don't count). Not counted: Discord's blurple (#5865F2, hue 235 degrees; the hub's blue is 222, and
+220 in the dark), the brand color of the Discord button, which the hub keeps as it is. A screenful with little color
+of either (under 0.05% of its pixels) passes: the top bar's ribbon is in it anyway. Prints the worst screenful of
+every screenshot; exit 1 if any fails. Needs numpy and Pillow.
 """
 
 import sys

@@ -13,7 +13,7 @@ import { Icon, type IconName } from './icon'
 export function Initials({ name, className }: { name: string; className: string }) {
   return (
     <span
-      className={`grid flex-none place-items-center bg-ink font-extrabold text-white ${className}`}
+      className={`grid flex-none place-items-center bg-ink font-extrabold text-paper ${className}`}
       aria-hidden="true"
     >
       {initialsOf(name)}
@@ -86,7 +86,7 @@ export function Interests({ interests }: { interests: readonly string[] }) {
   return (
     <ul className="flex flex-wrap gap-1.5" data-testid="interests">
       {picked.map((tag) => (
-        <li key={tag} className="border border-line bg-white px-2 py-0.5 text-[13px] font-semibold">
+        <li key={tag} className="border border-line bg-paper px-2 py-0.5 text-[13px] font-semibold">
           {INTERESTS[tag]}
         </li>
       ))}
@@ -120,7 +120,7 @@ export function StandingChip({ person }: { person: Pick<PersonRow, 'standing'> }
   return (
     standing && (
       <span
-        className="bg-red px-2 py-[3px] text-[13px] leading-[1.3] font-extrabold tracking-[0.07em] whitespace-nowrap text-white uppercase"
+        className="bg-red px-2 py-[3px] text-[13px] leading-[1.3] font-extrabold tracking-[0.07em] whitespace-nowrap text-paper uppercase"
         data-testid="standing"
       >
         {standing}

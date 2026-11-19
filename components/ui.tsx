@@ -19,11 +19,11 @@ const BUTTON = `${SHAPE} min-h-11 px-[18px] py-2.5 text-base`
  * the same on Discord's blurple.
  */
 export const button = {
-  primary: `${BUTTON} border-red bg-red text-white hover:border-red-deep hover:bg-red-deep`,
-  secondary: `${BUTTON} border-blue bg-white text-blue hover:bg-blue-tint`,
-  ink: `${BUTTON} border-ink bg-ink text-white hover:border-[#3a3e46] hover:bg-[#3a3e46]`,
-  tool: `${SHAPE} min-h-9 border-ink bg-white px-3 py-1 text-[15px] text-ink hover:bg-paper-2`,
-  danger: `${BUTTON} border-red bg-white text-red hover:bg-red hover:text-white`,
+  primary: `${BUTTON} border-red bg-red text-paper hover:border-red-deep hover:bg-red-deep`,
+  secondary: `${BUTTON} border-blue bg-paper text-blue hover:bg-blue-tint`,
+  ink: `${BUTTON} border-ink bg-ink text-paper hover:border-ink-hover hover:bg-ink-hover`,
+  tool: `${SHAPE} min-h-9 border-ink bg-paper px-3 py-1 text-[15px] text-ink hover:bg-paper-2`,
+  danger: `${BUTTON} border-red bg-paper text-red hover:bg-red hover:text-paper`,
   /** Discord's own button, in Discord's blurple (Spec 23, 27). */
   discord: `${BUTTON} border-[#5865F2] bg-[#5865F2] text-white hover:border-[#4752C4] hover:bg-[#4752C4]`,
   /** Discord's button on a blurple bar: white, in Discord's blurple. */
@@ -94,7 +94,7 @@ export function PageHead({
       <div className="min-w-0 flex-1">
         {eyebrow && (
           <p
-            className={`mb-2.5 inline-block px-2 py-[3px] text-[13px] font-extrabold tracking-[0.07em] text-white uppercase ${tool ? 'bg-ink' : 'bg-red'}`}
+            className={`mb-2.5 inline-block px-2 py-[3px] text-[13px] font-extrabold tracking-[0.07em] text-paper uppercase ${tool ? 'bg-ink' : 'bg-red'}`}
           >
             {eyebrow}
           </p>
@@ -248,7 +248,7 @@ export function FootLink({ href, testId, label }: { href: string; testId: string
 export function Empty({ testId, children }: { testId?: string; children: ReactNode }) {
   return (
     <p
-      className="border-2 border-dashed border-[#b9b9b3] px-[18px] py-4 text-muted"
+      className="border-2 border-dashed border-line-dashed px-[18px] py-4 text-muted"
       data-testid={testId}
     >
       {children}
@@ -335,7 +335,7 @@ export function CardMeta({ icon, parts }: { icon: IconName; parts: (string | nul
 }
 
 const BADGE =
-  'inline-flex items-center gap-[5px] border-2 bg-white px-2 py-px text-[13px] leading-[1.3] font-bold tracking-[0.02em] whitespace-nowrap'
+  'inline-flex items-center gap-[5px] border-2 bg-paper px-2 py-px text-[13px] leading-[1.3] font-bold tracking-[0.02em] whitespace-nowrap'
 
 const BADGE_TONES = {
   blue: 'border-blue text-blue',
@@ -367,7 +367,7 @@ export function Badge({
 /** A red chip beside a title or on a card, like the one above a page's title: "Start here". */
 export function Chip({ children }: { children: ReactNode }) {
   return (
-    <span className="bg-red px-2 py-[3px] text-[13px] leading-[1.3] font-extrabold tracking-[0.07em] whitespace-nowrap text-white uppercase">
+    <span className="bg-red px-2 py-[3px] text-[13px] leading-[1.3] font-extrabold tracking-[0.07em] whitespace-nowrap text-paper uppercase">
       {children}
     </span>
   )
@@ -434,7 +434,7 @@ export function WaitingCount({ count, label = false }: { count: number | null; l
   if (!count) return null
   return (
     <span
-      className="inline-grid min-w-6 place-items-center bg-ink px-1.5 text-[13px] leading-6 font-extrabold text-white"
+      className="inline-grid min-w-6 place-items-center bg-ink px-1.5 text-[13px] leading-6 font-extrabold text-paper"
       data-testid="waiting"
     >
       {label ? `${count} to review` : count}

@@ -14,7 +14,12 @@
    - what only leads and admins get (Manage and the buttons that lead there) is ink as well,
      its page heads included: it holds names and texts of any length, and no call to action
      stands beside them. Red there is only what removes something, and the bar beside what a
-     form says when it comes back. */
+     form says when it comes back.
+   Dark mode follows the device's setting (prefers-color-scheme): the same roles, with paper
+   dark and ink light, and red and blue lighter so that they read on it. So a page names
+   colors only by these roles, never white or black: what stands on a fill of red, blue or
+   ink is paper (white in the light), whatever is meant to stay one color in both (Discord's
+   blurple) excepted. */
 @theme inline {
   --font-sans: var(--font-grotesk), 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --font-serif: var(--font-source-serif), Georgia, 'Times New Roman', serif;
@@ -22,15 +27,43 @@
 
 @theme {
   --color-ink: #0e1116;
+  --color-ink-hover: #3a3e46;
   --color-muted: #545861;
   --color-paper: #ffffff;
   --color-paper-2: #f3f3f1;
   --color-line: #d9d9d5;
+  /* The frame of a step's or a task's mark that is not done; the dashes of an empty list. */
+  --color-line-strong: #9a9b9f;
+  --color-line-dashed: #b9b9b3;
   --color-red: #d7263d;
   --color-red-deep: #b01d31;
   --color-blue: #173a8f;
-  --color-blue-deep: #0f2a6b;
   --color-blue-tint: #e9eef9;
+}
+
+/* Dark mode. Red and blue are as strong as the check counts them (scripts/color_balance.py: a
+   paler blue would not count, nor one bluer than 229 degrees), and each has 4.5:1 or more
+   against paper, paper-2 and blue-tint, and so has paper on it. Their hover shades are lighter
+   here, not deeper. */
+:root {
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-ink: #e6e7ea;
+    --color-ink-hover: #c3c6cc;
+    --color-muted: #a0a4ac;
+    --color-paper: #181a1f;
+    --color-paper-2: #0f1114;
+    --color-line: #34373e;
+    --color-line-strong: #6c7079;
+    --color-line-dashed: #4b4f57;
+    --color-red: #ef4459;
+    --color-red-deep: #ff6b7d;
+    --color-blue: #5b8cf0;
+    --color-blue-tint: #1a2440;
+  }
 }
 
 body {
@@ -140,7 +173,7 @@ body {
     width: 26px;
     height: 26px;
     background: var(--color-ink);
-    color: #fff;
+    color: var(--color-paper);
     font-family: var(--font-sans);
     font-size: 14px;
     font-weight: 800;

@@ -7,7 +7,7 @@ import { mark } from '@/lib/manage'
 
 const LABEL = 'text-[17px] font-bold'
 const INPUT =
-  'w-full border-2 border-ink bg-white px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none'
+  'w-full border-2 border-ink bg-paper px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none'
 
 /** The frame of a form; `notice` says why it came back, marked in red. */
 export function FormCard({
@@ -201,7 +201,7 @@ export function Choice({
         {Object.entries(options).map(([value, label]) => (
           <label
             key={value}
-            className="inline-flex cursor-pointer items-center gap-2 border-2 border-line bg-white px-3.5 py-[9px] font-semibold hover:border-blue has-checked:border-blue has-checked:bg-blue-tint has-checked:text-blue"
+            className="inline-flex cursor-pointer items-center gap-2 border-2 border-line bg-paper px-3.5 py-[9px] font-semibold hover:border-blue has-checked:border-blue has-checked:bg-blue-tint has-checked:text-blue"
           >
             <input
               type="radio"
@@ -245,7 +245,7 @@ export function TagPicker({
         {Object.entries(tags).map(([value, label]) => (
           <label
             key={value}
-            className="relative inline-flex cursor-pointer items-center border-2 border-line bg-white px-3 py-1.5 text-[15px] font-semibold hover:border-ink has-checked:border-ink has-checked:bg-ink has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue"
+            className="relative inline-flex cursor-pointer items-center border-2 border-line bg-paper px-3 py-1.5 text-[15px] font-semibold hover:border-ink has-checked:border-ink has-checked:bg-ink has-checked:text-paper has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue"
           >
             <input
               type="checkbox"

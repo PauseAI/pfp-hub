@@ -56,7 +56,7 @@ export function ProjectForm({
               id="template"
               name="template"
               defaultValue={template?.slug ?? ''}
-              className="min-w-0 flex-1 cursor-pointer border-2 border-ink bg-white px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none"
+              className="min-w-0 flex-1 cursor-pointer border-2 border-ink bg-paper px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none"
               data-testid="template"
             >
               <option value="">No template</option>

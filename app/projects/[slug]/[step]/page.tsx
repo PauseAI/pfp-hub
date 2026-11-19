@@ -57,7 +57,7 @@ export default async function StepPage({
       {isDone ? (
         <>
           <p
-            className="flex min-h-11 items-center gap-2 bg-blue px-[18px] font-bold text-white"
+            className="flex min-h-11 items-center gap-2 bg-blue px-[18px] font-bold text-paper"
             data-testid="done"
           >
             <Icon name="check" /> {rsvp ? 'RSVPed' : 'Done'}
