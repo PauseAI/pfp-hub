@@ -14,10 +14,11 @@ import { button, Callout, quietAction } from './ui'
 /**
  * The application's questions (P 11.1 to 11.5), filled in with what the person's row holds:
  * the onboarding's answers of before v2 (its question of work is "Something else": Spec 11),
- * or what they sent before. Every one needs an answer but the two that say "(optional)"; that
- * a tag is picked, the browser cannot ask for. Whether someone has been to an event, and to
- * which, is for whoever reviews the application, and shows on no profile: the form of one's
- * profile asks the others alone (`events` false; P 20).
+ * or what they sent before. Every one needs an answer but those that say "(optional)": the
+ * experience is one of them (Spec 7). That a tag is picked, the browser cannot ask for.
+ * Whether someone has been to an event, and to which, is for whoever reviews the application,
+ * and shows on no profile: the form of one's profile asks the others alone (`events` false;
+ * P 20).
  */
 export function ApplicationFields({ person, events = true }: { person: Person; events?: boolean }) {
   const event = person.beenToEvent === null ? null : person.beenToEvent ? 'yes' : 'no'
@@ -56,11 +57,10 @@ export function ApplicationFields({ person, events = true }: { person: Person; e
       />
       <TextArea
         name="experience"
-        label="What experience do you have with this?"
-        note="It’s fine if it’s not much."
+        label="What relevant experience do you have?"
         defaultValue={person.experience ?? ''}
         rows={3}
-        required
+        optional
         maxLength={ABOUT_MAX}
         testId="experience"
       />

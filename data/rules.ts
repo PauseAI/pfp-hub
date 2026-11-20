@@ -5,7 +5,8 @@ import type { Person } from './people'
 /**
  * The access rules (the project ",create hub v2", Spec 6 to 11): rules 1 to 21 are those of
  * before v2, in v2's kinds (lib/kinds.ts; CLAUDE.md, The data), and hold for whoever is in the
- * hub, which rule 22 says: wherever they say "anyone signed in", read "anyone in the hub". A
+ * hub, which rule 22 says: wherever they say "anyone signed in", read "anyone in the hub", but
+ * in 18 and 20, which hold for whoever is signed in, in the hub or not. A
  * function in this folder that takes a `Person` answers for that signed-in person and gives
  * them no more than these allow:
  *
@@ -78,8 +79,8 @@ import type { Person } from './people'
  * 17. An admin joins what is joined by application, but a vacancy, at once, without an
  *     application: a member from then on, like one whose application was accepted. Nobody
  *     else does.
- * 18. Anyone signed in sends feedback, up to five in 24 hours; admins alone read it, with who
- *     sent it (data/feedback.ts).
+ * 18. Anyone signed in, in the hub or before it (22), sends feedback, with its kind, up to five
+ *     in 24 hours; admins alone read it, with who sent it (data/feedback.ts).
  * 19. The lead of a group and admins remove a member of a project or a team (of a local
  *     community, admins alone: 39): the membership ends as if there had been none, and whoever
  *     was removed may apply, or join, again. An admin removes anyone, themselves included;
@@ -97,12 +98,12 @@ import type { Person } from './people'
  * Who is in the hub (data/hub.ts, data/direct-links.ts):
  *
  * 22. In the hub is whoever a human let in: a trial member or a member (`users.standing`), the
- *     two with the same rights. Rules 1 to 19 and 21 hold for them alone. To everybody else,
+ *     two with the same rights. Rules 1 to 17, 19 and 21 hold for them alone. To everybody else,
  *     whoever has signed up, is invited, has applied, was rejected or was taken out, every
  *     function here that takes a `Person` gives nothing of any person, team or project and
  *     changes nothing, whatever else they are: a member of a group since before v2, its lead,
  *     an admin. Theirs are their own account (20), their own answers until they are sent (9),
- *     and the way in (23 to 25).
+ *     the feedback button (18), and the way in (23 to 25).
  * 23. Whoever has signed up applies to the hub, once the application's answers are on their
  *     row: it waits, and they are `applied` until it is decided. Admins alone read the
  *     applications, with all they say and the applicant's address, and decide them: Accept
@@ -118,7 +119,9 @@ import type { Person } from './people'
  *     link that carries its invitation, through its last day and until an admin ends it.
  *     Admins alone make one, read them with who came in through each, and end one. It leads
  *     on to a page the newcomer opens or to none: a team, or a project that takes people, and
- *     neither a template nor anything hidden.
+ *     neither a template nor anything hidden. It turns away whoever an admin rejected or took
+ *     out of the hub in the last 30 days, also once they have applied again: they get the
+ *     application in its place.
  * 26. A trial member whose month is over, 30 days after they got in, asks to become a member.
  *     Admins alone decide it: Accept makes a member, Decline leaves a trial member, who may
  *     ask again.

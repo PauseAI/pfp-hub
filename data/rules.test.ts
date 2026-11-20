@@ -69,28 +69,53 @@ const dayFrom = (offset: number) => new Date(Date.parse(hubToday()) + offset * 8
 const dayOf = (offset: number) => dayFrom(offset).toISOString().slice(0, 10)
 
 describe('rule 18: anyone signed in sends feedback; admins alone read it', () => {
-  it('stores what was sent with who sent it, for admins alone to read, newest first', async () => {
-    expect(await sendFeedback(member, { text: 'First', page: '/' })).toBe('sent')
-    expect(await sendFeedback(stranger, { text: 'Second', page: '/s/town-halls' })).toBe('sent')
+  const note = (text: string, page = '/') => ({ kind: 'other' as const, text, page })
+
+  it('stores what was sent with its kind and who sent it, for admins alone to read, newest first', async () => {
+    expect(await sendFeedback(member, note('First'))).toBe('sent')
+    expect(
+      await sendFeedback(stranger, { kind: 'problem', text: 'Second', page: '/s/town-halls' }),
+    ).toBe('sent')
     for (const person of [lead, member, stranger]) expect(await listFeedback(person)).toBeNull()
     expect(await listFeedback(admin)).toMatchObject([
-      { text: 'Second', page: '/s/town-halls', user: { id: stranger.id, name: 'Stranger' } },
-      { text: 'First', page: '/', user: { id: member.id } },
+      {
+        kind: 'problem',
+        text: 'Second',
+        page: '/s/town-halls',
+        user: { id: stranger.id, name: 'Stranger' },
+      },
+      { kind: 'other', text: 'First', page: '/', user: { id: member.id } },
     ])
   })
 
   it('takes five from a person in 24 hours, and no more', async () => {
     for (let i = 0; i < 5; i++) {
-      expect(await sendFeedback(member, { text: `Note ${i}`, page: '/' })).toBe('sent')
+      expect(await sendFeedback(member, note(`Note ${i}`))).toBe('sent')
     }
-    expect(await sendFeedback(member, { text: 'One more', page: '/' })).toBe('limit')
-    expect(await sendFeedback(stranger, { text: 'Mine', page: '/' })).toBe('sent')
+    expect(await sendFeedback(member, note('One more'))).toBe('limit')
+    expect(await sendFeedback(stranger, note('Mine'))).toBe('sent')
     await prisma.feedback.updateMany({
       where: { userId: member.id },
       data: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) },
     })
-    expect(await sendFeedback(member, { text: 'Next day', page: '/' })).toBe('sent')
+    expect(await sendFeedback(member, note('Next day'))).toBe('sent')
     expect(await prisma.feedback.count()).toBe(7)
+  })
+
+  it('takes it from whoever is signed in before acceptance too, within the same five (Spec 6)', async () => {
+    for (const standing of ['signed_up', 'invited', 'applied'] as const) {
+      const outside = await createPerson({ standing })
+      expect(
+        await sendFeedback(outside, { kind: 'question', text: 'How long?', page: '/apply' }),
+      ).toBe('sent')
+      expect(await listFeedback(outside)).toBeNull()
+    }
+    const applying = await createPerson({ standing: 'signed_up', isAdmin: true })
+    for (let i = 0; i < 5; i++) await sendFeedback(applying, note(`Note ${i}`, '/apply'))
+    expect(await sendFeedback(applying, note('One more', '/apply'))).toBe('limit')
+    // An admin outside the hub reads none of it (rule 22).
+    expect(await listFeedback(applying)).toBeNull()
+    expect(await prisma.feedback.count({ where: { page: '/apply' } })).toBe(8)
   })
 })
 

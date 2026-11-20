@@ -14,9 +14,12 @@ scripts/seeding.ts) with a link from `npm run sign-in-link`.
 This is what holds for any page (the project ",create hub v2", Spec 22): everyone can sign in; each of their pages
 answers, has the hub's frame and the link to the privacy page, and raises no console error; and each is
 screenshotted. An item that builds a page adds it to PAGES, for whoever has it, and what the page has to show to
-`checks`. Whoever is in the hub has the frame's tabs on every page, and nobody else has (Spec 6). Then `story` goes
-the way into the hub, saved for real: applying, an admin's Accept, the invitation's one button, a direct link signed
-in and signed out, the request at the end of the trial month, the past applications, taking a person out. `people`
+`checks`. Whoever is in the hub has the frame's tabs on every page, and nobody else has (Spec 6); whoever is signed in
+has the feedback button; every page has the switch between light and dark in its top bar, which is pressed once; a
+sign-in link's button says "Apply now" where the application follows. Then `story` goes the way into the hub, saved
+for real: applying, feedback from the waiting page, an admin's Accept, the invitation's one button, a direct link
+signed in and signed out, and one that turns away whoever was rejected or taken out, the request at the end of the
+trial month, the past applications, taking a person out. `people`
 goes People and profiles and Resources (Spec 14.5, 16): the filters, a profile from People, Edit, an admin's view of a
 profile, and an admin's Edit of Resources. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
 done, a report, a task taken and done on its page, an application with its creator's questions and its Withdraw,
@@ -65,6 +68,8 @@ VIEWPORTS = {
 
 # Who is in the hub, of the states in `CAST`: they have the tabs. Everybody else has their way in, and nothing else.
 OUTSIDE = {"new", "waiting", "invited", "before-switch", "rejected"}
+# Who has signed up and not applied, of the states in `CAST`: a sign-in link's button says "Apply now" (Spec 6).
+APPLY_NOW = {"new", "before-switch", "rejected"}
 
 # The pages each of the seed's people opens, by their state in `CAST`; "*" is everyone's: `/` opens Projects for
 # whoever is in the hub, and leads everybody else to their way in (the application, the waiting page, the page with
@@ -194,14 +199,30 @@ WAY_IN = {
 
 def checks(w, state, path):
     """What a page has to show beyond the frame: an item adds its own here, by state and page."""
-    # Spec 6: the tabs for whoever is in the hub, and for nobody else; before acceptance, the way out at the foot.
+    # Spec 6: the tabs for whoever is in the hub, and for nobody else; before acceptance, the way out at the foot. The
+    # feedback button for whoever is signed in, in the hub or not.
     expect(w.tid("tabs")).to_have_count(0 if state in OUTSIDE else 1)
+    expect(w.tid("feedback-button")).to_have_count(1)
     if state in OUTSIDE:
         expect(w.tid("me")).to_have_count(0)
-        expect(w.tid("feedback-button")).to_have_count(0)
+        expect(w.tid("announcement")).to_have_count(0)
         if path == "/":
             expect(w.tid("sign-out")).to_be_visible()
             expect(w.tid("delete-account")).to_be_visible()
+    if path == "/" and state in APPLY_NOW:
+        # Spec 7: the question on experience is optional, and reads so.
+        expect(w.page.locator("[data-field=experience] label")).to_have_text(
+            "What relevant experience do you have? (optional)"
+        )
+        expect(w.page.locator("[data-testid=experience][required]")).to_have_count(0)
+    if path == "/me/delete":
+        # Spec 6: deleting one's account keeps one on the newsletter, which has its own way out.
+        expect(w.tid("delete-newsletter")).to_contain_text("You stay on our newsletter")
+    if state == "admin" and path == "/feedback":
+        # Spec 21.1: what kind each is, but on what was sent before the form asked; an applicant's among them.
+        expect(w.tid("feedback-item")).to_have_count(4)
+        expect(w.tid("feedback-kind")).to_have_text(["Question", "Bug or problem", "Other feedback"])
+        expect(w.tid("feedback-item").first).to_contain_text("Theo Lindgren")
     if path == "/" and state in WAY_IN:
         expect(w.tid(WAY_IN[state])).to_be_visible()
     if path == "/" and state not in ("direct-link", "invited", *OUTSIDE):
@@ -743,19 +764,31 @@ class Walk:
         response = self.page.goto(URL + path)
         assert response and response.ok, f"{path} answered {response.status if response else 'nothing'}"
 
-    def sign_in(self, email):
+    def sign_in(self, email, state=None):
+        """Signs in with a fresh link. `state`, one of the seed's as it stands: its landing page's button says where it
+        leads (Spec 6), "Apply now" for whoever has signed up and not applied, and is screenshotted for two of them."""
         link = npm("sign-in-link", "--", email)
         self.goto(link[link.index("/sign-in/link") :])
         expect(self.page.get_by_text(email)).to_be_visible()
-        self.page.get_by_role("button", name="Sign in").click()
+        if state:
+            expect(self.tid("sign-in")).to_have_text("Apply now" if state in APPLY_NOW else "Sign in")
+            expect(self.tid("page-head")).to_contain_text("Apply to join" if state in APPLY_NOW else "Sign in")
+            if state in ("new", "active"):
+                self.shot(f"{state}-sign-in-link")
+        self.tid("sign-in").click()
         expect(self.page).not_to_have_url(re.compile("/sign-in"))
         expect(self.tid("home")).to_be_visible()
 
     def shot(self, label):
         self.shots[0] += 1
-        # Every page links the privacy page at its foot, beside the switch between light and dark.
+        # Every page links the privacy page at its foot, and has the switch between light and dark in its top bar, left
+        # of the profile's initials where there are any (Spec 21.1).
         expect(self.tid("footer-privacy")).to_have_attribute("href", "https://peopleforapause.org/privacy/")
-        expect(self.tid("theme-switch")).to_be_visible()
+        expect(self.page.locator("header").get_by_test_id("theme-switch")).to_be_visible()
+        expect(self.page.locator("footer").get_by_test_id("theme-switch")).to_have_count(0)
+        if self.tid("me").count():
+            left = self.tid("theme-switch").bounding_box()["x"]
+            assert left < self.tid("me").bounding_box()["x"], "the switch is not left of the initials"
         # No field keeps the focus: its blue frame is no part of the page's colors.
         self.page.evaluate("document.activeElement?.blur(); window.scrollTo(0, 0)")
         self.page.wait_for_timeout(200)
@@ -773,13 +806,13 @@ def story(browser, width, options, shots, errors, emails):
         w.sign_in(emails[state])
         return w
 
-    # Applying: a form without a tag comes back, with what was typed; complete, it waits.
+    # Applying: a form without a tag comes back, with what was typed and the box to commit still ticked; complete, it
+    # waits. The experience may stay empty (Spec 7).
     new = walk("new")
     new.goto("/people")
     expect(new.page).to_have_url(URL + "/apply")
     new.tid("about").fill("I teach music in Tulsa.")
     new.tid("why").fill("My students.")
-    new.tid("experience").fill("None.")
     new.tid("hours").get_by_text("2–5 hours").click()
     new.tid("event").get_by_text("Yes").click()
     new.page.locator("input[name=which-event]").fill("The march in Tulsa")
@@ -787,11 +820,24 @@ def story(browser, width, options, shots, errors, emails):
     new.tid("apply").click()
     expect(new.tid("notice")).to_be_visible()
     expect(new.tid("about")).to_have_value("I teach music in Tulsa.")
+    expect(new.tid("commitment")).to_be_checked()
     new.shot("story-application-without-a-tag")
     new.tid("interests").get_by_text("Organizing events").click()
-    new.tid("commitment").check()
     new.tid("apply").click()
     expect(new.tid("waiting-status")).to_be_visible()
+
+    # Feedback from the waiting page (Spec 6, 21.1): its kind, which the form asks, and the admins read.
+    waiting = walk("waiting")
+    waiting.goto("/")
+    expect(waiting.tid("waiting-status")).to_be_visible()
+    waiting.tid("feedback-button").click()
+    expect(waiting.tid("feedback-form")).to_be_visible()
+    waiting.tid("feedback-question").check()
+    waiting.tid("feedback-text").fill("Can I come to an event before I'm accepted?")
+    waiting.shot("story-feedback-waiting")
+    waiting.tid("feedback-send").click()
+    expect(waiting.tid("feedback-sent")).to_be_visible()
+    waiting.close()
 
     # An admin reads it with all it says, and accepts: a trial member, with the tabs.
     admin = walk("admin")
@@ -849,6 +895,13 @@ def story(browser, width, options, shots, errors, emails):
     rejected.goto("/join/seed-volunteer-form")
     expect(rejected.tid("link-ended")).to_be_visible()
     expect(rejected.tid("join-hub")).to_have_count(0)
+    # One that lets people in turns away whoever an admin rejected in the last 30 days (rule 25): the application, in
+    # place of its button, filled in with what he sent.
+    rejected.goto("/join/seed-lobbying-workshop")
+    expect(rejected.page).to_have_url(URL + "/apply")
+    expect(rejected.tid("application")).to_be_visible()
+    expect(rejected.tid("about")).to_have_value("Crypto trader and podcaster.")
+    rejected.shot("story-direct-link-turned-away")
     rejected.close()
 
     # The end of the trial month: the box sends the request, and an admin makes a member.
@@ -878,12 +931,21 @@ def story(browser, width, options, shots, errors, emails):
     out.goto("/people")
     expect(out.page).to_have_url(URL + "/apply")
     expect(out.tid("tabs")).to_have_count(0)
+    # Nor does a direct link let him in again for 30 days (rule 25).
+    out.goto("/join/seed-lobbying-workshop")
+    expect(out.page).to_have_url(URL + "/apply")
+    expect(out.tid("application")).to_be_visible()
     out.close()
     admin.goto("/applications/past")
     expect(admin.tid("past-application").first).to_contain_text("Marcus Ellery")
     expect(past.get_by_test_id("past-decision")).to_contain_text("Rejected")
     admin.goto("/applications")
     expect(admin.tid("hub-application").filter(has_text="Marcus Ellery")).to_have_count(0)
+    # The feedback from the waiting page, first, with its kind.
+    admin.goto("/feedback")
+    expect(admin.tid("feedback-item").first).to_contain_text("Can I come to an event before I'm accepted?")
+    expect(admin.tid("feedback-item").first.get_by_test_id("feedback-kind")).to_have_text("Question")
+    expect(admin.tid("feedback-item").first).to_contain_text("/apply")
     admin.close()
 
 
@@ -1593,14 +1655,15 @@ def journey(browser, width, options, shots, errors, emails):
     made = admin.tid("link").filter(has_text="Tulsa info session")
     address = made.get_by_test_id("link-address").inner_text().strip()
     admin.shot("journey-direct-link")
-    newcomer = walk("rejected")
+    # Theo, whose application waits: the link lets him in without it.
+    newcomer = walk("waiting")
     newcomer.page.goto(address)
     newcomer.tid("join-hub").click()
     expect(newcomer.page).to_have_url(URL + "/teams/tulsa")
     expect(newcomer.tid("apply")).to_be_visible()
     newcomer.close()
     admin.goto("/direct-links")
-    expect(made.get_by_test_id("came-in")).to_contain_text("Victor Hale")
+    expect(made.get_by_test_id("came-in")).to_contain_text("Theo Lindgren")
     admin.close()
 
 
@@ -1616,6 +1679,17 @@ def run(browser, width, options):
     signed_out.goto("/")
     expect(signed_out.page).to_have_url(URL + "/sign-in")
     signed_out.shot("signed-out")
+    # The switch between light and dark (Spec 21.1): pressed, the other mode, kept across pages; pressed again, back.
+    switch, html = signed_out.tid("theme-switch"), signed_out.page.locator("html")
+    shown, other = ("dark", "light") if DARK else ("light", "dark")
+    expect(switch).to_have_accessible_name(f"{other.capitalize()} mode")
+    switch.click()
+    expect(html).to_have_attribute("data-theme", other)
+    signed_out.goto("/sign-in")
+    expect(html).to_have_attribute("data-theme", other)
+    expect(switch).to_have_accessible_name(f"{shown.capitalize()} mode")
+    switch.click()
+    expect(html).to_have_attribute("data-theme", shown)
     signed_out.goto("/join/seed-lobbying-workshop")
     expect(signed_out.tid("join-hub")).to_be_visible()
     expect(signed_out.page.get_by_text("Lobbying workshop")).to_have_count(0)
@@ -1628,7 +1702,7 @@ def run(browser, width, options):
     for person in cast:
         state = person["state"]
         w = Walk(browser, width, options, shots, errors)
-        w.sign_in(person["email"])
+        w.sign_in(person["email"], state)
         for path in PAGES["*"] + PAGES.get(state, []):
             w.goto(path)
             expect(w.tid("home")).to_be_visible()

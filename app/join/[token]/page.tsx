@@ -4,7 +4,7 @@ import { HubFrame } from '@/components/hub-frame'
 import { NameField, ZipField } from '@/components/profile'
 import { button, PageHead, PrivacyLink } from '@/components/ui'
 import { AccountFoot, WhoSees } from '@/components/way-in'
-import { enterByLink, findOpenLink } from '@/data/direct-links'
+import { enterByLink, findOpenLink, isTurnedAway } from '@/data/direct-links'
 import { inHub } from '@/data/rules'
 import { groupPath } from '@/lib/links'
 import { currentPerson } from '@/lib/session'
@@ -21,8 +21,10 @@ const NOTICES: Record<string, string> = {
 // link leads to. Signed out, the form to sign up or in right there (name, email, ZIP code),
 // answered with "Check your inbox." for every address: the email's link carries the
 // invitation, so that only a proven address gets in. Whoever is in the hub already goes
-// straight on. The page names nothing of the hub: not the link's label, not where it leads.
-// A link that has ended, and one that never was, say the same.
+// straight on. Whoever an admin rejected or took out of the hub in the last 30 days, the link
+// turns away (rule 25): signed in, they get the application in place of the button. The page
+// names nothing of the hub: not the link's label, not where it leads. A link that has ended,
+// and one that never was, say the same.
 export default async function DirectLinkPage({ params, searchParams }: PageProps<'/join/[token]'>) {
   const { token } = await params
   const { sent, error } = await searchParams
@@ -32,6 +34,7 @@ export default async function DirectLinkPage({ params, searchParams }: PageProps
     redirect(entered?.to ? groupPath(entered.to) : '/')
   }
   const link = await findOpenLink(token)
+  if (link && person && (await isTurnedAway(person))) redirect('/apply')
 
   return (
     <HubFrame person={person}>

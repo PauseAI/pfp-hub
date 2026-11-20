@@ -25,10 +25,11 @@ export async function saveProfile(formData: FormData): Promise<void> {
 }
 
 /**
- * "Delete my account" (rule 20), in the hub or before acceptance: the person's subscriber at MailerLite and the hub's roles on
- * their Discord account first (lib/deletion.ts), then their row with everything that hangs on
- * it, then the cookie. If Discord or MailerLite fails, the account stays, and the page says to
- * try again. An admin or a lead is sent back to the page, which says why.
+ * "Delete my account" (rule 20), in the hub or before acceptance: the hub's roles on the
+ * person's Discord account first (lib/deletion.ts), then their row with everything that hangs
+ * on it, then the cookie. They stay on the newsletter, which has its own way out (the project
+ * ",create hub v2", Spec 6): MailerLite is not asked. If Discord fails, the account stays, and
+ * the page says to try again. An admin or a lead is sent back to the page, which says why.
  */
 export async function deleteAccount(): Promise<void> {
   const person = await requirePerson()
@@ -36,10 +37,10 @@ export async function deleteAccount(): Promise<void> {
   if (!account || account.isAdmin || account.leads.length > 0) redirect('/me/delete')
   let traces: Traces
   try {
-    traces = await tracesOf(account, account.email)
+    traces = await tracesOf(account, account.email, { newsletter: false })
     await eraseTraces(account, traces)
   } catch (error) {
-    console.error('[delete-account] Discord or MailerLite failed; the account stays', error)
+    console.error('[delete-account] Discord failed; the account stays', error)
     redirect('/me/delete?error=1')
   }
   if (!(await deleteOwnAccount(person))) redirect('/me/delete')

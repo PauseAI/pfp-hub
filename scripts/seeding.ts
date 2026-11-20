@@ -5,10 +5,12 @@
 // For the local stack only (all of it is invented; none of it may reach production): it
 // refuses a database that is not on this machine, and it replaces every project, team and
 // vacancy of the one it is given, with their members and applications, every request and
-// direct link, the announcement and the Resources page.
+// direct link, the announcement and the Resources page; the seed's people go with what hangs
+// on them, their feedback among it.
 import { prisma } from '@/data/prisma'
 import { COMMUNITY_QUESTION } from '@/lib/applications'
-import { hubToday } from '@/lib/days'
+import { dayOfDate, hubToday } from '@/lib/days'
+import { eventDayLabel } from '@/lib/format'
 import { INTERESTS } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
 import {
@@ -49,7 +51,11 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
     'peter',
     'signed up; his application to the Greenville group waits since before the switch',
   ],
-  ['rejected', 'victor', 'was rejected three days ago, and may apply again'],
+  [
+    'rejected',
+    'victor',
+    'was rejected three days ago, and may apply again; a direct link gives him the application',
+  ],
   ['requested', 'emily', 'her trial month is over, and her request to become a member waits'],
   [
     'member',
@@ -117,8 +123,8 @@ function personRow(key: PersonKey, person: Person) {
     wantedWork: person.other,
     experience: person.experience,
     hours: person.hours,
-    // Asked by the application alone: whoever answered it said yes or no.
-    beenToEvent: person.experience ? person.event !== undefined : null,
+    // Asked by the application alone, as the interests are: whoever answered it said yes or no.
+    beenToEvent: person.interests ? person.event !== undefined : null,
     whichEvent: person.event,
     isAdmin: person.admin ?? false,
     discordUserId: person.discord ? discordId(2) : null,
@@ -139,11 +145,14 @@ export async function seed(): Promise<void> {
   await prisma.group.deleteMany()
   await prisma.user.deleteMany({ where: { email: { endsWith: `@${DOMAIN}` } } })
 
-  // The announcement bar, in every screenshot: a week from today.
+  // The announcement bar, in every screenshot: the workshop of Talk to friends, which is ahead,
+  // until its day.
+  const talk = PROJECTS.find(({ slug }) => slug === 'talk-to-friends')?.steps?.[0]?.workshop
+  if (!talk) throw new Error('Talk to friends has no workshop to announce')
   const announcement = {
-    text: 'March for an AI Treaty, Saturday: DC, New York, San Francisco. Sign up on Luma',
-    url: 'https://lu.ma/peopleforapause',
-    lastDay: day(7),
+    text: `Workshop ${eventDayLabel(dayOfDate(day(talk.inDays))!)}, 8 pm ET: how to bring up AI risk news with friends. RSVP on Luma`,
+    url: talk.rsvp,
+    lastDay: day(talk.inDays),
   }
   await prisma.announcement.upsert({
     where: { id: 1 },
@@ -382,6 +391,40 @@ export async function seed(): Promise<void> {
         leadId: people.mei,
         text: 'Two of us have met every other week since October. We put up 150 stickers downtown, and the library has offered us a room from January.',
         createdAt: ago(2),
+      },
+    ],
+  })
+
+  // Feedback (/feedback, for admins): one of each kind, one of them from an applicant, and one
+  // sent before the form asked its kind (Spec 21.1).
+  await prisma.feedback.createMany({
+    data: [
+      {
+        userId: people.theo,
+        kind: 'question',
+        text: 'How long does the review usually take? I applied yesterday.',
+        page: '/apply',
+        createdAt: ago(0),
+      },
+      {
+        userId: people.curtis,
+        kind: 'problem',
+        text: 'The flyer from Resources prints with its bottom line cut off on US Letter paper.',
+        page: '/resources',
+        createdAt: ago(1),
+      },
+      {
+        userId: people.laura,
+        kind: 'other',
+        text: 'Could Movie night have a list of films that went over well with other groups?',
+        page: '/projects/movie-night',
+        createdAt: ago(2),
+      },
+      {
+        userId: people.walt,
+        text: 'Where do I find the sign-up sheet for the county fair?',
+        page: '/g/greenville',
+        createdAt: ago(20),
       },
     ],
   })

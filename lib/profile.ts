@@ -60,10 +60,11 @@ export type Answers = {
 
 /**
  * Whether a profile has the answers the application requires (P 11.8): all but "Something
- * else" and which event. Whoever came in without applying is asked for them (Spec 8).
+ * else", the experience (Spec 7) and which event. Whoever came in without applying is asked
+ * for them (Spec 8).
  */
 export function hasAnswers(person: Omit<Answers, 'interests'> & { interests: string[] }): boolean {
-  const texts = person.about && person.whyAiRisk && person.experience
+  const texts = person.about && person.whyAiRisk
   const picked = person.interests.length > 0 && person.hours !== null
   return Boolean(texts) && picked && person.beenToEvent !== null
 }
@@ -111,14 +112,15 @@ export function readAnswers(form: FormData): Answers {
 /**
  * The form of one's profile (P 20): name, ZIP code and the application's answers but those on
  * events, which are for whoever reviews an application. Null unless all that the browser
- * checks is sound: name, ZIP code and every answer but "Something else". That a tag is picked
- * the browser cannot check: `interests` is then empty, and the action says so.
+ * checks is sound: name, ZIP code and every answer but "Something else" and the experience.
+ * That a tag is picked the browser cannot check: `interests` is then empty, and the action
+ * says so.
  */
 export function readProfile(form: FormData) {
   const name = oneLine(form.get('name'))
   const zip = oneLine(form.get('zip'))
   const { about, whyAiRisk, interests, wantedWork, experience, hours } = readAnswers(form)
   if (!name || length(name) > NAME_MAX || !isZip(zip)) return null
-  if (!about || !whyAiRisk || !experience || !hours) return null
+  if (!about || !whyAiRisk || !hours) return null
   return { name, zip, about, whyAiRisk, interests, wantedWork, experience, hours }
 }

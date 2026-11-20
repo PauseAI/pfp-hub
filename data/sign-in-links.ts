@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { enterByInvitation } from './direct-links'
+import { enterByInvitation, findOpenLink } from './direct-links'
+import { turnedAway } from './hub'
 import { prisma } from './prisma'
 
 // A used or expired link stays this long, so that opening it can still offer a fresh one.
@@ -27,17 +28,44 @@ export async function createSignInToken(
   return token
 }
 
-export type SignInLinkState = { status: 'valid' | 'used' | 'expired'; email: string }
+export type SignInLinkState = {
+  status: 'valid' | 'used' | 'expired'
+  email: string
+  /** Its button leads to the application, and says so (the project ",create hub v2", Spec 6). */
+  applies: boolean
+}
 
-/** What a link's landing page shows; null for a token that was never issued. Changes nothing. */
-export async function findSignInLink(token: string): Promise<SignInLinkState | null> {
+// A direct link's page (lib/links.ts, `directLinkPath`), with its secret: `next` is a page of
+// the hub (`pageAfterSignIn`), whose addresses escape nothing.
+const DIRECT_LINK_PAGE = /^\/join\/([\w-]+)$/
+
+/**
+ * What a link's landing page shows; null for a token that was never issued. Changes nothing.
+ * `next` is the page its button leads on to: for whoever has signed up, the application, as
+ * every page behind acceptance is, but for their account's deletion and a direct link's page,
+ * which has its own button or says that it has ended, unless the link turns them away (rule
+ * 25). A link that carries a direct link's invitation leads on to that link's page.
+ */
+export async function findSignInLink(token: string, next = '/'): Promise<SignInLinkState | null> {
   const link = await prisma.signInLink.findUnique({
     where: { tokenHash: hash(token) },
-    select: { usedAt: true, expiresAt: true, user: { select: { email: true } } },
+    select: {
+      usedAt: true,
+      expiresAt: true,
+      user: { select: { id: true, email: true, standing: true } },
+    },
   })
   if (!link) return null
   const status = link.usedAt ? 'used' : link.expiresAt <= new Date() ? 'expired' : 'valid'
-  return { status, email: link.user.email }
+  const page = next.split('?')[0]
+  const secret = DIRECT_LINK_PAGE.exec(page)?.[1]
+  const applies =
+    link.user.standing === 'signed_up' &&
+    page !== '/me/delete' &&
+    (!secret ||
+      ((await findOpenLink(secret)) !== null &&
+        (await prisma.user.count({ where: { id: link.user.id, ...turnedAway() } })) > 0))
+  return { status, email: link.user.email, applies }
 }
 
 /**

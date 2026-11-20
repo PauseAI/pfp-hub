@@ -86,7 +86,7 @@ export function ProfileView({
           {profile.experience && (
             <div className="prose">
               <p className={question}>
-                {first ? `${first}’s experience with this` : 'Your experience with this'}
+                {first ? `${first}’s relevant experience` : 'Your relevant experience'}
               </p>
               <p className="whitespace-pre-line" data-testid="experience">
                 {profile.experience}

@@ -9,8 +9,9 @@ import { requirePerson } from '@/lib/session'
 import { deleteAccount } from '../actions'
 
 // Deleting your own account (rule 20), from your profile, and before acceptance from the foot
-// of the way in (the project ",create hub v2", Spec 6): what goes, and the button that does
-// it. An admin or a lead is told why it cannot be done yet, and how to get there.
+// of the way in (the project ",create hub v2", Spec 6): what goes, that the newsletter stays
+// (it has its own way out), and the button that does it. An admin or a lead is told why it
+// cannot be done yet, and how to get there.
 export default async function DeleteAccountPage({ searchParams }: PageProps<'/me/delete'>) {
   const person = await requirePerson()
   const account = await ownAccount(person)
@@ -55,8 +56,10 @@ export default async function DeleteAccountPage({ searchParams }: PageProps<'/me
         >
           <p>
             This deletes everything the hub has about you: your profile, your applications, the
-            teams and projects you’re in, and your progress. It also takes you off our newsletter.
-            You can’t undo it.
+            teams and projects you’re in, and your progress. You can’t undo it.
+          </p>
+          <p data-testid="delete-newsletter">
+            You stay on our newsletter. To leave it, use the unsubscribe link in any of its emails.
           </p>
           {account.discordUserId && (
             <p data-testid="delete-discord">

@@ -10,11 +10,12 @@ import {
   endLink,
   enterByLink,
   findOpenLink,
+  isTurnedAway,
   listLinkPages,
   listLinks,
 } from './direct-links'
 import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
-import { listFeedback, sendFeedback } from './feedback'
+import { listFeedback } from './feedback'
 import { getGroup, inCommunity, listGroups } from './groups'
 import {
   acceptInvitation,
@@ -146,7 +147,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
   // Every function of the data-access module that takes the signed-in person, each called as
   // someone who would be allowed everything if they were in the hub: an admin who leads the
   // group, is a member of it and of the open quest. What each gives to nobody: null, false,
-  // an empty list, or for the feedback button 'limit'.
+  // or an empty list.
   const calls: Record<string, (outsider: Person, other: Person) => unknown> = {
     listGroups: (person) => listGroups(person),
     getGroup: (person) => getGroup(person, group.slug),
@@ -177,7 +178,6 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     listPeople: (person) => listPeople(person),
     // The step asks for a report: with one, as a member would send it.
     setStepDone: (person) => setStepDone(person, stepId, true, 'My report'),
-    sendFeedback: (person) => sendFeedback(person, { text: 'Hello', page: '/' }),
     listFeedback: (person) => listFeedback(person),
     currentAnnouncement: (person) => currentAnnouncement(person, '2026-01-01'),
     getAnnouncement: (person) => getAnnouncement(person),
@@ -268,18 +268,21 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     },
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
-  // answers until they are sent (9), and the way in (23 to 25), each with a test of its own.
+  // answers until they are sent (9), the feedback button (18), and the way in (23 to 25),
+  // each with a test of its own.
   const theirs = [
     'ownAccount',
     'deleteOwnAccount',
     'updateOwnProfile',
+    'sendFeedback',
     'applyToHub',
     'acceptInvitation',
     'enterByLink',
+    'isTurnedAway',
   ]
   const STEP = { title: '', minutes: null, body: '', actionUrl: null, isEvent: false, day: null }
   const CONTENT = { name: '', description: '' }
-  const NOTHING = [null, false, undefined, 'limit', 'taken']
+  const NOTHING = [null, false, undefined, 'taken']
 
   it.each(['signed_up', 'invited', 'applied'] as const)(
     'gives nothing to, and changes nothing for, whoever is %s: a lead, a member, an admin or not',
@@ -439,7 +442,9 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
 
   it('makes an application that waits, once every answer it requires is there', async () => {
     expect(await applyToHub(applicant)).toBe(false)
-    for (const missing of Object.keys(ANSWERS) as (keyof typeof ANSWERS)[]) {
+    // Every answer but the experience, which is optional (Spec 7).
+    const required = ['about', 'whyAiRisk', 'interests', 'hours', 'beenToEvent'] as const
+    for (const missing of required) {
       const answers = { ...ANSWERS, interests: ['flyering'], [missing]: null }
       if (missing === 'interests') answers.interests = []
       await prisma.user.update({ where: { id: applicant.id }, data: answers })
@@ -447,7 +452,10 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
       expect(hasAnswers({ ...answers, wantedWork: null, whichEvent: null }), missing).toBe(false)
       expect(await applyToHub(applicant), missing).toBe(false)
     }
-    await prisma.user.update({ where: { id: applicant.id }, data: { ...ANSWERS } })
+    await prisma.user.update({
+      where: { id: applicant.id },
+      data: { ...ANSWERS, experience: null },
+    })
     expect(hasAnswers(await fresh(applicant))).toBe(true)
     expect(await applyToHub(applicant)).toBe(true)
     expect((await fresh(applicant)).standing).toBe('applied')
@@ -502,14 +510,18 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
     expect(await decideRequest(admin, id, 'rejected')).toMatchObject({ status: 'rejected' })
     expect((await fresh(applicant)).standing).toBe('signed_up')
     expect(await listGroups(await fresh(applicant))).toEqual([])
+    const { decidedAt } = (await request('hub', applicant))!
     expect(await applyToHub(await fresh(applicant))).toBe(true)
+    // It waits again, and keeps when and by whom it was rejected (rule 25: `turnedAway`).
     expect(await request('hub', applicant)).toMatchObject({
       id,
       status: 'pending',
-      decidedAt: null,
-      decidedById: null,
+      decidedAt,
+      decidedById: admin.id,
     })
     expect((await fresh(applicant)).standing).toBe('applied')
+    expect(await listRequests(admin)).toMatchObject([{ id }])
+    expect(await listPastApplications(admin)).toEqual([])
   })
 
   it('takes a decision off the list: it stands among the past applications, newest first', async () => {
@@ -731,6 +743,57 @@ describe('rule 25: a direct link lets in whoever opens it signed in, until it en
     await endLink(admin, id)
     expect(await redeemSignInToken(late)).toBe(second.id)
     expect((await fresh(second)).standing).toBe('signed_up')
+  })
+
+  it('turns away whoever an admin rejected or took out in the last 30 days, also once they applied again', async () => {
+    const { id } = await link({ token: 'forwarded', groupId: group.id })
+    const rejectedOn = (person: Person, days: number) =>
+      prisma.request.create({
+        data: {
+          kind: 'hub',
+          userId: person.id,
+          status: 'rejected',
+          decidedAt: ago(days),
+          decidedById: admin.id,
+        },
+      })
+    // Rejected three days ago.
+    const rejected = await createPerson({ standing: 'signed_up', ...ANSWERS })
+    await rejectedOn(rejected, 3)
+    // Taken out of the hub just now.
+    const takenOut = await createPerson({ standing: 'trial', acceptedAt: ago(5) })
+    expect(await takeOut(admin, takenOut.id)).toBe(true)
+    // Rejected ten days ago, and applied again since: the application waits.
+    const again = await createPerson({ standing: 'signed_up', ...ANSWERS })
+    await rejectedOn(again, 10)
+    expect(await applyToHub(again)).toBe(true)
+    for (const [person, standing] of [
+      [rejected, 'signed_up'],
+      [await fresh(takenOut), 'signed_up'],
+      [await fresh(again), 'applied'],
+    ] as const) {
+      expect(await isTurnedAway(person)).toBe(true)
+      // Signed in, the link changes nothing for them: its page sends them to the application.
+      expect(await enterByLink(person, 'forwarded')).toEqual({
+        to: { kind: 'local_group', slug: group.slug },
+      })
+      // Signed out, the sign-in link that carries its invitation signs in, and lets nobody in.
+      expect(await redeemSignInToken(await createSignInToken(person.id, 60_000, id))).toBe(
+        person.id,
+      )
+      expect(await fresh(person)).toMatchObject({ standing, directLinkId: null })
+    }
+    expect((await listLinks(admin))![0].people).toEqual([])
+    // Rejected 31 days ago (what they wrote is deleted within the hour): the link lets them in.
+    const earlier = await createPerson({ standing: 'signed_up' })
+    await rejectedOn(earlier, 31)
+    expect(await isTurnedAway(earlier)).toBe(false)
+    expect(await enterByLink(earlier, 'forwarded')).not.toBeNull()
+    expect(await fresh(earlier)).toMatchObject({ standing: 'trial', directLinkId: id })
+    // Nobody else is turned away: never rejected, or accepted.
+    for (const person of [member, await createPerson({ standing: 'signed_up' })]) {
+      expect(await isTurnedAway(person)).toBe(false)
+    }
   })
 })
 

@@ -6,7 +6,6 @@ import { button, Crumb, PageHead, PrivacyLink } from '@/components/ui'
 import { AccountFoot, ApplicationFields, WhoSees } from '@/components/way-in'
 import type { Person } from '@/data/people'
 import { inHub } from '@/data/rules'
-import { firstNameOf } from '@/lib/format'
 import { EVENTS_URL } from '@/lib/links'
 import { hasAnswers } from '@/lib/profile'
 import { requirePerson } from '@/lib/session'
@@ -23,22 +22,26 @@ const NOTICE = 'Answer each question, and pick at least one thing you’d like t
 //
 // For whoever is in the hub without the application's answers (Spec 8), the same questions
 // are behind the callout on Projects, as "Tell us about yourself", until they are answered.
+//
+// Its head is Projects' (Spec 21.2): the title in ink, and above the application no red chip.
+// In blue, beside the blue of the choices picked and of the line on who sees what, the page
+// read as blue (Simon, 11-20); in ink below P's red "Welcome, <name>", a phone's first screen
+// read as red. A form that comes back keeps the box to commit as it was sent (`committed`).
 export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
   const person = await requirePerson()
-  const { error } = await searchParams
+  const { error, committed } = await searchParams
   if (person.standing === 'invited') redirect('/join')
   if (person.standing === 'applied') return <Waiting person={person} />
   const inside = inHub(person)
   if (inside && hasAnswers(person)) redirect('/')
-  const first = firstNameOf(person.name)
 
   return (
     <HubFrame person={person} tab={inside ? 'projects' : undefined}>
       {inside && <Crumb href="/">Projects</Crumb>}
       {inside ? (
-        <PageHead eyebrow="Your profile" title="Tell us about yourself" />
+        <PageHead eyebrow="Your profile" title="Tell us about yourself" ink />
       ) : (
-        <PageHead eyebrow={first ? `Welcome, ${first}` : 'Welcome'} title="Apply to join" />
+        <PageHead title="Apply to join" ink />
       )}
       <FormCard action={sendAnswers} notice={error ? NOTICE : undefined} testId="application">
         <ApplicationFields person={person} />
@@ -47,6 +50,7 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
             <CheckBox
               name="commitment"
               label="Over the next month I’ll put in at least 5 hours."
+              defaultChecked={Boolean(error && committed)}
               required
               testId="commitment"
             />

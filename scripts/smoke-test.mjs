@@ -267,8 +267,10 @@ async function main() {
 
   const landing = await (await get(link)).text()
   check(
-    'the landing page offers the button',
-    landing.includes('smoke@example.com') && landing.includes('$ACTION_ID_'),
+    'the landing page offers the button, which says that the application follows',
+    landing.includes('smoke@example.com') &&
+      landing.includes('$ACTION_ID_') &&
+      /data-testid="sign-in"[^>]*>Apply now</.test(landing),
   )
   check(
     'opening the link has not used it',
@@ -328,13 +330,22 @@ async function main() {
   )
   const apply = await page('/apply')
   check(
-    'which greets the person, and shows nothing of the hub: no tab, no profile, no feedback button',
+    'which shows nothing of the hub: no tab, no profile; but the feedback button',
     apply.status === 200 &&
-      apply.html.includes('Welcome, Smoke') &&
       apply.html.includes('Apply to join') &&
       !apply.html.includes('data-testid="tabs"') &&
       !apply.html.includes('data-testid="me"') &&
-      !apply.html.includes('data-testid="feedback-button"'),
+      apply.html.includes('data-testid="feedback-button"') &&
+      apply.html.includes('data-testid="theme-switch"'),
+  )
+  const question = formOf(apply.html, 'feedback-form')
+  question.set('kind', 'question')
+  question.set('text', 'Smoke question')
+  const questioned = await post('/apply', question, { cookie })
+  check(
+    'whose form, sent without JavaScript before acceptance, is stored with its kind and page',
+    questioned.status === 200 && sql('select kind, page from feedback') === 'question|/apply',
+    questioned.status,
   )
   for (const closed of [
     '/projects',
@@ -363,13 +374,15 @@ async function main() {
   application.set('commitment', 'on')
   application.delete('interests')
   const untagged = await post('/apply', application, { cookie })
+  const cameBack = (await page('/apply?error=1&committed=1')).html
   check(
-    'an application without a tag comes back, and what was typed is kept',
+    'an application without a tag comes back, and what was typed is kept, the box to commit too',
     untagged.status === 303 &&
-      untagged.headers.get('location') === '/apply?error=1' &&
+      untagged.headers.get('location') === '/apply?error=1&committed=1' &&
       sql("select standing, about from users where email = 'smoke@example.com'") ===
         'signed_up|I am the smoke test.' &&
-      (await page('/apply?error=1')).html.includes('I am the smoke test.'),
+      cameBack.includes('I am the smoke test.') &&
+      /<input[^>]*name="commitment"[^>]*checked/.test(cameBack),
     untagged.headers.get('location'),
   )
   application.set('interests', 'writing')
@@ -811,13 +824,24 @@ async function main() {
 
   console.log('Feedback')
   const feedback = formOf(step.html, 'feedback-form')
+  feedback.set('kind', 'problem')
   feedback.set('text', 'Smoke feedback')
+  // An admin to be told: the person themselves, for once.
+  asAdmin(true)
   const sent = await post('/projects/social-media/1', feedback, { cookie })
   check(
-    'the feedback button’s form, sent without JavaScript, is stored with its page',
-    sent.status === 200 && sql('select page from feedback') === '/projects/social-media/1',
+    'the feedback button’s form, sent without JavaScript, is stored with its kind and page',
+    sent.status === 200 &&
+      sql("select kind, page from feedback where text = 'Smoke feedback'") ===
+        'problem|/projects/social-media/1',
     sent.status,
   )
+  await until(
+    'and the admins are emailed, the subject saying what kind it is',
+    () => appLog().includes('Subject: New bug or problem in the hub'),
+    10,
+  )
+  asAdmin(false)
 
   const request = formOf(signInHtml)
   request.set('email', 'smoke@example.com')

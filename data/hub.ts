@@ -27,7 +27,6 @@ const OF_PEOPLE = ['hub', 'member'] as const
 const ANSWERED = {
   about: { not: null },
   whyAiRisk: { not: null },
-  experience: { not: null },
   hours: { not: null },
   beenToEvent: { not: null },
   interests: { isEmpty: false },
@@ -43,8 +42,26 @@ const waiting = (senderId: string) => ({
 })
 
 /**
+ * Rule 25: whom a direct link turns away, as a filter on people: whoever an admin rejected or
+ * took out of the hub in the last `KEPT_DAYS` days, also once they have applied again (an
+ * application sent again keeps the day of the rejection before it, `applyToHub`). Their way in
+ * is the application, as if they had no link: a forwarded link undoes no human's no.
+ */
+export const turnedAway = (now = new Date()) =>
+  ({
+    requests: {
+      some: {
+        kind: 'hub',
+        status: { in: ['rejected', 'pending'] },
+        decidedAt: { gt: new Date(now.getTime() - KEPT_DAYS * DAY_MS) },
+      },
+    },
+  }) satisfies Prisma.UserWhereInput
+
+/**
  * Rule 23: whoever has signed up applies to the hub with the answers on their row: the
- * application waits, in the row of an earlier one if they were rejected before. False,
+ * application waits, in the row of an earlier one if they were rejected before, which keeps
+ * when and by whom that one was rejected (`turnedAway`) until this one is decided. False,
  * changing nothing, for anybody else and while an answer is missing.
  */
 export function applyToHub(person: Person): Promise<boolean> {
@@ -54,10 +71,12 @@ export function applyToHub(person: Person): Promise<boolean> {
       data: { standing: 'applied' },
     })
     if (count === 0) return false
+    const sent = { status: 'pending' as const, senderId: person.id, createdAt: new Date() }
     await tx.request.upsert({
       where: { kind_userId: { kind: 'hub', userId: person.id } },
-      create: { kind: 'hub', userId: person.id, ...waiting(person.id) },
-      update: waiting(person.id),
+      create: { kind: 'hub', userId: person.id, ...sent },
+      // Sent again, it keeps when and by whom the one before it was rejected.
+      update: sent,
     })
     return true
   })
@@ -66,7 +85,8 @@ export function applyToHub(person: Person): Promise<boolean> {
 /**
  * Lets a person into the hub without an application, as a trial member from now (rules 24 and
  * 25): an application of theirs to the hub, waiting or rejected, is settled with that. False
- * for whoever is not `from` one of these standings, who stays as they were.
+ * for whoever is not `from` one of these standings, who stays as they were, and through a
+ * direct link (`directLinkId`) for whoever it turns away (`turnedAway`).
  */
 export async function enterHub(
   tx: Tx,
@@ -75,7 +95,7 @@ export async function enterHub(
   directLinkId?: string,
 ): Promise<boolean> {
   const { count } = await tx.user.updateMany({
-    where: { id: userId, standing: { in: from } },
+    where: { id: userId, standing: { in: from }, ...(directLinkId && { NOT: turnedAway() }) },
     data: { standing: 'trial', acceptedAt: new Date(), directLinkId },
   })
   if (count > 0) await tx.request.deleteMany({ where: { kind: 'hub', userId } })

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
 import { dayOfDate, hubToday } from '@/lib/days'
 import { PROJECTS, TEAMS } from '@/lib/kinds'
-import { enterHub } from './hub'
+import { enterHub, turnedAway } from './hub'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { isAdmin, SHOWN } from './rules'
@@ -12,7 +12,9 @@ import { isAdmin, SHOWN } from './rules'
 // with the page it leads on to and its last day, sees who came in through it, and ends it.
 // Whoever opens it signed in gets in with one click; whoever is not asks for a sign-in link
 // that carries its invitation (data/sign-in-links.ts), so that only a proven address gets in.
-// The link lets into the hub and nothing else: its page is joined there as by anyone.
+// Whoever an admin rejected or took out of the hub in the last 30 days it turns away, by
+// either way (`turnedAway` in data/hub.ts): they get the application, as without a link. The
+// link lets into the hub and nothing else: its page is joined there as by anyone.
 
 /** Where a direct link leads on to once somebody is in: a project's or a team's page, or none. */
 export type LinkPlace = { kind: GroupKind; slug: string } | null
@@ -34,8 +36,9 @@ export async function findOpenLink(token: string): Promise<{ id: string } | null
 
 /**
  * Lets a person in through the link `which`, if it lets people in: a trial member from now,
- * who came in through it, unless they are in the hub already. Returns where the link leads
- * on; null, changing nothing, for a link that has ended or never was.
+ * who came in through it, unless they are in the hub already or it turns them away (rule
+ * 25), who stay as they were. Returns where the link leads on; null, changing nothing, for a
+ * link that has ended or never was.
  */
 function enterBy(
   userId: string,
@@ -69,6 +72,15 @@ export function enterByInvitation(
   directLinkId: string,
 ): Promise<{ to: LinkPlace } | null> {
   return enterBy(userId, { id: directLinkId })
+}
+
+/**
+ * Rule 25: whether a direct link turns this person away: an admin rejected them or took them
+ * out of the hub in the last 30 days. Its page then sends them to the application, in place of
+ * its button.
+ */
+export async function isTurnedAway(person: Person): Promise<boolean> {
+  return (await prisma.user.count({ where: { id: person.id, ...turnedAway() } })) > 0
 }
 
 /**

@@ -23,16 +23,17 @@ export type Tab = keyof typeof TABS
 /**
  * The frame of every page, signed in or not: the top bar and the page's column, `wide` for the
  * card grids, narrow for reading. The bar is sticky, so its red and blue ribbon is in every
- * screenful. Before acceptance it holds the name alone (Spec 6): whoever is signed out, has
- * signed up, is invited or has applied sees no tab, no announcement and no feedback button.
- * For whoever is in the hub: the four tabs, the one the page belongs to (`tab`) in red, beside
- * the blue of "Volunteer hub" and with no line of its own above the ribbon; their initials,
- * which open their profile; below the bar, while there is one, the announcement an admin set
- * (`/announcement`, which its Edit opens for admins); and in the bottom right corner the
- * feedback button. At the foot of every page, at the bottom of the window however short the
- * page, the website's privacy page and the switch between light and dark (`ThemeSwitch`):
- * small and in grey, so that they draw no eye; they stand on the line of the feedback button,
- * at the other end, so that the button covers nothing.
+ * screenful. It holds the switch between light and dark at its right end (`ThemeSwitch`; Spec
+ * 21.1). Before acceptance it holds the name and the switch alone (Spec 6): whoever is signed
+ * out, has signed up, is invited or has applied sees no tab and no announcement. For whoever
+ * is in the hub: the four tabs, the one the page belongs to (`tab`) in red, beside the blue of
+ * "Volunteer hub" and with no line of its own above the ribbon; their initials, which open
+ * their profile, right of the switch; and below the bar, while there is one, the announcement
+ * an admin set (`/announcement`, which its Edit opens for admins). Whoever is signed in, in
+ * the hub or before it, has the feedback button in the bottom right corner. At the foot of
+ * every page, at the bottom of the window however short the page, the website's privacy page:
+ * small and in grey, so that it draws no eye; it stands on the line of the feedback button, at
+ * the other end, so that the button covers nothing.
  */
 export async function HubFrame({
   person,
@@ -65,36 +66,39 @@ export async function HubFrame({
             </span>
           </Link>
           {inside && (
-            <>
-              <nav
-                className="order-last flex w-full justify-between border-t border-line sm:justify-start sm:gap-7 lg:order-none lg:w-auto lg:self-stretch lg:border-t-0"
-                data-testid="tabs"
-              >
-                {Object.entries(TABS).map(([page, label]) => (
-                  <Link
-                    key={page}
-                    href={`/${page}`}
-                    aria-current={page === tab ? 'page' : undefined}
-                    className={`flex items-center px-1 py-2.5 text-base font-bold ${
-                      page === tab ? 'text-red' : 'hover:text-red'
-                    }`}
-                    data-testid={`tab-${page}`}
-                  >
-                    {label}
-                  </Link>
-                ))}
-              </nav>
+            <nav
+              className="order-last flex w-full justify-between border-t border-line sm:justify-start sm:gap-7 lg:order-none lg:w-auto lg:self-stretch lg:border-t-0"
+              data-testid="tabs"
+            >
+              {Object.entries(TABS).map(([page, label]) => (
+                <Link
+                  key={page}
+                  href={`/${page}`}
+                  aria-current={page === tab ? 'page' : undefined}
+                  className={`flex items-center px-1 py-2.5 text-base font-bold ${
+                    page === tab ? 'text-red' : 'hover:text-red'
+                  }`}
+                  data-testid={`tab-${page}`}
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
+          )}
+          <div className="ml-auto flex items-center gap-2">
+            <ThemeSwitch />
+            {inside && (
               <Link
                 href="/me"
-                className="ml-auto grid size-[38px] flex-none place-items-center bg-ink text-sm font-extrabold text-paper hover:bg-ink-hover"
+                className="grid size-[38px] flex-none place-items-center bg-ink text-sm font-extrabold text-paper hover:bg-ink-hover"
                 title="Your profile"
                 aria-label="Your profile"
                 data-testid="me"
               >
                 {initialsOf(person.name, person.email)}
               </Link>
-            </>
-          )}
+            )}
+          </div>
         </div>
         <div className="h-[5px] bg-[linear-gradient(90deg,var(--color-red)_50%,var(--color-blue)_50%)]" />
       </header>
@@ -114,10 +118,9 @@ export async function HubFrame({
             Privacy
             <Icon name="external" className="ml-1" />
           </a>
-          <ThemeSwitch />
         </div>
       </footer>
-      {inside && <FeedbackButton />}
+      {person && <FeedbackButton />}
     </div>
   )
 }

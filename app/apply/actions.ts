@@ -14,8 +14,9 @@ import { requireInHub, requirePerson } from '@/lib/session'
  * Apply, of the application to join the hub (Spec 7; P 11), and Save, of the same questions
  * for whoever is in the hub without their answers (Spec 8). The answers are the profile, so
  * what was filled in is saved either way: a form that comes back for what the browser could
- * not ask for (a tag to pick) has lost nothing. Complete, with its box ticked, the application
- * waits from here on, and the admins are told after the response.
+ * not ask for (a tag to pick) has lost nothing, its box to commit included, which the address
+ * it comes back to carries. Complete, with its box ticked, the application waits from here
+ * on, and the admins are told after the response.
  */
 export async function sendAnswers(formData: FormData): Promise<void> {
   const person = await requirePerson()
@@ -24,9 +25,11 @@ export async function sendAnswers(formData: FormData): Promise<void> {
   const answers = readAnswers(formData)
   await updateOwnProfile(person, answers)
   revalidatePath('/', 'layout')
-  if (!hasAnswers(answers)) redirect('/apply?error=1')
+  const committed = formData.get('commitment') === 'on'
+  const back = committed ? '/apply?error=1&committed=1' : '/apply?error=1'
+  if (!hasAnswers(answers)) redirect(back)
   if (inHub(person)) redirect('/')
-  if (formData.get('commitment') !== 'on' || !(await applyToHub(person))) redirect('/apply?error=1')
+  if (!committed || !(await applyToHub(person))) redirect(back)
   after(() => tellAdminsOfRequest('hub'))
   redirect('/apply')
 }

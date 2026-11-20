@@ -90,11 +90,14 @@ describe('the seed', () => {
     expect(before.memberships).toMatchObject([
       { status: 'pending', group: { kind: 'local_group' } },
     ])
-    // Rejected: signed up again, with the decision on record.
-    expect(await person('victor')).toMatchObject({
+    // Rejected: signed up again, with the decision on record, of under 30 days: a direct link
+    // turns him away (rule 25).
+    const rejected = await person('victor')
+    expect(rejected).toMatchObject({
       standing: 'signed_up',
       requests: [{ kind: 'hub', status: 'rejected' }],
     })
+    expect(daysIn(rejected.requests[0].decidedAt)).toBeLessThan(30)
     // The trial month over, and the request to become a member waits.
     const requested = await person('emily')
     expect(requested.standing).toBe('trial')
@@ -196,5 +199,18 @@ describe('the seed', () => {
     expect(buttons.filter((step) => step.group.enrolls !== 'everyone')).toHaveLength(1)
     expect(await prisma.stepProgress.count({ where: { report: { not: null } } })).toBe(2)
     expect(await prisma.resourcesPage.count()).toBe(1)
+  })
+
+  it('has feedback of every kind and the announcement of something still ahead', async () => {
+    await seed()
+    const feedback = await prisma.feedback.findMany({ include: { user: true } })
+    expect(new Set(feedback.map(({ kind }) => kind))).toEqual(
+      new Set(['question', 'problem', 'other', null]),
+    )
+    // From someone whose application waits: the button is theirs too (Spec 6).
+    expect(feedback.find(({ kind }) => kind === 'question')?.user.standing).toBe('applied')
+    const announcement = await prisma.announcement.findUniqueOrThrow({ where: { id: 1 } })
+    expect(announcement.lastDay.getTime()).toBeGreaterThan(Date.now())
+    expect(announcement.text).toMatch(/^Workshop \w{3}, \w{3} \d+, 8 pm ET: /)
   })
 })

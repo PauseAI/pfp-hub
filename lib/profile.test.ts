@@ -51,11 +51,20 @@ describe('readAnswers', () => {
     expect(hasAnswers(answers)).toBe(true)
   })
 
-  it('needs every answer but "Something else" and which event', () => {
-    const optional = applicationForm({ ...application, other: '', 'which-event': '' })
-    expect(readAnswers(optional)).toMatchObject({ wantedWork: null, whichEvent: null })
+  it('needs every answer but "Something else", the experience and which event', () => {
+    const optional = applicationForm({
+      ...application,
+      other: '',
+      experience: ' ',
+      'which-event': '',
+    })
+    expect(readAnswers(optional)).toMatchObject({
+      wantedWork: null,
+      experience: null,
+      whichEvent: null,
+    })
     expect(hasAnswers(readAnswers(optional))).toBe(true)
-    for (const field of ['about', 'why', 'experience', 'hours', 'event']) {
+    for (const field of ['about', 'why', 'hours', 'event']) {
       const answers = readAnswers(applicationForm({ ...application, [field]: ' ' }))
       expect(hasAnswers(answers), field).toBe(false)
     }
@@ -103,10 +112,13 @@ describe('readProfile', () => {
     })
   })
 
-  it('takes no answer away but "Something else", and reads no tag as none', () => {
-    for (const field of ['about', 'why', 'experience', 'hours']) {
+  it('takes no answer away but "Something else" and the experience, and reads no tag as none', () => {
+    for (const field of ['about', 'why', 'hours']) {
       expect(readProfile(applicationForm({ ...sound, [field]: ' ' })), field).toBeNull()
     }
+    expect(readProfile(applicationForm({ ...sound, experience: ' ' }))).toMatchObject({
+      experience: null,
+    })
     expect(readProfile(applicationForm(sound, []))).toMatchObject({ interests: [] })
   })
 
