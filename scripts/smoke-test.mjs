@@ -735,9 +735,10 @@ async function main() {
   check('nobody else has the page of the links', (await page('/direct-links')).status === 404)
   const linkPage = await (await get(`/join/${token}`)).text()
   check(
-    'its page asks a signed-out visitor for name, email and ZIP code, and names nothing of the hub',
+    'its page asks a signed-out visitor for name, email and ZIP code, says that it puts on the newsletter, and names nothing of the hub',
     linkPage.includes('Join the volunteer hub') &&
       linkPage.includes('name="zip"') &&
+      linkPage.includes('add you to our newsletter') &&
       !linkPage.includes('Smoke workshop') &&
       !linkPage.includes('Social media'),
   )

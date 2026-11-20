@@ -1696,6 +1696,7 @@ def run(browser, width, options):
     expect(html).to_have_attribute("data-theme", shown)
     signed_out.goto("/join/seed-lobbying-workshop")
     expect(signed_out.tid("join-hub")).to_be_visible()
+    expect(signed_out.tid("newsletter-note")).to_have_text("We’ll add you to our newsletter. Unsubscribe anytime.")
     expect(signed_out.page.get_by_text("Lobbying workshop")).to_have_count(0)
     signed_out.shot("signed-out-direct-link")
     signed_out.goto("/join/seed-volunteer-form")

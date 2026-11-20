@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
-import { FormActions, FormCard, TextField } from '@/components/form'
+import { FormActions, FormCard, Note, TextField } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { NameField, ZipField } from '@/components/profile'
 import { button, PageHead, PrivacyLink } from '@/components/ui'
@@ -22,7 +22,8 @@ const NOTICES: Record<string, string> = {
 // in, one button, "Join the volunteer hub": a trial member at once, and on to the page the
 // link leads to. Signed out, the form to sign up or in right there (name, email, ZIP code),
 // answered with "Check your inbox." for every address: the email's link carries the
-// invitation, so that only a proven address gets in. A link that leads to a project makes
+// invitation, so that only a proven address gets in. The form records a new address as the
+// website's does, newsletter included (lib/join.ts), and says so in the website's words. A link that leads to a project makes
 // whoever it lets in a member of it (rule 49). Whoever is in the hub already goes straight
 // on, a member of that project by having opened the link: the one page of the hub whose
 // opening changes something, for whoever is signed in and in the hub alone. Whoever an admin
@@ -93,6 +94,7 @@ export default async function DirectLinkPage({ params, searchParams }: PageProps
             />
             <ZipField defaultValue="" />
             <WhoSees answers="what your profile says about you" />
+            <Note of="newsletter">We’ll add you to our newsletter. Unsubscribe anytime.</Note>
             <FormActions>
               <button className={button.primary} data-testid="join-hub">
                 Join the volunteer hub
