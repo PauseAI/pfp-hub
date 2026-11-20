@@ -1628,8 +1628,12 @@ def journey(browser, width, options, shots, errors, emails):
     olivia = walk("new")
     olivia.goto("/projects/get-started")
     olivia.tid("step-next").get_by_role("link").click()
-    olivia.tid("mark-done").click()
-    expect(olivia.tid("done")).to_be_visible()
+    # Where Discord is on (the four DISCORD_* set), its first step is done by connecting alone.
+    expect(olivia.tid("mark-done").or_(olivia.tid("connect-discord"))).to_be_visible()
+    marked = olivia.tid("mark-done").count()
+    if marked:
+        olivia.tid("mark-done").click()
+        expect(olivia.tid("done")).to_be_visible()
     # No local team within 50 miles of Tulsa: she creates a community, and with it comes its quest.
     olivia.goto("/teams")
     olivia.tid("create-community").click()
@@ -1648,7 +1652,7 @@ def journey(browser, width, options, shots, errors, emails):
     olivia.tid("back").click()
     expect(olivia.tid("task-done")).to_have_count(1)
     olivia.goto("/")
-    expect(olivia.tid("yours").get_by_test_id("card-get-started")).to_contain_text("1 of 5 steps done")
+    expect(olivia.tid("yours").get_by_test_id("card-get-started")).to_contain_text(f"{marked} of 5 steps done")
     expect(olivia.tid("yours").get_by_test_id("card-local-organizing")).to_be_visible()
     olivia.shot("journey-projects")
     # People, nearest first, and a profile from there.
