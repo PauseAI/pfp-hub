@@ -60,7 +60,11 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
     'alicia',
     'leads the Community engagement team: two applications wait, and Nadia is a trial team member',
   ],
-  ['group-lead', 'walt', 'leads the Greenville group; one application waits'],
+  [
+    'group-lead',
+    'walt',
+    'leads the Greenville group; one application waits; his flyer for county fairs has ended',
+  ],
   [
     'creator',
     'mei',
@@ -225,8 +229,7 @@ export async function seed(): Promise<void> {
             title: step.title,
             minutes: step.minutes,
             body: step.body,
-            resources: step.resources,
-            actionUrl: step.action?.url,
+            actionUrl: step.action?.url ?? step.workshop?.rsvp,
             actionLabel: step.action?.label,
             connectsDiscord: step.action?.discord ?? false,
             isEvent: step.workshop !== undefined,
@@ -239,6 +242,7 @@ export async function seed(): Promise<void> {
           create: tasks.map((task, index) => ({
             position: index + 1,
             title: task.title,
+            body: task.body,
             assigneeId: task.who && people[task.who],
             done: task.done ?? false,
           })),

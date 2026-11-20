@@ -94,15 +94,21 @@ export type ProjectCard = Omit<
 /**
  * What the pages of the tab Projects list (P 14; rule 30), each by name unless said otherwise:
  * `yours`, the person's own that have not ended, Get started first, then the quest that comes
- * with their community; `recommended`, the recommended ones they are not in, in their order;
- * `national`, every project listed for everyone that has not ended, the recommended first;
- * `past`, what has ended, of the listed ones and their own. A team's project is in none of
- * the lists but the person's own.
+ * with their community; `yoursPast`, their own that have ended; `recommended`, the recommended
+ * ones they are not in, in their order; `national`, every project listed for everyone that has
+ * not ended, the recommended first; `past`, for admins alone (null for anybody else), what has
+ * ended of the listed ones and their own. A team's project is in none of the lists but the
+ * person's own.
  */
-export type ProjectLists = Record<'yours' | 'recommended' | 'national' | 'past', ProjectCard[]>
+export type ProjectLists = Record<
+  'yours' | 'yoursPast' | 'recommended' | 'national',
+  ProjectCard[]
+> & {
+  past: ProjectCard[] | null
+}
 
 export async function listProjects(person: Person): Promise<ProjectLists> {
-  if (!inHub(person)) return { yours: [], recommended: [], national: [], past: [] }
+  if (!inHub(person)) return { yours: [], yoursPast: [], recommended: [], national: [], past: null }
   const enrolled = await inCommunity(person)
   const own: Prisma.GroupWhereInput[] = [
     { memberships: { some: { userId: person.id, status: { in: ['pending', 'member'] } } } },
@@ -121,11 +127,12 @@ export async function listProjects(person: Person): Promise<ProjectLists> {
   const listed = cards.filter((card) => card.listed && card.enrolls === null)
   return {
     yours: cards.filter((card) => card.mine && !card.ended).sort((a, b) => first(a) - first(b)),
+    yoursPast: cards.filter((card) => card.mine && card.ended),
     recommended: listed
       .filter((card) => card.recommended !== null && !card.ended && !card.mine)
       .sort((a, b) => place(a) - place(b)),
     national: listed.filter((card) => !card.ended).sort((a, b) => place(a) - place(b)),
-    past: cards.filter((card) => card.ended),
+    past: isAdmin(person) ? cards.filter((card) => card.ended) : null,
   }
 }
 
@@ -232,6 +239,7 @@ const pageFields = (person: Person) =>
       select: {
         id: true,
         title: true,
+        body: true,
         done: true,
         assignee: { select: { id: true, name: true } },
       },
@@ -254,6 +262,8 @@ export type ProjectStep = Omit<StepRow, 'groupId' | 'position' | 'day'> & {
 export type ProjectTask = {
   id: string
   title: string
+  /** The how-to, on the task's own page. */
+  body: string
   done: boolean
   /** Whose it is; null: open. */
   assignee: { id: string; name: string } | null
@@ -461,7 +471,7 @@ export async function createProject(
           commitment: true,
           resources: true,
           steps: { orderBy: stepOrder },
-          tasks: { orderBy: taskOrder, select: { position: true, title: true } },
+          tasks: { orderBy: taskOrder, select: { position: true, title: true, body: true } },
         },
       })
     : null
@@ -598,21 +608,30 @@ export async function reopenProject(person: Person, slug: string): Promise<Group
   return count > 0 ? project : null
 }
 
+/** Where a task's page is: its project, and its number among the project's tasks, from 1. */
+export type TaskPlace = GroupPlace & { number: number }
+
 /** A task of a project that runs, with where its page is. */
-async function placeOfTask(taskId: string): Promise<GroupPlace | null> {
+async function placeOfTask(taskId: string): Promise<TaskPlace | null> {
   const task = await prisma.task.findFirst({
     where: { id: taskId, group: { ended: null } },
-    select: { group: { select: { kind: true, slug: true } } },
+    select: {
+      group: {
+        select: { kind: true, slug: true, tasks: { orderBy: taskOrder, select: { id: true } } },
+      },
+    },
   })
-  return task?.group ?? null
+  if (!task) return null
+  const { tasks, ...project } = task.group
+  return { ...project, number: tasks.findIndex(({ id }) => id === taskId) + 1 }
 }
 
 /**
- * Rule 36: a member of a collab takes a task that is open: it is theirs. Returns the project;
- * null, changing nothing, for whoever is no member, for a task that somebody has or that is
- * done, and in a project that has ended.
+ * Rule 36: a member of a collab takes a task that is open: it is theirs. Returns where the
+ * task is; null, changing nothing, for whoever is no member, for a task that somebody has or
+ * that is done, and in a project that has ended.
  */
-export async function takeTask(person: Person, taskId: string): Promise<GroupPlace | null> {
+export async function takeTask(person: Person, taskId: string): Promise<TaskPlace | null> {
   if (!inHub(person)) return null
   const { count } = await prisma.task.updateMany({
     where: {
@@ -630,14 +649,14 @@ export async function takeTask(person: Person, taskId: string): Promise<GroupPla
 }
 
 /**
- * Rule 36: whoever has a task marks it done, or not done again. Returns the project; null,
- * changing nothing, for a task that is not the person's, and in a project that has ended.
+ * Rule 36: whoever has a task marks it done, or not done again. Returns where the task is;
+ * null, changing nothing, for a task that is not the person's, and in a project that has ended.
  */
 export async function setTaskDone(
   person: Person,
   taskId: string,
   done: boolean,
-): Promise<GroupPlace | null> {
+): Promise<TaskPlace | null> {
   if (!inHub(person)) return null
   const { count } = await prisma.task.updateMany({
     where: { id: taskId, assigneeId: person.id, group: { ended: null } },

@@ -224,7 +224,10 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       return endLink(person, link.id)
     },
     inCommunity: (person) => inCommunity(person),
-    listProjects: async (person) => Object.values(await listProjects(person)).flat(),
+    listProjects: async (person) =>
+      Object.values(await listProjects(person))
+        .flat()
+        .filter(Boolean),
     listTeamProjects: (person) => listTeamProjects(person, group.slug),
     getProject: (person) => getProject(person, open.slug),
     listTemplates: (person) => listTemplates(person),
@@ -257,7 +260,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     listLeadApplications: (person) => listLeadApplications(person),
     addTask: async (person) => {
       const theirs = await prisma.group.findUniqueOrThrow({ where: { slug: 'theirs' } })
-      return addTask(person, theirs.id, { title: 'Mine', assigneeId: person.id })
+      return addTask(person, theirs.id, { title: 'Mine', body: '', assigneeId: person.id })
     },
     updateTask: (person) => updateTask(person, taskId, { title: 'Mine', assigneeId: person.id }),
     removeTask: (person) => removeTask(person, taskId),

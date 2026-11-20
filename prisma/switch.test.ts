@@ -127,6 +127,8 @@ describe('the switch to v2', () => {
     // 13.1–13.4: the kinds; Getting started's name; a local group's meeting line and Luma
     // link, which stand in its resources; the vacancies that are hidden.
     groups: ['kind', 'name', 'resources', 'hidden'],
+    // 14.2: a step's link, which stands in its how-to, but of Get started and of an event.
+    steps: ['body', 'action_url'],
   }
   // The columns the switch takes away: a stream's days (13.2), and what moved (13.3).
   const GONE: Record<string, string[]> = {
@@ -273,6 +275,33 @@ describe('the switch to v2', () => {
     expect(await group('campus-groups')).toMatchObject({ kind: 'quest', hidden: true })
     const shown = await db.group.count({ where: { hidden: false, kind: { not: 'vacancy' } } })
     expect(shown).toBe(11 + 1)
+  })
+
+  it('keeps what a step linked to on its page: in its how-to, but Get started’s button and an event’s RSVP (14.2)', async () => {
+    const steps = await db.step.findMany({ include: { group: { select: { enrolls: true } } } })
+    expect(steps).toHaveLength(before.steps.size)
+    const moved = steps.filter((step) => {
+      const was = before.steps.get(step.id)!
+      return step.group.enrolls !== 'everyone' && !step.isEvent && was.action_url !== null
+    })
+    // The town halls' first step: its button to house.gov is the last line of its how-to now,
+    // worded as the button was.
+    expect(moved).toHaveLength(1)
+    const [town] = moved
+    const was = before.steps.get(town.id)!
+    expect(town.actionUrl).toBeNull()
+    expect(town.body).toBe(
+      `${String(was.body)}\n\n[Open house.gov](https://www.house.gov/representatives/find-your-representative)`,
+    )
+    // Every other step is as it was: Get started's step to ControlAI's tool keeps its button,
+    // an event its link to RSVP.
+    for (const step of steps.filter((one) => one !== town)) {
+      const was = before.steps.get(step.id)!
+      expect(step.body).toBe(was.body)
+      expect(step.actionUrl).toBe(was.action_url)
+    }
+    expect(steps.filter((step) => step.actionUrl !== null)).toHaveLength(3)
+    expect(steps.filter((step) => step.actionLabel !== '' || step.connectsDiscord)).toEqual([])
   })
 
   it('keeps a local group, its meeting line and Luma link in what its members read (13.3)', async () => {

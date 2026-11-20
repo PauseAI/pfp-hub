@@ -1,15 +1,5 @@
 import Link from 'next/link'
-import type { ReactNode } from 'react'
-import {
-  askListing,
-  endProject,
-  join,
-  joinAsAdmin,
-  leaveGroup,
-  markTaskDone,
-  takeTask,
-  undoTaskDone,
-} from '@/app/projects/actions'
+import { askListing, endProject, join, joinAsAdmin, leaveGroup } from '@/app/projects/actions'
 import type { Person } from '@/data/people'
 import type { ProjectPage } from '@/data/projects'
 import { discordOn } from '@/lib/discord'
@@ -32,18 +22,19 @@ import {
   MetaList,
   PageHead,
   PersonList,
-  quietAction,
   textLink,
   WaitingCount,
 } from './ui'
 
-// A project's page (P 15; rules 30 and 31), the same for everyone who may open it: the
-// description, then a quest's steps or a collab's tasks and members, and its resources. What
-// differs is what one can do, and all of it follows from the data (`ProjectPage`): a member
-// marks steps done, takes tasks and has the Discord channel; whoever is not in it has the one
-// way in (`way`); its creator invites people while it is unlisted, asks to list it, and ends
-// it at the foot. Whoever manages it gets Manage beside the link back, with the number of
-// applications that wait. Nothing here asks who the person is.
+// A project's page (P 15; rules 30 and 31; Spec 21.3), the same for everyone who may open it:
+// the description and what its creator expects, then the instructions (its members'), a
+// quest's steps or a collab's tasks, each opening its own page, its resources, and a collab's
+// members. What differs is what one can do, and all of it follows from the data
+// (`ProjectPage`): a member marks steps done, takes tasks and has the Discord channel; whoever
+// is not in it has the one way in (`way`); its creator invites people while it is unlisted,
+// asks to list it, and ends it at the foot. The link back leads to its team, where it has one.
+// Whoever manages it gets Manage beside it, with the number of applications that wait.
+// Nothing here asks who the person is.
 
 export function ProjectView({
   person,
@@ -61,7 +52,7 @@ export function ProjectView({
   return (
     <HubFrame person={person} tab="projects">
       <Crumb
-        href={project.ended ? '/projects/past' : '/projects'}
+        href={project.team ? groupPath(project.team) : '/projects'}
         aside={
           project.canManage && (
             <Link
@@ -74,7 +65,7 @@ export function ProjectView({
           )
         }
       >
-        {project.ended ? 'Past projects' : 'Projects'}
+        {project.team ? project.team.name : 'Projects'}
       </Crumb>
       <PageHead
         // A member of a quest reads how far they are in the red chip: the head has no red
@@ -150,31 +141,25 @@ export function ProjectView({
         )}
       </div>
 
-      {project.kind === 'quest' ? (
-        <Steps project={project} />
-      ) : (
-        <>
-          <Tasks project={project} />
-          {project.members && project.members.length > 0 && (
-            <Block title="Members" testId="members">
-              <PersonList
-                people={project.members.map((member) => ({
-                  ...member,
-                  href: profilePath(member.id),
-                }))}
-              />
-            </Block>
-          )}
-        </>
-      )}
       {project.instructions && (
         <Block title="Instructions" testId="instructions">
           <Markdown>{project.instructions}</Markdown>
         </Block>
       )}
+      {project.kind === 'quest' ? <Steps project={project} /> : <Tasks project={project} />}
       {project.resources && (
         <Block title="Resources" testId="resources">
           <Markdown>{project.resources}</Markdown>
+        </Block>
+      )}
+      {project.members && project.members.length > 0 && (
+        <Block title="Members" testId="members">
+          <PersonList
+            people={project.members.map((member) => ({
+              ...member,
+              href: profilePath(member.id),
+            }))}
+          />
         </Block>
       )}
 
@@ -225,8 +210,6 @@ export function ProjectView({
     </HubFrame>
   )
 }
-
-type Action = (formData: FormData) => Promise<void>
 
 /**
  * The one main action, beside the title (P 15.3), for whoever is not in the project: Join with
@@ -386,23 +369,21 @@ function Steps({ project }: { project: ProjectPage }) {
 }
 
 /**
- * A collab's tasks (P 15.2): each with who has it, or "Open", and whether it is done. A member
- * takes an open one; whoever has one marks it done, or not done again. Nothing changes once
- * the project has ended.
+ * A collab's tasks (P 15.2), each with who has it, or "Open", and whether it is done, each
+ * opening its own page (components/task-view.tsx), where a member takes it and whoever has it
+ * marks it done. A member's own that is not done stands out, as their next step does.
  */
 function Tasks({ project }: { project: ProjectPage }) {
   if (project.tasks.length === 0) return null
-  const runs = !project.ended
-  const isMember = project.membership === 'member'
   return (
     <Block title="Tasks" testId="tasks">
       <ul className="border-2 border-ink bg-paper">
-        {project.tasks.map((task) => {
-          const toDo = task.mine && !task.done && runs
+        {project.tasks.map((task, index) => {
+          const toDo = task.mine && !task.done && !project.ended
           return (
             <li
               key={task.id}
-              className={`flex items-start gap-3.5 border-line px-4 py-3.5 not-first:border-t ${toDo ? 'bg-blue-tint shadow-[inset_6px_0_0_var(--color-blue)]' : ''}`}
+              className={`relative flex items-start gap-3.5 border-line px-4 py-3.5 not-first:border-t ${toDo ? 'bg-blue-tint shadow-[inset_6px_0_0_var(--color-blue)]' : ''}`}
               data-testid={task.done ? 'task-done' : task.assignee ? 'task' : 'task-open'}
             >
               <span
@@ -411,14 +392,19 @@ function Tasks({ project }: { project: ProjectPage }) {
                 {task.done && <Icon name="check" />}
               </span>
               <div className="min-w-0 flex-1">
-                <p className={`text-[17px] font-bold ${task.done ? 'text-muted' : ''}`}>
+                <Link
+                  href={stepPath(project, index + 1)}
+                  className={`text-[17px] font-bold after:absolute after:inset-0 hover:underline ${task.done ? 'text-muted' : ''}`}
+                >
                   {task.title}
-                </p>
+                </Link>
                 <p className="text-[15px] text-muted">
                   {task.assignee ? (
-                    <Link href={profilePath(task.assignee.id)} className="hover:underline">
-                      {task.mine ? 'You' : task.assignee.name}
-                    </Link>
+                    task.mine ? (
+                      'You'
+                    ) : (
+                      task.assignee.name
+                    )
                   ) : (
                     <span className="text-xs font-extrabold tracking-[0.07em] text-red uppercase">
                       Open
@@ -426,55 +412,11 @@ function Tasks({ project }: { project: ProjectPage }) {
                   )}
                   {task.done && ' · Done'}
                 </p>
-                {runs && isMember && !task.assignee && !task.done && (
-                  <TaskAct action={takeTask} task={task.id} testId="take-task">
-                    Take this task
-                  </TaskAct>
-                )}
-                {toDo && (
-                  <TaskAct action={markTaskDone} task={task.id} testId="task-mark-done">
-                    <Icon name="check" /> Mark done
-                  </TaskAct>
-                )}
-                {runs && task.mine && task.done && (
-                  <TaskAct
-                    action={undoTaskDone}
-                    task={task.id}
-                    className={quietAction}
-                    testId="task-undo"
-                  >
-                    Undo
-                  </TaskAct>
-                )}
               </div>
             </li>
           )
         })}
       </ul>
     </Block>
-  )
-}
-
-/** A task's own small button, in ink: a page may have many. */
-function TaskAct({
-  action,
-  task,
-  className = button.tool,
-  testId,
-  children,
-}: {
-  action: Action
-  task: string
-  className?: string
-  testId: string
-  children: ReactNode
-}) {
-  return (
-    <form action={action} className="mt-2.5">
-      <input type="hidden" name="task" value={task} />
-      <button className={className} data-testid={testId}>
-        {children}
-      </button>
-    </form>
   )
 }

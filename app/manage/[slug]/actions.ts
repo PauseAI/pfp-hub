@@ -30,8 +30,8 @@ import {
   tieTypedChannel,
 } from '@/lib/discord'
 import { isTeam } from '@/lib/kinds'
-import { adminErrorsPath, managePath, stepFormPath, stepPath } from '@/lib/links'
-import { changed, readContent, readNewTask, readSettings, readStep, readTasks } from '@/lib/manage'
+import { adminErrorsPath, managePath, stepFormPath, stepPath, taskFormPath } from '@/lib/links'
+import { changed, readContent, readSettings, readStep, readTask } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
@@ -43,30 +43,22 @@ import { oneLine } from '@/lib/text'
 // written (`changed`).
 //
 // Manage is one form, and every button in it saves what was typed before it does its own
-// part (moving a step, opening a step's form, deciding an application, removing a task, ending
-// the project): no button takes typed text away.
+// part (moving a step, opening a step's or a task's form, deciding an application, ending the
+// project): no button takes typed text away.
 
 /**
- * Saves Manage's form: the content; a collab's tasks, with the one that was typed below them;
- * and for admins the lead, the address, the Discord channel and what they set of a project.
- * Returns where the group now is; a form that cannot be saved goes back to Manage, saying
- * why: of what admins set, each value that was not taken, in Admin.
+ * Saves Manage's form: the content, and for admins the lead, the address, the Discord channel
+ * and what they set of a project. Returns where the group now is; a form that cannot be saved
+ * goes back to Manage, saying why: of what admins set, each value that was not taken, in
+ * Admin.
  */
 async function save(formData: FormData): Promise<GroupPlace> {
   const person = await requireInHub()
   const group = await getManaged(person, { id: oneLine(formData.get('group')) })
   if (!group) redirect('/')
   const content = readContent(group, formData)
-  const tasks = readTasks(
-    formData,
-    group.tasks.map(({ id }) => id),
-  )
-  const newTask = readNewTask(formData)
-  if (!content || !tasks || newTask === undefined) redirect(`${managePath(group)}?error=content`)
+  if (!content) redirect(`${managePath(group)}?error=content`)
   if (!(await updateContent(person, group.id, changed(content, formData)))) redirect('/')
-  // A task that cannot be changed (its project has ended, its member has left) stays as it is.
-  for (const { id, change } of tasks) await updateTask(person, id, change)
-  if (newTask) await addTask(person, group.id, newTask)
   let place: GroupPlace = group
   if (person.isAdmin) {
     const settings = readSettings(group, formData)
@@ -126,14 +118,15 @@ export async function moveStepDown(stepId: string, formData: FormData): Promise<
 
 /**
  * Save, of a step's form. A new step goes to the end of the list, and back to it, where the
- * next one is added; a step that was changed is shown on its page.
+ * next one is added; a step that was changed is shown on its page. A step of Get started has
+ * a button, and no other (Spec 14.2).
  */
 export async function saveStep(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const group = await getManaged(person, { id: oneLine(formData.get('group')) })
   if (!group) redirect('/')
   const stepId = oneLine(formData.get('step'))
-  const step = readStep(formData)
+  const step = readStep(formData, group.enrolls === 'everyone')
   if (!step) redirect(`${stepFormPath(group, stepId)}${stepId ? '&' : '?'}error=1`)
   const saved = stepId ? await updateStep(person, stepId, changed(step, formData)) : null
   if (!stepId) await addStep(person, group.id, step)
@@ -149,19 +142,36 @@ export async function deleteStep(formData: FormData): Promise<void> {
   redirect(group ? `${managePath(group)}#steps` : '/')
 }
 
-/** "Add task", below a collab's tasks: the task that was typed is saved with the rest. */
-export async function addTaskOf(formData: FormData): Promise<void> {
+/** A task's line in the list, or "Add a task": on to that task's form, or a new one's. */
+export async function openTask(taskId: string, formData: FormData): Promise<void> {
   const group = await save(formData)
-  redirect(`${managePath(group)}#tasks`)
+  redirect(taskFormPath(group, oneLine(taskId) || undefined))
 }
 
-/** Remove, beside a task. */
-export async function removeTaskOf(taskId: string, formData: FormData): Promise<void> {
-  const saved = await save(formData)
+/**
+ * Save, of a task's form (rule 45). A new task goes to the end of the list, and back to it,
+ * where the next one is added; a task that was changed is shown on its page.
+ */
+export async function saveTask(formData: FormData): Promise<void> {
   const person = await requireInHub()
-  await removeTask(person, oneLine(taskId))
+  const group = await getManaged(person, { id: oneLine(formData.get('group')) })
+  if (!group) redirect('/')
+  const taskId = oneLine(formData.get('task'))
+  const task = readTask(formData)
+  if (!task) redirect(`${taskFormPath(group, taskId)}${taskId ? '&' : '?'}error=1`)
+  // Whoever it was given to may have left meanwhile: then it stays as it was.
+  const saved = taskId ? await updateTask(person, taskId, changed(task, formData)) : null
+  if (!taskId) await addTask(person, group.id, task)
   revalidatePath('/', 'layout')
-  redirect(`${managePath(saved)}#tasks`)
+  redirect(saved ? stepPath(saved, saved.number) : `${managePath(group)}#tasks`)
+}
+
+/** Remove, in a task's form. */
+export async function deleteTask(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const group = await removeTask(person, oneLine(formData.get('task')))
+  revalidatePath('/', 'layout')
+  redirect(group ? `${managePath(group)}#tasks` : '/')
 }
 
 /** "Make team member", beside a team's trial team member (rule 44). */

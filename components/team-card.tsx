@@ -47,23 +47,14 @@ export function JoinTeam({ team, className = button.primary }: { team: Team; cla
 }
 
 /**
- * A local team near the person, with its way in on it (P 14.4, 18): its kind as a stamp, like
- * a card's, its name, miles and members, and Join or "Apply to join", in red on the one that
- * is the page's main action. `label` says in a word why it is there.
+ * A local team near the person, at the top of Teams, with its way in on it (P 18): its kind as
+ * a stamp, like a card's, its name, miles and members, and Join or "Apply to join", in red on
+ * the one that is the page's main action.
  */
-export function NearbyTeam({
-  team,
-  label,
-  main = true,
-}: {
-  team: Team
-  label?: string
-  main?: boolean
-}) {
+export function NearbyTeam({ team, main }: { team: Team; main: boolean }) {
   return (
     <Callout
       kind={TEAM_KINDS[team.kind]}
-      label={label}
       title={
         <Link href={groupPath(team)} className="hover:underline" data-testid="nearby-team">
           {team.name}

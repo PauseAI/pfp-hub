@@ -165,75 +165,91 @@ describe('rule 44: whoever manages a team makes a trial team member a team membe
 })
 
 describe('rule 45: whoever manages a collab changes its tasks while it runs', () => {
-  it('lets its creator add a task, give it to a member, change it, mark it done and reopen it', async () => {
-    expect(await addTask(creator, merch.id, { title: 'Get quotes', assigneeId: null })).toBe(true)
-    expect(await addTask(creator, merch.id, { title: 'Draw designs', assigneeId: helper.id })).toBe(
-      true,
-    )
+  const quotesTask = { title: 'Get quotes', body: 'From two shops.', assigneeId: null }
+
+  it('lets its creator add a task with its how-to, give it to a member, change it, mark it done and reopen it', async () => {
+    expect(await addTask(creator, merch.id, quotesTask)).toBe(true)
+    expect(
+      await addTask(creator, merch.id, { title: 'Draw designs', body: '', assigneeId: helper.id }),
+    ).toBe(true)
     const [quotes, designs] = await tasksOf(merch)
     expect(quotes).toMatchObject({
       title: 'Get quotes',
+      body: 'From two shops.',
       assigneeId: null,
       done: false,
       position: 1,
     })
     expect(designs).toMatchObject({ title: 'Draw designs', assigneeId: helper.id, position: 2 })
-    expect((await getManaged(creator, { slug: 'merch' }))?.tasks.map(({ title }) => title)).toEqual(
-      ['Get quotes', 'Draw designs'],
-    )
+    expect((await getManaged(creator, { slug: 'merch' }))?.tasks).toMatchObject([
+      { title: 'Get quotes', body: 'From two shops.' },
+      { title: 'Draw designs', body: '' },
+    ])
 
-    expect(await updateTask(creator, quotes.id, { assigneeId: helper.id })).toBe(true)
-    expect(await updateTask(creator, quotes.id, { title: 'Get three quotes', done: true })).toBe(
-      true,
-    )
+    // Each change says where the task's page is: its project, and its number there.
+    const place = { kind: 'collab', slug: 'merch', number: 1 }
+    expect(await updateTask(creator, quotes.id, { assigneeId: helper.id })).toEqual(place)
+    expect(
+      await updateTask(creator, quotes.id, {
+        title: 'Get three quotes',
+        body: 'From three shops.',
+        done: true,
+      }),
+    ).toEqual(place)
     expect((await tasksOf(merch))[0]).toMatchObject({
       title: 'Get three quotes',
+      body: 'From three shops.',
       assigneeId: helper.id,
       done: true,
     })
+    // Its page shows the how-to to whoever opens the project (rule 31).
+    expect((await getProject(stranger, 'merch'))?.tasks[0]).toMatchObject({
+      body: 'From three shops.',
+    })
     // Reopened, and open again for a member to take (rule 36).
-    expect(await updateTask(creator, quotes.id, { done: false, assigneeId: null })).toBe(true)
-    expect(await takeTask(helper, quotes.id)).toMatchObject({ slug: 'merch' })
-    expect(await setTaskDone(helper, quotes.id, true)).not.toBeNull()
+    expect(await updateTask(creator, quotes.id, { done: false, assigneeId: null })).toEqual(place)
+    expect(await takeTask(helper, quotes.id)).toEqual(place)
+    expect(await setTaskDone(helper, quotes.id, true)).toEqual(place)
 
-    expect(await removeTask(creator, designs.id)).toBe(true)
+    expect(await removeTask(creator, designs.id)).toEqual({ kind: 'collab', slug: 'merch' })
     expect(await tasksOf(merch)).toHaveLength(1)
   })
 
   it('lets its team’s lead and an admin, of a team’s project too', async () => {
-    expect(await addTask(lead, teamProject.id, { title: 'Send it', assigneeId: null })).toBe(true)
+    expect(await addTask(lead, teamProject.id, { ...quotesTask, title: 'Send it' })).toBe(true)
     const [task] = await tasksOf(teamProject)
-    expect(await updateTask(admin, task.id, { assigneeId: teamMember.id })).toBe(true)
-    expect(await removeTask(lead, task.id)).toBe(true)
+    expect(await updateTask(admin, task.id, { assigneeId: teamMember.id })).not.toBeNull()
+    expect(await removeTask(lead, task.id)).not.toBeNull()
   })
 
   it('adds a task once when its Save is sent twice', async () => {
-    const task = { title: 'Get quotes', assigneeId: null }
-    expect(await addTask(creator, merch.id, task)).toBe(true)
-    expect(await addTask(creator, merch.id, task)).toBe(true)
+    expect(await addTask(creator, merch.id, quotesTask)).toBe(true)
+    expect(await addTask(creator, merch.id, quotesTask)).toBe(true)
     expect(await tasksOf(merch)).toHaveLength(1)
   })
 
   it('lets nobody else, gives a task to no one outside the project, and changes none of a quest or a past project', async () => {
-    await addTask(creator, merch.id, { title: 'Get quotes', assigneeId: null })
+    await addTask(creator, merch.id, quotesTask)
     const [task] = await tasksOf(merch)
     for (const person of [helper, lead, stranger]) {
-      expect(await addTask(person, merch.id, { title: 'Mine', assigneeId: null })).toBe(false)
-      expect(await updateTask(person, task.id, { title: 'Mine' })).toBe(false)
-      expect(await removeTask(person, task.id)).toBe(false)
+      expect(await addTask(person, merch.id, { ...quotesTask, title: 'Mine' })).toBe(false)
+      expect(await updateTask(person, task.id, { title: 'Mine', body: 'Mine' })).toBeNull()
+      expect(await removeTask(person, task.id)).toBeNull()
     }
     // Whose it is: a member of the project.
-    expect(await updateTask(creator, task.id, { assigneeId: stranger.id })).toBe(false)
-    expect(await addTask(creator, merch.id, { title: 'Theirs', assigneeId: stranger.id })).toBe(
-      false,
-    )
-    expect(await addTask(questLead, quest.id, { title: 'A task', assigneeId: null })).toBe(false)
-    expect(await tasksOf(merch)).toMatchObject([{ title: 'Get quotes', assigneeId: null }])
+    expect(await updateTask(creator, task.id, { assigneeId: stranger.id })).toBeNull()
+    expect(
+      await addTask(creator, merch.id, { ...quotesTask, title: 'Theirs', assigneeId: stranger.id }),
+    ).toBe(false)
+    expect(await addTask(questLead, quest.id, { ...quotesTask, title: 'A task' })).toBe(false)
+    expect(await tasksOf(merch)).toMatchObject([
+      { title: 'Get quotes', body: 'From two shops.', assigneeId: null },
+    ])
 
     await endProject(creator, 'merch', 'done')
-    expect(await updateTask(creator, task.id, { title: 'Later' })).toBe(false)
-    expect(await addTask(creator, merch.id, { title: 'Later', assigneeId: null })).toBe(false)
-    expect(await removeTask(admin, task.id)).toBe(false)
+    expect(await updateTask(creator, task.id, { title: 'Later' })).toBeNull()
+    expect(await addTask(creator, merch.id, { ...quotesTask, title: 'Later' })).toBe(false)
+    expect(await removeTask(admin, task.id)).toBeNull()
   })
 })
 
@@ -283,9 +299,9 @@ describe('rule 46: whoever manages a quest reads the reports its steps got', () 
 
 describe('rule 35: whoever manages a project that has ended reopens it', () => {
   it('lets its creator and an admin: it runs again, with all it had', async () => {
-    await addTask(creator, merch.id, { title: 'Get quotes', assigneeId: helper.id })
+    await addTask(creator, merch.id, { title: 'Get quotes', body: '', assigneeId: helper.id })
     await endProject(creator, 'merch', 'cancelled')
-    expect((await listProjects(helper)).past.map(({ slug }) => slug)).toEqual(['merch'])
+    expect((await listProjects(helper)).yoursPast.map(({ slug }) => slug)).toEqual(['merch'])
     expect(await reopenProject(creator, 'merch')).toMatchObject({ slug: 'merch' })
     expect(await getProject(helper, 'merch')).toMatchObject({ ended: null, membership: 'member' })
     expect((await listProjects(helper)).yours.map(({ slug }) => slug)).toContain('merch')

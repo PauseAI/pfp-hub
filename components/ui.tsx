@@ -78,6 +78,7 @@ export function PageHead({
   action,
   before,
   tool = false,
+  ink = tool,
   children,
 }: {
   eyebrow?: ReactNode
@@ -86,6 +87,8 @@ export function PageHead({
   action?: ReactNode
   before?: ReactNode
   tool?: boolean
+  /** The title in ink, not blue: a tool's, and Projects' (Spec 21.2). */
+  ink?: boolean
   children?: ReactNode
 }) {
   return (
@@ -101,7 +104,7 @@ export function PageHead({
         )}
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5">
           <h1
-            className={`flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[34px] leading-[1.05] font-black tracking-[-0.035em] sm:text-[44px] ${tool ? 'text-ink' : 'text-blue'}`}
+            className={`flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[34px] leading-[1.05] font-black tracking-[-0.035em] sm:text-[44px] ${ink ? 'text-ink' : 'text-blue'}`}
           >
             {title}
             {badge}
@@ -253,6 +256,32 @@ export function Empty({ testId, children }: { testId?: string; children: ReactNo
     >
       {children}
     </p>
+  )
+}
+
+/**
+ * A step or a task once it is done (Spec 21.3): "Done" on its line, in ink, with `undo` beside
+ * it, and below it `next`, the way on to the next one.
+ */
+export function DoneLine({
+  label = 'Done',
+  undo,
+  next,
+}: {
+  label?: string
+  undo?: ReactNode
+  next?: ReactNode
+}) {
+  return (
+    <div className="flex flex-col items-start gap-4">
+      <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1">
+        <p className="flex items-center gap-2 text-[17px] font-bold" data-testid="done">
+          <Icon name="check" /> {label}
+        </p>
+        {undo}
+      </div>
+      {next}
+    </div>
   )
 }
 

@@ -41,9 +41,10 @@ import type { Person } from './people'
  *    application's answers (lib/profile.ts): in the hub, and before it until the application
  *    is sent. What was sent they cannot change while it waits (23).
  * 10. The lead of a group and admins change what its pages show: its name, lines and texts,
- *     the questions its apply page asks, and a quest's steps, with all a step has (its how-to
- *     and resources, its button, an event's day and recording, the question of its report).
- *     Nobody else changes any of it, and a lead nothing of a group that is not theirs.
+ *     the questions its apply page asks, and a quest's steps, with all a step has (its how-to,
+ *     an event's day, RSVP and recording, the question of its report; a step of Get started's
+ *     button, which admins alone set, as they alone manage Get started). Nobody else changes any
+ *     of it, and a lead nothing of a group that is not theirs.
  * 11. Admins alone add a group to the hub, name or change its lead (who becomes a member with
  *     that), change its page's address, hide it and show it again, and take it out of the hub.
  *     What is joined by application is added with its lead: the admin who adds it, unless they
@@ -133,22 +134,24 @@ import type { Person } from './people'
  *     there is whom a human let in (`vetted`): its lead, its creator, its team's lead, else
  *     the admins. A creator who was taken out of the hub hears of none.
  * 30. What stands in a list: a project is among the national projects once it is listed and
- *     while it has not ended; among the past projects once it has ended, if it is listed or
- *     the person's own. An unlisted project stands in no list but that of its own people
+ *     while it has not ended; once it has ended, among its own people's past projects, and if
+ *     it is listed among the past projects that admins alone list (the project ",create hub
+ *     v2", Spec 21.2). An unlisted project stands in no list but that of its own people
  *     (whoever is in it, waits on it, created or leads it, or has a task in it), and anyone in
  *     the hub who has its address opens it. A template shows to whoever manages it alone,
  *     takes nobody, and gives everyone in the hub what "Create from template" copies. The
  *     quest that comes with a local community shows to whoever is in one, once it has steps:
  *     they are in it as everyone is in Get started (7), and nobody else sees it.
- * 31. Whoever opens a project reads all of it: its steps with their how-tos and resources,
- *     its tasks with whose each is, a collab's members (whatever 7 says of a project anybody
- *     joins), its resources. Its instructions, its Discord channel and, of a team's project,
- *     its team's channel are its members'.
+ * 31. Whoever opens a project reads all of it: its steps and its tasks, each with its how-to,
+ *     whose each task is, a collab's members (whatever 7 says of a project anybody joins), its
+ *     resources. Its instructions, its Discord channel and, of a team's project, its team's
+ *     channel are its members'.
  * 32. A team's project is joined, or applied to, by the members of its team alone (7, 12).
  * 33. Anyone in the hub creates a project: a quest or a collab, joined with one click or by
  *     application with their questions, on its own or as a project of a team they are a
  *     member of, from nothing or from a template, whose kind, time, resources and steps or
- *     tasks it copies. They are its creator and a member, and it is unlisted.
+ *     tasks, with their how-tos, it copies. They are its creator and a member, and it is
+ *     unlisted.
  * 34. The creator of a project outside a team asks to list it for everyone, when creating it
  *     or later, and again after a refusal: the request waits for the admins.
  * 35. Whoever manages a project ends it, as done or cancelled: it is a past project, takes
@@ -189,9 +192,9 @@ import type { Person } from './people'
  * 19), tested in managing.test.ts:
  *
  * 44. Whoever manages a team makes a trial team member a team member (41). Nobody else does.
- * 45. Whoever manages a collab changes its tasks while it runs: adds one, changes its title,
- *     gives it to a member of the project or opens it again, marks it done or not done, and
- *     removes it. A member still takes an open task and marks their own (36).
+ * 45. Whoever manages a collab changes its tasks while it runs: adds one, changes its title
+ *     and its how-to, gives it to a member of the project or opens it again, marks it done or
+ *     not done, and removes it. A member still takes an open task and marks their own (36).
  * 46. Whoever manages a quest reads the reports its steps got, each with who sent it. Nobody
  *     else reads another's report (37).
  * 47. Admins alone list a project for everyone and unlist it, give it its place among the

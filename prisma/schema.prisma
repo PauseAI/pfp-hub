@@ -335,15 +335,14 @@ model Step {
   position        Int
   title           String
   minutes         Int?
-  /// The how-to.
+  /// The how-to, where its links and what to read for it stand (Spec 14.2).
   body            String    @default("")
-  /// What to read for it (Spec 14.5).
-  resources       String    @default("")
-  /// The link to act on: an address of the web, or a page of the hub.
+  /// The link of its button, an address of the web or a page of the hub: a step of Get started
+  /// has one, and an event, whose button is RSVP. No other step has a button (Spec 14.2).
   actionUrl       String?   @map("action_url")
-  /// What its button says; empty: the page words it from the link.
+  /// What a step of Get started's button says; empty: the page words it from the link.
   actionLabel     String    @default("") @map("action_label")
-  /// Its action is "Connect Discord", and connecting marks it done (Spec 14.2).
+  /// A step of Get started whose action is "Connect Discord": connecting marks it done.
   connectsDiscord Boolean   @default(false) @map("connects_discord")
   /// An event on Luma: its link is "RSVP", and done means RSVPed.
   isEvent         Boolean   @default(false) @map("is_event")
@@ -360,13 +359,15 @@ model Step {
   @@map("steps")
 }
 
-/// A collab's task: a title, whose it is, done or not (Spec 12).
+/// A collab's task: a title, its how-to, whose it is, done or not (Spec 12, 14.1).
 model Task {
   id         String  @id @default(uuid())
   groupId    String  @map("group_id")
   group      Group   @relation(fields: [groupId], references: [id], onDelete: Cascade)
   position   Int
   title      String
+  /// The how-to, on the task's own page: markdown, like a step's.
+  body       String  @default("")
   /// Whose it is; none: open, for a member to take.
   assigneeId String? @map("assignee_id")
   assignee   User?   @relation(fields: [assigneeId], references: [id], onDelete: SetNull)

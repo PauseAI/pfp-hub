@@ -3,7 +3,7 @@ import type { ManagedGroup } from '@/data/manage'
 import { hasLead, isLocal, isProject, type Joining } from '@/lib/kinds'
 import {
   fieldsOf,
-  FOR_MEMBERS,
+  forMembers,
   LINE_MAX,
   NAME_MAX,
   PLACE_MAX,
@@ -74,8 +74,6 @@ const LABELS: Record<ContentField, string> = {
 }
 const ROWS: Partial<Record<ContentField, number>> = { description: 8 }
 
-const isForMembers = (field: ContentField) => FOR_MEMBERS.includes(field)
-
 const CARD = 'flex flex-col gap-5 border-2 border-ink bg-paper p-[18px] sm:p-6'
 
 /** A group as its form shows it: its kind, how it is joined, and what its fields hold. */
@@ -91,6 +89,7 @@ export function blank(joining: Joining): Shown {
 /** A group's content (`fieldsOf`): first what everyone reads, then what is kept for members. */
 export function ContentBlocks({ group }: { group: Shown }) {
   const fields = fieldsOf(group)
+  const isForMembers = (field: ContentField) => forMembers(group.kind).includes(field)
   return (
     <>
       <Block title="Content" testId="content">

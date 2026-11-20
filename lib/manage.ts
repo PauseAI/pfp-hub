@@ -22,8 +22,14 @@ const TEXTS = ['description', 'expectations', 'instructions', 'resources'] as co
 export type ContentField =
   (typeof TEXTS)[number] | 'name' | 'commitment' | 'place' | 'zip' | 'questions'
 
-/** What a group keeps for its members (data/rules.ts, rule 3): the form sets them apart. */
-export const FOR_MEMBERS: readonly ContentField[] = ['instructions', 'resources']
+/**
+ * What a group keeps for its members (data/rules.ts, rules 3, 31 and 40), which the form sets
+ * apart: a project its instructions (its resources everyone reads who opens it), a team its
+ * resources.
+ */
+export function forMembers(kind: GroupKind): readonly ContentField[] {
+  return isProject(kind) ? ['instructions'] : ['resources']
+}
 
 /** How a group is joined decides, with its kind, which fields it has. */
 type Shaped = Pick<Joining, 'kind' | 'byApplication'>
@@ -39,7 +45,7 @@ export function fieldsOf({ kind, byApplication }: Shaped): readonly ContentField
   if (kind === 'vacancy') return ['name', 'description', 'questions']
   const asked: ContentField[] = byApplication ? ['expectations', 'questions'] : []
   if (isProject(kind)) {
-    return ['name', 'commitment', 'description', ...asked, 'instructions', 'resources']
+    return ['name', 'commitment', 'description', ...asked, 'resources', 'instructions']
   }
   const where: ContentField[] = isLocal(kind) ? ['place', 'zip'] : []
   return ['name', ...where, 'description', ...asked, 'resources']
@@ -101,13 +107,13 @@ export function readContent(group: Shaped, form: FormData): GroupContent | null 
 export type StepContent = {
   title: string
   minutes: number | null
+  /** The how-to, where its links and what to read for it stand: markdown. */
   body: string
-  /** What to read for it: markdown, like the how-to. */
-  resources: string
+  /** The link of its button: of a step of Get started, and an event's, which is its RSVP. */
   actionUrl: string | null
-  /** What its button says; empty: the page words it from the link. */
+  /** What a step of Get started's button says; empty: the page words it from the link. */
   actionLabel: string
-  /** Its action is "Connect Discord", and connecting marks it done. */
+  /** A step of Get started whose action is "Connect Discord": connecting marks it done. */
   connectsDiscord: boolean
   isEvent: boolean
   /** An event's day, if any (lib/days.ts). */
@@ -132,24 +138,24 @@ function readAction(value: unknown): string | null | undefined {
 
 /**
  * A step's form (the project ",create hub v2", Spec 14.2): a title; the minutes it takes; its
- * how-to and its resources; the link of its button with what the button says, or "Connect
- * Discord" in the link's place; whether it is an event (its box), an event's day and its
- * recording's link; and the question of a step that asks for a report. Null unless all of it
+ * how-to, where its links stand; whether it is an event (its box), an event's day, its link to
+ * RSVP and its recording's link; and the question of a step that asks for a report. A step of
+ * Get started (`buttons`; admins alone manage Get started) has a button: its link with what it
+ * says, or "Connect Discord" in the link's place. Of any other step no button is read but an
+ * event's RSVP: whatever else a request holds of one is written as none. Null unless all of it
  * is sound.
  */
-export function readStep(form: FormData): StepContent | null {
+export function readStep(form: FormData, buttons: boolean): StepContent | null {
   const title = oneLine(form.get('title'))
   const typed = oneLine(form.get('minutes'))
   // Whatever a number field sends for a whole number: 5, 05, 5.0.
   const minutes = typed ? Number(typed) : null
   const body = markdown(form.get('body'))
-  const resources = markdown(form.get('resources'))
   const actionUrl = readAction(form.get('actionUrl'))
   const actionLabel = oneLine(form.get('actionLabel'))
   const recordingUrl = readLink(form.get('recordingUrl'))
   const reportQuestion = oneLine(form.get('reportQuestion'))
-  if (!title || length(title) > LINE_MAX) return null
-  if (length(body) > TEXT_MAX || length(resources) > TEXT_MAX) return null
+  if (!title || length(title) > LINE_MAX || length(body) > TEXT_MAX) return null
   if (length(actionLabel) > LABEL_MAX || length(reportQuestion) > LINE_MAX) return null
   if (actionUrl === undefined || recordingUrl === undefined) return null
   if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= MINUTES_MAX)) {
@@ -158,15 +164,14 @@ export function readStep(form: FormData): StepContent | null {
   const isEvent = form.get('isEvent') === 'on'
   const day = oneLine(form.get('day'))
   if (day && !isDay(day)) return null
-  const connectsDiscord = form.get('connectsDiscord') === 'on'
+  const connectsDiscord = buttons && form.get('connectsDiscord') === 'on'
   return {
     title,
     minutes,
     body,
-    resources,
-    // Discord's button stands in the link's place.
-    actionUrl: connectsDiscord ? null : actionUrl,
-    actionLabel: connectsDiscord ? '' : actionLabel,
+    // Discord's button stands in the link's place; outside Get started only an event has a link.
+    actionUrl: connectsDiscord || !(buttons || isEvent) ? null : actionUrl,
+    actionLabel: buttons && !connectsDiscord ? actionLabel : '',
     connectsDiscord,
     isEvent,
     // Only an event has a day and a recording.
@@ -250,57 +255,27 @@ export function readSettings(group: Set, form: FormData): Settings | null {
   return { slug, ...settings, template, listed: form.get('listed') === 'on', recommended }
 }
 
-/** A collab's task as Manage changes it: its title, whose it is (null: open), done or not. */
-export type TaskContent = { title: string; assigneeId: string | null; done: boolean }
-
-/** The name of one of a task's fields in Manage's form. */
-export const taskField = (taskId: string, field: keyof TaskContent) => `task.${taskId}.${field}`
-
-/** The fields of the task that Manage's form adds. */
-export const NEW_TASK = { title: 'newTask.title', assigneeId: 'newTask.assigneeId' } as const
-
-const readAssignee = (value: unknown) => oneLine(value).slice(0, 100) || null
+/**
+ * A collab's task as Manage changes it (Spec 14.1): its title, its how-to (markdown, like a
+ * step's), whose it is (null: open), done or not.
+ */
+export type TaskContent = { title: string; body: string; assigneeId: string | null; done: boolean }
 
 /**
- * The tasks of Manage's form, of those with these ids: of each what its user changed
- * (`changed`), so that a form that stood open takes back nothing a member did since. A task
- * the form does not hold was added after it was opened, and stays as it is. Null if a title
- * is missing or too long.
+ * A task's form in Manage: its title, its how-to, whose it is (a member's id, or none: open) and
+ * whether it is done (a new task's form has no box: it is not). Whose it is, the data-access
+ * module holds against the project's members. Null unless the title and the how-to are sound.
  */
-export function readTasks(
-  form: FormData,
-  ids: readonly string[],
-): { id: string; change: Partial<TaskContent> }[] | null {
-  const changes = []
-  for (const id of ids) {
-    if (!form.has(taskField(id, 'title'))) continue
-    const read: TaskContent = {
-      title: oneLine(form.get(taskField(id, 'title'))),
-      assigneeId: readAssignee(form.get(taskField(id, 'assigneeId'))),
-      done: form.get(taskField(id, 'done')) === 'on',
-    }
-    if (!read.title || length(read.title) > LINE_MAX) return null
-    const fields = Object.entries(read).map(([field, value]) => [
-      taskField(id, field as keyof TaskContent),
-      value,
-    ])
-    const now = changed(Object.fromEntries(fields) as Record<string, string | boolean | null>, form)
-    const change = Object.fromEntries(
-      Object.entries(read).filter(([field]) => taskField(id, field as keyof TaskContent) in now),
-    ) as Partial<TaskContent>
-    if (Object.keys(change).length > 0) changes.push({ id, change })
+export function readTask(form: FormData): TaskContent | null {
+  const title = oneLine(form.get('title'))
+  const body = markdown(form.get('body'))
+  if (!title || length(title) > LINE_MAX || length(body) > TEXT_MAX) return null
+  return {
+    title,
+    body,
+    assigneeId: oneLine(form.get('assigneeId')).slice(0, 100) || null,
+    done: form.get('done') === 'on',
   }
-  return changes
-}
-
-/** The task Manage's form adds, if a title was typed for one: null for none, undefined for one too long. */
-export function readNewTask(
-  form: FormData,
-): Pick<TaskContent, 'title' | 'assigneeId'> | null | undefined {
-  const title = oneLine(form.get(NEW_TASK.title))
-  if (!title) return null
-  if (length(title) > LINE_MAX) return undefined
-  return { title, assigneeId: readAssignee(form.get(NEW_TASK.assigneeId)) }
 }
 
 /** What a form shows of a value, to tell on Save whether its user changed it. */

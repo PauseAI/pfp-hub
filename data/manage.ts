@@ -63,7 +63,6 @@ const managedFields = {
       title: true,
       minutes: true,
       body: true,
-      resources: true,
       actionUrl: true,
       actionLabel: true,
       connectsDiscord: true,
@@ -75,7 +74,7 @@ const managedFields = {
   },
   tasks: {
     orderBy: taskOrder,
-    select: { id: true, title: true, done: true, assigneeId: true },
+    select: { id: true, title: true, body: true, done: true, assigneeId: true },
   },
 } satisfies Prisma.GroupSelect
 
@@ -160,13 +159,12 @@ export async function updateContent(
 // A step's own fields, of those it is given, and nothing else a caller may have put beside them;
 // an event's day as its column takes it.
 function stepFields<Step extends Partial<StepContent>>(step: Step) {
-  const { title, minutes, body, resources, actionUrl, actionLabel, connectsDiscord } = step
+  const { title, minutes, body, actionUrl, actionLabel, connectsDiscord } = step
   const { isEvent, day, recordingUrl, reportQuestion } = step
   return {
     title,
     minutes,
     body,
-    resources,
     actionUrl,
     actionLabel,
     connectsDiscord,
@@ -231,9 +229,9 @@ async function managedStep(person: Person, stepId: string) {
 }
 
 /**
- * Rule 10: changes what a step has (`StepContent`: its title and time, its how-to and its
- * resources, its button, whether it is an event with its day and recording, the question of
- * its report), of them the fields it is given. Who has marked it done stays so, also when its
+ * Rule 10: changes what a step has (`StepContent`: its title and time, its how-to, a step of
+ * Get started's button, whether it is an event with its day, RSVP and recording, the question
+ * of its report), of them the fields it is given. Who has marked it done stays so, also when its
  * day changes, and a report that was sent stays with its done mark.
  * Returns where the step is (its group, and its number among the group's steps), or null,
  * changing nothing.
@@ -290,12 +288,11 @@ export async function removeStep(person: Person, stepId: string): Promise<GroupP
   return found.group
 }
 
-// Rule 45: a task of a collab that runs and that the person manages.
+// Rule 45: a collab that runs and that the person manages, and a task of one.
+const managedCollab = (person: Person) =>
+  ({ kind: 'collab', ended: null, AND: [managedBy(person)] }) satisfies Prisma.GroupWhereInput
 const managedTask = (person: Person, taskId: string) =>
-  ({
-    id: taskId,
-    group: { kind: 'collab', ended: null, AND: [managedBy(person)] },
-  }) satisfies Prisma.TaskWhereInput
+  ({ id: taskId, group: managedCollab(person) }) satisfies Prisma.TaskWhereInput
 
 /** Whether these are both a member of the group, or `userId` is nobody. */
 async function isMemberOf(groupId: string, userId: string | null | undefined): Promise<boolean> {
@@ -305,18 +302,18 @@ async function isMemberOf(groupId: string, userId: string | null | undefined): P
 }
 
 /**
- * Rule 45: whoever manages a collab that runs adds a task to it, as the last, open or given
- * to one of its members. One that is the last one over again, within a minute, is the same
- * Save sent twice and adds nothing. False, changing nothing, for anybody else, for a quest,
- * for a project that has ended, and for somebody who is no member of it.
+ * Rule 45: whoever manages a collab that runs adds a task to it, as the last, with its how-to,
+ * open or given to one of its members. One that is the last one over again, within a minute,
+ * is the same Save sent twice and adds nothing. False, changing nothing, for anybody else, for
+ * a quest, for a project that has ended, and for somebody who is no member of it.
  */
 export async function addTask(
   person: Person,
   groupId: string,
-  { title, assigneeId }: Pick<TaskContent, 'title' | 'assigneeId'>,
+  { title, body, assigneeId }: Pick<TaskContent, 'title' | 'body' | 'assigneeId'>,
 ): Promise<boolean> {
   const group = await prisma.group.findFirst({
-    where: { id: groupId, kind: 'collab', ended: null, AND: [managedBy(person)] },
+    where: { id: groupId, ...managedCollab(person) },
     select: { tasks: { orderBy: [{ position: 'desc' }, { id: 'desc' }], take: 1 } },
   })
   if (!group || !(await isMemberOf(groupId, assigneeId))) return false
@@ -325,7 +322,7 @@ export async function addTask(
   if (again) return true
   try {
     await prisma.task.create({
-      data: { groupId, title, assigneeId, position: (last?.position ?? 0) + 1 },
+      data: { groupId, title, body, assigneeId, position: (last?.position ?? 0) + 1 },
     })
   } catch (error) {
     // P2003: the project, or the member, has been removed in the meantime.
@@ -335,28 +332,48 @@ export async function addTask(
   return true
 }
 
+/** A task the person may change (rule 45), with its collab and its number there; null otherwise. */
+async function managedTaskPlace(person: Person, taskId: string) {
+  const task = await prisma.task.findFirst({
+    where: managedTask(person, taskId),
+    select: {
+      group: {
+        select: { ...place, id: true, tasks: { orderBy: taskOrder, select: { id: true } } },
+      },
+    },
+  })
+  if (!task) return null
+  const { tasks, id, ...group } = task.group
+  return { group, groupId: id, number: tasks.findIndex((one) => one.id === taskId) + 1 }
+}
+
 /**
- * Rule 45: whoever manages a collab that runs changes a task: its title, whose it is (one of
- * the project's members; null: open), and whether it is done, of the three what it is given.
- * False, changing nothing, for anybody else, in a project that has ended, and for somebody
- * who is no member of it.
+ * Rule 45: whoever manages a collab that runs changes a task: its title, its how-to, whose it
+ * is (one of the project's members; null: open), and whether it is done, of them what it is
+ * given. Returns where the task is (its collab, and its number among its tasks); null,
+ * changing nothing, for anybody else, in a project that has ended, and for somebody who is no
+ * member of it.
  */
 export async function updateTask(
   person: Person,
   taskId: string,
-  { title, assigneeId, done }: Partial<TaskContent>,
-): Promise<boolean> {
-  const where = managedTask(person, taskId)
-  const task = await prisma.task.findFirst({ where, select: { groupId: true } })
-  if (!task || !(await isMemberOf(task.groupId, assigneeId))) return false
-  const { count } = await prisma.task.updateMany({ where, data: { title, assigneeId, done } })
-  return count > 0
+  { title, body, assigneeId, done }: Partial<TaskContent>,
+): Promise<(GroupPlace & { number: number }) | null> {
+  const found = await managedTaskPlace(person, taskId)
+  if (!found || !(await isMemberOf(found.groupId, assigneeId))) return null
+  await prisma.task.updateMany({
+    where: managedTask(person, taskId),
+    data: { title, body, assigneeId, done },
+  })
+  return { ...found.group, number: found.number }
 }
 
-/** Rule 45: and removes one. False, changing nothing, as above. */
-export async function removeTask(person: Person, taskId: string): Promise<boolean> {
+/** Rule 45: and removes one. Returns its collab; null, changing nothing, as above. */
+export async function removeTask(person: Person, taskId: string): Promise<GroupPlace | null> {
+  const found = await managedTaskPlace(person, taskId)
+  if (!found) return null
   const { count } = await prisma.task.deleteMany({ where: managedTask(person, taskId) })
-  return count > 0
+  return count > 0 ? found.group : null
 }
 
 /**

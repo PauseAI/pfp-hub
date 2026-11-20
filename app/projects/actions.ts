@@ -108,27 +108,27 @@ export async function undoDone(formData: FormData): Promise<void> {
   await mark(formData, false)
 }
 
-/** "Take this task", on an open task of a collab the person is in (rule 36). */
+/** "Take this task", on the page of an open task of a collab the person is in (rule 36). */
 export async function takeTask(formData: FormData): Promise<void> {
   const person = await requireInHub()
-  const project = await take(person, oneLine(formData.get('task')))
+  const task = await take(person, oneLine(formData.get('task')))
   revalidatePath('/', 'layout')
-  redirect(project ? groupPath(project) : '/')
+  redirect(task ? stepPath(task, task.number) : '/')
 }
 
 async function markTask(formData: FormData, done: boolean): Promise<never> {
   const person = await requireInHub()
-  const project = await setTaskDone(person, oneLine(formData.get('task')), done)
+  const task = await setTaskDone(person, oneLine(formData.get('task')), done)
   revalidatePath('/', 'layout')
-  redirect(project ? groupPath(project) : '/')
+  redirect(task ? stepPath(task, task.number) : '/')
 }
 
-/** Mark done, on the person's own task. */
+/** Mark done, on the page of the person's own task. */
 export async function markTaskDone(formData: FormData): Promise<void> {
   await markTask(formData, true)
 }
 
-/** Undo, on the person's own task that is done. */
+/** Undo, on the page of the person's own task that is done. */
 export async function undoTaskDone(formData: FormData): Promise<void> {
   await markTask(formData, false)
 }
@@ -140,9 +140,8 @@ export async function undoTaskDone(formData: FormData): Promise<void> {
 export async function createProject(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const read = readProject(formData)
-  const template = oneLine(formData.get('template'))
   const project = read && (await create(person, read))
-  if (!project) redirect(`${newProjectPath(template || undefined)}${template ? '&' : '?'}error=1`)
+  if (!project) redirect(`${newProjectPath()}?error=1`)
   if (read.list && !read.team) after(() => tellAdminsOfRequest('listing'))
   revalidatePath('/', 'layout')
   redirect(groupPath(project))

@@ -31,9 +31,12 @@ const DOCS = {
 } as const
 type Doc = keyof typeof DOCS
 
+/** A document as a link in a text, by its title or by `text`. */
+const doc = (id: Doc, text: string = DOCS[id]) =>
+  `[${text}](https://example.com/docs/${id.replaceAll('_', '-')})`
+
 /** Resources as the hub keeps them: markdown, a link to a line. */
-export const docs = (...ids: Doc[]): string =>
-  ids.map((id) => `- [${DOCS[id]}](https://example.com/docs/${id.replaceAll('_', '-')})`).join('\n')
+export const docs = (...ids: Doc[]): string => ids.map((id) => `- ${doc(id)}`).join('\n')
 
 /** The Resources page (P 21): one text, its groups of documents and its one tool. */
 export const RESOURCES_PAGE = [
@@ -477,17 +480,18 @@ export const TEAMS: readonly Team[] = [
 export type Step = {
   title: string
   minutes: number
+  /** The how-to, where its links and what to read for it stand (Spec 14.2). */
   body: string
-  /** The link to act on, and what its button says. `discord`: "Connect Discord". */
+  /** Get started's alone: the link of its button, and what it says. `discord`: "Connect Discord". */
   action?: { label: string; url?: string; discord?: true }
-  resources?: string
-  /** A workshop: an event, by the days until it, that can also be done by its recording. */
-  workshop?: { inDays: number; recording: string }
+  /** A workshop: an event, by the days until it, with its link to RSVP, and its recording. */
+  workshop?: { inDays: number; rsvp: string; recording: string }
   /** What a step that asks for a report asks. */
   report?: string
 }
 
-export type Task = { title: string; who?: PersonKey; done?: true }
+/** A collab's task, with its how-to (Spec 14.1). */
+export type Task = { title: string; body?: string; who?: PersonKey; done?: true }
 
 export type Project = {
   slug: string
@@ -520,7 +524,6 @@ export type Project = {
   reports?: Partial<Record<PersonKey, string>>
 }
 
-const OPEN_TEAMS = { label: 'Open Teams', url: '/teams' } as const
 const LUMA = 'https://lu.ma/peopleforapause'
 
 export const PROJECTS: readonly Project[] = [
@@ -549,7 +552,7 @@ export const PROJECTS: readonly Project[] = [
         title: 'Get started with local organizing',
         minutes: 10,
         body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local teams within 50 miles of you.\n2. Join one of them. If there is none, create your local community: it takes a minute, and people who sign up near you will find it.\n3. With a community comes the quest “Getting started with local organizing”. You’ll find it among your projects.',
-        action: OPEN_TEAMS,
+        action: { label: 'Open Teams', url: '/teams' },
       },
       {
         title: 'Find a project or a team',
@@ -597,20 +600,17 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Read the guide',
         minutes: 10,
-        body: 'The guide says what a local community does in its first weeks, and in what order.',
-        resources: docs('local_organizing'),
+        body: `${doc('local_organizing', 'The guide')} says what a local community does in its first weeks, and in what order.`,
       },
       {
         title: 'Message the people near you',
         minutes: 20,
         body: '1. Open [People](/people). The nearest stand first, each with their Discord name.\n2. Message the ones within reach on Discord: say who you are, and ask whether they’d like to join or meet up.',
-        action: { label: 'Open People', url: '/people' },
       },
       {
         title: 'Create your first team project',
         minutes: 10,
-        body: '1. Open your community’s page in [Teams](/teams) and choose “Create team project”.\n2. Pick a template, like Flyering or Movie night. It brings the tasks and the how-to.\n3. Split the tasks among you.',
-        action: OPEN_TEAMS,
+        body: '1. Open your community’s page in [Teams](/teams) and choose “Create team project”.\n2. Pick a template, like Flyering or Movie night. It brings the tasks and their how-tos.\n3. Split the tasks among you.',
       },
     ],
     // Whoever is in a local community is in it.
@@ -629,21 +629,22 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Join the workshop or watch its recording',
         minutes: 60,
-        workshop: { inDays: 15, recording: 'https://example.com/recordings/talk-to-friends' },
+        workshop: {
+          inDays: 15,
+          rsvp: `${LUMA}/talk-to-friends`,
+          recording: 'https://example.com/recordings/talk-to-friends',
+        },
         body: 'We go through the AI news of the last few weeks and practice bringing it up: with someone who has never thought about AI, and with someone who thinks it’s all hype.\n\nThe workshop is at 8 pm ET. The recording of the last one runs 45 minutes.',
-        action: { label: 'RSVP', url: `${LUMA}/talk-to-friends` },
       },
       {
         title: 'Pick a news story',
         minutes: 15,
-        body: '1. Open this month’s list of stories.\n2. Pick one you could bring up at dinner, such as a new model or something a lab’s own researchers said.\n3. Read it, and write down in one sentence why it worries you.',
-        resources: docs('news_stories'),
+        body: `1. Open ${doc('news_stories', 'this month’s list of stories')}.\n2. Pick one you could bring up at dinner, such as a new model or something a lab’s own researchers said.\n3. Read it, and write down in one sentence why it worries you.`,
       },
       {
         title: 'Talk to three friends',
         minutes: 60,
-        body: 'Think of three people you’ll see or call this week. Bring up your story with each, and ask what they make of it before you say what you think.\n\nIf one of them wants to do something, send them our signup link.',
-        resources: docs('conversation_guide'),
+        body: `Think of three people you’ll see or call this week. Bring up your story with each, and ask what they make of it before you say what you think. ${doc('conversation_guide', 'The conversation guide')} has questions that help.\n\nIf one of them wants to do something, send them our signup link.`,
       },
       {
         title: 'Report back',
@@ -671,18 +672,12 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Read the resources',
         minutes: 30,
-        body: '1. Read the meeting guide. It covers who you’ll meet in a district office and what to ask for.\n2. Read the one-page handout, which you’ll leave behind.',
-        resources: docs('meeting_guide', 'handout'),
+        body: `1. Read ${doc('meeting_guide', 'the meeting guide')}. It covers who you’ll meet in a district office and what to ask for.\n2. Read ${doc('handout', 'the one-page handout')}, which you’ll leave behind.`,
       },
       {
         title: 'Ask for a meeting',
         minutes: 20,
-        body: '1. Find your representative’s district office on their website.\n2. Send the meeting request, as a constituent, with two or three dates.\n3. If nobody has answered after a week, call the office and ask for the scheduler.',
-        action: {
-          label: 'Open house.gov',
-          url: 'https://www.house.gov/representatives/find-your-representative',
-        },
-        resources: docs('meeting_request'),
+        body: `1. Find your representative on [house.gov](https://www.house.gov/representatives/find-your-representative), and their district office on their website.\n2. Send ${doc('meeting_request', 'the meeting request')}, as a constituent, with two or three dates.\n3. If nobody has answered after a week, call the office and ask for the scheduler.`,
       },
       {
         title: 'Go to the meeting',
@@ -715,7 +710,10 @@ export const PROJECTS: readonly Project[] = [
     tasks: [
       { title: 'Answer the comments on Monday’s post', who: 'diane', done: true },
       { title: 'Draft next week’s five posts', who: 'caleb' },
-      { title: 'Cut a 30-second clip from the Senate hearing' },
+      {
+        title: 'Cut a 30-second clip from the Senate hearing',
+        body: '1. Find the moment a senator asks about superhuman AI in the hearing’s video.\n2. Cut 30 seconds around it, with captions: most people watch without sound.\n3. Post it in the team’s channel, where Diane looks at it before it goes out.',
+      },
     ],
     members: ['diane', 'caleb'],
     resources: docs('posting_guide'),
@@ -746,9 +744,16 @@ export const PROJECTS: readonly Project[] = [
     creator: 'diane',
     tasks: [
       { title: 'Send the November issue', who: 'diane', done: true },
-      { title: 'Write the volunteer story for the December issue', who: 'laura' },
+      {
+        title: 'Write the volunteer story for the December issue',
+        who: 'laura',
+        body: `1. Ask a volunteer who did something for the first time this month, a table or a meeting with an office, for ten minutes on the phone.\n2. Write 300 words, in their words where you can, with a photo if they have one.\n3. ${doc('newsletter_plan', 'The plan for the next three issues')} says what else goes into December’s.`,
+      },
       { title: 'Collect December’s events from the local teams', who: 'caleb' },
-      { title: 'Proofread the December issue' },
+      {
+        title: 'Proofread the December issue',
+        body: 'The draft is in the team’s channel from December 5. Check names, dates and links, and say there when you are through.',
+      },
     ],
     members: ['diane', 'caleb', 'laura'],
     resources: docs('newsletter_plan'),
@@ -782,7 +787,10 @@ export const PROJECTS: readonly Project[] = [
     tasks: [
       { title: 'Host this week’s call', who: 'alicia' },
       { title: 'Write to everyone who came last week', who: 'nadia' },
-      { title: 'Host the call on December 2' },
+      {
+        title: 'Host the call on December 2',
+        body: '1. Open the call at 7:55 pm ET; its link is in the team’s channel.\n2. Greet people as they come in, and ask each to say in a sentence who they are and why they came.\n3. Take one action together: everyone writes to their members of Congress, from Get started.',
+      },
     ],
     members: ['alicia', 'nadia'],
   },
@@ -797,7 +805,10 @@ export const PROJECTS: readonly Project[] = [
     tasks: [
       { title: 'Print 200 flyers', who: 'tasha', done: true },
       { title: 'Staff the table on November 21', who: 'walt' },
-      { title: 'Staff the table on November 28' },
+      {
+        title: 'Staff the table on November 28',
+        body: 'From 8 to 11 am. Pick up the table, the sign and the flyers from Walt on Friday evening, and bring the sign-up sheet back to him.',
+      },
     ],
     members: ['walt', 'tasha'],
     resources: docs('tabling', 'signup_sheet'),
@@ -812,9 +823,16 @@ export const PROJECTS: readonly Project[] = [
     creator: 'laura',
     tasks: [
       { title: 'Pick the film and get the license to show it', who: 'hannah', done: true },
-      { title: 'Book a room', who: 'laura' },
+      {
+        title: 'Book a room',
+        who: 'laura',
+        body: `A library, a church hall or a café with a screen. Ask for 30 to 50 seats on an evening in the second half of the month, and whether you may bring snacks. ${doc('movie_night', 'The movie night guide')} lists what else to ask.`,
+      },
       { title: 'Design the poster', who: 'priya' },
-      { title: 'Put up 30 posters' },
+      {
+        title: 'Put up 30 posters',
+        body: 'Libraries, cafés, campus boards, laundromats. Ask before you put one up, and write down where, so that they come down after the evening.',
+      },
       { title: 'Bring a projector and snacks' },
     ],
     members: ['hannah', 'laura', 'priya'],
@@ -838,7 +856,10 @@ export const PROJECTS: readonly Project[] = [
     tasks: [
       { title: 'Get quotes from two print shops', who: 'mei', done: true },
       { title: 'Draw three shirt designs to vote on', who: 'priya' },
-      { title: 'Set up the order form' },
+      {
+        title: 'Set up the order form',
+        body: `One form for every local team: sizes, how many of each, and where to ship. ${doc('print_shops', 'Print shops and prices')} has what a shirt costs at each.`,
+      },
     ],
     members: ['mei', 'priya'],
     applied: [
@@ -862,7 +883,11 @@ export const PROJECTS: readonly Project[] = [
     time: 'A few evenings',
     creator: 'laura',
     tasks: [
-      { title: 'Write the first draft of the talk', who: 'laura' },
+      {
+        title: 'Write the first draft of the talk',
+        who: 'laura',
+        body: 'Twenty minutes for people who have never heard of AI risk: what the companies say they are building, why that worries us, and one thing anyone can do. Read it aloud once, and cut what you stumble over.',
+      },
       { title: 'Ask a pastor and a Rotary chair what their people would ask', who: 'hannah' },
       { title: 'Make a one-page handout to leave behind' },
     ],
@@ -911,10 +936,22 @@ export const PROJECTS: readonly Project[] = [
     time: 'An hour or two',
     template: true,
     tasks: [
-      { title: 'Pick a place and a time' },
-      { title: 'Make the flyer and print 50' },
-      { title: 'Hand them out' },
-      { title: 'Write down what people asked' },
+      {
+        title: 'Pick a place and a time',
+        body: 'Where people walk slowly and have a minute: a farmers market, a campus at lunch, outside a library. Saturday mornings work best.',
+      },
+      {
+        title: 'Make the flyer and print 50',
+        body: 'The flyer creator on [Resources](/resources) puts your team’s name and next meeting on our flyer. A print shop charges about 10 cents a page.',
+      },
+      {
+        title: 'Hand them out',
+        body: 'Two of you, for an hour. One sentence and a flyer: “We’re asking Congress to stop the race to superhuman AI.” Don’t argue, and thank everyone.',
+      },
+      {
+        title: 'Write down what people asked',
+        body: 'Right after, while you remember: the questions, what worked, how many flyers went. Post it in your team’s channel.',
+      },
     ],
     resources: docs('flyering'),
   },
@@ -926,11 +963,23 @@ export const PROJECTS: readonly Project[] = [
     time: 'A morning',
     template: true,
     tasks: [
-      { title: 'Ask for a spot' },
-      { title: 'Print flyers and the sign-up sheet' },
+      {
+        title: 'Ask for a spot',
+        body: 'Markets and libraries have a form for it, a campus wants a student group to invite you. Ask two weeks ahead.',
+      },
+      {
+        title: 'Print flyers and the sign-up sheet',
+        body: `50 flyers from the flyer creator on [Resources](/resources), and ${doc('signup_sheet', 'the sign-up sheet')}.`,
+      },
       { title: 'Bring a table and a sign' },
-      { title: 'Staff the table' },
-      { title: 'Write to everyone on the sheet' },
+      {
+        title: 'Staff the table',
+        body: 'Two people at a time, in shifts of two hours. Ask passers-by one question: “Have you heard that AI companies want to build superhuman AI?”',
+      },
+      {
+        title: 'Write to everyone on the sheet',
+        body: 'Within two days: thank them, and invite them to your next meeting.',
+      },
     ],
     resources: docs('tabling'),
   },
@@ -942,10 +991,19 @@ export const PROJECTS: readonly Project[] = [
     time: 'One evening, and some planning',
     template: true,
     tasks: [
-      { title: 'Pick the film and get the license to show it' },
-      { title: 'Book a room' },
+      {
+        title: 'Pick the film and get the license to show it',
+        body: `${doc('movie_night', 'The movie night guide')} lists films that start a good conversation, and where to get a license for a public showing.`,
+      },
+      {
+        title: 'Book a room',
+        body: 'A library, a church hall or a café with a screen. Ask for 30 to 50 seats, and whether you may bring snacks.',
+      },
       { title: 'Design the poster' },
-      { title: 'Put up 30 posters' },
+      {
+        title: 'Put up 30 posters',
+        body: 'Libraries, cafés, campus boards, laundromats. Ask before you put one up.',
+      },
       { title: 'Bring a projector and snacks' },
     ],
     resources: docs('movie_night'),

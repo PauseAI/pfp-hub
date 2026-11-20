@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import { Marks, NOT_BLANK } from '@/components/form'
+import { Marks } from '@/components/form'
 import { EventMark } from '@/components/group-cards'
 import { MoreAnswers } from '@/components/profile'
 import { HubFrame } from '@/components/hub-frame'
@@ -24,22 +24,21 @@ import { channelNameOf, discordFor, discordLink } from '@/lib/discord'
 import { dayOf, eventDayLabel, firstNameOf, minutesLabel } from '@/lib/format'
 import { hasSteps, isProject, isTeam } from '@/lib/kinds'
 import { groupPath, profilePath } from '@/lib/links'
-import { fieldsOf, LINE_MAX, NEW_TASK, projectSettingsOf, taskField } from '@/lib/manage'
+import { fieldsOf, projectSettingsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 import { stateName } from '@/lib/zip'
 import {
   acceptApplication,
-  addTaskOf,
   deleteGroup,
   endManaged,
   makeMember,
   moveStepDown,
   moveStepUp,
   openStep,
+  openTask,
   rejectApplication,
   removeMemberOf,
-  removeTaskOf,
   reopenManaged,
   saveManage,
   undoApplication,
@@ -50,16 +49,16 @@ import {
 // creator; admins). Top to bottom: the applications; the members, each but the lead with
 // Remove, and beside a team's trial team member "Make team member"; what the group's pages
 // show, first what everyone reads, then what is kept for members; a quest's steps as a list,
-// and the reports its members sent; a collab's tasks, to add, change, give to a member and
-// reopen; "End project", or the way back for one that has ended; and for admins alone the
+// and the reports its members sent; a collab's tasks as a list, each with whose it is and
+// whether it is done; "End project", or the way back for one that has ended; and for admins alone the
 // lead, the page's address, of a project whether it is listed, its place among the
 // recommended ones and Template, and the way out of the hub. A quest nobody joins has no
 // members to list, and stays in the hub. Anybody else finds nothing here.
 //
 // The whole page is one form with one Save at its foot. Every other button in it (a step's
-// arrows, its line, "Add a step", "Add task", a task's Remove, "Make team member", "End
+// arrows, its line, "Add a step", a task's line, "Add a task", "Make team member", "End
 // project") saves too before doing its part (./actions.ts), so that no button takes typed
-// text away. A step's own texts are in a form of its own, behind its line.
+// text away. A step's and a task's own fields are in a form of their own, behind its line.
 //
 // First come the applications that wait, with Accept and Reject, and the decided ones with
 // Undo: buttons of this form like the arrows. Each shows what its applicant wrote: their
@@ -110,11 +109,6 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
     : {}
   // A collab's tasks change while it runs (rule 45).
   const tasks = group.kind === 'collab' && !group.ended ? group.tasks : null
-  const taskMarks = (tasks ?? []).flatMap((task) => [
-    [taskField(task.id, 'title'), task.title],
-    [taskField(task.id, 'assigneeId'), task.assigneeId],
-    [taskField(task.id, 'done'), task.done],
-  ])
   const hasDiscord = discordFor(group)
   const channel = hasDiscord && person.isAdmin ? <Channel group={group} /> : null
   // A project of its own is ended, and reopened (rule 35): not a quest nobody joins, nor a template.
@@ -136,7 +130,6 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         <Marks
           of={{
             ...Object.fromEntries(fields.map((field) => [field, group[field]])),
-            ...Object.fromEntries(taskMarks),
             ...settings,
           }}
         />
@@ -391,33 +384,15 @@ function Move({
   )
 }
 
-const FIELD =
-  'border-2 border-ink bg-paper px-3 py-2 leading-[1.45] focus:border-blue focus:outline-none'
-
 type Member = NonNullable<Awaited<ReturnType<typeof listMembers>>>[number]
 
 /**
- * A collab's tasks (Spec 14.1; rule 45), fields of Manage's form: each with its title, whose
- * it is (one of the project's members, or open), whether it is done (unticked: open again),
- * and Remove; below them the fields of a new one, which "Add task" saves like every button.
+ * A collab's tasks as a list (Spec 14.1; rule 45), each with whose it is and whether it is
+ * done: each line opens the task's form; below, a new one. Buttons of Manage's form, which
+ * save it first.
  */
 function Tasks({ tasks, members }: { tasks: ManagedGroup['tasks']; members: Member[] }) {
-  const whose = (name: string, value: string | null, label: string) => (
-    <select
-      name={name}
-      defaultValue={value ?? ''}
-      aria-label={label}
-      className={`${FIELD} min-w-0 cursor-pointer sm:w-[200px]`}
-      data-testid="task-assignee"
-    >
-      <option value="">Open</option>
-      {members.map((member) => (
-        <option key={member.id} value={member.id}>
-          {member.name}
-        </option>
-      ))}
-    </select>
-  )
+  const nameOf = (id: string | null) => members.find((member) => member.id === id)?.name
   return (
     <Block title="Tasks" id="tasks" testId="manage-tasks">
       {tasks.length > 0 && (
@@ -425,58 +400,34 @@ function Tasks({ tasks, members }: { tasks: ManagedGroup['tasks']; members: Memb
           {tasks.map((task) => (
             <li
               key={task.id}
-              className="flex flex-col gap-2.5 border-line px-4 py-3 not-first:border-t sm:flex-row sm:items-center"
+              className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
               data-testid="manage-task"
             >
-              <input
-                name={taskField(task.id, 'title')}
-                defaultValue={task.title}
-                aria-label="Task"
-                required
-                pattern={NOT_BLANK}
-                maxLength={LINE_MAX}
-                className={`${FIELD} min-w-0 flex-1`}
-                data-testid="task-title"
-              />
-              {whose(taskField(task.id, 'assigneeId'), task.assigneeId, 'Whose it is')}
-              <div className="flex flex-none items-center justify-between gap-4">
-                <label className="flex cursor-pointer items-center gap-2 font-semibold">
-                  <input
-                    type="checkbox"
-                    name={taskField(task.id, 'done')}
-                    defaultChecked={task.done}
-                    className="size-5 flex-none accent-ink"
-                    data-testid="task-done"
-                  />
-                  Done
-                </label>
+              <span
+                className={`grid size-7 flex-none place-items-center border-2 bg-paper ${task.done ? 'border-ink text-ink' : 'border-line-strong'}`}
+              >
+                {task.done && <Icon name="check" />}
+              </span>
+              <div className="min-w-0 flex-1">
                 <button
-                  formAction={removeTaskOf.bind(null, task.id)}
-                  formNoValidate
-                  className={quietAction}
-                  data-testid="remove-task"
+                  formAction={openTask.bind(null, task.id)}
+                  className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
+                  data-testid="open-task"
                 >
-                  Remove
+                  {task.title}
                 </button>
+                <span className="block text-sm text-muted" data-testid="task-facts">
+                  {nameOf(task.assigneeId) ?? 'Open'}
+                  {task.done && ' · Done'}
+                </span>
               </div>
             </li>
           ))}
         </ul>
       )}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-        <input
-          name={NEW_TASK.title}
-          aria-label="New task"
-          placeholder="New task"
-          maxLength={LINE_MAX}
-          className={`${FIELD} min-w-0 flex-1`}
-          data-testid="new-task"
-        />
-        {whose(NEW_TASK.assigneeId, null, 'Whose the new task is')}
-        <button formAction={addTaskOf} className={`${button.tool} min-h-11`} data-testid="add-task">
-          Add task
-        </button>
-      </div>
+      <button formAction={openTask.bind(null, '')} className={button.tool} data-testid="add-task">
+        Add a task
+      </button>
     </Block>
   )
 }

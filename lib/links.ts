@@ -78,9 +78,9 @@ export function groupPath(group: { kind: GroupKind; slug: string }): string {
  */
 export const RESERVED_SLUGS: readonly string[] = ['browse', 'new', 'past', 'local', 'lead']
 
-/** "Create a project": the form, empty or filled in from a template (P 15.4). */
-export function newProjectPath(template?: string): string {
-  return template ? `/projects/new?template=${encodeURIComponent(template)}` : '/projects/new'
+/** "Create a project": its form, which a template fills in (P 15.4). */
+export function newProjectPath(): string {
+  return '/projects/new'
 }
 
 /** "Create team project", from a team's page: the same form, for a project of that team (P 19). */
@@ -98,7 +98,10 @@ export function profilePath(id: string): string {
   return `/people/${encodeURIComponent(id)}`
 }
 
-/** A step's page: its number among its group's steps, from 1. */
+/**
+ * A step's page, and a collab's task's (Spec 14.1): its number among its project's steps or
+ * tasks, from 1.
+ */
 export function stepPath(group: { kind: GroupKind; slug: string }, number: number): string {
   return `${groupPath(group)}/${number}`
 }
@@ -119,6 +122,11 @@ export function adminErrorsPath(group: { slug: string }, errors: string[]): stri
 /** The form of a step in Manage: of the step with this id, or of a new one. */
 export function stepFormPath(group: { slug: string }, stepId?: string): string {
   return `${managePath(group)}/step${stepId ? `?id=${encodeURIComponent(stepId)}` : ''}`
+}
+
+/** The form of a collab's task in Manage: of the task with this id, or of a new one. */
+export function taskFormPath(group: { slug: string }, taskId?: string): string {
+  return `${managePath(group)}/task${taskId ? `?id=${encodeURIComponent(taskId)}` : ''}`
 }
 
 /** A direct link's page (Spec 8): what an admin copies and sends to whoever was vetted. */

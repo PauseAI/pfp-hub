@@ -19,12 +19,13 @@ import { requireInHub } from '@/lib/session'
 import { deleteStep, saveStep } from '../actions'
 
 // A step's form in Manage (the project ",create hub v2", Spec 14.1, 14.2): its title; whether
-// it is an event, and then its day and its recording's link, which makes it a workshop (the
-// two fields show while the box is ticked); the minutes it takes; its how-to and its
-// resources; the link of its button, a page of the web or of the hub, with what the button
-// says, or "Connect Discord" in the link's place; and the question of a step that asks for a
-// report. With `?id=` the step of that id, to change or to remove; without, a new one, which
-// goes to the end of the list.
+// it is an event, and then its day, its link to RSVP and its recording's link, which makes it a
+// workshop (the fields show while the box is ticked); the minutes it takes; its how-to, where
+// its links and what to read for it stand; and the question of a step that asks for a report.
+// A step of Get started, which admins alone manage, has a button besides: its link, a page of
+// the web or of the hub, with what it says, or "Connect Discord" in the link's place; its
+// link is also an event's RSVP. With `?id=` the step of that id, to change or to remove;
+// without, a new one, which goes to the end of the list.
 export default async function StepFormPage({
   params,
   searchParams,
@@ -37,6 +38,18 @@ export default async function StepFormPage({
   const step = index < 0 ? null : group.steps[index]
   if (id !== undefined && !step) notFound()
   const back = `${managePath(group)}#steps`
+  // Get started's steps alone have a button (Spec 14.2).
+  const buttons = group.enrolls === 'everyone'
+  const link = (label: string) => (
+    <TextField
+      name="actionUrl"
+      label={label}
+      optional
+      pattern="(https?://.+|/.*)"
+      maxLength={URL_MAX}
+      defaultValue={step?.actionUrl ?? ''}
+    />
+  )
 
   return (
     <HubFrame person={person}>
@@ -59,10 +72,11 @@ export default async function StepFormPage({
               title: step.title,
               minutes: step.minutes,
               body: step.body,
-              resources: step.resources,
               actionUrl: step.actionUrl,
-              actionLabel: step.actionLabel,
-              connectsDiscord: step.connectsDiscord,
+              ...(buttons && {
+                actionLabel: step.actionLabel,
+                connectsDiscord: step.connectsDiscord,
+              }),
               isEvent: step.isEvent,
               day: step.day,
               recordingUrl: step.recordingUrl,
@@ -92,6 +106,7 @@ export default async function StepFormPage({
               type="date"
               defaultValue={step?.day ?? ''}
             />
+            {!buttons && link('Link to RSVP')}
             <TextField
               name="recordingUrl"
               label="Link to its recording"
@@ -118,38 +133,28 @@ export default async function StepFormPage({
           rows={10}
           maxLength={TEXT_MAX}
           defaultValue={step?.body ?? ''}
+          testId="step-body"
         />
-        <TextArea
-          name="resources"
-          label="Resources"
-          rows={3}
-          maxLength={TEXT_MAX}
-          defaultValue={step?.resources ?? ''}
-        />
-        <div className="group/discord flex flex-col gap-5">
-          <CheckBox
-            name="connectsDiscord"
-            label="Its button is “Connect Discord”"
-            defaultChecked={step?.connectsDiscord ?? false}
-            testId="connects-discord"
-          />
-          <div className="flex flex-col gap-5 group-has-[[name=connectsDiscord]:checked]/discord:hidden">
-            <TextField
-              name="actionUrl"
-              label="Link of its button"
-              pattern="(https?://.+|/.*)"
-              maxLength={URL_MAX}
-              defaultValue={step?.actionUrl ?? ''}
+        {buttons && (
+          <div className="group/discord flex flex-col gap-5" data-testid="step-button">
+            <CheckBox
+              name="connectsDiscord"
+              label="Its button is “Connect Discord”"
+              defaultChecked={step?.connectsDiscord ?? false}
+              testId="connects-discord"
             />
-            <TextField
-              name="actionLabel"
-              label="What its button says"
-              optional
-              maxLength={LABEL_MAX}
-              defaultValue={step?.actionLabel ?? ''}
-            />
+            <div className="flex flex-col gap-5 group-has-[[name=connectsDiscord]:checked]/discord:hidden">
+              {link('Link of its button')}
+              <TextField
+                name="actionLabel"
+                label="What its button says"
+                optional
+                maxLength={LABEL_MAX}
+                defaultValue={step?.actionLabel ?? ''}
+              />
+            </div>
           </div>
-        </div>
+        )}
         <TextField
           name="reportQuestion"
           label="Question to report back on"

@@ -1,53 +1,38 @@
 import Link from 'next/link'
 import { HubFrame } from '@/components/hub-frame'
 import { ProjectCard } from '@/components/project-card'
-import { NearbyTeam } from '@/components/team-card'
-import {
-  button,
-  Grid,
-  PageHead,
-  Section,
-  SmallLinks,
-  textLink,
-  WaitingCount,
-} from '@/components/ui'
+import { button, Grid, PageHead, Section, SmallLinks, WaitingCount } from '@/components/ui'
 import { AnswersCallout, MonthEnd } from '@/components/way-in'
 import { trialMonthOf } from '@/data/hub'
-import { listProjects } from '@/data/projects'
+import { listProjects, type ProjectCard as Card } from '@/data/projects'
 import { countAllWaiting } from '@/data/requests'
-import { listTeams } from '@/data/teams'
-import { firstNameOf } from '@/lib/format'
-import { newProjectPath } from '@/lib/links'
+import { groupPath, newProjectPath } from '@/lib/links'
 import { hasAnswers } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 
-// Projects, the page the hub opens on (P 14; Spec 21), top to bottom: what the hub asks at
-// this moment, if anything (components/way-in.tsx: whether to become a permanent member, once
-// the trial month is over; the application's answers of whoever came in without them; and for
-// whoever is in no local team the nearest one within 50 miles, with its way in: P 14.4); your
-// projects, Get started among them from the first minute; the recommended projects you are
-// not in, with the way to all of them; "Create a project" and "Past projects". An admin has
+// Projects, the page the hub opens on (P 14; Spec 21.2), top to bottom: its title, in ink; what
+// the hub asks at this moment, if anything (components/way-in.tsx: whether to become a
+// permanent member, once the trial month is over; the application's answers of whoever came in
+// without them); your projects, Get started among them from the first minute, and below them,
+// small, your past projects; the recommended projects you are not in, with the way to all of
+// them; "Create a project". The local team near you is on Teams, at its top. An admin has
 // three tools beside the title: every application and request that waits, with their number,
 // what came in through the feedback button, and "Add to the hub", behind which is all they
-// add, the announcement bar included.
+// add, the announcement bar included; and at the foot "Past projects", every one of them.
 export default async function ProjectsPage() {
   const person = await requireInHub()
-  const [{ yours, recommended }, teams, waiting, month] = await Promise.all([
+  const [{ yours, yoursPast, recommended, past }, waiting, month] = await Promise.all([
     listProjects(person),
-    listTeams(person),
     countAllWaiting(person),
     trialMonthOf(person),
   ])
-  const first = firstNameOf(person.name)
-  const near = teams.inLocal ? undefined : teams.nearby.at(0)
   const asksMonth = month === 'over' || month === 'requested'
-  const asksAnswers = !hasAnswers(person)
 
   return (
     <HubFrame person={person} tab="projects" wide>
       <PageHead
-        eyebrow={first ? `Hi ${first}` : 'Hi'}
         title="Projects"
+        ink
         action={
           waiting !== null && (
             <div className="flex flex-wrap gap-2">
@@ -69,9 +54,7 @@ export default async function ProjectsPage() {
         }
       >
         {asksMonth && <MonthEnd month={month} />}
-        {asksAnswers && <AnswersCallout />}
-        {/* Its way in is the page's main action unless the hub asks something above it. */}
-        {near && <NearbyTeam team={near} label="Near you" main={!asksMonth && !asksAnswers} />}
+        {!hasAnswers(person) && <AnswersCallout />}
       </PageHead>
 
       <Section title="Your projects" testId="yours">
@@ -80,6 +63,7 @@ export default async function ProjectsPage() {
             <ProjectCard key={project.id} project={project} />
           ))}
         </Grid>
+        {yoursPast.length > 0 && <YoursPast projects={yoursPast} />}
       </Section>
 
       <Section title="Join national projects" testId="join">
@@ -103,10 +87,33 @@ export default async function ProjectsPage() {
         <Link href={newProjectPath()} className={button.secondary} data-testid="create">
           Create a project
         </Link>
-        <Link href="/projects/past" className={textLink} data-testid="past">
-          Past projects
-        </Link>
+        {past !== null && (
+          <Link href="/projects/past" className={button.tool} data-testid="past">
+            Past projects
+          </Link>
+        )}
       </div>
     </HubFrame>
+  )
+}
+
+/** Below your projects, small: those of yours that have ended, each with how (P 15.5). */
+function YoursPast({ projects }: { projects: Card[] }) {
+  return (
+    <div className="mt-5" data-testid="yours-past">
+      <h3 className="text-[13px] font-extrabold tracking-[0.07em] text-muted uppercase">
+        Your past projects
+      </h3>
+      <ul className="mt-1.5 flex flex-wrap gap-x-6 gap-y-1 text-[15px]">
+        {projects.map((project) => (
+          <li key={project.id} data-testid={`past-${project.slug}`}>
+            <Link href={groupPath(project)} className="font-semibold hover:underline">
+              {project.name}
+            </Link>
+            <span className="text-muted"> · {project.ended === 'done' ? 'Done' : 'Cancelled'}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

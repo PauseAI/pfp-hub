@@ -112,6 +112,10 @@ describe('the seed', () => {
     const groupLead = await person('walt')
     expect(groupLead.ledGroups).toMatchObject([{ kind: 'local_group' }])
     expect(waitingOn(groupLead.ledGroups)).toBe(1)
+    // A project of his has ended: it stands below his projects (Spec 21.2).
+    expect(groupLead.createdGroups).toContainEqual(
+      expect.objectContaining({ kind: 'collab', ended: 'done' }),
+    )
     // A project's creator with applications waiting, who also created a community that has
     // applied to become a local group.
     const creator = await person('mei')
@@ -171,6 +175,20 @@ describe('the seed', () => {
     // A team's project is never listed.
     expect(await prisma.group.count({ where: { teamId: { not: null }, listed: true } })).toBe(0)
     expect(await prisma.task.count()).toBeGreaterThan(40)
+    // Tasks with their how-tos, the templates' among them (Spec 14.1, 14.4).
+    expect(
+      await prisma.task.count({ where: { body: { not: '' }, group: { template: true } } }),
+    ).toBe(11)
+    expect(await prisma.task.count({ where: { body: { not: '' } } })).toBeGreaterThan(15)
+    // A button is Get started's alone, and an event's link its RSVP (Spec 14.2).
+    const buttons = await prisma.step.findMany({
+      where: {
+        OR: [{ actionUrl: { not: null } }, { actionLabel: { not: '' } }, { connectsDiscord: true }],
+      },
+      select: { isEvent: true, group: { select: { enrolls: true } } },
+    })
+    expect(buttons.filter((step) => step.group.enrolls !== 'everyone' && !step.isEvent)).toEqual([])
+    expect(buttons.filter((step) => step.group.enrolls !== 'everyone')).toHaveLength(1)
     expect(await prisma.stepProgress.count({ where: { report: { not: null } } })).toBe(2)
     expect(await prisma.resourcesPage.count()).toBe(1)
   })

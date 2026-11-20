@@ -4,21 +4,19 @@ import {
   addedBy,
   changed,
   fieldsOf,
+  forMembers,
   isSlug,
   LINE_MAX,
   mark,
   NAME_MAX,
-  NEW_TASK,
   projectSettingsOf,
   readContent,
   readKind,
   readNewSettings,
-  readNewTask,
   readSettings,
   readStep,
-  readTasks,
+  readTask,
   slugOf,
-  taskField,
   TEXT_MAX,
 } from './manage'
 
@@ -96,6 +94,11 @@ describe('readContent', () => {
     expect(all.filter((group) => fieldsOf(group).includes('zip'))).toEqual([LOCAL_GROUP, COMMUNITY])
     expect(fieldsOf(NATIONAL_TEAM)).not.toContain('instructions')
     expect(fieldsOf(QUEST)).toContain('instructions')
+    // Of those, Manage sets apart what is the members' alone: a project's resources everyone
+    // who opens it reads (rule 31), a team's its members (rule 40).
+    expect(forMembers('quest')).toEqual(['instructions'])
+    expect(forMembers('collab')).toEqual(['instructions'])
+    expect(forMembers('local_community')).toEqual(['resources'])
     // Only what a page of v2 shows: a project the time it takes and no place, a team its
     // town and no meeting rhythm.
     for (const project of [QUEST, OPEN_QUEST, added('collab', true)]) {
@@ -153,10 +156,10 @@ describe('readContent', () => {
 
     // A link is kept as typed: written out for a browser it would be longer than a link may be.
     const actionUrl = `https://lu.ma/pfp?text=${'a b é '.repeat(70)}`
-    const step = readStep(form({ title: 'Tweet it', minutes: '05', actionUrl }))!
+    const step = readStep(form({ title: 'Tweet it', minutes: '05', actionUrl }), true)!
     expect(step.actionUrl).toBe(actionUrl.trim())
     const again = { title: step.title, minutes: String(step.minutes), actionUrl: step.actionUrl! }
-    expect(readStep(form(again))).toEqual(step)
+    expect(readStep(form(again), true)).toEqual(step)
   })
 
   it('takes no more than a field holds', () => {
@@ -173,7 +176,6 @@ describe('readStep', () => {
   const plain = {
     minutes: null,
     body: '',
-    resources: '',
     actionUrl: null,
     actionLabel: '',
     connectsDiscord: false,
@@ -182,61 +184,96 @@ describe('readStep', () => {
     recordingUrl: null,
     reportQuestion: '',
   }
+  // Of Get started, whose steps have a button (Spec 14.2), and of any other quest.
+  const GET_STARTED = true
+  const OTHER = false
 
-  it('reads a step: its title, minutes, how-to, resources, its button and whether it is an event', () => {
+  it('reads a step of Get started: its title, minutes, how-to, its button and whether it is an event', () => {
     expect(
       readStep(
         form({
           title: ' Message your  representatives ',
           minutes: '2',
           body: '1. Open the tool.\r\n2. Send.',
-          resources: '- [The handout](https://example.org/handout)',
           actionUrl: 'https://act.controlai.org',
           actionLabel: ' Open the  tool ',
+          // What a step's form no longer holds.
+          resources: '- [The handout](https://example.org/handout)',
         }),
+        GET_STARTED,
       ),
     ).toEqual({
       ...plain,
       title: 'Message your representatives',
       minutes: 2,
       body: '1. Open the tool.\n2. Send.',
-      resources: '- [The handout](https://example.org/handout)',
       actionUrl: 'https://act.controlai.org',
       actionLabel: 'Open the tool',
     })
-    expect(readStep(form({ title: 'Report back' }))).toEqual({ ...plain, title: 'Report back' })
+    expect(readStep(form({ title: 'Report back' }), GET_STARTED)).toEqual({
+      ...plain,
+      title: 'Report back',
+    })
     // The box, ticked.
-    expect(readStep(form({ title: 'RSVP for the call', isEvent: 'on' }))).toMatchObject({
+    expect(readStep(form({ title: 'RSVP for the call', isEvent: 'on' }), OTHER)).toMatchObject({
       isEvent: true,
     })
+  })
+
+  it('reads of any other step no button but an event’s link, its RSVP (Spec 14.2)', () => {
+    const button = {
+      actionUrl: 'https://act.controlai.org',
+      actionLabel: 'Open the tool',
+      connectsDiscord: 'on',
+    }
+    expect(readStep(form({ title: 'Message them', body: 'Send it.', ...button }), OTHER)).toEqual({
+      ...plain,
+      title: 'Message them',
+      body: 'Send it.',
+    })
+    const call = { title: 'Join the call', isEvent: 'on', day: '2026-11-23' }
+    expect(
+      readStep(form({ ...call, ...button, actionUrl: 'https://lu.ma/pfp-call' }), OTHER),
+    ).toMatchObject({
+      actionUrl: 'https://lu.ma/pfp-call',
+      actionLabel: '',
+      connectsDiscord: false,
+    })
+    // An event's link, too, is a link that is one.
+    expect(readStep(form({ ...call, actionUrl: 'lu.ma/pfp-call' }), OTHER)).toBeNull()
   })
 
   it('reads an event’s day and its recording, and keeps neither for a step that is no event', () => {
     const call = { title: 'RSVP for the call', isEvent: 'on' }
     const recordingUrl = 'https://example.org/recording'
-    expect(readStep(form({ ...call, day: '2026-11-23' }))).toMatchObject({ day: '2026-11-23' })
-    expect(readStep(form({ ...call, day: '' }))).toMatchObject({ day: null, recordingUrl: null })
-    expect(readStep(form(call))).toMatchObject({ day: null })
+    expect(readStep(form({ ...call, day: '2026-11-23' }), OTHER)).toMatchObject({
+      day: '2026-11-23',
+    })
+    expect(readStep(form({ ...call, day: '' }), OTHER)).toMatchObject({
+      day: null,
+      recordingUrl: null,
+    })
+    expect(readStep(form(call), OTHER)).toMatchObject({ day: null })
     // A workshop: an event with its recording's link (Spec 14.2).
-    expect(readStep(form({ ...call, day: '2026-11-23', recordingUrl }))).toMatchObject({
+    expect(readStep(form({ ...call, day: '2026-11-23', recordingUrl }), OTHER)).toMatchObject({
       day: '2026-11-23',
       recordingUrl,
     })
-    expect(readStep(form({ title: 'Report back', day: '2026-11-23', recordingUrl }))).toMatchObject(
-      { isEvent: false, day: null, recordingUrl: null },
-    )
+    expect(
+      readStep(form({ title: 'Report back', day: '2026-11-23', recordingUrl }), OTHER),
+    ).toMatchObject({ isEvent: false, day: null, recordingUrl: null })
     for (const day of ['2026-02-30', 'Nov 23', '2026-11-23T20:00']) {
-      expect(readStep(form({ ...call, day }))).toBeNull()
+      expect(readStep(form({ ...call, day }), OTHER)).toBeNull()
     }
-    expect(readStep(form({ ...call, recordingUrl: 'example.org/recording' }))).toBeNull()
+    expect(readStep(form({ ...call, recordingUrl: 'example.org/recording' }), OTHER)).toBeNull()
   })
 
   it('reads a button that leads to a page of the hub, and one that connects Discord in a link’s place', () => {
-    expect(readStep(form({ title: 'Find a team', actionUrl: '/teams' }))).toMatchObject({
-      actionUrl: '/teams',
-    })
+    expect(
+      readStep(form({ title: 'Find a team', actionUrl: '/teams' }), GET_STARTED),
+    ).toMatchObject({ actionUrl: '/teams' })
     for (const actionUrl of ['//example.org', '/teams/../x', '/a b']) {
-      expect(readStep(form({ title: 'Find a team', actionUrl }))).toBeNull()
+      expect(readStep(form({ title: 'Find a team', actionUrl }), GET_STARTED)).toBeNull()
     }
     expect(
       readStep(
@@ -246,24 +283,25 @@ describe('readStep', () => {
           actionUrl: 'https://example.org',
           actionLabel: 'Open',
         }),
+        GET_STARTED,
       ),
     ).toMatchObject({ connectsDiscord: true, actionUrl: null, actionLabel: '' })
   })
 
   it('reads the question of a step that asks for a report', () => {
     expect(
-      readStep(form({ title: 'Report back', reportQuestion: ' Who did you  meet? ' })),
+      readStep(form({ title: 'Report back', reportQuestion: ' Who did you  meet? ' }), OTHER),
     ).toMatchObject({ reportQuestion: 'Who did you meet?' })
     expect(
-      readStep(form({ title: 'Report back', reportQuestion: 'q'.repeat(LINE_MAX + 1) })),
+      readStep(form({ title: 'Report back', reportQuestion: 'q'.repeat(LINE_MAX + 1) }), OTHER),
     ).toBeNull()
   })
 
   it('wants a title, whole minutes and a link that is one', () => {
-    expect(readStep(form({ title: ' ' }))).toBeNull()
-    expect(readStep(form({ title: 't'.repeat(LINE_MAX + 1) }))).toBeNull()
+    expect(readStep(form({ title: ' ' }), OTHER)).toBeNull()
+    expect(readStep(form({ title: 't'.repeat(LINE_MAX + 1) }), OTHER)).toBeNull()
     for (const minutes of ['0', '-5', '1.5', 'ten', '5 min', '100000', '10001', 'Infinity']) {
-      expect(readStep(form({ title: 'Report back', minutes }))).toBeNull()
+      expect(readStep(form({ title: 'Report back', minutes }), OTHER)).toBeNull()
     }
     // What a number field may send for a whole number.
     for (const [minutes, read] of [
@@ -272,14 +310,19 @@ describe('readStep', () => {
       ['5.0', 5],
       ['1e3', 1000],
     ] as const) {
-      expect(readStep(form({ title: 'Report back', minutes }))).toMatchObject({ minutes: read })
+      expect(readStep(form({ title: 'Report back', minutes }), OTHER)).toMatchObject({
+        minutes: read,
+      })
     }
     for (const actionUrl of ['act.controlai.org', 'javascript:alert(1)', 'mailto:a@example.org']) {
-      expect(readStep(form({ title: 'Report back', actionUrl }))).toBeNull()
+      expect(readStep(form({ title: 'Report back', actionUrl }), GET_STARTED)).toBeNull()
     }
-    expect(readStep(form({ title: 'Report back', body: 'b'.repeat(TEXT_MAX + 1) }))).toBeNull()
-    expect(readStep(form({ title: 'Report back', resources: 'r'.repeat(TEXT_MAX + 1) }))).toBeNull()
-    expect(readStep(form({ title: 'Report back', actionLabel: 'l'.repeat(41) }))).toBeNull()
+    expect(
+      readStep(form({ title: 'Report back', body: 'b'.repeat(TEXT_MAX + 1) }), OTHER),
+    ).toBeNull()
+    expect(
+      readStep(form({ title: 'Report back', actionLabel: 'l'.repeat(41) }), GET_STARTED),
+    ).toBeNull()
   })
 })
 
@@ -391,72 +434,37 @@ describe('readNewSettings', () => {
   })
 })
 
-describe('readTasks', () => {
-  // Two tasks as Manage's form showed them: one open, one somebody's and done.
-  const shown = {
-    [taskField('a', 'title')]: 'Book a room',
-    [taskField('a', 'assigneeId')]: null,
-    [taskField('a', 'done')]: false,
-    [taskField('b', 'title')]: 'Design the poster',
-    [taskField('b', 'assigneeId')]: 'priya',
-    [taskField('b', 'done')]: true,
-  }
-  const marks = Object.fromEntries(
-    Object.entries(shown).map(([field, value]) => [`was.${field}`, mark(value)]),
-  )
-  const sent = (fields: Record<string, string>) =>
-    form({
-      [taskField('a', 'title')]: 'Book a room',
-      [taskField('a', 'assigneeId')]: '',
-      [taskField('b', 'title')]: 'Design the poster',
-      [taskField('b', 'assigneeId')]: 'priya',
-      [taskField('b', 'done')]: 'on',
-      ...fields,
-      ...marks,
-    })
-
-  it('finds of each task what its user changed, and nothing of a task they left alone', () => {
-    expect(readTasks(sent({}), ['a', 'b'])).toEqual([])
+describe('readTask', () => {
+  it('reads a task’s form: its title, its how-to, whose it is and whether it is done', () => {
     expect(
-      readTasks(
-        sent({
-          [taskField('a', 'title')]: ' Book the  library’s room ',
-          [taskField('a', 'assigneeId')]: 'laura',
+      readTask(
+        form({
+          title: ' Book a  room ',
+          body: 'A library.\r\n\r\n- [Rooms](https://example.org/rooms)',
+          assigneeId: 'laura',
+          done: 'on',
         }),
-        ['a', 'b'],
       ),
-    ).toEqual([{ id: 'a', change: { title: 'Book the library’s room', assigneeId: 'laura' } }])
-    // Given to nobody: open again. A box that is ticked no more: not done.
-    const reopened = sent({ [taskField('b', 'assigneeId')]: '' })
-    reopened.delete(taskField('b', 'done'))
-    expect(readTasks(reopened, ['a', 'b'])).toEqual([
-      { id: 'b', change: { assigneeId: null, done: false } },
-    ])
-  })
-
-  it('leaves alone a task the form does not hold, and one it was not asked about', () => {
-    expect(readTasks(sent({}), ['a', 'b', 'added-since'])).toEqual([])
-    expect(readTasks(sent({ [taskField('b', 'title')]: 'Mine now' }), ['a'])).toEqual([])
-  })
-
-  it('wants a title of every task', () => {
-    expect(readTasks(sent({ [taskField('a', 'title')]: ' ' }), ['a', 'b'])).toBeNull()
-    expect(
-      readTasks(sent({ [taskField('a', 'title')]: 't'.repeat(LINE_MAX + 1) }), ['a', 'b']),
-    ).toBeNull()
-  })
-
-  it('reads the task that was typed below them, if any', () => {
-    expect(readNewTask(form({}))).toBeNull()
-    expect(readNewTask(form({ [NEW_TASK.title]: ' ', [NEW_TASK.assigneeId]: 'laura' }))).toBeNull()
-    expect(readNewTask(form({ [NEW_TASK.title]: ' Put up  posters ' }))).toEqual({
-      title: 'Put up posters',
-      assigneeId: null,
+    ).toEqual({
+      title: 'Book a room',
+      body: 'A library.\n\n- [Rooms](https://example.org/rooms)',
+      assigneeId: 'laura',
+      done: true,
     })
-    expect(
-      readNewTask(form({ [NEW_TASK.title]: 'Put up posters', [NEW_TASK.assigneeId]: 'laura' })),
-    ).toEqual({ title: 'Put up posters', assigneeId: 'laura' })
-    expect(readNewTask(form({ [NEW_TASK.title]: 't'.repeat(LINE_MAX + 1) }))).toBeUndefined()
+    // Given to nobody: open. A box that is not ticked, or a new task's form without one: not done.
+    expect(readTask(form({ title: 'Book a room', assigneeId: '' }))).toEqual({
+      title: 'Book a room',
+      body: '',
+      assigneeId: null,
+      done: false,
+    })
+  })
+
+  it('wants a title, and no text longer than a field holds', () => {
+    expect(readTask(form({ title: ' ', assigneeId: 'laura' }))).toBeNull()
+    expect(readTask(form({ title: 't'.repeat(LINE_MAX + 1) }))).toBeNull()
+    expect(readTask(form({ title: 'Book a room', body: 'b'.repeat(TEXT_MAX + 1) }))).toBeNull()
+    expect(readTask(form({ title: 'Book a room', body: 'b'.repeat(TEXT_MAX) }))).not.toBeNull()
   })
 })
 

@@ -430,7 +430,9 @@ async function main() {
   check(
     'the hub knows who is signed in, and has its tabs',
     home.status === 200 &&
-      home.html.includes('Hi Smoke') &&
+      // The initials of Smoke Test in the top bar: Projects greets nobody (Spec 21.2).
+      /data-testid="me"[^>]*>ST</.test(home.html) &&
+      !home.html.includes('Hi Smoke') &&
       home.html.includes('data-testid="tabs"') &&
       sql("select last_active_on is not null from users where email = 'smoke@example.com'") === 't',
   )
@@ -524,14 +526,18 @@ async function main() {
   const step1 = formOf(stepForm.html, 'step-form')
   step1.set('title', 'Message your representatives')
   step1.set('minutes', '2')
-  step1.set('actionUrl', 'https://example.org/tool')
+  step1.set('body', 'Open [the tool](https://example.org/tool).')
+  // A button is Get started's alone: what a request sends of one for any other step is not taken.
+  step1.set('actionUrl', 'https://example.org/button')
+  step1.set('actionLabel', 'Open it')
   const stepped = await post('/manage/social-media/step', step1, { cookie })
   check(
-    'a step is added to its list',
+    'a step is added to its list, its link in its how-to, and no button',
     stepped.status === 303 &&
       stepped.headers.get('location') === '/manage/social-media#steps' &&
-      sql('select position, title, minutes, action_url from steps') ===
-        '1|Message your representatives|2|https://example.org/tool',
+      sql(
+        "select position, title, minutes, body, coalesce(action_url, '-'), action_label from steps",
+      ) === '1|Message your representatives|2|Open [the tool](https://example.org/tool).|-|',
   )
   const manage = await page('/manage/social-media')
   check(
@@ -586,9 +592,10 @@ async function main() {
   )
   const step = await page('/projects/social-media/1')
   check(
-    'a step’s page has its action and Mark done',
+    'a step’s page has its how-to with its link, and Mark done',
     step.status === 200 &&
-      step.html.includes('Open example.org') &&
+      step.html.includes('href="https://example.org/tool"') &&
+      !step.html.includes('data-testid="step-action"') &&
       step.html.includes('Mark done'),
   )
   const marked = await post('/projects/social-media/1', formOf(step.html), { cookie })

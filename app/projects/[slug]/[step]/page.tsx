@@ -5,7 +5,8 @@ import { TextArea } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
 import { Markdown } from '@/components/markdown'
-import { Block, button, Crumb, PageHead, quietAction } from '@/components/ui'
+import { TaskView } from '@/components/task-view'
+import { button, Crumb, DoneLine, PageHead, quietAction } from '@/components/ui'
 import { getProject, type ProjectStep } from '@/data/projects'
 import { APPLICATION_MAX } from '@/lib/applications'
 import { discordOn } from '@/lib/discord'
@@ -14,10 +15,12 @@ import { groupPath, isHubPage, stepFormPath, stepPath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { markDone, undoDone } from '../../actions'
 
-// A step's page (P 15.1; Spec 14.2), for whoever may open its quest: the how-to, its
-// resources, the link to act on where it has one, and for a member Mark done; a step marked
-// done offers the next one. The address is the step's number among its quest's steps, from 1.
-// Whoever manages the quest gets Edit, the step's form in Manage.
+// A step's page (P 15.1; Spec 14.2), for whoever may open its quest: the how-to, where its
+// links stand, a button where it has one (a step of Get started; an event's RSVP), and for a
+// member Mark done; a step marked done says so on that line, with Undo, and offers the next
+// one below. The address is the step's number among its quest's steps, from 1; of a collab
+// the same address is a task's page (components/task-view.tsx). Whoever manages the quest
+// gets Edit, the step's form in Manage.
 // An event says so above its title, with its day; its button is RSVP, and marking it done says
 // that one has RSVPed; once its day has passed it says "Past event" and offers neither. A
 // workshop is an event with its recording beside RSVP, and is done after its day too. A step
@@ -31,7 +34,10 @@ export default async function StepPage({
   const person = await requireInHub()
   const { slug, step: number } = await params
   const project = await getProject(person, slug)
-  const step = project && /^[1-9]\d{0,3}$/.test(number) ? project.steps[Number(number) - 1] : null
+  const index = /^[1-9]\d{0,3}$/.test(number) ? Number(number) - 1 : -1
+  const task = project?.kind === 'collab' ? project.tasks[index] : null
+  if (project && task) return <TaskView person={person} project={project} task={task} />
+  const step = project?.steps[index]
   if (!project || !step) notFound()
 
   const isMember = project.membership === 'member'
@@ -50,38 +56,36 @@ export default async function StepPage({
   )
 
   const actions = (
-    <div
-      className="mt-8 flex flex-wrap items-center gap-3 border-t-2 border-ink pt-6"
-      data-testid="step-actions"
-    >
+    <div className="mt-8 border-t-2 border-ink pt-6" data-testid="step-actions">
       {isDone ? (
-        <>
-          <p
-            className="flex min-h-11 items-center gap-2 bg-blue px-[18px] font-bold text-paper"
-            data-testid="done"
-          >
-            <Icon name="check" /> {rsvp ? 'RSVPed' : 'Done'}
-          </p>
-          {next && !project.ended && (
-            <Link
-              href={stepPath(project, project.steps.indexOf(next) + 1)}
-              className={button.primary}
-              data-testid="next-step"
-            >
-              Next: {next.title} <Icon name="right" />
-            </Link>
-          )}
-          {!project.ended && !(step.connectsDiscord && person.discordUserId !== null) && (
-            <form action={undoDone}>
-              {stepId}
-              <button className={`${quietAction} min-h-11 px-1.5`} data-testid="undo">
-                Undo
-              </button>
-            </form>
-          )}
-        </>
+        <DoneLine
+          label={rsvp ? 'RSVPed' : 'Done'}
+          undo={
+            !project.ended &&
+            !(step.connectsDiscord && person.discordUserId !== null) && (
+              <form action={undoDone}>
+                {stepId}
+                <button className={`${quietAction} min-h-11 px-1.5`} data-testid="undo">
+                  Undo
+                </button>
+              </form>
+            )
+          }
+          next={
+            next &&
+            !project.ended && (
+              <Link
+                href={stepPath(project, project.steps.indexOf(next) + 1)}
+                className={button.primary}
+                data-testid="next-step"
+              >
+                Next: {next.title} <Icon name="right" />
+              </Link>
+            )
+          }
+        />
       ) : (
-        <>
+        <div className="flex flex-wrap items-center gap-3">
           {act}
           {recording && (
             <a
@@ -100,7 +104,7 @@ export default async function StepPage({
               {asksReport ? 'Send report' : rsvp ? 'I’ve RSVPed' : 'Mark done'}
             </MarkDone>
           )}
-        </>
+        </div>
       )}
     </div>
   )
@@ -144,11 +148,10 @@ export default async function StepPage({
       >
         {step.connectsDiscord && <DiscordNotice status={(await searchParams).discord} />}
       </PageHead>
-      {step.body && <Markdown>{step.body}</Markdown>}
-      {step.resources && (
-        <Block title="Resources" testId="resources">
-          <Markdown>{step.resources}</Markdown>
-        </Block>
+      {step.body && (
+        <div data-testid="how-to">
+          <Markdown>{step.body}</Markdown>
+        </div>
       )}
       {isDone && step.report && (
         <div className="mt-9 border-l-4 border-blue pl-4" data-testid="own-report">
@@ -209,9 +212,9 @@ function MarkDone({
 }
 
 /**
- * The link a step acts on: Discord's own button, which is what does the step (rule 37); a
- * page of the hub; or a link out of it, an event's RSVP while its day has not passed. Null
- * where it has none.
+ * The button of a step (Spec 14.2): of a step of Get started, Discord's own, which is what does
+ * the step (rule 37), a page of the hub, or a link out of it; of an event its RSVP, while its
+ * day has not passed. Null where it has none: any other step's links stand in its how-to.
  */
 function StepAction({
   step,

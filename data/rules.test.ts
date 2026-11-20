@@ -242,8 +242,8 @@ describe('rule 2: a person reads their own rows', () => {
 
   it('has how a project ended', async () => {
     await prisma.group.update({ where: { id: stream.id }, data: { ended: 'done' } })
-    const { yours, past } = await listProjects(member)
-    expect(past).toMatchObject([{ slug: 'town-halls', ended: 'done' }])
+    const { yours, yoursPast } = await listProjects(member)
+    expect(yoursPast).toMatchObject([{ slug: 'town-halls', ended: 'done' }])
     expect(yours).toEqual([])
     // A local group is never over.
     expect(await ownOf(member)).toMatchObject([{ slug: 'iowa-city' }])
