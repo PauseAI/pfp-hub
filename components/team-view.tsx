@@ -3,9 +3,9 @@ import { leaveGroup } from '@/app/projects/actions'
 import type { Person } from '@/data/people'
 import type { ProjectCard as Project } from '@/data/projects'
 import type { TeamPage } from '@/data/teams'
-import { discordOn } from '@/lib/discord'
+import { discordOn, LOCAL_ORGANIZING } from '@/lib/discord'
 import { firstNameOf, membersLabel, milesLabel } from '@/lib/format'
-import { TEAM_KINDS } from '@/lib/kinds'
+import { isLocal, TEAM_KINDS } from '@/lib/kinds'
 import { becomeGroupPath, groupPath, managePath, profilePath, teamProjectPath } from '@/lib/links'
 import { DiscordNotice } from './discord'
 import { HubFrame } from './hub-frame'
@@ -33,7 +33,8 @@ import {
 // A team's page (P 19; rule 40), the same for everyone in the hub, top to bottom: the
 // description, what the team does and who should apply, with Join or "Apply to join" for
 // whoever has no part in it, and folded away for whoever is in it; for those the Discord
-// channel, where its projects are talked about too, and the team's resources; its projects,
+// channel, where its projects are talked about too, below it in a local team the channel of
+// everyone who organizes locally (`LOCAL_ORGANIZING`), and the team's resources; its projects,
 // all of them, for a community's members first the quest that comes with a community, and for
 // whoever is in the team "Create team project" below them (Spec 21.4); who is in it, by what
 // they are there. At the foot, for a community's member its application to become a local
@@ -134,6 +135,7 @@ export function TeamView({
         <DiscordBar
           person={person}
           channel={{ name: team.name, ...team.discord }}
+          also={isLocal(team.kind) ? LOCAL_ORGANIZING : undefined}
           back={groupPath(team)}
         />
       )}

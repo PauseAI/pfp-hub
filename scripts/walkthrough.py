@@ -558,6 +558,13 @@ def teams_checks(w, state, path):
         expect(w.tid("manage")).to_be_visible()
         expect(w.tid("become-group")).to_have_attribute("href", "/teams/asheville/become-a-group")
         expect(w.tid("leave")).to_be_visible()
+        # Spec 17, where Discord is on (the four DISCORD_* set): below her community's channel, the channel of
+        # everyone who organizes locally.
+        if w.tid("discord").count():
+            expect(w.tid("discord").locator("p")).to_have_text(
+                ["People for a Pause Asheville on Discord", "Local organizing on Discord"]
+            )
+            expect(w.tid("open-discord-also")).to_have_attribute("href", re.compile(r"/1573469481710256279$"))
     if state == "active" and path == "/teams/asheville/new-project":
         # The form of "Create a project", with its templates; a team's project is never listed.
         w.tid("template").select_option("template-flyering")
@@ -573,6 +580,8 @@ def teams_checks(w, state, path):
         expect(w.tid("create-project")).to_be_visible()
         expect(w.tid("card-newsletter")).to_contain_text("Your task")
         expect(w.tid("manage")).to_have_count(0)
+        # A national team has its own channel alone.
+        expect(w.tid("open-discord-also")).to_have_count(0)
     if state == "active" and path == "/teams/community-engagement":
         expect(w.tid("page-head")).to_contain_text("Application sent")
         expect(w.tid("pending")).to_contain_text("Alicia usually reviews")
@@ -1619,8 +1628,12 @@ def journey(browser, width, options, shots, errors, emails):
     olivia = walk("new")
     olivia.goto("/projects/get-started")
     olivia.tid("step-next").get_by_role("link").click()
-    olivia.tid("mark-done").click()
-    expect(olivia.tid("done")).to_be_visible()
+    # Where Discord is on (the four DISCORD_* set), its first step is done by connecting alone.
+    expect(olivia.tid("mark-done").or_(olivia.tid("connect-discord"))).to_be_visible()
+    marked = olivia.tid("mark-done").count()
+    if marked:
+        olivia.tid("mark-done").click()
+        expect(olivia.tid("done")).to_be_visible()
     # No local team within 50 miles of Tulsa: she creates a community, and with it comes its quest.
     olivia.goto("/teams")
     olivia.tid("create-community").click()
@@ -1639,7 +1652,7 @@ def journey(browser, width, options, shots, errors, emails):
     olivia.tid("back").click()
     expect(olivia.tid("task-done")).to_have_count(1)
     olivia.goto("/")
-    expect(olivia.tid("yours").get_by_test_id("card-get-started")).to_contain_text("1 of 5 steps done")
+    expect(olivia.tid("yours").get_by_test_id("card-get-started")).to_contain_text(f"{marked} of 5 steps done")
     expect(olivia.tid("yours").get_by_test_id("card-local-organizing")).to_be_visible()
     olivia.shot("journey-projects")
     # People, nearest first, and a profile from there.

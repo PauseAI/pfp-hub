@@ -94,44 +94,57 @@ export function Pending({
   )
 }
 
+type Channel = { name: string; channelId: string | null }
+
 /**
  * The Discord channel a member has (Spec 17): a team's own, a project's own where it is listed
  * for everyone, its team's on a team's project. One bar in Discord's blurple: "Connect
  * Discord" with the line on what Discord asks, until the person has connected; then the way to
- * the channel.
+ * the channel, and below it the way to `also`: the channel a local team's members have
+ * besides their own, #local-organizing.
  */
 export function DiscordBar({
   person,
   channel,
+  also,
   back,
 }: {
   person: Person
-  channel: { name: string; channelId: string | null }
+  channel: Channel
+  also?: Channel
   back: string
 }) {
   const connected = person.discordUserId !== null
+  const channels = connected && also ? [channel, also] : [channel]
   return (
     <section
-      className="mt-[22px] flex flex-wrap items-center justify-between gap-x-5 gap-y-3 bg-[#5865F2] px-[18px] py-4 text-white sm:px-6"
+      className="mt-[22px] flex flex-col gap-3.5 bg-[#5865F2] px-[18px] py-4 text-white sm:px-6"
       data-testid="discord"
     >
-      <div className="min-w-0 flex-1 basis-[260px]">
-        <p className="text-xl leading-tight font-extrabold">{channel.name} on Discord</p>
-        {!connected && <DiscordConsent className="mt-1 text-white/85" />}
-      </div>
-      {connected ? (
-        <a
-          href={discordLink(channel.channelId)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`${button.onDiscord} min-w-[150px]`}
-          data-testid="open-discord"
+      {channels.map((each) => (
+        <div
+          key={each.name}
+          className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-white/30 not-first:border-t not-first:pt-3.5"
         >
-          {channel.channelId ? 'Open channel' : 'Open Discord'}
-        </a>
-      ) : (
-        <ConnectDiscord back={back} className={button.onDiscord} />
-      )}
+          <div className="min-w-0 flex-1 basis-[260px]">
+            <p className="text-xl leading-tight font-extrabold">{each.name} on Discord</p>
+            {!connected && <DiscordConsent className="mt-1 text-white/85" />}
+          </div>
+          {connected ? (
+            <a
+              href={discordLink(each.channelId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${button.onDiscord} min-w-[150px]`}
+              data-testid={each === also ? 'open-discord-also' : 'open-discord'}
+            >
+              {each.channelId ? 'Open channel' : 'Open Discord'}
+            </a>
+          ) : (
+            <ConnectDiscord back={back} className={button.onDiscord} />
+          )}
+        </div>
+      ))}
     </section>
   )
 }
