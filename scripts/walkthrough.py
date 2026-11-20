@@ -873,6 +873,7 @@ def story(browser, width, options, shots, errors, emails):
     invited.goto("/")
     expect(invited.tid("answers-callout")).to_be_visible()
     invited.tid("answer").click()
+    expect(invited.page).to_have_url(URL + "/apply")
     expect(invited.tid("commitment")).to_have_count(0)
     invited.shot("story-invited-answers")
     invited.close()
