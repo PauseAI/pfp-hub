@@ -97,15 +97,17 @@ export function ApplicationFields({ person, events = true }: { person: Person; e
 }
 
 /**
- * The one line on who will see what (P 11.7), wherever somebody is about to get into the hub:
- * `answers` is what the page at hand calls what they tell us.
+ * The line on who will see what (P 11.7; the project ",create hub v2", Spec 16), wherever
+ * somebody is about to get into the hub: `answers` is what the page at hand calls what they
+ * tell us. It says what rule 6 of data/rules.ts gives everyone in the hub of a person, and
+ * agrees with the website's privacy page: change the two together.
  */
 export function WhoSees({ answers }: { answers: string }) {
   return (
     <div className="border-l-4 border-blue pl-3">
       <Note of="visibility">
-        Members of the hub see your name, town and Discord name and {answers}. They never see your
-        email address.
+        Members of the hub see your name, town and Discord name, the teams and projects you join,
+        when you were last active, and {answers}. Only our team sees your email address.
       </Note>
     </div>
   )

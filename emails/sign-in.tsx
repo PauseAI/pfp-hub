@@ -29,7 +29,7 @@ const WORDING = {
  * Sent when someone asks for a link on the sign-in page (Spec 5); worded for it
  * (`signedUpAgain`) when an address the hub has is signed up again on the website (Spec 4);
  * and (`invited`) when someone asks for their way in on a direct link's page: that link
- * carries the invitation (the project ",create hub v2", Spec 8; a placeholder text, Spec 20).
+ * carries the invitation (the project ",create hub v2", Spec 8).
  * It names nobody: whoever signed an address up typed the name next to it, and that may not
  * have been its owner.
  */

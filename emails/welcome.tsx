@@ -7,8 +7,9 @@ export const welcomeSubject = 'Welcome to People for a Pause!'
  * Sent once to everyone who signed up (Spec 5). Its first three paragraphs and its sign-off
  * are the core team's, word for word (Simon's document of 2026-11-12; a copy is in the
  * vault's item "fill the hub with the launch content and approve the welcome email"). New
- * with v2 (the project ",create hub v2", Spec 7; P 10), and a placeholder for the core team
- * to approve (Spec 20): it leads to the application, which `url` opens signed in, and to our
+ * with v2 (the project ",create hub v2", Spec 7; P 10), and the core team's to change: the
+ * fourth paragraph, which says why one applies (members see each other, so a person reads
+ * each application), and leads to the application, which `url` opens signed in, and to our
  * events beside it. The sender is the hub's own (`FROM`) and the sign-off names no person. It
  * names nothing the hub holds, so it stays true whatever the content is. `name` is
  * `greetingNameOf` of the stored name, or null.
@@ -27,8 +28,9 @@ export function WelcomeEmail({ url, name }: { url: string; name: string | null }
         politics, there’s a place for you here.
       </Paragraph>
       <Paragraph>
-        Your personal link below takes you to the application for our volunteer hub, where our local
-        teams and projects are. You can also meet us at an event first:
+        Our volunteer hub is where our local teams and projects are. Volunteers can see each other
+        there, so we ask everyone to apply first, and one of us reads every application. Your
+        personal link below takes you to the application. Or come and meet us at an event first.
       </Paragraph>
       <ActionButton href={url} red>
         Apply to join the volunteer hub

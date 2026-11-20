@@ -3,9 +3,9 @@ import { ActionButton, EmailLayout, Paragraph } from './layout'
 // The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9, 14.3,
 // 15, 19): to the admins when an application to the hub, a request to become a member, a
 // request to list a project or a community's application to become a local group comes in,
-// and to whoever sent it when it is decided. Their texts are placeholders for the core team to
-// approve (Spec 20). Those to the admins name nobody and quote nothing: they read it in the
-// hub. Those about a project or a team name it: its creator typed that name.
+// and to whoever sent it when it is decided. Their texts are the core team's to change (Spec
+// 20). Those to the admins name nobody and quote nothing: they read it in the hub. Those about
+// a project or a team name it: its creator typed that name.
 
 export const NEW_REQUEST = {
   hub: {
@@ -47,8 +47,8 @@ export function HubAcceptedEmail({ url, name }: { url: string; name: string | nu
     <EmailLayout preview="You’re in.">
       <Paragraph>{name ? `Hi ${name},` : 'Hi,'}</Paragraph>
       <Paragraph>
-        You’re in! You start as a trial member, and after your first month we’ll ask whether you
-        want to renew your commitment and become a permanent member.
+        You’re in! You start as a trial member, and after your first month the hub will ask whether
+        you want to renew your commitment and become a permanent member.
       </Paragraph>
       <ActionButton href={url}>Open the volunteer hub</ActionButton>
       <Paragraph>The People for a Pause team</Paragraph>
@@ -58,7 +58,12 @@ export function HubAcceptedEmail({ url, name }: { url: string; name: string | nu
 
 export const hubRejectedSubject = 'Your application to the volunteer hub'
 
-/** To the applicant, rejected: they may apply again (Spec 7). `url` is the application. */
+/**
+ * To the applicant, rejected: they may apply again, with the form filled in with what they
+ * sent, which the hub deletes after 30 days (Spec 7; `KEPT_DAYS` in data/hub.ts). `url` is the
+ * application. Its first paragraph is that of the rejection from a project or a team
+ * (emails/applications.tsx).
+ */
 export function HubRejectedEmail({ url }: { url: string }) {
   return (
     <EmailLayout preview="About your application to the volunteer hub.">
@@ -66,7 +71,10 @@ export function HubRejectedEmail({ url }: { url: string }) {
         Thank you for applying to our volunteer hub. We can’t take your application further this
         time.
       </Paragraph>
-      <Paragraph>You’re welcome to apply again later.</Paragraph>
+      <Paragraph>
+        You’re welcome to apply again later. The form keeps your answers for 30 days, then we delete
+        them.
+      </Paragraph>
       <ActionButton href={url}>Open the application</ActionButton>
       <Paragraph>The People for a Pause team</Paragraph>
     </EmailLayout>
