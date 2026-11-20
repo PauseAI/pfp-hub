@@ -25,6 +25,8 @@ const GUILD = '900000000000000001'
 const BOT = '900000000000000002'
 const OTHER_ROLE = '900000000000000003'
 const USER = '800000000000000001'
+const LOCAL = '600000000000000011'
+const PROJECTS = '600000000000000012'
 
 type Channel = {
   id: string
@@ -33,9 +35,12 @@ type Channel = {
   type: number
   last_message_id: string | null
   overwrites: Record<string, unknown>
+  parent_id?: string
 }
 let roles: Set<string>
 let channels: Map<string, Channel>
+/** The categories Discord refuses the bot a channel in: ones it does not see. */
+let closed: Set<string>
 let members: Map<string, string[]>
 let calls: string[]
 let next: number
@@ -65,7 +70,14 @@ function fakeDiscord(input: string | URL | Request, init?: RequestInit): Promise
     roles.delete(m[1])
     return empty()
   }
+  if (path === `/guilds/${GUILD}/channels` && method === 'GET') return json([...channels.values()])
   if (path === `/guilds/${GUILD}/channels` && method === 'POST') {
+    if (body.parent_id) {
+      if (closed.has(body.parent_id)) return json({ message: 'Missing Access' }, 403)
+      const inside = [...channels.values()].filter((one) => one.parent_id === body.parent_id)
+      // A category holds 50 channels.
+      if (inside.length >= 50) return json({ message: 'Invalid Form Body' }, 400)
+    }
     const overwrites = Object.fromEntries(
       (body.permission_overwrites ?? []).map(({ id, ...overwrite }: { id: string }) => [
         id,
@@ -79,6 +91,7 @@ function fakeDiscord(input: string | URL | Request, init?: RequestInit): Promise
       type: body.type,
       last_message_id: null,
       overwrites,
+      ...(body.parent_id ? { parent_id: body.parent_id } : {}),
     }
     channels.set(channel.id, channel)
     return json(channel)
@@ -120,6 +133,7 @@ beforeEach(() => {
   process.env.DISCORD_GUILD_ID = GUILD
   roles = new Set([OTHER_ROLE])
   channels = new Map()
+  closed = new Set()
   members = new Map()
   calls = []
   next = 1
@@ -150,6 +164,64 @@ describe('a group’s role and channel', () => {
       [discordRoleId!]: { type: 0, allow: '1024', deny: '0' },
       [BOT]: { type: 1, allow: String(1024 + 16), deny: '0' },
     })
+  })
+
+  const category = (id: string, name: string): Channel => ({
+    id,
+    guild_id: GUILD,
+    name,
+    type: 4,
+    last_message_id: null,
+    overwrites: {},
+  })
+  const channelOf = async (group: { id: string }) =>
+    channels.get((await groupRow(group.id)).discordChannelId!)!
+
+  it('are made in the category of their kind, found by its name: a local team’s channel in “Local communities”, a project’s and a national team’s in “Projects”', async () => {
+    channels.set(LOCAL, category(LOCAL, 'Local communities'))
+    // As an admin typed it: capitals aside.
+    channels.set(PROJECTS, category(PROJECTS, 'PROJECTS'))
+    const placed = [
+      [{ kind: 'local_community', byApplication: false, zip: '28801' }, LOCAL],
+      [{ kind: 'local_group', zip: '29609' }, LOCAL],
+      [{ kind: 'national_team' }, PROJECTS],
+      [{ kind: 'quest' }, PROJECTS],
+      [{ kind: 'collab' }, PROJECTS],
+    ] as const
+
+    for (const [sort, parent] of placed) {
+      const group = await createGroup(sort)
+      await ensureGroupDiscord(group.id)
+
+      const channel = await channelOf(group)
+      expect(channel.parent_id).toBe(parent)
+      // Private there too, by its own overwrites: the category has none.
+      const { discordRoleId } = await groupRow(group.id)
+      expect(Object.keys(channel.overwrites).sort()).toEqual([GUILD, BOT, discordRoleId].sort())
+    }
+  })
+
+  it('are made outside every category where the server has none of that name, where it is full, and where Discord refuses the bot', async () => {
+    channels.set(PROJECTS, category(PROJECTS, 'Projects'))
+    const community = await createGroup({ kind: 'local_community', byApplication: false })
+    await ensureGroupDiscord(community.id)
+    expect((await channelOf(community)).parent_id).toBeUndefined()
+
+    for (let n = 0; n < 50; n++) {
+      const id = String(600000000000000100n + BigInt(n))
+      channels.set(id, { ...category(id, `project-${n}`), type: 0, parent_id: PROJECTS })
+    }
+    const project = await createGroup({ kind: 'collab' })
+    await ensureGroupDiscord(project.id)
+    expect((await channelOf(project)).parent_id).toBeUndefined()
+
+    channels.set(LOCAL, category(LOCAL, 'Local communities'))
+    closed.add(LOCAL)
+    const group = await createGroup({ kind: 'local_group', zip: '29609' })
+    await ensureGroupDiscord(group.id)
+    const channel = await channelOf(group)
+    expect(channel.parent_id).toBeUndefined()
+    expect(channel.overwrites[GUILD]).toEqual({ type: 0, allow: '0', deny: '1024' })
   })
 
   it('are made once: a second run changes nothing', async () => {
