@@ -7,8 +7,9 @@ import {
   setGroupDiscord,
 } from '@/data/discord'
 import type { Person } from '@/data/people'
+import type { GroupKind } from '@/generated/prisma/client'
 import { env } from './env'
-import { carriesDiscord } from './kinds'
+import { carriesDiscord, isLocal } from './kinds'
 
 // Discord (Spec 23). Nobody is on PFP's volunteer server before an acceptance, and the hub is
 // the only way in: "Connect Discord" (app/api/discord/) sends a member through Discord's
@@ -30,6 +31,8 @@ const VIEW_CHANNEL = 1n << 10n
 const MANAGE_CHANNELS = 1n << 4n
 /** The channel kinds a group's channel may be: text, announcement, forum. */
 const CHANNEL_TYPES = [0, 5, 15]
+/** A category, which holds channels. */
+const CATEGORY = 4
 
 type Fetch = typeof fetch
 let fetcher: Fetch = (...args) => fetch(...args)
@@ -290,10 +293,41 @@ function inTurn<Result>(groupId: string, work: () => Promise<Result>): Promise<R
 }
 
 /**
+ * The server's category that the channels of a kind are made in: a local community's and a
+ * local group's in one, a project's and a national team's in the other.
+ */
+function categoryOf(kind: GroupKind): string {
+  return isLocal(kind) ? 'Local communities' : 'Projects'
+}
+
+/**
+ * Makes a group's channel and returns its id: in the category of its kind, which is found on
+ * the server by its name (capitals aside), and outside every category where the server has
+ * none of that name or Discord refuses the channel there (a category holds 50 channels; one
+ * the bot does not see). There it keeps the overwrites it is made with, whatever the
+ * category's are. Only a new channel is placed: the bot moves none.
+ */
+async function makeChannel(kind: GroupKind, channel: object): Promise<string> {
+  const path = `/guilds/${env.discord!.guildId}/channels`
+  const { data: all } = await call<{ id: string; type: number; name: string }[]>('GET', path)
+  const name = categoryOf(kind).toLowerCase()
+  const category = all.find((one) => one.type === CATEGORY && one.name.toLowerCase() === name)
+  if (category) {
+    const inside = await call<{ id: string }>('POST', path, {
+      body: { ...channel, parent_id: category.id },
+      allow: [400, 403, 404],
+    })
+    if (inside.status < 300) return inside.data.id
+  }
+  const { data } = await call<{ id: string }>('POST', path, { body: channel })
+  return data.id
+}
+
+/**
  * Gives a group that carries them what it lacks of its role and its private channel (a new
- * one is named like its page's address). Returns false for a group that has none (a team's
- * project, an unlisted one, a quest nobody joins, a vacancy) or does not exist. Throws if
- * Discord refuses.
+ * one is named like its page's address, in the category of its kind: `makeChannel`). Returns
+ * false for a group that has none (a team's project, an unlisted one, a quest nobody joins, a
+ * vacancy) or does not exist. Throws if Discord refuses.
  */
 export function ensureGroupDiscord(groupId: string): Promise<boolean> {
   return inTurn(groupId, () => ensure(groupId))
@@ -315,11 +349,13 @@ async function ensure(groupId: string): Promise<boolean> {
     ? (await call('GET', `/channels/${group.discordChannelId}`, { allow: [404] })).status
     : 404
   if (channel === 404) {
-    const { data } = await call<{ id: string }>('POST', `/guilds/${config.guildId}/channels`, {
+    const made = await makeChannel(group.kind, {
+      name: group.slug,
+      type: 0,
       // Private from its first moment.
-      body: { name: group.slug, type: 0, permission_overwrites: await privateOverwrites(roleId) },
+      permission_overwrites: await privateOverwrites(roleId),
     })
-    await setGroupDiscord(groupId, { discordChannelId: data.id })
+    await setGroupDiscord(groupId, { discordChannelId: made })
   }
   if (!group.discordRoleId) {
     // A new role: whoever is in the group and on Discord already gets it.
