@@ -133,6 +133,7 @@ export default async function StepFormPage({
           rows={10}
           maxLength={TEXT_MAX}
           defaultValue={step?.body ?? ''}
+          markdown
           testId="step-body"
         />
         {buttons && (

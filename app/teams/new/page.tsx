@@ -46,6 +46,7 @@ export default async function NewCommunityPage({ searchParams }: PageProps<'/tea
           optional
           rows={3}
           maxLength={TEXT_MAX}
+          markdown
           testId="description"
         />
         <FormActions>

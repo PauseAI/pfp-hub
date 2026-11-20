@@ -39,6 +39,13 @@ export function soleQuestion(kind: GroupKind): string {
   return kind === 'vacancy' ? 'Why would you be a good fit?' : 'Why would you like to join?'
 }
 
+/**
+ * What the application to lead a local group also asks, optionally (Spec 15): which of the
+ * local communities the applicant is in it is for. The answer is kept under these words, with
+ * the community's name, among its answers.
+ */
+export const COMMUNITY_QUESTION = 'Your local community'
+
 /** A question says so itself where it may be left unanswered: "LinkedIn profile (optional)". */
 export function isOptional(question: string): boolean {
   return question.toLowerCase().includes('(optional)')

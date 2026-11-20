@@ -32,12 +32,7 @@ import {
   setTaskDone,
   takeTask,
 } from './projects'
-import {
-  countAllWaiting,
-  decideGroupRequest,
-  listGroupRequests,
-  undoGroupRequest,
-} from './requests'
+import { countAllWaiting, decideGroupRequest, listGroupRequests } from './requests'
 import { getTeam, requestLocalGroup } from './teams'
 
 // One test per rule of Manage and the admins' one list (data/rules.ts, 44 to 48, and what 13
@@ -46,8 +41,6 @@ import { getTeam, requestLocalGroup } from './teams'
 // project of the team; a collab of its creator's with one member; a quest whose lead an admin
 // named, with a step that asks for a report; a local community of its creator's with two
 // members; and somebody who is in the hub and in nothing.
-
-const DAY = 86_400_000
 
 let admin: Person, lead: Person, teamMember: Person, trial: Person
 let creator: Person, helper: Person, questLead: Person, reporter: Person
@@ -359,7 +352,7 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
   it('has the admins decide a request to list a project: Accept lists it', async () => {
     expect(await requestListing(creator, 'merch')).toBe(true)
     expect(await countAllWaiting(admin)).toBe(1)
-    const { waiting } = (await listGroupRequests(admin))!
+    const waiting = (await listGroupRequests(admin))!
     expect(waiting).toMatchObject([
       {
         kind: 'listing',
@@ -378,7 +371,7 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
     expect(await row(merch)).toMatchObject({ listed: true })
     expect((await listProjects(stranger)).national.map(({ slug }) => slug)).toContain('merch')
     expect(await getProject(creator, 'merch')).toMatchObject({ listing: false, canList: false })
-    expect((await listGroupRequests(admin))?.waiting).toEqual([])
+    expect(await listGroupRequests(admin)).toEqual([])
     expect(await countAllWaiting(admin)).toBe(0)
     // Decided once: a second click decides nothing.
     expect(await decideGroupRequest(admin, waiting[0].id, 'rejected')).toBeNull()
@@ -390,9 +383,10 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
     expect(await decideGroupRequest(admin, id, 'rejected')).toMatchObject({ status: 'rejected' })
     expect(await row(merch)).toMatchObject({ listed: false })
     expect(await getProject(creator, 'merch')).toMatchObject({ listing: false, canList: true })
-    expect((await listGroupRequests(admin))?.decided).toMatchObject([{ id, status: 'rejected' }])
+    // Decided, it leaves the admins' list, and nothing undoes it there.
+    expect(await listGroupRequests(admin)).toEqual([])
     expect(await requestListing(creator, 'merch')).toBe(true)
-    expect((await listGroupRequests(admin))?.waiting).toMatchObject([{ id }])
+    expect(await listGroupRequests(admin)).toMatchObject([{ id }])
   })
 
   it('lets nobody but an admin read or decide the requests', async () => {
@@ -402,7 +396,6 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
       expect(await listGroupRequests(person)).toBeNull()
       expect(await countAllWaiting(person)).toBeNull()
       expect(await decideGroupRequest(person, id, 'accepted')).toBeNull()
-      expect(await undoGroupRequest(person, id)).toBeNull()
     }
     expect(await requestOf('listing', merch)).toMatchObject({ status: 'pending' })
     expect((await row(merch)).listed).toBe(false)
@@ -417,25 +410,6 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
     })
     expect(await getProject(creator, 'merch')).toMatchObject({ listed: true, listing: false })
   })
-
-  it('undoes a decision of the last 30 days: the request waits again, and the project is unlisted', async () => {
-    await requestListing(creator, 'merch')
-    const { id } = await requestOf('listing', merch)
-    await decideGroupRequest(admin, id, 'accepted')
-    await updateSettings(admin, merch.id, { recommended: 1 })
-    expect(await undoGroupRequest(admin, id)).toEqual({ groupId: merch.id })
-    expect(await row(merch)).toMatchObject({ listed: false, recommended: null })
-    expect(await requestOf('listing', merch)).toMatchObject({ status: 'pending', decidedAt: null })
-    expect(await getProject(creator, 'merch')).toMatchObject({ listing: true })
-    // One that waits is not undone; a rejection is, and an old decision is not.
-    expect(await undoGroupRequest(admin, id)).toBeNull()
-    await decideGroupRequest(admin, id, 'rejected')
-    const later = new Date(Date.now() + 31 * DAY)
-    expect((await listGroupRequests(admin, later))?.decided).toEqual([])
-    expect(await undoGroupRequest(admin, id, later)).toBeNull()
-    expect(await undoGroupRequest(admin, id)).toEqual({ groupId: merch.id })
-    expect(await requestOf('listing', merch)).toMatchObject({ status: 'pending' })
-  })
 })
 
 describe('rule 48: admins alone make a local community a local group', () => {
@@ -443,7 +417,7 @@ describe('rule 48: admins alone make a local community a local group', () => {
 
   it('shows the admins its application: the lead it names, and what it has done', async () => {
     expect(await asked()).toBe(true)
-    expect((await listGroupRequests(admin))?.waiting).toMatchObject([
+    expect(await listGroupRequests(admin)).toMatchObject([
       {
         kind: 'local_group',
         text: 'We ran two tables.',
@@ -488,11 +462,11 @@ describe('rule 48: admins alone make a local community a local group', () => {
     await asked()
     const { id } = await requestOf('local_group', community)
     await leave(neighbor, 'asheville', 'member')
-    expect((await listGroupRequests(admin))?.waiting).toMatchObject([{ leadStands: false }])
+    expect(await listGroupRequests(admin)).toMatchObject([{ leadStands: false }])
     expect(await decideGroupRequest(admin, id, 'accepted')).toBeNull()
     await createMembership(neighbor.id, community.id, 'member')
     await prisma.user.update({ where: { id: neighbor.id }, data: { standing: 'signed_up' } })
-    expect((await listGroupRequests(admin))?.waiting).toMatchObject([{ leadStands: false }])
+    expect(await listGroupRequests(admin)).toMatchObject([{ leadStands: false }])
     expect(await decideGroupRequest(admin, id, 'accepted')).toBeNull()
     expect(await row(community)).toMatchObject({ kind: 'local_community', leadId: null })
     expect(await requestOf('local_group', community)).toMatchObject({ status: 'pending' })
@@ -510,7 +484,7 @@ describe('rule 48: admins alone make a local community a local group', () => {
     expect(await row(community)).toMatchObject({ kind: 'local_community', byApplication: false })
     expect((await getTeam(founder, 'asheville'))?.becoming).toBe('open')
     expect(await requestLocalGroup(third, 'asheville', third.id, 'Three tables now.')).toBe(true)
-    expect((await listGroupRequests(admin))?.waiting).toMatchObject([
+    expect(await listGroupRequests(admin)).toMatchObject([
       { text: 'Three tables now.', lead: { id: third.id }, sender: { id: third.id } },
     ])
   })
@@ -547,31 +521,6 @@ describe('rule 48: admins alone make a local community a local group', () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { id: outside.id } })).standing).toBe(
       'invited',
     )
-  })
-
-  it('undoes an acceptance within 30 days: a community again, and the applications that wait in it go', async () => {
-    await asked()
-    const { id } = await requestOf('local_group', community)
-    await decideGroupRequest(admin, id, 'accepted')
-    await applyTo(stranger, community.id, 'Please')
-    await applyTo(helper, community.id, 'Me too')
-    await decide(neighbor, (await membership(helper, community))!.id, 'member')
-
-    expect(await undoGroupRequest(admin, id)).toEqual({ groupId: community.id })
-    expect(await row(community)).toMatchObject({
-      kind: 'local_community',
-      byApplication: false,
-      leadId: null,
-    })
-    expect(await requestOf('local_group', community)).toMatchObject({ status: 'pending' })
-    expect(await membership(stranger, community)).toBeNull()
-    expect(await membership(helper, community)).toMatchObject({ status: 'member', trial: false })
-    expect(await getManaged(founder, { slug: 'asheville' })).not.toBeNull()
-    expect(await joinOpen(stranger, 'asheville')).toMatchObject({ slug: 'asheville' })
-    // An old decision stands.
-    await decideGroupRequest(admin, id, 'accepted')
-    expect(await undoGroupRequest(admin, id, new Date(Date.now() + 31 * DAY))).toBeNull()
-    expect(await row(community)).toMatchObject({ kind: 'local_group' })
   })
 })
 

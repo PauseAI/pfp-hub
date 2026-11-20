@@ -86,9 +86,17 @@ export function blank(joining: Joining): Shown {
   return { ...joining, ...lines, ...texts }
 }
 
-/** A group's content (`fieldsOf`): first what everyone reads, then what is kept for members. */
-export function ContentBlocks({ group }: { group: Shown }) {
-  const fields = fieldsOf(group)
+/**
+ * A group's content (`fieldsOf`, or of them `fields`: what a community's member edits), first
+ * what everyone reads, then what is kept for members.
+ */
+export function ContentBlocks({
+  group,
+  fields = fieldsOf(group),
+}: {
+  group: Shown
+  fields?: readonly ContentField[]
+}) {
   const isForMembers = (field: ContentField) => forMembers(group.kind).includes(field)
   return (
     <>
@@ -135,7 +143,7 @@ function Field({ group, field }: { group: Shown; field: ContentField }) {
         />
       )
     default:
-      return <TextArea {...shared} rows={ROWS[field]} maxLength={TEXT_MAX} />
+      return <TextArea {...shared} rows={ROWS[field]} maxLength={TEXT_MAX} markdown />
   }
 }
 

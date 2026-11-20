@@ -14,7 +14,7 @@ import {
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { createProject, getProject } from './projects'
-import { createCommunity, getTeam, listTeams, requestLocalGroup } from './teams'
+import { createCommunity, getTeam, listOwnCommunities, listTeams, requestLocalGroup } from './teams'
 
 // One test per rule of teams (data/rules.ts, 39 to 43; the project ",create hub v2", Spec 12,
 // 14 and 15, P 17 to 19), on a small world: a local community in Asheville that its creator
@@ -82,24 +82,65 @@ beforeEach(async () => {
   await createMembership(teamLead.id, comms.id, 'member')
 })
 
-describe('rule 39: a team is managed by its lead, and a local community by its creator', () => {
-  it('lets a community’s creator change it and remove a member, as a lead does theirs', async () => {
-    expect(await getManaged(creator, { slug: 'asheville' })).toMatchObject({ slug: 'asheville' })
-    expect(await updateContent(creator, community.id, { description: 'New' })).toBe(true)
-    expect((await getTeam(creator, 'asheville'))?.canManage).toBe(true)
-    expect(await removeMember(creator, community.id, member.id)).toBe(true)
-    expect(await getManaged(groupLead, { slug: 'greenville' })).not.toBeNull()
-    expect((await getTeam(groupLead, 'greenville'))?.canManage).toBe(true)
-    expect((await getTeam(admin, 'asheville'))?.canManage).toBe(true)
+describe('rule 39: a team is managed by its lead; a local community, which has none, by admins alone', () => {
+  it('lets each member of a community, its creator too, edit its description and resources alone', async () => {
+    for (const person of [creator, member]) {
+      // Its Manage opens for them, without its ZIP code, which is where its creator lives.
+      expect(await getManaged(person, { slug: 'asheville' })).toMatchObject({
+        slug: 'asheville',
+        manages: false,
+        zip: null,
+        leadEmail: null,
+      })
+      expect(await getTeam(person, 'asheville')).toMatchObject({ canEdit: true, canManage: false })
+      expect(await updateContent(person, community.id, { description: 'Ours' })).toBe(true)
+      expect(await updateContent(person, community.id, { resources: 'Our notes' })).toBe(true)
+      // Nothing else of it: its name, its town and ZIP code; no member removed, no setting.
+      expect(await updateContent(person, community.id, { name: 'Mine', description: 'x' })).toBe(
+        false,
+      )
+      expect(await updateContent(person, community.id, { place: 'Weaverville, NC' })).toBe(false)
+      expect(await updateContent(person, community.id, { zip: '28787' })).toBe(false)
+      const other = person === creator ? member : creator
+      expect(await removeMember(person, community.id, other.id)).toBe(false)
+      expect(await updateSettings(person, community.id, { hidden: true })).toBeNull()
+    }
+    expect(await prisma.group.findUniqueOrThrow({ where: { id: community.id } })).toMatchObject({
+      name: 'People for a Pause Asheville',
+      place: 'Asheville, NC',
+      zip: '28801',
+      description: 'Ours',
+      resources: 'Our notes',
+      hidden: false,
+    })
+    expect(await membership(member, community)).not.toBeNull()
   })
 
-  it('lets nobody else: a member, another team’s lead, whoever created what is no community', async () => {
-    for (const person of [member, groupLead, neighbor]) {
+  it('has admins manage it, and a lead their team', async () => {
+    expect(await getManaged(admin, { slug: 'asheville' })).toMatchObject({
+      manages: true,
+      zip: '28801',
+    })
+    expect(await getTeam(admin, 'asheville')).toMatchObject({ canEdit: true, canManage: true })
+    expect(await updateContent(admin, community.id, { name: 'Asheville area' })).toBe(true)
+    expect(await removeMember(admin, community.id, member.id)).toBe(true)
+    expect(await getManaged(groupLead, { slug: 'greenville' })).toMatchObject({ manages: true })
+    expect((await getTeam(groupLead, 'greenville'))?.canManage).toBe(true)
+    expect(await removeMember(groupLead, group.id, groupLead.id)).toBe(false)
+  })
+
+  it('lets nobody else edit it: who is no member, who left it, nor its members once it is hidden', async () => {
+    for (const person of [groupLead, neighbor]) {
       expect(await getManaged(person, { slug: 'asheville' })).toBeNull()
       expect(await updateContent(person, community.id, { description: 'Mine' })).toBe(false)
-      expect((await getTeam(person, 'asheville'))?.canManage).toBe(false)
-      expect(await removeMember(person, community.id, creator.id)).toBe(false)
+      expect((await getTeam(person, 'asheville'))?.canEdit).toBe(false)
     }
+    expect(await leave(creator, 'asheville', 'member')).toMatchObject({ slug: 'asheville' })
+    expect(await getManaged(creator, { slug: 'asheville' })).toBeNull()
+    expect(await updateContent(creator, community.id, { description: 'Mine' })).toBe(false)
+    await updateSettings(admin, community.id, { hidden: true })
+    expect(await getManaged(member, { slug: 'asheville' })).toBeNull()
+    expect(await updateContent(member, community.id, { description: 'Mine' })).toBe(false)
     // Who created a local group or a national team manages nothing by that.
     await prisma.group.updateMany({
       where: { id: { in: [group.id, comms.id] } },
@@ -107,7 +148,7 @@ describe('rule 39: a team is managed by its lead, and a local community by its c
     })
     for (const slug of ['greenville', 'comms']) {
       expect(await getManaged(creator, { slug })).toBeNull()
-      expect((await getTeam(creator, slug))?.canManage).toBe(false)
+      expect((await getTeam(creator, slug))?.canEdit).toBe(false)
     }
   })
 
@@ -256,11 +297,11 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
 
   it('leaves a hidden team out for whoever does not manage it, and it takes nobody', async () => {
     await updateSettings(admin, community.id, { hidden: true })
-    for (const person of [member, neighbor]) {
+    // Its members too, its creator among them, who manages it no more than they (rule 39).
+    for (const person of [creator, member, neighbor]) {
       expect(await getTeam(person, 'asheville')).toBeNull()
       expect(slugs((await listTeams(person)).local)).toEqual(['greenville'])
     }
-    expect(await getTeam(creator, 'asheville')).toMatchObject({ hidden: true })
     expect(await getTeam(admin, 'asheville')).toMatchObject({ hidden: true, way: null })
     // Whoever manages it finds it among all local teams, and nobody among those to join.
     const lists = await listTeams({ ...admin, zip: '28806' })
@@ -341,7 +382,8 @@ describe('rule 42: whoever is in no local team creates a local community', () =>
     })
     expect(await getTeam(far, 'albuquerque')).toMatchObject({
       role: 'member',
-      canManage: true,
+      canManage: false,
+      canEdit: true,
       size: 1,
       becoming: 'open',
     })
@@ -441,5 +483,33 @@ describe('rule 43: a member of a local community asks that it become a local gro
     await prisma.group.update({ where: { id: community.id }, data: { hidden: true } })
     expect(await requestLocalGroup(member, 'asheville', creator.id, 'Mine')).toBe(false)
     expect(await prisma.request.count()).toBe(0)
+  })
+})
+
+describe('rule 12: an application to lead a local group may name a local community of the person’s', () => {
+  it('offers the communities the person is a member of, and none that is hidden or another’s', async () => {
+    const boise = await createGroup({
+      kind: 'local_community',
+      byApplication: false,
+      name: 'People for a Pause Boise',
+      slug: 'boise',
+    })
+    await createMembership(member.id, boise.id, 'member')
+    expect(await listOwnCommunities(member)).toEqual([
+      { id: community.id, name: 'People for a Pause Asheville' },
+      { id: boise.id, name: 'People for a Pause Boise' },
+    ])
+    expect(await listOwnCommunities(creator)).toEqual([
+      { id: community.id, name: 'People for a Pause Asheville' },
+    ])
+    // A local group, a national team and a community one is not in are none of them.
+    for (const person of [groupLead, teamLead, neighbor]) {
+      expect(await listOwnCommunities(person)).toEqual([])
+    }
+    await prisma.group.update({ where: { id: boise.id }, data: { hidden: true } })
+    expect(await listOwnCommunities(member)).toHaveLength(1)
+    const outside = await createPerson({ name: 'Outside', standing: 'invited' })
+    await createMembership(outside.id, community.id, 'member')
+    expect(await listOwnCommunities(outside)).toEqual([])
   })
 })

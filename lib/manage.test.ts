@@ -3,6 +3,7 @@ import {
   added,
   addedBy,
   changed,
+  editedFieldsOf,
   fieldsOf,
   forMembers,
   isSlug,
@@ -550,5 +551,26 @@ describe('changed', () => {
     const settings = { slug: 'town-halls', leadEmail: null }
     expect(changed(settings, form({ slug: 'town-halls' }))).toEqual(settings)
     expect(changed(settings, form({ 'was.slug': 'x', 'was.leadEmail': '' }))).toEqual(settings)
+  })
+})
+
+describe('editedFieldsOf', () => {
+  it('gives whoever manages a group all of its fields, and a community’s member its texts alone', () => {
+    for (const group of [QUEST, LOCAL_GROUP, COMMUNITY, NATIONAL_TEAM, VACANCY]) {
+      expect(editedFieldsOf({ ...group, manages: true })).toEqual(fieldsOf(group))
+    }
+    expect(editedFieldsOf({ ...COMMUNITY, manages: false })).toEqual(['description', 'resources'])
+  })
+
+  it('has readContent read those alone, without a name to ask for', () => {
+    const fields = editedFieldsOf({ ...COMMUNITY, manages: false })
+    expect(readContent(COMMUNITY, form(typed), fields)).toEqual({
+      description: 'We meet.\n\n- One\n  - Inside',
+      resources: '- [Notes](https://example.com/notes)',
+    })
+    expect(readContent(COMMUNITY, form({}), fields)).toEqual({ description: '', resources: '' })
+    expect(
+      readContent(COMMUNITY, form({ ...typed, resources: 'r'.repeat(TEXT_MAX + 1) }), fields),
+    ).toBeNull()
   })
 })

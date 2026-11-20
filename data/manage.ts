@@ -3,6 +3,7 @@ import { dateOfDay, dayOfDate, hasPassed, hubToday } from '@/lib/days'
 import { hasLead, hasSteps, isProject } from '@/lib/kinds'
 import {
   isSlug,
+  OF_MEMBERS,
   projectSettingsOf,
   slugOf,
   type Added,
@@ -17,7 +18,7 @@ import { stepOrder, taskOrder } from './groups'
 import { admit } from './memberships'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { isAdmin, managedBy } from './rules'
+import { canManage, editedBy, isAdmin, MANAGED, managedBy } from './rules'
 
 // What Manage reads and writes (the project ",create hub v2", Spec 14.1): rule 10 for whoever
 // manages a group (its content, a quest's steps), 45 and 46 for a collab's tasks and a quest's
@@ -35,6 +36,7 @@ const place = { kind: true, slug: true } satisfies Prisma.GroupSelect
 
 const managedFields = {
   ...place,
+  ...MANAGED,
   id: true,
   name: true,
   description: true,
@@ -82,8 +84,13 @@ type ManagedStep = Prisma.GroupGetPayload<{ select: typeof managedFields }>['ste
 
 export type ManagedGroup = Omit<
   Prisma.GroupGetPayload<{ select: typeof managedFields }>,
-  'lead' | 'steps'
+  'lead' | 'steps' | 'creatorId' | 'team'
 > & {
+  /**
+   * Whether the person manages it (rules 10, 29 and 39); false for a local community's member,
+   * who edits its description and resources alone (`editsAsMember`).
+   */
+  manages: boolean
   /** The lead's address, by which admins name a lead; null for everybody else. */
   leadEmail: string | null
   /** Each with an event's day as a day, and whether it has passed (lib/days.ts). */
@@ -91,22 +98,27 @@ export type ManagedGroup = Omit<
 }
 
 /**
- * Rule 10: a group as whoever manages it edits it, by its id or its address: everything its
- * pages show, and its steps in order. Null for everybody else.
+ * Rules 10 and 39: a group as whoever manages it edits it, by its id or its address:
+ * everything its pages show, and its steps in order; or a local community as one of its
+ * members edits it, its description and resources (`manages` false), without its ZIP code,
+ * which is where its creator lives (Spec 14.8). Null for everybody else.
  */
 export async function getManaged(
   person: Person,
   where: { id: string } | { slug: string },
 ): Promise<ManagedGroup | null> {
   const group = await prisma.group.findFirst({
-    where: { ...where, ...managedBy(person) },
+    where: { ...where, ...editedBy(person) },
     select: managedFields,
   })
   if (!group) return null
-  const { lead, steps, ...managed } = group
+  const { lead, steps, creatorId, team, ...managed } = group
+  const manages = canManage(person, { ...managed, creatorId, team })
   const today = hubToday()
   return {
     ...managed,
+    manages,
+    zip: manages ? managed.zip : null,
     leadEmail: person.isAdmin ? (lead?.email ?? null) : null,
     steps: steps.map((step) => {
       const shown = { ...step, day: dayOfDate(step.day) }
@@ -137,9 +149,10 @@ function contentFields<Content extends Partial<GroupContent>>(content: Content) 
 }
 
 /**
- * Rule 10: changes what a group's pages show, and of the group nothing else: not its kind,
- * its address or its lead. Only the fields it is given (lib/manage.ts, `changed`). False,
- * changing nothing, unless the person manages the group.
+ * Rules 10 and 39: changes what a group's pages show, and of the group nothing else: not its
+ * kind, its address or its lead. Only the fields it is given (lib/manage.ts, `changed`).
+ * False, changing nothing, unless the person manages the group, or it is a local community
+ * they are a member of and the fields are its description and resources alone.
  */
 export async function updateContent(
   person: Person,
@@ -147,7 +160,10 @@ export async function updateContent(
   content: Partial<GroupContent>,
 ): Promise<boolean> {
   const data = contentFields(content)
-  const where = { id: groupId, ...managedBy(person) }
+  const ofMembers = Object.entries(data).every(
+    ([field, value]) => value === undefined || (OF_MEMBERS as readonly string[]).includes(field),
+  )
+  const where = { id: groupId, ...(ofMembers ? editedBy(person) : managedBy(person)) }
   // Given no field at all, Prisma writes nothing and counts nothing: the rule is asked alone.
   const isEmpty = Object.values(data).every((value) => value === undefined)
   const count = isEmpty
@@ -499,8 +515,9 @@ export async function createAtFreeAddress<Created>(
 /**
  * Rule 48: what makes a local community a local group, as the statements of a transaction: it
  * is one, joined by application from now, with this lead, who is a member of it (whoever is
- * outside the hub is invited with that: rule 24). Its members stay team members, and its
- * creator manages it no more (rule 39). A request of the community's that waits is settled.
+ * outside the hub is invited with that: rule 24). Its members stay team members, and edit
+ * its texts no more: its lead manages it (rule 39). A request of the community's that waits is
+ * settled.
  * Nothing changes for anything but a local community.
  */
 export function makeLocalGroup(

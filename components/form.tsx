@@ -1,5 +1,6 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
 import { mark } from '@/lib/manage'
+import { Icon } from './icon'
 
 // The pieces of the hub's forms: a card, labelled fields, a row of buttons. A form is a plain
 // `<form action={serverAction}>` and works without JavaScript; what a field may hold is told
@@ -109,8 +110,43 @@ export function TextField({
 }
 
 /**
+ * Beside the label of a field whose text is markdown (rendered by components/markdown.tsx): a
+ * small icon whose hover and focus show the basics (the project ",create hub v2", Spec 14.5;
+ * CLAUDE.md, rule 5). No script: the line shows while the icon, its peer, is hovered or has the
+ * focus, which a tap gives it too.
+ */
+function MarkdownHint() {
+  const id = useId()
+  const code = 'font-mono text-[13px]'
+  return (
+    <>
+      <span
+        tabIndex={0}
+        aria-label="Markdown"
+        aria-describedby={id}
+        className="peer inline-flex cursor-help text-muted hover:text-ink focus:text-ink focus:outline-none"
+        data-testid="markdown-hint"
+      >
+        <Icon name="info" />
+      </span>
+      <span
+        role="tooltip"
+        id={id}
+        className="invisible absolute top-full left-0 z-20 mt-1 max-w-full border-2 border-ink bg-paper px-3 py-2 text-[15px] font-normal text-ink peer-hover:visible peer-focus:visible"
+        data-testid="markdown-basics"
+      >
+        Markdown: <code className={code}>**bold**</code>, <code className={code}>*italic*</code>,{' '}
+        <code className={code}>[a link](https://…)</code>, <code className={code}>- a list</code>,{' '}
+        <code className={code}>## a heading</code>
+      </span>
+    </>
+  )
+}
+
+/**
  * Several lines; it grows with its text where the browser can do that. `note` as above, or
- * a line the application names (P 11.3).
+ * a line the application names (P 11.3). `markdown`: its text is markdown, which the icon
+ * beside its label says (`MarkdownHint`).
  */
 export function TextArea({
   name,
@@ -119,19 +155,23 @@ export function TextArea({
   rows = 5,
   note,
   optional,
+  markdown,
   testId,
   ...textarea
-}: Field & { rows?: number; note?: ReactNode; testId?: string } & Pick<
+}: Field & { rows?: number; note?: ReactNode; markdown?: boolean; testId?: string } & Pick<
     ComponentProps<'textarea'>,
     'required' | 'maxLength'
   >) {
   const id = useId()
   return (
     <div className="flex flex-col gap-1.5" data-field={name}>
-      <label htmlFor={id} className={LABEL}>
-        {label}
-        {optional && <Optional />}
-      </label>
+      <div className="relative flex items-center gap-2">
+        <label htmlFor={id} className={LABEL}>
+          {label}
+          {optional && <Optional />}
+        </label>
+        {markdown && <MarkdownHint />}
+      </div>
       {note && <Note of={name}>{note}</Note>}
       <textarea
         id={id}

@@ -4,6 +4,7 @@ import type { GroupKind } from '@/generated/prisma/client'
 import {
   answerField,
   APPLICATION_MAX,
+  COMMUNITY_QUESTION,
   isOptional,
   questionsOf,
   soleQuestion,
@@ -67,14 +68,18 @@ export function ApplyView({
 
 /**
  * The form of an application (a project's, a team's, the vacancy's): the questions that were
- * set for it or, where there are none, one text, and for a project the commitment ticked.
+ * set for it or, where there are none, one text, and for a project the commitment ticked. The
+ * application to lead a local group also asks, optionally, which of `communities`, the local
+ * communities the applicant is in, it is for (Spec 15).
  */
 export function ApplyForm({
   group,
   error,
+  communities = [],
 }: {
   group: Pick<Applied, 'kind' | 'slug' | 'questions' | 'commitment'>
   error: boolean
+  communities?: { id: string; name: string }[]
 }) {
   const questions = questionsOf(group)
   const missing = NOTICE[questions.length > 0 ? 'questions' : 'text']
@@ -104,6 +109,28 @@ export function ApplyForm({
           maxLength={APPLICATION_MAX}
           testId="application-text"
         />
+      )}
+      {communities.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="community" className="text-[17px] font-bold">
+            {COMMUNITY_QUESTION}
+            <span className="font-normal text-muted"> (optional)</span>
+          </label>
+          <select
+            id="community"
+            name="community"
+            defaultValue=""
+            className="w-full cursor-pointer border-2 border-ink bg-paper px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none"
+            data-testid="community"
+          >
+            <option value="">None</option>
+            {communities.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
       )}
       {isProject(group.kind) && (
         <label className="flex cursor-pointer items-start gap-3 font-semibold">

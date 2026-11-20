@@ -136,11 +136,16 @@ describe('the seed', () => {
       'local_group',
       'member',
     ])
-    // To lead a local group: an application to the vacancy.
-    const toLead = await prisma.membership.count({
+    // To lead a local group: applications to the vacancy, one of them naming its community.
+    const toLead = await prisma.membership.findMany({
       where: { status: 'pending', group: { slug: 'start-a-local-group' } },
+      select: { applicationAnswers: true },
     })
-    expect(toLead).toBe(1)
+    expect(toLead).toHaveLength(2)
+    expect(toLead.map(({ applicationAnswers }) => applicationAnswers).flat()).toContainEqual({
+      question: 'Your local community',
+      answer: 'People for a Pause Asheville',
+    })
     // Whoever has applied to the hub has an application that waits, and nobody else.
     const applied = await prisma.user.findMany({ where: { standing: 'applied' } })
     const applicants = waiting.filter((request) => request.kind === 'hub')

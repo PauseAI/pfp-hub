@@ -318,7 +318,6 @@ async function main() {
     const link = '/sign-in/link?token=' + new URL(printed).searchParams.get('token')
     return cookieOf(await post(link, formOf(await (await get(link)).text())))
   }
-  const standing = (email) => sql(`select standing from users where email = '${email}'`)
 
   console.log('The way in')
   const first = await get('/', { cookie })
@@ -436,21 +435,17 @@ async function main() {
       home.html.includes('data-testid="tabs"') &&
       sql("select last_active_on is not null from users where email = 'smoke@example.com'") === 't',
   )
-  const undone = await post(
-    '/applications',
-    formOf((await pageAs('/applications', admin)).html, 'undo-form'),
-    { cookie: admin },
-  )
+  const after = await pageAs('/applications', admin)
+  const past = await pageAs('/applications/past', admin)
   check(
-    'Undo makes the application wait again, and the hub is closed again',
-    undone.status === 303 &&
-      standing('smoke@example.com') === 'applied' &&
-      (await get('/projects', { cookie })).headers.get('location') === '/apply',
+    'decided, it leaves the list for the past applications, where nothing undoes it',
+    !after.html.includes('data-testid="hub-application"') &&
+      after.html.includes('href="/applications/past"') &&
+      past.status === 200 &&
+      past.html.includes('smoke@example.com') &&
+      past.html.includes('Accepted') &&
+      !past.html.includes('undo'),
   )
-  await post('/applications', formOf((await pageAs('/applications', admin)).html, 'accept-form'), {
-    cookie: admin,
-  })
-  check('accepted again, it is open again', (await page('/projects')).status === 200)
 
   console.log('Manage')
   check(
@@ -516,9 +511,9 @@ async function main() {
   content.set('recommended', '1')
   const filled = await post('/manage/social-media', content, { cookie })
   check(
-    'Save comes back to Manage, with the content in the database, and the project listed and recommended as the admin set',
+    'Save leads back to the project’s page, with the content in the database, and the project listed and recommended as the admin set',
     filled.status === 303 &&
-      filled.headers.get('location') === '/manage/social-media?saved=1' &&
+      filled.headers.get('location') === '/projects/social-media' &&
       group('kind, instructions, listed, recommended') === 'quest|Kept for members|t|1',
     group('kind, instructions, listed, recommended'),
   )

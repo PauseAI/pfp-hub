@@ -24,7 +24,7 @@ import { channelNameOf, discordFor, discordLink } from '@/lib/discord'
 import { dayOf, eventDayLabel, firstNameOf, minutesLabel } from '@/lib/format'
 import { hasSteps, isProject, isTeam } from '@/lib/kinds'
 import { groupPath, profilePath } from '@/lib/links'
-import { fieldsOf, projectSettingsOf } from '@/lib/manage'
+import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 import { stateName } from '@/lib/zip'
@@ -45,8 +45,9 @@ import {
 } from './actions'
 
 // Manage (the project ",create hub v2", Spec 14.1): the one page of whoever manages a project,
-// a team or a vacancy (its lead; a project's creator and its team's lead; a community's
-// creator; admins). Top to bottom: the applications; the members, each but the lead with
+// a team or a vacancy (its lead; a project's creator and its team's lead; admins), and of a
+// local community's members, who edit its description and resources there and nothing else
+// (rule 39). Top to bottom: the applications; the members, each but the lead with
 // Remove, and beside a team's trial team member "Make team member"; what the group's pages
 // show, first what everyone reads, then what is kept for members; a quest's steps as a list,
 // and the reports its members sent; a collab's tasks as a list, each with whose it is and
@@ -59,6 +60,7 @@ import {
 // arrows, its line, "Add a step", a task's line, "Add a task", "Make team member", "End
 // project") saves too before doing its part (./actions.ts), so that no button takes typed
 // text away. A step's and a task's own fields are in a form of their own, behind its line.
+// Save leads back to the page it manages, which shows what was saved.
 //
 // First come the applications that wait, with Accept and Reject, and the decided ones with
 // Undo: buttons of this form like the arrows. Each shows what its applicant wrote: their
@@ -83,7 +85,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
   if (!group) notFound()
-  const { error, saved } = await searchParams
+  const { error } = await searchParams
   // Why the form came back: the content's reason at the top, what admins set in Admin.
   const notices = [error]
     .flat()
@@ -91,11 +93,14 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
     .filter((notice) => notice !== null)
   const atTop = error === 'content'
   // A vacancy has applicants and no members; whom a quest nobody joins enrolls is in it (rule 7).
+  // A community's member, who edits its texts alone, has none of the rest (rule 39).
   const members =
-    group.kind === 'vacancy' || group.enrolls !== null ? null : await listMembers(person, group.id)
+    !group.manages || group.kind === 'vacancy' || group.enrolls !== null
+      ? null
+      : await listMembers(person, group.id)
   const applications = group.byApplication ? await listApplications(person, group.id) : null
   const reports = hasSteps(group.kind) ? await listReports(person, group.id) : null
-  const fields = fieldsOf(group)
+  const fields = editedFieldsOf(group)
   // What admins set of a project: Template, and of one that is no team's its listing too.
   const has = person.isAdmin ? projectSettingsOf(group) : null
   const project = has
@@ -156,7 +161,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           </Block>
         )}
 
-        <ContentBlocks group={group} />
+        <ContentBlocks group={group} fields={fields} />
 
         {hasSteps(group.kind) && <Steps group={group} />}
         {reports && reports.length > 0 && <Reports reports={reports} />}
@@ -236,11 +241,6 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           <button className={button.ink} data-testid="save">
             Save
           </button>
-          {saved && notices.length === 0 && (
-            <p role="status" className="font-bold" data-testid="saved">
-              <Icon name="check" className="text-blue" /> Saved
-            </p>
-          )}
         </SaveBar>
       </form>
     </HubFrame>

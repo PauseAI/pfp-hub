@@ -15,7 +15,7 @@ const DAY_MS = 86_400_000
 
 /** The trial month (Spec 9): this many days from `accepted_at`. */
 export const TRIAL_DAYS = 30
-/** A decision can be undone, and what a rejected applicant wrote is kept, this many days (Spec 7). */
+/** What a rejected applicant wrote is kept this many days (Spec 7). */
 export const KEPT_DAYS = 30
 
 type Tx = Prisma.TransactionClient
@@ -151,24 +151,34 @@ const applicant = {
 } satisfies Prisma.UserSelect
 
 /**
- * Rules 23 and 26: the applications to the hub and the requests to become a member, for
- * admins: those that wait, oldest first, each with all it says; and those decided in the
- * last `KEPT_DAYS` days, newest first, which can be undone. Null for anybody else.
+ * Rules 23 and 26: the applications to the hub and the requests to become a member that
+ * wait, for admins, oldest first, each with all it says. What is decided leaves their list
+ * (Spec 19). Null for anybody else.
  */
-export async function listRequests(person: Person, now = new Date()) {
+export async function listRequests(person: Person) {
   if (!isAdmin(person)) return null
   const rows = await prisma.request.findMany({
-    where: {
-      kind: { in: [...OF_PEOPLE] },
-      OR: [
-        { status: 'pending' },
-        { decidedAt: { gt: new Date(now.getTime() - KEPT_DAYS * DAY_MS) } },
-      ],
-    },
+    where: { kind: { in: [...OF_PEOPLE] }, status: 'pending' },
     orderBy: { createdAt: 'asc' },
+    select: { id: true, kind: true, createdAt: true, user: { select: applicant } },
+  })
+  // A person's request goes with the person: `user` is always there.
+  return rows.flatMap(({ user, ...request }) => (user ? [{ ...request, user }] : []))
+}
+
+/**
+ * Rule 23: the past applications to the hub, for admins to read: those decided, newest first,
+ * each with all it says, what was decided, when and by whom. A rejected one goes after
+ * `KEPT_DAYS` with what its applicant wrote (rule 28), and whoever an admin took out of the
+ * hub stands as rejected (rule 27). Null for anybody else.
+ */
+export async function listPastApplications(person: Person) {
+  if (!isAdmin(person)) return null
+  const rows = await prisma.request.findMany({
+    where: { kind: 'hub', status: { not: 'pending' } },
+    orderBy: [{ decidedAt: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
     select: {
       id: true,
-      kind: true,
       status: true,
       createdAt: true,
       decidedAt: true,
@@ -176,14 +186,7 @@ export async function listRequests(person: Person, now = new Date()) {
       user: { select: applicant },
     },
   })
-  // A person's request goes with the person: `user` is always there.
-  const requests = rows.flatMap(({ user, ...request }) => (user ? [{ ...request, user }] : []))
-  return {
-    waiting: requests.filter((request) => request.status === 'pending'),
-    decided: requests
-      .filter((request) => request.status !== 'pending')
-      .sort((a, b) => (b.decidedAt?.getTime() ?? 0) - (a.decidedAt?.getTime() ?? 0)),
-  }
+  return rows.flatMap(({ user, ...request }) => (user ? [{ ...request, user }] : []))
 }
 
 export type RequestDecision = {
@@ -257,56 +260,6 @@ async function endAllOf(tx: Tx, userId: string): Promise<void> {
 }
 
 /**
- * Rules 23 and 26: an admin undoes a decision of the last `KEPT_DAYS` days: the request waits
- * again, and nobody is emailed. Whoever was accepted into the hub is out of it, with all that
- * ends then (rule 27), and applied again; whoever was rejected is applied again; a member by
- * a request is a trial member again. Returns whose it is, for their Discord roles; null,
- * changing nothing, for anybody else, for a request that waits, and where the person is no
- * longer what the decision made them (an admin or a lead since, taken out since).
- */
-export async function undoRequest(
-  person: Person,
-  requestId: string,
-  now = new Date(),
-): Promise<{ userId: string } | null> {
-  if (!isAdmin(person)) return null
-  return prisma.$transaction(async (tx) => {
-    const decided = {
-      id: requestId,
-      kind: { in: [...OF_PEOPLE] },
-      status: { not: 'pending' },
-      decidedAt: { gt: new Date(now.getTime() - KEPT_DAYS * DAY_MS) },
-    } satisfies Prisma.RequestWhereInput
-    const request = await tx.request.findFirst({
-      where: decided,
-      select: { kind: true, status: true, userId: true },
-    })
-    if (!request?.userId) return null
-    const { kind, status, userId } = request
-    if (kind === 'hub') {
-      const was = status === 'accepted' ? REMOVABLE : { standing: 'signed_up' as const }
-      const { count } = await tx.user.updateMany({
-        where: { id: userId, ...was },
-        data: { standing: 'applied', acceptedAt: null, directLinkId: null },
-      })
-      if (count === 0) return null
-      if (status === 'accepted') await endAllOf(tx, userId)
-    } else if (status === 'accepted') {
-      const { count } = await tx.user.updateMany({
-        where: { id: userId, standing: 'member' },
-        data: { standing: 'trial' },
-      })
-      if (count === 0) return null
-    }
-    await tx.request.updateMany({
-      where: decided,
-      data: { status: 'pending', decidedAt: null, decidedById: null },
-    })
-    return { userId }
-  })
-}
-
-/**
  * Rule 27: whether an admin may take this person out of the hub: they are in it, no admin,
  * and lead nothing. False for anybody but an admin.
  */
@@ -318,7 +271,7 @@ export async function canTakeOut(person: Person, userId: string): Promise<boolea
 /**
  * Rule 27: an admin takes a person out of the hub: all that ends then ends (`endAllOf`), and
  * they are signed up again, on record as rejected, so that what they wrote goes after 30 days
- * like a rejected applicant's (rule 28) and an Undo puts the decision back before the admins.
+ * like a rejected applicant's (rule 28), and the past applications say who took them out.
  * Nobody is emailed; their Discord roles end with the memberships (the caller's
  * `syncRolesLogged`). False, changing nothing, for anybody but an admin, and for a person who
  * is not in the hub, is an admin or leads a group.

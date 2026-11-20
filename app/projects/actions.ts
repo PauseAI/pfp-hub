@@ -13,10 +13,16 @@ import {
   setTaskDone,
   takeTask as take,
 } from '@/data/projects'
-import { APPLICATION_MAX, notifyReviewers, readApplication } from '@/lib/applications'
+import { listOwnCommunities } from '@/data/teams'
+import {
+  APPLICATION_MAX,
+  COMMUNITY_QUESTION,
+  notifyReviewers,
+  readApplication,
+} from '@/lib/applications'
 import { syncRolesLogged } from '@/lib/discord'
 import { tellAdminsOfRequest } from '@/lib/hub'
-import { applyPath, groupPath, newProjectPath, stepPath } from '@/lib/links'
+import { applyPath, groupPath, newProjectPath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
 import { readProject } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
 import { lines, oneLine } from '@/lib/text'
@@ -52,7 +58,8 @@ export async function joinAsAdmin(formData: FormData): Promise<void> {
  * "Send application", on an apply page (rule 12): the application waits, whoever reviews it is
  * told after the response, and the page of what was applied to says what follows. One that
  * cannot be sent (the person is in it or waits already, or leads it) goes to that page as it
- * is.
+ * is. One to lead a local group keeps, among its answers, the local community it names, if
+ * it is one of the person's (Spec 15).
  */
 export async function sendApplication(formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -60,7 +67,15 @@ export async function sendApplication(formData: FormData): Promise<void> {
   if (!group) redirect('/')
   const written = readApplication(group, formData)
   if (!written) redirect(`${applyPath(group)}?error=1`)
-  const application = await applyTo(person, group.id, written.text, written.answers)
+  const named = oneLine(formData.get('community'))
+  const community =
+    group.slug === START_A_GROUP_SLUG && named
+      ? (await listOwnCommunities(person)).find(({ id }) => id === named)
+      : undefined
+  const answers = community
+    ? [...written.answers, { question: COMMUNITY_QUESTION, answer: community.name }]
+    : written.answers
+  const application = await applyTo(person, group.id, written.text, answers)
   if (application) after(() => notifyReviewers(application))
   revalidatePath('/', 'layout')
   redirect(groupPath(group))

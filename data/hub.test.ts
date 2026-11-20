@@ -22,12 +22,12 @@ import {
   canTakeOut,
   decideRequest,
   forgetRejected,
+  listPastApplications,
   listRequests,
   monthOver,
   requestMembership,
   takeOut,
   trialMonthOf,
-  undoRequest,
 } from './hub'
 import {
   addGroup,
@@ -77,14 +77,9 @@ import {
   setTaskDone,
   takeTask,
 } from './projects'
-import {
-  countAllWaiting,
-  decideGroupRequest,
-  listGroupRequests,
-  undoGroupRequest,
-} from './requests'
+import { countAllWaiting, decideGroupRequest, listGroupRequests } from './requests'
 import { createSignInToken, redeemSignInToken } from './sign-in-links'
-import { createCommunity, getTeam, listTeams, requestLocalGroup } from './teams'
+import { createCommunity, getTeam, listOwnCommunities, listTeams, requestLocalGroup } from './teams'
 
 // One test per rule of who is in the hub (data/rules.ts, 22 to 28; the project ",create hub
 // v2", Spec 6 to 11), on a small world: an admin; a member who leads a local group; and
@@ -206,10 +201,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       const waiting = await prisma.request.findFirstOrThrow({ where: { userId: other.id } })
       return decideRequest(person, waiting.id, 'accepted')
     },
-    undoRequest: async (person) => {
-      const decided = await prisma.request.findFirstOrThrow({ where: { userId: member.id } })
-      return undoRequest(person, decided.id)
-    },
+    listPastApplications: (person) => listPastApplications(person),
     canTakeOut: (person) => canTakeOut(person, member.id),
     takeOut: (person) => takeOut(person, member.id),
     requestMembership: (person) => requestMembership(person),
@@ -255,6 +247,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // outside the hub who is in none.
     createCommunity: (person) => createCommunity(person, { town: 'Mine', description: '' }),
     requestLocalGroup: (person) => requestLocalGroup(person, 'their-community', person.id, 'Mine'),
+    listOwnCommunities: (person) => listOwnCommunities(person),
     // Manage and the admins' one list (rules 44 to 48).
     makeTeamMember: (person) => makeTeamMember(person, group.id, member.id),
     listLeadApplications: (person) => listLeadApplications(person),
@@ -272,10 +265,6 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     decideGroupRequest: async (person) => {
       const waiting = await prisma.request.findFirstOrThrow({ where: { kind: 'listing' } })
       return decideGroupRequest(person, waiting.id, 'accepted')
-    },
-    undoGroupRequest: async (person) => {
-      const decided = await prisma.request.findFirstOrThrow({ where: { kind: 'local_group' } })
-      return undoGroupRequest(person, decided.id)
     },
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
@@ -392,7 +381,15 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       .flatMap((file) => [...readFileSync(`data/${file}`, 'utf8').matchAll(taking)])
       .map((match) => match[1])
     // The rules themselves ask no database: they read what they are given.
-    const pure = ['canManage', 'managedBy', 'visibleTo', 'joinableBy', 'seesMemberContent']
+    const pure = [
+      'canManage',
+      'managedBy',
+      'editsAsMember',
+      'editedBy',
+      'visibleTo',
+      'joinableBy',
+      'seesMemberContent',
+    ]
     expect(found.length).toBeGreaterThan(40)
     expect(found.filter((name) => !pure.includes(name)).sort()).toEqual(
       [...Object.keys(calls), ...theirs].sort(),
@@ -406,7 +403,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     expect(await listPeople(trial)).toHaveLength(3)
     expect(await getResources(trial)).toBe('')
     expect(await listWaiting(trial)).toEqual([])
-    expect(await listRequests(trial)).toEqual({ waiting: [], decided: [] })
+    expect(await listRequests(trial)).toEqual([])
+    expect(await listPastApplications(trial)).toEqual([])
   })
 
   it('notes the day of a visit of whoever is in the hub', async () => {
@@ -466,10 +464,9 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
     await prisma.user.update({ where: { id: applicant.id }, data: { ...ANSWERS } })
     await applyToHub(applicant)
     for (const person of [lead, member]) expect(await listRequests(person)).toBeNull()
-    expect(await listRequests(admin)).toMatchObject({
-      waiting: [{ kind: 'hub', user: { email: applicant.email, ...ANSWERS } }],
-      decided: [],
-    })
+    expect(await listRequests(admin)).toMatchObject([
+      { kind: 'hub', user: { email: applicant.email, ...ANSWERS } },
+    ])
   })
 
   it('lets an admin accept: a trial member from then on', async () => {
@@ -515,42 +512,39 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
     expect((await fresh(applicant)).standing).toBe('applied')
   })
 
-  it('undoes a decision: it waits again, and whoever was accepted is out of the hub', async () => {
+  it('takes a decision off the list: it stands among the past applications, newest first', async () => {
     await prisma.user.update({ where: { id: applicant.id }, data: { ...ANSWERS } })
     await applyToHub(applicant)
     const { id } = (await request('hub', applicant))!
     await decideRequest(admin, id, 'accepted')
-    await joinOpen(await fresh(applicant), open.slug)
+    expect(await listRequests(admin)).toEqual([])
+    const other = await createPerson({ name: 'Other', standing: 'applied', ...ANSWERS })
+    const rejected = await prisma.request.create({ data: { kind: 'hub', userId: other.id } })
+    await decideRequest(admin, rejected.id, 'rejected')
     for (const person of [lead, member, await fresh(applicant)]) {
-      expect(await undoRequest(person, id)).toBeNull()
+      expect(await listPastApplications(person)).toBeNull()
     }
-    expect(await undoRequest(admin, id)).toEqual({ userId: applicant.id })
-    expect(await fresh(applicant)).toMatchObject({ standing: 'applied', acceptedAt: null })
-    expect(await prisma.membership.count({ where: { userId: applicant.id } })).toBe(0)
-    expect(await request('hub', applicant)).toMatchObject({ status: 'pending', decidedAt: null })
-    // And of a rejection: it waits again.
-    await decideRequest(admin, id, 'rejected')
-    expect(await undoRequest(admin, id)).toEqual({ userId: applicant.id })
-    expect((await fresh(applicant)).standing).toBe('applied')
-    // One that waits has nothing to undo.
-    expect(await undoRequest(admin, id)).toBeNull()
+    // Read with all it says, what was decided, when and by whom; nothing undoes it.
+    expect(await listPastApplications(admin)).toMatchObject([
+      { status: 'rejected', decidedBy: { id: admin.id }, user: { name: 'Other', ...ANSWERS } },
+      { status: 'accepted', decidedBy: { id: admin.id }, user: { email: applicant.email } },
+    ])
+    // One that waits, a request to become a member, and the applications nobody decided are not among them.
+    await prisma.request.create({ data: { kind: 'member', userId: member.id, status: 'accepted' } })
+    expect(await applyToHub(await fresh(other))).toBe(true)
+    expect((await listPastApplications(admin))?.map(({ id }) => id)).toEqual([id])
   })
 
-  it('undoes no decision older than 30 days, and none on an admin or a lead', async () => {
+  it('names whoever an admin took out among them, as rejected, until what they wrote goes', async () => {
     await prisma.user.update({ where: { id: applicant.id }, data: { ...ANSWERS } })
     await applyToHub(applicant)
     const { id } = (await request('hub', applicant))!
     await decideRequest(admin, id, 'accepted')
-    await prisma.group.update({ where: { id: open.id }, data: { leadId: applicant.id } })
-    expect(await undoRequest(admin, id)).toBeNull()
-    await prisma.group.update({ where: { id: open.id }, data: { leadId: null } })
-    await prisma.user.update({ where: { id: applicant.id }, data: { isAdmin: true } })
-    expect(await undoRequest(admin, id)).toBeNull()
-    await prisma.user.update({ where: { id: applicant.id }, data: { isAdmin: false } })
+    expect(await takeOut(admin, applicant.id)).toBe(true)
+    expect(await listPastApplications(admin)).toMatchObject([{ id, status: 'rejected' }])
     await prisma.request.update({ where: { id }, data: { decidedAt: ago(31) } })
-    expect(await undoRequest(admin, id)).toBeNull()
-    expect((await listRequests(admin))?.decided).toEqual([])
-    expect((await fresh(applicant)).standing).toBe('trial')
+    await forgetRejected()
+    expect(await listPastApplications(admin)).toEqual([])
   })
 })
 
@@ -760,9 +754,7 @@ describe('rule 26: a trial member whose month is over asks to become a member', 
     expect(await requestMembership(due)).toBe(false)
     expect(await trialMonthOf(due)).toBe('requested')
     expect(await prisma.request.count()).toBe(1)
-    expect(await listRequests(admin)).toMatchObject({
-      waiting: [{ kind: 'member', user: { id: due.id } }],
-    })
+    expect(await listRequests(admin)).toMatchObject([{ kind: 'member', user: { id: due.id } }])
   })
 
   it('lets an admin accept, who makes a member, or decline, after which they may ask again', async () => {
@@ -782,10 +774,9 @@ describe('rule 26: a trial member whose month is over asks to become a member', 
     expect(await request('member', due)).toMatchObject({ id, status: 'pending', decidedAt: null })
     expect(await decideRequest(admin, id, 'accepted')).toMatchObject({ status: 'accepted' })
     expect((await fresh(due)).standing).toBe('member')
-    // Undo: it waits again, and the member is a trial member again.
-    expect(await undoRequest(admin, id)).toEqual({ userId: due.id })
-    expect((await fresh(due)).standing).toBe('trial')
-    expect(await request('member', due)).toMatchObject({ status: 'pending' })
+    // Decided, it leaves the admins' list and is not decided again.
+    expect(await listRequests(admin)).toEqual([])
+    expect(await decideRequest(admin, id, 'rejected')).toBeNull()
   })
 })
 

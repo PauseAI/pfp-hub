@@ -6,14 +6,16 @@ import { Pending } from '@/components/joining'
 import { Markdown } from '@/components/markdown'
 import { Badge, button, Crumb, PageHead, WaitingCount } from '@/components/ui'
 import { getGroup } from '@/data/groups'
+import { listOwnCommunities } from '@/data/teams'
 import { managePath, START_A_GROUP_SLUG } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 
 // "Apply to lead a local group" (P 18; Spec 13.4, 15), from the foot of Teams: the application
 // that was "Start a local group" before v2, the one vacancy that is left: its name as the
 // title (the emails about it say the same, and its Manage changes it), what leading takes, and
-// its questions. Once it is sent, the page says so in the form's place, with Withdraw; the
-// answer comes by email, and an acceptance is a call, which changes nothing in the hub.
+// its questions, and, for whoever is in a local community, which one it is for (optional:
+// Spec 15). Once it is sent, the page says so in the form's place, with Withdraw; the answer
+// comes by email, and an acceptance is a call, which changes nothing in the hub.
 // Admins get its Manage beside the link back, where they decide the applications.
 export default async function LeadPage({ searchParams }: PageProps<'/teams/lead'>) {
   const person = await requireInHub()
@@ -60,7 +62,13 @@ export default async function LeadPage({ searchParams }: PageProps<'/teams/lead'
           <Markdown>{leading.description}</Markdown>
         </div>
       )}
-      {open && <ApplyForm group={leading} error={Boolean((await searchParams).error)} />}
+      {open && (
+        <ApplyForm
+          group={leading}
+          error={Boolean((await searchParams).error)}
+          communities={await listOwnCommunities(person)}
+        />
+      )}
     </HubFrame>
   )
 }

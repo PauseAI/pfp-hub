@@ -7,6 +7,7 @@
 // vacancy of the one it is given, with their members and applications, every request and
 // direct link, the announcement and the Resources page.
 import { prisma } from '@/data/prisma'
+import { COMMUNITY_QUESTION } from '@/lib/applications'
 import { hubToday } from '@/lib/days'
 import { INTERESTS } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
@@ -88,6 +89,13 @@ const ago = (days: number) => new Date(Date.now() - days * DAY - 3_600_000)
 // Made-up ids, in Discord's shape: its links show with any DISCORD_* values.
 let discordIds = 0
 const discordId = (prefix: number) => `${prefix}${String(++discordIds).padStart(17, '0')}`
+
+/** A team of the world by its address, by its name. */
+function teamNamed(slug: string): string {
+  const team = TEAMS.find((one) => one.slug === slug)
+  if (!team) throw new Error(`No team at ${slug}`)
+  return team.name
+}
 
 function personRow(key: PersonKey, person: Person) {
   const inHub = person.standing === 'trial' || person.standing === 'member'
@@ -296,13 +304,14 @@ export async function seed(): Promise<void> {
       commitment: LEADING.time,
       questions: LEADING.questions.join('\n'),
       memberships: {
-        create: LEADING.applied.map(([key, answers]) => ({
+        create: LEADING.applied.map(([key, answers, community]) => ({
           userId: people[key],
           status: 'pending' as const,
-          applicationAnswers: LEADING.questions.map((question, index) => ({
-            question,
-            answer: answers[index],
-          })),
+          applicationAnswers: [
+            ...LEADING.questions.map((question, index) => ({ question, answer: answers[index] })),
+            // The local community it names, as the form keeps it (Spec 15).
+            ...(community ? [{ question: COMMUNITY_QUESTION, answer: teamNamed(community) }] : []),
+          ],
         })),
       },
     },

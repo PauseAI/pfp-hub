@@ -77,6 +77,7 @@ export function ProjectForm({
         defaultValue=""
         rows={3}
         maxLength={TEXT_MAX}
+        markdown
         testId="description"
       />
       <div className="group flex flex-col gap-5">

@@ -1026,8 +1026,9 @@ export const PROJECTS: readonly Project[] = [
 
 /**
  * "Apply to lead a local group" (P 18): the vacancy "Start a local group" of before v2, named
- * as the prototype titles its page, with what leading takes and what its application asks. One
- * application waits.
+ * as the prototype titles its page, with what leading takes and what its application asks. Two
+ * applications wait: one from somebody in no local community, and one that names the
+ * community its applicant is in (Spec 15).
  */
 export const LEADING = {
   slug: 'start-a-local-group',
@@ -1055,6 +1056,18 @@ export const LEADING = {
         '',
       ],
     ],
+    [
+      'priya',
+      [
+        'Asheville, with the community we already have.',
+        'We’ve had our first movie night. I want us to do more: a table downtown every month, and a visit to our representative’s office.',
+        'I ran a design studio of four people for three years.',
+        'Laura, Hannah and Curtis, who are in the Asheville community with me.',
+        'Yes, from January, when a big client project ends.',
+        '',
+      ],
+      'asheville',
+    ],
   ],
 } as const satisfies {
   slug: string
@@ -1062,7 +1075,10 @@ export const LEADING = {
   time: string
   description: string
   questions: readonly string[]
-  applied: readonly (readonly [PersonKey, readonly string[]])[]
+  /** Who applied, their answers in the order of `questions`, and the community they named. */
+  applied: readonly (
+    readonly [PersonKey, readonly string[]] | readonly [PersonKey, readonly string[], string]
+  )[]
 }
 
 /**

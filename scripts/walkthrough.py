@@ -16,20 +16,21 @@ answers, has the hub's frame and the link to the privacy page, and raises no con
 screenshotted. An item that builds a page adds it to PAGES, for whoever has it, and what the page has to show to
 `checks`. Whoever is in the hub has the frame's tabs on every page, and nobody else has (Spec 6). Then `story` goes
 the way into the hub, saved for real: applying, an admin's Accept, the invitation's one button, a direct link signed
-in and signed out, the request at the end of the trial month, taking a person out and its Undo. `people` goes People
-and profiles and Resources (Spec 14.5, 16): the filters, a profile from People, Edit, an admin's view of a profile,
-and an admin's Edit of Resources. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
+in and signed out, the request at the end of the trial month, the past applications, taking a person out. `people`
+goes People and profiles and Resources (Spec 14.5, 16): the filters, a profile from People, Edit, an admin's view of a
+profile, and an admin's Edit of Resources. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
 done, a report, a task taken and done on its page, an application with its creator's questions and its Withdraw,
 Leave, a project created from a template picked in its form, its request to be listed, and "End project". And `teams`
 goes through Teams (P 17 to 19): the local team nearby, joined with one click from Teams, and left; a community
 created, a project of it from a template, and its application to become a local group; an application to a team,
 withdrawn, sent again and accepted by its lead; the application to lead a local group; and a local group's old
-address. Last, `manage` goes through Manage and the admins' screens (Spec 14.1, 15, 18, 19) as a project's creator, a
-team's lead and an admin: a collab's tasks in their form, an application accepted, "End project" and its way back;
-"Make team member" and Remove; the admins' one list with a request to list a project, a community's application to
-become a local group and an application to lead one, each decided there, and Undo; a project listed in its Manage; a
-community's lead named; a national team and a local group added; a step's form, a button only Get started's, and the
-reports; and a project made a template. And
+address; a community's member editing its texts in its Manage. Last, `manage` goes through Manage and the admins'
+screens (Spec 14.1, 15, 18, 19) as a project's creator, a team's lead and an admin: a collab's tasks in their form, an
+application accepted, "End project" and its way back; "Make team member" and Remove; the admins' one list with a
+request to list a project, a community's application to become a local group and an application to lead one, each
+decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a community's lead
+named; a national team and a local group added; a step's form, a button only Get started's, and the reports; and a
+project made a template. And
 `journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
 in its form. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
@@ -121,7 +122,12 @@ PAGES = {
         "/teams/comms",
         "/teams/community-engagement",
     ],
-    "month-end": ["/projects/t-shirts-and-stickers", "/projects/t-shirts-and-stickers/apply"],
+    "month-end": [
+        "/projects/t-shirts-and-stickers",
+        "/projects/t-shirts-and-stickers/apply",
+        "/teams/asheville",
+        "/manage/asheville",
+    ],
     "member": [
         "/projects/browse",
         "/projects/talk-to-friends",
@@ -150,6 +156,7 @@ PAGES = {
         "/resources",
         "/resources/edit",
         "/applications",
+        "/applications/past",
         "/direct-links",
         "/manage",
         "/manage?kind=national_team",
@@ -495,9 +502,11 @@ def teams_checks(w, state, path):
         expect(w.tid("page-head")).to_contain_text("Lead a local group")
         expect(w.tid("about")).to_contain_text("Leading a local group is a lot of work")
         expect(w.tid("answer")).to_have_count(6)
+        # In no local community: nothing to name (Spec 15).
+        expect(w.tid("community")).to_have_count(0)
         expect(w.tid("manage")).to_have_count(0)
     if path == "/teams/lead" and state == "admin":
-        expect(w.tid("manage").get_by_test_id("waiting")).to_have_text("1")
+        expect(w.tid("manage").get_by_test_id("waiting")).to_have_text("2")
     if state == "accepted-nearby" and path == "/teams/asheville":
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("place")).to_have_text("Asheville, NC · 4 mi from you")
@@ -508,13 +517,16 @@ def teams_checks(w, state, path):
         expect(w.tid("become-group")).to_have_count(0)
     if state == "active" and path == "/teams/asheville":
         # P 19: for a member the description is folded, the quest stands first among the projects, and she creates
-        # a team project; a community's creator manages it (Spec 14.1), and any member applies for it to become a
-        # local group.
+        # a team project below them (Spec 21.4); each member edits the community's texts in its Manage, its creator
+        # no more than the others (Spec 14.1), and any member applies for it to become a local group.
         expect(w.tid("page-head")).to_contain_text("Team member")
+        expect(w.tid("page-head").get_by_test_id("create-project")).to_have_count(0)
         expect(w.tid("about").locator("summary")).to_have_text("About People for a Pause Asheville")
         expect(w.tid("resources")).to_contain_text("meeting notes")
         expect(w.tid("projects").locator("h3")).to_have_text(["Getting started with local organizing", "Movie night"])
-        expect(w.tid("create-project")).to_have_attribute("href", "/teams/asheville/new-project")
+        expect(w.tid("projects").get_by_test_id("create-project")).to_have_attribute(
+            "href", "/teams/asheville/new-project"
+        )
         expect(w.tid("members").locator("li")).to_have_count(4)
         expect(w.tid("manage")).to_be_visible()
         expect(w.tid("become-group")).to_have_attribute("href", "/teams/asheville/become-a-group")
@@ -553,9 +565,18 @@ def teams_checks(w, state, path):
         expect(w.tid("becoming")).to_be_visible()
         expect(w.tid("become-group")).to_have_count(0)
         expect(w.tid("manage")).to_be_visible()
-    if state == "creator" and path == "/manage/boise":
-        # Spec 14.1: a community's creator manages it.
-        expect(w.tid("manage-member")).to_have_count(2)
+    if state in ("creator", "month-end") and path in ("/manage/boise", "/manage/asheville"):
+        # Spec 14.1: a community has no lead; each member, its creator too, edits its description and resources,
+        # and nothing else: no name, town or ZIP code, no members to remove, no Admin.
+        expect(w.page.locator("textarea[name=description]")).to_be_visible()
+        expect(w.page.locator("textarea[name=resources]")).to_be_visible()
+        for absent in ("input[name=name]", "input[name=place]", "input[name=zip]"):
+            expect(w.page.locator(absent)).to_have_count(0)
+        for absent in ("manage-members", "remove-member", "admin"):
+            expect(w.tid(absent)).to_have_count(0)
+    if state == "month-end" and path == "/teams/asheville":
+        expect(w.tid("manage")).to_be_visible()
+        expect(w.tid("manage").get_by_test_id("waiting")).to_have_count(0)
     if state == "admin" and path == "/teams/greenville":
         # Rule 17: an admin joins at once what others apply to.
         expect(w.tid("join")).to_be_visible()
@@ -566,7 +587,7 @@ def manage_checks(w, state, path):
     """Manage and the admins' screens (Spec 14.1, 15, 18, 19), as the seed's lead, creator and admin meet them."""
     if state == "admin" and path == "/":
         # Spec 19: the count of all that waits: eight applications, and one request of each of the four kinds.
-        expect(w.tid("applications-link").get_by_test_id("waiting")).to_have_text("12")
+        expect(w.tid("applications-link").get_by_test_id("waiting")).to_have_text("13")
     if state == "admin" and path == "/applications":
         # Spec 19: first what waits for the core team, each decided here; then the rest, by what was applied to.
         expect(w.page.locator("h2")).to_have_text(
@@ -577,9 +598,11 @@ def manage_checks(w, state, path):
                 "To become a local group",
                 "To lead a local group",
                 "To projects and teams",
-                "Decided",
             ]
         )
+        # Nothing decided stands here, and nothing is undone: the past applications to the hub are a page of their own.
+        expect(w.tid("past-applications")).to_have_attribute("href", "/applications/past")
+        expect(w.tid("decided")).to_have_count(0)
         expect(w.tid("hub-application")).to_have_count(1)
         expect(w.tid("member-request")).to_have_count(1)
         expect(w.tid("listing-request")).to_contain_text("A talk for churches and civic clubs")
@@ -589,14 +612,28 @@ def manage_checks(w, state, path):
         expect(group.get_by_test_id("lead")).to_have_text("Mei Zhao")
         expect(group).to_contain_text("150 stickers")
         expect(group.get_by_test_id("accept")).to_be_visible()
-        lead = w.tid("lead-application")
-        expect(lead).to_contain_text("Darnell Whitaker")
+        lead = w.tid("lead-application").filter(has_text="Darnell Whitaker")
         expect(lead).to_contain_text("Plaza Midwood")
         expect(lead.get_by_test_id("accept")).to_be_visible()
+        # Spec 15: the local community an applicant named, with the application.
+        named = w.tid("lead-application").filter(has_text="Priya Raman")
+        expect(named).to_contain_text("Your local community")
+        expect(named).to_contain_text("People for a Pause Asheville")
+        expect(lead).not_to_contain_text("Your local community")
         # The applications to lead a local group stand in their own part, the other vacancy's with the rest.
         expect(w.tid("waiting-in")).to_have_count(5)
         expect(w.tid("group-applications")).not_to_contain_text("Lead a local group")
-        expect(w.tid("decided-request").first).to_be_visible()
+    if state == "admin" and path == "/applications/past":
+        # Spec 19: the past applications to the hub, newest first, to read: what was decided, when, by whom.
+        expect(w.tid("past-application").first).to_be_visible()
+        victor = w.tid("past-application").filter(has_text="Victor Hale")
+        expect(victor.get_by_test_id("past-decision")).to_contain_text("Rejected")
+        expect(victor.get_by_test_id("past-decision")).to_contain_text("by Renee")
+        expect(w.tid("past-application").filter(has_text="Laura Whitfield")).to_contain_text("Accepted")
+        victor.locator("summary").click()
+        expect(victor.get_by_test_id("past-written")).to_contain_text("Why AI risk")
+        for absent in ("accept", "reject", "undo-request"):
+            expect(w.tid(absent)).to_have_count(0)
     if state == "admin" and path == "/manage":
         # Spec 18: a national team, a local group, a direct link; the announcement stays. And the templates.
         for kind in ("national_team", "local_group"):
@@ -665,6 +702,16 @@ def manage_checks(w, state, path):
         expect(w.tid("add-task")).to_be_visible()
         expect(w.tid("admin")).to_have_count(0)
     if state == "creator" and path == "/manage/t-shirts-and-stickers":
+        # Spec 14.5: each field that takes markdown says so beside its label (description, expectations, resources,
+        # instructions), and none of the others; its line shows on hover, and on a phone on a tap, which focuses it.
+        expect(w.tid("markdown-hint")).to_have_count(4)
+        expect(w.page.locator("[data-field=questions]").get_by_test_id("markdown-hint")).to_have_count(0)
+        expect(w.tid("markdown-basics").first).to_be_hidden()
+        if w.width == "desktop":
+            w.tid("markdown-hint").first.hover()
+        else:
+            w.tid("markdown-hint").first.tap()
+        expect(w.tid("markdown-basics").first).to_be_visible()
         expect(w.tid("manage-task")).to_have_count(3)
         expect(w.tid("task-facts").first).to_have_text("Mei Zhao · Done")
         expect(w.tid("end")).to_be_visible()
@@ -754,7 +801,10 @@ def story(browser, width, options, shots, errors, emails):
     expect(application).to_contain_text("olivia@seed.example")
     application.get_by_test_id("accept").click()
     expect(admin.tid("hub-application").filter(has_text="Olivia Hartman")).to_have_count(0)
-    expect(admin.tid("decided-request").filter(has_text="Olivia Hartman")).to_contain_text("Accepted")
+    # Decided, it leaves the list for the past applications, newest first; nothing there undoes it (Spec 19).
+    admin.tid("past-applications").click()
+    expect(admin.tid("past-application").first).to_contain_text("Olivia Hartman")
+    expect(admin.tid("past-decision").first).to_contain_text("Accepted")
     new.goto("/")
     expect(new.page).to_have_url(URL + "/projects")
     expect(new.tid("tabs")).to_be_visible()
@@ -810,11 +860,15 @@ def story(browser, width, options, shots, errors, emails):
     month.close()
     admin.goto("/applications")
     admin.tid("member-request").filter(has_text="Hannah Brandt").get_by_test_id("accept").click()
-    expect(admin.tid("decided-request").filter(has_text="Hannah Brandt")).to_contain_text("Made a member")
+    expect(admin.tid("member-request").filter(has_text="Hannah Brandt")).to_have_count(0)
     admin.shot("story-admin-decided")
 
-    # An admin takes a person out of the hub, on their profile; Undo puts the decision back before the admins.
-    admin.tid("decided-request").filter(has_text="Marcus Ellery").get_by_role("link", name="Marcus Ellery").click()
+    # Whoever was let in by mistake an admin takes out of the hub, on their profile (Spec 10): their application
+    # then stands among the past ones as rejected.
+    admin.goto("/applications/past")
+    admin.shot("story-admin-past-applications")
+    past = admin.tid("past-application").filter(has_text="Marcus Ellery")
+    past.get_by_role("link", name="Marcus Ellery").click()
     admin.tid("take-out").locator("summary").click()
     admin.shot("story-admin-take-out")
     admin.tid("take-out-confirm").click()
@@ -825,9 +879,11 @@ def story(browser, width, options, shots, errors, emails):
     expect(out.page).to_have_url(URL + "/apply")
     expect(out.tid("tabs")).to_have_count(0)
     out.close()
+    admin.goto("/applications/past")
+    expect(admin.tid("past-application").first).to_contain_text("Marcus Ellery")
+    expect(past.get_by_test_id("past-decision")).to_contain_text("Rejected")
     admin.goto("/applications")
-    admin.tid("decided-request").filter(has_text="Marcus Ellery").get_by_test_id("undo-request").click()
-    expect(admin.tid("hub-application").filter(has_text="Marcus Ellery")).to_be_visible()
+    expect(admin.tid("hub-application").filter(has_text="Marcus Ellery")).to_have_count(0)
     admin.close()
 
 
@@ -1068,7 +1124,24 @@ def teams(browser, width, options, shots, errors, emails):
     expect(near.tid("size")).to_have_text("4 members")
     near.close()
 
-    # Creating a community: named after its town, at its town's address, its creator a member who manages it.
+    # A community has no lead: each member edits its description and resources in its Manage, and Save leads back to
+    # its page (Spec 14.1).
+    member = walk("month-end")
+    member.goto("/teams/asheville")
+    member.tid("manage").click()
+    expect(member.page).to_have_url(URL + "/manage/asheville")
+    member.tid("markdown-hint").first.focus()
+    expect(member.tid("markdown-basics").first).to_be_visible()
+    member.page.locator("textarea[name=description]").fill(
+        "For anyone in or near Asheville. We meet at the library on the first Monday of the month."
+    )
+    member.shot("teams-community-manage")
+    member.tid("save").click()
+    expect(member.page).to_have_url(URL + "/teams/asheville")
+    expect(member.tid("about")).to_contain_text("first Monday of the month")
+    member.close()
+
+    # Creating a community: named after its town, at its town's address, its creator a member like any other.
     new = walk("accepted")
     new.goto("/teams")
     new.tid("create-community").click()
@@ -1124,12 +1197,16 @@ def teams(browser, width, options, shots, errors, emails):
     new.tid("application-text").fill("I write for a living, and I’d like to edit.")
     new.tid("send-application").click()
     expect(new.tid("pending")).to_contain_text("Diane usually reviews")
-    # Applying to lead a local group: sent, the page says so in the form's place; Withdraw brings the form back.
+    # Applying to lead a local group, naming the community she is in (Spec 15): sent, the page says so in the form's
+    # place; Withdraw brings the form back.
     new.goto("/teams")
     new.tid("lead").click()
     expect(new.tid("answer")).to_have_count(6)
     for answer in new.tid("answer").all()[:5]:
         answer.fill("Albuquerque, with two neighbors.")
+    expect(new.tid("community").locator("option")).to_have_text(["None", "People for a Pause Albuquerque"])
+    new.tid("community").select_option(label="People for a Pause Albuquerque")
+    new.shot("teams-lead-form")
     new.tid("send-application").click()
     expect(new.page).to_have_url(URL + "/teams/lead")
     expect(new.tid("page-head")).to_contain_text("Application sent")
@@ -1290,27 +1367,19 @@ def manage(browser, width, options, shots, errors, emails):
     expect(lead.tid("task-open")).to_have_count(0)
     lead.close()
 
-    # An admin's one list: a request to list a project, accepted; its Undo; a community's application to become a
-    # local group, accepted; an application to lead one, accepted.
+    # An admin's one list: a request to list a project, accepted; a community's application to become a local group,
+    # accepted; an application to lead one, accepted. Each leaves the list, and nothing there undoes it (Spec 19).
     admin = walk("admin")
     admin.goto("/applications")
     listing = admin.tid("listing-request").filter(has_text="A talk for churches and civic clubs")
     listing.get_by_test_id("accept").click()
     expect(admin.tid("listing-request").filter(has_text="A talk for churches")).to_have_count(0)
-    decided = admin.tid("decided-request").filter(has_text="A talk for churches and civic clubs")
-    expect(decided).to_contain_text("Listed for everyone")
+    expect(admin.tid("undo-request")).to_have_count(0)
     admin.goto("/projects/browse")
     expect(admin.tid("card-a-talk-for-churches-and-civic-clubs")).to_be_visible()
     admin.goto("/applications")
-    decided.get_by_test_id("undo-request").click()
-    expect(admin.tid("listing-request").filter(has_text="A talk for churches")).to_have_count(1)
-    admin.goto("/projects/browse")
-    expect(admin.tid("card-a-talk-for-churches-and-civic-clubs")).to_have_count(0)
-    admin.goto("/applications")
     admin.tid("local-group-request").filter(has_text="People for a Pause Boise").get_by_test_id("accept").click()
-    expect(admin.tid("decided-request").filter(has_text="People for a Pause Boise")).to_contain_text(
-        "Made a local group"
-    )
+    expect(admin.tid("local-group-request").filter(has_text="People for a Pause Boise")).to_have_count(0)
     admin.tid("lead-application").filter(has_text="Darnell Whitaker").get_by_test_id("accept").click()
     expect(admin.tid("lead-application").filter(has_text="Darnell Whitaker")).to_have_count(0)
     admin.shot("manage-admin-decided")
@@ -1322,18 +1391,15 @@ def manage(browser, width, options, shots, errors, emails):
     admin.goto("/manage/start-a-local-group")
     expect(admin.tid("decided-application").filter(has_text="Darnell Whitaker")).to_contain_text("Accepted")
 
-    # Listed in its Manage instead, with its place among the recommended: the request that waited is settled.
+    # Its place among the recommended, in its Manage, whose Save leads back to the project's page (Spec 14.1).
     admin.goto("/manage/a-talk-for-churches-and-civic-clubs")
-    admin.tid("listed").check()
+    expect(admin.tid("listed")).to_be_checked()
     admin.page.locator("input[name=recommended]").fill("3")
     admin.shot("manage-admin-project")
     admin.tid("save").click()
-    expect(admin.tid("saved")).to_be_visible()
-    expect(admin.tid("listed")).to_be_checked()
+    expect(admin.page).to_have_url(URL + "/projects/a-talk-for-churches-and-civic-clubs")
     admin.goto("/")
     expect(admin.tid("join").locator("h3").last).to_have_text("A talk for churches and civic clubs")
-    admin.goto("/applications")
-    expect(admin.tid("listing-request").filter(has_text="A talk for churches")).to_have_count(0)
 
     # Spec 15: an admin names a community's lead, and it is a local group; nobody has that address: it stays one.
     admin.goto("/manage/asheville")
@@ -1343,13 +1409,13 @@ def manage(browser, width, options, shots, errors, emails):
     admin.page.locator("input[name=leadEmail]").fill("curtis@seed.example")
     admin.shot("manage-admin-name-lead")
     admin.tid("save").click()
-    expect(admin.tid("saved")).to_be_visible()
-    expect(admin.page.locator("input[name=leadEmail]")).to_have_value("curtis@seed.example")
-    expect(admin.tid("leadEmail-note")).to_have_count(0)
-    admin.goto("/teams/asheville")
+    expect(admin.page).to_have_url(URL + "/teams/asheville")
     expect(admin.tid("page-head")).to_contain_text("Local group")
     expect(admin.tid("lead")).to_have_text("Curtis Odom")
     expect(admin.tid("become-group")).to_have_count(0)
+    admin.goto("/manage/asheville")
+    expect(admin.page.locator("input[name=leadEmail]")).to_have_value("curtis@seed.example")
+    expect(admin.tid("leadEmail-note")).to_have_count(0)
 
     # Spec 18: "Add to the hub" adds a national team, and a local group for whoever will lead it.
     admin.goto("/manage")
@@ -1422,7 +1488,8 @@ def manage(browser, width, options, shots, errors, emails):
     admin.tid("save-task").click()
     admin.tid("template").check()
     admin.tid("save").click()
-    expect(admin.tid("saved")).to_be_visible()
+    expect(admin.page).to_have_url(URL + "/projects/letter-writing-evening")
+    admin.goto("/manage/letter-writing-evening")
     expect(admin.tid("manage-task")).to_have_count(1)
     expect(admin.tid("manage-end")).to_have_count(0)
     admin.goto("/manage")
@@ -1511,8 +1578,7 @@ def journey(browser, width, options, shots, errors, emails):
     admin = walk("admin")
     admin.goto("/applications")
     admin.tid("local-group-request").filter(has_text="People for a Pause Tulsa").get_by_test_id("accept").click()
-    decided = admin.tid("decided-request").filter(has_text="People for a Pause Tulsa")
-    expect(decided).to_contain_text("Made a local group")
+    expect(admin.tid("local-group-request").filter(has_text="People for a Pause Tulsa")).to_have_count(0)
     olivia.goto("/teams/tulsa")
     expect(olivia.tid("page-head")).to_contain_text("Lead")
     expect(olivia.tid("manage")).to_be_visible()

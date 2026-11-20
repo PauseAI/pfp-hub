@@ -3,11 +3,11 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
-import { decideRequest, undoRequest } from '@/data/hub'
+import { decideRequest } from '@/data/hub'
 import { decide as decideApplication } from '@/data/memberships'
-import { decideGroupRequest, undoGroupRequest } from '@/data/requests'
+import { decideGroupRequest } from '@/data/requests'
 import { notifyApplicant } from '@/lib/applications'
-import { syncGroupLogged, syncRolesLogged } from '@/lib/discord'
+import { syncGroupLogged } from '@/lib/discord'
 import { tellOfDecision, tellOfGroupDecision } from '@/lib/hub'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
@@ -17,7 +17,7 @@ import { oneLine } from '@/lib/text'
 // project and a community's application to become a local group; and on applications to lead
 // a local group. Who may decide is the data-access module's (rules 13, 23, 26, 47 and 48):
 // for anybody else nothing changes, and the list is not found. Each decision is told to the
-// person after the response (Spec 19).
+// person after the response, and none is undone here (Spec 19).
 
 /**
  * Accept or Reject (Decline) of a request, of a person's or of a project's or a team's: its
@@ -43,20 +43,6 @@ export async function acceptRequest(formData: FormData): Promise<void> {
 /** Reject, and Decline: nothing changes, and they may apply, or ask, again. */
 export async function rejectRequest(formData: FormData): Promise<void> {
   await decide(formData, 'rejected')
-}
-
-/** Undo, of a decision: it waits again, and nobody is emailed. */
-export async function undoRequestDecision(formData: FormData): Promise<void> {
-  const person = await requireInHub()
-  const id = oneLine(formData.get('request'))
-  const undone = await undoRequest(person, id)
-  // Whoever was accepted is out of the hub again: their Discord roles end with their memberships.
-  if (undone) after(() => syncRolesLogged(undone.userId))
-  const ofGroup = undone ? null : await undoGroupRequest(person, id)
-  // A project that is unlisted carries no role: its members' roles follow.
-  if (ofGroup) after(() => syncGroupLogged(ofGroup.groupId))
-  revalidatePath('/', 'layout')
-  redirect('/applications#decided')
 }
 
 /**

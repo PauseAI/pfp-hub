@@ -1,4 +1,4 @@
-import type { Group, GroupKind, MembershipStatus, Prisma } from '@/generated/prisma/client'
+import type { Group, MembershipStatus, Prisma } from '@/generated/prisma/client'
 import { isProject, PROJECTS, TEAMS, type Joining } from '@/lib/kinds'
 import type { Person } from './people'
 
@@ -44,7 +44,8 @@ import type { Person } from './people'
  *     the questions its apply page asks, and a quest's steps, with all a step has (its how-to,
  *     an event's day, RSVP and recording, the question of its report; a step of Get started's
  *     button, which admins alone set, as they alone manage Get started). Nobody else changes any
- *     of it, and a lead nothing of a group that is not theirs.
+ *     of it, but a local community's members its description and resources (39), and a lead
+ *     nothing of a group that is not theirs.
  * 11. Admins alone add a group to the hub, name or change its lead (who becomes a member with
  *     that), change its page's address, hide it and show it again, and take it out of the hub.
  *     What is joined by application is added with its lead: the admin who adds it, unless they
@@ -53,7 +54,9 @@ import type { Person } from './people'
  * 12. Anyone signed in applies to what is joined by application (a project, a local group, a
  *     national team, a vacancy), with a text or with their answers to its questions: not to
  *     one they lead, are in or wait on already, and not to a project that has ended, whose
- *     applications that wait are still decided (13). Whoever was rejected applies again.
+ *     applications that wait are still decided (13). Whoever was rejected applies again. An
+ *     application to lead a local group may also name a local community the person is a
+ *     member of, which is kept with its answers (Spec 15).
  * 13. The lead of a group and admins decide its applications: accept or reject one that waits,
  *     and undo a decision, which makes it wait again. Admins alone decide those of a vacancy
  *     (those to lead a local group, in their one list) and of a group without a lead. A
@@ -77,10 +80,10 @@ import type { Person } from './people'
  *     else does.
  * 18. Anyone signed in sends feedback, up to five in 24 hours; admins alone read it, with who
  *     sent it (data/feedback.ts).
- * 19. The lead of a group and admins remove a member of a project or a team: the membership
- *     ends as if there had been none, and whoever was removed may apply, or join, again. An
- *     admin removes anyone, themselves included; nobody removes the group's lead, who is a
- *     member while they lead it (11).
+ * 19. The lead of a group and admins remove a member of a project or a team (of a local
+ *     community, admins alone: 39): the membership ends as if there had been none, and whoever
+ *     was removed may apply, or join, again. An admin removes anyone, themselves included;
+ *     nobody removes the group's lead, who is a member while they lead it (11).
  * 20. A person deletes their own account, in the hub or not, and with it everything the hub
  *     has of them (data/deletion.ts): not while they are an admin or lead a group, which
  *     someone else takes over first. Nobody deletes anyone else's in the hub; the team does, on request,
@@ -103,9 +106,9 @@ import type { Person } from './people'
  * 23. Whoever has signed up applies to the hub, once the application's answers are on their
  *     row: it waits, and they are `applied` until it is decided. Admins alone read the
  *     applications, with all they say and the applicant's address, and decide them: Accept
- *     makes a trial member, Reject leaves them signed up, to apply again. Undo makes a
- *     decision of the last 30 days wait again; whoever was accepted is out of the hub with
- *     that, as in 27.
+ *     makes a trial member, Reject leaves them signed up, to apply again. A decision stands:
+ *     whoever was let in by mistake is taken out (27). Admins read the past applications too,
+ *     newest first.
  * 24. Whoever is invited lets themselves in with one click, a trial member at once: at the
  *     switch, whoever a lead had accepted or who leads a group; later, whoever a lead or an
  *     admin accepts into a project or a team, or names its lead, while they are outside the
@@ -118,7 +121,7 @@ import type { Person } from './people'
  *     neither a template nor anything hidden.
  * 26. A trial member whose month is over, 30 days after they got in, asks to become a member.
  *     Admins alone decide it: Accept makes a member, Decline leaves a trial member, who may
- *     ask again; Undo as in 23, and a member is a trial member again.
+ *     ask again.
  * 27. Admins alone take a person out of the hub: their memberships and applications end, their
  *     open tasks are open again, and they are signed up again, on record as rejected. Not an
  *     admin, and not who leads a group, which someone else leads first.
@@ -170,10 +173,10 @@ import type { Person } from './people'
  *
  * Teams (data/teams.ts; Spec 12, 14 and 15, P 17 to 19), tested in teams.test.ts:
  *
- * 39. A team is managed by its lead, and a local community, which has none, by its creator,
- *     besides admins: where 4, 10, 13 and 19 say "the lead of a group", read for a community
- *     "its creator". A community's creator is no lead: they leave it like any member, and
- *     nobody applies to them. Once it is a local group, its lead manages it alone.
+ * 39. A team is managed by its lead, besides admins. A local community has no lead, and its
+ *     creator no more say than its other members: each of them edits its description and its
+ *     resources while it is not hidden, and nothing else of it; admins alone manage it (they
+ *     remove a member and set all the rest). Once it is a local group, its lead manages it.
  * 40. Anyone in the hub reads a team's page: its description, its lead and size, its projects
  *     (30), and who is in it, each by what they are there, of those who are in the hub; whoever
  *     is in the team or manages it also reads those who are not (6). Its resources and its
@@ -200,14 +203,13 @@ import type { Person } from './people'
  * 47. Admins alone list a project for everyone and unlist it, give it its place among the
  *     recommended ones, and make it a template: never a team's project listed, and none of
  *     these for a quest nobody joins. They decide a request to list one (34): Accept lists
- *     it, Decline leaves it as it is, to be asked again, and whoever asked is told. Undo
- *     makes a decision of the last 30 days wait again, and a project it listed is unlisted.
+ *     it, Decline leaves it as it is, to be asked again, and whoever asked is told. No decision
+ *     of their one list is undone: a project that was listed is unlisted in its Manage.
  * 48. Admins alone make a local community a local group: by accepting its application (43)
  *     with the lead it names, while that lead is in it and in the hub, or by naming its lead
  *     in Manage. It is joined by application from then on, its members stay team members, and
- *     its lead manages it alone (39). Decline leaves it a community, to apply again; whoever
- *     sent it is told, and its new lead. Undo, within 30 days, makes it a community again:
- *     without a lead, joined with one click, and the applications that wait in it go.
+ *     its lead manages it (39). Decline leaves it a community, to apply again; whoever sent it
+ *     is told, and its new lead.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
@@ -220,7 +222,7 @@ type Led = Pick<Group, 'leadId'>
 
 /**
  * What says who manages a group (rules 4, 29 and 39): its lead; of a project also its creator
- * and its team's lead; of a local community its creator.
+ * and its team's lead. A local community has no lead: admins alone manage it.
  */
 export type Managed = Pick<Group, 'kind' | 'leadId' | 'creatorId'> & {
   team: Led | null
@@ -329,19 +331,15 @@ export function statusIn(
 }
 
 /**
- * Rules 4, 5, 10, 29 and 39: an admin, the group's lead, of a project its creator and its
- * team's lead, and of a local community its creator.
+ * Rules 4, 5, 10, 29 and 39: an admin, the group's lead, and of a project its creator and its
+ * team's lead. A local community, which has no lead, admins alone.
  */
 export function canManage(person: Person, group: Managed): boolean {
   if (!inHub(person)) return false
   if (person.isAdmin || group.leadId === person.id) return true
-  if (group.kind === 'local_community') return group.creatorId === person.id
   if (!isProject(group.kind)) return false
   return group.creatorId === person.id || group.team?.leadId === person.id
 }
-
-/** Rules 29 and 39: the kinds whose creator manages them: a project, a local community. */
-const BY_CREATOR = [...PROJECTS, 'local_community'] as const satisfies readonly GroupKind[]
 
 /**
  * The same as a filter: the groups the person manages. A write that carries it changes
@@ -353,11 +351,41 @@ export function managedBy(person: Person): Prisma.GroupWhereInput {
   return {
     OR: [
       { leadId: person.id },
-      { kind: { in: [...BY_CREATOR] }, creatorId: person.id },
+      { kind: { in: [...PROJECTS] }, creatorId: person.id },
       // Only a project has a team.
       { team: { leadId: person.id } },
     ],
   }
+}
+
+/**
+ * Rule 39: whether the person edits a local community's description and resources as one of
+ * its members, who do not manage it: one that is not hidden (14), with their own status in it.
+ */
+export function editsAsMember(
+  person: Person,
+  group: Pick<Group, 'kind' | 'hidden'>,
+  membership: MembershipStatus | null,
+): boolean {
+  return (
+    inHub(person) && group.kind === 'local_community' && !group.hidden && membership === 'member'
+  )
+}
+
+/**
+ * The same as a filter, with what the person manages: the groups whose texts they edit. A
+ * write of anything but a community's description and resources carries `managedBy` instead.
+ */
+export function editedBy(person: Person): Prisma.GroupWhereInput {
+  if (!inHub(person)) return NOTHING
+  // Prisma passes nothing for an empty filter among others: an admin edits everything.
+  if (person.isAdmin) return {}
+  const ofMembers = {
+    kind: 'local_community',
+    hidden: false,
+    memberships: { some: { userId: person.id, status: 'member' } },
+  } satisfies Prisma.GroupWhereInput
+  return { OR: [managedBy(person), ofMembers] }
 }
 
 /**

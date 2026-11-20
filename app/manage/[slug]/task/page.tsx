@@ -97,6 +97,7 @@ export default async function TaskFormPage({
           rows={8}
           maxLength={TEXT_MAX}
           defaultValue={task?.body ?? ''}
+          markdown
           testId="task-body"
         />
         <FormActions>

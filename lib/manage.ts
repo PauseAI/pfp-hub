@@ -51,6 +51,20 @@ export function fieldsOf({ kind, byApplication }: Shaped): readonly ContentField
   return ['name', ...where, 'description', ...asked, 'resources']
 }
 
+/**
+ * What a local community's members edit of it, who do not manage it (data/rules.ts, rule 39):
+ * its description and its resources.
+ */
+export const OF_MEMBERS = ['description', 'resources'] as const satisfies readonly ContentField[]
+
+/** The fields of a group's Manage for the person: all of them, or what a community's member edits. */
+export function editedFieldsOf(group: Shaped & { manages: boolean }): readonly ContentField[] {
+  const fields = fieldsOf(group)
+  return group.manages ? fields : fields.filter((field) => isOfMembers(field))
+}
+
+const isOfMembers = (field: string) => (OF_MEMBERS as readonly string[]).includes(field)
+
 export const NAME_MAX = 100
 export const LINE_MAX = 200
 // Far above any real text: the browser cuts what is pasted beyond it, without a word.
@@ -79,12 +93,23 @@ export function readLink(value: unknown): string | null | undefined {
 export type GroupContent = { name: string } & Partial<Record<Exclude<ContentField, 'name'>, string>>
 
 /**
- * The fields of a group's form; null unless all of it is sound: a name, and a local team's
- * ZIP code (its distances are measured from it).
+ * The fields of a group's form: all it has, or `fields` where the person edits only some of
+ * them (`editedFieldsOf`). Null unless all of it is sound: a name where the form has one, and a
+ * local team's ZIP code (its distances are measured from it).
  */
-export function readContent(group: Shaped, form: FormData): GroupContent | null {
-  const content: GroupContent = { name: '' }
-  for (const field of fieldsOf(group)) {
+export function readContent(group: Shaped, form: FormData): GroupContent | null
+export function readContent(
+  group: Shaped,
+  form: FormData,
+  fields: readonly ContentField[],
+): Partial<GroupContent> | null
+export function readContent(
+  group: Shaped,
+  form: FormData,
+  fields: readonly ContentField[] = fieldsOf(group),
+): Partial<GroupContent> | null {
+  const content: Partial<GroupContent> = {}
+  for (const field of fields) {
     if (field === 'questions') {
       // A form that does not hold the field was opened before the hub had it: its Save must
       // not take back the questions set since, so they are not read, and stay as they are.
@@ -101,7 +126,7 @@ export function readContent(group: Shaped, form: FormData): GroupContent | null 
     if (length(value) > max || (field === 'zip' && !isZip(value))) return null
     content[field] = value
   }
-  return content.name ? content : null
+  return fields.includes('name') && !content.name ? null : content
 }
 
 export type StepContent = {

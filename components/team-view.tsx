@@ -32,14 +32,15 @@ import {
 
 // A team's page (P 19; rule 40), the same for everyone in the hub, top to bottom: the
 // description, what the team does and who should apply, with Join or "Apply to join" for
-// whoever has no part in it, and folded away for whoever is in it, who has "Create team
-// project" there in its place, beside the title; for those the Discord channel, where its
-// projects are talked about too, and the team's resources; its projects, all of them, for a
-// community's members first the quest that comes with a community; who is in it, by what they
-// are there. At the foot, for a community's member its application to become a local group,
-// and Leave (rule 21). Whoever manages it gets Manage beside the link back, with the number of
-// applications that wait. What differs follows from the data (`TeamPage`): nothing here asks
-// who the person is.
+// whoever has no part in it, and folded away for whoever is in it; for those the Discord
+// channel, where its projects are talked about too, and the team's resources; its projects,
+// all of them, for a community's members first the quest that comes with a community, and for
+// whoever is in the team "Create team project" below them (Spec 21.4); who is in it, by what
+// they are there. At the foot, for a community's member its application to become a local
+// group, and Leave (rule 21). Whoever manages it gets Manage beside the link back, with the
+// number of applications that wait, and so does a community's member, who edits its
+// description and resources there (rule 39). What differs follows from the data (`TeamPage`):
+// nothing here asks who the person is.
 
 const NOTES = { lead: 'lead', member: undefined, trial: 'trial team member' }
 
@@ -77,7 +78,7 @@ export function TeamView({
       <Crumb
         href="/teams"
         aside={
-          team.canManage && (
+          team.canEdit && (
             <Link href={managePath(team)} className={`${button.tool} gap-2`} data-testid="manage">
               Manage <WaitingCount count={team.waiting} />
             </Link>
@@ -95,19 +96,7 @@ export function TeamView({
             <HiddenBadge hidden={team.hidden} />
           </>
         }
-        action={
-          inside ? (
-            <Link
-              href={teamProjectPath(team)}
-              className={`${button.primary} min-w-[150px]`}
-              data-testid="create-project"
-            >
-              Create team project
-            </Link>
-          ) : (
-            <JoinTeam team={team} />
-          )
-        }
+        action={!inside && <JoinTeam team={team} />}
       >
         <MetaList>
           {(team.place || team.miles !== null) && (
@@ -163,6 +152,17 @@ export function TeamView({
           </Grid>
         ) : (
           <Empty testId="no-projects">No projects yet.</Empty>
+        )}
+        {inside && (
+          <p className="mt-4">
+            <Link
+              href={teamProjectPath(team)}
+              className={button.secondary}
+              data-testid="create-project"
+            >
+              Create team project
+            </Link>
+          </p>
         )}
       </Block>
 

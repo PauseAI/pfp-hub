@@ -7,7 +7,7 @@ import { countWaiting } from './groups'
 import { createAtFreeAddress, type GroupPlace } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { canManage, IN_HUB, inHub, MANAGED, visibleTo } from './rules'
+import { canManage, editsAsMember, IN_HUB, inHub, MANAGED, visibleTo } from './rules'
 
 // Teams (the project ",create hub v2", Spec 12, 14 and 15; P 17 to 19; rules 39 to 43 of
 // data/rules.ts): what the tab Teams lists, a team's page, creating a local community, and a
@@ -139,6 +139,11 @@ export type TeamPage = TeamCard & {
   /** Its members' Discord channel (Spec 17); null for whoever is not in it. */
   discord: { channelId: string | null } | null
   canManage: boolean
+  /**
+   * Whether its Manage opens for them: they manage it, or it is a local community they are a
+   * member of, whose description and resources each member edits there (rule 39).
+   */
+  canEdit: boolean
   /** Whether Leave is theirs (rule 21): `lead` for its lead, who hands it over first. */
   leave: 'member' | 'lead' | null
   /**
@@ -194,10 +199,29 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     resources: inside || manages ? resources : null,
     discord: inside ? { channelId: discordChannelId } : null,
     canManage: manages,
+    canEdit: manages || editsAsMember(person, row, row.memberships[0]?.status ?? null),
     leave: !inside ? null : role === 'lead' ? 'lead' : 'member',
     becoming:
       row.kind !== 'local_community' || !inside ? null : requests.length > 0 ? 'waiting' : 'open',
   }
+}
+
+/**
+ * Rule 12: the local communities the person is a member of, by name, none that is hidden:
+ * what their application to lead a local group may name (Spec 15). None for whoever is not in
+ * the hub.
+ */
+export async function listOwnCommunities(person: Person): Promise<{ id: string; name: string }[]> {
+  if (!inHub(person)) return []
+  return prisma.group.findMany({
+    where: {
+      kind: 'local_community',
+      hidden: false,
+      memberships: { some: { userId: person.id, status: 'member' } },
+    },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    select: { id: true, name: true },
+  })
 }
 
 export type NewCommunity = { town: string; description: string }

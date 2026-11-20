@@ -30,8 +30,22 @@ import {
   tieTypedChannel,
 } from '@/lib/discord'
 import { isTeam } from '@/lib/kinds'
-import { adminErrorsPath, managePath, stepFormPath, stepPath, taskFormPath } from '@/lib/links'
-import { changed, readContent, readSettings, readStep, readTask } from '@/lib/manage'
+import {
+  adminErrorsPath,
+  groupPath,
+  managePath,
+  stepFormPath,
+  stepPath,
+  taskFormPath,
+} from '@/lib/links'
+import {
+  changed,
+  editedFieldsOf,
+  readContent,
+  readSettings,
+  readStep,
+  readTask,
+} from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
@@ -47,16 +61,17 @@ import { oneLine } from '@/lib/text'
 // project): no button takes typed text away.
 
 /**
- * Saves Manage's form: the content, and for admins the lead, the address, the Discord channel
- * and what they set of a project. Returns where the group now is; a form that cannot be saved
- * goes back to Manage, saying why: of what admins set, each value that was not taken, in
- * Admin.
+ * Saves Manage's form: the content (of a local community, for its member who does not manage
+ * it, its description and resources: rule 39), and for admins the lead, the address, the
+ * Discord channel and what they set of a project. Returns where the group now is; a form that
+ * cannot be saved goes back to Manage, saying why: of what admins set, each value that was not
+ * taken, in Admin.
  */
 async function save(formData: FormData): Promise<GroupPlace> {
   const person = await requireInHub()
   const group = await getManaged(person, { id: oneLine(formData.get('group')) })
   if (!group) redirect('/')
-  const content = readContent(group, formData)
+  const content = readContent(group, formData, editedFieldsOf(group))
   if (!content) redirect(`${managePath(group)}?error=content`)
   if (!(await updateContent(person, group.id, changed(content, formData)))) redirect('/')
   let place: GroupPlace = group
@@ -86,10 +101,10 @@ async function save(formData: FormData): Promise<GroupPlace> {
   return place
 }
 
-/** Save: back to Manage, which says so. */
+/** Save: back to the page it manages, which shows what was saved (a project's, a team's). */
 export async function saveManage(formData: FormData): Promise<void> {
   const group = await save(formData)
-  redirect(`${managePath(group)}?saved=1`)
+  redirect(groupPath(group))
 }
 
 /** A step's line in the list, or "Add a step": on to that step's form, or a new one's. */

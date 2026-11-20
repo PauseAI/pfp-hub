@@ -31,6 +31,7 @@ export default async function EditResourcesPage({ searchParams }: PageProps<'/re
           defaultValue={text ?? ''}
           rows={18}
           maxLength={TEXT_MAX}
+          markdown
           testId="resources-text"
         />
         <FormActions>
