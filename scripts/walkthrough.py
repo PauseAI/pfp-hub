@@ -558,6 +558,13 @@ def teams_checks(w, state, path):
         expect(w.tid("manage")).to_be_visible()
         expect(w.tid("become-group")).to_have_attribute("href", "/teams/asheville/become-a-group")
         expect(w.tid("leave")).to_be_visible()
+        # Spec 17, where Discord is on (the four DISCORD_* set): below her community's channel, the channel of
+        # everyone who organizes locally.
+        if w.tid("discord").count():
+            expect(w.tid("discord").locator("p")).to_have_text(
+                ["People for a Pause Asheville on Discord", "Local organizing on Discord"]
+            )
+            expect(w.tid("open-discord-also")).to_have_attribute("href", re.compile(r"/1573469481710256279$"))
     if state == "active" and path == "/teams/asheville/new-project":
         # The form of "Create a project", with its templates; a team's project is never listed.
         w.tid("template").select_option("template-flyering")
@@ -573,6 +580,8 @@ def teams_checks(w, state, path):
         expect(w.tid("create-project")).to_be_visible()
         expect(w.tid("card-newsletter")).to_contain_text("Your task")
         expect(w.tid("manage")).to_have_count(0)
+        # A national team has its own channel alone.
+        expect(w.tid("open-discord-also")).to_have_count(0)
     if state == "active" and path == "/teams/community-engagement":
         expect(w.tid("page-head")).to_contain_text("Application sent")
         expect(w.tid("pending")).to_contain_text("Alicia usually reviews")
