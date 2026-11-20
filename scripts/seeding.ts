@@ -44,7 +44,11 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   ],
   ['month-end', 'hannah', 'as active, and her trial month is over'],
   ['accepted-nearby', 'marcus', 'just accepted; the Asheville community is 4 miles away'],
-  ['direct-link', 'isaac', 'came in by a direct link: his profile lacks the application’s answers'],
+  [
+    'direct-link',
+    'isaac',
+    'came in by a direct link, which put him into Meet your representative: his profile lacks the application’s answers',
+  ],
   ['invited', 'gloria', 'was in the Madison group before the switch: one button lets her in'],
   [
     'before-switch',
@@ -430,7 +434,8 @@ export async function seed(): Promise<void> {
   })
 
   // Three direct links: one that lets people in, to a project's page, and through which
-  // somebody came; one an admin ended; one whose last day has passed.
+  // somebody came, who is in that project with it (scripts/world.ts); one an admin ended; one
+  // whose last day has passed.
   const workshop = await prisma.directLink.create({
     data: {
       token: 'seed-lobbying-workshop',

@@ -776,6 +776,24 @@ async function main() {
       (await get('/projects/social-media/1', { cookie: second })).status === 200,
     entered.headers.get('location'),
   )
+  const enrolled = (email) =>
+    sql(
+      `select count(*) from memberships m join users u on u.id = m.user_id join groups g on g.id = m.group_id where u.email = '${email}' and g.slug = 'social-media' and m.status = 'member'`,
+    )
+  check(
+    'and makes a member of the project it leads to',
+    enrolled('second@example.com') === '1' &&
+      (await pageAs('/projects/social-media', second)).html.includes('Kept for members'),
+  )
+  const inHub = await signIn('fourth@example.com', '--create', '--admin', '--name', 'Fourth Person')
+  const straightOn = await get(`/join/${token}`, { cookie: inHub })
+  check(
+    'whoever is in the hub already is a member of it by opening the link, and goes straight on',
+    straightOn.status === 307 &&
+      straightOn.headers.get('location') === '/projects/social-media' &&
+      enrolled('fourth@example.com') === '1',
+    straightOn.headers.get('location'),
+  )
   const ended = await post(
     '/direct-links',
     formOf((await pageAs('/direct-links', admin)).html, 'end-form'),
@@ -786,6 +804,18 @@ async function main() {
     ended.status === 303 &&
       (await (await get(`/join/${token}`)).text()).includes('This link has ended.') &&
       !(await (await get(`/join/${token}`)).text()).includes('name="zip"'),
+  )
+  const late = await get(`/join/${token}`, { cookie: admin })
+  sql(
+    "delete from memberships where user_id = (select id from users where email = 'fourth@example.com')",
+  )
+  check(
+    'nor into its project: whoever is in the hub is led to Projects',
+    late.status === 307 &&
+      late.headers.get('location') === '/' &&
+      (await get(`/join/${token}`, { cookie: inHub })).headers.get('location') === '/' &&
+      enrolled('fourth@example.com') === '0',
+    late.headers.get('location'),
   )
   const forgedLink = linkFor('second@example.com', '/teams')
   const forged = formOf(await (await get(forgedLink)).text())

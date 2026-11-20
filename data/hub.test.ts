@@ -705,7 +705,7 @@ describe('rule 25: a direct link lets in whoever opens it signed in, until it en
       to: { kind: 'local_group', slug: group.slug },
     })
     expect(await fresh(member)).toMatchObject({ standing: 'member', directLinkId: null })
-    // The link lets into the hub and nothing else: nobody became a member of its page.
+    // A link to a team lets into the hub and nothing else: nobody became a member of the team.
     expect(await prisma.membership.count({ where: { groupId: group.id } })).toBe(2)
   })
 
@@ -804,6 +804,201 @@ describe('rule 25: a direct link lets in whoever opens it signed in, until it en
     for (const person of [member, declined, await createPerson({ standing: 'signed_up' })]) {
       expect(await isTurnedAway(person)).toBe(false)
     }
+  })
+})
+
+describe('rule 49: a direct link that leads to a project enrolls in it', () => {
+  const link = (token: string, groupId: string, data: { endedAt?: Date; lastDay?: Date } = {}) =>
+    prisma.directLink.create({
+      data: {
+        token,
+        groupId,
+        label: 'A workshop',
+        lastDay: new Date('2099-01-01'),
+        createdById: admin.id,
+        ...data,
+      },
+    })
+  const membershipOf = (person: { id: string }, project: { id: string }) =>
+    prisma.membership.findUnique({
+      where: { userId_groupId: { userId: person.id, groupId: project.id } },
+    })
+  /** Both ways through a link: opened signed in, and by a sign-in link that carries its invitation. */
+  const bothWays = async (person: Person, { id, token }: { id: string; token: string }) => {
+    const opened = await enterByLink(person, token)
+    await redeemSignInToken(await createSignInToken(person.id, 60_000, id))
+    return opened
+  }
+
+  it('makes whoever it lets in a member of the project, also where others apply', async () => {
+    const project = await createGroup({ slug: 'lobbying', leadId: lead.id, discordRoleId: 'role' })
+    const to = { to: { kind: 'quest', slug: 'lobbying' } }
+    const { id } = await link('workshop', project.id)
+    // Signed in, outside the hub: one click lets in, and into the project.
+    for (const standing of ['signed_up', 'invited', 'applied'] as const) {
+      const person = await createPerson({ standing, discordUserId: `discord-${standing}` })
+      expect(await enterByLink(person, 'workshop')).toEqual(to)
+      expect(await fresh(person)).toMatchObject({ standing: 'trial', directLinkId: id })
+      // Where others apply it stands as an acceptance, by the admin who made the link.
+      expect(await membershipOf(person, project)).toMatchObject({
+        status: 'member',
+        trial: false,
+        decidedById: admin.id,
+        decidedAt: expect.any(Date),
+      })
+      // Their Discord role of the project is wanted from then on (rule 15).
+      expect((await discordRolesOf(person.id))?.wanted).toEqual(['role'])
+    }
+    // Signed out: the sign-in link that carries the invitation does both.
+    const newcomer = await createPerson({ standing: 'signed_up', emailVerified: false })
+    expect(await redeemSignInToken(await createSignInToken(newcomer.id, 60_000, id))).toBe(
+      newcomer.id,
+    )
+    expect(await fresh(newcomer)).toMatchObject({ standing: 'trial', directLinkId: id })
+    expect(await membershipOf(newcomer, project)).toMatchObject({ status: 'member' })
+    // In the hub already: opening the link is enough, and nothing else of them changes.
+    expect(await enterByLink(member, 'workshop')).toEqual(to)
+    expect(await fresh(member)).toMatchObject({ standing: 'member', directLinkId: null })
+    expect(await membershipOf(member, project)).toMatchObject({ status: 'member' })
+    // An application of theirs that waits is settled with that, and keeps what they wrote.
+    const applicant = await createPerson({ standing: 'trial' })
+    await createMembership(applicant.id, project.id, 'pending', 'Let me lobby')
+    expect(await enterByLink(applicant, 'workshop')).toEqual(to)
+    expect(await membershipOf(applicant, project)).toMatchObject({
+      status: 'member',
+      applicationText: 'Let me lobby',
+      decidedById: admin.id,
+    })
+    // Whoever is a member stays as they were: opened again, nothing changes.
+    const before = await snapshot()
+    for (const person of [member, applicant]) await enterByLink(person, 'workshop')
+    await enterByLink(await fresh(newcomer), 'workshop')
+    expect(await snapshot()).toBe(before)
+  })
+
+  it('joins a project that anybody joins as Join does, without a decision', async () => {
+    await link('calls', open.id)
+    const person = await createPerson({ standing: 'signed_up' })
+    expect(await enterByLink(person, 'calls')).toEqual({ to: { kind: 'quest', slug: 'calls' } })
+    expect(await membershipOf(person, open)).toMatchObject({
+      status: 'member',
+      decidedAt: null,
+      decidedById: null,
+    })
+  })
+
+  it('enrolls nobody it does not let in, and nobody once it has ended', async () => {
+    const project = await createGroup({ slug: 'lobbying' })
+    const forwarded = await link('forwarded', project.id)
+    // Whoever an admin rejected, or took out of the hub, in the last 30 days (rule 25).
+    const rejected = await createPerson({ standing: 'signed_up' })
+    await prisma.request.create({
+      data: { kind: 'hub', userId: rejected.id, status: 'rejected', decidedAt: ago(3) },
+    })
+    const takenOut = await createPerson({ standing: 'trial', acceptedAt: ago(5) })
+    expect(await takeOut(admin, takenOut.id)).toBe(true)
+    for (const person of [rejected, await fresh(takenOut)]) {
+      await bothWays(person, forwarded)
+      expect((await fresh(person)).standing).toBe('signed_up')
+    }
+    // A link an admin ended, and one whose last day has passed: neither for a newcomer nor
+    // for whoever is in the hub.
+    const ended = await link('ended', project.id, { endedAt: new Date() })
+    const over = await link('over', project.id, { lastDay: ago(2) })
+    const signedUp = await createPerson({ standing: 'signed_up' })
+    for (const person of [signedUp, member]) {
+      for (const one of [ended, over]) expect(await bothWays(person, one)).toBeNull()
+    }
+    expect((await fresh(signedUp)).standing).toBe('signed_up')
+    expect(await prisma.membership.count({ where: { groupId: project.id } })).toBe(0)
+  })
+
+  it('leaves an application that the project rejected as it is', async () => {
+    const project = await createGroup({ slug: 'lobbying', leadId: lead.id })
+    const workshop = await link('workshop', project.id)
+    const applicant = await createPerson({ standing: 'trial' })
+    await createMembership(applicant.id, project.id, 'pending', 'Let me lobby')
+    const mine = (await membershipOf(applicant, project))!
+    expect(await decide(lead, mine.id, 'rejected')).not.toBeNull()
+    // The link still leads to the project's page, where they apply again.
+    expect(await bothWays(applicant, workshop)).toEqual({ to: { kind: 'quest', slug: 'lobbying' } })
+    expect(await membershipOf(applicant, project)).toMatchObject({
+      status: 'rejected',
+      decidedById: lead.id,
+      applicationText: 'Let me lobby',
+    })
+    expect(await fresh(applicant)).toMatchObject({ standing: 'trial', directLinkId: null })
+  })
+
+  it('enrolls in no project that takes nobody any more, and leads to Projects then', async () => {
+    const team = await createGroup({ kind: 'national_team', slug: 'comms' })
+    const made = {
+      hidden: await createGroup({ slug: 'hidden-since' }),
+      template: await createGroup({ slug: 'template-since' }),
+      ended: await createGroup({ slug: 'ended-since' }),
+      ofHiddenTeam: await createGroup({ kind: 'collab', slug: 'of-a-team', teamId: team.id }),
+    }
+    // Each was a page a link may lead to when its link was made.
+    for (const [which, project] of Object.entries(made)) {
+      await createLink(admin, { label: which, slug: project.slug, lastDay: '2099-01-01' })
+    }
+    const links = (await listLinks(admin))!
+    expect(links.map(({ group }) => group?.slug).sort()).toEqual(
+      Object.values(made)
+        .map(({ slug }) => slug)
+        .sort(),
+    )
+    await prisma.group.update({ where: { id: made.hidden.id }, data: { hidden: true } })
+    await prisma.group.update({ where: { id: made.template.id }, data: { template: true } })
+    await prisma.group.update({ where: { id: made.ended.id }, data: { ended: 'cancelled' } })
+    await prisma.group.update({ where: { id: team.id }, data: { hidden: true } })
+    for (const { id, token, label } of links) {
+      // Both ways, for a newcomer and for whoever is in the hub: into the hub, and no further.
+      const newcomer = await createPerson({ standing: 'signed_up' })
+      const invited = await createPerson({ standing: 'signed_up' })
+      expect(await enterByLink(newcomer, token), label).toEqual({ to: null })
+      expect(await enterByLink(member, token), label).toEqual({ to: null })
+      await redeemSignInToken(await createSignInToken(invited.id, 60_000, id))
+      await redeemSignInToken(await createSignInToken(member.id, 60_000, id))
+      for (const person of [newcomer, invited]) {
+        expect(await fresh(person), label).toMatchObject({ standing: 'trial', directLinkId: id })
+      }
+    }
+    // Nor by a link that was made for what no link may lead to: a quest nobody joins, a vacancy.
+    const everyone = await createGroup({ enrolls: 'everyone', slug: 'everyone-quest' })
+    const vacancy = await createGroup({ kind: 'vacancy', slug: 'a-vacancy' })
+    for (const page of [everyone, vacancy]) {
+      await link(page.slug, page.id)
+      expect(await enterByLink(member, page.slug)).toEqual({ to: null })
+    }
+    const pages = [...Object.values(made), everyone, vacancy].map(({ id }) => id)
+    expect(await prisma.membership.count({ where: { groupId: { in: pages } } })).toBe(0)
+  })
+
+  it('enrolls in a team’s project only whoever is in its team, and in no team', async () => {
+    const team = await createGroup({ kind: 'national_team', slug: 'comms' })
+    const project = await createGroup({ kind: 'collab', slug: 'newsletter', teamId: team.id })
+    const ofTeam = await link('newsletter', project.id)
+    const toTeam = await link('comms', team.id)
+    const inTeam = await createPerson({ standing: 'trial' })
+    await createMembership(inTeam.id, team.id, 'member')
+    // Whoever is not in the team is led to the project's page, which says how to get in (rule 32).
+    const newcomer = await createPerson({ standing: 'signed_up' })
+    for (const person of [newcomer, member]) {
+      expect(await bothWays(person, ofTeam)).toEqual({ to: { kind: 'collab', slug: 'newsletter' } })
+      expect(await membershipOf(person, project)).toBeNull()
+    }
+    expect(await bothWays(inTeam, ofTeam)).toEqual({ to: { kind: 'collab', slug: 'newsletter' } })
+    expect(await membershipOf(inTeam, project)).toMatchObject({ status: 'member' })
+    // A link to a team leads to its page, where it is joined as by anyone.
+    const other = await createPerson({ standing: 'signed_up' })
+    for (const person of [other, member]) {
+      expect(await bothWays(person, toTeam)).toEqual({
+        to: { kind: 'national_team', slug: 'comms' },
+      })
+      expect(await membershipOf(person, team)).toBeNull()
+    }
+    expect((await fresh(other)).standing).toBe('trial')
   })
 })
 

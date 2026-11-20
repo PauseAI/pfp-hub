@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
 import { FormActions, FormCard, TextField } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { NameField, ZipField } from '@/components/profile'
@@ -6,6 +7,7 @@ import { button, PageHead, PrivacyLink } from '@/components/ui'
 import { AccountFoot, WhoSees } from '@/components/way-in'
 import { enterByLink, findOpenLink, isTurnedAway } from '@/data/direct-links'
 import { inHub } from '@/data/rules'
+import { syncRolesLogged } from '@/lib/discord'
 import { groupPath } from '@/lib/links'
 import { currentPerson } from '@/lib/session'
 import { joinByDirectLink, signUpByDirectLink } from '../actions'
@@ -20,17 +22,22 @@ const NOTICES: Record<string, string> = {
 // in, one button, "Join the volunteer hub": a trial member at once, and on to the page the
 // link leads to. Signed out, the form to sign up or in right there (name, email, ZIP code),
 // answered with "Check your inbox." for every address: the email's link carries the
-// invitation, so that only a proven address gets in. Whoever is in the hub already goes
-// straight on. Whoever an admin rejected or took out of the hub in the last 30 days, the link
-// turns away (rule 25): signed in, they get the application in place of the button. The page
-// names nothing of the hub: not the link's label, not where it leads. A link that has ended,
-// and one that never was, say the same.
+// invitation, so that only a proven address gets in. A link that leads to a project makes
+// whoever it lets in a member of it (rule 49). Whoever is in the hub already goes straight
+// on, a member of that project by having opened the link: the one page of the hub whose
+// opening changes something, for whoever is signed in and in the hub alone. Whoever an admin
+// rejected or took out of the hub in the last 30 days, the link turns away (rule 25): signed
+// in, they get the application in place of the button. The page names nothing of the hub:
+// not the link's label, not where it leads. A link that has ended, and one that never was,
+// say the same.
 export default async function DirectLinkPage({ params, searchParams }: PageProps<'/join/[token]'>) {
   const { token } = await params
   const { sent, error } = await searchParams
   const person = await currentPerson()
   if (person && inHub(person)) {
     const entered = await enterByLink(person, token)
+    // A member of the link's project from here on: their Discord roles begin.
+    if (entered) after(() => syncRolesLogged(person.id))
     redirect(entered?.to ? groupPath(entered.to) : '/')
   }
   const link = await findOpenLink(token)

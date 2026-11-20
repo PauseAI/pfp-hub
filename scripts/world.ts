@@ -691,7 +691,8 @@ export const PROJECTS: readonly Project[] = [
         report: 'Who did you meet, what did they say, and what did they ask you for?',
       },
     ],
-    members: ['laura', 'darnell', 'rob', 'greg'],
+    // Isaac came in by the direct link that leads here, and is in it with that (rule 49).
+    members: ['laura', 'darnell', 'rob', 'greg', 'isaac'],
     done: { laura: [0, 1], darnell: [0, 1, 2, 3], rob: [0, 1, 2], greg: [0] },
     reports: {
       darnell:

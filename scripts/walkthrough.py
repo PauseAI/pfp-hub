@@ -871,13 +871,17 @@ def story(browser, width, options, shots, errors, emails):
     invited.shot("story-invited-answers")
     invited.close()
 
-    # A direct link, signed in: one button, a trial member at once, and on to its page.
+    # A direct link, signed in: one button, a trial member at once, and on to its page: a project's, which he is in
+    # with that (rule 49).
     before = walk("before-switch")
     before.goto("/join/seed-lobbying-workshop")
     before.shot("story-direct-link-signed-in")
     before.tid("join-hub").click()
     expect(before.page).to_have_url(URL + "/projects/meet-your-representative")
     expect(before.tid("tabs")).to_be_visible()
+    expect(before.tid("progress")).to_have_text("Quest · 0 of 4 done")
+    expect(before.tid("join")).to_have_count(0)
+    before.shot("story-direct-link-enrolled")
     before.goto("/join/seed-lobbying-workshop")
     expect(before.page).to_have_url(URL + "/projects/meet-your-representative")
     before.close()

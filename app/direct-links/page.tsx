@@ -8,6 +8,7 @@ import { listLinkPages, listLinks } from '@/data/direct-links'
 import { hubToday } from '@/lib/days'
 import { env } from '@/lib/env'
 import { eventDayLabel } from '@/lib/format'
+import { isProject } from '@/lib/kinds'
 import { directLinkPath, profilePath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { endDirectLink, makeLink } from './actions'
@@ -21,9 +22,10 @@ const dayFrom = (days: number) =>
 // Direct links (the project ",create hub v2", Spec 8), from "Add to the hub", where only
 // admins have them; anybody else finds nothing here. A link lets into the hub, without an
 // application, whoever a human has vetted already: the attendees of a workshop, say. The
-// form makes one, with a label for the admins, the page it leads on to (a project, a team;
-// none: Projects) and its last day, 30 days on unless they change it. Below, every link:
-// its address to copy, who came in through it, and End, which lets nobody in from then.
+// form makes one, with a label for the admins, the page it leads on to (a project, which it
+// also enrolls in: rule 49; a team; none: Projects) and its last day, 30 days on unless they
+// change it. Below, every link: its address to copy, whether it enrolls in a project or leads
+// to a team, who came in through it, and End, which lets nobody in from then.
 export default async function DirectLinksPage({ searchParams }: PageProps<'/direct-links'>) {
   const person = await requireInHub()
   const [links, pages] = await Promise.all([listLinks(person), listLinkPages(person)])
@@ -85,7 +87,8 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
                     <span className="text-[19px] font-extrabold">{link.label}</span>
                     <span className="block text-[15px] text-muted">
                       {[
-                        link.group ? `leads to ${link.group.name}` : null,
+                        link.group &&
+                          `${isProject(link.group.kind) ? 'enrolls in' : 'leads to'} ${link.group.name}`,
                         STATE[link.state] ?? `through ${eventDayLabel(link.lastDay)}`,
                       ]
                         .filter(Boolean)

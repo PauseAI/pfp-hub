@@ -78,6 +78,10 @@ describe('the seed', () => {
     const linked = await person('isaac')
     expect(linked).toMatchObject({ standing: 'trial', about: null, hours: null, interests: [] })
     expect(linked.directLink).toMatchObject({ endedAt: null })
+    // The link leads to a project, and put him into it (rule 49).
+    expect(linked.memberships).toMatchObject([
+      { status: 'member', groupId: linked.directLink?.groupId },
+    ])
     // In a local group before the switch: invited.
     const invited = await person('gloria')
     expect(invited.standing).toBe('invited')

@@ -33,9 +33,10 @@ import type { Person } from './people'
  * 7. Everyone signed in is a member of Get started (`enrolls`), without joining it and without
  *    a membership of their own, and nobody leaves it. Anyone signed in joins what is not
  *    joined by application at once, with one click, until it has ended: a project, a local
- *    community. Everything else is joined by an application that its lead accepts. Being in
- *    Get started or in a project anybody joins shows nobody to anybody: not in a list of its
- *    members, not by opening a profile to those who are in it too.
+ *    community. Everything else is joined by an application that its lead accepts, or by a
+ *    direct link that leads to it (49). Being in Get started or in a project anybody joins
+ *    shows nobody to anybody: not in a list of its members, not by opening a profile to those
+ *    who are in it too.
  * 8. A member marks their own progress on the steps of their quest, and everyone on those of
  *    Get started: nobody else's, and not on the steps of a quest they are not a member of.
  * 9. A person changes their own profile, and of it only their name, ZIP code and the
@@ -78,7 +79,7 @@ import type { Person } from './people'
  *     (data/announcement.ts), and change the Resources page (data/resources.ts).
  * 17. An admin joins what is joined by application, but a vacancy, at once, without an
  *     application: a member from then on, like one whose application was accepted. Nobody
- *     else does.
+ *     else does, but by a direct link to a project (49).
  * 18. Anyone signed in, in the hub or before it (22), sends feedback, with its kind, up to five
  *     in 24 hours; admins alone read it, with who sent it (data/feedback.ts).
  * 19. The lead of a group and admins remove a member of a project or a team (of a local
@@ -119,9 +120,10 @@ import type { Person } from './people'
  *     link that carries its invitation, through its last day and until an admin ends it.
  *     Admins alone make one, read them with who came in through each, and end one. It leads
  *     on to a page the newcomer opens or to none: a team, or a project that takes people, and
- *     neither a template nor anything hidden. It turns away whoever an admin rejected or took
- *     out of the hub in the last 30 days, also once they have applied again: they get the
- *     application in its place, and are told nothing of the page it leads to.
+ *     neither a template nor anything hidden, as that page stands when the link is opened. It
+ *     turns away whoever an admin rejected or took out of the hub in the last 30 days, also
+ *     once they have applied again: they get the application in its place, and are told
+ *     nothing of the page it leads to. Into a project it also enrolls (49).
  * 26. A trial member whose month is over, 30 days after they got in, asks to become a member.
  *     Admins alone decide it: Accept makes a member, Decline leaves a trial member, who may
  *     ask again.
@@ -213,6 +215,18 @@ import type { Person } from './people'
  *     in Manage. It is joined by application from then on, its members stay team members, and
  *     its lead manages it (39). Decline leaves it a community, to apply again; whoever sent it
  *     is told, and its new lead.
+ *
+ * A direct link into a project (data/direct-links.ts; Spec 8), tested in hub.test.ts:
+ *
+ * 49. A direct link that leads to a project makes a member of that project, at once, whoever
+ *     it lets in (25) and whoever opens it in the hub already, or signs in there with a link
+ *     that carries its invitation: also where others apply, and an application of theirs that
+ *     waits is settled with that. Only while the link lets people in and the project takes
+ *     people: into one that was hidden, made a template or ended since, it enrolls nobody,
+ *     and leads to Projects. Only whoever is in the hub: nobody the link turns away; and of a
+ *     team's project only whoever is in its team (32). An application to the project that was
+ *     rejected stays rejected: they apply again, as anyone. A link to a team enrolls nobody:
+ *     a team is joined on its page.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
@@ -409,7 +423,7 @@ export function visibleTo(person: Person, inCommunity = false): Prisma.GroupWher
 }
 
 /** Rule 32: the groups the person may get into, as far as a team decides it. */
-export function joinableBy(person: Person): Prisma.GroupWhereInput {
+export function joinableBy(person: Pick<Person, 'id'>): Prisma.GroupWhereInput {
   return {
     template: false,
     OR: [

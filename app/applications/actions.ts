@@ -7,7 +7,7 @@ import { decideRequest } from '@/data/hub'
 import { decide as decideApplication } from '@/data/memberships'
 import { decideGroupRequest } from '@/data/requests'
 import { notifyApplicant } from '@/lib/applications'
-import { syncGroupLogged } from '@/lib/discord'
+import { syncGroupLogged, syncRolesLogged } from '@/lib/discord'
 import { tellOfDecision, tellOfGroupDecision } from '@/lib/hub'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
@@ -28,6 +28,8 @@ async function decide(formData: FormData, status: 'accepted' | 'rejected'): Prom
   const id = oneLine(formData.get('request'))
   const decision = await decideRequest(person, id, status)
   if (decision) after(() => tellOfDecision(decision))
+  // In the hub from here on: the Discord roles of what they were in before it begin (rule 15).
+  if (decision?.status === 'accepted') after(() => syncRolesLogged(decision.person.id))
   const ofGroup = decision ? null : await decideGroupRequest(person, id, status)
   if (ofGroup) after(() => tellOfGroupDecision(ofGroup))
   if (ofGroup && status === 'accepted') after(() => syncGroupLogged(ofGroup.group.id))

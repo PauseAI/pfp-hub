@@ -20,7 +20,8 @@ import {
 
 // Where a membership begins and ends (for the Discord roles: README, Discord): it begins in
 // `decide` (Accept), in `joinOpen` (Join, of what anybody joins), in `admitAdmin` (an admin's
-// Join of what others apply to) and, for a lead, in `addGroup`, `updateSettings` and
+// Join of what others apply to), in `enterByLink` of data/direct-links.ts (a direct link to a
+// project: rule 49) and, for a lead, in `addGroup`, `updateSettings` and
 // `makeLocalGroup` of data/manage.ts (a community's lead, named or accepted with its
 // application: data/requests.ts); it ends in `undoDecision` (Undo of an acceptance: rejecting someone accepted
 // is Undo, then Reject), in `removeMember` (Remove, beside a member in Manage), in `leave`

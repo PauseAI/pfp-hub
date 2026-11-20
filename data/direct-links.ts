@@ -1,20 +1,21 @@
 import { randomBytes } from 'node:crypto'
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
 import { dayOfDate, hubToday } from '@/lib/days'
-import { PROJECTS, TEAMS } from '@/lib/kinds'
+import { isProject, PROJECTS, TEAMS } from '@/lib/kinds'
 import { enterHub, turnedAway } from './hub'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { IN_HUB, isAdmin, SHOWN } from './rules'
+import { IN_HUB, isAdmin, joinableBy, SHOWN } from './rules'
 
-// Direct links (the project ",create hub v2", Spec 8; rule 25): a link that lets into the
-// hub whom a human has vetted already, the attendees of an event, say. An admin makes one,
-// with the page it leads on to and its last day, sees who came in through it, and ends it.
-// Whoever opens it signed in gets in with one click; whoever is not asks for a sign-in link
-// that carries its invitation (data/sign-in-links.ts), so that only a proven address gets in.
-// Whoever an admin rejected or took out of the hub in the last 30 days it turns away, by
-// either way (`turnedAway` in data/hub.ts): they get the application, as without a link. The
-// link lets into the hub and nothing else: its page is joined there as by anyone.
+// Direct links (the project ",create hub v2", Spec 8; rules 25 and 49): a link that lets
+// into the hub whom a human has vetted already, the attendees of an event, say. An admin makes
+// one, with the page it leads on to and its last day, sees who came in through it, and ends
+// it. Whoever opens it signed in gets in with one click; whoever is not asks for a sign-in
+// link that carries its invitation (data/sign-in-links.ts), so that only a proven address gets
+// in. Whoever an admin rejected or took out of the hub in the last 30 days it turns away, by
+// either way (`turnedAway` in data/hub.ts): they get the application, as without a link. A
+// link that leads to a project also makes whoever is in the hub a member of it (`enroll`,
+// rule 49); a team is joined on its page as by anyone.
 
 /** Where a direct link leads on to once somebody is in: a project's or a team's page, or none. */
 export type LinkPlace = { kind: GroupKind; slug: string } | null
@@ -35,11 +36,62 @@ export async function findOpenLink(token: string): Promise<{ id: string } | null
 }
 
 /**
+ * What a link may lead on to (rule 25): a page that whoever came in through it opens, a team
+ * or a project that takes people. No template, nothing hidden, no project that has ended, and
+ * neither of the quests nobody joins: the newcomer would meet a page they may not open, or
+ * nothing to do there.
+ */
+const LINK_PAGE = {
+  ...SHOWN,
+  OR: [
+    { kind: { in: [...TEAMS] } },
+    { kind: { in: [...PROJECTS] }, template: false, ended: null, enrolls: null },
+  ],
+} satisfies Prisma.GroupWhereInput
+
+/**
+ * Rule 49: makes a person a member of the project a direct link leads to, at once, also where
+ * others apply: an application of theirs that waits is settled with that, and stands as
+ * accepted by the admin who made the link (`deciderId`). Of a team's project only whoever is in
+ * its team (rule 32). Whoever is a member stays as they were, and so does an application that
+ * was rejected: a link undoes nobody's no. For the transaction that has found the link open,
+ * the person in the hub, and the project one a link may lead to (`LINK_PAGE`).
+ */
+async function enroll(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  project: { id: string; byApplication: boolean },
+  deciderId: string | null,
+): Promise<void> {
+  const takes = await tx.group.count({
+    where: { id: project.id, AND: [joinableBy({ id: userId })] },
+  })
+  if (takes === 0) return
+  // Where others apply, it is an acceptance, which its Manage shows as one; elsewhere a Join.
+  const member = {
+    status: 'member',
+    ...(project.byApplication && { decidedAt: new Date(), decidedById: deciderId }),
+  } as const
+  await tx.membership.updateMany({
+    where: { userId, groupId: project.id, status: 'pending' },
+    data: member,
+  })
+  // ON CONFLICT DO NOTHING: a member stays as they were, a rejected application rejected.
+  await tx.membership.createMany({
+    data: [{ userId, groupId: project.id, ...member }],
+    skipDuplicates: true,
+  })
+}
+
+/**
  * Lets a person in through the link `which`, if it lets people in: a trial member from now,
  * who came in through it, unless they are in the hub already or it turns them away (rule
- * 25), who stay as they were. Returns where the link leads on, for whoever is in the hub then:
- * whom it turned away it tells no page of the hub (rule 22). Null, changing nothing, for a
- * link that has ended or never was.
+ * 25), who stay as they were. Whoever is in the hub then, it makes a member of the project it
+ * leads to (rule 49). Returns where the link leads on, for whoever is in the hub then: whom it
+ * turned away it tells no page of the hub (rule 22), and enrolls nowhere. Where it leads is
+ * its page as it stands now: none (Projects) for one that a link may lead to no more
+ * (`LINK_PAGE`: hidden, made a template or ended since), where it enrolls nobody either. Null,
+ * changing nothing, for a link that has ended or never was.
  */
 function enterBy(
   userId: string,
@@ -48,27 +100,35 @@ function enterBy(
   return prisma.$transaction(async (tx) => {
     const link = await tx.directLink.findFirst({
       where: { ...which, ...open() },
-      select: { id: true, group: { select: place } },
+      select: { id: true, groupId: true, createdById: true },
     })
     if (!link) return null
     const entered = await enterHub(tx, userId, ['signed_up', 'invited', 'applied'], link.id)
     const inside = entered || (await tx.user.count({ where: { id: userId, ...IN_HUB } })) > 0
-    return { to: inside ? link.group : null }
+    if (!inside || !link.groupId) return { to: null }
+    const page = await tx.group.findFirst({
+      where: { id: link.groupId, ...LINK_PAGE },
+      select: { id: true, byApplication: true, ...place },
+    })
+    if (!page) return { to: null }
+    if (isProject(page.kind)) await enroll(tx, userId, page, link.createdById)
+    return { to: { kind: page.kind, slug: page.slug } }
   })
 }
 
 /**
- * Rule 25: whoever opens a direct link signed in gets in with one click, "Join the volunteer
- * hub". Whoever is in the hub already is only told where the link leads, and whom it turns
- * away not even that.
+ * Rules 25 and 49: whoever opens a direct link signed in gets in with one click, "Join the
+ * volunteer hub", and into the project it leads to. Whoever is in the hub already is a member
+ * of that project by opening it, and is told where the link leads; whom it turns away is told
+ * nothing. With a membership begin the person's Discord roles (the caller's `syncRolesLogged`).
  */
 export function enterByLink(person: Person, token: string): Promise<{ to: LinkPlace } | null> {
   return enterBy(person.id, { token })
 }
 
 /**
- * Rule 25: the same for whoever has just signed in with a link that carries the invitation
- * (data/sign-in-links.ts, which has proven their address).
+ * Rules 25 and 49: the same for whoever has just signed in with a link that carries the
+ * invitation (data/sign-in-links.ts, which has proven their address).
  */
 export function enterByInvitation(
   userId: string,
@@ -85,20 +145,6 @@ export function enterByInvitation(
 export async function isTurnedAway(person: Person): Promise<boolean> {
   return (await prisma.user.count({ where: { id: person.id, ...turnedAway() } })) > 0
 }
-
-/**
- * What a link may lead on to (rule 25): a page that whoever came in through it opens, a team
- * or a project that takes people. No template, nothing hidden, no project that has ended, and
- * neither of the quests nobody joins: the newcomer would meet a page they may not open, or
- * nothing to do there.
- */
-const LINK_PAGE = {
-  ...SHOWN,
-  OR: [
-    { kind: { in: [...TEAMS] } },
-    { kind: { in: [...PROJECTS] }, template: false, ended: null, enrolls: null },
-  ],
-} satisfies Prisma.GroupWhereInput
 
 /** Rule 25: the pages a link may lead on to, by name, for the admins' form. Null for anybody else. */
 export async function listLinkPages(person: Person) {

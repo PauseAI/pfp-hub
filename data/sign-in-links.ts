@@ -12,7 +12,7 @@ const hash = (token: string) => createHash('sha256').update(token).digest('hex')
 /**
  * A new single-use token for this person; it goes into the link and is not stored.
  * `directLinkId` makes it carry that direct link's invitation (Spec 8): signing in with it
- * lets the person into the hub.
+ * lets the person into the hub, and into the project the direct link leads to.
  */
 export async function createSignInToken(
   userId: string,
@@ -72,8 +72,9 @@ export async function findSignInLink(token: string, next = '/'): Promise<SignInL
  * Uses the link up: the id of the person it signs in, or null if it is unknown, expired or
  * already used. One statement decides, so of two requests with the same token one wins.
  * Having followed the emailed link proves the address is theirs; a link that carries a direct
- * link's invitation lets them into the hub with that, while the direct link lets people in
- * (rule 25).
+ * link's invitation lets them into the hub with that, and into the project it leads to, while
+ * the direct link lets people in (rules 25 and 49). Its button leads on to the direct link's
+ * page, which brings their Discord roles up to date (app/join/[token]/page.tsx).
  */
 export async function redeemSignInToken(token: string): Promise<string | null> {
   const tokenHash = hash(token)
