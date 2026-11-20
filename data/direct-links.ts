@@ -5,7 +5,7 @@ import { PROJECTS, TEAMS } from '@/lib/kinds'
 import { enterHub, turnedAway } from './hub'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { isAdmin, SHOWN } from './rules'
+import { IN_HUB, isAdmin, SHOWN } from './rules'
 
 // Direct links (the project ",create hub v2", Spec 8; rule 25): a link that lets into the
 // hub whom a human has vetted already, the attendees of an event, say. An admin makes one,
@@ -37,7 +37,8 @@ export async function findOpenLink(token: string): Promise<{ id: string } | null
 /**
  * Lets a person in through the link `which`, if it lets people in: a trial member from now,
  * who came in through it, unless they are in the hub already or it turns them away (rule
- * 25), who stay as they were. Returns where the link leads on; null, changing nothing, for a
+ * 25), who stay as they were. Returns where the link leads on, for whoever is in the hub then:
+ * whom it turned away it tells no page of the hub (rule 22). Null, changing nothing, for a
  * link that has ended or never was.
  */
 function enterBy(
@@ -50,14 +51,16 @@ function enterBy(
       select: { id: true, group: { select: place } },
     })
     if (!link) return null
-    await enterHub(tx, userId, ['signed_up', 'invited', 'applied'], link.id)
-    return { to: link.group }
+    const entered = await enterHub(tx, userId, ['signed_up', 'invited', 'applied'], link.id)
+    const inside = entered || (await tx.user.count({ where: { id: userId, ...IN_HUB } })) > 0
+    return { to: inside ? link.group : null }
   })
 }
 
 /**
  * Rule 25: whoever opens a direct link signed in gets in with one click, "Join the volunteer
- * hub". Whoever is in the hub already is only told where the link leads.
+ * hub". Whoever is in the hub already is only told where the link leads, and whom it turns
+ * away not even that.
  */
 export function enterByLink(person: Person, token: string): Promise<{ to: LinkPlace } | null> {
   return enterBy(person.id, { token })

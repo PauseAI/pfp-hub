@@ -773,10 +773,9 @@ describe('rule 25: a direct link lets in whoever opens it signed in, until it en
       [await fresh(again), 'applied'],
     ] as const) {
       expect(await isTurnedAway(person)).toBe(true)
-      // Signed in, the link changes nothing for them: its page sends them to the application.
-      expect(await enterByLink(person, 'forwarded')).toEqual({
-        to: { kind: 'local_group', slug: group.slug },
-      })
+      // Signed in, the link changes nothing for them, and says nothing of the page it leads to,
+      // which is the hub's: its own page sends them to the application.
+      expect(await enterByLink(person, 'forwarded')).toEqual({ to: null })
       // Signed out, the sign-in link that carries its invitation signs in, and lets nobody in.
       expect(await redeemSignInToken(await createSignInToken(person.id, 60_000, id))).toBe(
         person.id,
@@ -790,8 +789,19 @@ describe('rule 25: a direct link lets in whoever opens it signed in, until it en
     expect(await isTurnedAway(earlier)).toBe(false)
     expect(await enterByLink(earlier, 'forwarded')).not.toBeNull()
     expect(await fresh(earlier)).toMatchObject({ standing: 'trial', directLinkId: id })
-    // Nobody else is turned away: never rejected, or accepted.
-    for (const person of [member, await createPerson({ standing: 'signed_up' })]) {
+    // Nobody else is turned away: never rejected, or accepted; nor a trial member whose request
+    // to become a member was declined, which is no rejection from the hub.
+    const declined = await createPerson({ standing: 'trial', acceptedAt: ago(40) })
+    await prisma.request.create({
+      data: {
+        kind: 'member',
+        userId: declined.id,
+        status: 'rejected',
+        decidedAt: ago(1),
+        decidedById: admin.id,
+      },
+    })
+    for (const person of [member, declined, await createPerson({ standing: 'signed_up' })]) {
       expect(await isTurnedAway(person)).toBe(false)
     }
   })

@@ -14,6 +14,7 @@ import {
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { createProject, getProject } from './projects'
+import { editsAsMember } from './rules'
 import { createCommunity, getTeam, listOwnCommunities, listTeams, requestLocalGroup } from './teams'
 
 // One test per rule of teams (data/rules.ts, 39 to 43; the project ",create hub v2", Spec 12,
@@ -149,6 +150,34 @@ describe('rule 39: a team is managed by its lead; a local community, which has n
     for (const slug of ['greenville', 'comms']) {
       expect(await getManaged(creator, { slug })).toBeNull()
       expect((await getTeam(creator, slug))?.canEdit).toBe(false)
+    }
+  })
+
+  it('counts as one who edits a community only its member in the hub, while it shows: of no other team, and not while a row of theirs is no membership', async () => {
+    // The rule as a team's page asks it, for its Manage button (`canEdit`).
+    const shown = { kind: 'local_community', hidden: false } as const
+    expect(editsAsMember(member, shown, 'member')).toBe(true)
+    expect(editsAsMember(member, shown, null)).toBe(false)
+    expect(editsAsMember(member, shown, 'pending')).toBe(false)
+    expect(editsAsMember(member, { ...shown, hidden: true }, 'member')).toBe(false)
+    expect(editsAsMember({ ...member, standing: 'invited' }, shown, 'member')).toBe(false)
+    for (const kind of ['local_group', 'national_team', 'collab'] as const) {
+      expect(editsAsMember(member, { kind, hidden: false }, 'member')).toBe(false)
+    }
+    // A member of a local group or a national team who does not manage it has no Manage.
+    await createMembership(member.id, group.id, 'member')
+    await createMembership(member.id, comms.id, 'member')
+    for (const slug of ['greenville', 'comms']) {
+      expect((await getTeam(member, slug))?.canEdit).toBe(false)
+      expect(await getManaged(member, { slug })).toBeNull()
+    }
+    // Nobody applies to a community: were there a row of somebody's that is no membership, it
+    // would edit nothing.
+    for (const status of ['pending', 'rejected'] as const) {
+      const person = await createPerson({ name: status })
+      await createMembership(person.id, community.id, status)
+      expect(await getManaged(person, { slug: 'asheville' })).toBeNull()
+      expect(await updateContent(person, community.id, { description: 'Mine' })).toBe(false)
     }
   })
 

@@ -121,7 +121,7 @@ import type { Person } from './people'
  *     on to a page the newcomer opens or to none: a team, or a project that takes people, and
  *     neither a template nor anything hidden. It turns away whoever an admin rejected or took
  *     out of the hub in the last 30 days, also once they have applied again: they get the
- *     application in its place.
+ *     application in its place, and are told nothing of the page it leads to.
  * 26. A trial member whose month is over, 30 days after they got in, asks to become a member.
  *     Admins alone decide it: Accept makes a member, Decline leaves a trial member, who may
  *     ask again.
