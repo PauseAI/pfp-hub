@@ -184,7 +184,7 @@ The walkthrough (Spec 22) holds what holds for any page: it signs in as each of 
 
 How a database of the hub of before v2 (`main` at `1795811`) becomes v2's (Spec 11, 13): `prisma migrate deploy`, which the container runs at every start, applies the migration `hub_v2` and whatever follows it. `CLAUDE.md`, The data, has the table of what each kind became.
 
-1. It is one migration, written by hand, and it does not go back: after it the code of before v2 (`main` at `1795811`) cannot run on the database. The way back is a dump taken before it (Backups, 4).
+1. It is one migration, written by hand, and it does not go back: after it the code of before v2 (`main` at `1795811`) cannot run on the database: it starts, and its pages of streams and groups answer 500. The way back is the deployment of before it, then a dump taken before it, restored by Backups, 4.
 2. What it changes of what is there, besides the kinds: a stream's three days are dropped (one whose last day had passed in the hub's day becomes a past project, `ended = done`; one that was closed for applications takes them again); a local group's meeting line and Luma link are dropped as columns and stand first in its `resources`, as "Next meeting: …" and the link, for its members; Getting started is named "Get started" if it still had its name; every vacancy but `start-a-local-group` is hidden; admins get `standing = member`, whoever a lead accepted into a stream or a local group, or leads one, `invited`, everyone else `signed_up`. It adds one row: the quest that comes with a local community, without steps, at `local-organizing` or the next free address. Nothing else is written, and no row is deleted.
 3. Later migrations change what was there too, each named in the test: `how_tos` (11-20; Spec 14.2) moves the link of a step's button into its how-to, as its last line, worded as the button was ("[Open house.gov](…)"), but of Get started's steps, which keep their buttons, and of an event, which keeps its link to RSVP. On the hub of before v2 that was one step, Town halls' first. A step had no resources there, and no task existed.
 4. Its test, `prisma/switch.test.ts`, is in `npm test`: it builds a database at the last migration of before v2 (`MAIN` in the test), loads `test/fixtures/main-database.sql` into it, applies the migrations since, and holds the result against Spec 11 and 13: every row of every table is still there with all the test does not name as changed (`CHANGED`, `GONE`), the schema is reached with nothing left over, and each person and group is where it belongs. A migration that an item adds runs there too: if it changes what was there, it says so in the test.
@@ -291,7 +291,21 @@ DATABASE_URL="$DATABASE_PUBLIC_URL" BETTER_AUTH_URL=https://<the hub's address> 
 1. Hourly: the Railway service `backup` (image `alpine:3.22`, which calls the route with `wget`, cron `0 * * * *`) posts to `/api/cron/backup` with `CRON_SECRET`, so that at most an hour of changes is lost. The route (`lib/backup.ts`, after Catalyse's backup job) runs `pg_dump --format=custom`, uploads the dump to the bucket in `B2_BUCKET` as `backups/pfp-hub-<time>.dump` (an upload that fails, as B2's occasional 503 "no tomes available" does, is tried again with a new upload URL, up to 5 times) and deletes every dump there older than 30 days, so that whom the hub deletes is gone from the backups within 30 days. The cron service's log shows each answer (`{"ok":true,"dumpKb":…,"uploaded":…,"expired":…}`).
 2. By hand: `curl -X POST -H "Authorization: Bearer $CRON_SECRET" "$HUB_URL/api/cron/backup"` (both in `~/.config/pfp-hub/.env`), or `railway cron` on the service `backup`.
 3. Besides: Railway's volume backups of the Postgres service, daily (kept 6 days) and weekly (kept 27 days), restorable in Railway's dashboard (Postgres → Backups).
-4. Restore a dump: `pg_restore --clean --if-exists --no-owner -d "$DATABASE_PUBLIC_URL" <file>.dump` with a `pg_restore` of the server's major version (18). The newest from B2, and a try on a local copy: Moving to other hosting, 4. Tried on 2026-11-16: the newest dump, restored locally, had production's row counts, and the hub ran on it.
+4. Restore a dump over a database, whatever it holds, with a `pg_restore` and a `psql` of the server's major version (18). The schema goes and the dump comes in one transaction: the database is as the dump has it or, if anything fails, as it was.
+
+   ```sh
+   set -euo pipefail                             # in the folder of <file>.dump
+   export PGURL="<the database's address>"       # production's: DATABASE_PUBLIC_URL in ~/.config/pfp-hub/.env
+   docker run --rm -v "$PWD":/backup:ro postgres:18 pg_restore --no-owner -f - /backup/<file>.dump > restore.sql
+   { echo "DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner; GRANT USAGE ON SCHEMA public TO PUBLIC; COMMENT ON SCHEMA public IS 'standard public schema';"; cat restore.sql; } \
+     | docker run --rm -i --network host -e PGURL postgres:18 sh -c 'psql -X -1 -q -v ON_ERROR_STOP=1 "$PGURL"'
+   rm restore.sql                                # it holds everyone's details
+   ```
+
+   1. `pg_restore --clean --if-exists -d <address>` replaces only a database whose schema is the dump's. Over one that got a migration since, it fails on the tables and types the dump does not know and leaves a mix of the two (tried on 2026-11-20, a dump of before v2 over a database at v2: `_prisma_migrations` was the dump's, `users` and `groups` stayed v2's).
+   2. The code has to fit the dump. A container of newer code applies its migrations again when it starts. Older code starts on a newer database as if nothing were wrong (`prisma migrate deploy` finds nothing to apply, `/api/health` answers ok) while its pages that read what the migration changed answer 500. So, to go back behind a migration: first the deployment of before it, then the dump. The running server needs no restart.
+   3. Tried on 2026-11-20 on local copies of production's newest dump that were migrated to v2: restored this way, each was the dump byte for byte (`pg_dump` of both), also the mix that 1 describes, with rows in v2's new tables, and one with the server of `main` at `1795811` connected, which went on without a restart and served its pages again. With an error at the end of the SQL it changed nothing.
+   4. The newest dump from B2, and a try on a local copy: Moving to other hosting, 4. Tried on 2026-11-16: the newest dump, restored locally, had production's row counts, and the hub ran on it.
 5. The bucket `pfp-hub-backups` (private, encrypted by B2, EU Central in Amsterdam) is in PFP's own Backblaze account (Simon's login, since 2026-11-16). Its key `pfp-hub-backup` (Read and Write, this bucket only) is `B2_KEY_ID` and `B2_APP_KEY` on the service hub and in `~/.config/pfp-hub/.env`. A dump was 69 KB (2026-11-16), 30 days of them about 50 MB; B2's first 10 GB are free.
 
 ## Newsletter
@@ -406,7 +420,7 @@ How to bring the hub, and the website if it moves too, up on other accounts (a R
      | jq -r '"postgresql://\(.PGUSER):\(.PGPASSWORD)@\(.RAILWAY_TCP_PROXY_DOMAIN):\(.RAILWAY_TCP_PROXY_PORT)/\(.PGDATABASE)"'
    ```
 
-4. **The database from the newest dump**: download it, then restore it into the new database (its address from 3) with a `pg_restore` of the server's major version. `pg_restore` says nothing when it succeeds; into a database that has the schema already it replaces it (tried on 2026-11-15).
+4. **The database from the newest dump**: download it, then restore it into the new database (its address from 3) with a `pg_restore` of the server's major version. `pg_restore` says nothing when it succeeds; into a database that has the dump's schema already it replaces it (tried on 2026-11-15); into one that has changed since, restore by Backups, 4.
 
    ```sh
    set -a; . ~/.config/pfp-hub/.env; set +a
