@@ -3,23 +3,25 @@
 import { usePathname } from 'next/navigation'
 import { useActionState, useState } from 'react'
 import { sendFeedback, type FeedbackState } from '@/app/feedback/actions'
-import { FEEDBACK_MAX } from '@/lib/feedback'
+import { FEEDBACK_KINDS, FEEDBACK_MAX } from '@/lib/feedback'
 import { Icon } from './icon'
 import { button, quietAction } from './ui'
 
-// The feedback button in the bottom right corner of every page behind sign-in (HubFrame): it
-// opens a short form above itself, which answers in place, so that the page stays as it was.
-// The one client component: a form that answers with `redirect()` would reload the page under
-// it. The browser opens and closes the form (`popover`), with or without JavaScript.
+// The feedback button in the bottom right corner of every page for whoever is signed in, in
+// the hub or before it (HubFrame): it opens a short form above itself, which asks what kind of
+// feedback it is (the project ",create hub v2", Spec 21.1) and answers in place, so that the
+// page stays as it was. A client component: a form that answers with `redirect()` would
+// reload the page under it. The browser opens and closes the form (`popover`), with or without
+// JavaScript.
 
 const NOTICE: Record<Exclude<FeedbackState, 'sent' | null>, string> = {
-  error: 'Write a few words first.',
+  error: 'Pick what it is, and write a few words.',
   limit: 'That’s five today. Please try again tomorrow.',
 }
 
 // Ink on white: it stands on every screen, and tips none of them to red or blue (Spec 27).
 const FEEDBACK =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 border-2 border-ink bg-white py-2.5 leading-tight font-bold text-ink hover:bg-paper-2'
+  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 border-2 border-ink bg-paper py-2.5 leading-tight font-bold text-ink hover:bg-paper-2'
 
 export function FeedbackButton() {
   // A new form each time it is closed: what was sent or said is gone when it opens again.
@@ -75,21 +77,39 @@ function FeedbackForm() {
 
   return (
     <form action={action} className="flex flex-col gap-3" data-testid="feedback-form">
-      <label htmlFor="feedback-text" className="text-[17px] font-bold">
-        Feedback or a bug
-      </label>
+      <fieldset>
+        <legend className="mb-2.5 text-[17px] font-bold">Feedback</legend>
+        <div className="flex flex-wrap gap-2" data-testid="feedback-kinds">
+          {Object.entries(FEEDBACK_KINDS).map(([kind, label]) => (
+            <label
+              key={kind}
+              className="inline-flex cursor-pointer items-center gap-2 border-2 border-line bg-paper px-3 py-1.5 text-[15px] font-semibold hover:border-blue has-checked:border-blue has-checked:bg-blue-tint has-checked:text-blue"
+            >
+              <input
+                type="radio"
+                name="kind"
+                value={kind}
+                required
+                className="size-4 accent-blue"
+                data-testid={`feedback-${kind}`}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       {state && (
         <p role="status" className="border-l-4 border-red pl-3 font-bold" data-testid="notice">
           {NOTICE[state]}
         </p>
       )}
       <textarea
-        id="feedback-text"
         name="text"
         rows={4}
         required
         maxLength={FEEDBACK_MAX}
-        className="w-full resize-y border-2 border-ink bg-white px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none"
+        aria-label="Your feedback"
+        className="w-full resize-y border-2 border-ink bg-paper px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none"
         data-testid="feedback-text"
       />
       <input type="hidden" name="page" value={page} />

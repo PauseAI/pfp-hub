@@ -1,3 +1,4 @@
+import type { FeedbackKind } from '@/generated/prisma/client'
 import { lines, oneLine } from './text'
 
 // The feedback button (components/feedback.tsx): what its form may hold.
@@ -12,15 +13,31 @@ const PAGE_MAX = 300
 // would take for another site.
 const PATH = /^\/(?![/\\])[\w\-.~%/]*$/
 
-export type FeedbackContent = { text: string; page: string }
+/**
+ * What kind of feedback it is (the project ",create hub v2", Spec 21.1), in the form's order,
+ * as the form, /feedback and the admins' email name it.
+ */
+export const FEEDBACK_KINDS = {
+  question: 'Question',
+  problem: 'Bug or problem',
+  other: 'Other feedback',
+} as const satisfies Record<FeedbackKind, string>
+
+export type FeedbackContent = { kind: FeedbackKind; text: string; page: string }
 
 /**
- * The form: the text, and the hub's page it was sent from. A page that is not a path of the
- * hub is stored as `/`: it only says where to look.
+ * The form: its kind, the text, and the hub's page it was sent from. Null without a kind or a
+ * text. A page that is not a path of the hub is stored as `/`: it only says where to look.
  */
 export function readFeedback(form: FormData): FeedbackContent | null {
+  const kind = oneLine(form.get('kind'))
   const text = lines(form.get('text'))
+  if (!Object.hasOwn(FEEDBACK_KINDS, kind)) return null
   if (!text || Array.from(text).length > FEEDBACK_MAX) return null
   const page = oneLine(form.get('page'))
-  return { text, page: page.length <= PAGE_MAX && PATH.test(page) ? page : '/' }
+  return {
+    kind: kind as FeedbackKind,
+    text,
+    page: page.length <= PAGE_MAX && PATH.test(page) ? page : '/',
+  }
 }

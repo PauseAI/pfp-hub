@@ -179,7 +179,11 @@ describe('a sign-in link', () => {
   it('signs its person in, once', async () => {
     const jane = await createPerson({ email: 'jane@example.com' })
     const token = tokenOf(await createSignInUrl(jane.id, LINK_LIFETIME.signIn))
-    expect(await findSignInLink(token)).toEqual({ status: 'valid', email: 'jane@example.com' })
+    expect(await findSignInLink(token)).toEqual({
+      status: 'valid',
+      email: 'jane@example.com',
+      applies: false,
+    })
 
     const first = await redeem(token)
     const second = await redeem(token)
@@ -187,8 +191,42 @@ describe('a sign-in link', () => {
     expect(first.signedIn).toBe(true)
     expect((await sessionOf(first.cookie))?.user.id).toBe(jane.id)
     expect(second).toMatchObject({ signedIn: false, cookie: '' })
-    expect(await findSignInLink(token)).toEqual({ status: 'used', email: 'jane@example.com' })
+    expect(await findSignInLink(token)).toEqual({
+      status: 'used',
+      email: 'jane@example.com',
+      applies: false,
+    })
     expect(await prisma.session.count()).toBe(1)
+  })
+
+  it('says where its button leads: to the application for whoever has signed up (Spec 6)', async () => {
+    const applying = await createPerson({ standing: 'signed_up' })
+    const token = tokenOf(await createSignInUrl(applying.id, LINK_LIFETIME.welcome))
+    expect(await findSignInLink(token)).toMatchObject({ status: 'valid', applies: true })
+    expect((await findSignInLink(token, '/projects/town-halls'))?.applies).toBe(true)
+    // Their account's deletion opens without the application.
+    expect((await findSignInLink(token, '/me/delete'))?.applies).toBe(false)
+    for (const standing of ['onboarded', 'invited', 'applied', 'trial', 'member'] as const) {
+      const other = await createPerson({ standing })
+      const theirs = tokenOf(await createSignInUrl(other.id, LINK_LIFETIME.welcome))
+      expect((await findSignInLink(theirs))?.applies, standing).toBe(false)
+    }
+    // A direct link's page has a button of its own, or says that the link has ended; but whoever
+    // the link turns away gets the application (rule 25).
+    const lastDay = new Date('2099-01-01')
+    await prisma.directLink.createMany({
+      data: [
+        { token: 'open-link', label: 'Workshop', lastDay },
+        { token: 'ended-link', label: 'Old form', lastDay, endedAt: new Date() },
+      ],
+    })
+    expect((await findSignInLink(token, '/join/open-link'))?.applies).toBe(false)
+    expect((await findSignInLink(token, '/join/ended-link'))?.applies).toBe(false)
+    await prisma.request.create({
+      data: { kind: 'hub', userId: applying.id, status: 'rejected', decidedAt: new Date() },
+    })
+    expect((await findSignInLink(token, '/join/open-link'))?.applies).toBe(true)
+    expect((await findSignInLink(token, '/join/ended-link'))?.applies).toBe(false)
   })
 
   it('is not used up by being looked at', async () => {
@@ -216,7 +254,11 @@ describe('a sign-in link', () => {
     const token = tokenOf(await createSignInUrl(jane.id, -1))
 
     expect((await redeem(token)).signedIn).toBe(false)
-    expect(await findSignInLink(token)).toEqual({ status: 'expired', email: 'jane@example.com' })
+    expect(await findSignInLink(token)).toEqual({
+      status: 'expired',
+      email: 'jane@example.com',
+      applies: false,
+    })
     expect(await prisma.session.count()).toBe(0)
   })
 

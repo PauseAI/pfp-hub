@@ -18,85 +18,106 @@ import {
   quietAction,
   textLink,
 } from '@/components/ui'
-import { getManaged, type ManagedGroup } from '@/data/manage'
+import { getManaged, listReports, type ManagedGroup } from '@/data/manage'
 import { listApplications, listMembers } from '@/data/memberships'
-import type { GroupKind } from '@/generated/prisma/client'
 import { channelNameOf, discordFor, discordLink } from '@/lib/discord'
 import { dayOf, eventDayLabel, firstNameOf, minutesLabel } from '@/lib/format'
-import { groupPath } from '@/lib/links'
-import { FIELDS, hasSteps } from '@/lib/manage'
+import { hasSteps, isProject, isTeam } from '@/lib/kinds'
+import { groupPath, profilePath } from '@/lib/links'
+import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
-import { requireOnboarded } from '@/lib/session'
+import { requireInHub } from '@/lib/session'
 import { stateName } from '@/lib/zip'
 import {
   acceptApplication,
   deleteGroup,
+  endManaged,
+  makeMember,
   moveStepDown,
   moveStepUp,
   openStep,
+  openTask,
   rejectApplication,
   removeMemberOf,
+  reopenManaged,
   saveManage,
   undoApplication,
 } from './actions'
 
-// Manage (Spec 18): the one page of a group's lead and of admins, for a stream (with or without
-// application), a local group, Getting started and a vacancy. Top to bottom: the members, each
-// but the lead with Remove; what
-// the group's pages show, first what everyone reads, then what is kept for members; the steps
-// as a list; and for admins alone the lead, the page's address and the way out of the hub
-// (Spec 15). Getting started, which everyone is in, has no members to list, and stays in the
-// hub. Anybody else finds nothing here.
+// Manage (the project ",create hub v2", Spec 14.1): the one page of whoever manages a project,
+// a team or a vacancy (its lead; a project's creator and its team's lead; admins), and of a
+// local community's members, who edit its description and resources there and nothing else
+// (rule 39). Top to bottom: the applications; the members, each but the lead with
+// Remove, and beside a team's trial team member "Make team member"; what the group's pages
+// show, first what everyone reads, then what is kept for members; a quest's steps as a list,
+// and the reports its members sent; a collab's tasks as a list, each with whose it is and
+// whether it is done; "End project", or the way back for one that has ended; and for admins alone the
+// lead, the page's address, of a project whether it is listed, its place among the
+// recommended ones and Template, and the way out of the hub. A quest nobody joins has no
+// members to list, and stays in the hub. Anybody else finds nothing here.
 //
 // The whole page is one form with one Save at its foot. Every other button in it (a step's
-// arrows, its line, "Add a step") saves too before doing its part (./actions.ts), so that no
-// button takes typed text away. A step's own texts are in a form of its own, behind its line.
+// arrows, its line, "Add a step", a task's line, "Add a task", "Make team member", "End
+// project") saves too before doing its part (./actions.ts), so that no button takes typed
+// text away. A step's and a task's own fields are in a form of their own, behind its line.
+// Save leads back to the page it manages, which shows what was saved.
 //
 // First come the applications that wait, with Accept and Reject, and the decided ones with
-// Undo: buttons of this form like the arrows (Spec 18). Each shows what its applicant wrote:
-// their answers under the questions as they were asked, or the one text; a decided one behind
-// "Application". A stream without application and Getting started take none.
+// Undo: buttons of this form like the arrows. Each shows what its applicant wrote: their
+// answers under the questions as they were asked, or the one text; a decided one behind
+// "Application". What anybody joins and a quest nobody joins take none.
 //
-// Discord (Spec 23): the members who have connected it are marked; Admin names the channel the
+// Discord: the members who have connected it are marked; Admin names the channel the
 // group has, and takes the link or id of one that exists already to use in its place
 // (lib/discord.ts). Why a form came back stands where its fields are: at the top for the
 // content, in Admin for what admins set, where the page then opens.
 
 // What goes with a group that is removed: the status line beside the button, after its name.
-// Getting started is not removed (rule 11).
-const LOST: Record<Exclude<GroupKind, 'getting_started'>, string> = {
-  stream: 'with its steps, members and applications.',
-  open_stream: 'with its steps and members.',
-  local_group: 'with its members and applications.',
-  vacancy: 'with its applications.',
+// A quest nobody joins is not removed (rule 11).
+function lostWith({ kind, byApplication }: ManagedGroup): string {
+  if (kind === 'vacancy') return 'with its applications.'
+  const people = byApplication ? 'members and applications' : 'members'
+  if (isProject(kind)) return `with its ${kind === 'quest' ? 'steps' : 'tasks'} and ${people}.`
+  return `with its ${people} and its projects.`
 }
 
 export default async function ManagePage({ params, searchParams }: PageProps<'/manage/[slug]'>) {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
   if (!group) notFound()
-  const { error, saved } = await searchParams
+  const { error } = await searchParams
   // Why the form came back: the content's reason at the top, what admins set in Admin.
   const notices = [error]
     .flat()
-    .map((one) => noticeOf(one, group.kind))
+    .map((one) => noticeOf(one, group))
     .filter((notice) => notice !== null)
   const atTop = error === 'content'
-  // A vacancy has applicants and no members (Spec 16); everyone is in Getting started (rule 7).
+  // A vacancy has applicants and no members; whom a quest nobody joins enrolls is in it (rule 7).
+  // A community's member, who edits its texts alone, has none of the rest (rule 39).
   const members =
-    group.kind === 'vacancy' || group.kind === 'getting_started'
+    !group.manages || group.kind === 'vacancy' || group.enrolls !== null
       ? null
       : await listMembers(person, group.id)
-  const applications =
-    group.kind === 'open_stream' || group.kind === 'getting_started'
-      ? null
-      : await listApplications(person, group.id)
-  const fields = FIELDS[group.kind]
-  const settings: Record<string, string | boolean | null> = person.isAdmin
-    ? { slug: group.slug, leadEmail: group.leadEmail, hidden: group.hidden }
+  const applications = group.byApplication ? await listApplications(person, group.id) : null
+  const reports = hasSteps(group.kind) ? await listReports(person, group.id) : null
+  const fields = editedFieldsOf(group)
+  // What admins set of a project: Template, and of one that is no team's its listing too.
+  const has = person.isAdmin ? projectSettingsOf(group) : null
+  const project = has
+    ? {
+        template: group.template,
+        ...(has === 'all' && { listed: group.listed, recommended: group.recommended }),
+      }
+    : undefined
+  const settings: Record<string, string | number | boolean | null> = person.isAdmin
+    ? { slug: group.slug, leadEmail: group.leadEmail, hidden: group.hidden, ...project }
     : {}
-  const hasDiscord = discordFor(group.kind)
+  // A collab's tasks change while it runs (rule 45).
+  const tasks = group.kind === 'collab' && !group.ended ? group.tasks : null
+  const hasDiscord = discordFor(group)
   const channel = hasDiscord && person.isAdmin ? <Channel group={group} /> : null
+  // A project of its own is ended, and reopened (rule 35): not a quest nobody joins, nor a template.
+  const ends = isProject(group.kind) && group.enrolls === null && !group.template
 
   return (
     <HubFrame person={person}>
@@ -112,7 +133,10 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         {/* The first button of a form is what Enter in a field presses: Save, not a step's line. */}
         <button className="sr-only" tabIndex={-1} aria-hidden="true" />
         <Marks
-          of={{ ...Object.fromEntries(fields.map((field) => [field, group[field]])), ...settings }}
+          of={{
+            ...Object.fromEntries(fields.map((field) => [field, group[field]])),
+            ...settings,
+          }}
         />
         {atTop && <Notice>{notices[0]}</Notice>}
 
@@ -125,28 +149,74 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         {members && (
           <Block title="Members" id="members" testId="manage-members">
             {members.length > 0 ? (
-              <Members members={members} leadId={group.leadId} showDiscord={hasDiscord} />
+              <Members
+                members={members}
+                leadId={group.leadId}
+                showDiscord={hasDiscord}
+                isTeam={isTeam(group.kind)}
+              />
             ) : (
               <Empty testId="no-members">No members yet.</Empty>
             )}
           </Block>
         )}
 
-        <ContentBlocks group={group} />
+        <ContentBlocks group={group} fields={fields} />
 
         {hasSteps(group.kind) && <Steps group={group} />}
+        {reports && reports.length > 0 && <Reports reports={reports} />}
+        {tasks && <Tasks tasks={tasks} members={members ?? []} />}
+
+        {ends && (
+          <section id="end" className="mt-9 scroll-mt-24" data-testid="manage-end">
+            {group.ended ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <button formAction={reopenManaged} className={button.tool} data-testid="reopen">
+                  Reopen project
+                </button>
+                <p className="text-[15px] text-muted" data-testid="ended">
+                  {group.ended === 'done' ? 'Done' : 'Cancelled'}: it is among the past projects.
+                </p>
+              </div>
+            ) : (
+              <details data-testid="end">
+                <summary className={quietAction}>End project</summary>
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <button
+                    formAction={endManaged.bind(null, 'done')}
+                    className={button.tool}
+                    data-testid="end-done"
+                  >
+                    Set to Done
+                  </button>
+                  <button
+                    formAction={endManaged.bind(null, 'cancelled')}
+                    className={button.danger}
+                    data-testid="end-cancelled"
+                  >
+                    Set to Cancelled
+                  </button>
+                  <p className="text-[15px] text-muted">
+                    It moves to Past projects. Nothing is deleted.
+                  </p>
+                </div>
+              </details>
+            )}
+          </section>
+        )}
 
         {person.isAdmin && (
           <Block title="Admin" id="admin" testId="admin">
             {!atTop && notices.map((notice) => <Notice key={notice}>{notice}</Notice>)}
             <AdminFields
-              kind={group.kind}
+              group={group}
               leadEmail={group.leadEmail ?? ''}
               slug={group.slug}
               discord={channel}
+              project={project}
               hidden={group.hidden}
             />
-            {group.kind !== 'getting_started' && (
+            {group.enrolls === null && (
               <details className="mt-5" data-testid="remove">
                 <summary className={`${quietAction} text-red`}>Remove from the hub</summary>
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -159,7 +229,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
                     Remove
                   </button>
                   <p className="text-[15px] text-muted" data-testid="remove-what">
-                    {group.name}, {LOST[group.kind]}
+                    {group.name}, {lostWith(group)}
                   </p>
                 </div>
               </details>
@@ -171,11 +241,6 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           <button className={button.ink} data-testid="save">
             Save
           </button>
-          {saved && notices.length === 0 && (
-            <p role="status" className="font-bold" data-testid="saved">
-              <Icon name="check" className="text-blue" /> Saved
-            </p>
-          )}
         </SaveBar>
       </form>
     </HubFrame>
@@ -227,7 +292,7 @@ async function ChannelName({ id }: { id: string }) {
 }
 
 /**
- * The steps as a list (Spec 18), an event with its calendar mark: each line opens the step's
+ * The steps as a list (Spec 14.1), an event with its calendar mark: each line opens the step's
  * form; the arrows move it; below, a new one. All of them buttons of Manage's form, which save
  * it first.
  */
@@ -243,7 +308,7 @@ function Steps({ group }: { group: ManagedGroup }) {
               className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
               data-testid="manage-step"
             >
-              <span className="grid size-7 flex-none place-items-center border-2 border-[#9a9b9f] bg-white text-sm font-extrabold text-muted">
+              <span className="grid size-7 flex-none place-items-center border-2 border-line-strong bg-paper text-sm font-extrabold text-muted">
                 {index + 1}
               </span>
               <div className="min-w-0 flex-1">
@@ -310,7 +375,7 @@ function Move({
       // Bound: React takes a button's own name for the action it names.
       formAction={action.bind(null, step)}
       disabled={off}
-      className={`${button.tool} disabled:cursor-default disabled:opacity-25 disabled:hover:bg-white`}
+      className={`${button.tool} disabled:cursor-default disabled:opacity-25 disabled:hover:bg-paper`}
       aria-label={up ? 'Move up' : 'Move down'}
       data-testid={up ? 'move-up' : 'move-down'}
     >
@@ -319,33 +384,138 @@ function Move({
   )
 }
 
+type Member = NonNullable<Awaited<ReturnType<typeof listMembers>>>[number]
+
 /**
- * The members (Spec 18), each with whether they have connected Discord, and Remove (rule 19):
- * it opens the button that removes them, a button of Manage's form like Undo. Beside the lead
- * there is none: an admin names another lead first.
+ * A collab's tasks as a list (Spec 14.1; rule 45), each with whose it is and whether it is
+ * done: each line opens the task's form; below, a new one. Buttons of Manage's form, which
+ * save it first.
+ */
+function Tasks({ tasks, members }: { tasks: ManagedGroup['tasks']; members: Member[] }) {
+  const nameOf = (id: string | null) => members.find((member) => member.id === id)?.name
+  return (
+    <Block title="Tasks" id="tasks" testId="manage-tasks">
+      {tasks.length > 0 && (
+        <ul className="mb-4 border-2 border-ink bg-paper">
+          {tasks.map((task) => (
+            <li
+              key={task.id}
+              className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
+              data-testid="manage-task"
+            >
+              <span
+                className={`grid size-7 flex-none place-items-center border-2 bg-paper ${task.done ? 'border-ink text-ink' : 'border-line-strong'}`}
+              >
+                {task.done && <Icon name="check" />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <button
+                  formAction={openTask.bind(null, task.id)}
+                  className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
+                  data-testid="open-task"
+                >
+                  {task.title}
+                </button>
+                <span className="block text-sm text-muted" data-testid="task-facts">
+                  {nameOf(task.assigneeId) ?? 'Open'}
+                  {task.done && ' · Done'}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button formAction={openTask.bind(null, '')} className={button.tool} data-testid="add-task">
+        Add a task
+      </button>
+    </Block>
+  )
+}
+
+type ReportRows = NonNullable<Awaited<ReturnType<typeof listReports>>>
+
+/**
+ * What a quest's members reported back (Spec 14.2; rule 46): each step that asks for a
+ * report, with its question and how many came in; the reports open behind it, newest first,
+ * each with who sent it and when.
+ */
+function Reports({ reports }: { reports: ReportRows }) {
+  return (
+    <Block title="Reports" id="reports" testId="manage-reports">
+      <ul className="border-2 border-ink bg-paper">
+        {reports.map((step) => (
+          <li
+            key={step.id}
+            className="border-line px-4 py-3 not-first:border-t"
+            data-testid="step-reports"
+          >
+            <details open={step.reports.length > 0 && reports.length === 1}>
+              <summary className="cursor-pointer">
+                <span className="text-[17px] font-bold">{step.title}</span>{' '}
+                <span className="text-[15px] text-muted" data-testid="report-count">
+                  · {step.reports.length === 1 ? '1 report' : `${step.reports.length} reports`}
+                </span>
+              </summary>
+              {step.reportQuestion && <p className="mt-2 font-bold">{step.reportQuestion}</p>}
+              {step.reports.map(({ user, doneAt, report }) => (
+                <div
+                  key={user.id}
+                  className="mt-3 border-l-4 border-line pl-3"
+                  data-testid="report"
+                >
+                  <p className="text-[15px] text-muted">
+                    <Link href={profilePath(user.id)} className={`${textLink} text-ink`}>
+                      {user.name}
+                    </Link>
+                    {`, ${dayOf(doneAt)}`}
+                  </p>
+                  <p className="whitespace-pre-line">{report}</p>
+                </div>
+              ))}
+            </details>
+          </li>
+        ))}
+      </ul>
+    </Block>
+  )
+}
+
+/**
+ * The members (Spec 14.1), each with whether they have connected Discord, and Remove (rule
+ * 19): it opens the button that removes them, a button of Manage's form like Undo. Beside the
+ * lead there is none: an admin names another lead first. A team's trial team member is named
+ * as one, with "Make team member" (rule 44): a team's trial has no end of its own.
  */
 function Members({
   members,
   leadId,
   showDiscord,
+  isTeam,
 }: {
-  members: { id: string; name: string; discord: boolean }[]
+  members: Member[]
   leadId: string | null
   showDiscord: boolean
+  isTeam: boolean
 }) {
   return (
     <ul className="border-2 border-ink bg-paper">
       {members.map((member) => (
         <li
           key={member.id}
-          className="flex flex-wrap items-start gap-x-3 gap-y-1 border-line px-4 py-2.5 not-first:border-t"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 border-line px-4 py-2.5 not-first:border-t"
           data-testid="manage-member"
         >
           <span>
-            <Link href={`/p/${member.id}`} className="font-bold hover:underline">
+            <Link href={profilePath(member.id)} className="font-bold hover:underline">
               {member.name}
             </Link>
             {member.id === leadId && <span className="text-muted"> · lead</span>}
+            {isTeam && member.trial && (
+              <span className="text-muted" data-testid="member-trial">
+                {' '}
+                · trial team member
+              </span>
+            )}
             {showDiscord && member.discord && (
               <span className="text-muted" data-testid="member-discord">
                 {' '}
@@ -353,18 +523,29 @@ function Members({
               </span>
             )}
           </span>
-          {member.id !== leadId && (
-            <details className="ml-auto text-right" data-testid="remove-member">
-              <summary className={quietAction}>Remove</summary>
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+            {isTeam && member.trial && (
               <button
-                formAction={removeMemberOf.bind(null, member.id)}
-                className={`${button.danger} mt-2`}
-                data-testid="remove-member-confirm"
+                formAction={makeMember.bind(null, member.id)}
+                className={button.tool}
+                data-testid="make-member"
               >
-                Remove {member.name}
+                Make team member
               </button>
-            </details>
-          )}
+            )}
+            {member.id !== leadId && (
+              <details className="text-right" data-testid="remove-member">
+                <summary className={quietAction}>Remove</summary>
+                <button
+                  formAction={removeMemberOf.bind(null, member.id)}
+                  className={`${button.danger} mt-2`}
+                  data-testid="remove-member-confirm"
+                >
+                  Remove {member.name}
+                </button>
+              </details>
+            )}
+          </span>
         </li>
       ))}
     </ul>
@@ -406,7 +587,10 @@ function Applications({ applications }: { applications: ApplicationRows }) {
                 data-testid="decided-application"
               >
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <Link href={`/p/${application.user.id}`} className="font-bold hover:underline">
+                  <Link
+                    href={profilePath(application.user.id)}
+                    className="font-bold hover:underline"
+                  >
                     {application.user.name}
                   </Link>
                   <span className="text-[15px] text-muted">
@@ -469,7 +653,7 @@ function Waiting({ application }: { application: ApplicationRows[number] }) {
   return (
     <li className="border-2 border-ink bg-paper p-[18px] sm:p-6" data-testid="application">
       <p className="text-[19px] font-extrabold">
-        <Link href={`/p/${user.id}`} className={textLink}>
+        <Link href={profilePath(user.id)} className={textLink}>
           {user.name}
         </Link>
       </p>

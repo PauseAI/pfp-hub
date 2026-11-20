@@ -1,0 +1,222 @@
+import { describe, expect, it } from 'vitest'
+import { prisma } from '@/data/prisma'
+import { CAST, emailOf, seed } from './seeding'
+import { PEOPLE, type PersonKey } from './world'
+
+// The seed (the project ",create hub v2", Spec 22) has someone to sign in as for every state:
+// held here, so that an item that changes the schema or the world keeps each of them in theirs.
+
+const DAY = 86_400_000
+
+const person = (key: PersonKey) =>
+  prisma.user.findUniqueOrThrow({
+    where: { email: emailOf(key) },
+    include: {
+      requests: true,
+      directLink: true,
+      memberships: { include: { group: true } },
+      ledGroups: { include: { memberships: { where: { status: 'pending' } } } },
+      createdGroups: { include: { memberships: { where: { status: 'pending' } }, requests: true } },
+    },
+  })
+
+const daysIn = (acceptedAt: Date | null) => (Date.now() - (acceptedAt?.getTime() ?? NaN)) / DAY
+
+describe('the seed', () => {
+  it('writes the invented world, again and again, with everyone of the cast in it', async () => {
+    await seed()
+    await seed()
+    expect(await prisma.user.count()).toBe(Object.keys(PEOPLE).length)
+    for (const [state, key] of CAST) {
+      expect(await prisma.user.count({ where: { email: emailOf(key) } }), state).toBe(1)
+    }
+    expect(new Set(CAST.map(([state]) => state)).size).toBe(CAST.length)
+  })
+
+  it('has someone in each of the prototype’s six states', async () => {
+    await seed()
+    // new: signed up, and nothing answered.
+    expect(await person('olivia')).toMatchObject({
+      standing: 'signed_up',
+      about: null,
+      requests: [],
+    })
+    // waiting: applied, and the application waits.
+    expect(await person('theo')).toMatchObject({
+      standing: 'applied',
+      requests: [{ kind: 'hub', status: 'pending' }],
+    })
+    // accepted, and accepted-nearby: in the hub since today.
+    for (const key of ['carmen', 'marcus'] as const) {
+      const accepted = await person(key)
+      expect(accepted).toMatchObject({ standing: 'trial', discordUserId: null, memberships: [] })
+      expect(daysIn(accepted.acceptedAt)).toBeLessThan(1)
+    }
+    // active: some weeks in, in a community she created, on trial in a team, waiting on another.
+    const active = await person('laura')
+    expect(active.standing).toBe('trial')
+    expect(daysIn(active.acceptedAt)).toBeGreaterThan(14)
+    expect(daysIn(active.acceptedAt)).toBeLessThan(30)
+    expect(active.createdGroups.map((group) => group.kind).sort()).toEqual([
+      'collab',
+      'collab',
+      'local_community',
+    ])
+    const inTeam = (slug: string) => active.memberships.find((one) => one.group.slug === slug)
+    expect(inTeam('comms')).toMatchObject({ status: 'member', trial: true })
+    expect(inTeam('community-engagement')).toMatchObject({ status: 'pending' })
+    // month-end: as active, the trial month over, and nothing sent yet.
+    const monthEnd = await person('hannah')
+    expect(monthEnd.standing).toBe('trial')
+    expect(daysIn(monthEnd.acceptedAt)).toBeGreaterThan(30)
+    expect(monthEnd.requests.filter((request) => request.kind === 'member')).toEqual([])
+  })
+
+  it('has someone for what the prototype does not show', async () => {
+    await seed()
+    // Came in by a direct link, without the application's answers.
+    const linked = await person('isaac')
+    expect(linked).toMatchObject({ standing: 'trial', about: null, hours: null, interests: [] })
+    expect(linked.directLink).toMatchObject({ endedAt: null })
+    // The link leads to a project, and put him into it (rule 49).
+    expect(linked.memberships).toMatchObject([
+      { status: 'member', groupId: linked.directLink?.groupId },
+    ])
+    // In a local group before the switch: invited.
+    const invited = await person('gloria')
+    expect(invited.standing).toBe('invited')
+    expect(invited.memberships).toMatchObject([
+      { status: 'member', group: { kind: 'local_group' } },
+    ])
+    // Answered the onboarding before the switch, and not all the application asks: he completes
+    // his profile and is in (rule 50). His application to a local group waits since then.
+    const before = await person('peter')
+    expect(before.standing).toBe('onboarded')
+    expect(before).toMatchObject({ about: expect.any(String), interests: [], beenToEvent: null })
+    expect(before.memberships).toMatchObject([
+      { status: 'pending', group: { kind: 'local_group' } },
+    ])
+    // Rejected: signed up again, with the decision on record, of under 30 days: a direct link
+    // turns him away (rule 25).
+    const rejected = await person('victor')
+    expect(rejected).toMatchObject({
+      standing: 'signed_up',
+      requests: [{ kind: 'hub', status: 'rejected' }],
+    })
+    expect(daysIn(rejected.requests[0].decidedAt)).toBeLessThan(30)
+    // The trial month over, and the request to become a member waits.
+    const requested = await person('emily')
+    expect(requested.standing).toBe('trial')
+    expect(daysIn(requested.acceptedAt)).toBeGreaterThan(30)
+    expect(requested.requests).toContainEqual(
+      expect.objectContaining({ kind: 'member', status: 'pending' }),
+    )
+    expect((await person('curtis')).standing).toBe('member')
+    // A team's lead and a local group's, with applications waiting.
+    const waitingOn = (led: { memberships: unknown[] }[]) =>
+      led.reduce((sum, group) => sum + group.memberships.length, 0)
+    const teamLead = await person('alicia')
+    expect(teamLead.ledGroups).toMatchObject([{ kind: 'national_team' }])
+    expect(waitingOn(teamLead.ledGroups)).toBe(2)
+    const groupLead = await person('walt')
+    expect(groupLead.ledGroups).toMatchObject([{ kind: 'local_group' }])
+    expect(waitingOn(groupLead.ledGroups)).toBe(1)
+    // A project of his has ended: it stands below his projects (Spec 21.2).
+    expect(groupLead.createdGroups).toContainEqual(
+      expect.objectContaining({ kind: 'collab', ended: 'done' }),
+    )
+    // A project's creator with applications waiting, who also created a community that has
+    // applied to become a local group.
+    const creator = await person('mei')
+    const project = creator.createdGroups.find((group) => group.kind === 'collab')
+    expect(project).toMatchObject({ byApplication: true, listed: true })
+    expect(project?.memberships).toHaveLength(2)
+    const community = creator.createdGroups.find((group) => group.kind === 'local_community')
+    expect(community?.requests).toMatchObject([{ kind: 'local_group', status: 'pending' }])
+    expect(await person('renee')).toMatchObject({ isAdmin: true, standing: 'member' })
+  })
+
+  it('has one of every request waiting for the admins, and the direct links to look at', async () => {
+    await seed()
+    const waiting = await prisma.request.findMany({ where: { status: 'pending' } })
+    expect(waiting.map((request) => request.kind).sort()).toEqual([
+      'hub',
+      'listing',
+      'local_group',
+      'member',
+    ])
+    // To lead a local group: applications to the vacancy, one of them naming its community.
+    const toLead = await prisma.membership.findMany({
+      where: { status: 'pending', group: { slug: 'start-a-local-group' } },
+      select: { applicationAnswers: true },
+    })
+    expect(toLead).toHaveLength(2)
+    expect(toLead.map(({ applicationAnswers }) => applicationAnswers).flat()).toContainEqual({
+      question: 'Your local community',
+      answer: 'People for a Pause Asheville',
+    })
+    // Whoever has applied to the hub has an application that waits, and nobody else.
+    const applied = await prisma.user.findMany({ where: { standing: 'applied' } })
+    const applicants = waiting.filter((request) => request.kind === 'hub')
+    expect(applied.map((one) => one.id)).toEqual(applicants.map((request) => request.userId))
+
+    const today = new Date(new Date().toISOString().slice(0, 10))
+    const links = await prisma.directLink.findMany({ include: { people: true } })
+    const open = links.filter((link) => link.endedAt === null && link.lastDay >= today)
+    expect(links).toHaveLength(3)
+    expect(open).toMatchObject([{ people: [{ email: emailOf('isaac') }] }])
+    expect(open[0].groupId).not.toBeNull()
+  })
+
+  it('has every kind of group, the two quests nobody joins, and what is not in any list', async () => {
+    await seed()
+    const kinds = await prisma.group.groupBy({ by: ['kind'], _count: true })
+    expect(kinds.map((one) => one.kind).sort()).toEqual([
+      'collab',
+      'local_community',
+      'local_group',
+      'national_team',
+      'quest',
+      'vacancy',
+    ])
+    for (const enrolls of ['everyone', 'communities'] as const) {
+      expect(await prisma.group.count({ where: { enrolls } })).toBe(1)
+    }
+    expect(await prisma.membership.count({ where: { group: { enrolls: { not: null } } } })).toBe(0)
+    expect(await prisma.group.count({ where: { template: true } })).toBe(3)
+    expect(await prisma.group.count({ where: { ended: { not: null } } })).toBe(2)
+    expect(await prisma.group.count({ where: { recommended: { not: null } } })).toBe(2)
+    // A team's project is never listed.
+    expect(await prisma.group.count({ where: { teamId: { not: null }, listed: true } })).toBe(0)
+    expect(await prisma.task.count()).toBeGreaterThan(40)
+    // Tasks with their how-tos, the templates' among them (Spec 14.1, 14.4).
+    expect(
+      await prisma.task.count({ where: { body: { not: '' }, group: { template: true } } }),
+    ).toBe(11)
+    expect(await prisma.task.count({ where: { body: { not: '' } } })).toBeGreaterThan(15)
+    // A button is Get started's alone, and an event's link its RSVP (Spec 14.2).
+    const buttons = await prisma.step.findMany({
+      where: {
+        OR: [{ actionUrl: { not: null } }, { actionLabel: { not: '' } }, { connectsDiscord: true }],
+      },
+      select: { isEvent: true, group: { select: { enrolls: true } } },
+    })
+    expect(buttons.filter((step) => step.group.enrolls !== 'everyone' && !step.isEvent)).toEqual([])
+    expect(buttons.filter((step) => step.group.enrolls !== 'everyone')).toHaveLength(1)
+    expect(await prisma.stepProgress.count({ where: { report: { not: null } } })).toBe(2)
+    expect(await prisma.resourcesPage.count()).toBe(1)
+  })
+
+  it('has feedback of every kind and the announcement of something still ahead', async () => {
+    await seed()
+    const feedback = await prisma.feedback.findMany({ include: { user: true } })
+    expect(new Set(feedback.map(({ kind }) => kind))).toEqual(
+      new Set(['question', 'problem', 'other', null]),
+    )
+    // From someone whose application waits: the button is theirs too (Spec 6).
+    expect(feedback.find(({ kind }) => kind === 'question')?.user.standing).toBe('applied')
+    const announcement = await prisma.announcement.findUniqueOrThrow({ where: { id: 1 } })
+    expect(announcement.lastDay.getTime()).toBeGreaterThan(Date.now())
+    expect(announcement.text).toMatch(/^Workshop \w{3}, \w{3} \d+, 8 pm ET: /)
+  })
+})

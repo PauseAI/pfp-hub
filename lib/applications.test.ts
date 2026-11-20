@@ -15,24 +15,24 @@ const form = (fields: Record<string, string>) => {
   return data
 }
 
-const group = { id: 'g', kind: 'stream', name: 'Town halls', slug: 'town-halls' } as const
+const group = { id: 'g', kind: 'quest', name: 'Town halls', slug: 'town-halls' } as const
 const decider = { email: 'dana@example.org', name: 'Dana Whitfield' }
 const applicant = { id: 'jo', email: 'jo@example.com' }
 
 describe('readApplication', () => {
-  const asking = (kind: 'stream' | 'local_group' | 'vacancy', questions = '') => ({
+  const asking = (kind: 'quest' | 'local_group' | 'vacancy', questions = '') => ({
     kind,
     questions,
   })
 
-  it('reads the text as plain lines, and for a stream wants the commitment ticked', () => {
+  it('reads the text as plain lines, and for a project wants the commitment ticked', () => {
     expect(
       readApplication(
-        asking('stream'),
+        asking('quest'),
         form({ text: ' I can help \r\n\r\n\r\na lot ', commit: 'on' }),
       ),
     ).toEqual({ text: 'I can help\n\na lot', answers: [] })
-    expect(readApplication(asking('stream'), form({ text: 'I can help' }))).toBeNull()
+    expect(readApplication(asking('quest'), form({ text: 'I can help' }))).toBeNull()
     expect(readApplication(asking('local_group'), form({ text: 'I live nearby' }))).toEqual({
       text: 'I live nearby',
       answers: [],
@@ -81,7 +81,7 @@ describe('readApplication', () => {
     expect(readApplication(vacancy, form({ text: 'Detroit' }))).toBeNull()
     expect(readApplication(vacancy, form({ [answerField(where)]: 'x'.repeat(5001) }))).toBeNull()
     // A stream's commitment is ticked whatever it asks.
-    const stream = asking('stream', where)
+    const stream = asking('quest', where)
     expect(readApplication(stream, form({ [answerField(where)]: 'Detroit' }))).toBeNull()
     expect(
       readApplication(stream, form({ [answerField(where)]: 'Detroit', commit: 'on' })),
@@ -116,11 +116,25 @@ describe('the emails', () => {
     expect(outbox[0].text).toContain('https://hub.test/manage/town-halls#applications')
   })
 
+  it('leads the admins to their one list for an application to lead a local group', async () => {
+    const leading = { id: 'v', kind: 'vacancy', name: 'Start a local group' } as const
+    await notifyReviewers({
+      group: { ...leading, slug: 'start-a-local-group' },
+      reviewers: ['dana@example.org'],
+    })
+    await notifyReviewers({
+      group: { ...leading, slug: 'media-lead' },
+      reviewers: ['dana@example.org'],
+    })
+    expect(outbox[0].text).toContain('https://hub.test/applications')
+    expect(outbox[1].text).toContain('https://hub.test/manage/media-lead#applications')
+  })
+
   it('tells the accepted the way to their group', async () => {
     await notifyApplicant({ status: 'member', group, applicant, decider })
 
     expect(outbox).toMatchObject([{ to: 'jo@example.com', subject: 'You’re in: Town halls' }])
-    expect(outbox[0].text).toContain('https://hub.test/s/town-halls')
+    expect(outbox[0].text).toContain('https://hub.test/projects/town-halls')
     expect(outbox[0].replyTo).toBeUndefined()
   })
 

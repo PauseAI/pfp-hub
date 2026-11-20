@@ -7,7 +7,7 @@ import { currentPerson } from '@/lib/session'
 export default async function NotFound() {
   return (
     <HubFrame person={await currentPerson()}>
-      <Crumb href="/">Your hub</Crumb>
+      <Crumb href="/">Projects</Crumb>
       <PageHead eyebrow="404" title="Page not found" />
     </HubFrame>
   )

@@ -1,12 +1,13 @@
 // `npm run delete-person -- <email> [--dry-run]`
 //
 // Deletes a person who asked the team for it (README, Deleting a person; a signed-in person
-// can delete their own account from their profile): the hub's Discord roles of their account,
-// their subscriber at MailerLite (Forget, which erases the data; Delete would keep it), and
-// their row in `users` with everything that hangs on it. `--dry-run` only says what it would
-// do. It refuses an admin, and a lead until someone else leads their groups. Discord and
-// MailerLite go first (lib/deletion.ts): if one fails, the row stays, and a second run
-// finishes the work. Uses DATABASE_URL, MAILERLITE_API_KEY and the DISCORD_* values.
+// can delete their own account from their profile, which keeps them on the newsletter): the
+// hub's Discord roles of their account, their subscriber at MailerLite (Forget, which erases
+// the data; Delete would keep it), and their row in `users` with everything that hangs on it.
+// `--dry-run` only says what it would do. It refuses an admin, and a lead until someone else
+// leads their groups. Discord and MailerLite go first (lib/deletion.ts): if one fails, the row
+// stays, and a second run finishes the work. Uses DATABASE_URL, MAILERLITE_API_KEY and the
+// DISCORD_* values.
 import './load-env'
 import { parseArgs } from 'node:util'
 import { deletePersonRow, personToDelete } from '@/data/deletion'
@@ -41,7 +42,7 @@ async function main() {
       `Refused: ${email} leads ${person.leads.join(', ')}. Name another lead in Manage first.`,
     )
   }
-  const traces = await tracesOf(person, email)
+  const traces = await tracesOf(person, email, { newsletter: true })
   const { subscriber, roles } = traces
 
   console.log(`${dryRun ? 'Would delete' : 'Deleting'} ${email}:`)

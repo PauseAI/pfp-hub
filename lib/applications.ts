@@ -13,7 +13,8 @@ import {
 import { sendEmail } from './email'
 import { env } from './env'
 import { firstNameOf } from './format'
-import { groupPath, managePath } from './links'
+import { isProject } from './kinds'
+import { groupPath, managePath, START_A_GROUP_SLUG } from './links'
 import { mark } from './manage'
 import { lines } from './text'
 
@@ -38,6 +39,13 @@ export function soleQuestion(kind: GroupKind): string {
   return kind === 'vacancy' ? 'Why would you be a good fit?' : 'Why would you like to join?'
 }
 
+/**
+ * What the application to lead a local group also asks, optionally (Spec 15): which of the
+ * local communities the applicant is in it is for. The answer is kept under these words, with
+ * the community's name, among its answers.
+ */
+export const COMMUNITY_QUESTION = 'Your local community'
+
 /** A question says so itself where it may be left unanswered: "LinkedIn profile (optional)". */
 export function isOptional(question: string): boolean {
   return question.toLowerCase().includes('(optional)')
@@ -54,16 +62,16 @@ export function answerField(question: string): string {
 const fits = (text: string) => Array.from(text).length <= APPLICATION_MAX
 
 /**
- * The apply form (Spec 14): the one text, or where the group has questions an answer to each,
- * plain like everything people write about themselves; for a stream also the ticked
- * commitment. Null unless all of it is there: only a question that says "(optional)" may be
- * left unanswered.
+ * The apply form: the one text, or where the group has questions an answer to each, plain
+ * like everything people write about themselves; for a project also the ticked commitment.
+ * Null unless all of it is there: only a question that says "(optional)" may be left
+ * unanswered.
  */
 export function readApplication(
   group: { kind: GroupKind; questions: string },
   form: FormData,
 ): { text: string | null; answers: Answer[] } | null {
-  if (group.kind === 'stream' && form.get('commit') !== 'on') return null
+  if (isProject(group.kind) && form.get('commit') !== 'on') return null
   const questions = questionsOf(group)
   if (questions.length === 0) {
     const text = lines(form.get('text'))
@@ -87,9 +95,14 @@ async function send(what: string, email: Parameters<typeof sendEmail>[0]): Promi
   }
 }
 
-/** Tells the group's lead, or the admins where it has none, that an application came in. */
+/**
+ * Tells whoever reviews it that an application came in (rule 29): the email leads to its
+ * Manage, and one to lead a local group to the admins' list, where those are decided.
+ */
 export async function notifyReviewers({ group, reviewers }: Application): Promise<void> {
-  const url = `${env.BETTER_AUTH_URL}${managePath(group)}#applications`
+  const leading = group.kind === 'vacancy' && group.slug === START_A_GROUP_SLUG
+  const where = leading ? '/applications' : `${managePath(group)}#applications`
+  const url = `${env.BETTER_AUTH_URL}${where}`
   for (const to of reviewers) {
     await send('new-application', {
       to,
@@ -100,9 +113,9 @@ export async function notifyReviewers({ group, reviewers }: Application): Promis
 }
 
 /**
- * Tells the applicant what was decided: accepted into a stream or a local group, the way to
- * it; accepted for a vacancy, the call (Spec 16), replies to the admin who accepted; rejected,
- * that they can apply again.
+ * Tells the applicant what was decided: accepted into a project or a team, the way to it;
+ * accepted for a vacancy, the call, replies to the admin who accepted; rejected, that they
+ * can apply again.
  */
 export async function notifyApplicant({ status, group, applicant, decider }: Decision) {
   const to = applicant.email

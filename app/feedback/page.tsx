@@ -3,7 +3,9 @@ import { notFound } from 'next/navigation'
 import { HubFrame } from '@/components/hub-frame'
 import { Crumb, Empty, PageHead, textLink } from '@/components/ui'
 import { listFeedback } from '@/data/feedback'
-import { requireOnboarded } from '@/lib/session'
+import { FEEDBACK_KINDS } from '@/lib/feedback'
+import { profilePath } from '@/lib/links'
+import { requireInHub } from '@/lib/session'
 
 const when = (date: Date) =>
   date.toLocaleString('en-US', {
@@ -15,27 +17,33 @@ const when = (date: Date) =>
     timeZoneName: 'short',
   })
 
-// What came in through the feedback button (rule 18), newest first: who, from which page,
-// when. From the main page, where only admins have it; anybody else finds nothing here.
+// What came in through the feedback button (rule 18), newest first: what kind it is (none on
+// what was sent before the form asked), who, from which page, when. From the main page, where
+// only admins have it; anybody else finds nothing here.
 export default async function FeedbackPage() {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const feedback = await listFeedback(person)
   if (!feedback) notFound()
 
   return (
     <HubFrame person={person}>
-      <Crumb href="/">Your hub</Crumb>
+      <Crumb href="/">Projects</Crumb>
       <PageHead tool eyebrow="Manage" title="Feedback" />
       {feedback.length > 0 ? (
         <ul className="flex flex-col gap-4">
-          {feedback.map(({ id, text, page, createdAt, user }) => (
+          {feedback.map(({ id, kind, text, page, createdAt, user }) => (
             <li
               key={id}
               className="border-2 border-ink bg-paper px-4 py-3"
               data-testid="feedback-item"
             >
+              {kind && (
+                <p className="mb-1 font-bold" data-testid="feedback-kind">
+                  {FEEDBACK_KINDS[kind]}
+                </p>
+              )}
               <p className="text-[15px] text-muted">
-                <Link href={`/p/${user.id}`} className="font-bold text-ink hover:underline">
+                <Link href={profilePath(user.id)} className="font-bold text-ink hover:underline">
                   {user.name || user.email}
                 </Link>{' '}
                 · {user.email} · {when(createdAt)} ·{' '}

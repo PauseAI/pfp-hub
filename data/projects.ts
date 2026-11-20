@@ -1,0 +1,666 @@
+import type { Ending, MembershipStatus, Prisma } from '@/generated/prisma/client'
+import { hubToday, nextEventOf } from '@/lib/days'
+import { carriesDiscord, PROJECTS, TEAMS } from '@/lib/kinds'
+import { countWaiting, inCommunity, shownStep, stepOrder, stepState, taskOrder } from './groups'
+import { createAtFreeAddress, type GroupPlace } from './manage'
+import type { Person } from './people'
+import { prisma } from './prisma'
+import {
+  canManage,
+  FOR_COMMUNITIES,
+  FOR_EVERYONE,
+  IN_COMMUNITY,
+  inHub,
+  isAdmin,
+  MANAGED,
+  managedBy,
+  SHOWN,
+  statusIn,
+  visibleTo,
+} from './rules'
+
+// Projects (the project ",create hub v2", Spec 12 and 14; P 14 to 16; rules 29 to 37 of
+// data/rules.ts): what the tab Projects lists, a project's page with its steps or tasks,
+// creating one, asking to list it, ending it, and a collab's tasks. Joining, applying and
+// leaving are data/memberships.ts, a step's done mark data/progress.ts, and what Manage
+// changes data/manage.ts.
+
+const ONLY_PROJECTS = { kind: { in: [...PROJECTS] } } satisfies Prisma.GroupWhereInput
+
+// Rule 30: what a card says of a project, to anyone who may see it.
+const cardFields = {
+  // Its kind, and who manages it (rule 29).
+  ...MANAGED,
+  id: true,
+  name: true,
+  slug: true,
+  /** Its first paragraph is the line on its card. */
+  description: true,
+  commitment: true,
+  byApplication: true,
+  enrolls: true,
+  listed: true,
+  recommended: true,
+  ended: true,
+  hidden: true,
+  template: true,
+} satisfies Prisma.GroupSelect
+
+// Rule 2: the person's own part in a project: their membership, their open tasks, their
+// progress on its steps; and whether it waits to be listed (rule 34).
+const ownPart = (person: Person) =>
+  ({
+    memberships: { where: { userId: person.id }, select: { status: true } },
+    requests: { where: { kind: 'listing', status: 'pending' }, select: { id: true } },
+  }) satisfies Prisma.GroupSelect
+
+const ownTasks = (person: Person) =>
+  ({
+    where: { assigneeId: person.id, done: false },
+    orderBy: taskOrder,
+    select: { title: true },
+  }) satisfies Prisma.Group$tasksArgs
+
+const ownProgress = (person: Person) =>
+  ({
+    where: { userId: person.id },
+    select: { doneAt: true, report: true },
+  }) satisfies Prisma.Step$progressArgs
+
+/** The team a project is of, as its card and page name it. */
+type Team = { name: string; slug: string; kind: (typeof TEAMS)[number] }
+
+export type ProjectCard = Omit<
+  Prisma.GroupGetPayload<{ select: typeof cardFields }>,
+  'leadId' | 'creatorId' | 'team' | 'template'
+> & {
+  team: Team | null
+  /** The person's own status in it: a member (of a quest nobody joins, whom it enrolls), or waiting. */
+  membership: Extract<MembershipStatus, 'member' | 'pending'> | null
+  /** Its creator has asked to list it for everyone, and the request waits (rule 34). */
+  listing: boolean
+  /** The day of its next event (lib/days.ts); null for none. */
+  nextEvent: string | null
+  /** Its steps in order, each with whether it is done for the person. */
+  steps: { id: string; title: string; isEvent: boolean; past: boolean; done: boolean }[]
+  /** The first of the person's own tasks in it that is not done. */
+  task: string | null
+  /** One of the person's own: they are in it, wait on it, created or lead it, or have a task in it. */
+  mine: boolean
+  /** The applications that wait; null unless the person manages it. */
+  waiting: number | null
+}
+
+/**
+ * What the pages of the tab Projects list (P 14; rule 30), each by name unless said otherwise:
+ * `yours`, the person's own that have not ended, Get started first, then the quest that comes
+ * with their community; `yoursPast`, their own that have ended; `recommended`, the recommended
+ * ones they are not in, in their order; `national`, every project listed for everyone that has
+ * not ended, the recommended first; `past`, for admins alone (null for anybody else), what has
+ * ended of the listed ones and their own. A team's project is in none of the lists but the
+ * person's own.
+ */
+export type ProjectLists = Record<
+  'yours' | 'yoursPast' | 'recommended' | 'national',
+  ProjectCard[]
+> & {
+  past: ProjectCard[] | null
+}
+
+export async function listProjects(person: Person): Promise<ProjectLists> {
+  if (!inHub(person)) return { yours: [], yoursPast: [], recommended: [], national: [], past: null }
+  const enrolled = await inCommunity(person)
+  const own: Prisma.GroupWhereInput[] = [
+    { memberships: { some: { userId: person.id, status: { in: ['pending', 'member'] } } } },
+    { creatorId: person.id },
+    { leadId: person.id },
+    { tasks: { some: { assigneeId: person.id, done: false } } },
+    FOR_EVERYONE,
+    ...(enrolled ? [FOR_COMMUNITIES] : []),
+  ]
+  const cards = await cardsOf(person, enrolled, {
+    OR: [{ listed: true, template: false }, ...own],
+  })
+  const first = (card: ProjectCard) =>
+    card.enrolls === 'everyone' ? 0 : card.enrolls === 'communities' ? 1 : 2
+  const place = (card: ProjectCard) => card.recommended ?? Infinity
+  const listed = cards.filter((card) => card.listed && card.enrolls === null)
+  return {
+    yours: cards.filter((card) => card.mine && !card.ended).sort((a, b) => first(a) - first(b)),
+    yoursPast: cards.filter((card) => card.mine && card.ended),
+    recommended: listed
+      .filter((card) => card.recommended !== null && !card.ended && !card.mine)
+      .sort((a, b) => place(a) - place(b)),
+    national: listed.filter((card) => !card.ended).sort((a, b) => place(a) - place(b)),
+    past: isAdmin(person) ? cards.filter((card) => card.ended) : null,
+  }
+}
+
+/**
+ * Rule 30: a team's projects as the team's page lists them (P 19): all of them that the
+ * person may see, also those they have no part in, by name, those that have ended last. On
+ * the page of a local community the person is in, the quest that comes with one stands first.
+ * None for a team that is hidden from them.
+ */
+export async function listTeamProjects(person: Person, teamSlug: string): Promise<ProjectCard[]> {
+  if (!inHub(person)) return []
+  const here = await prisma.membership.count({
+    where: { userId: person.id, ...IN_COMMUNITY, group: { ...IN_COMMUNITY.group, slug: teamSlug } },
+  })
+  const cards = await cardsOf(person, here > 0, {
+    OR: [
+      { team: { slug: teamSlug, AND: [visibleTo(person)] } },
+      ...(here > 0 ? [FOR_COMMUNITIES] : []),
+    ],
+  })
+  const place = (card: ProjectCard) => (card.enrolls === 'communities' ? 0 : card.ended ? 2 : 1)
+  return cards.sort((a, b) => place(a) - place(b))
+}
+
+/** The projects that pass `where`, of those the person may see, by name, as cards. */
+async function cardsOf(
+  person: Person,
+  enrolled: boolean,
+  where: Prisma.GroupWhereInput,
+): Promise<ProjectCard[]> {
+  const rows = await prisma.group.findMany({
+    where: { ...ONLY_PROJECTS, AND: [visibleTo(person, enrolled), where] },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    select: {
+      ...cardFields,
+      ...ownPart(person),
+      team: { select: { name: true, slug: true, kind: true, leadId: true } },
+      tasks: ownTasks(person),
+      steps: {
+        orderBy: stepOrder,
+        select: { id: true, title: true, ...stepState, progress: ownProgress(person) },
+      },
+    },
+  })
+  const waiting = await countWaiting(
+    rows.filter((row) => canManage(person, row)).map(({ id }) => id),
+  )
+  const today = hubToday()
+  return rows.map((row): ProjectCard => {
+    const { memberships, requests, tasks, steps, leadId, creatorId, team, ...rest } = row
+    const { template: _template, ...card } = rest
+    const status = statusIn(row, memberships, enrolled)
+    const membership = status === 'rejected' ? null : status
+    const shown = steps.map((step) => shownStep(step, person, today))
+    const leads = leadId === person.id || creatorId === person.id
+    return {
+      ...card,
+      team: team && { name: team.name, slug: team.slug, kind: team.kind as Team['kind'] },
+      membership,
+      listing: requests.length > 0,
+      nextEvent: nextEventOf(shown, today),
+      steps: shown.map(({ id, title, isEvent, past, done }) => ({
+        id,
+        title,
+        isEvent,
+        past,
+        done,
+      })),
+      task: tasks[0]?.title ?? null,
+      mine: membership !== null || leads || tasks.length > 0,
+      waiting: canManage(person, row) ? (waiting.get(row.id) ?? 0) : null,
+    }
+  })
+}
+
+// Rule 31: a project's page, to whoever opens it, with the person's own part in it and in
+// its team.
+const pageFields = (person: Person) =>
+  ({
+    ...cardFields,
+    ...ownPart(person),
+    teamId: true,
+    expectations: true,
+    /** What its apply page asks (lib/applications.ts). */
+    questions: true,
+    resources: true,
+    instructions: true,
+    discordChannelId: true,
+    creator: { select: { id: true, name: true } },
+    lead: { select: { id: true, name: true } },
+    team: {
+      select: {
+        name: true,
+        slug: true,
+        kind: true,
+        leadId: true,
+        discordChannelId: true,
+        memberships: { where: { userId: person.id, status: 'member' }, select: { id: true } },
+      },
+    },
+    steps: { orderBy: stepOrder, include: { progress: ownProgress(person) } },
+    tasks: {
+      orderBy: taskOrder,
+      select: {
+        id: true,
+        title: true,
+        body: true,
+        done: true,
+        assignee: { select: { id: true, name: true } },
+      },
+    },
+  }) satisfies Prisma.GroupSelect
+
+type PageRow = Prisma.GroupGetPayload<{ select: ReturnType<typeof pageFields> }>
+type StepRow = Prisma.StepGetPayload<object>
+
+export type ProjectStep = Omit<StepRow, 'groupId' | 'position' | 'day'> & {
+  day: string | null
+  /** An event whose day is today or ahead: one can still RSVP. */
+  upcoming: boolean
+  past: boolean
+  done: boolean
+  /** What the person answered to its report question, once they have (rule 37). */
+  report: string | null
+}
+
+export type ProjectTask = {
+  id: string
+  title: string
+  /** The how-to, on the task's own page. */
+  body: string
+  done: boolean
+  /** Whose it is; null: open. */
+  assignee: { id: string; name: string } | null
+  mine: boolean
+}
+
+export type ProjectPage = Omit<ProjectCard, 'steps'> &
+  Pick<PageRow, 'expectations' | 'questions' | 'resources' | 'creator' | 'lead'> & {
+    steps: ProjectStep[]
+    tasks: ProjectTask[]
+    /** A collab's members, by name; null for a quest, whose members go through it alone. */
+    members: { id: string; name: string }[] | null
+    /** Null unless the person is a member or manages it (rule 31). */
+    instructions: string | null
+    /**
+     * The Discord channel its members have: its own where it is listed for everyone, its
+     * team's where it is a team's (Spec 17). Null where it has none, and for whoever is no
+     * member of it, or of its team.
+     */
+    discord: { name: string; channelId: string | null } | null
+    canManage: boolean
+    /**
+     * How the person gets in, where they are not in and it takes people: with one click
+     * (`join`), by application (`apply`), through its team first (`team`: rule 32), or as an
+     * admin at once where others apply (`admin`: rule 17). Null otherwise.
+     */
+    way: 'join' | 'apply' | 'team' | 'admin' | null
+    /** Whether Leave is theirs (rule 21): `lead` for its lead, who hands it over first. */
+    leave: 'member' | 'lead' | null
+    /** Its creator gives its address to whoever may see it: unlisted, and no team's (rule 30). */
+    invites: boolean
+    /** Its creator may ask to list it for everyone (rule 34). */
+    canList: boolean
+    /** The person may end it (rule 35). */
+    canEnd: boolean
+  }
+
+/**
+ * Rules 30 and 31: one project's page, for whoever may open it: all of it, and of what is its
+ * members' what the person is one for. Null for anything else.
+ */
+export async function getProject(person: Person, slug: string): Promise<ProjectPage | null> {
+  if (!inHub(person)) return null
+  const enrolled = await inCommunity(person)
+  const row = await prisma.group.findFirst({
+    where: { slug, ...ONLY_PROJECTS, AND: [visibleTo(person, enrolled)] },
+    select: pageFields(person),
+  })
+  return row ? pageOf(person, row, enrolled) : null
+}
+
+async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<ProjectPage> {
+  const { memberships, requests, steps, tasks, team, ...rest } = row
+  const { leadId, creatorId, teamId: _teamId, template, instructions, ...page } = rest
+  const { discordChannelId: _channel, ...shownPage } = page
+  const status = statusIn(row, memberships, enrolled)
+  const membership = status === 'rejected' ? null : status
+  const isMember = membership === 'member'
+  const manages = canManage(person, row)
+  const today = hubToday()
+  const shown = steps.map(({ groupId: _group, position: _position, ...row }) => {
+    const step = shownStep(row, person, today)
+    const upcoming = step.isEvent && step.day !== null && step.day >= today
+    return { ...step, upcoming, report: row.progress[0]?.report ?? null }
+  })
+  const own = tasks.filter((task) => task.assignee?.id === person.id && !task.done)
+  const joined = row.enrolls === null && isMember
+  const inTeam = team !== null && team.memberships.length > 0
+  const takes = row.enrolls === null && !row.ended && !template && !isMember
+  const stands = !row.listed && team === null && row.enrolls === null && !template && !row.ended
+  const members =
+    row.kind === 'collab'
+      ? await prisma.membership.findMany({
+          where: { groupId: row.id, status: 'member' },
+          orderBy: { user: { name: 'asc' } },
+          select: { user: { select: { id: true, name: true } } },
+        })
+      : null
+  let way: ProjectPage['way'] = null
+  if (takes && person.isAdmin && row.byApplication) way = 'admin'
+  else if (takes && membership === null && !row.hidden) {
+    if (team && !inTeam) way = 'team'
+    else if (!row.byApplication) way = 'join'
+    else if (leadId !== person.id) way = 'apply'
+  }
+  return {
+    ...shownPage,
+    team: team && { name: team.name, slug: team.slug, kind: team.kind as Team['kind'] },
+    membership,
+    listing: requests.length > 0,
+    nextEvent: nextEventOf(shown, today),
+    steps: shown,
+    tasks: tasks.map((task) => ({ ...task, mine: task.assignee?.id === person.id })),
+    task: own[0]?.title ?? null,
+    mine: membership !== null || leadId === person.id || creatorId === person.id || own.length > 0,
+    waiting: manages ? ((await countWaiting([row.id])).get(row.id) ?? 0) : null,
+    members: members && members.map(({ user }) => user),
+    instructions: isMember || manages ? instructions : null,
+    discord: !joined
+      ? null
+      : carriesDiscord(row)
+        ? { name: row.name, channelId: row.discordChannelId }
+        : team && inTeam
+          ? { name: team.name, channelId: team.discordChannelId }
+          : null,
+    canManage: manages,
+    way,
+    leave: !joined ? null : leadId === person.id ? 'lead' : 'member',
+    invites: stands && creatorId === person.id,
+    canList: stands && creatorId === person.id && requests.length === 0,
+    canEnd: manages && row.enrolls === null && !template && !row.ended,
+  }
+}
+
+export type Template = {
+  slug: string
+  name: string
+  kind: (typeof PROJECTS)[number]
+  description: string
+  resources: string
+  /** What it brings along: the titles of its steps, or of its tasks. */
+  steps: string[]
+  tasks: string[]
+}
+
+/**
+ * Rule 30: the templates, by name, with what "Create from template" copies of each (Spec
+ * 14.4): for everyone in the hub.
+ */
+export async function listTemplates(person: Person): Promise<Template[]> {
+  if (!inHub(person)) return []
+  const templates = await prisma.group.findMany({
+    where: { ...ONLY_PROJECTS, template: true, ...SHOWN },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    select: {
+      slug: true,
+      name: true,
+      kind: true,
+      description: true,
+      resources: true,
+      steps: { orderBy: stepOrder, select: { title: true } },
+      tasks: { orderBy: taskOrder, select: { title: true } },
+    },
+  })
+  return templates.map(({ steps, tasks, kind, ...template }) => ({
+    ...template,
+    kind: kind as Template['kind'],
+    steps: steps.map(({ title }) => title),
+    tasks: tasks.map(({ title }) => title),
+  }))
+}
+
+/**
+ * Rules 5 and 7: the quests nobody joins, for admins: Get started, which everyone in the hub
+ * is in, then the quest that comes with a local community. No list of Projects has the
+ * second for whoever is in no community, so "Add to the hub" leads to their Manage. Null for
+ * anybody else.
+ */
+export async function listEnrolling(person: Person) {
+  if (!isAdmin(person)) return null
+  const quests = await prisma.group.findMany({
+    where: { ...ONLY_PROJECTS, enrolls: { not: null } },
+    orderBy: [{ enrolls: 'asc' }, { name: 'asc' }],
+    select: { slug: true, name: true, enrolls: true },
+  })
+  return quests.flatMap(({ enrolls, ...quest }) => (enrolls ? [{ ...quest, enrolls }] : []))
+}
+
+export type NewProject = {
+  name: string
+  kind: (typeof PROJECTS)[number]
+  description: string
+  byApplication: boolean
+  /** What its apply page asks, a question to a line: for one joined by application. */
+  questions: string
+  /** Ask to list it for everyone (rule 34): not for a team's project. */
+  list: boolean
+  /** The address of the template it is created from, of the team it is a project of. */
+  template: string | null
+  team: string | null
+}
+
+// What a step carries over from a template: all of it but whose it is and who has done it.
+const copied = ({ id: _id, groupId: _group, ...step }: StepRow) => step
+
+/**
+ * Rule 33: the person creates a project, with what its form held (the caller has checked the
+ * values: lib/projects.ts): they are its creator and a member, and it is unlisted. From a
+ * template it takes the kind, the time, the resources and the steps or tasks; as a team's
+ * project it is created by a member of that team. With `list`, the request to list it waits
+ * (rule 34). One of the same name by the same person within the last minute is the same form
+ * sent twice: that one is returned. Null, creating nothing, for whoever is not in the hub,
+ * for a template that is none, and for a team the person is no member of.
+ */
+export async function createProject(
+  person: Person,
+  project: NewProject,
+): Promise<GroupPlace | null> {
+  if (!inHub(person)) return null
+  const template = project.template
+    ? await prisma.group.findFirst({
+        where: { slug: project.template, ...ONLY_PROJECTS, template: true, ...SHOWN },
+        select: {
+          kind: true,
+          commitment: true,
+          resources: true,
+          steps: { orderBy: stepOrder },
+          tasks: { orderBy: taskOrder, select: { position: true, title: true, body: true } },
+        },
+      })
+    : null
+  const team = project.team
+    ? await prisma.group.findFirst({
+        where: {
+          slug: project.team,
+          kind: { in: [...TEAMS] },
+          memberships: { some: { userId: person.id, status: 'member' } },
+        },
+        select: { id: true },
+      })
+    : null
+  if ((project.template && !template) || (project.team && !team)) return null
+  const { name } = project
+  const twin = await prisma.group.findFirst({
+    where: { creatorId: person.id, name, createdAt: { gte: new Date(Date.now() - 60_000) } },
+    select: { kind: true, slug: true },
+  })
+  if (twin) return twin
+  const kind = template?.kind ?? project.kind
+  return createAtFreeAddress(kind, name, (slug) =>
+    prisma.group.create({
+      data: {
+        kind,
+        name,
+        slug,
+        description: project.description,
+        byApplication: project.byApplication,
+        questions: project.byApplication ? project.questions : '',
+        commitment: template?.commitment,
+        resources: template?.resources,
+        creatorId: person.id,
+        teamId: team?.id,
+        memberships: { create: { userId: person.id, status: 'member' } },
+        steps: { create: template?.steps.map(copied) },
+        tasks: { create: template?.tasks },
+        requests:
+          project.list && !team ? { create: { kind: 'listing', senderId: person.id } } : undefined,
+      },
+      select: { kind: true, slug: true },
+    }),
+  )
+}
+
+// Rule 34: what can be listed: a project of no team that runs and stands in no list yet.
+const LISTABLE = {
+  ...ONLY_PROJECTS,
+  listed: false,
+  teamId: null,
+  enrolls: null,
+  template: false,
+  ended: null,
+} satisfies Prisma.GroupWhereInput
+
+/**
+ * Rule 34: the creator of a project outside a team asks to list it for everyone: the request
+ * waits for the admins, in the row of an earlier one that was refused. False, changing
+ * nothing, for anybody else, for a project that is listed, a team's or has ended, and for a
+ * request that waits already.
+ */
+export async function requestListing(person: Person, slug: string): Promise<boolean> {
+  if (!inHub(person)) return false
+  const project = await prisma.group.findFirst({
+    where: { slug, ...LISTABLE, creatorId: person.id },
+    select: { id: true },
+  })
+  if (!project) return false
+  const created = await prisma.request.createMany({
+    data: [{ kind: 'listing', groupId: project.id, senderId: person.id }],
+    skipDuplicates: true,
+  })
+  if (created.count > 0) return true
+  const again = await prisma.request.updateMany({
+    where: { kind: 'listing', groupId: project.id, status: 'rejected' },
+    data: {
+      status: 'pending',
+      senderId: person.id,
+      createdAt: new Date(),
+      decidedAt: null,
+      decidedById: null,
+    },
+  })
+  return again.count > 0
+}
+
+/**
+ * Rule 35: whoever manages a project ends it, as done or cancelled: it is a past project from
+ * then on, takes nobody, and keeps all it has; a request to list it that waits goes. Returns
+ * the project; null, changing nothing, for anybody else, for a quest nobody joins, a template,
+ * and one that has ended.
+ */
+export async function endProject(
+  person: Person,
+  slug: string,
+  how: Ending,
+): Promise<GroupPlace | null> {
+  const running = {
+    slug,
+    ...ONLY_PROJECTS,
+    enrolls: null,
+    template: false,
+    ended: null,
+    AND: [managedBy(person)],
+  } satisfies Prisma.GroupWhereInput
+  const project = await prisma.group.findFirst({
+    where: running,
+    select: { id: true, kind: true, slug: true },
+  })
+  if (!project) return null
+  const [{ count }] = await prisma.$transaction([
+    prisma.group.updateMany({ where: running, data: { ended: how } }),
+    prisma.request.deleteMany({
+      where: { kind: 'listing', groupId: project.id, status: 'pending' },
+    }),
+  ])
+  return count > 0 ? { kind: project.kind, slug: project.slug } : null
+}
+
+/**
+ * Rule 35: whoever manages a project that has ended reopens it: it runs again, with all it
+ * had. Returns the project; null, changing nothing, for anybody else and for one that runs.
+ */
+export async function reopenProject(person: Person, slug: string): Promise<GroupPlace | null> {
+  const ended = {
+    slug,
+    ...ONLY_PROJECTS,
+    ended: { not: null },
+    AND: [managedBy(person)],
+  } satisfies Prisma.GroupWhereInput
+  const project = await prisma.group.findFirst({ where: ended, select: { kind: true, slug: true } })
+  if (!project) return null
+  const { count } = await prisma.group.updateMany({ where: ended, data: { ended: null } })
+  return count > 0 ? project : null
+}
+
+/** Where a task's page is: its project, and its number among the project's tasks, from 1. */
+export type TaskPlace = GroupPlace & { number: number }
+
+/** A task of a project that runs, with where its page is. */
+async function placeOfTask(taskId: string): Promise<TaskPlace | null> {
+  const task = await prisma.task.findFirst({
+    where: { id: taskId, group: { ended: null } },
+    select: {
+      group: {
+        select: { kind: true, slug: true, tasks: { orderBy: taskOrder, select: { id: true } } },
+      },
+    },
+  })
+  if (!task) return null
+  const { tasks, ...project } = task.group
+  return { ...project, number: tasks.findIndex(({ id }) => id === taskId) + 1 }
+}
+
+/**
+ * Rule 36: a member of a collab takes a task that is open: it is theirs. Returns where the
+ * task is; null, changing nothing, for whoever is no member, for a task that somebody has or
+ * that is done, and in a project that has ended.
+ */
+export async function takeTask(person: Person, taskId: string): Promise<TaskPlace | null> {
+  if (!inHub(person)) return null
+  const { count } = await prisma.task.updateMany({
+    where: {
+      id: taskId,
+      assigneeId: null,
+      done: false,
+      group: {
+        ended: null,
+        memberships: { some: { userId: person.id, status: 'member' } },
+      },
+    },
+    data: { assigneeId: person.id },
+  })
+  return count > 0 ? placeOfTask(taskId) : null
+}
+
+/**
+ * Rule 36: whoever has a task marks it done, or not done again. Returns where the task is;
+ * null, changing nothing, for a task that is not the person's, and in a project that has ended.
+ */
+export async function setTaskDone(
+  person: Person,
+  taskId: string,
+  done: boolean,
+): Promise<TaskPlace | null> {
+  if (!inHub(person)) return null
+  const { count } = await prisma.task.updateMany({
+    where: { id: taskId, assigneeId: person.id, group: { ended: null } },
+    data: { done },
+  })
+  return count > 0 ? placeOfTask(taskId) : null
+}

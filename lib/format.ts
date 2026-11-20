@@ -1,5 +1,3 @@
-import type { Round } from './days'
-
 // How the pages word names, times, distances and links.
 
 /** The first word of a name: how the hub greets. */
@@ -29,6 +27,11 @@ export function initialsOf(name: string, email = ''): string {
   return (initials || Array.from(email)[0] || '?').toUpperCase()
 }
 
+/** The line on a card: the first paragraph of a description. */
+export function lineOf(description: string): string {
+  return description.trim().split(/\n\s*\n/)[0] ?? ''
+}
+
 /** The time a step takes: "20 min", "1 hour", "1.5 hours". */
 export function minutesLabel(minutes: number): string {
   if (minutes < 60) return `${minutes} min`
@@ -45,18 +48,6 @@ export function dayOf(date: Date): string {
   })
 }
 
-/**
- * A day (YYYY-MM-DD) as the pages name it: "Nov 12". A stream's round lasts weeks, so its days
- * need no year: "Dec 3 – Jan 14" is this winter.
- */
-export function dayLabel(day: string): string {
-  return new Date(day).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  })
-}
-
 /** The day of an event, with its weekday: "Thu, Dec 3". */
 export function eventDayLabel(day: string): string {
   return new Date(day).toLocaleDateString('en-US', {
@@ -67,17 +58,27 @@ export function eventDayLabel(day: string): string {
   })
 }
 
-/** When a stream runs: "Nov 12 – Dec 10", "From Nov 12", "Until Dec 10"; null without days. */
-export function roundLabel({ firstDay, lastDay }: Round): string | null {
-  const [first, last] = [firstDay, lastDay].map((day) => day && dayLabel(day))
-  if (first && last) return `${first} – ${last}`
-  if (first) return `From ${first}`
-  return last ? `Until ${last}` : null
+/**
+ * When someone was last in the hub, from the hub's day of their last visit (Spec 16): "Active
+ * today", "Active yesterday", "Active 3 days ago", "Active 2 weeks ago", "Active 3 months ago".
+ */
+export function activeLabel(day: string, today: string): string {
+  const days = Math.max(0, Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000))
+  if (days < 2) return days < 1 ? 'Active today' : 'Active yesterday'
+  if (days < 14) return `Active ${days} days ago`
+  return days < 60
+    ? `Active ${Math.round(days / 7)} weeks ago`
+    : `Active ${Math.round(days / 30)} months ago`
 }
 
 /** A distance in whole miles, never under one: "34 mi from you". */
 export function milesLabel(miles: number): string {
   return `${Math.max(1, Math.round(miles)).toLocaleString('en-US')} mi from you`
+}
+
+/** How many people a team has: "1 member", "4 members". */
+export function membersLabel(count: number): string {
+  return count === 1 ? '1 member' : `${count} members`
 }
 
 /**

@@ -1,0 +1,1096 @@
+// The seed's invented world (the project ",create hub v2", Spec 22): the prototype's, in the
+// hub's own shapes, at its later moment: Laura is some weeks in, Marcus has just been
+// accepted; with the people around them that the prototype shows in other states or not at
+// all (`CAST` in scripts/seed.ts). Nobody here exists: names, texts and Discord names are
+// made up. The towns and their ZIP codes are real, so that miles are, and chosen so that the
+// states show what they should: the Asheville community (28801) is 4 miles from Marcus
+// (28806), and Carmen (87102) has no local team within 50 miles.
+import type { GroupKind, Hours } from '@/generated/prisma/client'
+import type { Interest } from '@/lib/profile'
+
+// The resources that steps, projects and teams link: made up, like every link out of the hub.
+const DOCS = {
+  local_organizing: 'Local organizing: your first weeks',
+  flyering: 'Flyering: where to stand and what to say',
+  tabling: 'Running a table',
+  signup_sheet: 'Sign-up sheet to print',
+  first_event: 'Three first events and how to run them',
+  movie_night: 'Movie night: films, licenses, a plan for the evening',
+  news_stories: 'AI risk news, November',
+  conversation_guide: 'Bringing up AI risk with people you know',
+  meeting_guide: 'Meeting your representative',
+  meeting_request: 'Meeting request to copy',
+  handout: 'One-page handout for lawmakers',
+  posting_guide: 'How we post',
+  press_list: 'Reporters we have talked to',
+  newsletter_plan: 'Newsletter: plan for the next three issues',
+  blog_style: 'Blog posts: what we publish',
+  comms_handbook: 'Comms team: who does what, and who signs off',
+  asheville_notes: 'People for a Pause Asheville: meeting notes',
+  print_shops: 'Print shops and prices',
+} as const
+type Doc = keyof typeof DOCS
+
+/** A document as a link in a text, by its title or by `text`. */
+const doc = (id: Doc, text: string = DOCS[id]) =>
+  `[${text}](https://example.com/docs/${id.replaceAll('_', '-')})`
+
+/** Resources as the hub keeps them: markdown, a link to a line. */
+export const docs = (...ids: Doc[]): string => ids.map((id) => `- ${doc(id)}`).join('\n')
+
+/** The Resources page (P 21): one text, its groups of documents and its one tool. */
+export const RESOURCES_PAGE = [
+  '### Local organizing',
+  docs('local_organizing', 'flyering', 'tabling', 'first_event', 'movie_night'),
+  '### Lobbying',
+  docs('meeting_guide', 'meeting_request', 'handout'),
+  '### Talking about AI risk',
+  docs('conversation_guide', 'news_stories'),
+  '### Tools',
+  '- [Flyer creator](https://example.com/tools/flyer-creator): our flyer with your event’s date and place on it, to print',
+].join('\n\n')
+
+export type Person = {
+  name: string
+  zip: string
+  /** Where they stand with the hub, and for whoever is in it the days since they got in. */
+  standing: 'signed_up' | 'onboarded' | 'invited' | 'applied' | 'trial' | 'member'
+  days?: number
+  /** The application's answers: none for whoever has not applied. */
+  hours?: Hours
+  interests?: Interest[]
+  about?: string
+  why?: string
+  experience?: string
+  /** "Something else", below the interests. */
+  other?: string
+  event?: string
+  /** Their Discord name, once they have connected: Get started's first step. */
+  discord?: string
+  /** Days since their last visit signed in. */
+  active?: number
+  admin?: true
+}
+
+// In the hub: the prototype's people. `days` puts the trial members inside their first month
+// but Hannah and Emily, whose month is over.
+export const PEOPLE = {
+  laura: {
+    name: 'Laura Whitfield',
+    zip: '28804',
+    standing: 'trial',
+    days: 19,
+    hours: 'from_5_to_10',
+    interests: ['local_group', 'events', 'writing', 'lawmakers'],
+    discord: 'laura.whitfield',
+    about: 'I teach high school biology in Asheville and coach the debate team. Two kids, one dog.',
+    why: 'My students ask me what jobs will be left for them and I don’t have an answer. The people building this say themselves that it could go very badly, and they keep going.',
+    experience: 'I’ve run school fundraisers and coached debate for nine years. Nothing political.',
+    event: 'The welcome call in October',
+    active: 0,
+  },
+  marcus: {
+    name: 'Marcus Ellery',
+    zip: '28806',
+    standing: 'trial',
+    days: 0,
+    hours: 'from_2_to_5',
+    interests: ['flyering', 'local_group'],
+    about: 'Electrician, 14 years in the trade. Moved to West Asheville in 2021.',
+    why: 'I read the statement the AI scientists signed about extinction and couldn’t stop thinking about it.',
+    experience: 'None. I’ve never done anything like this.',
+    active: 0,
+  },
+  hannah: {
+    name: 'Hannah Brandt',
+    zip: '28787',
+    standing: 'trial',
+    days: 31,
+    hours: 'from_1_to_2',
+    interests: ['local_group', 'events', 'volunteers'],
+    discord: 'hannahb_wnc',
+    about: 'Retired nurse. I’ve run the volunteer schedule for my church’s food pantry for years.',
+    why: 'My grandkids.',
+    experience: 'Years of scheduling volunteers at the food pantry.',
+    active: 2,
+  },
+  curtis: {
+    name: 'Curtis Odom',
+    zip: '28711',
+    standing: 'member',
+    days: 74,
+    hours: 'from_2_to_5',
+    interests: ['flyering', 'lawmakers'],
+    discord: 'curtis.odom',
+    about: 'I own a small HVAC business and served eight years in the Army.',
+    why: 'Nobody voted for this. A few companies shouldn’t get to decide it for everybody else.',
+    experience: 'I’ve called my congressman’s office a few times. That’s about it.',
+    active: 1,
+  },
+  priya: {
+    name: 'Priya Raman',
+    zip: '28792',
+    standing: 'member',
+    days: 58,
+    hours: 'from_2_to_5',
+    interests: ['design', 'social_media', 'local_group'],
+    discord: 'priya_r',
+    about:
+      'Freelance designer, mostly packaging and print. This is the first time I’ve volunteered for anything political.',
+    why: 'I use these tools at work every day and see how fast they get better.',
+    experience: 'Posters and packaging for clients. I ran a studio’s Instagram for a year.',
+    active: 3,
+  },
+  walt: {
+    name: 'Walt Hensley',
+    zip: '29609',
+    standing: 'member',
+    days: 190,
+    hours: 'from_5_to_10',
+    interests: ['events', 'lawmakers', 'volunteers'],
+    discord: 'walt_hensley',
+    about: 'Retired machinist. The Greenville group’s monthly meeting is at my house.',
+    why: 'I spent my working life around automation. This is a different thing, and Washington isn’t paying attention.',
+    experience:
+      'Union steward for twelve years, and I’ve run the group’s market table since spring.',
+    active: 0,
+  },
+  tasha: {
+    name: 'Tasha Greene',
+    zip: '29650',
+    standing: 'member',
+    days: 150,
+    hours: 'from_2_to_5',
+    interests: ['flyering', 'volunteers'],
+    discord: 'tasha.g',
+    about:
+      'Paralegal and mom of three. I keep the Greenville group’s sign-up sheets and send its emails.',
+    why: 'I want my kids to grow up in a world where people are still in charge.',
+    experience: 'I organized a school board petition in 2023.',
+    active: 5,
+  },
+  diane: {
+    name: 'Diane Kowalski',
+    zip: '43215',
+    standing: 'member',
+    days: 210,
+    hours: 'over_10',
+    interests: ['writing', 'media', 'social_media'],
+    discord: 'dianekowalski',
+    about: 'Twenty years in newspapers, the last ten as an editor.',
+    why: 'I watched tech hollow out my own industry while nobody stopped to think. This time far more is at stake than newspapers.',
+    experience:
+      'Twenty years of writing and editing, and I know how a newsroom decides what to cover.',
+    active: 0,
+  },
+  rob: {
+    name: 'Rob Mancini',
+    zip: '22314',
+    standing: 'member',
+    days: 120,
+    hours: 'over_10',
+    interests: ['lawmakers', 'events'],
+    discord: 'rob.mancini',
+    about: 'Former Hill staffer, now a consultant.',
+    why: 'I’ve sat on the other side of these meetings. An office that hears from ten constituents on one issue in a month starts to pay attention.',
+    experience: 'Six years on a House member’s staff, two of them taking constituent meetings.',
+    active: 9,
+  },
+  alicia: {
+    name: 'Alicia Moreno',
+    zip: '85281',
+    standing: 'member',
+    days: 200,
+    hours: 'from_5_to_10',
+    interests: ['volunteers', 'events'],
+    discord: 'alicia_moreno',
+    about: 'I manage volunteers at a food bank for a living and do the same here in the evenings.',
+    why: 'My brother works in AI. What he tells me over dinner is why I’m here.',
+    experience: 'Managing volunteers is my day job.',
+    active: 1,
+  },
+  caleb: {
+    name: 'Caleb Pike',
+    zip: '37902',
+    standing: 'member',
+    days: 95,
+    hours: 'from_2_to_5',
+    interests: ['writing', 'video', 'social_media'],
+    discord: 'calebpike',
+    about: 'Journalism grad student. I write, and I cut short videos.',
+    why: 'The researchers keep saying they’re worried, and almost nobody I know has heard them say it.',
+    experience:
+      'The student paper, a year at a local TV station, and a YouTube channel nobody watches.',
+    active: 4,
+  },
+  mei: {
+    name: 'Mei Zhao',
+    zip: '83702',
+    standing: 'member',
+    days: 60,
+    hours: 'from_2_to_5',
+    interests: ['design', 'flyering'],
+    discord: 'mei.zhao',
+    about: 'Screen printer with my own shop. I made the first batch of stickers for our community.',
+    why: 'A customer ordered shirts about AI risk last spring. I read up on it so I’d know what I was printing.',
+    experience: 'I print for a living. I’ve never organized anything.',
+    active: 6,
+  },
+  emily: {
+    name: 'Emily Rourke',
+    zip: '83706',
+    standing: 'trial',
+    days: 33,
+    hours: 'from_1_to_2',
+    interests: ['local_group', 'flyering'],
+    discord: 'emily.rourke',
+    about: 'Stay-at-home mom, used to teach middle school.',
+    why: 'I heard a talk about it at my library and signed up that night.',
+    experience: 'The PTA, and ten years in a classroom.',
+    active: 12,
+  },
+  greg: {
+    name: 'Greg Sandoval',
+    zip: '53703',
+    standing: 'member',
+    days: 230,
+    hours: 'from_5_to_10',
+    interests: ['local_group', 'events', 'lawmakers'],
+    discord: 'greg_sandoval',
+    about: 'Software developer. The Madison group started in my living room.',
+    why: 'I work with these models. I don’t think anyone knows how to control what comes after them, the people building it included.',
+    experience: 'I started the Madison group and have led it for a year.',
+    active: 2,
+  },
+  ruth: {
+    name: 'Ruth Lindqvist',
+    zip: '53590',
+    standing: 'member',
+    days: 180,
+    hours: 'from_1_to_2',
+    interests: ['events', 'volunteers'],
+    discord: 'ruth.lindqvist',
+    about: 'Librarian. I keep the Madison group’s calendar and bring the coffee.',
+    why: 'Patrons ask me about AI every week now, and most of what they’ve heard is advertising.',
+    experience: 'I run the library’s event calendar.',
+    active: 16,
+  },
+  darnell: {
+    name: 'Darnell Whitaker',
+    zip: '28202',
+    standing: 'member',
+    days: 85,
+    hours: 'from_2_to_5',
+    interests: ['lawmakers', 'events'],
+    discord: 'pastor.darnell',
+    about: 'Pastor of a small church. I’ve met with my congressman’s staff twice about AI.',
+    why: 'We are stewards of what we’re given. Building something we can’t control is not stewardship.',
+    experience:
+      'Two meetings with my congressman’s staff, and thirty years of getting people to show up on Sunday.',
+    active: 3,
+  },
+  nadia: {
+    name: 'Nadia Haddad',
+    zip: '37601',
+    standing: 'trial',
+    days: 12,
+    hours: 'from_2_to_5',
+    interests: ['volunteers', 'events'],
+    discord: 'nadia_h',
+    about: 'ER nurse on nights, so I’m mostly online at odd hours.',
+    why: 'I’ve read enough to be worried and not enough to explain it well. I’d like to get better at that.',
+    experience: 'None yet.',
+    active: 0,
+  },
+
+  // Beyond the prototype's people: the states it shows with Laura before she was accepted, and
+  // what it does not show (Spec 22).
+  carmen: {
+    name: 'Carmen Ortiz',
+    zip: '87102',
+    standing: 'trial',
+    days: 0,
+    hours: 'from_2_to_5',
+    interests: ['lawmakers', 'writing'],
+    about: 'I keep the books for three restaurants in Albuquerque.',
+    why: 'My son studies computer science. He told me what his professors say when the door is closed.',
+    experience: 'I wrote letters to the editor about the school budget, years ago.',
+    active: 0,
+  },
+  olivia: { name: 'Olivia Hartman', zip: '74103', standing: 'signed_up' },
+  theo: {
+    name: 'Theo Lindgren',
+    zip: '55802',
+    standing: 'applied',
+    hours: 'from_2_to_5',
+    interests: ['flyering', 'events'],
+    about: 'I drive a delivery route out of Duluth and have my afternoons free.',
+    why: 'A coworker showed me a video of one of these systems lying to its own testers.',
+    experience: 'I put up posters for a union drive once.',
+    event: 'The march in Minneapolis',
+  },
+  victor: {
+    name: 'Victor Hale',
+    zip: '89101',
+    standing: 'signed_up',
+    hours: 'over_10',
+    interests: ['social_media'],
+    about: 'Crypto trader and podcaster.',
+    why: 'AI is the biggest trade of the decade and I want to be early.',
+    experience: 'Forty thousand followers.',
+  },
+  isaac: { name: 'Isaac Brennan', zip: '29601', standing: 'trial', days: 2, active: 1 },
+  gloria: {
+    name: 'Gloria Simmons',
+    zip: '53711',
+    standing: 'invited',
+    hours: 'from_1_to_2',
+    about: 'Retired school secretary. I bake for the Madison group’s meetings.',
+    why: 'I have six grandchildren.',
+    other: 'Whatever the group needs. I’m good on the phone.',
+  },
+  peter: {
+    name: 'Peter Novak',
+    zip: '29615',
+    standing: 'onboarded',
+    hours: 'from_2_to_5',
+    about: 'Machine operator at the tire plant, on second shift.',
+    why: 'I’ve watched robots take over half my line. This is the same thing for everybody at once.',
+    other: 'Handing out flyers at the plant gate.',
+  },
+  renee: {
+    name: 'Renee Calloway',
+    zip: '20002',
+    standing: 'member',
+    days: 240,
+    hours: 'over_10',
+    interests: ['volunteers', 'events', 'local_group'],
+    discord: 'renee.calloway',
+    about: 'Organizing director at People for a Pause.',
+    why: 'I organized for unions for fifteen years. This is the one fight I can’t imagine losing and going home.',
+    experience: 'Fifteen years of organizing.',
+    active: 0,
+    admin: true,
+  },
+} as const satisfies Record<string, Person>
+
+export type PersonKey = keyof typeof PEOPLE
+
+export type Team = {
+  slug: string
+  name: string
+  kind: Extract<GroupKind, 'local_community' | 'local_group' | 'national_team'>
+  /** Its description: the first paragraph is the line on its card. */
+  description: string
+  /** A local team's town, and the ZIP code its miles are counted from. */
+  place?: string
+  zip?: string
+  /** What its members read. */
+  resources?: string
+  /** Who created a community; who leads a group or a national team. Each is a member. */
+  creator?: PersonKey
+  lead?: PersonKey
+  members: readonly PersonKey[]
+  /** Accepted from an application, and not yet made team members (P 17.4). */
+  trial?: readonly PersonKey[]
+  /** Whose applications wait, each with what they wrote. */
+  applied?: readonly (readonly [PersonKey, string])[]
+}
+
+export const TEAMS: readonly Team[] = [
+  {
+    slug: 'asheville',
+    name: 'People for a Pause Asheville',
+    kind: 'local_community',
+    description:
+      'For anyone in or near Asheville. We’re four people so far and are planning our first movie night.',
+    place: 'Asheville, NC',
+    zip: '28801',
+    resources: docs('asheville_notes', 'first_event'),
+    creator: 'laura',
+    members: ['laura', 'hannah', 'curtis', 'priya'],
+  },
+  {
+    slug: 'greenville',
+    name: 'People for a Pause Greenville',
+    kind: 'local_group',
+    description:
+      'We meet on the first Tuesday of the month and run a table at the Saturday market downtown.\n\n### What we do\n\nA table at the downtown market every Saturday morning, a meeting on the first Tuesday of the month at Walt’s house, and a visit to our representative’s district office every few months.\n\n### Who should apply\n\nAnyone within reach of Greenville who can come to the meeting most months. Walt talks with everyone who applies.',
+    place: 'Greenville, SC',
+    zip: '29609',
+    lead: 'walt',
+    members: ['walt', 'tasha'],
+    // Sent before the switch, by someone who is not in the hub: accepted, it lets him in (Spec 11).
+    applied: [['peter', 'I work second shift, so mornings and the Saturday market suit me.']],
+  },
+  {
+    slug: 'madison',
+    name: 'People for a Pause Madison',
+    kind: 'local_group',
+    description:
+      'We meet once a month and visit our representatives’ district offices together.\n\n### What we do\n\nWe meet on the second Thursday of the month, and go to our representatives’ district offices in twos and threes.\n\n### Who should apply\n\nPeople in or near Madison who can make the monthly meeting. You don’t need any experience.',
+    place: 'Madison, WI',
+    zip: '53703',
+    lead: 'greg',
+    // Gloria was accepted into the group before the switch: invited, and not yet in the hub.
+    members: ['greg', 'ruth', 'gloria'],
+  },
+  {
+    slug: 'boise',
+    name: 'People for a Pause Boise',
+    kind: 'local_community',
+    description:
+      'Started in October. So far we’ve put up stickers around downtown, and we’re looking for a place to meet indoors this winter.',
+    place: 'Boise, ID',
+    zip: '83702',
+    creator: 'mei',
+    members: ['mei', 'emily'],
+  },
+  {
+    slug: 'comms',
+    name: 'Comms team',
+    kind: 'national_team',
+    description:
+      'We write and publish what People for a Pause says in public: social media, the newsletter, blog posts and pitches to reporters.\n\n### What we do\n\nA post on our accounts most days, the newsletter once a month, a blog post every few weeks, and answers to the reporters who write to us.\n\n### Who should apply\n\nPeople who write, edit, design or cut video and have two hours a week or more. You don’t need to have done it for a living. New team members start with short pieces that someone else edits.',
+    resources: docs('comms_handbook', 'posting_guide'),
+    lead: 'diane',
+    members: ['diane', 'caleb', 'laura'],
+    trial: ['laura'],
+    applied: [['priya', 'I’d like to design for the accounts. I can do two posts a week.']],
+  },
+  {
+    slug: 'community-engagement',
+    name: 'Community engagement team',
+    kind: 'national_team',
+    description:
+      'We welcome new volunteers, answer their questions and help local teams get going.\n\n### What we do\n\nWe host the weekly welcome call, answer questions on Discord and by email, and check in with new local communities in their first weeks.\n\n### Who should apply\n\nPeople who like talking to strangers and answer messages within a day. An hour or two a week is enough to start. If you’ve looked after volunteers, a club or a congregation, you know most of it already.',
+    lead: 'alicia',
+    members: ['alicia', 'tasha', 'nadia'],
+    trial: ['nadia'],
+    applied: [
+      [
+        'laura',
+        'I started the Asheville community three weeks ago and would like to help others do the same.',
+      ],
+      ['hannah', 'I’ve scheduled volunteers for years. I could take the welcome emails.'],
+    ],
+  },
+]
+
+export type Step = {
+  title: string
+  minutes: number
+  /** The how-to, where its links and what to read for it stand (Spec 14.2). */
+  body: string
+  /** Get started's alone: the link of its button, and what it says. `discord`: "Connect Discord". */
+  action?: { label: string; url?: string; discord?: true }
+  /** A workshop: an event, by the days until it, with its link to RSVP, and its recording. */
+  workshop?: { inDays: number; rsvp: string; recording: string }
+  /** What a step that asks for a report asks. */
+  report?: string
+}
+
+/** A collab's task, with its how-to (Spec 14.1). */
+export type Task = { title: string; body?: string; who?: PersonKey; done?: true }
+
+export type Project = {
+  slug: string
+  name: string
+  kind: Extract<GroupKind, 'quest' | 'collab'>
+  /** Its first paragraph is the line on its card. */
+  description: string
+  /** The time it takes. */
+  time: string
+  team?: string
+  creator?: PersonKey
+  /** A project by application, of before v2: its lead, named by an admin. */
+  lead?: PersonKey
+  byApplication?: true
+  questions?: readonly string[]
+  listed?: true
+  /** Its place among the recommended projects. */
+  recommended?: number
+  template?: true
+  ended?: 'done' | 'cancelled'
+  enrolls?: 'everyone' | 'communities'
+  hidden?: true
+  resources?: string
+  steps?: readonly Step[]
+  tasks?: readonly Task[]
+  members?: readonly PersonKey[]
+  applied?: readonly (readonly [PersonKey, readonly string[]])[]
+  /** Who has done which of a quest's steps, counted from 0; a step's report, where one was sent. */
+  done?: Partial<Record<PersonKey, readonly number[]>>
+  reports?: Partial<Record<PersonKey, string>>
+}
+
+const LUMA = 'https://lu.ma/peopleforapause'
+
+export const PROJECTS: readonly Project[] = [
+  {
+    slug: 'get-started',
+    name: 'Get started',
+    kind: 'quest',
+    description: 'The first things to do in the hub.',
+    time: 'About 1 hour',
+    listed: true,
+    enrolls: 'everyone',
+    steps: [
+      {
+        title: 'Join our Discord',
+        minutes: 5,
+        body: 'Discord is where we talk day to day. Connect your account and you’re in our server, in the channel for everyone. A team’s channel opens to you when you join it, and so does the channel of a project that is listed for everyone.',
+        action: { label: 'Connect Discord', discord: true },
+      },
+      {
+        title: 'RSVP to an event',
+        minutes: 5,
+        body: 'Every week we meet new volunteers on a video call. You introduce yourself and say why you care, we tell you what People for a Pause does, and we take one action together. Workshops and local meetups are on the same calendar.\n\nPick a date on Luma and RSVP. If you’ve been to one of our events already, mark this done.',
+        action: { label: 'See our events', url: LUMA },
+      },
+      {
+        title: 'Get started with local organizing',
+        minutes: 10,
+        body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local teams within 50 miles of you.\n2. Join one of them. If there is none, create your local community: it takes a minute, and people who sign up near you will find it.\n3. With a community comes the quest “Getting started with local organizing”. You’ll find it among your projects.',
+        action: { label: 'Open Teams', url: '/teams' },
+      },
+      {
+        title: 'Find a project or a team',
+        minutes: 15,
+        body: 'Look through [the national projects](/projects/browse) you can join. A quest is a set of steps you go through yourself; in a collab you take tasks and work on one goal with others. The national teams are in [Teams](/teams): Comms and Community engagement.\n\nJoin a project or apply to a team, then mark this done.',
+        action: { label: 'Browse national projects', url: '/projects/browse' },
+      },
+      {
+        title: 'Write to your members of Congress',
+        minutes: 2,
+        body: '1. Open ControlAI’s tool and enter your address. It finds your representative and your two senators.\n2. It drafts the message for you. Add a sentence in your own words: personal messages count more.\n3. Sign and send. Their staff log your position and brief the lawmaker.',
+        action: { label: 'Open act.controlai.org', url: 'https://act.controlai.org/' },
+      },
+    ],
+    // Everyone is in it. The members are through; of the trial members each as far as they are.
+    done: {
+      laura: [0, 2, 3],
+      hannah: [0, 1, 2],
+      emily: [0, 1],
+      nadia: [0, 1, 3],
+      isaac: [1],
+      curtis: [0, 1, 2, 3, 4],
+      priya: [0, 1, 2, 3, 4],
+      walt: [0, 1, 2, 3, 4],
+      tasha: [0, 1, 2, 3, 4],
+      diane: [0, 1, 2, 3, 4],
+      rob: [0, 1, 3, 4],
+      alicia: [0, 1, 2, 3, 4],
+      caleb: [0, 1, 3, 4],
+      mei: [0, 1, 2, 3, 4],
+      greg: [0, 1, 2, 3, 4],
+      ruth: [0, 1, 2, 4],
+      darnell: [0, 1, 3, 4],
+      renee: [0, 1, 2, 3, 4],
+    },
+  },
+  {
+    slug: 'local-organizing',
+    name: 'Getting started with local organizing',
+    kind: 'quest',
+    description: 'What to do first in your local community.',
+    time: 'About 1 hour',
+    enrolls: 'communities',
+    steps: [
+      {
+        title: 'Read the guide',
+        minutes: 10,
+        body: `${doc('local_organizing', 'The guide')} says what a local community does in its first weeks, and in what order.`,
+      },
+      {
+        title: 'Message the people near you',
+        minutes: 20,
+        body: '1. Open [People](/people). The nearest stand first, each with their Discord name.\n2. Message the ones within reach on Discord: say who you are, and ask whether they’d like to join or meet up.',
+      },
+      {
+        title: 'Create your first team project',
+        minutes: 10,
+        body: '1. Open your community’s page in [Teams](/teams) and choose “Create team project”.\n2. Pick a template, like Flyering or Movie night. It brings the tasks and their how-tos.\n3. Split the tasks among you.',
+      },
+    ],
+    // Whoever is in a local community is in it.
+    done: { laura: [0, 1], hannah: [0], mei: [0, 1, 2], curtis: [0] },
+  },
+  {
+    slug: 'talk-to-friends',
+    name: 'Talk to friends about AI risk news',
+    kind: 'quest',
+    description:
+      'A workshop on bringing up AI risk with people you know, then three conversations.',
+    time: '3 hours',
+    listed: true,
+    recommended: 1,
+    steps: [
+      {
+        title: 'Join the workshop or watch its recording',
+        minutes: 60,
+        workshop: {
+          inDays: 15,
+          rsvp: `${LUMA}/talk-to-friends`,
+          recording: 'https://example.com/recordings/talk-to-friends',
+        },
+        body: 'We go through the AI news of the last few weeks and practice bringing it up: with someone who has never thought about AI, and with someone who thinks it’s all hype.\n\nThe workshop is at 8 pm ET. The recording of the last one runs 45 minutes.',
+      },
+      {
+        title: 'Pick a news story',
+        minutes: 15,
+        body: `1. Open ${doc('news_stories', 'this month’s list of stories')}.\n2. Pick one you could bring up at dinner, such as a new model or something a lab’s own researchers said.\n3. Read it, and write down in one sentence why it worries you.`,
+      },
+      {
+        title: 'Talk to three friends',
+        minutes: 60,
+        body: `Think of three people you’ll see or call this week. Bring up your story with each, and ask what they make of it before you say what you think. ${doc('conversation_guide', 'The conversation guide')} has questions that help.\n\nIf one of them wants to do something, send them our signup link.`,
+      },
+      {
+        title: 'Report back',
+        minutes: 5,
+        body: 'Tell us how the three conversations went. What people answered goes into the next workshop.',
+        report: 'Who did you talk to, and how did they react?',
+      },
+    ],
+    members: ['curtis', 'tasha', 'ruth'],
+    done: { curtis: [0, 1, 2, 3], tasha: [0, 1], ruth: [0] },
+    reports: {
+      curtis:
+        'My brother-in-law, a customer and my pastor. The customer had never heard any of it and asked for the link. My brother-in-law thinks it’s hype, but he listened.',
+    },
+  },
+  {
+    slug: 'meet-your-representative',
+    name: 'Meet your representative',
+    kind: 'quest',
+    description: 'Ask for a meeting with your member of Congress or their staff, and go.',
+    time: '4–6 hours over a few weeks',
+    listed: true,
+    recommended: 2,
+    steps: [
+      {
+        title: 'Read the resources',
+        minutes: 30,
+        body: `1. Read ${doc('meeting_guide', 'the meeting guide')}. It covers who you’ll meet in a district office and what to ask for.\n2. Read ${doc('handout', 'the one-page handout')}, which you’ll leave behind.`,
+      },
+      {
+        title: 'Ask for a meeting',
+        minutes: 20,
+        body: `1. Find your representative on [house.gov](https://www.house.gov/representatives/find-your-representative), and their district office on their website.\n2. Send ${doc('meeting_request', 'the meeting request')}, as a constituent, with two or three dates.\n3. If nobody has answered after a week, call the office and ask for the scheduler.`,
+      },
+      {
+        title: 'Go to the meeting',
+        minutes: 60,
+        body: '1. Go with one or two other constituents if you can. [People](/people) shows who lives near you.\n2. Say who you are and why you care, then make the ask from the meeting guide.\n3. Leave the handout, and ask who in the office handles AI policy.',
+      },
+      {
+        title: 'Report back',
+        minutes: 10,
+        body: 'We log every meeting and follow up with the office.',
+        report: 'Who did you meet, what did they say, and what did they ask you for?',
+      },
+    ],
+    // Isaac came in by the direct link that leads here, and is in it with that (rule 49).
+    members: ['laura', 'darnell', 'rob', 'greg', 'isaac'],
+    done: { laura: [0, 1], darnell: [0, 1, 2, 3], rob: [0, 1, 2], greg: [0] },
+    reports: {
+      darnell:
+        'The district director and a staffer who handles tech. They had heard of the statement and not read it. They asked for the handout by email and for a list of who else in the district had signed.',
+    },
+  },
+  // The Comms team's areas are its projects.
+  {
+    slug: 'social-media',
+    name: 'Social media',
+    kind: 'collab',
+    description: 'Posts for our accounts, every week.',
+    time: '2–3 hours a week',
+    team: 'comms',
+    creator: 'diane',
+    tasks: [
+      { title: 'Answer the comments on Monday’s post', who: 'diane', done: true },
+      { title: 'Draft next week’s five posts', who: 'caleb' },
+      {
+        title: 'Cut a 30-second clip from the Senate hearing',
+        body: '1. Find the moment a senator asks about superhuman AI in the hearing’s video.\n2. Cut 30 seconds around it, with captions: most people watch without sound.\n3. Post it in the team’s channel, where Diane looks at it before it goes out.',
+      },
+    ],
+    members: ['diane', 'caleb'],
+    resources: docs('posting_guide'),
+  },
+  {
+    slug: 'media-outreach',
+    name: 'Media outreach',
+    kind: 'collab',
+    description: 'Pitching reporters and answering their requests.',
+    time: '2–3 hours a week',
+    team: 'comms',
+    creator: 'diane',
+    tasks: [
+      { title: 'Pitch the Greenville market table to the local paper', who: 'diane' },
+      { title: 'List the tech and politics reporters at 20 regional papers' },
+      { title: 'Write a press release that local teams can fill in' },
+    ],
+    members: ['diane'],
+    resources: docs('press_list'),
+  },
+  {
+    slug: 'newsletter',
+    name: 'Newsletter',
+    kind: 'collab',
+    description: 'The monthly email to everyone who signed up.',
+    time: '3–4 hours a month',
+    team: 'comms',
+    creator: 'diane',
+    tasks: [
+      { title: 'Send the November issue', who: 'diane', done: true },
+      {
+        title: 'Write the volunteer story for the December issue',
+        who: 'laura',
+        body: `1. Ask a volunteer who did something for the first time this month, a table or a meeting with an office, for ten minutes on the phone.\n2. Write 300 words, in their words where you can, with a photo if they have one.\n3. ${doc('newsletter_plan', 'The plan for the next three issues')} says what else goes into December’s.`,
+      },
+      { title: 'Collect December’s events from the local teams', who: 'caleb' },
+      {
+        title: 'Proofread the December issue',
+        body: 'The draft is in the team’s channel from December 5. Check names, dates and links, and say there when you are through.',
+      },
+    ],
+    members: ['diane', 'caleb', 'laura'],
+    resources: docs('newsletter_plan'),
+  },
+  {
+    slug: 'blog-posts',
+    name: 'Blog posts',
+    kind: 'collab',
+    description: 'Longer pieces for the website.',
+    time: '4–5 hours a post',
+    team: 'comms',
+    creator: 'diane',
+    tasks: [
+      { title: 'Write up what three district offices told our volunteers', who: 'caleb' },
+      { title: 'Find a volunteer to write about their first table' },
+    ],
+    members: ['caleb'],
+    resources: docs('blog_style'),
+  },
+  // One project each of the Community engagement team, the Greenville group and the
+  // Asheville community.
+  {
+    slug: 'welcome-calls',
+    name: 'Welcome calls',
+    kind: 'collab',
+    description:
+      'The weekly video call where new volunteers introduce themselves and take one action together.',
+    time: '1–2 hours a week',
+    team: 'community-engagement',
+    creator: 'alicia',
+    tasks: [
+      { title: 'Host this week’s call', who: 'alicia' },
+      { title: 'Write to everyone who came last week', who: 'nadia' },
+      {
+        title: 'Host the call on December 2',
+        body: '1. Open the call at 7:55 pm ET; its link is in the team’s channel.\n2. Greet people as they come in, and ask each to say in a sentence who they are and why they came.\n3. Take one action together: everyone writes to their members of Congress, from Get started.',
+      },
+    ],
+    members: ['alicia', 'nadia'],
+  },
+  {
+    slug: 'saturday-market-table',
+    name: 'Saturday market table',
+    kind: 'collab',
+    description: 'Our table at the downtown market, every Saturday morning.',
+    time: '3 hours on a Saturday',
+    team: 'greenville',
+    creator: 'walt',
+    tasks: [
+      { title: 'Print 200 flyers', who: 'tasha', done: true },
+      { title: 'Staff the table on November 21', who: 'walt' },
+      {
+        title: 'Staff the table on November 28',
+        body: 'From 8 to 11 am. Pick up the table, the sign and the flyers from Walt on Friday evening, and bring the sign-up sheet back to him.',
+      },
+    ],
+    members: ['walt', 'tasha'],
+    resources: docs('tabling', 'signup_sheet'),
+  },
+  {
+    slug: 'movie-night',
+    name: 'Movie night',
+    kind: 'collab',
+    description: 'A film and a talk afterwards, for people who haven’t heard of us yet.',
+    time: 'One evening, and some planning',
+    team: 'asheville',
+    creator: 'laura',
+    tasks: [
+      { title: 'Pick the film and get the license to show it', who: 'hannah', done: true },
+      {
+        title: 'Book a room',
+        who: 'laura',
+        body: `A library, a church hall or a café with a screen. Ask for 30 to 50 seats on an evening in the second half of the month, and whether you may bring snacks. ${doc('movie_night', 'The movie night guide')} lists what else to ask.`,
+      },
+      { title: 'Design the poster', who: 'priya' },
+      {
+        title: 'Put up 30 posters',
+        body: 'Libraries, cafés, campus boards, laundromats. Ask before you put one up, and write down where, so that they come down after the evening.',
+      },
+      { title: 'Bring a projector and snacks' },
+    ],
+    members: ['hannah', 'laura', 'priya'],
+    resources: docs('movie_night'),
+  },
+  // A volunteer's own: listed, joined by application, with questions; two applications wait.
+  {
+    slug: 't-shirts-and-stickers',
+    name: 'T-shirts and stickers',
+    kind: 'collab',
+    description:
+      'Design and order our first run of merch.\n\nLocal teams keep asking for shirts to wear at tables. We want three designs, a vote, and one order that every team can add to.',
+    time: 'A few hours in all',
+    creator: 'mei',
+    byApplication: true,
+    questions: [
+      'What would you like to do in this project?',
+      'Have you designed or ordered merch before?',
+    ],
+    listed: true,
+    tasks: [
+      { title: 'Get quotes from two print shops', who: 'mei', done: true },
+      { title: 'Draw three shirt designs to vote on', who: 'priya' },
+      {
+        title: 'Set up the order form',
+        body: `One form for every local team: sizes, how many of each, and where to ship. ${doc('print_shops', 'Print shops and prices')} has what a shirt costs at each.`,
+      },
+    ],
+    members: ['mei', 'priya'],
+    applied: [
+      [
+        'curtis',
+        ['Hand them out at the Asheville table.', 'No, but I’ve ordered shirts for my crew.'],
+      ],
+      [
+        'tasha',
+        ['Take the orders from the local teams.', 'I ordered the Greenville group’s banner.'],
+      ],
+    ],
+    resources: docs('print_shops'),
+  },
+  // One that waits to be listed: only its creator and whoever has its address see it.
+  {
+    slug: 'a-talk-for-churches-and-civic-clubs',
+    name: 'A talk for churches and civic clubs',
+    kind: 'collab',
+    description: 'Twenty minutes on AI risk that any of us can give at a church or a club lunch.',
+    time: 'A few evenings',
+    creator: 'laura',
+    tasks: [
+      {
+        title: 'Write the first draft of the talk',
+        who: 'laura',
+        body: 'Twenty minutes for people who have never heard of AI risk: what the companies say they are building, why that worries us, and one thing anyone can do. Read it aloud once, and cut what you stumble over.',
+      },
+      { title: 'Ask a pastor and a Rotary chair what their people would ask', who: 'hannah' },
+      { title: 'Make a one-page handout to leave behind' },
+    ],
+    members: ['laura', 'hannah'],
+  },
+  // Two that have ended.
+  {
+    slug: 'a-flyer-for-county-fairs',
+    name: 'A flyer for county fairs',
+    kind: 'collab',
+    description: 'One page for fair booths, with room for a local team’s name and meeting time.',
+    time: 'A few hours in all',
+    creator: 'walt',
+    listed: true,
+    tasks: [
+      { title: 'Write the text', who: 'tasha', done: true },
+      { title: 'Lay it out', who: 'priya', done: true },
+      { title: 'Try it at the Greenville market', who: 'walt', done: true },
+    ],
+    members: ['walt', 'tasha', 'priya'],
+    ended: 'done',
+  },
+  {
+    slug: 'senate-hearing-phone-bank',
+    name: 'Senate hearing phone bank',
+    kind: 'collab',
+    description: 'Calls to the committee members’ offices in the week before the hearing.',
+    time: 'An hour a week',
+    creator: 'rob',
+    byApplication: true,
+    listed: true,
+    tasks: [
+      { title: 'Write the call script', who: 'rob', done: true },
+      { title: 'Collect the offices’ phone numbers', who: 'darnell' },
+      { title: 'Find ten callers' },
+    ],
+    members: ['rob', 'darnell'],
+    ended: 'cancelled',
+  },
+  // What "Create from template" copies (Spec 14.4): they stand in no list.
+  {
+    slug: 'template-flyering',
+    name: 'Flyering',
+    kind: 'collab',
+    description: 'An hour or two with flyers where people walk slowly.',
+    time: 'An hour or two',
+    template: true,
+    tasks: [
+      {
+        title: 'Pick a place and a time',
+        body: 'Where people walk slowly and have a minute: a farmers market, a campus at lunch, outside a library. Saturday mornings work best.',
+      },
+      {
+        title: 'Make the flyer and print 50',
+        body: 'The flyer creator on [Resources](/resources) puts your team’s name and next meeting on our flyer. A print shop charges about 10 cents a page.',
+      },
+      {
+        title: 'Hand them out',
+        body: 'Two of you, for an hour. One sentence and a flyer: “We’re asking Congress to stop the race to superhuman AI.” Don’t argue, and thank everyone.',
+      },
+      {
+        title: 'Write down what people asked',
+        body: 'Right after, while you remember: the questions, what worked, how many flyers went. Post it in your team’s channel.',
+      },
+    ],
+    resources: docs('flyering'),
+  },
+  {
+    slug: 'template-tabling',
+    name: 'Tabling',
+    kind: 'collab',
+    description: 'A table at a market, a library or a campus, with flyers and a sign-up sheet.',
+    time: 'A morning',
+    template: true,
+    tasks: [
+      {
+        title: 'Ask for a spot',
+        body: 'Markets and libraries have a form for it, a campus wants a student group to invite you. Ask two weeks ahead.',
+      },
+      {
+        title: 'Print flyers and the sign-up sheet',
+        body: `50 flyers from the flyer creator on [Resources](/resources), and ${doc('signup_sheet', 'the sign-up sheet')}.`,
+      },
+      { title: 'Bring a table and a sign' },
+      {
+        title: 'Staff the table',
+        body: 'Two people at a time, in shifts of two hours. Ask passers-by one question: “Have you heard that AI companies want to build superhuman AI?”',
+      },
+      {
+        title: 'Write to everyone on the sheet',
+        body: 'Within two days: thank them, and invite them to your next meeting.',
+      },
+    ],
+    resources: docs('tabling'),
+  },
+  {
+    slug: 'template-movie-night',
+    name: 'Movie night',
+    kind: 'collab',
+    description: 'A film and a talk afterwards, for people who haven’t heard of us yet.',
+    time: 'One evening, and some planning',
+    template: true,
+    tasks: [
+      {
+        title: 'Pick the film and get the license to show it',
+        body: `${doc('movie_night', 'The movie night guide')} lists films that start a good conversation, and where to get a license for a public showing.`,
+      },
+      {
+        title: 'Book a room',
+        body: 'A library, a church hall or a café with a screen. Ask for 30 to 50 seats, and whether you may bring snacks.',
+      },
+      { title: 'Design the poster' },
+      {
+        title: 'Put up 30 posters',
+        body: 'Libraries, cafés, campus boards, laundromats. Ask before you put one up.',
+      },
+      { title: 'Bring a projector and snacks' },
+    ],
+    resources: docs('movie_night'),
+  },
+  // What is hidden stays hidden (Spec 13): a quest that is not ready, for its lead and admins.
+  {
+    slug: 'campus-groups',
+    name: 'Campus groups',
+    kind: 'quest',
+    description:
+      'Start a People for a Pause group at your college: a table at the fair, a talk, a petition.',
+    time: '2–3 hours a week, for a semester',
+    lead: 'rob',
+    byApplication: true,
+    listed: true,
+    hidden: true,
+    members: ['rob'],
+  },
+]
+
+/**
+ * "Apply to lead a local group" (P 18): the vacancy "Start a local group" of before v2, named
+ * as the prototype titles its page, with what leading takes and what its application asks. Two
+ * applications wait: one from somebody in no local community, and one that names the
+ * community its applicant is in (Spec 15).
+ */
+export const LEADING = {
+  slug: 'start-a-local-group',
+  name: 'Lead a local group',
+  time: '10–15 hours a week',
+  description:
+    'Leading a local group is a lot of work: expect 10–15 hours a week. You recruit members, run the meetings and a public event every month, and meet with your representatives’ offices.\n\nYou won’t do it alone. Group leads have regular calls with the other leads, and get resources and media support from us. We interview every applicant.\n\nMost groups start as a local community of three to five people. In your application, tell us where your group would be and who you could start with.',
+  questions: [
+    'Where would your group be based? (city, town or campus)',
+    'Why do you want to lead a local group?',
+    'What have you organized or led before? Events, campaigns, clubs, teams at work: anything counts.',
+    'Do you know anyone nearby who might start the group with you?',
+    'Leading a group takes 10–15 hours a week. Can you commit to that? Tell us about anything that might get in the way.',
+    'A link to a public profile of yours, like LinkedIn or social media (optional)',
+  ],
+  applied: [
+    [
+      'darnell',
+      [
+        'Charlotte, around my church in the Plaza Midwood neighborhood.',
+        'I already bring people together every week. Half my congregation has asked me about AI this year.',
+        'A congregation of 140 for eleven years, and two meetings with my congressman’s staff.',
+        'Three members of my church, and a professor at the university who came to our last talk.',
+        'Yes. Sundays and Wednesday evenings are taken, the rest I can plan around.',
+        '',
+      ],
+    ],
+    [
+      'priya',
+      [
+        'Asheville, with the community we already have.',
+        'We’ve had our first movie night. I want us to do more: a table downtown every month, and a visit to our representative’s office.',
+        'I ran a design studio of four people for three years.',
+        'Laura, Hannah and Curtis, who are in the Asheville community with me.',
+        'Yes, from January, when a big client project ends.',
+        '',
+      ],
+      'asheville',
+    ],
+  ],
+} as const satisfies {
+  slug: string
+  name: string
+  time: string
+  description: string
+  questions: readonly string[]
+  /** Who applied, their answers in the order of `questions`, and the community they named. */
+  applied: readonly (
+    readonly [PersonKey, readonly string[]] | readonly [PersonKey, readonly string[], string]
+  )[]
+}
+
+/**
+ * A vacancy of before v2 that the switch hid (Spec 13.4), with the application that waits in
+ * it: the admins decide what becomes of it.
+ */
+export const OLD_VACANCY = {
+  slug: 'media-outreach-lead',
+  name: 'Media outreach lead',
+  time: '10+ hours a week',
+  description:
+    'Pitch stories to journalists, write press releases for our events, and prepare our volunteers for interviews.',
+  applied: [['diane', 'Twenty years in newspapers. I know who to call.']],
+} as const

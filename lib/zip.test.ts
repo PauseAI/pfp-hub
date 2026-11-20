@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isZip, milesBetween, stateName, stateOfZip } from './zip'
+import { isZip, milesBetween, placeOf, stateName, stateOfZip } from './zip'
 
 describe('isZip', () => {
   it('accepts five digits and nothing else', () => {
@@ -30,6 +30,23 @@ describe('stateOfZip', () => {
   it('has no state for a region the Census lists nothing in', () => {
     expect(stateOfZip('00000')).toBeNull()
     expect(stateOfZip('09012')).toBeNull()
+  })
+})
+
+describe('placeOf', () => {
+  it('names the town of a ZIP code, with its state', () => {
+    expect(placeOf({ zip: '28801', state: 'NC' })).toBe('Asheville, NC')
+    // Where most of the area's people live, not most of its land (Woodfin): North Asheville.
+    expect(placeOf({ zip: '28804', state: 'NC' })).toBe('Asheville, NC')
+    // Without the Census's word for the kind of place, and as people say it.
+    expect(placeOf({ zip: '83702', state: 'ID' })).toBe('Boise, ID')
+    expect(placeOf({ zip: '37203', state: 'TN' })).toBe('Nashville, TN')
+  })
+
+  it('names the state alone where the ZIP code has no town, and nothing without either', () => {
+    // A post office's boxes in Boston: no area of its own.
+    expect(placeOf({ zip: '02101', state: 'MA' })).toBe('Massachusetts')
+    expect(placeOf({ zip: null, state: null })).toBeNull()
   })
 })
 

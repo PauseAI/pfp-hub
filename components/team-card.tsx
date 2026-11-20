@@ -1,0 +1,110 @@
+import Link from 'next/link'
+import { join, joinAsAdmin } from '@/app/projects/actions'
+import type { TeamCard as Team } from '@/data/teams'
+import { lineOf, membersLabel, milesLabel } from '@/lib/format'
+import { isLocal, TEAM_KINDS, TEAM_ROLES, type TeamRole } from '@/lib/kinds'
+import { applyPath, groupPath } from '@/lib/links'
+import { Act } from './joining'
+import { Badge, button, Callout, Card, CardMeta, HiddenBadge, WaitingCount } from './ui'
+
+/** What the person is in a team, beside its name (P 17.4); an application that waits is ink. */
+export function RoleBadge({ role }: { role: TeamRole | null }) {
+  if (!role) return null
+  return role === 'applied' ? (
+    <Badge icon="clock" tone="ink">
+      {TEAM_ROLES.applied}
+    </Badge>
+  ) : (
+    <Badge icon={role === 'trial' ? undefined : 'check'}>{TEAM_ROLES[role]}</Badge>
+  )
+}
+
+/**
+ * The way into a team for whoever has no part in it (P 17; `team.way`): a local community is
+ * joined with one click; a local group and a national team by application, which "Apply to
+ * join" opens; an admin joins those at once (rule 17).
+ */
+export function JoinTeam({ team, className = button.primary }: { team: Team; className?: string }) {
+  const wide = `${className} min-w-[150px]`
+  if (team.way === 'apply') {
+    return (
+      <Link href={applyPath(team)} className={wide} data-testid="apply">
+        Apply to join
+      </Link>
+    )
+  }
+  if (team.way === null) return null
+  return (
+    <Act
+      action={team.way === 'admin' ? joinAsAdmin : join}
+      slug={team.slug}
+      className={wide}
+      testId="join"
+    >
+      Join
+    </Act>
+  )
+}
+
+/**
+ * A local team near the person, at the top of Teams, with its way in on it (P 18): its kind as
+ * a stamp, like a card's, its name, miles and members, and Join or "Apply to join", in red on
+ * the one that is the page's main action.
+ */
+export function NearbyTeam({ team, main }: { team: Team; main: boolean }) {
+  return (
+    <Callout
+      kind={TEAM_KINDS[team.kind]}
+      title={
+        <Link href={groupPath(team)} className="hover:underline" data-testid="nearby-team">
+          {team.name}
+        </Link>
+      }
+      action={<JoinTeam team={team} className={main ? button.primary : button.secondary} />}
+      testId="nearby"
+    >
+      <p>
+        {team.miles !== null && `${milesLabel(team.miles)} · `}
+        {membersLabel(team.size)}
+      </p>
+    </Callout>
+  )
+}
+
+/**
+ * A team's card (P 18): its name, its kind as a stamp, red on a local team and blue on a
+ * national one, a local team's town and miles, a national team's description, how many are in
+ * it and who leads it. `standing` adds what the person is there. Whoever manages it sees that
+ * it is hidden, and how many applications wait.
+ */
+export function TeamCard({ team, standing = false }: { team: Team; standing?: boolean }) {
+  const local = isLocal(team.kind)
+  return (
+    <Card
+      href={groupPath(team)}
+      title={team.name}
+      kind={TEAM_KINDS[team.kind]}
+      tone={local ? 'red' : 'blue'}
+      badge={
+        <span className="flex flex-wrap gap-2">
+          {standing && <RoleBadge role={team.role} />}
+          <HiddenBadge hidden={team.hidden} />
+          <WaitingCount count={team.waiting} label />
+        </span>
+      }
+      testId={`card-${team.slug}`}
+    >
+      {!local && <p>{lineOf(team.description)}</p>}
+      {local && (
+        <CardMeta
+          icon="pin"
+          parts={[team.place || null, team.miles === null ? null : milesLabel(team.miles)]}
+        />
+      )}
+      <CardMeta
+        icon="users"
+        parts={[membersLabel(team.size), team.lead && `Led by ${team.lead.name}`]}
+      />
+    </Card>
+  )
+}

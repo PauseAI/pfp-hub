@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-  dayLabel,
+  activeLabel,
   eventDayLabel,
   firstNameOf,
   greetingNameOf,
   initialsOf,
   milesLabel,
   minutesLabel,
-  roundLabel,
   webLink,
 } from './format'
 
@@ -51,6 +50,17 @@ describe('minutesLabel', () => {
   })
 })
 
+describe('activeLabel', () => {
+  it('says how long ago someone was last in the hub, in days, weeks or months', () => {
+    const today = '2026-11-19'
+    expect(activeLabel('2026-11-19', today)).toBe('Active today')
+    expect(activeLabel('2026-11-18', today)).toBe('Active yesterday')
+    expect(activeLabel('2026-11-06', today)).toBe('Active 13 days ago')
+    expect(activeLabel('2026-11-05', today)).toBe('Active 2 weeks ago')
+    expect(activeLabel('2026-09-01', today)).toBe('Active 3 months ago')
+  })
+})
+
 describe('milesLabel', () => {
   it('rounds to whole miles, never under one', () => {
     expect(milesLabel(33.5)).toBe('34 mi from you')
@@ -83,22 +93,8 @@ describe('webLink', () => {
 })
 
 describe('days', () => {
-  it('names a day by month and day', () => {
-    expect(dayLabel('2026-11-12')).toBe('Nov 12')
-    expect(dayLabel('2026-12-01')).toBe('Dec 1')
-    expect(dayLabel('2027-01-14')).toBe('Jan 14')
-  })
-
   it('names an event’s day with its weekday', () => {
     expect(eventDayLabel('2026-12-03')).toBe('Thu, Dec 3')
     expect(eventDayLabel('2026-11-23')).toBe('Mon, Nov 23')
-  })
-
-  it('names a stream’s round by the days it has', () => {
-    const round = { firstDay: '2026-12-03', lastDay: '2027-01-14', applyBy: null }
-    expect(roundLabel(round)).toBe('Dec 3 – Jan 14')
-    expect(roundLabel({ ...round, lastDay: null })).toBe('From Dec 3')
-    expect(roundLabel({ ...round, firstDay: null })).toBe('Until Jan 14')
-    expect(roundLabel({ firstDay: null, lastDay: null, applyBy: '2026-11-20' })).toBeNull()
   })
 })

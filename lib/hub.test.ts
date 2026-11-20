@@ -1,0 +1,274 @@
+import { describe, expect, it } from 'vitest'
+import { createLink } from '@/data/direct-links'
+import { getPerson } from '@/data/people'
+import { prisma } from '@/data/prisma'
+import { redeemSignInToken } from '@/data/sign-in-links'
+import { createPerson } from '@/test/factories'
+import { outbox } from '@/test/outbox'
+import { tellAdminsOfRequest, tellOfDecision, tellOfGroupDecision } from './hub'
+import { admitLinkSignup, joinByLink, readLinkSignup } from './join'
+import { resetRateLimits } from './rate-limit'
+import { welcomeEveryone } from './welcome'
+
+// The emails of the way into the hub (the project ",create hub v2", Spec 7 to 9, 19), and
+// signing up on a direct link's page.
+
+const tokenIn = (text: string) =>
+  /https:\/\/hub\.test\/sign-in\/link\?token=([\w-]{43})/.exec(text)?.[1] ?? ''
+
+function form(fields: Record<string, string>): FormData {
+  const data = new FormData()
+  for (const [name, value] of Object.entries(fields)) data.set(name, value)
+  return data
+}
+
+describe('what the admins hear of a request', () => {
+  it('is one email to each admin for each that comes in, naming nobody', async () => {
+    await createPerson({ email: 'one@admin.example', isAdmin: true })
+    await createPerson({ email: 'two@admin.example', isAdmin: true })
+    await createPerson({ name: 'Jordan Applicant', email: 'jordan@example.com' })
+    await tellAdminsOfRequest('hub')
+    await tellAdminsOfRequest('hub')
+    await tellAdminsOfRequest('member')
+    expect(outbox.map(({ to, subject }) => [to, subject]).sort()).toEqual(
+      [
+        ['one@admin.example', 'New application to the volunteer hub'],
+        ['two@admin.example', 'New application to the volunteer hub'],
+        ['one@admin.example', 'New application to the volunteer hub'],
+        ['two@admin.example', 'New application to the volunteer hub'],
+        ['one@admin.example', 'New request to become a permanent member'],
+        ['two@admin.example', 'New request to become a permanent member'],
+      ].sort(),
+    )
+    for (const email of outbox) {
+      expect(email.text).toContain('https://hub.test/applications')
+      expect(email.text + email.html).not.toMatch(/Jordan|jordan@/)
+    }
+  })
+
+  it('goes to the admins marked as reviewers alone, and to every admin while none is marked', async () => {
+    const one = await createPerson({ email: 'one@admin.example', isAdmin: true })
+    await createPerson({ email: 'two@admin.example', isAdmin: true })
+    // Marked, and no admin: not theirs to hear of.
+    await createPerson({ email: 'marked@example.com', reviewer: true })
+    await tellAdminsOfRequest('listing')
+    expect(outbox.map(({ to }) => to).sort()).toEqual(['one@admin.example', 'two@admin.example'])
+    outbox.length = 0
+    await prisma.user.update({ where: { id: one.id }, data: { reviewer: true } })
+    for (const kind of ['hub', 'member', 'listing', 'local_group'] as const) {
+      await tellAdminsOfRequest(kind)
+    }
+    expect(outbox.map(({ to }) => to)).toEqual(Array(4).fill('one@admin.example'))
+  })
+
+  it('is at most 50 emails a day of a kind: a flood is read in the hub', async () => {
+    await createPerson({ email: 'one@admin.example', isAdmin: true })
+    for (let sent = 0; sent < 55; sent++) await tellAdminsOfRequest('hub')
+    expect(outbox).toHaveLength(50)
+  })
+})
+
+describe('what whoever sent a project’s or a team’s request hears of a decision', () => {
+  const sender = { id: 'laura', email: 'laura@example.com' }
+  const project = { id: 'p', kind: 'collab', name: 'A talk for churches', slug: 'a-talk' } as const
+  const team = { id: 't', kind: 'local_group', name: 'PFP Boise', slug: 'boise' } as const
+
+  it('tells the creator that their project is listed, or is not and stays as it is', async () => {
+    await tellOfGroupDecision({
+      kind: 'listing',
+      status: 'accepted',
+      group: project,
+      sender,
+      lead: null,
+    })
+    await tellOfGroupDecision({
+      kind: 'listing',
+      status: 'rejected',
+      group: project,
+      sender,
+      lead: null,
+    })
+    expect(outbox.map(({ to, subject }) => [to, subject])).toEqual([
+      ['laura@example.com', 'A talk for churches is listed for everyone'],
+      ['laura@example.com', 'Your request to list A talk for churches'],
+    ])
+    expect(outbox[0].text).toContain('https://hub.test/projects/a-talk')
+    expect(outbox[1].text).toContain('send the request again')
+  })
+
+  it('tells the sender and the new lead that their community is a local group, each once', async () => {
+    const lead = { id: 'mei', name: 'Mei Zhao', email: 'mei@example.com' }
+    await tellOfGroupDecision({
+      kind: 'local_group',
+      status: 'accepted',
+      group: team,
+      sender,
+      lead,
+    })
+    expect(outbox.map(({ to, subject }) => [to, subject])).toEqual([
+      ['laura@example.com', 'PFP Boise is a local group now'],
+      ['mei@example.com', 'PFP Boise is a local group now'],
+    ])
+    expect(outbox[0].text).toContain('Mei Zhao leads it')
+    expect(outbox[0].text).toContain('https://hub.test/teams/boise')
+    // Who sent it would lead it: one email.
+    outbox.length = 0
+    const self = { ...lead, ...sender }
+    await tellOfGroupDecision({
+      kind: 'local_group',
+      status: 'accepted',
+      group: team,
+      sender,
+      lead: self,
+    })
+    expect(outbox).toHaveLength(1)
+  })
+
+  it('tells the sender that it stays a community, to apply again; and nobody where the sender is gone', async () => {
+    const community = { ...team, kind: 'local_community' } as const
+    const declined = {
+      kind: 'local_group',
+      status: 'rejected',
+      group: community,
+      lead: null,
+    } as const
+    await tellOfGroupDecision({ ...declined, sender })
+    expect(outbox.map(({ to, subject }) => [to, subject])).toEqual([
+      ['laura@example.com', 'PFP Boise’s application to become a local group'],
+    ])
+    expect(outbox[0].text).toContain('apply again')
+    await tellOfGroupDecision({ ...declined, sender: null })
+    expect(outbox).toHaveLength(1)
+  })
+})
+
+describe('what a person hears of a decision', () => {
+  const decision = async (kind: 'hub' | 'member', status: 'accepted' | 'rejected') => {
+    const person = await createPerson({ name: 'jordan miller', standing: 'signed_up' })
+    await tellOfDecision({ kind, status, person })
+    return { person, email: outbox.at(-1)! }
+  }
+
+  it('accepted into the hub: a link that signs them in, as the welcome email’s does', async () => {
+    const { person, email } = await decision('hub', 'accepted')
+    expect(email).toMatchObject({ to: person.email, subject: 'Your application was accepted' })
+    expect(email.text).toContain('Hi Jordan,')
+    expect(email.text).toContain('trial member')
+    expect(await redeemSignInToken(tokenIn(email.text))).toBe(person.id)
+    // The link signs in and nothing else: who is in the hub, the admins have decided.
+    expect((await getPerson(person.id))?.standing).toBe('signed_up')
+    const link = await prisma.signInLink.findFirstOrThrow()
+    expect(link.expiresAt.getTime() - Date.now()).toBeGreaterThan(13 * 86_400_000)
+  })
+
+  it('rejected: that they may apply again, with the way to the application', async () => {
+    const { email } = await decision('hub', 'rejected')
+    expect(email.subject).toBe('Your application to the volunteer hub')
+    expect(email.text).toContain('apply again')
+    expect(email.text).toContain('https://hub.test/apply')
+    expect(email.text).not.toContain('token=')
+  })
+
+  it('the answer to a request to become a member, either way', async () => {
+    const accepted = await decision('member', 'accepted')
+    expect(accepted.email.subject).toBe('You’re a permanent member now')
+    const declined = await decision('member', 'rejected')
+    expect(declined.email.subject).toBe('Your request to become a permanent member')
+    expect(declined.email.text).toContain('send the request again')
+    for (const { email } of [accepted, declined]) expect(email.text).not.toContain('token=')
+  })
+})
+
+describe('signing up on a direct link’s page', () => {
+  const jane = { name: ' Jane  Doe ', email: ' Jane@Example.com ', zip: '52240' }
+  const link = async () => {
+    const admin = await createPerson({ isAdmin: true })
+    return (await createLink(admin, { label: 'Workshop', slug: null, lastDay: '2099-01-01' }))!
+  }
+
+  it('reads a name, an address and a ZIP code, and nothing unsound', () => {
+    expect(readLinkSignup(form(jane))).toEqual({
+      name: 'Jane Doe',
+      email: 'jane@example.com',
+      zip: '52240',
+    })
+    for (const wrong of [
+      { name: ' ' },
+      { email: 'jane' },
+      { zip: '5224' },
+      { name: 'a'.repeat(101) },
+    ]) {
+      expect(readLinkSignup(form({ ...jane, ...wrong }))).toBeNull()
+    }
+  })
+
+  it('takes 60 signups a day from one address, and no more', () => {
+    for (let count = 0; count < 60; count++) expect(admitLinkSignup('203.0.113.7')).toBe(true)
+    expect(admitLinkSignup('203.0.113.7')).toBe(false)
+    expect(admitLinkSignup('203.0.113.8')).toBe(true)
+  })
+
+  it('records a new address and sends one email, whose link lets them into the hub', async () => {
+    const { id } = await link()
+    await joinByLink({ id }, '/join/the-secret', readLinkSignup(form(jane))!)
+    const person = await prisma.user.findUniqueOrThrow({ where: { email: 'jane@example.com' } })
+    expect(person).toMatchObject({
+      name: 'Jane Doe',
+      zip: '52240',
+      state: 'IA',
+      source: 'direct-link',
+      standing: 'signed_up',
+      emailVerified: false,
+    })
+    expect(outbox).toHaveLength(1)
+    expect(outbox[0]).toMatchObject({
+      to: 'jane@example.com',
+      subject: 'Your link to the People for a Pause volunteer hub',
+    })
+    // It names nobody (CLAUDE.md, rule 8), and leads back to the link's page.
+    expect(outbox[0].text + outbox[0].html).not.toContain('Jane')
+    expect(outbox[0].text).toContain('next=%2Fjoin%2Fthe-secret')
+    // No welcome email follows: this was their one email.
+    expect(person.welcomedAt).not.toBeNull()
+    await welcomeEveryone({ pauseMs: 0 })
+    expect(outbox.filter(({ to }) => to === 'jane@example.com')).toHaveLength(1)
+    // Only signing in with the link, which proves the address, lets them in.
+    expect(await redeemSignInToken(tokenIn(outbox[0].text))).toBe(person.id)
+    expect(await getPerson(person.id)).toMatchObject({
+      standing: 'trial',
+      directLinkId: id,
+      emailVerified: true,
+    })
+  })
+
+  it('changes nothing of an address the hub has, and sends it the same email', async () => {
+    const { id } = await link()
+    const known = await createPerson({
+      email: 'jane@example.com',
+      name: 'Jane Known',
+      zip: '10001',
+      standing: 'applied',
+    })
+    await joinByLink({ id }, '/join/the-secret', readLinkSignup(form(jane))!)
+    expect(await getPerson(known.id)).toMatchObject({
+      name: 'Jane Known',
+      zip: '10001',
+      standing: 'applied',
+      welcomedAt: null,
+    })
+    expect(outbox.map(({ to, subject }) => [to, subject])).toEqual([
+      ['jane@example.com', 'Your link to the People for a Pause volunteer hub'],
+    ])
+    expect(await redeemSignInToken(tokenIn(outbox[0].text))).toBe(known.id)
+    expect((await getPerson(known.id))?.standing).toBe('trial')
+  })
+
+  it('shares the sign-in page’s allowance of links per inbox', async () => {
+    const { id } = await link()
+    for (let sent = 0; sent < 7; sent++) {
+      await joinByLink({ id }, '/join/the-secret', readLinkSignup(form(jane))!)
+    }
+    expect(outbox).toHaveLength(5)
+    resetRateLimits()
+  })
+})

@@ -8,24 +8,42 @@ const form = (fields: Record<string, string>) => {
 }
 
 describe('readFeedback', () => {
-  it('takes the text and the page it was sent from', () => {
+  it('takes its kind, the text and the page it was sent from', () => {
     expect(
       readFeedback(
-        form({ text: ' The map is wrong.\r\n\r\n\r\nThanks ', page: '/s/getting-started' }),
+        form({
+          kind: 'problem',
+          text: ' The map is wrong.\r\n\r\n\r\nThanks ',
+          page: '/s/getting-started',
+        }),
       ),
     ).toEqual({
+      kind: 'problem',
       text: 'The map is wrong.\n\nThanks',
       page: '/s/getting-started',
     })
   })
 
   it('refuses an empty text and one that is too long', () => {
-    expect(readFeedback(form({ text: '   ', page: '/' }))).toBeNull()
-    expect(readFeedback(form({ text: 'x'.repeat(FEEDBACK_MAX + 1), page: '/' }))).toBeNull()
-    expect(readFeedback(form({ text: 'x'.repeat(FEEDBACK_MAX), page: '/' }))).not.toBeNull()
+    const of = (text: string) => readFeedback(form({ kind: 'other', text, page: '/' }))
+    expect(of('   ')).toBeNull()
+    expect(of('x'.repeat(FEEDBACK_MAX + 1))).toBeNull()
+    expect(of('x'.repeat(FEEDBACK_MAX))).not.toBeNull()
+  })
+
+  it('refuses it without a kind, or with one the form does not offer (Spec 21.1)', () => {
+    expect(readFeedback(form({ text: 'Hi', page: '/' }))).toBeNull()
+    for (const kind of ['', 'praise', 'toString', 'Question']) {
+      expect(readFeedback(form({ kind, text: 'Hi', page: '/' })), kind).toBeNull()
+    }
+    for (const kind of ['question', 'problem', 'other']) {
+      expect(readFeedback(form({ kind, text: 'Hi', page: '/' }))?.kind).toBe(kind)
+    }
   })
 
   it('stores anything but a path of the hub as the main page', () => {
+    const at = (page?: string) =>
+      readFeedback(form({ kind: 'question', text: 'Hi', ...(page === undefined ? {} : { page }) }))
     for (const page of [
       'https://evil.example',
       '//evil.example',
@@ -34,11 +52,9 @@ describe('readFeedback', () => {
       '/a b',
       '/' + 'a'.repeat(300),
     ]) {
-      expect(readFeedback(form({ text: 'Hi', page }))?.page).toBe('/')
+      expect(at(page)?.page).toBe('/')
     }
-    expect(readFeedback(form({ text: 'Hi' }))?.page).toBe('/')
-    expect(readFeedback(form({ text: 'Hi', page: '/g/iowa-city%20north' }))?.page).toBe(
-      '/g/iowa-city%20north',
-    )
+    expect(at()?.page).toBe('/')
+    expect(at('/g/iowa-city%20north')?.page).toBe('/g/iowa-city%20north')
   })
 })

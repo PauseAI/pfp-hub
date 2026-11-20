@@ -1,0 +1,163 @@
+// Makes test/fixtures/main-database.sql: a database of `main` (1795811, the hub as it is live),
+// filled as that code fills it. It runs on main's code and on no later one, so it is kept as
+// text, for the day the fixture has to be made anew: README, The switch.
+//
+// After `npm run seed` (main's seed: streams in every phase, local groups with their meeting
+// lines, vacancies, applications in every state), it adds, through main's own functions, what
+// the seed leaves out: signups from the website's form, a sign-in with its session, the
+// onboarding, a stream without application that somebody joined, an application with answers,
+// decisions, an admin who joined, feedback, a welcome, an unsubscribe.
+import { prisma } from '@/data/prisma'
+import { claimWelcome } from '@/data/welcome'
+import { sendFeedback } from '@/data/feedback'
+import { linkDiscord, setGroupDiscord } from '@/data/discord'
+import { addGroup, addStep, updateContent, updateSettings } from '@/data/manage'
+import { admitAdmin, applyTo, decide, joinOpenStream } from '@/data/memberships'
+import { markUnsubscribed } from '@/data/newsletter'
+import { getPerson } from '@/data/people'
+import { updateOwnProfile } from '@/data/profiles'
+import { setStepDone } from '@/data/progress'
+import { auth } from '@/lib/auth'
+import { handleJoin } from '@/lib/join'
+import { createSignInUrl, LINK_LIFETIME } from '@/lib/sign-in'
+
+const person = async (email: string) => {
+  const { id } = await prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true } })
+  return (await getPerson(id))!
+}
+const group = (slug: string) =>
+  prisma.group.findUniqueOrThrow({ where: { slug }, include: { steps: true } })
+
+/** The website's form, as Netlify's proxy sends it on. */
+async function signUp(name: string, email: string, zip: string, src: string) {
+  const body = new URLSearchParams({ name, email, zip, src })
+  const request = new Request('https://hub.test/api/join', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body,
+  })
+  const response = await handleJoin(request, () => {})
+  if (response.status !== 200) throw new Error(`join answered ${response.status}`)
+  return person(email)
+}
+
+/** The emailed link and its button: the address is proven, a session is open. */
+async function signIn(userId: string) {
+  const url = await createSignInUrl(userId, LINK_LIFETIME.welcome)
+  const token = new URL(url).searchParams.get('token') ?? ''
+  const { response } = await auth().api.redeemSignInLink({
+    body: { token },
+    headers: new Headers(),
+    returnHeaders: true,
+  })
+  if (!response.signedIn) throw new Error('not signed in')
+}
+
+async function main() {
+  const admin = await person('admin@seed.example')
+  const lead = await person('lead@seed.example')
+
+  // Days that stay where they are whenever the test runs: one stream over, one closed for
+  // good, one open with days far ahead.
+  const days = async (slug: string, first: string | null, last: string | null, by: string | null) =>
+    updateContent(admin, (await group(slug)).id, { firstDay: first, lastDay: last, applyBy: by })
+  await days('summer-town-halls', '2026-06-01', '2026-09-30', '2026-05-25')
+  await days('calls-to-congress', '2026-11-01', '2099-12-31', null)
+  await days('town-halls', '2099-01-10', '2099-03-01', '2099-01-05')
+
+  // Signed up on the website and never came; signed in and stopped at the onboarding; went
+  // through it, joined the stream without application and did a step of each.
+  await signUp('Robin Hale', 'robin.hale@fixture.example', '30303', 'footer')
+  const stopped = await signUp('Toni Marsh', 'toni.marsh@fixture.example', '73102', '')
+  await signIn(stopped.id)
+  const open = await signUp('Lee Park', 'lee.park@fixture.example', '97205', 'march')
+  await signIn(open.id)
+  await updateOwnProfile(open, {
+    about: 'Bike mechanic in Portland.',
+    whyAiRisk: 'I read the book and could not put it down.',
+    wantedWork: 'Flyering, and anything with my hands.',
+    hours: 'under_1',
+  })
+  const social = await group('social-media')
+  if (!(await joinOpenStream(open, 'social-media'))) throw new Error('not joined')
+  await setStepDone(open, social.steps[0].id, true)
+  await setStepDone(open, (await group('getting-started')).steps[1].id, true)
+  await sendFeedback(open, { text: 'The second step’s link is broken.', page: '/s/social-media' })
+  await claimWelcome('lee.park@fixture.example')
+  await markUnsubscribed('robin.hale@fixture.example')
+
+  // A stream an admin added in the hub's form, with questions, whose name is the one the
+  // community's quest gets: its address is taken.
+  const added = await addGroup(
+    admin,
+    'stream',
+    {
+      name: 'Getting started with local organizing',
+      commitment: 'Two hours a week',
+      place: 'Where you live',
+      description: 'A first round of local organizing, led from the core team.',
+      expectations: 'Come to the kickoff call.',
+      questions: 'Where do you live?\nA link to a public profile of yours (optional)',
+      instructions: 'Post in the channel once you have found two people.',
+      resources: '- [Guide](https://example.com/guide)',
+    },
+    { leadEmail: 'lead@seed.example', hidden: false },
+  )
+  if (!added) throw new Error('not added')
+  await addStep(admin, added.id, { title: 'Find two people', minutes: 60, body: '', actionUrl: null, isEvent: false })
+  await setGroupDiscord(added.id, {
+    discordChannelId: '100000000000000009',
+    discordRoleId: '300000000000000009',
+  })
+  // Its address as an admin set it in Manage: the one the community's quest would take.
+  await updateSettings(admin, added.id, { slug: 'local-organizing' })
+
+  // Applications with answers, through the apply page's function: one accepted, one rejected,
+  // one that waits. An admin joined it without one.
+  const answers = (where: string) => [
+    { question: 'Where do you live?', answer: where },
+    { question: 'A link to a public profile of yours (optional)', answer: '' },
+  ]
+  const accepted = await person('chris.patel@seed.example')
+  const rejected = await person('kevin.doyle@seed.example')
+  for (const [who, where] of [
+    [accepted, 'Royal Oak'],
+    [rejected, 'Columbus'],
+    [open, 'Portland'],
+  ] as const) {
+    if (!(await applyTo(who, added.id, null, answers(where)))) throw new Error('not applied')
+  }
+  const applications = await prisma.membership.findMany({ where: { groupId: added.id } })
+  const of = (userId: string) => applications.find((one) => one.userId === userId)!.id
+  await decide(lead, of(accepted.id), 'member')
+  await decide(lead, of(rejected.id), 'rejected')
+  if (!(await admitAdmin(admin, 'local-organizing'))) throw new Error('not admitted')
+
+  // Accepted for a vacancy: a member of nothing. And a lead named later, in Manage's Admin.
+  const start = await group('start-a-local-group')
+  const founder = await person('far@seed.example')
+  await applyTo(founder, start.id, null, [
+    { question: 'Where would your group be based? (city, town or campus)', answer: 'Anchorage' },
+  ])
+  const founding = await prisma.membership.findFirstOrThrow({
+    where: { userId: founder.id, groupId: start.id },
+  })
+  await decide(admin, founding.id, 'member')
+  await updateSettings(admin, (await group('nashville')).id, {
+    leadEmail: 'greg.wilson@seed.example',
+  })
+
+  // Discord: a member who connected, a group with its role.
+  await linkDiscord(await person('member@seed.example'), '200000000000000002', 'morgan.lee')
+  await setGroupDiscord((await group('detroit-area')).id, {
+    discordChannelId: '100000000000000003',
+    discordRoleId: '300000000000000003',
+  })
+}
+
+main()
+  .catch((error: unknown) => {
+    console.error(error)
+    process.exitCode = 1
+  })
+  .finally(() => prisma.$disconnect())

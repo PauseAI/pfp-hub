@@ -4,21 +4,26 @@ import { FormActions, FormCard } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { button, Crumb, PageHead, quietAction } from '@/components/ui'
 import { ownAccount } from '@/data/deletion'
-import { requireOnboarded } from '@/lib/session'
+import { inHub } from '@/data/rules'
+import { requirePerson } from '@/lib/session'
 import { deleteAccount } from '../actions'
 
-// Deleting your own account (rule 20), from your profile: what goes, and the button that does
-// it. An admin or a lead is told why it cannot be done yet, and how to get there.
+// Deleting your own account (rule 20), from your profile, and before acceptance from the foot
+// of the way in (the project ",create hub v2", Spec 6): what goes, that the newsletter stays
+// (it has its own way out), and the button that does it. An admin or a lead is told why it
+// cannot be done yet, and how to get there.
 export default async function DeleteAccountPage({ searchParams }: PageProps<'/me/delete'>) {
-  const person = await requireOnboarded()
+  const person = await requirePerson()
   const account = await ownAccount(person)
   if (!account) notFound()
   const { error } = await searchParams
   const kept = account.isAdmin || account.leads.length > 0
+  // Before acceptance there is no profile to go back to: `/` leads to the way in.
+  const back = inHub(person) ? { href: '/me', label: 'Your profile' } : { href: '/', label: 'Back' }
 
   return (
     <HubFrame person={person}>
-      <Crumb href="/me">Your profile</Crumb>
+      <Crumb href={back.href}>{back.label}</Crumb>
       <PageHead eyebrow="Your profile" title="Delete your account" />
       {kept ? (
         <div
@@ -35,7 +40,7 @@ export default async function DeleteAccountPage({ searchParams }: PageProps<'/me
             <p>
               You lead {new Intl.ListFormat('en-US').format(account.leads)}. Before you can delete
               your account, someone else has to take over. Write to us with the Feedback button in
-              the corner of this page.
+              the corner of a page of the hub.
             </p>
           )}
         </div>
@@ -51,12 +56,14 @@ export default async function DeleteAccountPage({ searchParams }: PageProps<'/me
         >
           <p>
             This deletes everything the hub has about you: your profile, your applications, the
-            groups and streams you’re in, and your progress. It also takes you off our newsletter.
-            You can’t undo it.
+            teams and projects you’re in, and your progress. You can’t undo it.
+          </p>
+          <p data-testid="delete-newsletter">
+            You stay on our newsletter. To leave it, use the unsubscribe link in any of its emails.
           </p>
           {account.discordUserId && (
             <p data-testid="delete-discord">
-              On Discord you’ll lose the channels of your groups and streams, but you’ll stay on our
+              On Discord you’ll lose the channels of your teams and projects, but you’ll stay on our
               server. You can leave it in Discord.
             </p>
           )}
@@ -64,7 +71,7 @@ export default async function DeleteAccountPage({ searchParams }: PageProps<'/me
             <button className={button.danger} data-testid="delete-confirm">
               Delete my account
             </button>
-            <Link href="/me" className={`${quietAction} px-1.5`}>
+            <Link href={back.href} className={`${quietAction} px-1.5`}>
               Cancel
             </Link>
           </FormActions>

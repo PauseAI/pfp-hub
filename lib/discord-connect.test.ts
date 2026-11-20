@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { backPath } from './discord-connect'
 
 describe('where Connect Discord brings a person back to', () => {
-  it('is the page of a stream or a local group, or their profile', () => {
-    for (const path of ['/s/town-halls', '/g/iowa-city', '/me']) {
+  it('is the page of a project, of a step or of a team, or their profile', () => {
+    for (const path of [
+      '/projects/town-halls',
+      '/projects/get-started/1',
+      '/teams/iowa-city',
+      '/me',
+    ]) {
       expect(backPath(path)).toBe(path)
     }
   })
@@ -17,9 +22,11 @@ describe('where Connect Discord brings a person back to', () => {
       '/me?next=https://evil.example',
       '/manage',
       '/v/media-outreach',
-      '/s/town-halls/../../manage',
+      '/s/town-halls',
+      '/projects/town-halls/../../manage',
+      '/projects/town-halls/apply',
       '//evil.example/me',
-      'https://evil.example/s/town-halls',
+      'https://evil.example/projects/town-halls',
     ]) {
       expect(backPath(path)).toBe('/')
     }

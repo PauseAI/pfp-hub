@@ -1,35 +1,42 @@
+import type { Prisma } from '@/generated/prisma/client'
+import { PROJECTS, TEAMS } from '@/lib/kinds'
 import type { Person } from './people'
 import { prisma } from './prisma'
+import { inHub, vetted } from './rules'
 
-// What the hub keeps of Discord (Spec 23): a person's Discord account, a group's channel and
-// role. lib/discord.ts talks to Discord and calls these; the functions without a `Person` are
-// the bot's own work after an action that its rule has allowed (an acceptance, an Undo, an
+// What the hub keeps of Discord: a person's Discord account, a group's channel and role.
+// lib/discord.ts talks to Discord and calls these; the functions without a `Person` are the
+// bot's own work after an action that its rule has allowed (an acceptance, an Undo, an
 // admin's Add or Save), like the newsletter's flag.
 
-/** The kinds that have a Discord channel and role: a stream and a local group, nothing else. */
-export const WITH_DISCORD = ['stream', 'local_group'] as const
-
 /**
- * Rule 15: whether the person may connect Discord: a member of a stream or a local group,
- * and every admin.
+ * What carries a Discord role and a private channel (the project ",create hub v2", Spec 17):
+ * every team, and a project that is listed for everyone. The one place that says so, as a
+ * filter; `carriesDiscord` in lib/kinds.ts says the same of one group.
  */
-export async function canConnectDiscord(person: Person): Promise<boolean> {
-  if (person.isAdmin) return true
-  const count = await prisma.membership.count({
-    where: { userId: person.id, status: 'member', group: { kind: { in: [...WITH_DISCORD] } } },
-  })
-  return count > 0
+export const WITH_DISCORD = {
+  OR: [
+    { kind: { in: [...TEAMS] } },
+    { kind: { in: [...PROJECTS] }, listed: true, teamId: null, enrolls: null },
+  ],
+} satisfies Prisma.GroupWhereInput
+
+/** Rule 15: whether the person may connect Discord: everyone in the hub, and nobody else. */
+export function canConnectDiscord(person: Person): boolean {
+  return inHub(person)
 }
 
 /**
  * Rule 15: links a Discord account to the person, by its id and name. 'taken', changing
- * nothing, if another person in the hub has linked it.
+ * nothing, if another person in the hub has linked it; and nothing changes for whoever is not
+ * in the hub, whom `canConnectDiscord` has turned away before.
  */
 export async function linkDiscord(
   person: Person,
   discordUserId: string,
   discordName: string,
 ): Promise<'linked' | 'taken'> {
+  if (!inHub(person)) return 'taken'
   const other = await prisma.user.findFirst({
     where: { discordUserId, id: { not: person.id } },
     select: { id: true },
@@ -40,17 +47,20 @@ export async function linkDiscord(
 }
 
 /**
- * A person's Discord account, the roles of the streams and local groups they are a member of
+ * A person's Discord account, the roles of what they are a member of, of what carries one
  * (`wanted`), and every role the hub manages (`managed`): the others on the server it leaves
- * alone. Null if the person has not connected Discord.
+ * alone. Null if the person has not connected Discord. Rule 15: whom no human let in wants
+ * none, whatever they are a member of (`vetted`): a member since before v2 of a project
+ * anybody joins, which carries a role once it is listed, who has only signed up or applied.
  */
 export async function discordRolesOf(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       discordUserId: true,
+      standing: true,
       memberships: {
-        where: { status: 'member', group: { kind: { in: [...WITH_DISCORD] } } },
+        where: { status: 'member', group: WITH_DISCORD },
         select: { group: { select: { discordRoleId: true } } },
       },
     },
@@ -64,7 +74,7 @@ export async function discordRolesOf(userId: string) {
     rows.flatMap(({ discordRoleId }) => (discordRoleId ? [discordRoleId] : []))
   return {
     discordUserId: user.discordUserId,
-    wanted: ids(user.memberships.map(({ group }) => group)),
+    wanted: vetted(user) ? ids(user.memberships.map(({ group }) => group)) : [],
     managed: ids(groups),
   }
 }
@@ -79,6 +89,9 @@ export function discordOfGroup(groupId: string) {
       name: true,
       slug: true,
       leadId: true,
+      listed: true,
+      teamId: true,
+      enrolls: true,
       discordChannelId: true,
       discordRoleId: true,
     },
@@ -102,10 +115,10 @@ export async function setGroupDiscord(
   await prisma.group.updateMany({ where: { id: groupId }, data: ids })
 }
 
-/** For `npm run discord-sync`: every stream and local group, and everyone who connected. */
+/** For `npm run discord-sync`: everything that carries a role, and everyone who connected. */
 export async function everythingOnDiscord() {
   const groups = await prisma.group.findMany({
-    where: { kind: { in: [...WITH_DISCORD] } },
+    where: WITH_DISCORD,
     select: { id: true, slug: true },
   })
   const people = await prisma.user.findMany({

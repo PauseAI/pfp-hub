@@ -1,0 +1,83 @@
+import Link from 'next/link'
+import type { ReactNode } from 'react'
+import type { Hours } from '@/generated/prisma/client'
+import { profilePath } from '@/lib/links'
+import { HOURS, INTERESTS, type Interest } from '@/lib/profile'
+
+// What the admins' pages show of an application to the hub (the project ",create hub v2",
+// Spec 7, 19): their one list, where it waits, and the past applications, where it is read.
+
+/**
+ * A name that opens a page, underlined in ink: what only admins get tips no screen's balance
+ * of red and blue (CLAUDE.md, rule 5), and these lists hold many names.
+ */
+export const inkLink =
+  'font-semibold underline decoration-2 underline-offset-2 hover:decoration-blue'
+
+/** A person by name, opening their profile, with their address, which admins alone read. */
+export function Who({ user }: { user: { id: string; name: string; email: string } }) {
+  return (
+    <>
+      <Link href={profilePath(user.id)} className={`${inkLink} text-[19px] font-extrabold`}>
+        {user.name}
+      </Link>{' '}
+      <span className="text-[15px] text-muted">{user.email}</span>
+    </>
+  )
+}
+
+/** One of the things an application says, under what was asked. */
+export function Answer({ question, children }: { question: string; children: ReactNode }) {
+  return (
+    <div className="mt-2.5 first:mt-0">
+      <dt className="font-bold">{question}</dt>
+      <dd className="whitespace-pre-line">{children}</dd>
+    </div>
+  )
+}
+
+/** What an application to the hub says: its answers, which are the applicant's profile (P 11). */
+export function HubAnswers({
+  user,
+}: {
+  user: {
+    about: string | null
+    whyAiRisk: string | null
+    interests: string[]
+    wantedWork: string | null
+    experience: string | null
+    hours: Hours | null
+    beenToEvent: boolean | null
+    whichEvent: string | null
+  }
+}) {
+  const interests = user.interests
+    .filter((key): key is Interest => Object.hasOwn(INTERESTS, key))
+    .map((key) => INTERESTS[key])
+  const event =
+    user.beenToEvent === null
+      ? null
+      : user.beenToEvent
+        ? `Yes${user.whichEvent ? `: ${user.whichEvent}` : ''}`
+        : 'No'
+  const answers: [string, ReactNode][] = [
+    ['About', user.about],
+    ['Why AI risk', user.whyAiRisk],
+    ['Would like to help with', [...interests, user.wantedWork].filter(Boolean).join(' · ')],
+    ['Experience', user.experience],
+    ['Hours a week', user.hours && HOURS[user.hours]],
+    ['Been to an event', event],
+  ]
+  return (
+    <dl>
+      {answers.map(
+        ([question, answer]) =>
+          answer && (
+            <Answer key={question} question={question}>
+              {answer}
+            </Answer>
+          ),
+      )}
+    </dl>
+  )
+}

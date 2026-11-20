@@ -157,3 +157,51 @@ export async function handleJoin(
   }
   return answer(request, 200, { ok: true })
 }
+
+// A direct link's page (the project ",create hub v2", Spec 8): whoever opens it signed out
+// signs up or in right there, through `join`: the same checks, the newsletter, and a limit of
+// its own, since the page is the hub's and no request to it comes through Netlify. Only who
+// holds a link that still lets people in reaches it, and an event's attendees may all sit
+// behind one address: as many a day as one visitor of the website has.
+const PER_LINK_PEER = { limit: 60, windowMs: DAY }
+
+export type LinkSignup = { name: string; email: string; zip: string }
+
+/** The form of a direct link's page: name, email, ZIP code; null unless all three are sound. */
+export function readLinkSignup(form: FormData): LinkSignup | null {
+  const name = oneLine(form.get('name'))
+  const email = normalizeEmail(oneLine(form.get('email')))
+  const zip = oneLine(form.get('zip'))
+  if (!name || name.length > 100 || !email || !isZip(zip)) return null
+  return { name, email, zip }
+}
+
+/** Whether this caller may sign up on a direct link's page once more today. */
+export function admitLinkSignup(peer: string): boolean {
+  return allow('join:link', peer, PER_LINK_PEER)
+}
+
+/**
+ * Signs somebody up, or in, on the page of the direct link `link`: a new address is recorded
+ * as the website's form records one, and mirrored to the newsletter; a known one changes
+ * nothing. Either way the address gets one email, a sign-in link that carries the link's
+ * invitation and leads back to its page (`next`): whoever proves the address with it is let
+ * into the hub. No welcome email follows. Runs after the response, like everything that
+ * depends on whether an address is known (CLAUDE.md, rule 8).
+ */
+export async function joinByLink(
+  link: { id: string },
+  next: string,
+  { name, email, zip }: LinkSignup,
+): Promise<void> {
+  try {
+    const signup = { email, name, zip, state: stateOfZip(zip), source: 'direct-link' }
+    const outcome = await recordSignup({ ...signup, welcomedAt: new Date() })
+    console.log(`[join] ${outcome}, through a direct link`)
+    if (outcome === 'created') await mirrorSignup(signup)
+  } catch (error) {
+    console.error('[join] database', error)
+    return
+  }
+  await deliverSignInLink(email, { next, directLinkId: link.id })
+}

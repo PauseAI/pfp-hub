@@ -1,0 +1,78 @@
+import type { Enrolls, GroupKind } from '@/generated/prisma/client'
+
+// The kinds of what a person joins or applies to (the project ",create hub v2", Spec 12), and
+// what follows from a kind. A project is a quest (steps everyone goes through) or a collab
+// (tasks); a team is a local community, a local group or a national team; the vacancy that is
+// left is the application to lead a local group. How one gets into any of them is not its
+// kind: `byApplication` says whether one applies or joins with one click, and `enrolls` marks
+// the quests nobody joins (Get started: everyone; the quest that comes with a local community).
+
+export const PROJECTS = ['quest', 'collab'] as const satisfies readonly GroupKind[]
+export const TEAMS = [
+  'local_community',
+  'local_group',
+  'national_team',
+] as const satisfies readonly GroupKind[]
+
+const among = (kinds: readonly GroupKind[]) => (kind: GroupKind) => kinds.includes(kind)
+
+export const isProject = among(PROJECTS)
+export const isTeam = among(TEAMS)
+
+export type TeamKind = (typeof TEAMS)[number]
+
+/** A team's kind as the pages name it (P 17). */
+export const TEAM_KINDS = {
+  local_community: 'Local community',
+  local_group: 'Local group',
+  national_team: 'National team',
+} as const satisfies Record<TeamKind, string>
+
+/**
+ * What someone is in a team, as the pages name it (P 17.4): its lead; where one applies, a
+ * trial team member, then a team member, with the same rights; `applied` an application that
+ * waits. Apart from the hub's own words, "Trial member" and "Member" (`STANDINGS`).
+ */
+export const TEAM_ROLES = {
+  lead: 'Lead',
+  member: 'Team member',
+  trial: 'Trial team member',
+  applied: 'Application sent',
+} as const
+export type TeamRole = keyof typeof TEAM_ROLES
+
+/** A team of one place: it has a ZIP code, and its miles from a person are counted from it. */
+export const isLocal = among(['local_community', 'local_group'])
+
+/** A quest has steps; a collab has tasks, and nothing else has either. */
+export function hasSteps(kind: GroupKind): boolean {
+  return kind === 'quest'
+}
+
+/** What the rules ask of a group besides who the person is: its kind and how one gets in. */
+export type Joining = { kind: GroupKind; byApplication: boolean; enrolls: Enrolls | null }
+
+/**
+ * Whether it has a lead, whom admins name: whatever is joined by application but the vacancy,
+ * whose applications the core team reviews. So a local group, a national team and a project
+ * by application have one; a local community, a project anybody joins and a quest nobody
+ * joins have none.
+ */
+export function hasLead({ kind, byApplication }: Pick<Joining, 'kind' | 'byApplication'>): boolean {
+  return byApplication && kind !== 'vacancy'
+}
+
+/**
+ * Whether it carries a Discord role and a private channel (Spec 17): every team, and a project
+ * that is listed for everyone. A team's project is talked about in its team's channel, an
+ * unlisted one has none, and for a quest nobody joins the server's open channels are there.
+ */
+export function carriesDiscord(group: {
+  kind: GroupKind
+  listed: boolean
+  teamId: string | null
+  enrolls: Enrolls | null
+}): boolean {
+  if (isTeam(group.kind)) return true
+  return isProject(group.kind) && group.listed && group.teamId === null && group.enrolls === null
+}

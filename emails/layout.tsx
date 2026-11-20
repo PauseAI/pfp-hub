@@ -37,14 +37,26 @@ export function Paragraph({ children }: { children: ReactNode }) {
   return <Text style={text}>{children}</Text>
 }
 
-export function ActionButton({ href, children }: { href: string; children: ReactNode }) {
+/**
+ * An email's button. Two in a row stand side by side (P 10): the first then is `red`, the
+ * main one, and the second blue.
+ */
+export function ActionButton({
+  href,
+  red: main = false,
+  children,
+}: {
+  href: string
+  red?: boolean
+  children: ReactNode
+}) {
   return (
     <Button
       href={href}
       style={{
-        margin: '8px 0 24px',
+        margin: '8px 12px 24px 0',
         padding: '12px 24px',
-        backgroundColor: blue,
+        backgroundColor: main ? red : blue,
         color: '#ffffff',
         fontSize: '16px',
         fontWeight: 700,

@@ -1,14 +1,18 @@
 import Link from 'next/link'
 import { FormActions, FormCard } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
-import { NameField, OnboardingFields, ZipField } from '@/components/profile'
+import { NameField, ZipField } from '@/components/profile'
 import { button, Crumb, PageHead, PrivacyLink, quietAction } from '@/components/ui'
-import { requireOnboarded } from '@/lib/session'
+import { ApplicationFields } from '@/components/way-in'
+import { requireInHub } from '@/lib/session'
 import { saveProfile } from '../actions'
 
-// The form of your profile (Spec 17): what you may change of it.
+// The form of your profile (P 20), behind Edit: your name and ZIP code, and what the
+// application asked that you may change later: about you, why, the interests with "Something
+// else", the experience and the hours a week. Not whether you have been to an event, which was
+// for whoever reviewed it.
 export default async function EditProfilePage({ searchParams }: PageProps<'/me/edit'>) {
-  const person = await requireOnboarded()
+  const person = await requireInHub()
   const { error } = await searchParams
 
   return (
@@ -19,14 +23,14 @@ export default async function EditProfilePage({ searchParams }: PageProps<'/me/e
         action={saveProfile}
         notice={
           error
-            ? 'A name, a five-digit ZIP code and an answer to each question are needed.'
+            ? 'Answer each question, and pick at least one thing you’d like to help with.'
             : undefined
         }
         testId="profile-form"
       >
         <NameField defaultValue={person.name} />
         <ZipField defaultValue={person.zip ?? ''} />
-        <OnboardingFields person={person} />
+        <ApplicationFields person={person} events={false} />
         <FormActions>
           <button className={button.primary} data-testid="save-profile">
             Save

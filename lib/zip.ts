@@ -1,10 +1,13 @@
 import centroidData from './zip-centroids.json'
 import data from './zip3-states.json'
+import townData from './zip-towns.json'
 
 const prefixes: Record<string, string> = data.prefixes
 const zips: Record<string, string> = data.zips
 // Latitude and longitude of each ZIP code area's internal point (the Census Bureau's).
 const centroids: Record<string, number[]> = centroidData
+// The town each ZIP code area is known by (scripts/generate-zip-towns.ts).
+const towns: Record<string, string> = townData
 
 /** A US ZIP code as the hub stores it: five digits. */
 export function isZip(value: string): boolean {
@@ -34,6 +37,22 @@ const STATE_NAMES: Record<string, string> = {
 /** A state's name from its two-letter code, as `stateOfZip` gives it. */
 export function stateName(state: string): string {
   return STATE_NAMES[state] ?? state
+}
+
+/** The town a ZIP code area is known by, "Asheville"; null where it has none. */
+export function townOfZip(zip: string): string | null {
+  return towns[zip] ?? null
+}
+
+/**
+ * Where someone lives, as People and a profile say it (Spec 16): the town of their ZIP code and
+ * its state, "Asheville, NC"; the state alone where the ZIP code has no town (the country
+ * between towns, a post office's boxes); null without either.
+ */
+export function placeOf({ zip, state }: { zip: string | null; state: string | null }) {
+  const town = zip ? townOfZip(zip) : null
+  if (town) return state ? `${town}, ${state}` : town
+  return state ? stateName(state) : null
 }
 
 // A ZIP code without an area of its own (a post office's boxes, one large building) stands

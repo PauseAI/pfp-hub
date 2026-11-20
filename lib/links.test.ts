@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pageAfterSignIn, withNext } from './links'
+import { applyPath, groupPath, pageAfterSignIn, withNext } from './links'
 
 // Anybody can write a link to the sign-in page with a `next` of their own, and mail it to
 // somebody who trusts the hub's address: wherever it is read, `next` is a page of the hub or
@@ -83,5 +83,24 @@ describe('an address that carries the page to go on to', () => {
     expect(withNext('/sign-in', '/')).toBe('/sign-in')
     expect(withNext('/sign-in', undefined)).toBe('/sign-in')
     expect(withNext('/welcome?error=1', 'https://evil.example/')).toBe('/welcome?error=1')
+  })
+})
+
+describe('the address of a group’s page', () => {
+  it('is below Projects for a project and below Teams for a team, its apply page below it', () => {
+    expect(groupPath({ kind: 'quest', slug: 'town-halls' })).toBe('/projects/town-halls')
+    expect(groupPath({ kind: 'collab', slug: 'newsletter' })).toBe('/projects/newsletter')
+    for (const kind of ['local_community', 'local_group', 'national_team'] as const) {
+      expect(groupPath({ kind, slug: 'asheville' })).toBe('/teams/asheville')
+      expect(applyPath({ kind, slug: 'asheville' })).toBe('/teams/asheville/apply')
+    }
+    expect(applyPath({ kind: 'quest', slug: 'town-halls' })).toBe('/projects/town-halls/apply')
+  })
+
+  it('is the application to lead a local group for its vacancy, and the admins’ list for any other', () => {
+    const leading = { kind: 'vacancy', slug: 'start-a-local-group' } as const
+    expect(groupPath(leading)).toBe('/teams/lead')
+    expect(applyPath(leading)).toBe('/teams/lead')
+    expect(groupPath({ kind: 'vacancy', slug: 'media-outreach-lead' })).toBe('/applications')
   })
 })

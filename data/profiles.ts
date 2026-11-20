@@ -1,38 +1,79 @@
-import type { Hours, Prisma } from '@/generated/prisma/client'
+import type { Prisma } from '@/generated/prisma/client'
+import { TEAMS, type TeamKind, type TeamRole } from '@/lib/kinds'
+import type { Answers } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { SHARED } from './rules'
+import { IN_HUB, inHub, isAdmin, SHARED, visibleTo } from './rules'
 
-const profileFields = {
+// People and profiles (rule 6; the project ",create hub v2", Spec 16; P 20).
+
+/** What People shows of a person, and a profile above its answers. Never the email address. */
+const shown = {
   id: true,
   name: true,
   zip: true,
   state: true,
+  standing: true,
+  interests: true,
   hours: true,
-  about: true,
-  whyAiRisk: true,
-  wantedWork: true,
+  lastActiveOn: true,
   discordName: true,
 } satisfies Prisma.UserSelect
 
-export type Profile = Prisma.UserGetPayload<{ select: typeof profileFields }>
+export type PersonRow = Prisma.UserGetPayload<{ select: typeof shown }>
+
+/** A team of the person's, with what they are in it. */
+export type TeamOf = { name: string; slug: string; kind: TeamKind; role: TeamRole }
+
+export type Profile = PersonRow & {
+  about: string | null
+  whyAiRisk: string | null
+  wantedWork: string | null
+  experience: string | null
+  /** For admins alone (Spec 16); null for everybody else. */
+  email: string | null
+  teams: TeamOf[]
+}
+
+/** Rule 6: Discord names show to whoever has connected Discord themselves, and to admins. */
+function seesDiscord(viewer: Person): boolean {
+  return isAdmin(viewer) || viewer.discordUserId !== null
+}
 
 /**
- * Rule 6: someone's profile as `viewer` may see it, null if they may not. The Discord name
- * shows only to viewers who have connected Discord themselves (Spec 17), and to admins.
+ * Rule 6: everyone in the hub but the person, for People (Spec 16): what a row shows of each,
+ * the Discord name as on a profile. Null for whoever is not in the hub.
+ */
+export async function listPeople(viewer: Person): Promise<PersonRow[] | null> {
+  if (!inHub(viewer)) return null
+  const people = await prisma.user.findMany({
+    where: { ...IN_HUB, id: { not: viewer.id } },
+    select: shown,
+    orderBy: { name: 'asc' },
+  })
+  return seesDiscord(viewer) ? people : people.map((person) => ({ ...person, discordName: null }))
+}
+
+/**
+ * Rule 6: someone's profile as `viewer` may see it, null if they may not: with the teams they
+ * are in (and, on one's own, those one has applied to), of the teams the viewer may see; the
+ * email address for admins alone.
  */
 export async function getProfile(viewer: Person, userId: string): Promise<Profile | null> {
+  if (!inHub(viewer)) return null
   const own = viewer.id === userId
+  // Whoever is outside the hub (invited, an application of before v2) shows as before v2.
   const visible: Prisma.UserWhereInput[] = [
+    IN_HUB,
     { ledGroups: { some: {} } },
     {
       memberships: {
         some: {
           status: 'member',
           group: {
-            // Not a stream without application or a vacancy: they show nobody to anybody.
-            kind: { in: [...SHARED] },
+            // Not a project anybody joins or a vacancy: they show nobody to anybody.
+            ...SHARED,
             memberships: { some: { userId: viewer.id, status: 'member' } },
           },
         },
@@ -40,35 +81,75 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
     },
     { memberships: { some: { group: { leadId: viewer.id } } } },
   ]
+  // The teams the viewer may see (rule 14).
+  const team = { kind: { in: [...TEAMS] }, ...visibleTo(viewer) } satisfies Prisma.GroupWhereInput
   const profile = await prisma.user.findFirst({
-    where: own || viewer.isAdmin ? { id: userId } : { id: userId, OR: visible },
-    select: profileFields,
+    where: own || isAdmin(viewer) ? { id: userId } : { id: userId, OR: visible },
+    select: {
+      ...shown,
+      about: true,
+      whyAiRisk: true,
+      wantedWork: true,
+      experience: true,
+      email: true,
+      // A lead is a member of what they lead (rule 11), with a membership or without.
+      ledGroups: { where: team, select: { name: true, slug: true, kind: true } },
+      memberships: {
+        where: { status: own ? { in: ['member', 'pending'] } : 'member', group: team },
+        select: {
+          status: true,
+          trial: true,
+          group: { select: { name: true, slug: true, kind: true, leadId: true } },
+        },
+      },
+    },
   })
   if (!profile) return null
-  const seesDiscord = own || viewer.isAdmin || viewer.discordUserId !== null
-  return seesDiscord ? profile : { ...profile, discordName: null }
+  const { ledGroups, memberships, email, discordName, ...rest } = profile
+  // Of the kinds of a team alone, which the query asked for.
+  const teamOf = ({ name, slug, kind }: (typeof ledGroups)[number], role: TeamRole): TeamOf => ({
+    name,
+    slug,
+    kind: kind as TeamKind,
+    role,
+  })
+  const teams = [
+    ...ledGroups.map((group) => teamOf(group, 'lead')),
+    ...memberships.flatMap(({ status, trial, group }) =>
+      group.leadId === userId
+        ? []
+        : [teamOf(group, status === 'pending' ? 'applied' : trial ? 'trial' : 'member')],
+    ),
+  ].sort(
+    // Local teams first, then national ones; by name within each.
+    (a, b) => TEAMS.indexOf(a.kind) - TEAMS.indexOf(b.kind) || a.name.localeCompare(b.name),
+  )
+  return {
+    ...rest,
+    discordName: own || seesDiscord(viewer) ? discordName : null,
+    email: isAdmin(viewer) ? email : null,
+    teams,
+  }
 }
 
-export type ProfileChanges = {
-  name?: string
-  zip?: string
-  about?: string
-  /** Null takes the answer away. */
-  whyAiRisk?: string | null
-  wantedWork?: string | null
-  hours?: Hours
-}
+/** Null takes an answer away. */
+export type ProfileChanges = Partial<Answers> & { name?: string; zip?: string }
 
 /**
  * Rule 9: a person changes their own profile, and of it only their name, their ZIP code (the
- * state follows from it), their answers to the onboarding and their hours. The caller has
- * checked the values (lib/profile.ts).
+ * state follows from it) and the application's answers, of these what it is given. The caller
+ * has checked the values (lib/profile.ts). Nothing changes while their application to the hub
+ * waits: what was sent stays as it was sent (rule 23).
  */
 export async function updateOwnProfile(person: Person, changes: ProfileChanges): Promise<void> {
-  const { name, zip, about, whyAiRisk, wantedWork, hours } = changes
+  const { name, zip, about, whyAiRisk, interests, wantedWork, experience, hours } = changes
+  const { beenToEvent, whichEvent } = changes
   const state = zip === undefined ? undefined : stateOfZip(zip)
-  await prisma.user.update({
-    where: { id: person.id },
-    data: { name, zip, state, about, whyAiRisk, wantedWork, hours },
+  await prisma.user.updateMany({
+    where: { id: person.id, standing: { not: 'applied' } },
+    data: {
+      ...{ name, zip, state, about, whyAiRisk, interests, wantedWork, experience, hours },
+      ...{ beenToEvent, whichEvent },
+    },
   })
 }
