@@ -3,22 +3,21 @@ import { CheckBox, FormActions, FormCard, Note } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
 import { button, Crumb, PageHead, PrivacyLink } from '@/components/ui'
-import { AccountFoot, ApplicationFields, WhoSees } from '@/components/way-in'
+import { AccountFoot, ANSWERS_NOTICE, ApplicationFields, WhoSees } from '@/components/way-in'
 import type { Person } from '@/data/people'
-import { inHub } from '@/data/rules'
+import { entersWithoutApplying, inHub } from '@/data/rules'
 import { EVENTS_URL } from '@/lib/links'
 import { hasAnswers } from '@/lib/profile'
 import { requirePerson } from '@/lib/session'
 import { sendAnswers } from './actions'
 
-const NOTICE = 'Answer each question, and pick at least one thing you’d like to help with.'
-
 // The way in for whoever has signed up (the project ",create hub v2", Spec 6, 7; P 11, 12),
 // where every page of the hub sends them: the application, and once it is sent the waiting
 // page, each with Sign out and Delete account at its foot and nothing of the hub around it.
-// Name and ZIP code came with the signup, so they are not asked again. Whoever was in the hub
-// before v2 finds the form filled in with their onboarding's answers (Spec 11); whoever was
-// rejected, with what they sent. What was sent can be neither read nor changed while it waits.
+// Name and ZIP code came with the signup, so they are not asked again. Whoever was rejected
+// finds the form filled in with what they sent. What was sent can be neither read nor changed
+// while it waits. Whoever answered the onboarding of before v2 does not apply: `/join` asks
+// them to complete their profile (Spec 11).
 //
 // For whoever is in the hub without the application's answers (Spec 8), the same questions
 // are behind the callout on Projects, as "Tell us about yourself", until they are answered.
@@ -30,7 +29,7 @@ const NOTICE = 'Answer each question, and pick at least one thing you’d like t
 export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
   const person = await requirePerson()
   const { error, committed } = await searchParams
-  if (person.standing === 'invited') redirect('/join')
+  if (entersWithoutApplying(person)) redirect('/join')
   if (person.standing === 'applied') return <Waiting person={person} />
   const inside = inHub(person)
   if (inside && hasAnswers(person)) redirect('/')
@@ -43,7 +42,11 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
       ) : (
         <PageHead title="Apply to join" ink />
       )}
-      <FormCard action={sendAnswers} notice={error ? NOTICE : undefined} testId="application">
+      <FormCard
+        action={sendAnswers}
+        notice={error ? ANSWERS_NOTICE : undefined}
+        testId="application"
+      >
         <ApplicationFields person={person} />
         {!inside && (
           <div className="flex flex-col gap-1.5 border-l-4 border-red pl-3">

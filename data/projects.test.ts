@@ -138,6 +138,10 @@ describe('rule 29: a project is managed by its creator and by its team’s lead'
     expect((await applyTo(inTeam, newsletter.id, 'Please'))?.reviewers).toEqual([teamLead.email])
     await prisma.group.update({ where: { id: quest.id }, data: { byApplication: true } })
     expect((await applyTo(stranger, quest.id, 'Please'))?.reviewers).toEqual([admin.email])
+    // Of several admins, those marked as reviewers alone (Spec 19).
+    const reviewer = await createPerson({ name: 'Reviewer', isAdmin: true, reviewer: true })
+    await prisma.membership.deleteMany({ where: { userId: stranger.id, groupId: quest.id } })
+    expect((await applyTo(stranger, quest.id, 'Please'))?.reviewers).toEqual([reviewer.email])
   })
 
   it('tells no creator who was taken out of the hub: the next who manages it, else the admins', async () => {

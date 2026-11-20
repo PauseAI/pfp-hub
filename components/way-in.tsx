@@ -11,6 +11,10 @@ import { button, Callout, quietAction } from './ui'
 // acceptance, and the two things the hub asks on Projects of whoever is in: the answers of
 // whoever came in without applying, and the request at the end of the trial month.
 
+/** What a form of the application's questions says when it comes back incomplete. */
+export const ANSWERS_NOTICE =
+  'Answer each question, and pick at least one thing you’d like to help with.'
+
 /**
  * The application's questions (P 11.1 to 11.5), filled in with what the person's row holds:
  * the onboarding's answers of before v2 (its question of work is "Something else": Spec 11),

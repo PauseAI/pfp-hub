@@ -4,7 +4,7 @@ import { FormCard, TextField } from '@/components/form'
 import { KIND } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { Block, button, Crumb, Empty, PageHead, textLink } from '@/components/ui'
-import { listLinkPages, listLinks } from '@/data/direct-links'
+import { LINK_DAYS, listLinkPages, listLinks } from '@/data/direct-links'
 import { hubToday } from '@/lib/days'
 import { env } from '@/lib/env'
 import { eventDayLabel } from '@/lib/format'
@@ -23,9 +23,9 @@ const dayFrom = (days: number) =>
 // admins have them; anybody else finds nothing here. A link lets into the hub, without an
 // application, whoever a human has vetted already: the attendees of a workshop, say. The
 // form makes one, with a label for the admins, the page it leads on to (a project, which it
-// also enrolls in: rule 49; a team; none: Projects) and its last day, 30 days on unless they
-// change it. Below, every link: its address to copy, whether it enrolls in a project or leads
-// to a team, who came in through it, and End, which lets nobody in from then.
+// also enrolls in: rule 49; a team; none: Projects) and its last day, a week on unless they
+// change it (`LINK_DAYS`). Below, every link: its address to copy, whether it enrolls in a
+// project or leads to a team, who came in through it, and End, which lets nobody in from then.
 export default async function DirectLinksPage({ searchParams }: PageProps<'/direct-links'>) {
   const person = await requireInHub()
   const [links, pages] = await Promise.all([listLinks(person), listLinkPages(person)])
@@ -66,7 +66,7 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
           name="lastDay"
           label="Last day"
           type="date"
-          defaultValue={dayFrom(30)}
+          defaultValue={dayFrom(LINK_DAYS)}
           required
           min={hubToday()}
         />

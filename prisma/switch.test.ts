@@ -77,6 +77,10 @@ beforeAll(async () => {
     rmSync(main, { recursive: true, force: true })
   }
   prismaCli(['db', 'execute', '--file', 'test/fixtures/main-database.sql', '--url', SWITCH])
+  // The one thing the fixture's people lack: the first name by which the switch finds the
+  // reviewer the team named (Spec 19), on its admin and on somebody who is none.
+  await db.$executeRaw`UPDATE "users" SET "name" = 'Felix Morgan' WHERE "email" = 'admin@seed.example'`
+  await db.$executeRaw`UPDATE "users" SET "name" = 'Felix Hale' WHERE "email" = 'robin.hale@fixture.example'`
   before = await everything()
   // The switch itself.
   prismaCli(['migrate', 'deploy'])
@@ -187,17 +191,25 @@ describe('the switch to v2', () => {
     }
   })
 
+  it('counts whoever answered the onboarding as onboarded: they complete their profile, without approval', async () => {
+    const onboarded = [
+      'applicant@seed.example', // every answer of it; applications that wait, and one rejected
+      'lee.park@fixture.example', // joined a stream without application; an application waits
+      'far@seed.example', // answered while it asked two things; accepted for a vacancy, which makes nobody a member
+      'kevin.doyle@seed.example', // rejected by a lead
+      'maria.gonzalez@seed.example',
+      'nadia.haddad@seed.example',
+    ]
+    for (const email of onboarded) {
+      expect(await person(email), email).toEqual({ standing: 'onboarded', acceptedAt: null })
+    }
+  })
+
   it('leaves everyone else signed up, to apply', async () => {
     const signedUp = [
       'new@seed.example', // never answered the onboarding
       'robin.hale@fixture.example', // signed up on the website and never came
       'toni.marsh@fixture.example', // signed in, and stopped at the onboarding
-      'lee.park@fixture.example', // joined a stream without application; an application waits
-      'far@seed.example', // accepted for a vacancy, which makes nobody a member
-      'applicant@seed.example', // applications that wait, and one rejected
-      'kevin.doyle@seed.example', // rejected by a lead
-      'maria.gonzalez@seed.example',
-      'nadia.haddad@seed.example',
     ]
     for (const email of signedUp) {
       expect(await person(email), email).toEqual({ standing: 'signed_up', acceptedAt: null })
@@ -206,8 +218,15 @@ describe('the switch to v2', () => {
     expect(Object.fromEntries(standings.map((one) => [one.standing, one._count]))).toEqual({
       member: 1,
       invited: 11,
-      signed_up: 9,
+      onboarded: 6,
+      signed_up: 3,
     })
+  })
+
+  it('marks the admin the team named as the one who is emailed about what waits (Spec 19)', async () => {
+    const marked = await db.user.findMany({ where: { reviewer: true }, select: { email: true } })
+    // By first name, among the admins: not whoever else has it.
+    expect(marked).toEqual([{ email: 'admin@seed.example' }])
   })
 
   it('keeps the onboarding’s answers as the profile, the wanted work as "Something else"', async () => {

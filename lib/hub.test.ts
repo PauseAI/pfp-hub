@@ -46,6 +46,21 @@ describe('what the admins hear of a request', () => {
     }
   })
 
+  it('goes to the admins marked as reviewers alone, and to every admin while none is marked', async () => {
+    const one = await createPerson({ email: 'one@admin.example', isAdmin: true })
+    await createPerson({ email: 'two@admin.example', isAdmin: true })
+    // Marked, and no admin: not theirs to hear of.
+    await createPerson({ email: 'marked@example.com', reviewer: true })
+    await tellAdminsOfRequest('listing')
+    expect(outbox.map(({ to }) => to).sort()).toEqual(['one@admin.example', 'two@admin.example'])
+    outbox.length = 0
+    await prisma.user.update({ where: { id: one.id }, data: { reviewer: true } })
+    for (const kind of ['hub', 'member', 'listing', 'local_group'] as const) {
+      await tellAdminsOfRequest(kind)
+    }
+    expect(outbox.map(({ to }) => to)).toEqual(Array(4).fill('one@admin.example'))
+  })
+
   it('is at most 50 emails a day of a kind: a flood is read in the hub', async () => {
     await createPerson({ email: 'one@admin.example', isAdmin: true })
     for (let sent = 0; sent < 55; sent++) await tellAdminsOfRequest('hub')

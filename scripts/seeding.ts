@@ -53,7 +53,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'before-switch',
     'peter',
-    'signed up; his application to the Greenville group waits since before the switch',
+    'answered the onboarding before the switch: he completes his profile and is in; his application to the Greenville group waits since then',
   ],
   [
     'rejected',

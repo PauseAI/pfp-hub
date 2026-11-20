@@ -5,11 +5,12 @@ import { IN_HUB, isAdmin } from './rules'
 
 // Who is in the hub (the project ",create hub v2", Spec 6 to 11; rules 22 to 28 of
 // data/rules.ts): applying and its review, the invitation of whoever a lead had accepted, the
-// trial month and its request, taking a person out, and what is deleted of a rejected
-// applicant. `users.standing` says where a person stands; an application to the hub and a
-// request to become a member are rows of `requests` (kinds `hub` and `member`), and
-// `standing` is `applied` exactly while the person's `hub` request waits: each function here
-// writes the two in one transaction. Direct links: data/direct-links.ts.
+// way in of whoever answered the onboarding of before v2 (rule 50), the trial month and its
+// request, taking a person out, and what is deleted of a rejected applicant. `users.standing`
+// says where a person stands; an application to the hub and a request to become a member are
+// rows of `requests` (kinds `hub` and `member`), and `standing` is `applied` exactly while
+// the person's `hub` request waits: each function here writes the two in one transaction.
+// Direct links: data/direct-links.ts.
 
 const DAY_MS = 86_400_000
 
@@ -108,6 +109,19 @@ export async function enterHub(
  */
 export function acceptInvitation(person: Person): Promise<boolean> {
   return prisma.$transaction((tx) => enterHub(tx, person.id, ['invited']))
+}
+
+/**
+ * Rule 50: whoever answered the onboarding of before v2 lets themselves in, without approval,
+ * once the application's answers are on their row: a trial member from now. False, changing
+ * nothing, for anybody else and while an answer is missing.
+ */
+export async function enterOnboarded(person: Person): Promise<boolean> {
+  const { count } = await prisma.user.updateMany({
+    where: { id: person.id, standing: 'onboarded', ...ANSWERED },
+    data: { standing: 'trial', acceptedAt: new Date() },
+  })
+  return count > 0
 }
 
 /** Rule 26: whether a trial member's first month is over. */

@@ -1,7 +1,7 @@
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
 import { isProject, isTeam } from '@/lib/kinds'
 import { START_A_GROUP_SLUG } from '@/lib/links'
-import { listAdminEmails, type Person } from './people'
+import { listReviewerEmails, type Person } from './people'
 import { prisma } from './prisma'
 import {
   canManage,
@@ -343,7 +343,8 @@ export type Application = {
   group: { id: string; kind: GroupKind; name: string; slug: string }
   /**
    * Whom to tell that it came in (rule 29): the group's lead; of a project without one its
-   * creator, else its team's lead; the admins where there is none of them whom a human let in.
+   * creator, else its team's lead; where there is none of them whom a human let in, whoever
+   * reviews for the core team (`listReviewerEmails`: the application to lead a local group).
    */
   reviewers: string[]
 }
@@ -397,7 +398,7 @@ export async function applyTo(
   const { lead, creator, team, ...named } = group
   const manager =
     ifVetted(lead) ?? (isProject(group.kind) ? (ifVetted(creator) ?? ifVetted(team?.lead)) : null)
-  const reviewers = manager ? [manager.email] : await listAdminEmails()
+  const reviewers = manager ? [manager.email] : await listReviewerEmails()
   return { group: named, reviewers }
 }
 

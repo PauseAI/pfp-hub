@@ -32,6 +32,9 @@ enum Hours {
 enum Standing {
   /// Signed up on the website, or was rejected, or was taken out: may apply.
   signed_up
+  /// Answered the onboarding of before v2: they complete their profile and are in, without
+  /// approval (Spec 11). Set by the switch alone.
+  onboarded
   /// Vetted before the hub asked: one button lets them in (Spec 11).
   invited
   /// Their application waits: a `hub` request that is `pending`.
@@ -154,6 +157,9 @@ model User {
   lastActiveOn             DateTime?   @map("last_active_on") @db.Date
   /// The core team: sees Manage everywhere and reads everything (Spec 18, 21).
   isAdmin                  Boolean     @default(false) @map("is_admin")
+  /// Of an admin: is emailed about what waits for the core team, an application to the hub or
+  /// a request (Spec 19). While no admin is marked, every admin is (data/people.ts).
+  reviewer                 Boolean     @default(false)
   discordUserId            String?     @unique @map("discord_user_id")
   discordName              String?     @map("discord_name")
   /// Set by MailerLite's unsubscribe webhook; empty = subscribed (Spec 25).

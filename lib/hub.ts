@@ -1,4 +1,5 @@
 import type { RequestDecision } from '@/data/hub'
+import { listReviewerEmails } from '@/data/people'
 import type { GroupDecision } from '@/data/requests'
 import {
   HubAcceptedEmail,
@@ -37,8 +38,10 @@ import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 const REQUEST_MAILS_PER_DAY = 50
 
 /**
- * Tells every admin that something came in that waits for them (Spec 19): each new one, up to
- * `REQUEST_MAILS_PER_DAY` a day of each kind.
+ * Tells whoever reviews for the core team that something came in that waits for the admins
+ * (Spec 19): each new one, up to `REQUEST_MAILS_PER_DAY` a day of each kind. That is the
+ * admins marked `reviewer`, and every admin while none is (`listReviewerEmails`); every admin
+ * finds it in their list either way.
  */
 export async function tellAdminsOfRequest(kind: keyof typeof NEW_REQUEST): Promise<void> {
   await tellAdmins(
@@ -47,6 +50,7 @@ export async function tellAdminsOfRequest(kind: keyof typeof NEW_REQUEST): Promi
     async () => NewRequestEmail({ kind, url: `${env.BETTER_AUTH_URL}/applications` }),
     '[hub] the admins could not be told of a request',
     { limit: REQUEST_MAILS_PER_DAY, windowMs: 24 * 60 * 60 * 1000 },
+    listReviewerEmails,
   )
 }
 

@@ -54,7 +54,7 @@ export type Person = {
   name: string
   zip: string
   /** Where they stand with the hub, and for whoever is in it the days since they got in. */
-  standing: 'signed_up' | 'invited' | 'applied' | 'trial' | 'member'
+  standing: 'signed_up' | 'onboarded' | 'invited' | 'applied' | 'trial' | 'member'
   days?: number
   /** The application's answers: none for whoever has not applied. */
   hours?: Hours
@@ -352,7 +352,7 @@ export const PEOPLE = {
   peter: {
     name: 'Peter Novak',
     zip: '29615',
-    standing: 'signed_up',
+    standing: 'onboarded',
     hours: 'from_2_to_5',
     about: 'Machine operator at the tire plant, on second shift.',
     why: 'I’ve watched robots take over half my line. This is the same thing for everybody at once.',

@@ -88,9 +88,11 @@ describe('the seed', () => {
     expect(invited.memberships).toMatchObject([
       { status: 'member', group: { kind: 'local_group' } },
     ])
-    // Signed up, with an application to a local group that waits since before the switch.
+    // Answered the onboarding before the switch, and not all the application asks: he completes
+    // his profile and is in (rule 50). His application to a local group waits since then.
     const before = await person('peter')
-    expect(before.standing).toBe('signed_up')
+    expect(before.standing).toBe('onboarded')
+    expect(before).toMatchObject({ about: expect.any(String), interests: [], beenToEvent: null })
     expect(before.memberships).toMatchObject([
       { status: 'pending', group: { kind: 'local_group' } },
     ])

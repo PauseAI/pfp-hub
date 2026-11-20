@@ -17,6 +17,12 @@ import { IN_HUB, isAdmin, joinableBy, SHOWN } from './rules'
 // link that leads to a project also makes whoever is in the hub a member of it (`enroll`,
 // rule 49); a team is joined on its page as by anyone.
 
+/**
+ * How long a direct link lets people in unless the admin who makes it gives another last day:
+ * a week (Spec 8). One address serves many people, also whoever it was forwarded to.
+ */
+export const LINK_DAYS = 7
+
 /** Where a direct link leads on to once somebody is in: a project's or a team's page, or none. */
 export type LinkPlace = { kind: GroupKind; slug: string } | null
 
@@ -103,7 +109,8 @@ function enterBy(
       select: { id: true, groupId: true, createdById: true },
     })
     if (!link) return null
-    const entered = await enterHub(tx, userId, ['signed_up', 'invited', 'applied'], link.id)
+    const outside = ['signed_up', 'onboarded', 'invited', 'applied'] as const
+    const entered = await enterHub(tx, userId, [...outside], link.id)
     const inside = entered || (await tx.user.count({ where: { id: userId, ...IN_HUB } })) > 0
     if (!inside || !link.groupId) return { to: null }
     const page = await tx.group.findFirst({

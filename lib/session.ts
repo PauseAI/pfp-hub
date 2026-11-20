@@ -2,7 +2,7 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { cache } from 'react'
 import { getPerson, markActive, type Person } from '@/data/people'
-import { inHub } from '@/data/rules'
+import { entersWithoutApplying, inHub } from '@/data/rules'
 import { auth } from './auth'
 import { dayOfDate, hubToday } from './days'
 import { ASKED_FOR, withNext } from './links'
@@ -44,9 +44,10 @@ export async function requirePerson(): Promise<Person> {
 /**
  * The signed-in person, who is in the hub, a trial member or a member (the project ",create
  * hub v2", Spec 6): what every page behind acceptance starts with. Everybody else is sent to
- * their way in: whoever is invited to the page with its one button, which leads on to the
- * page they asked for; whoever has signed up or applied to the application, which is the
- * waiting page once it is sent. Notes the day of the visit, once a day (Spec 16).
+ * their way in: whoever is invited to the page with its one button, and whoever answered the
+ * onboarding of before v2 to the same page, which asks them to complete their profile, each
+ * leading on to the page they asked for; whoever has signed up or applied to the application,
+ * which is the waiting page once it is sent. Notes the day of the visit, once a day (Spec 16).
  */
 export async function requireInHub(): Promise<Person> {
   const person = await requirePerson()
@@ -58,5 +59,5 @@ export async function requireInHub(): Promise<Person> {
 
 /** Where a signed-in person who is not in the hub goes from any page of it. */
 async function wayIn(person: Person): Promise<string> {
-  return person.standing === 'invited' ? thenBack('/join') : '/apply'
+  return entersWithoutApplying(person) ? thenBack('/join') : '/apply'
 }

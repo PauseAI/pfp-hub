@@ -206,7 +206,7 @@ describe('a sign-in link', () => {
     expect((await findSignInLink(token, '/projects/town-halls'))?.applies).toBe(true)
     // Their account's deletion opens without the application.
     expect((await findSignInLink(token, '/me/delete'))?.applies).toBe(false)
-    for (const standing of ['invited', 'applied', 'trial', 'member'] as const) {
+    for (const standing of ['onboarded', 'invited', 'applied', 'trial', 'member'] as const) {
       const other = await createPerson({ standing })
       const theirs = tokenOf(await createSignInUrl(other.id, LINK_LIFETIME.welcome))
       expect((await findSignInLink(theirs))?.applies, standing).toBe(false)

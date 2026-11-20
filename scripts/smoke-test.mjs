@@ -723,12 +723,12 @@ async function main() {
   const made = await post('/direct-links', linkForm, { cookie: admin })
   const token = sql('select token from direct_links')
   check(
-    'an admin makes one, with a secret, to a project’s page, for 30 days',
+    'an admin makes one, with a secret, to a project’s page, for a week unless the form says otherwise',
     made.status === 303 &&
       made.headers.get('location') === '/direct-links' &&
       /^[\w-]{24}$/.test(token) &&
       sql(
-        'select label, last_day - current_date between 29 and 31, (select slug from groups where id = group_id) from direct_links',
+        'select label, last_day - current_date between 6 and 8, (select slug from groups where id = group_id) from direct_links',
       ) === 'Smoke workshop|t|social-media',
     token,
   )
@@ -829,6 +829,58 @@ async function main() {
       cookieOf(refusedNext).includes('session_token='),
     refusedNext.headers.get('location'),
   )
+
+  console.log('Whoever answered the onboarding of before v2')
+  const onboarded = await signIn('fifth@example.com', '--create', '--name', 'Fifth Person')
+  sql(
+    "update users set standing = 'onboarded', about = 'I answered the onboarding.', hours = 'from_2_to_5' where email = 'fifth@example.com'",
+  )
+  const sentOn = await get('/people', { cookie: onboarded })
+  const profile = await pageAs('/join?next=%2Fpeople', onboarded)
+  check(
+    'is asked to complete their profile, filled in with those answers, and sees nothing of the hub before',
+    sentOn.status === 307 &&
+      sentOn.headers.get('location') === '/join?next=%2Fpeople' &&
+      profile.status === 200 &&
+      profile.html.includes('Complete your profile') &&
+      profile.html.includes('I answered the onboarding.') &&
+      profile.html.includes('Members of the hub see your name') &&
+      !profile.html.includes('name="commitment"') &&
+      !profile.html.includes('data-testid="tabs"') &&
+      (await get('/apply', { cookie: onboarded })).headers.get('location') === '/join',
+    sentOn.headers.get('location'),
+  )
+  // As the browser sends the form: the texts it shows, and what is picked below.
+  const answers = formOf(profile.html, 'complete-profile')
+  answers.set('about', 'I answered the onboarding.')
+  answers.set('why', 'So that the switch works.')
+  answers.set('hours', 'from_2_to_5')
+  answers.set('event', 'no')
+  const incomplete = await post('/join', answers, { cookie: onboarded })
+  check(
+    'without a tag the form comes back, what was typed is kept, and they are not in',
+    incomplete.status === 303 &&
+      incomplete.headers.get('location') === '/join?error=1&next=%2Fpeople' &&
+      sql("select standing, why_ai_risk from users where email = 'fifth@example.com'") ===
+        'onboarded|So that the switch works.',
+    incomplete.headers.get('location'),
+  )
+  answers.set('interests', 'flyering')
+  const completed = await post('/join', answers, { cookie: onboarded })
+  check(
+    'complete, they are in at once, a trial member, on the page they asked for: nobody reviews it',
+    completed.status === 303 &&
+      completed.headers.get('location') === '/people' &&
+      sql(
+        "select standing, accepted_at is not null, interests, been_to_event from users where email = 'fifth@example.com'",
+      ) === 'trial|t|{flyering}|f' &&
+      sql(
+        "select count(*) from requests where user_id = (select id from users where email = 'fifth@example.com')",
+      ) === '0' &&
+      (await get('/people', { cookie: onboarded })).status === 200,
+    completed.headers.get('location'),
+  )
+
   // The checks below count on one person and one session.
   sql("delete from users where email <> 'smoke@example.com'")
 
