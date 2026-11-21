@@ -800,11 +800,13 @@ async function main() {
     formOf((await pageAs('/direct-links', admin)).html, 'end-form'),
     { cookie: admin },
   )
+  const endedPage = await (await get(`/join/${token}`)).text()
   check(
-    'ended by an admin, it lets nobody in',
+    'ended by an admin, it lets nobody in, and its page names the way in without it',
     ended.status === 303 &&
-      (await (await get(`/join/${token}`)).text()).includes('This link has ended.') &&
-      !(await (await get(`/join/${token}`)).text()).includes('name="zip"'),
+      endedPage.includes('This link no longer works.') &&
+      endedPage.includes('href="https://peopleforapause.org/join/"') &&
+      !endedPage.includes('name="zip"'),
   )
   const late = await get(`/join/${token}`, { cookie: admin })
   sql(
