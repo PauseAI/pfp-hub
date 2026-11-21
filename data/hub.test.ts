@@ -712,7 +712,12 @@ describe('rule 25: a direct link lets in whoever opens it signed in, until it en
     const links = (await listLinks(admin))!
     expect(links).toMatchObject([
       { label: 'No page', group: null, state: 'open', people: [] },
-      { label: 'Workshop', group: { slug: group.slug }, state: 'open', lastDay: '2099-01-01' },
+      {
+        label: 'Workshop',
+        group: { slug: group.slug, leads: true },
+        state: 'open',
+        lastDay: '2099-01-01',
+      },
     ])
     expect(links[0].token).not.toBe(links[1].token)
     expect(links[1].token.length).toBeGreaterThanOrEqual(22)
@@ -1013,10 +1018,15 @@ describe('rule 49: a direct link that leads to a project enrolls in it', () => {
         .map(({ slug }) => slug)
         .sort(),
     )
+    expect(links.map(({ group }) => group?.leads)).toEqual([true, true, true, true])
     await prisma.group.update({ where: { id: made.hidden.id }, data: { hidden: true } })
     await prisma.group.update({ where: { id: made.template.id }, data: { template: true } })
     await prisma.group.update({ where: { id: made.ended.id }, data: { ended: 'cancelled' } })
     await prisma.group.update({ where: { id: team.id }, data: { hidden: true } })
+    // The admins' list still names the page each was made for, and says that it leads there no more.
+    expect(
+      (await listLinks(admin))!.map(({ label, group }) => [label, group?.slug, group?.leads]),
+    ).toEqual(links.map(({ label, group }) => [label, group?.slug, false]))
     for (const { id, token, label } of links) {
       // Both ways, for a newcomer and for whoever is in the hub: into the hub, and no further.
       const newcomer = await createPerson({ standing: 'signed_up' })

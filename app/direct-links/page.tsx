@@ -15,6 +15,22 @@ import { endDirectLink, makeLink } from './actions'
 
 const STATE = { open: null, over: 'Its last day has passed', ended: 'Ended' }
 
+type DirectLink = NonNullable<Awaited<ReturnType<typeof listLinks>>>[number]
+
+/**
+ * What a link does with the page it was made for, as it stands now: it enrolls in a project
+ * and leads to a team while it lets people in and the page is one a link may lead to. Once
+ * that was hidden, made a template or ended, the link leads to Projects and enrolls nobody,
+ * and one that lets nobody in does neither any more.
+ */
+function pageLine({ group, state }: DirectLink): string | null {
+  if (!group) return null
+  const project = isProject(group.kind)
+  if (state !== 'open') return `${project ? 'enrolled in' : 'led to'} ${group.name}`
+  if (group.leads) return `${project ? 'enrolls in' : 'leads to'} ${group.name}`
+  return `${project ? 'enrolled in' : 'led to'} ${group.name}, now leads to Projects`
+}
+
 /** The hub's day `days` from today, YYYY-MM-DD. */
 const dayFrom = (days: number) =>
   new Date(Date.parse(hubToday()) + days * 86_400_000).toISOString().slice(0, 10)
@@ -24,8 +40,8 @@ const dayFrom = (days: number) =>
 // application, whoever a human has vetted already: the attendees of a workshop, say. The
 // form makes one, with a label for the admins, the page it leads on to (a project, which it
 // also enrolls in: rule 49; a team; none: Projects) and its last day, a week on unless they
-// change it (`LINK_DAYS`). Below, every link: its address to copy, whether it enrolls in a
-// project or leads to a team, who came in through it, and End, which lets nobody in from then.
+// change it (`LINK_DAYS`). Below, every link: its address to copy, what it does with the page
+// it was made for (`pageLine`), who came in through it, and End, which lets nobody in from then.
 export default async function DirectLinksPage({ searchParams }: PageProps<'/direct-links'>) {
   const person = await requireInHub()
   const [links, pages] = await Promise.all([listLinks(person), listLinkPages(person)])
@@ -85,10 +101,9 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
                 <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <p>
                     <span className="text-[19px] font-extrabold">{link.label}</span>
-                    <span className="block text-[15px] text-muted">
+                    <span className="block text-[15px] text-muted" data-testid="link-does">
                       {[
-                        link.group &&
-                          `${isProject(link.group.kind) ? 'enrolls in' : 'leads to'} ${link.group.name}`,
+                        pageLine(link),
                         STATE[link.state] ?? `through ${eventDayLabel(link.lastDay)}`,
                       ]
                         .filter(Boolean)
