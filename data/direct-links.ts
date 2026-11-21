@@ -197,8 +197,10 @@ export async function createLink(
 
 /**
  * Rule 25: every direct link, newest first, for admins: its secret (the admins copy the link
- * from here), the page it leads to, whether it still lets people in, and who came in through
- * it and is in the hub. Null for anybody else.
+ * from here), the page it was made to lead to and whether it leads there still (`leads`: not
+ * to one that was hidden, made a template or ended since, where `enterBy` leads to Projects
+ * and enrolls nobody), whether it still lets people in, and who came in through it and is in
+ * the hub. Null for anybody else.
  */
 export async function listLinks(person: Person) {
   if (!isAdmin(person)) return null
@@ -212,14 +214,20 @@ export async function listLinks(person: Person) {
       lastDay: true,
       endedAt: true,
       createdAt: true,
-      group: { select: { ...place, name: true } },
+      group: { select: { id: true, ...place, name: true } },
       people: { orderBy: { acceptedAt: 'asc' }, select: { id: true, name: true } },
     },
   })
-  return links.map(({ lastDay, endedAt, ...link }) => {
+  const pages = await prisma.group.findMany({
+    where: { id: { in: links.flatMap(({ group }) => (group ? [group.id] : [])) }, ...LINK_PAGE },
+    select: { id: true },
+  })
+  const leading = new Set(pages.map(({ id }) => id))
+  return links.map(({ lastDay, endedAt, group, ...link }) => {
     const day = dayOfDate(lastDay)!
     return {
       ...link,
+      group: group && { ...group, leads: leading.has(group.id) },
       lastDay: day,
       state: endedAt ? 'ended' : day < today ? 'over' : 'open',
     } as const

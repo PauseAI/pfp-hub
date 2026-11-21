@@ -246,6 +246,10 @@ def checks(w, state, path):
         expect(w.tid("link")).to_have_count(3)
         expect(w.tid("end-link")).to_have_count(1)
         expect(w.tid("came-in")).to_contain_text("Isaac Brennan")
+        # What each does now: the one that lets people in enrolls, the two that let nobody in name no page.
+        expect(w.tid("link-does")).to_have_text(
+            [re.compile(r"^enrolls in Meet your representative · through "), "Ended", "Its last day has passed"]
+        )
     if path == "/people":
         # Spec 16: everyone in the hub, nearest first, never an email address; Discord names to whoever has connected.
         expect(w.tid("person").first).to_be_visible()
@@ -1697,6 +1701,7 @@ def journey(browser, width, options, shots, errors, emails):
     admin.tid("link-page").select_option(label="Local group: People for a Pause Tulsa")
     admin.tid("create-link").click()
     made = admin.tid("link").filter(has_text="Tulsa info session")
+    expect(made.get_by_test_id("link-does")).to_contain_text("leads to People for a Pause Tulsa")
     address = made.get_by_test_id("link-address").inner_text().strip()
     admin.shot("journey-direct-link")
     # Theo, whose application waits: the link lets him in without it.

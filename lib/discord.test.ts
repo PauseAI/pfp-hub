@@ -399,6 +399,28 @@ describe('tying an existing channel', () => {
     expect(channels.has(made)).toBe(false)
   })
 
+  it('changes nothing of a channel that is the group’s already: one opened by hand stays open', async () => {
+    const group = await createGroup({ slug: 'op-eds' })
+    channels.set('600000000000000001', {
+      id: '600000000000000001',
+      guild_id: GUILD,
+      name: 'write-to-newspapers',
+      type: 0,
+      last_message_id: '5',
+      overwrites: {},
+    })
+    await tieChannel(group.id, '600000000000000001')
+    const { overwrites } = channels.get('600000000000000001')!
+    expect(overwrites[GUILD]).toEqual({ type: 0, allow: '0', deny: '1024' })
+    // On Discord, an admin of the server opens it to everyone: the @everyone overwrite goes.
+    delete overwrites[GUILD]
+
+    expect(await tieChannel(group.id, '600000000000000001')).toBe(true)
+
+    expect(overwrites[GUILD]).toBeUndefined()
+    expect((await groupRow(group.id)).discordChannelId).toBe('600000000000000001')
+  })
+
   it('keeps a channel somebody wrote in', async () => {
     const group = await createGroup({ slug: 'op-eds' })
     await ensureGroupDiscord(group.id)

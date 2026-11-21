@@ -27,9 +27,18 @@ export function initialsOf(name: string, email = ''): string {
   return (initials || Array.from(email)[0] || '?').toUpperCase()
 }
 
-/** The line on a card: the first paragraph of a description. */
+// A link of a markdown text as it is typed, "[words](address)", an image's too: the words in
+// brackets, then the address, which may hold one pair of parentheses. No part of it can match
+// where the next begins, so a long text is read once.
+const TYPED_LINK = /!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g
+
+/**
+ * The line on a card: the first paragraph of a description, as plain text. A card is one link
+ * and shows no markdown, so a link of the text stands there as its words alone.
+ */
 export function lineOf(description: string): string {
-  return description.trim().split(/\n\s*\n/)[0] ?? ''
+  const paragraph = description.trim().split(/\n\s*\n/)[0] ?? ''
+  return paragraph.replace(TYPED_LINK, '$1')
 }
 
 /** The time a step takes: "20 min", "1 hour", "1.5 hours". */
