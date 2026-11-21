@@ -1,14 +1,15 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { FormActions, FormCard, Note, TextField } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { NameField, ZipField } from '@/components/profile'
-import { button, PageHead, PrivacyLink } from '@/components/ui'
+import { button, ExternalMark, PageHead, PrivacyLink, textLink } from '@/components/ui'
 import { AccountFoot, WhoSees } from '@/components/way-in'
 import { enterByLink, findOpenLink, isTurnedAway } from '@/data/direct-links'
 import { inHub } from '@/data/rules'
 import { syncRolesLogged } from '@/lib/discord'
-import { groupPath } from '@/lib/links'
+import { groupPath, JOIN_URL } from '@/lib/links'
 import { currentPerson } from '@/lib/session'
 import { joinByDirectLink, signUpByDirectLink } from '../actions'
 
@@ -29,8 +30,10 @@ const NOTICES: Record<string, string> = {
 // opening changes something, for whoever is signed in and in the hub alone. Whoever an admin
 // rejected or took out of the hub in the last 30 days, the link turns away (rule 25): signed
 // in, they get the application in place of the button. The page names nothing of the hub:
-// not the link's label, not where it leads. A link that has ended, and one that never was,
-// say the same.
+// not the link's label, not where it leads. A link that has ended, and one that never was
+// (an address that arrived broken), say the same: that it no longer works, to ask whoever
+// sent it for a new one, and the way in without it: the application for whoever is signed
+// in, the website's signup for whoever is not (it mails a known address a sign-in link).
 export default async function DirectLinkPage({ params, searchParams }: PageProps<'/join/[token]'>) {
   const { token } = await params
   const { sent, error } = await searchParams
@@ -52,9 +55,27 @@ export default async function DirectLinkPage({ params, searchParams }: PageProps
           title="Join the volunteer hub"
         />
         {!link ? (
-          <p role="status" className="text-lg" data-testid="link-ended">
-            This link has ended.
-          </p>
+          <div role="status" className="flex flex-col gap-3 text-lg" data-testid="link-ended">
+            <p>This link no longer works.</p>
+            {person ? (
+              <p>
+                Ask whoever sent it to you for a new one, or{' '}
+                <Link href="/apply" className={textLink} data-testid="link-ended-on">
+                  apply to join
+                </Link>
+                .
+              </p>
+            ) : (
+              <p>
+                Ask whoever sent it to you for a new one, or{' '}
+                <a href={JOIN_URL} className={textLink} data-testid="link-ended-on">
+                  sign up on our website
+                  <ExternalMark />
+                </a>{' '}
+                and apply to join.
+              </p>
+            )}
+          </div>
         ) : person ? (
           <form
             action={joinByDirectLink}

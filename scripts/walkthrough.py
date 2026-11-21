@@ -933,6 +933,7 @@ def story(browser, width, options, shots, errors, emails):
     rejected = walk("rejected")
     rejected.goto("/join/seed-volunteer-form")
     expect(rejected.tid("link-ended")).to_be_visible()
+    expect(rejected.tid("link-ended-on")).to_have_attribute("href", "/apply")
     expect(rejected.tid("join-hub")).to_have_count(0)
     # One that lets people in turns away whoever an admin rejected in the last 30 days (rule 25): the application, in
     # place of its button, filled in with what he sent.
@@ -1740,6 +1741,7 @@ def run(browser, width, options):
     signed_out.shot("signed-out-direct-link")
     signed_out.goto("/join/seed-volunteer-form")
     expect(signed_out.tid("link-ended")).to_be_visible()
+    expect(signed_out.tid("link-ended-on")).to_have_attribute("href", "https://peopleforapause.org/join/")
     signed_out.shot("signed-out-direct-link-ended")
     signed_out.close()
 
