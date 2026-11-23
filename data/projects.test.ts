@@ -723,13 +723,29 @@ describe('rule 38: with a membership end the open tasks of whoever left', () => 
     expect((await task(open.id)).assigneeId).toBeNull()
     expect((await task(finished.id)).assigneeId).toBe(stranger.id)
     expect((await task(mine.id)).assigneeId).toBe(creator.id)
+    // What they did stays as it is: from outside the project they mark it neither not done,
+    // which would leave an open task with somebody who is not in it, nor done (rule 36).
+    expect(await setTaskDone(stranger, finished.id, false)).toBeNull()
+    expect(await task(finished.id)).toMatchObject({ assigneeId: stranger.id, done: true })
+    await prisma.task.update({ where: { id: finished.id }, data: { done: false } })
+    expect(await setTaskDone(stranger, finished.id, true)).toBeNull()
+    expect((await task(finished.id)).done).toBe(false)
+    // Back in the project, it is theirs to change again.
+    await joinOpen(stranger, 'a-talk')
+    expect(await setTaskDone(stranger, finished.id, true)).not.toBeNull()
+    expect((await task(finished.id)).done).toBe(true)
   })
 
   it('opens the tasks of whoever is removed', async () => {
     await joinOpen(stranger, 'a-talk')
     await takeTask(stranger, open.id)
+    const finished = await prisma.task.create({
+      data: { groupId: talk.id, position: 4, title: 'Print', assigneeId: stranger.id, done: true },
+    })
     expect(await removeMember(creator, talk.id, stranger.id)).toBe(true)
     expect((await task(open.id)).assigneeId).toBeNull()
+    expect(await setTaskDone(stranger, finished.id, false)).toBeNull()
+    expect(await task(finished.id)).toMatchObject({ assigneeId: stranger.id, done: true })
   })
 
   it('ends with a team’s membership what the person is in of the team’s projects', async () => {

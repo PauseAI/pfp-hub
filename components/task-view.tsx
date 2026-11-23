@@ -12,7 +12,8 @@ import { button, Crumb, DoneLine, MetaItem, MetaList, PageHead, quietAction, tex
 // has one, for whoever may open its project: its title, whose it is, its how-to. A member of the
 // project takes it while it is open; whoever has it marks it done, which then says so on that
 // line, with Undo, and offers below it the next task: their own next one, else the first that
-// is open. Nothing changes once the project has ended (rule 36). Whoever manages it gets Edit,
+// is open. Nothing changes once the project has ended, and whoever left the project changes
+// nothing of the tasks they had done there (rule 36). Whoever manages it gets Edit,
 // the task's form in Manage, while it runs. The address is the task's number among its
 // project's tasks, from 1 (app/projects/[slug]/[step]).
 
@@ -27,6 +28,7 @@ export function TaskView({
 }) {
   const runs = !project.ended
   const isMember = project.membership === 'member'
+  const acts = runs && isMember && task.mine
   const others = project.tasks.filter((other) => other.id !== task.id && !other.done)
   const next =
     others.find((other) => other.mine) ??
@@ -35,7 +37,7 @@ export function TaskView({
   const taskId = <input type="hidden" name="task" value={task.id} />
 
   let actions = null
-  if (runs && task.mine && task.done) {
+  if (acts && task.done) {
     actions = (
       <DoneLine
         undo={
@@ -55,7 +57,7 @@ export function TaskView({
         }
       />
     )
-  } else if (runs && task.mine) {
+  } else if (acts) {
     actions = (
       <form action={markTaskDone}>
         {taskId}
@@ -108,7 +110,7 @@ export function TaskView({
               <span data-testid="assignee">Open</span>
             )}
           </MetaItem>
-          {task.done && !(runs && task.mine) && <MetaItem icon="check">Done</MetaItem>}
+          {task.done && !acts && <MetaItem icon="check">Done</MetaItem>}
         </MetaList>
       </PageHead>
       {task.body && (

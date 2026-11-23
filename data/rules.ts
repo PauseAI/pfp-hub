@@ -166,15 +166,16 @@ import type { Person } from './people'
  *     nobody, and nothing of it is deleted. Not a quest nobody joins, and not a template.
  *     They reopen one that has ended: it runs again, with all it had.
  * 36. A member of a collab takes a task that is open; whoever has a task marks it done, or
- *     not done again. Nobody takes a task another has, and no task changes in a project that
- *     has ended.
+ *     not done again, while they are in the project. Nobody takes a task another has, and no
+ *     task changes in a project that has ended.
  * 37. A step that asks for a report is marked done with one, which is saved with the done
  *     mark and is the person's own to read. A step whose action is "Connect Discord" is done
  *     for whoever has connected. An event is done no more once its day has passed
  *     (lib/days.ts, `hasPassed`), but a workshop, an event with its recording, which is done
  *     after its day too.
- * 38. When a membership ends (19, 21), the open tasks of whoever left are open again; with a
- *     team's, also their memberships and applications in the team's projects (32).
+ * 38. When a membership ends (19, 21), the open tasks of whoever left are open again, and the
+ *     tasks they had done stay theirs, as they are (36); with a team's, also their memberships
+ *     and applications in the team's projects (32).
  *
  * Teams (data/teams.ts; Spec 12, 14 and 15, P 17 to 19), tested in teams.test.ts:
  *

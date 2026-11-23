@@ -649,8 +649,11 @@ export async function takeTask(person: Person, taskId: string): Promise<TaskPlac
 }
 
 /**
- * Rule 36: whoever has a task marks it done, or not done again. Returns where the task is;
- * null, changing nothing, for a task that is not the person's, and in a project that has ended.
+ * Rule 36: whoever has a task marks it done, or not done again, while they are in its project:
+ * whoever left keeps what they did (rule 38) and changes it no more, or a task that is open
+ * again would be somebody's outside the project. Returns where the task is; null, changing
+ * nothing, for a task that is not the person's, for whoever is no member of its project, and
+ * in a project that has ended.
  */
 export async function setTaskDone(
   person: Person,
@@ -659,7 +662,14 @@ export async function setTaskDone(
 ): Promise<TaskPlace | null> {
   if (!inHub(person)) return null
   const { count } = await prisma.task.updateMany({
-    where: { id: taskId, assigneeId: person.id, group: { ended: null } },
+    where: {
+      id: taskId,
+      assigneeId: person.id,
+      group: {
+        ended: null,
+        memberships: { some: { userId: person.id, status: 'member' } },
+      },
+    },
     data: { done },
   })
   return count > 0 ? placeOfTask(taskId) : null
