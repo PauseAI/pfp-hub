@@ -328,7 +328,7 @@ export function changed<Read extends object>(read: Read, form: FormData): Partia
 /**
  * The kinds "Add to the hub" offers, in its order (the project ",create hub v2", Spec 18): a
  * national team and a local group. A project is created by "Create a project", like anyone's,
- * and listed in its Manage; a local community by "Create your local community".
+ * and listed in its Manage; a local community (a forming local group) by "Create your local group".
  */
 export const KINDS: readonly GroupKind[] = ['national_team', 'local_group']
 

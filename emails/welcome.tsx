@@ -28,7 +28,7 @@ export function WelcomeEmail({ url, name }: { url: string; name: string | null }
         politics, there’s a place for you here.
       </Paragraph>
       <Paragraph>
-        Our volunteer hub is where our local teams and projects are. Volunteers can see each other
+        Our volunteer hub is where our local groups and projects are. Volunteers can see each other
         there, so we ask everyone to apply first, and one of us reads every application. Your
         personal link below takes you to the application. Or come and meet us at an event first.
       </Paragraph>

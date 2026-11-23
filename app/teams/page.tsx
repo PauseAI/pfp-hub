@@ -16,13 +16,14 @@ import { listTeams } from '@/data/teams'
 import { LEAD_PATH, NEARBY_MILES, START_A_GROUP_SLUG } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 
-// Teams (P 18; Spec 21): your teams, each with what you are there; the local teams within 50
-// miles that you have no part in, nearest first, each with its way in, the nearest's in red,
-// and where there is none, "Create your local community" as the main button; the national
-// teams you have no part in; at the foot, applying to lead a local group. No team stands
-// twice. For whoever is in no local team the local teams are "Get started with local
-// organizing", first on the page: joining or creating one is the first step, and the quest
-// that comes with a community goes on from there. Whoever is in one creates no second.
+// Teams (P 18; Spec 21.7): your teams, each with what you are there; the local groups within
+// 50 miles that you have no part in, nearest first, each with its status and its way in, the
+// nearest's in red, and where there is none, "Create your local group" as the main button
+// (also for whoever has no ZIP code, of whom no group is within 50 miles); the national teams
+// you have no part in; at the foot, applying to lead a local group. No team stands twice. For
+// whoever is in no local group the local groups are "Get started with local organizing",
+// first on the page (P 18): joining or creating one is the first step, and the quest that
+// comes with a forming group goes on from there. Whoever is in one creates no second.
 export default async function TeamsPage() {
   const person = await requireInHub()
   const [{ yours, nearby, national, inLocal }, leading] = await Promise.all([
@@ -41,25 +42,25 @@ export default async function TeamsPage() {
 
   return (
     <HubFrame person={person} tab="teams" wide>
-      <PageHead eyebrow="Local and national" title="Teams" />
+      <PageHead title="Teams" />
       {inLocal && own}
 
       <Section
-        title={inLocal ? 'Join a local team' : 'Get started with local organizing'}
+        title={inLocal ? 'Join a local group' : 'Get started with local organizing'}
         testId="local"
       >
         {nearby.length > 0 ? (
           nearby.map((team, index) => <NearbyTeam key={team.id} team={team} main={index === 0} />)
         ) : inLocal ? (
           <Empty testId="none-nearby">
-            No other local team within {NEARBY_MILES} miles of you.
+            No other local group within {NEARBY_MILES} miles of you.
           </Empty>
         ) : (
           <Callout
-            title={`No local team within ${NEARBY_MILES} miles of you.`}
+            title={`No local group within ${NEARBY_MILES} miles of you.`}
             action={
               <Link href="/teams/new" className={button.primary} data-testid="create-community">
-                Create your local community
+                Create your local group
               </Link>
             }
             testId="none-nearby"
@@ -68,14 +69,14 @@ export default async function TeamsPage() {
         <SmallLinks>
           <Link
             href="/teams/local"
-            className="text-red underline hover:text-red-deep"
+            className="text-blue underline hover:decoration-2"
             data-testid="all-local"
           >
-            All local teams
+            All local groups
           </Link>
           {nearby.length > 0 && !inLocal && (
             <Link href="/teams/new" className="underline" data-testid="create-community">
-              Create a local community
+              Create a local group
             </Link>
           )}
         </SmallLinks>

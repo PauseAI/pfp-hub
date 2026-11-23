@@ -18,7 +18,7 @@ export function communityName(town: string): string {
   return `${COMMUNITY_PREFIX} ${town}`
 }
 
-/** "Create your local community": the town, and a description if they like. Null without a town. */
+/** "Create your local group": the town, and a description if they like. Null without a town. */
 export function readCommunity(form: FormData): NewCommunity | null {
   const town = oneLine(form.get('town'))
   const description = markdown(form.get('description'))

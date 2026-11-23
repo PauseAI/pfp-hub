@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { KIND } from '@/components/group-cards'
+import { KIND, kindLine } from '@/components/group-cards'
 import { Answer, HubAnswers, inkLink, Who } from '@/components/hub-application'
 import { HubFrame } from '@/components/hub-frame'
 import { Block, button, Crumb, Empty, PageHead, WaitingCount } from '@/components/ui'
@@ -22,8 +22,8 @@ type Action = (formData: FormData) => Promise<void>
 // from Projects, where only admins have it; anybody else finds nothing here. First what waits
 // for the core team, each decided here: the applications to the hub, with all they say (Spec
 // 7); the requests to become a member (Spec 9); the requests to list a project (Spec 14.3);
-// the communities' applications to become a local group, with the lead each names and what it
-// has done; and the applications to lead a local group, with their answers (Spec 15). Then
+// the forming local groups' applications to become established, with the lead each names and
+// what it has done; and the applications to lead a local group, with their answers (Spec 15). Then
 // every application to a project, a team or another vacancy, by what was applied to, whichever
 // has waited longest first: each with who waits and the way to its Manage, where they are read
 // and decided. What is decided leaves the list, and nothing here is undone: the past
@@ -115,7 +115,7 @@ export default async function ApplicationsPage() {
       )}
 
       {toGroup.length > 0 && (
-        <Block title="To become a local group" testId="local-group-requests">
+        <Block title="To become an established group" testId="local-group-requests">
           <ul className="flex flex-col gap-4">
             {toGroup.map(({ id, group, sender, lead, leadStands, text, createdAt }) => (
               <Waiting
@@ -200,7 +200,7 @@ export default async function ApplicationsPage() {
                   <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                     <p>
                       <span className="block text-[13px] font-bold tracking-[0.07em] text-muted uppercase">
-                        {KIND[group.kind]}
+                        {kindLine(group.kind)}
                       </span>
                       <span className="text-[19px] font-extrabold">{group.name}</span>
                     </p>

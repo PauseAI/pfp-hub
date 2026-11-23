@@ -12,7 +12,7 @@ import { HubFrame } from './hub-frame'
 import { DiscordBar, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
 import { ProjectCard } from './project-card'
-import { JoinTeam, RoleBadge } from './team-card'
+import { GroupStatus, JoinTeam, RoleBadge } from './team-card'
 import {
   Block,
   button,
@@ -30,18 +30,19 @@ import {
   WaitingCount,
 } from './ui'
 
-// A team's page (P 19; rule 40), the same for everyone in the hub, top to bottom: the
-// description, what the team does and who should apply, with Join or "Apply to join" for
-// whoever has no part in it, and folded away for whoever is in it; for those the Discord
-// channel, where its projects are talked about too, below it in a local team the channel of
-// everyone who organizes locally (`LOCAL_ORGANIZING`), and the team's resources; its projects,
-// all of them, for a community's members first the quest that comes with a community, and for
-// whoever is in the team "Create team project" below them (Spec 21.4); who is in it, by what
-// they are there. At the foot, for a community's member its application to become a local
-// group, and Leave (rule 21). Whoever manages it gets Manage beside the link back, with the
-// number of applications that wait, and so does a community's member, who edits its
-// description and resources there (rule 39). What differs follows from the data (`TeamPage`):
-// nothing here asks who the person is.
+// A team's page (P 19; rule 40), the same for everyone in the hub, top to bottom: its kind, and
+// beside its name a local group's status (Spec 12); the description, what the team does and
+// who should apply, with Join or "Apply to join" for whoever has no part in it, and folded away
+// for whoever is in it; for those the Discord channel, where its projects are talked about
+// too, below it in a local group the channel of everyone who organizes locally
+// (`LOCAL_ORGANIZING`), and the team's resources; its projects, all of them, for the members
+// of a forming group first the quest that comes with one, and for whoever is in the team
+// "Create team project" below them (Spec 21.4); who is in it, by what they are there. At the
+// foot, for a forming group's member its application to become established (Spec 15), and
+// Leave (rule 21). Whoever manages it gets Manage beside the link back, with the number of
+// applications that wait, and so does a forming group's member, who edits its description and
+// resources there (rule 39). What differs follows from the data (`TeamPage`): nothing here
+// asks who the person is.
 
 const NOTES = { lead: 'lead', member: undefined, trial: 'trial team member' }
 
@@ -93,6 +94,7 @@ export function TeamView({
         title={team.name}
         badge={
           <>
+            <GroupStatus kind={team.kind} />
             <RoleBadge role={team.role} />
             <HiddenBadge hidden={team.hidden} />
           </>
@@ -183,13 +185,13 @@ export function TeamView({
         <FootLink
           href={becomeGroupPath(team)}
           testId="become-group"
-          label="Apply to become a local group"
+          label="Apply to become an established group"
         />
       )}
       {team.becoming === 'waiting' && (
         <div className="mt-11 border-t-2 border-ink pt-6">
           <p role="status" className="border-l-4 border-blue pl-3 font-bold" data-testid="becoming">
-            Your community’s application to become a local group is in.
+            Your group’s application to become established is in.
           </p>
         </div>
       )}

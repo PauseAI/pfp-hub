@@ -10,10 +10,11 @@ import { COMMUNITY_PREFIX, TOWN_MAX } from '@/lib/teams'
 import { placeOf, townOfZip } from '@/lib/zip'
 import { createLocalCommunity } from '../actions'
 
-// "Create your local community" (P 18; rule 42), from Teams: the town, in front of which
+// "Create your local group" (P 18; Spec 21.7; rule 42), from Teams: the town, in front of which
 // stands the name that follows from it, and a description if they like. The town is filled in
-// with the person's own, unless a local team of that town exists already. "Create community"
-// makes it and opens its page. Whoever is in a local team has no way here.
+// with the person's own, unless a local group of that town exists already. "Create local
+// group" makes it, a forming one (the data's local community), and opens its page. Whoever is
+// in a local group has no way here.
 export default async function NewCommunityPage({ searchParams }: PageProps<'/teams/new'>) {
   const person = await requireInHub()
   const { local, inLocal } = await listTeams(person)
@@ -24,7 +25,7 @@ export default async function NewCommunityPage({ searchParams }: PageProps<'/tea
   return (
     <HubFrame person={person} tab="teams">
       <Crumb href="/teams">Teams</Crumb>
-      <PageHead eyebrow="Get started with local organizing" title="Create your local community" />
+      <PageHead eyebrow="Get started with local organizing" title="Create your local group" />
       <FormCard
         action={createLocalCommunity}
         notice={(await searchParams).error ? 'Name the town.' : undefined}
@@ -51,7 +52,7 @@ export default async function NewCommunityPage({ searchParams }: PageProps<'/tea
         />
         <FormActions>
           <button className={button.primary} data-testid="create">
-            Create community
+            Create local group
           </button>
           <Link href="/teams" className={`${quietAction} px-1.5`} data-testid="cancel">
             Cancel

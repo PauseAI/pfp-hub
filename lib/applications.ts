@@ -41,10 +41,10 @@ export function soleQuestion(kind: GroupKind): string {
 
 /**
  * What the application to lead a local group also asks, optionally (Spec 15): which of the
- * local communities the applicant is in it is for. The answer is kept under these words, with
- * the community's name, among its answers.
+ * forming local groups the applicant is in (the data's local communities) it is for. The
+ * answer is kept under these words, with the group's name, among its answers.
  */
-export const COMMUNITY_QUESTION = 'Your local community'
+export const COMMUNITY_QUESTION = 'Your local group'
 
 /** A question says so itself where it may be left unanswered: "LinkedIn profile (optional)". */
 export function isOptional(question: string): boolean {

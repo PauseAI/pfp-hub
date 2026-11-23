@@ -190,7 +190,7 @@ export function AdminFields({
           name="leadEmail"
           label="Lead’s email"
           type="email"
-          note="A local community has no lead. Naming one makes it a local group."
+          note="A forming local group has no lead. Naming one makes it established."
           defaultValue=""
           maxLength={254}
         />

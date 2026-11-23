@@ -96,7 +96,7 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
     expect(outbox[1].text).toContain('send the request again')
   })
 
-  it('tells the sender and the new lead that their community is a local group, each once', async () => {
+  it('tells the sender and the new lead that their group is an established local group, each once', async () => {
     const lead = { id: 'mei', name: 'Mei Zhao', email: 'mei@example.com' }
     await tellOfGroupDecision({
       kind: 'local_group',
@@ -106,8 +106,8 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
       lead,
     })
     expect(outbox.map(({ to, subject }) => [to, subject])).toEqual([
-      ['laura@example.com', 'PFP Boise is a local group now'],
-      ['mei@example.com', 'PFP Boise is a local group now'],
+      ['laura@example.com', 'PFP Boise is an established local group now'],
+      ['mei@example.com', 'PFP Boise is an established local group now'],
     ])
     expect(outbox[0].text).toContain('Mei Zhao leads it')
     expect(outbox[0].text).toContain('https://hub.test/teams/boise')
@@ -124,7 +124,7 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
     expect(outbox).toHaveLength(1)
   })
 
-  it('tells the sender that it stays a community, to apply again; and nobody where the sender is gone', async () => {
+  it('tells the sender that it stays forming, to apply again; and nobody where the sender is gone', async () => {
     const community = { ...team, kind: 'local_community' } as const
     const declined = {
       kind: 'local_group',
@@ -134,7 +134,7 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
     } as const
     await tellOfGroupDecision({ ...declined, sender })
     expect(outbox.map(({ to, subject }) => [to, subject])).toEqual([
-      ['laura@example.com', 'PFP Boise’s application to become a local group'],
+      ['laura@example.com', 'PFP Boise’s application to become an established local group'],
     ])
     expect(outbox[0].text).toContain('apply again')
     await tellOfGroupDecision({ ...declined, sender: null })

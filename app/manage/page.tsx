@@ -11,6 +11,7 @@ import {
   noticeOf,
   SaveBar,
 } from '@/components/manage-form'
+import { GroupStatus } from '@/components/team-card'
 import { Block, button, Crumb, Empty, PageHead } from '@/components/ui'
 import type { Person } from '@/data/people'
 import { listEnrolling, listTemplates } from '@/data/projects'
@@ -33,7 +34,7 @@ import { create } from './actions'
 
 const ENROLLS = {
   everyone: 'everyone in the hub',
-  communities: 'everyone in a local community',
+  communities: 'everyone in a forming local group',
 }
 
 export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
@@ -138,7 +139,12 @@ function NewForm({ person, group, error }: { person: Person; group: Added; error
   return (
     <HubFrame person={person}>
       <Crumb href="/manage">Add to the hub</Crumb>
-      <PageHead tool eyebrow="Manage" title={`New ${word}`} />
+      <PageHead
+        tool
+        eyebrow="Manage"
+        title={`New ${word}`}
+        badge={kind === 'local_group' && <GroupStatus kind={kind} />}
+      />
       <form action={create} data-testid="new-form">
         <input type="hidden" name="kind" value={kind} />
         <Notice>{noticeOf(error, group)}</Notice>

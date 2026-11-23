@@ -136,10 +136,12 @@ export function MetaItem({ icon, children }: { icon: IconName; children: ReactNo
  * Below a page's head: what the hub asks of the volunteer at this moment, and the one thing to
  * do about it (P 14.4; Spec 8). Like the head itself it pairs a blue title with its red
  * `action`, which stands beside the text (on a phone below it). `kind` says what the thing
- * is, as a card's stamp does; `label` says in a word why it is there.
+ * is, as a card's stamp does, and `status` beside it how far it is; `label` says in a word
+ * why it is there.
  */
 export function Callout({
   kind,
+  status,
   label,
   title,
   action,
@@ -147,6 +149,7 @@ export function Callout({
   children,
 }: {
   kind?: string
+  status?: ReactNode
   label?: string
   title: ReactNode
   action: ReactNode
@@ -162,6 +165,7 @@ export function Callout({
         {(kind || label) && (
           <p className="mb-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
             {kind && <Stamp>{kind}</Stamp>}
+            {status}
             {label && (
               <span className="text-xs font-extrabold tracking-[0.07em] text-blue uppercase">
                 {label}
@@ -302,12 +306,14 @@ export function Stamp({ tone = 'red', children }: { tone?: 'red' | 'blue'; child
 /**
  * A card has no button: its title is a link stretched over the whole card, and the arrow only
  * says that it opens a page. `kind` says in a word what the thing is, as a stamp in the color
- * `tone`. A link inside a card needs `relative` to lie above the title's.
+ * `tone`, and `status` beside it how far it is. A link inside a card needs `relative` to lie
+ * above the title's.
  */
 export function Card({
   href,
   title,
   kind,
+  status,
   tone = 'red',
   badge,
   testId,
@@ -316,6 +322,7 @@ export function Card({
   href: string
   title: string
   kind?: string
+  status?: ReactNode
   tone?: 'red' | 'blue'
   badge?: ReactNode
   testId: string
@@ -324,6 +331,7 @@ export function Card({
   // The arrow stays on the line of the title's last word.
   const words = title.split(' ')
   const last = words.pop()
+  const stamp = kind && <Stamp tone={tone}>{kind}</Stamp>
   return (
     <article
       className="relative flex flex-col gap-2 border-2 border-ink bg-paper p-5 has-[h3_a:hover]:shadow-[5px_5px_0_var(--color-ink)]"
@@ -331,7 +339,14 @@ export function Card({
     >
       {(kind || badge) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {kind ? <Stamp tone={tone}>{kind}</Stamp> : <span />}
+          {status ? (
+            <span className="flex flex-wrap items-center gap-2">
+              {stamp}
+              {status}
+            </span>
+          ) : (
+            stamp || <span />
+          )}
           {badge}
         </div>
       )}
@@ -375,19 +390,22 @@ const BADGE_TONES = {
 /**
  * Where something stands, next to its name: blue for what a person is in and for what is done
  * ("Trial member", "Joined", "Done"), ink for what waits ("Application sent", "Waiting for
- * approval"), red for what was called off ("Cancelled").
+ * approval") and for how far a local group is ("Forming", "Established"), red for what was
+ * called off ("Cancelled").
  */
 export function Badge({
   icon,
   tone = 'blue',
+  testId = 'badge',
   children,
 }: {
   icon?: IconName
   tone?: keyof typeof BADGE_TONES
+  testId?: string
   children: ReactNode
 }) {
   return (
-    <span className={`${BADGE} ${BADGE_TONES[tone]}`} data-testid="badge">
+    <span className={`${BADGE} ${BADGE_TONES[tone]}`} data-testid={testId}>
       {icon && <Icon name={icon} />} {children}
     </span>
   )
