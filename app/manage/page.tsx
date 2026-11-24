@@ -123,13 +123,14 @@ function Row({
 
 /**
  * The form of what is added: Manage's fields for it, empty, and what admins set of it. Its
- * lead is the admin who fills it in, unless they name another. The bot makes its Discord role
- * and channel once it is created (Spec 17).
+ * lead is the admin who fills it in, unless they name another. The bot makes a national team's
+ * Discord role and channel once it is created; a local group gets none, and its form has no
+ * "Discord channel" (Spec 17).
  */
 function NewForm({ person, group, error }: { person: Person; group: Added; error: unknown }) {
   const { kind } = group
   const word = KIND[kind].toLowerCase()
-  const carries = { kind, listed: false, teamId: null, enrolls: null }
+  const carries = { kind, listed: false, teamId: null, enrolls: null, discordRoleId: null }
   const discord = discordFor(carries) && (
     <>
       The bot makes a role and a private channel named after the {word} when you create it. Fill

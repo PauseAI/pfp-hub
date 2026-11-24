@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { askListing, endProject, join, joinAsAdmin, leaveGroup } from '@/app/projects/actions'
+import { progressOf } from '@/data/groups'
 import type { Person } from '@/data/people'
 import type { ProjectPage } from '@/data/projects'
 import { discordOn } from '@/lib/discord'
@@ -47,7 +48,7 @@ export function ProjectView({
   discord?: string | string[]
 }) {
   const isMember = project.membership === 'member'
-  const done = project.steps.filter((step) => step.done).length
+  const progress = progressOf(project.steps)
   const reviewer = project.lead ?? project.creator
   return (
     <HubFrame person={person} tab="projects">
@@ -71,9 +72,9 @@ export function ProjectView({
         // A member of a quest reads how far they are in the red chip: the head has no red
         // button for them, and their next step is named in the list alone.
         eyebrow={
-          isMember && project.steps.length > 0 ? (
+          isMember && progress.of > 0 ? (
             <span data-testid="progress">
-              {KIND[project.kind]} · {done} of {project.steps.length} done
+              {KIND[project.kind]} · {progress.done} of {progress.of} done
             </span>
           ) : (
             KIND[project.kind]
@@ -275,20 +276,25 @@ function MainAction({ project }: { project: ProjectPage }) {
  * progress: the done marks, and the next step highlighted with Start. An event has its
  * calendar mark and its day below its title, and RSVP in place of Start; a workshop says that
  * there is a recording too. An event whose day has passed says "Past event", and is nobody's
- * next step.
+ * next step; nor is the optional step (Get started's that connects Discord: Spec 14.2), which
+ * says so below its title and counts for nothing in the bar (`progressOf`).
  */
 function Steps({ project }: { project: ProjectPage }) {
   const { steps } = project
   if (steps.length === 0) return null
   const isMember = project.membership === 'member'
-  const done = steps.filter((step) => step.done).length
-  const next = isMember && !project.ended ? steps.find((step) => !step.done && !step.past) : null
-  const percent = Math.round((100 * done) / steps.length)
+  const progress = progressOf(steps)
+  const next = isMember && !project.ended ? progress.next : null
+  const percent = progress.of > 0 ? Math.round((100 * progress.done) / progress.of) : 100
 
   return (
     <Block title={isMember ? 'Your steps' : 'Steps'} testId="steps">
       {isMember && (
-        <div className="mb-3 h-2 bg-line" role="img" aria-label={`${done} of ${steps.length} done`}>
+        <div
+          className="mb-3 h-2 bg-line"
+          role="img"
+          aria-label={`${progress.done} of ${progress.of} done`}
+        >
           <span className="block h-full bg-ink" style={{ width: `${percent}%` }} />
         </div>
       )}
@@ -342,6 +348,11 @@ function Steps({ project }: { project: ProjectPage }) {
                     data-testid="event-day"
                   >
                     {day}
+                  </span>
+                )}
+                {step.optional && (
+                  <span className="block text-[15px] text-muted" data-testid="step-optional">
+                    Optional
                   </span>
                 )}
                 {isNext && (

@@ -77,13 +77,16 @@ export const ownProgress = (person: Person) =>
 
 /**
  * A step as the pages show it: an event's day as a day, whether it has passed (an event that
- * has is no one's next step; a workshop never has), and whether it is done for the person:
- * they have marked it, or its action is "Connect Discord" and they have connected (rule 37).
+ * has is no one's next step; a workshop never has), whether it is done for the person: they
+ * have marked it, or its action is "Connect Discord" and they have connected (rule 37), and
+ * whether it is optional: the step that connects Discord (Spec 14.2, 17), which is no one's
+ * next step and counts for nothing in how far they are (`progressOf`).
  */
 export type ShownStep<Row> = Omit<Row, 'day' | 'progress'> & {
   day: string | null
   past: boolean
   done: boolean
+  optional: boolean
 }
 
 type StepRow = {
@@ -101,7 +104,29 @@ export function shownStep<Row extends StepRow>(
 ): ShownStep<Row> {
   const shown = { ...step, day: dayOfDate(day) }
   const connected = step.connectsDiscord && person.discordUserId !== null
-  return { ...shown, past: hasPassed(shown, today), done: progress.length > 0 || connected }
+  return {
+    ...shown,
+    past: hasPassed(shown, today),
+    done: progress.length > 0 || connected,
+    optional: step.connectsDiscord,
+  }
+}
+
+/**
+ * How far a person is in a quest (Spec 14.2): of its steps that are not optional, how many
+ * they have done, and the first one they have not, whose day has not passed: their next step.
+ * So Get started is done without its step that connects Discord: on its card ("Start here",
+ * "Up next"), in its page's chip and list, and on a step's page ("Next").
+ */
+export function progressOf<Step extends { done: boolean; past: boolean; optional: boolean }>(
+  steps: Step[],
+): { done: number; of: number; next: Step | undefined } {
+  const counted = steps.filter((step) => !step.optional)
+  return {
+    done: counted.filter((step) => step.done).length,
+    of: counted.length,
+    next: counted.find((step) => !step.done && !step.past),
+  }
 }
 
 /** What `shownStep` asks of a step, besides the person's own progress. */

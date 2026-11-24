@@ -58,7 +58,6 @@ beforeEach(async () => {
     creatorId: creator.id,
     description: 'For anyone near Asheville.',
     resources: 'Meeting notes',
-    discordChannelId: '111',
   })
   await createMembership(creator.id, community.id, 'member')
   await createMembership(member.id, community.id, 'member')
@@ -70,6 +69,8 @@ beforeEach(async () => {
     zip: '29609',
     leadId: groupLead.id,
     questions: 'Can you come to the meeting?',
+    // Its Discord role and channel from before 2026-11-24 (Spec 17.3).
+    discordRoleId: '2222',
     discordChannelId: '222',
   })
   await createMembership(groupLead.id, group.id, 'member')
@@ -241,12 +242,14 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
     for (const person of [neighbor, far, groupLead]) {
       expect(await getTeam(person, 'asheville')).toMatchObject({ resources: null, discord: null })
     }
+    // Spec 17.3: a local group made since 2026-11-24 has no channel; one from before keeps its.
     for (const person of [creator, member]) {
       expect(await getTeam(person, 'asheville')).toMatchObject({
         resources: 'Meeting notes',
-        discord: { channelId: '111' },
+        discord: null,
       })
     }
+    expect(await getTeam(groupLead, 'greenville')).toMatchObject({ discord: { channelId: '222' } })
     // An application that waits opens nothing; an admin reads the resources, as in Manage.
     await applyTo(neighbor, group.id, 'Please')
     expect(await getTeam(neighbor, 'greenville')).toMatchObject({
@@ -424,8 +427,12 @@ describe('rule 42: whoever is in no local team creates a local community', () =>
 
   it('gives a second one of a town the next address, and makes one of a form sent twice', async () => {
     const first = await createCommunity(neighbor, { town: 'Asheville', description: '' })
-    expect(first?.slug).toBe('asheville-2')
-    expect(await createCommunity(neighbor, { town: 'Asheville', description: '' })).toEqual(first)
+    expect(first).toMatchObject({ slug: 'asheville-2', created: true })
+    // The second is not new: the action tells the admins of the first alone (Spec 19).
+    expect(await createCommunity(neighbor, { town: 'Asheville', description: '' })).toEqual({
+      ...first,
+      created: false,
+    })
     // No community takes an address the hub keeps for its own pages.
     expect((await createCommunity(far, { town: 'New', description: '' }))?.slug).toBe('new-2')
     expect(await prisma.group.count({ where: { kind: 'local_community' } })).toBe(3)

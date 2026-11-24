@@ -83,8 +83,8 @@ PAGES = {
         "/me",
         "/projects/browse",
         "/projects/get-started",
-        "/projects/get-started/1",
-        "/projects/get-started/3",
+        "/projects/get-started/2",
+        "/projects/get-started/5",
         "/projects/talk-to-friends",
         "/teams",
         "/teams/new",
@@ -301,7 +301,7 @@ def projects_checks(w, state, path):
     if path == "/" and state in ("accepted", "accepted-nearby"):
         expect(yours.locator("article")).to_have_count(1)
         expect(yours.get_by_test_id("card-get-started")).to_contain_text("Start here")
-        expect(yours.get_by_test_id("card-get-started")).to_contain_text("Up next: Join our Discord")
+        expect(yours.get_by_test_id("card-get-started")).to_contain_text("Up next: RSVP to an event")
         # P 14.2: the two recommended ones, in their order.
         expect(w.tid("join").locator("h3")).to_have_text(
             ["Talk to friends about AI risk news", "Meet your representative"]
@@ -328,8 +328,10 @@ def projects_checks(w, state, path):
         expect(w.tid("card-a-flyer-for-county-fairs")).to_contain_text("Done")
         expect(w.tid("card-senate-hearing-phone-bank")).to_contain_text("Cancelled")
         expect(w.tid("page-head")).to_contain_text("Manage")
-    if state == "accepted" and path == "/projects/get-started/1":
-        # Spec 14.2: its action is "Connect Discord"; without Discord (the local stack) it is marked like any step.
+    if state == "accepted" and path == "/projects/get-started/5":
+        # Spec 14.2: its action is "Connect Discord", and it is optional; without Discord (the local stack) it is
+        # marked like any step.
+        expect(w.tid("page-head")).to_contain_text("Step 5 of 5 · Optional")
         expect(w.tid("mark-done").or_(w.tid("connect-discord"))).to_be_visible()
     if state == "accepted" and path == "/projects/talk-to-friends":
         expect(w.tid("join")).to_be_visible()
@@ -355,11 +357,13 @@ def projects_checks(w, state, path):
         expect(w.tid("how-to")).to_contain_text("Ask before you put one up")
         expect(w.tid("take-task")).to_have_count(0)
     if state == "active" and path == "/projects/get-started":
-        expect(w.tid("progress")).to_have_text("Quest · 3 of 5 done")
+        # Spec 14.2: the last step, Discord's, is optional, and counts for nothing.
+        expect(w.tid("progress")).to_have_text("Quest · 2 of 4 done")
         expect(w.tid("step-next")).to_contain_text("RSVP to an event")
+        expect(w.tid("step-optional")).to_have_count(1)
         expect(w.tid("join")).to_have_count(0)
         expect(w.tid("leave")).to_have_count(0)
-    if state == "accepted" and path == "/projects/get-started/3":
+    if state == "accepted" and path == "/projects/get-started/2":
         # A step's link to a page of the hub, with what its button says.
         expect(w.tid("step-action")).to_have_attribute("href", "/teams")
         expect(w.tid("step-action")).to_contain_text("Open Teams")
@@ -580,12 +584,11 @@ def teams_checks(w, state, path):
         expect(w.tid("become-group")).to_have_attribute("href", "/teams/asheville/become-a-group")
         expect(w.tid("become-group")).to_have_text("Apply to become an established group")
         expect(w.tid("leave")).to_be_visible()
-        # Spec 17, where Discord is on (the four DISCORD_* set): below her community's channel, the channel of
-        # everyone who organizes locally.
+        # Spec 17.3, where Discord is on (the four DISCORD_* set): a forming group has no channel of its own, and
+        # to whoever has connected its page shows the channel of everyone who organizes locally.
         if w.tid("discord").count():
-            expect(w.tid("discord").locator("p")).to_have_text(
-                ["People for a Pause Asheville on Discord", "Local organizing on Discord"]
-            )
+            expect(w.tid("discord").locator("p")).to_have_text(["Local organizing on Discord"])
+            expect(w.tid("open-discord")).to_have_count(0)
             expect(w.tid("open-discord-also")).to_have_attribute("href", re.compile(r"/1573469481710256279$"))
     if state == "active" and path == "/teams/asheville/new-project":
         # The form of "Create a project", with its templates; a team's project is never listed.
@@ -637,6 +640,12 @@ def teams_checks(w, state, path):
     if state == "month-end" and path == "/teams/asheville":
         expect(w.tid("manage")).to_be_visible()
         expect(w.tid("manage").get_by_test_id("waiting")).to_have_count(0)
+    if state == "group-lead" and path == "/teams/greenville" and w.tid("discord").count():
+        # Spec 17.3, where Discord is on: an established group keeps the channel it has from before, and below it
+        # the channel of everyone who organizes locally.
+        expect(w.tid("discord").locator("p")).to_have_text(
+            ["People for a Pause Greenville on Discord", "Local organizing on Discord"]
+        )
     if state == "admin" and path == "/teams/greenville":
         # Rule 17: an admin joins at once what others apply to.
         expect(w.tid("join")).to_be_visible()
@@ -715,6 +724,8 @@ def manage_checks(w, state, path):
         expect(w.page.locator("input[name=leadEmail]")).to_have_value("renee@seed.example")
         expect(w.page.locator("input[name=zip]")).to_be_visible()
         expect(w.page.locator("input[name=commitment]")).to_have_count(0)
+        # Spec 17.3: a local group gets no Discord channel, also where Discord is on.
+        expect(w.page.locator("input[name=discordChannel]")).to_have_count(0)
     if state == "admin" and path == "/manage?kind=national_team":
         expect(w.page.locator("input[name=zip]")).to_have_count(0)
         expect(w.page.locator("textarea[name=questions]")).to_be_visible()
@@ -1618,11 +1629,11 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("step-action")).to_have_count(0)
     expect(admin.tid("how-to").get_by_role("link", name="People")).to_have_attribute("href", "/people")
     admin.goto("/manage/get-started")
-    admin.tid("open-step").first.click()
+    admin.tid("open-step").last.click()
     expect(admin.tid("step-button")).to_be_visible()
     expect(admin.tid("connects-discord")).to_be_checked()
     admin.goto("/manage/get-started")
-    admin.tid("open-step").nth(2).click()
+    admin.tid("open-step").nth(1).click()
     expect(admin.page.locator("input[name=actionUrl]")).to_have_value("/teams")
     expect(admin.page.locator("input[name=actionLabel]")).to_have_value("Open Teams")
     admin.shot("manage-admin-get-started-step")
@@ -1677,14 +1688,18 @@ def journey(browser, width, options, shots, errors, emails):
         return w
 
     olivia = walk("new")
-    olivia.goto("/projects/get-started")
-    olivia.tid("step-next").get_by_role("link").click()
-    # Where Discord is on (the four DISCORD_* set), its first step is done by connecting alone.
-    expect(olivia.tid("mark-done").or_(olivia.tid("connect-discord"))).to_be_visible()
-    marked = olivia.tid("mark-done").count()
-    if marked:
+    # Spec 14.2: she goes through Get started's four steps, and it is done without its last, Discord's, which is
+    # optional: no step is next, and its card says "Start here" no more.
+    for _ in range(4):
+        olivia.goto("/projects/get-started")
+        olivia.tid("step-next").get_by_role("link").click()
         olivia.tid("mark-done").click()
         expect(olivia.tid("done")).to_be_visible()
+    olivia.goto("/projects/get-started")
+    expect(olivia.tid("progress")).to_have_text("Quest · 4 of 4 done")
+    expect(olivia.tid("step-next")).to_have_count(0)
+    expect(olivia.tid("step-optional")).to_have_text("Optional")
+    olivia.shot("journey-get-started-done")
     # No local group within 50 miles of Tulsa: she creates one, a forming one, and with it comes its quest.
     olivia.goto("/teams")
     olivia.tid("create-community").click()
@@ -1703,7 +1718,8 @@ def journey(browser, width, options, shots, errors, emails):
     olivia.tid("back").click()
     expect(olivia.tid("task-done")).to_have_count(1)
     olivia.goto("/")
-    expect(olivia.tid("yours").get_by_test_id("card-get-started")).to_contain_text(f"{marked} of 5 steps done")
+    expect(olivia.tid("yours").get_by_test_id("card-get-started")).to_contain_text("4 of 4 steps done")
+    expect(olivia.tid("yours").get_by_test_id("card-get-started")).not_to_contain_text("Start here")
     expect(olivia.tid("yours").get_by_test_id("card-local-organizing")).to_be_visible()
     olivia.shot("journey-projects")
     # People, nearest first, and a profile from there.

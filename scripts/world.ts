@@ -65,7 +65,7 @@ export type Person = {
   /** "Something else", below the interests. */
   other?: string
   event?: string
-  /** Their Discord name, once they have connected: Get started's first step. */
+  /** Their Discord name, once they have connected: Get started's last step, which is optional. */
   discord?: string
   /** Days since their last visit signed in. */
   active?: number
@@ -537,12 +537,6 @@ export const PROJECTS: readonly Project[] = [
     enrolls: 'everyone',
     steps: [
       {
-        title: 'Join our Discord',
-        minutes: 5,
-        body: 'Discord is where we talk day to day. Connect your account and you’re in our server, in the channel for everyone. A team’s channel opens to you when you join it, and so does the channel of a project that is listed for everyone.',
-        action: { label: 'Connect Discord', discord: true },
-      },
-      {
         title: 'RSVP to an event',
         minutes: 5,
         body: 'Every week we meet new volunteers on a video call. You introduce yourself and say why you care, we tell you what People for a Pause does, and we take one action together. Workshops and local meetups are on the same calendar.\n\nPick a date on Luma and RSVP. If you’ve been to one of our events already, mark this done.',
@@ -566,26 +560,34 @@ export const PROJECTS: readonly Project[] = [
         body: '1. Open ControlAI’s tool and enter your address. It finds your representative and your two senators.\n2. It drafts the message for you. Add a sentence in your own words: personal messages count more.\n3. Sign and send. Their staff log your position and brief the lawmaker.',
         action: { label: 'Open act.controlai.org', url: 'https://act.controlai.org/' },
       },
+      // Optional (Spec 14.2): Get started is done without it.
+      {
+        title: 'Join our Discord',
+        minutes: 5,
+        body: 'If you use Discord, connect your account and you’re on our server, in its open channels. A national team’s channel opens to you when you join the team, and so does the channel of a project that is listed for everyone.',
+        action: { label: 'Connect Discord', discord: true },
+      },
     ],
     // Everyone is in it. The members are through; of the trial members each as far as they are.
+    // The last step, Discord's, is done for whoever has connected.
     done: {
-      laura: [0, 2, 3],
-      hannah: [0, 1, 2],
-      emily: [0, 1],
-      nadia: [0, 1, 3],
-      isaac: [1],
+      laura: [1, 2, 4],
+      hannah: [0, 1, 4],
+      emily: [0, 4],
+      nadia: [0, 2, 4],
+      isaac: [0],
       curtis: [0, 1, 2, 3, 4],
       priya: [0, 1, 2, 3, 4],
       walt: [0, 1, 2, 3, 4],
       tasha: [0, 1, 2, 3, 4],
       diane: [0, 1, 2, 3, 4],
-      rob: [0, 1, 3, 4],
+      rob: [0, 2, 3, 4],
       alicia: [0, 1, 2, 3, 4],
-      caleb: [0, 1, 3, 4],
+      caleb: [0, 2, 3, 4],
       mei: [0, 1, 2, 3, 4],
       greg: [0, 1, 2, 3, 4],
-      ruth: [0, 1, 2, 4],
-      darnell: [0, 1, 3, 4],
+      ruth: [0, 1, 3, 4],
+      darnell: [0, 2, 3, 4],
       renee: [0, 1, 2, 3, 4],
     },
   },
@@ -603,9 +605,9 @@ export const PROJECTS: readonly Project[] = [
         body: `${doc('local_organizing', 'The guide')} says what a new local group does in its first weeks, and in what order.`,
       },
       {
-        title: 'Message the people near you',
+        title: 'Start your group chat',
         minutes: 20,
-        body: '1. Open [People](/people). The nearest stand first, each with their Discord name.\n2. Message the ones within reach on Discord: say who you are, and ask whether they’d like to join or meet up.',
+        body: '1. Start a group chat where your people already are: WhatsApp, Signal, or email.\n2. Invite your friends, and the people near you on [People](/people).\n3. Put the chat’s link into your group’s resources, so that whoever joins finds it.',
       },
       {
         title: 'Create your first team project',

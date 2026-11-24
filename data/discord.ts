@@ -1,5 +1,5 @@
 import type { Prisma } from '@/generated/prisma/client'
-import { PROJECTS, TEAMS } from '@/lib/kinds'
+import { PROJECTS } from '@/lib/kinds'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { inHub, vetted } from './rules'
@@ -10,16 +10,26 @@ import { inHub, vetted } from './rules'
 // admin's Add or Save), like the newsletter's flag.
 
 /**
- * What carries a Discord role and a private channel (the project ",create hub v2", Spec 17):
- * every team, and a project that is listed for everyone. The one place that says so, as a
- * filter; `carriesDiscord` in lib/kinds.ts says the same of one group.
+ * What carries a Discord role and a private channel (the project ",create hub v2", Spec 17): a
+ * national team, a local group that has its role from before 2026-11-24, and a project that is
+ * listed for everyone. The one place that says so, as a filter; `carriesDiscord` in
+ * lib/kinds.ts says the same of one group.
  */
 export const WITH_DISCORD = {
   OR: [
-    { kind: { in: [...TEAMS] } },
+    { kind: 'national_team' },
+    { kind: { in: ['local_community', 'local_group'] }, discordRoleId: { not: null } },
     { kind: { in: [...PROJECTS] }, listed: true, teamId: null, enrolls: null },
   ],
 } satisfies Prisma.GroupWhereInput
+
+/** What `carriesDiscord` in lib/kinds.ts asks of a group, besides its kind. */
+export const CARRIES = {
+  listed: true,
+  teamId: true,
+  enrolls: true,
+  discordRoleId: true,
+} satisfies Prisma.GroupSelect
 
 /** Rule 15: whether the person may connect Discord: everyone in the hub, and nobody else. */
 export function canConnectDiscord(person: Person): boolean {

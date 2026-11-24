@@ -1,6 +1,7 @@
 import type { Ending, MembershipStatus, Prisma } from '@/generated/prisma/client'
 import { hubToday, nextEventOf } from '@/lib/days'
 import { carriesDiscord, PROJECTS, TEAMS } from '@/lib/kinds'
+import { CARRIES } from './discord'
 import { countWaiting, inCommunity, shownStep, stepOrder, stepState, taskOrder } from './groups'
 import { createAtFreeAddress, type GroupPlace } from './manage'
 import type { Person } from './people'
@@ -82,7 +83,14 @@ export type ProjectCard = Omit<
   /** The day of its next event (lib/days.ts); null for none. */
   nextEvent: string | null
   /** Its steps in order, each with whether it is done for the person. */
-  steps: { id: string; title: string; isEvent: boolean; past: boolean; done: boolean }[]
+  steps: {
+    id: string
+    title: string
+    isEvent: boolean
+    past: boolean
+    done: boolean
+    optional: boolean
+  }[]
   /** The first of the person's own tasks in it that is not done. */
   task: string | null
   /** One of the person's own: they are in it, wait on it, created or lead it, or have a task in it. */
@@ -194,12 +202,13 @@ async function cardsOf(
       membership,
       listing: requests.length > 0,
       nextEvent: nextEventOf(shown, today),
-      steps: shown.map(({ id, title, isEvent, past, done }) => ({
+      steps: shown.map(({ id, title, isEvent, past, done, optional }) => ({
         id,
         title,
         isEvent,
         past,
         done,
+        optional,
       })),
       task: tasks[0]?.title ?? null,
       mine: membership !== null || leads || tasks.length > 0,
@@ -221,6 +230,7 @@ const pageFields = (person: Person) =>
     resources: true,
     instructions: true,
     discordChannelId: true,
+    discordRoleId: true,
     creator: { select: { id: true, name: true } },
     lead: { select: { id: true, name: true } },
     team: {
@@ -230,6 +240,7 @@ const pageFields = (person: Person) =>
         kind: true,
         leadId: true,
         discordChannelId: true,
+        ...CARRIES,
         memberships: { where: { userId: person.id, status: 'member' }, select: { id: true } },
       },
     },
@@ -255,6 +266,8 @@ export type ProjectStep = Omit<StepRow, 'groupId' | 'position' | 'day'> & {
   upcoming: boolean
   past: boolean
   done: boolean
+  /** The step that connects Discord, which Get started counts as done without (Spec 14.2). */
+  optional: boolean
   /** What the person answered to its report question, once they have (rule 37). */
   report: string | null
 }
@@ -280,8 +293,9 @@ export type ProjectPage = Omit<ProjectCard, 'steps'> &
     instructions: string | null
     /**
      * The Discord channel its members have: its own where it is listed for everyone, its
-     * team's where it is a team's (Spec 17). Null where it has none, and for whoever is no
-     * member of it, or of its team.
+     * team's where it is a team's and the team carries one (Spec 17: not a local group without
+     * its role from before 2026-11-24). Null where it has none, and for whoever is no member
+     * of it, or of its team.
      */
     discord: { name: string; channelId: string | null } | null
     canManage: boolean
@@ -318,7 +332,7 @@ export async function getProject(person: Person, slug: string): Promise<ProjectP
 async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<ProjectPage> {
   const { memberships, requests, steps, tasks, team, ...rest } = row
   const { leadId, creatorId, teamId: _teamId, template, instructions, ...page } = rest
-  const { discordChannelId: _channel, ...shownPage } = page
+  const { discordChannelId: _channel, discordRoleId: _role, ...shownPage } = page
   const status = statusIn(row, memberships, enrolled)
   const membership = status === 'rejected' ? null : status
   const isMember = membership === 'member'
@@ -366,7 +380,7 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
       ? null
       : carriesDiscord(row)
         ? { name: row.name, channelId: row.discordChannelId }
-        : team && inTeam
+        : team && inTeam && carriesDiscord(team)
           ? { name: team.name, channelId: team.discordChannelId }
           : null,
     canManage: manages,

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { progressOf } from '@/data/groups'
 import type { ProjectCard as Project } from '@/data/projects'
 import type { Ending } from '@/generated/prisma/client'
 import { lineOf } from '@/lib/format'
@@ -47,7 +48,7 @@ export function ProjectBadge({
  * A project's card (P 14.5): its name, the stamp Quest (blue) or Collab (red), the line of its
  * description, the time it takes and its team, which opens the team's page. On one the person
  * is in: their next step, or their task. Get started says "Start here" until its steps are
- * done. `standing` adds "Joined" where they joined it: in a list of projects that are not all
+ * done, but for the optional one (`progressOf`). `standing` adds "Joined" where they joined it: in a list of projects that are not all
  * theirs. `ofTeam` leaves the team out: on the team's own page. Whoever manages it sees that
  * it is hidden, and how many applications wait.
  */
@@ -61,8 +62,8 @@ export function ProjectCard({
   ofTeam?: boolean
 }) {
   const isMember = project.membership === 'member' && !project.ended
-  const next = isMember ? project.steps.find((step) => !step.done && !step.past) : undefined
-  const done = project.steps.filter((step) => step.done).length
+  const progress = progressOf(project.steps)
+  const next = isMember ? progress.next : undefined
   const starts = project.enrolls === 'everyone' && next !== undefined
   return (
     <Card
@@ -94,7 +95,7 @@ export function ProjectCard({
           </Link>
         </p>
       )}
-      {!project.ended && ((isMember && project.steps.length > 0) || project.task) && (
+      {!project.ended && ((isMember && progress.of > 0) || project.task) && (
         <div className="mt-auto pt-2">
           {next && (
             <p>
@@ -102,8 +103,8 @@ export function ProjectCard({
               {next.title}
             </p>
           )}
-          {isMember && project.steps.length > 0 && (
-            <p className="text-sm text-muted">{`${done} of ${project.steps.length} steps done`}</p>
+          {isMember && progress.of > 0 && (
+            <p className="text-sm text-muted">{`${progress.done} of ${progress.of} steps done`}</p>
           )}
           {project.task && (
             <p>
