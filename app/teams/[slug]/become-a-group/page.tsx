@@ -8,10 +8,10 @@ import { groupPath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { askLocalGroup } from '../../actions'
 
-// A community's application to become a local group (P 17.1, 19; Spec 15; rule 43), which any
-// of its members sends: who would lead it, since a community has no lead and a group has one,
-// and what the community has done so far. It goes to the core team. Whoever is no member of
-// it, and everyone while an application waits, is sent to the community's page.
+// A forming local group's application to become established (P 17.1, 19; Spec 15; rule 43),
+// which any of its members sends: who would lead it, since a forming group has no lead and an
+// established one has, and what the group has done so far. It goes to the core team. Whoever
+// is no member of it, and everyone while an application waits, is sent to the group's page.
 export default async function BecomeGroupPage({
   params,
   searchParams,
@@ -24,10 +24,10 @@ export default async function BecomeGroupPage({
   return (
     <HubFrame person={person} tab="teams">
       <Crumb href={groupPath(team)}>{team.name}</Crumb>
-      <PageHead eyebrow="Apply" title="Become a local group" />
+      <PageHead eyebrow="Apply" title="Become an established group" />
       <p className="mb-7" data-testid="about">
-        A local group is recognized by People for a Pause: it has a lead, it is on our website, and
-        it gets more of our help.
+        An established group is recognized by People for a Pause: it has a lead, it is on our
+        website, and it gets more of our help.
       </p>
       <FormCard
         action={askLocalGroup}
@@ -44,7 +44,7 @@ export default async function BecomeGroupPage({
         />
         <TextArea
           name="done"
-          label="What has your community done so far?"
+          label="What has your group done so far?"
           defaultValue=""
           rows={4}
           required

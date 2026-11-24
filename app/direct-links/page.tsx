@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { FormCard, TextField } from '@/components/form'
-import { KIND } from '@/components/group-cards'
+import { kindLine } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { Block, button, Crumb, Empty, PageHead, textLink } from '@/components/ui'
 import { LINK_DAYS, listLinkPages, listLinks } from '@/data/direct-links'
@@ -73,7 +73,7 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
             <option value="">Projects</option>
             {pages.map((group) => (
               <option key={group.id} value={group.slug}>
-                {KIND[group.kind]}: {group.name}
+                {kindLine(group.kind)}: {group.name}
               </option>
             ))}
           </select>

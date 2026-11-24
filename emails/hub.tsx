@@ -2,8 +2,9 @@ import { ActionButton, EmailLayout, Paragraph } from './layout'
 
 // The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9, 14.3,
 // 15, 19): to the admins when an application to the hub, a request to become a member, a
-// request to list a project or a community's application to become a local group comes in,
-// and to whoever sent it when it is decided. Their texts are the core team's to change (Spec
+// request to list a project or a forming local group's application to become established
+// comes in, and to whoever sent it when it is decided. Their words name both kinds of local
+// team a local group, forming or established (Spec 12, 20). Their texts are the core team's to change (Spec
 // 20). Those to the admins name nobody and quote nothing: they read it in the hub. Those about
 // a project or a team name it: its creator typed that name.
 
@@ -21,8 +22,8 @@ export const NEW_REQUEST = {
     text: 'A volunteer has asked to list their project for everyone.',
   },
   local_group: {
-    subject: 'New application to become a local group',
-    text: 'A local community has applied to become a local group.',
+    subject: 'New application to become an established local group',
+    text: 'A forming local group has applied to become established.',
   },
 }
 
@@ -151,18 +152,18 @@ export function NotListedEmail({ group, url }: Of) {
   )
 }
 
-export const localGroupSubject = (team: string) => `${team} is a local group now`
+export const localGroupSubject = (team: string) => `${team} is an established local group now`
 
 /**
- * To whoever sent a community's application, and to the lead it named: it was accepted (Spec
- * 15). `lead` is the lead's name, as the hub shows it on the group's page.
+ * To whoever sent a forming group's application, and to the lead it named: it was accepted
+ * (Spec 15). `lead` is the lead's name, as the hub shows it on the group's page.
  */
 export function LocalGroupEmail({ group, url, lead }: Of & { lead: string }) {
   return (
-    <EmailLayout preview={`${group} is a local group now.`}>
+    <EmailLayout preview={`${group} is an established local group now.`}>
       <Paragraph>
-        {group} applied to become a local group, and it is one now. {lead} leads it. People who want
-        to join apply from here on, and its lead accepts them.
+        {group} applied to become an established local group, and it is one now. {lead} leads it.
+        People who want to join apply from here on, and its lead accepts them.
       </Paragraph>
       <ActionButton href={url}>Open {group}</ActionButton>
       <Paragraph>The People for a Pause team</Paragraph>
@@ -170,15 +171,16 @@ export function LocalGroupEmail({ group, url, lead }: Of & { lead: string }) {
   )
 }
 
-export const noLocalGroupSubject = (team: string) => `${team}’s application to become a local group`
+export const noLocalGroupSubject = (team: string) =>
+  `${team}’s application to become an established local group`
 
-/** To whoever sent a community's application: declined; it stays a community, and may apply again. */
+/** To whoever sent a forming group's application: declined; it stays forming, and may apply again. */
 export function NoLocalGroupEmail({ group, url }: Of) {
   return (
-    <EmailLayout preview={`About ${group}’s application to become a local group.`}>
+    <EmailLayout preview={`About ${group}’s application to become an established local group.`}>
       <Paragraph>
-        We haven’t made {group} a local group: it stays a local community for now. Nothing changes
-        for its members, and any of them can apply again from the community’s page.
+        We haven’t made {group} an established local group for now. Nothing changes for its members,
+        and any of them can apply again from the group’s page.
       </Paragraph>
       <ActionButton href={url}>Open {group}</ActionButton>
       <Paragraph>The People for a Pause team</Paragraph>

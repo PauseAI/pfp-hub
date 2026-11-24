@@ -2,7 +2,14 @@ import Link from 'next/link'
 import { join, joinAsAdmin } from '@/app/projects/actions'
 import type { TeamCard as Team } from '@/data/teams'
 import { lineOf, membersLabel, milesLabel } from '@/lib/format'
-import { isLocal, TEAM_KINDS, TEAM_ROLES, type TeamRole } from '@/lib/kinds'
+import {
+  isLocal,
+  LOCAL_STATUS,
+  TEAM_KINDS,
+  TEAM_ROLES,
+  type TeamKind,
+  type TeamRole,
+} from '@/lib/kinds'
 import { applyPath, groupPath } from '@/lib/links'
 import { Act } from './joining'
 import { Badge, button, Callout, Card, CardMeta, HiddenBadge, WaitingCount } from './ui'
@@ -20,9 +27,23 @@ export function RoleBadge({ role }: { role: TeamRole | null }) {
 }
 
 /**
- * The way into a team for whoever has no part in it (P 17; `team.way`): a local community is
- * joined with one click; a local group and a national team by application, which "Apply to
- * join" opens; an admin joins those at once (rule 17).
+ * How far a local group is (Spec 12), beside its kind wherever that shows: "Forming" (the
+ * data's local community) or "Established" (the data's local group), in ink, which tips no
+ * screen's balance of red and blue. Nothing for a national team.
+ */
+export function GroupStatus({ kind }: { kind: TeamKind }) {
+  if (kind === 'national_team') return null
+  return (
+    <Badge tone="ink" testId="status">
+      {LOCAL_STATUS[kind]}
+    </Badge>
+  )
+}
+
+/**
+ * The way into a team for whoever has no part in it (P 17; `team.way`): a forming local group
+ * is joined with one click; an established one and a national team by application, which
+ * "Apply to join" opens; an admin joins those at once (rule 17).
  */
 export function JoinTeam({ team, className = button.primary }: { team: Team; className?: string }) {
   const wide = `${className} min-w-[150px]`
@@ -47,14 +68,15 @@ export function JoinTeam({ team, className = button.primary }: { team: Team; cla
 }
 
 /**
- * A local team near the person, at the top of Teams, with its way in on it (P 18): its kind as
- * a stamp, like a card's, its name, miles and members, and Join or "Apply to join", in red on
- * the one that is the page's main action.
+ * A local group near the person, at the top of Teams, with its way in on it (P 18): its kind
+ * as a stamp, like a card's, with its status, its name, miles and members, and Join or "Apply
+ * to join", in red on the one that is the page's main action.
  */
 export function NearbyTeam({ team, main }: { team: Team; main: boolean }) {
   return (
     <Callout
       kind={TEAM_KINDS[team.kind]}
+      status={<GroupStatus kind={team.kind} />}
       title={
         <Link href={groupPath(team)} className="hover:underline" data-testid="nearby-team">
           {team.name}
@@ -72,10 +94,10 @@ export function NearbyTeam({ team, main }: { team: Team; main: boolean }) {
 }
 
 /**
- * A team's card (P 18): its name, its kind as a stamp, red on a local team and blue on a
- * national one, a local team's town and miles, a national team's description, how many are in
- * it and who leads it. `standing` adds what the person is there. Whoever manages it sees that
- * it is hidden, and how many applications wait.
+ * A team's card (P 18): its name, its kind as a stamp, red on a local group with its status
+ * and blue on a national team, a local group's town and miles, a national team's description,
+ * how many are in it and who leads it. `standing` adds what the person is there. Whoever
+ * manages it sees that it is hidden, and how many applications wait.
  */
 export function TeamCard({ team, standing = false }: { team: Team; standing?: boolean }) {
   const local = isLocal(team.kind)
@@ -84,6 +106,7 @@ export function TeamCard({ team, standing = false }: { team: Team; standing?: bo
       href={groupPath(team)}
       title={team.name}
       kind={TEAM_KINDS[team.kind]}
+      status={local && <GroupStatus kind={team.kind} />}
       tone={local ? 'red' : 'blue'}
       badge={
         <span className="flex flex-wrap gap-2">

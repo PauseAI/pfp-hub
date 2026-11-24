@@ -2,10 +2,11 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import type { Profile } from '@/data/profiles'
 import { firstNameOf } from '@/lib/format'
-import { TEAM_KINDS, TEAM_ROLES } from '@/lib/kinds'
+import { TEAM_ROLES } from '@/lib/kinds'
 import { groupPath } from '@/lib/links'
 import { NAME_MAX } from '@/lib/profile'
 import { TextField } from './form'
+import { kindLine } from './group-cards'
 import { Facts, Initials, Interests, StandingChip } from './person'
 import { Block, PageHead, textLink } from './ui'
 
@@ -105,7 +106,7 @@ export function ProfileView({
                   {team.name}
                 </Link>
                 <span className="text-[15px] text-muted">
-                  {TEAM_KINDS[team.kind]} · {TEAM_ROLES[team.role]}
+                  {kindLine(team.kind)} · {TEAM_ROLES[team.role]}
                 </span>
               </li>
             ))}

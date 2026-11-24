@@ -3,8 +3,8 @@
 // accepted; with the people around them that the prototype shows in other states or not at
 // all (`CAST` in scripts/seed.ts). Nobody here exists: names, texts and Discord names are
 // made up. The towns and their ZIP codes are real, so that miles are, and chosen so that the
-// states show what they should: the Asheville community (28801) is 4 miles from Marcus
-// (28806), and Carmen (87102) has no local team within 50 miles.
+// states show what they should: the Asheville group (28801), a forming one, is 4 miles from
+// Marcus (28806), and Carmen (87102) has no local group within 50 miles.
 import type { GroupKind, Hours } from '@/generated/prisma/client'
 import type { Interest } from '@/lib/profile'
 
@@ -463,14 +463,14 @@ export const TEAMS: readonly Team[] = [
     name: 'Community engagement team',
     kind: 'national_team',
     description:
-      'We welcome new volunteers, answer their questions and help local teams get going.\n\n### What we do\n\nWe host the weekly welcome call, answer questions on Discord and by email, and check in with new local communities in their first weeks.\n\n### Who should apply\n\nPeople who like talking to strangers and answer messages within a day. An hour or two a week is enough to start. If you’ve looked after volunteers, a club or a congregation, you know most of it already.',
+      'We welcome new volunteers, answer their questions and help local groups get going.\n\n### What we do\n\nWe host the weekly welcome call, answer questions on Discord and by email, and check in with new local groups in their first weeks.\n\n### Who should apply\n\nPeople who like talking to strangers and answer messages within a day. An hour or two a week is enough to start. If you’ve looked after volunteers, a club or a congregation, you know most of it already.',
     lead: 'alicia',
     members: ['alicia', 'tasha', 'nadia'],
     trial: ['nadia'],
     applied: [
       [
         'laura',
-        'I started the Asheville community three weeks ago and would like to help others do the same.',
+        'I started the Asheville group three weeks ago and would like to help others do the same.',
       ],
       ['hannah', 'I’ve scheduled volunteers for years. I could take the welcome emails.'],
     ],
@@ -551,7 +551,7 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Get started with local organizing',
         minutes: 10,
-        body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local teams within 50 miles of you.\n2. Join one of them. If there is none, create your local community: it takes a minute, and people who sign up near you will find it.\n3. With a community comes the quest “Getting started with local organizing”. You’ll find it among your projects.',
+        body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local groups within 50 miles of you.\n2. Join one of them. If there is none, create your local group: it takes a minute, and people who sign up near you will find it.\n3. A new group comes with the quest “Getting started with local organizing”. You’ll find it among your projects.',
         action: { label: 'Open Teams', url: '/teams' },
       },
       {
@@ -593,14 +593,14 @@ export const PROJECTS: readonly Project[] = [
     slug: 'local-organizing',
     name: 'Getting started with local organizing',
     kind: 'quest',
-    description: 'What to do first in your local community.',
+    description: 'What to do first in your local group.',
     time: 'About 1 hour',
     enrolls: 'communities',
     steps: [
       {
         title: 'Read the guide',
         minutes: 10,
-        body: `${doc('local_organizing', 'The guide')} says what a local community does in its first weeks, and in what order.`,
+        body: `${doc('local_organizing', 'The guide')} says what a new local group does in its first weeks, and in what order.`,
       },
       {
         title: 'Message the people near you',
@@ -610,10 +610,10 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Create your first team project',
         minutes: 10,
-        body: '1. Open your community’s page in [Teams](/teams) and choose “Create team project”.\n2. Pick a template, like Flyering or Movie night. It brings the tasks and their how-tos.\n3. Split the tasks among you.',
+        body: '1. Open your group’s page in [Teams](/teams) and choose “Create team project”.\n2. Pick a template, like Flyering or Movie night. It brings the tasks and their how-tos.\n3. Split the tasks among you.',
       },
     ],
-    // Whoever is in a local community is in it.
+    // Whoever is in a forming local group is in it.
     done: { laura: [0, 1], hannah: [0], mei: [0, 1, 2], curtis: [0] },
   },
   {
@@ -730,7 +730,7 @@ export const PROJECTS: readonly Project[] = [
     tasks: [
       { title: 'Pitch the Greenville market table to the local paper', who: 'diane' },
       { title: 'List the tech and politics reporters at 20 regional papers' },
-      { title: 'Write a press release that local teams can fill in' },
+      { title: 'Write a press release that local groups can fill in' },
     ],
     members: ['diane'],
     resources: docs('press_list'),
@@ -750,7 +750,7 @@ export const PROJECTS: readonly Project[] = [
         who: 'laura',
         body: `1. Ask a volunteer who did something for the first time this month, a table or a meeting with an office, for ten minutes on the phone.\n2. Write 300 words, in their words where you can, with a photo if they have one.\n3. ${doc('newsletter_plan', 'The plan for the next three issues')} says what else goes into December’s.`,
       },
-      { title: 'Collect December’s events from the local teams', who: 'caleb' },
+      { title: 'Collect December’s events from the local groups', who: 'caleb' },
       {
         title: 'Proofread the December issue',
         body: 'The draft is in the team’s channel from December 5. Check names, dates and links, and say there when you are through.',
@@ -775,7 +775,7 @@ export const PROJECTS: readonly Project[] = [
     resources: docs('blog_style'),
   },
   // One project each of the Community engagement team, the Greenville group and the
-  // Asheville community.
+  // Asheville group.
   {
     slug: 'welcome-calls',
     name: 'Welcome calls',
@@ -845,7 +845,7 @@ export const PROJECTS: readonly Project[] = [
     name: 'T-shirts and stickers',
     kind: 'collab',
     description:
-      'Design and order our first run of merch.\n\nLocal teams keep asking for shirts to wear at tables. We want three designs, a vote, and one order that every team can add to.',
+      'Design and order our first run of merch.\n\nLocal groups keep asking for shirts to wear at tables. We want three designs, a vote, and one order that every team can add to.',
     time: 'A few hours in all',
     creator: 'mei',
     byApplication: true,
@@ -859,7 +859,7 @@ export const PROJECTS: readonly Project[] = [
       { title: 'Draw three shirt designs to vote on', who: 'priya' },
       {
         title: 'Set up the order form',
-        body: `One form for every local team: sizes, how many of each, and where to ship. ${doc('print_shops', 'Print shops and prices')} has what a shirt costs at each.`,
+        body: `One form for every local group: sizes, how many of each, and where to ship. ${doc('print_shops', 'Print shops and prices')} has what a shirt costs at each.`,
       },
     ],
     members: ['mei', 'priya'],
@@ -870,7 +870,7 @@ export const PROJECTS: readonly Project[] = [
       ],
       [
         'tasha',
-        ['Take the orders from the local teams.', 'I ordered the Greenville group’s banner.'],
+        ['Take the orders from the local groups.', 'I ordered the Greenville group’s banner.'],
       ],
     ],
     resources: docs('print_shops'),
@@ -899,7 +899,7 @@ export const PROJECTS: readonly Project[] = [
     slug: 'a-flyer-for-county-fairs',
     name: 'A flyer for county fairs',
     kind: 'collab',
-    description: 'One page for fair booths, with room for a local team’s name and meeting time.',
+    description: 'One page for fair booths, with room for a local group’s name and meeting time.',
     time: 'A few hours in all',
     creator: 'walt',
     listed: true,
@@ -1036,7 +1036,7 @@ export const LEADING = {
   name: 'Lead a local group',
   time: '10–15 hours a week',
   description:
-    'Leading a local group is a lot of work: expect 10–15 hours a week. You recruit members, run the meetings and a public event every month, and meet with your representatives’ offices.\n\nYou won’t do it alone. Group leads have regular calls with the other leads, and get resources and media support from us. We interview every applicant.\n\nMost groups start as a local community of three to five people. In your application, tell us where your group would be and who you could start with.',
+    'Leading a local group is a lot of work: expect 10–15 hours a week. You recruit members, run the meetings and a public event every month, and meet with your representatives’ offices.\n\nYou won’t do it alone. Group leads have regular calls with the other leads, and get resources and media support from us. We interview every applicant.\n\nMost groups start as a forming group of three to five people. In your application, tell us where your group would be and who you could start with.',
   questions: [
     'Where would your group be based? (city, town or campus)',
     'Why do you want to lead a local group?',
@@ -1060,10 +1060,10 @@ export const LEADING = {
     [
       'priya',
       [
-        'Asheville, with the community we already have.',
+        'Asheville, with the group we already have.',
         'We’ve had our first movie night. I want us to do more: a table downtown every month, and a visit to our representative’s office.',
         'I ran a design studio of four people for three years.',
-        'Laura, Hannah and Curtis, who are in the Asheville community with me.',
+        'Laura, Hannah and Curtis, who are in the Asheville group with me.',
         'Yes, from January, when a big client project ends.',
         '',
       ],

@@ -36,14 +36,14 @@ export const emailOf = (key: PersonKey) => `${key}@${DOMAIN}`
 export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   ['new', 'olivia', 'has signed up on the website and not applied'],
   ['waiting', 'theo', 'has applied; the application waits'],
-  ['accepted', 'carmen', 'just accepted; no local team within 50 miles'],
+  ['accepted', 'carmen', 'just accepted; no local group within 50 miles'],
   [
     'active',
     'laura',
-    'some weeks in: created the Asheville community, trial team member of Comms, waits on Community engagement, a project of her own that waits to be listed',
+    'some weeks in: created the Asheville group (forming), trial team member of Comms, waits on Community engagement, a project of her own that waits to be listed',
   ],
   ['month-end', 'hannah', 'as active, and her trial month is over'],
-  ['accepted-nearby', 'marcus', 'just accepted; the Asheville community is 4 miles away'],
+  ['accepted-nearby', 'marcus', 'just accepted; the Asheville group (forming) is 4 miles away'],
   [
     'direct-link',
     'isaac',
@@ -64,7 +64,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'member',
     'curtis',
-    'a member: in the Asheville community, through Talk to friends with its report, waits on T-shirts and stickers',
+    'a member: in the Asheville group, through Talk to friends with its report, waits on T-shirts and stickers',
   ],
   [
     'team-lead',
@@ -79,12 +79,12 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'creator',
     'mei',
-    'created T-shirts and stickers (two applications wait) and the Boise community, whose application to become a local group waits',
+    'created T-shirts and stickers (two applications wait) and the Boise group (forming), whose application to become established waits',
   ],
   [
     'admin',
     'renee',
-    'an admin: in Applications waits one of every kind (to the hub, to become a member, to list a project, to become a local group, to lead one); three direct links; Add to the hub',
+    'an admin: in Applications waits one of every kind (to the hub, to become a member, to list a project, to become an established group, to lead one); three direct links; Add to the hub',
   ],
 ]
 

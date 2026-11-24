@@ -152,7 +152,7 @@ describe('the seed', () => {
     })
     expect(toLead).toHaveLength(2)
     expect(toLead.map(({ applicationAnswers }) => applicationAnswers).flat()).toContainEqual({
-      question: 'Your local community',
+      question: 'Your local group',
       answer: 'People for a Pause Asheville',
     })
     // Whoever has applied to the hub has an application that waits, and nobody else.

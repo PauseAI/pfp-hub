@@ -4,8 +4,8 @@ import { Crumb, Empty, Grid, PageHead } from '@/components/ui'
 import { listTeams } from '@/data/teams'
 import { requireInHub } from '@/lib/session'
 
-// "All local teams" (P 18): every community and group, nearest first, each with its miles and
-// what you are there.
+// "All local groups" (P 18; Spec 21.7): every one, forming or established, nearest first, each
+// with its status, its miles and what you are there.
 export default async function LocalTeamsPage() {
   const person = await requireInHub()
   const { local } = await listTeams(person)
@@ -13,7 +13,7 @@ export default async function LocalTeamsPage() {
   return (
     <HubFrame person={person} tab="teams" wide>
       <Crumb href="/teams">Teams</Crumb>
-      <PageHead eyebrow="Join a local team" title="All local teams" />
+      <PageHead eyebrow="Join a local group" title="All local groups" />
       {local.length > 0 ? (
         <Grid>
           {local.map((team) => (
@@ -21,7 +21,7 @@ export default async function LocalTeamsPage() {
           ))}
         </Grid>
       ) : (
-        <Empty testId="no-teams">No local teams yet.</Empty>
+        <Empty testId="no-teams">No local groups yet.</Empty>
       )}
     </HubFrame>
   )

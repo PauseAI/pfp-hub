@@ -645,19 +645,20 @@ async function main() {
       sql("select count(*) from memberships where group_id = 'gs'") === '0',
   )
   for (const [path, text] of [
-    ['/teams', 'Create your local community'],
-    ['/teams/local', 'No local teams yet.'],
+    ['/teams', 'Create your local group'],
+    ['/teams/local', 'No local groups yet.'],
     ['/me/edit', 'ZIP code'],
   ]) {
     const { status, html } = await page(path)
     check(`${path} is served`, status === 200 && html.includes(text))
   }
-  // A local community: anyone in the hub creates one, named after its town.
+  // A local group, a forming one (the data's local community): anyone in the hub creates one,
+  // named after its town.
   const community = formOf((await page('/teams/new')).html, 'community-form')
   community.set('town', 'Smoketown')
   const created = await post('/teams/new', community, { cookie })
   check(
-    'Create community makes it at its town’s address, its creator a member, and opens its page',
+    'Create local group makes it at its town’s address, its creator a member, and opens its page',
     created.status === 303 &&
       created.headers.get('location') === '/teams/smoketown' &&
       sql(
@@ -667,10 +668,11 @@ async function main() {
   )
   const team = await page('/teams/smoketown')
   check(
-    'its page has what a member gets: the team’s projects to add to, and the way to make it a local group',
+    'its page has its status and what a member gets: the team’s projects to add to, and the way to make it established',
     team.status === 200 &&
+      team.html.includes('Forming') &&
       team.html.includes('Create team project') &&
-      team.html.includes('Apply to become a local group') &&
+      team.html.includes('Apply to become an established group') &&
       (await page('/teams/new')).status === 307,
   )
   const oldTeam = await get('/g/smoketown', { cookie })

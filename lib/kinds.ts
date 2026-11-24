@@ -2,10 +2,12 @@ import type { Enrolls, GroupKind } from '@/generated/prisma/client'
 
 // The kinds of what a person joins or applies to (the project ",create hub v2", Spec 12), and
 // what follows from a kind. A project is a quest (steps everyone goes through) or a collab
-// (tasks); a team is a local community, a local group or a national team; the vacancy that is
-// left is the application to lead a local group. How one gets into any of them is not its
-// kind: `byApplication` says whether one applies or joins with one click, and `enrolls` marks
-// the quests nobody joins (Get started: everyone; the quest that comes with a local community).
+// (tasks); a team is a local community, a local group or a national team, of which the pages
+// call the first two a local group, forming or established (`TEAM_KINDS`, `LOCAL_STATUS`); the
+// vacancy that is left is the application to lead a local group. How one gets into any of
+// them is not its kind: `byApplication` says whether one applies or joins with one click, and
+// `enrolls` marks the quests nobody joins (Get started: everyone; the quest that comes with a
+// local community).
 
 export const PROJECTS = ['quest', 'collab'] as const satisfies readonly GroupKind[]
 export const TEAMS = [
@@ -21,12 +23,25 @@ export const isTeam = among(TEAMS)
 
 export type TeamKind = (typeof TEAMS)[number]
 
-/** A team's kind as the pages name it (P 17). */
+/**
+ * A team's kind as the pages name it (P 17; Spec 12): both kinds of local team are a local
+ * group, and how far one is says `LOCAL_STATUS`.
+ */
 export const TEAM_KINDS = {
-  local_community: 'Local community',
+  local_community: 'Local group',
   local_group: 'Local group',
   national_team: 'National team',
 } as const satisfies Record<TeamKind, string>
+
+/**
+ * How far a local group is (Spec 12), wherever its kind shows: a local community is one that
+ * forms (anyone creates one, joined with one click, no lead), a local group of the data one
+ * that is established (recognized, with a lead, joined by application).
+ */
+export const LOCAL_STATUS = {
+  local_community: 'Forming',
+  local_group: 'Established',
+} as const satisfies Partial<Record<TeamKind, string>>
 
 /**
  * What someone is in a team, as the pages name it (P 17.4): its lead; where one applies, a
