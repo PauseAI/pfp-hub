@@ -177,24 +177,18 @@ describe('a group’s role and channel', () => {
   const channelOf = async (group: { id: string }) =>
     channels.get((await groupRow(group.id)).discordChannelId!)!
 
-  it('are made in the category of their kind, found by its name: a local team’s channel in “Local communities”, a project’s and a national team’s in “Projects”', async () => {
+  it('are made in the category “Projects”, found by its name: a national team’s and a project’s', async () => {
     channels.set(LOCAL, category(LOCAL, 'Local communities'))
     // As an admin typed it: capitals aside.
     channels.set(PROJECTS, category(PROJECTS, 'PROJECTS'))
-    const placed = [
-      [{ kind: 'local_community', byApplication: false, zip: '28801' }, LOCAL],
-      [{ kind: 'local_group', zip: '29609' }, LOCAL],
-      [{ kind: 'national_team' }, PROJECTS],
-      [{ kind: 'quest' }, PROJECTS],
-      [{ kind: 'collab' }, PROJECTS],
-    ] as const
+    const placed = [{ kind: 'national_team' }, { kind: 'quest' }, { kind: 'collab' }] as const
 
-    for (const [sort, parent] of placed) {
+    for (const sort of placed) {
       const group = await createGroup(sort)
       await ensureGroupDiscord(group.id)
 
       const channel = await channelOf(group)
-      expect(channel.parent_id).toBe(parent)
+      expect(channel.parent_id).toBe(PROJECTS)
       // Private there too, by its own overwrites: the category has none.
       const { discordRoleId } = await groupRow(group.id)
       expect(Object.keys(channel.overwrites).sort()).toEqual([GUILD, BOT, discordRoleId].sort())
@@ -202,11 +196,12 @@ describe('a group’s role and channel', () => {
   })
 
   it('are made outside every category where the server has none of that name, where it is full, and where Discord refuses the bot', async () => {
-    channels.set(PROJECTS, category(PROJECTS, 'Projects'))
-    const community = await createGroup({ kind: 'local_community', byApplication: false })
-    await ensureGroupDiscord(community.id)
-    expect((await channelOf(community)).parent_id).toBeUndefined()
+    channels.set(LOCAL, category(LOCAL, 'Local communities'))
+    const team = await createGroup({ kind: 'national_team' })
+    await ensureGroupDiscord(team.id)
+    expect((await channelOf(team)).parent_id).toBeUndefined()
 
+    channels.set(PROJECTS, category(PROJECTS, 'Projects'))
     for (let n = 0; n < 50; n++) {
       const id = String(600000000000000100n + BigInt(n))
       channels.set(id, { ...category(id, `project-${n}`), type: 0, parent_id: PROJECTS })
@@ -215,9 +210,9 @@ describe('a group’s role and channel', () => {
     await ensureGroupDiscord(project.id)
     expect((await channelOf(project)).parent_id).toBeUndefined()
 
-    channels.set(LOCAL, category(LOCAL, 'Local communities'))
-    closed.add(LOCAL)
-    const group = await createGroup({ kind: 'local_group', zip: '29609' })
+    for (let n = 0; n < 50; n++) channels.delete(String(600000000000000100n + BigInt(n)))
+    closed.add(PROJECTS)
+    const group = await createGroup({ kind: 'national_team' })
     await ensureGroupDiscord(group.id)
     const channel = await channelOf(group)
     expect(channel.parent_id).toBeUndefined()
@@ -225,7 +220,7 @@ describe('a group’s role and channel', () => {
   })
 
   it('are made once: a second run changes nothing', async () => {
-    const group = await createGroup({ kind: 'local_group', zip: '52240' })
+    const group = await createGroup({ kind: 'national_team' })
     await ensureGroupDiscord(group.id)
     calls = []
 
@@ -243,12 +238,10 @@ describe('a group’s role and channel', () => {
     expect([...channels.keys()]).toEqual([(await groupRow(group.id)).discordChannelId])
   })
 
-  it('are made for every team, and for a project that is listed for everyone (Spec 17)', async () => {
+  it('are made for a national team, and for a project that is listed for everyone (Spec 17.2)', async () => {
     const team = await createGroup({ kind: 'national_team' })
     const carrying = [
       team,
-      await createGroup({ kind: 'local_community', byApplication: false, zip: '28801' }),
-      await createGroup({ kind: 'local_group', zip: '29609' }),
       await createGroup({ kind: 'quest', byApplication: false }),
       await createGroup({ kind: 'collab' }),
     ]
@@ -259,9 +252,12 @@ describe('a group’s role and channel', () => {
     expect(roles.size).toBe(1 + carrying.length)
   })
 
-  it('are not made for a team’s project, an unlisted one, a quest nobody joins or a vacancy', async () => {
+  it('are not made for a local group, forming or established, a team’s project, an unlisted one, a quest nobody joins or a vacancy', async () => {
     const team = await createGroup({ kind: 'national_team' })
     const without = [
+      // Spec 17.3: a local group organizes where its people are.
+      { kind: 'local_community', byApplication: false, zip: '28801' },
+      { kind: 'local_group', zip: '29609' },
       // A team's project is talked about in its team's channel, listed or not.
       { kind: 'collab', teamId: team.id, listed: false },
       { kind: 'collab', teamId: team.id },
@@ -288,16 +284,76 @@ describe('a group’s role and channel', () => {
     expect(members.get(USER)).toEqual([(await groupRow(group.id)).discordRoleId])
   })
 
-  it('are made for a local community once it is created, with its creator in the channel (Spec 17)', async () => {
+  it('are not made for a local group once it is created, nor once it becomes established (Spec 17.3)', async () => {
+    const admin = await createPerson({ isAdmin: true })
     const person = await createPerson({ discordUserId: USER, zip: '28804', state: 'NC' })
     members.set(USER, [])
-    const community = await createCommunity(person, { town: 'Asheville', description: '' })
+    const community = (await createCommunity(person, { town: 'Asheville', description: '' }))!
 
-    expect(await ensureGroupDiscord(community!.id)).toBe(true)
+    expect(await ensureGroupDiscord(community.id)).toBe(false)
+    expect(await requestLocalGroup(person, community.slug, person.id, 'Two tables.')).toBe(true)
+    const request = await prisma.request.findFirstOrThrow({ where: { groupId: community.id } })
+    expect(await decideGroupRequest(admin, request.id, 'accepted')).not.toBeNull()
+    await syncGroupLogged(community.id)
 
-    const { discordRoleId, discordChannelId } = await groupRow(community!.id)
-    expect(channels.get(discordChannelId!)?.name).toBe('asheville')
-    expect(members.get(USER)).toEqual([discordRoleId])
+    expect(await groupRow(community.id)).toMatchObject({
+      kind: 'local_group',
+      discordRoleId: null,
+      discordChannelId: null,
+    })
+    expect(calls.filter((call) => !call.startsWith('GET'))).toEqual([])
+    expect(members.get(USER)).toEqual([])
+  })
+
+  it('stay with a local group that has them from before, with its members’ roles, through a Save, a new lead and npm run discord-sync (Spec 17.4)', async () => {
+    const [ROLE, CHANNEL] = ['500000000000000007', '600000000000000007']
+    roles.add(ROLE)
+    channels.set(CHANNEL, {
+      id: CHANNEL,
+      guild_id: GUILD,
+      name: 'washington-dc',
+      type: 0,
+      parent_id: LOCAL,
+      last_message_id: '1',
+      overwrites: { [GUILD]: { type: 0, allow: '0', deny: '1024' } },
+    })
+    const group = await createGroup({
+      kind: 'local_group',
+      zip: '20001',
+      discordRoleId: ROLE,
+      discordChannelId: CHANNEL,
+    })
+    const member = await createPerson({ discordUserId: USER })
+    await createMembership(member.id, group.id, 'member')
+    members.set(USER, [OTHER_ROLE])
+    const kept = structuredClone(channels.get(CHANNEL))
+
+    // An admin's Save: what it carries, it has; nothing is made.
+    expect(await ensureGroupDiscord(group.id)).toBe(true)
+    // A new lead, who is on Discord: the group's role, as before.
+    const LEAD = '800000000000000009'
+    const lead = await createPerson({ discordUserId: LEAD })
+    members.set(LEAD, [])
+    await createMembership(lead.id, group.id, 'member')
+    await prisma.group.update({ where: { id: group.id }, data: { leadId: lead.id } })
+    await syncGroupLogged(group.id)
+    // npm run discord-sync: it counts among what carries a role, and its members hold it.
+    expect(await syncEverything()).toEqual({ groups: 1, people: 2, failed: [] })
+
+    expect(await groupRow(group.id)).toMatchObject({
+      discordRoleId: ROLE,
+      discordChannelId: CHANNEL,
+    })
+    expect([...roles].sort()).toEqual([OTHER_ROLE, ROLE].sort())
+    expect([...channels.keys()]).toEqual([CHANNEL])
+    expect(channels.get(CHANNEL)).toEqual(kept)
+    expect(members.get(USER)).toEqual([OTHER_ROLE, ROLE])
+    expect(members.get(LEAD)).toEqual([ROLE])
+
+    // Where its channel is gone (deleted on Discord), none is made in its place.
+    channels.delete(CHANNEL)
+    expect(await ensureGroupDiscord(group.id)).toBe(true)
+    expect(channels.size).toBe(0)
   })
 })
 
@@ -355,21 +411,18 @@ describe('npm run discord-sync', () => {
     }
     members.set(USER, [OTHER_ROLE, '500000000000000001'])
 
-    expect(await syncEverything()).toEqual({ groups: 3, people: 1, failed: [] })
+    expect(await syncEverything()).toEqual({ groups: 2, people: 1, failed: [] })
 
     const role = async (group: { id: string }) => (await groupRow(group.id)).discordRoleId
-    for (const group of [team, community, listed]) expect(await role(group)).not.toBeNull()
-    for (const group of [unlisted, ofTeam, start]) expect(await role(group)).toBeNull()
-    expect([...channels.values()].map(({ name }) => name).sort()).toEqual([
-      'asheville',
-      'comms',
-      'merch',
-    ])
+    for (const group of [team, listed]) expect(await role(group)).not.toBeNull()
+    // Spec 17.3: a local group gets none.
+    for (const group of [community, unlisted, ofTeam, start]) expect(await role(group)).toBeNull()
+    expect([...channels.values()].map(({ name }) => name).sort()).toEqual(['comms', 'merch'])
     expect(members.get(USER)).toEqual([OTHER_ROLE, await role(team), await role(listed)])
 
     // Run again, it changes nothing; out of the hub, the memberships have ended, and the roles go.
     const before = calls.filter((call) => !call.startsWith('GET')).length
-    expect(await syncEverything()).toEqual({ groups: 3, people: 1, failed: [] })
+    expect(await syncEverything()).toEqual({ groups: 2, people: 1, failed: [] })
     expect(calls.filter((call) => !call.startsWith('GET'))).toHaveLength(before)
     await prisma.membership.deleteMany({ where: { userId: person.id } })
     await syncEverything()
@@ -637,10 +690,10 @@ describe('Spec 17 as a whole: one volunteer’s way through the hub', () => {
     expect(await connectDiscord(laura, 'code')).toBe('connected')
     expect(held()).toEqual([])
 
-    // She creates a local community: it gets its role and channel, and she the role.
+    // She creates a local group, a forming one: it gets no role or channel (Spec 17.3).
     const community = (await createCommunity(laura, { town: 'Asheville', description: '' }))!
-    await ensureGroupDiscord(community.id)
-    expect(held()).toEqual([await roleOf(community.id)])
+    expect(await ensureGroupDiscord(community.id)).toBe(false)
+    expect(held()).toEqual([])
 
     // A national team, added by an admin; its lead accepts her application: a trial team
     // member, with the role.
@@ -656,7 +709,7 @@ describe('Spec 17 as a whole: one volunteer’s way through the hub', () => {
     expect(
       (await prisma.membership.findUniqueOrThrow({ where: { id: application.id } })).trial,
     ).toBe(true)
-    expect(held()).toEqual([await roleOf(community.id), await roleOf(team.id)].sort())
+    expect(held()).toEqual([await roleOf(team.id)])
 
     // A project listed for everyone gives its role; the team's own project none.
     const listed = await createGroup({ kind: 'collab', byApplication: false, slug: 'merch' })
@@ -673,26 +726,25 @@ describe('Spec 17 as a whole: one volunteer’s way through the hub', () => {
       await syncRoles(laura.id)
     }
     expect((await groupRow(ofTeam.id)).discordRoleId).toBeNull()
-    const three = [community, team, listed]
-    expect(held()).toEqual((await Promise.all(three.map(({ id }) => roleOf(id)))).sort())
+    const two = [team, listed]
+    expect(held()).toEqual((await Promise.all(two.map(({ id }) => roleOf(id)))).sort())
 
-    // The community becomes a local group: the same role and channel, hers still.
-    const before = await groupRow(community.id)
+    // Her group becomes established: still without a role or channel, and hers are as they were.
     expect(await requestLocalGroup(laura, community.slug, laura.id, 'Two tables.')).toBe(true)
     const request = await prisma.request.findFirstOrThrow({ where: { groupId: community.id } })
     expect(await decideGroupRequest(admin, request.id, 'accepted')).not.toBeNull()
     await syncGroupLogged(community.id)
     expect(await groupRow(community.id)).toMatchObject({
       kind: 'local_group',
-      discordRoleId: before.discordRoleId,
-      discordChannelId: before.discordChannelId,
+      discordRoleId: null,
+      discordChannelId: null,
     })
-    expect(held()).toEqual((await Promise.all(three.map(({ id }) => roleOf(id)))).sort())
+    expect(held()).toEqual((await Promise.all(two.map(({ id }) => roleOf(id)))).sort())
 
     // She leaves the national team: its role goes, and with it its project.
     expect(await leave(laura, 'comms', 'member')).not.toBeNull()
     await syncRoles(laura.id)
-    expect(held()).toEqual([await roleOf(community.id), await roleOf(listed.id)].sort())
+    expect(held()).toEqual([await roleOf(listed.id)])
 
     // Taken out of the hub, she holds none of the hub's roles; the server's others stay.
     // (A lead hands the group over first.)

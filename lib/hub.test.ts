@@ -3,9 +3,15 @@ import { createLink } from '@/data/direct-links'
 import { getPerson } from '@/data/people'
 import { prisma } from '@/data/prisma'
 import { redeemSignInToken } from '@/data/sign-in-links'
+import { createCommunity } from '@/data/teams'
 import { createPerson } from '@/test/factories'
 import { outbox } from '@/test/outbox'
-import { tellAdminsOfRequest, tellOfDecision, tellOfGroupDecision } from './hub'
+import {
+  tellAdminsOfNewGroup,
+  tellAdminsOfRequest,
+  tellOfDecision,
+  tellOfGroupDecision,
+} from './hub'
 import { admitLinkSignup, joinByLink, readLinkSignup } from './join'
 import { resetRateLimits } from './rate-limit'
 import { welcomeEveryone } from './welcome'
@@ -21,6 +27,45 @@ function form(fields: Record<string, string>): FormData {
   for (const [name, value] of Object.entries(fields)) data.set(name, value)
   return data
 }
+
+describe('what the admins hear of a new local group (Spec 19)', () => {
+  it('is one email to every admin, the reviewers and the others: its name and town, its creator by first name, its page', async () => {
+    await createPerson({ email: 'one@admin.example', isAdmin: true, reviewer: true })
+    await createPerson({ email: 'two@admin.example', isAdmin: true })
+    const creator = await createPerson({ name: 'Laura Whitfield', zip: '28804', state: 'NC' })
+    const group = (await createCommunity(creator, { town: 'Asheville', description: '' }))!
+    expect(group.created).toBe(true)
+
+    await tellAdminsOfNewGroup(creator, group)
+
+    expect(outbox.map(({ to, subject }) => [to, subject]).sort()).toEqual([
+      ['one@admin.example', 'New local group: People for a Pause Asheville'],
+      ['two@admin.example', 'New local group: People for a Pause Asheville'],
+    ])
+    const [email] = outbox
+    expect(email.text).toContain(
+      'Laura created People for a Pause Asheville, a new local group in Asheville, NC.',
+    )
+    expect(email.text).toContain('Nobody has to approve it.')
+    expect(email.text).toContain('https://hub.test/teams/asheville')
+    // CLAUDE.md, rule 8: the first name alone.
+    expect(email.text + email.html).not.toContain('Whitfield')
+  })
+
+  it('says "Someone" for a name that is no plain first name, and comes once for a form sent twice', async () => {
+    await createPerson({ email: 'one@admin.example', isAdmin: true })
+    const creator = await createPerson({ name: 'https://spam.example', zip: '28804', state: 'NC' })
+    const group = (await createCommunity(creator, { town: 'Asheville', description: '' }))!
+    await tellAdminsOfNewGroup(creator, group)
+    expect(outbox[0].text).toContain('Someone created People for a Pause Asheville')
+    expect(outbox[0].text + outbox[0].html).not.toContain('spam')
+    // The same form, sent again within the minute, is the same group: the action emails nobody.
+    expect(await createCommunity(creator, { town: 'Asheville', description: '' })).toMatchObject({
+      id: group.id,
+      created: false,
+    })
+  })
+})
 
 describe('what the admins hear of a request', () => {
   it('is one email to each admin for each that comes in, naming nobody', async () => {

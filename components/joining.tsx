@@ -97,11 +97,13 @@ export function Pending({
 type Channel = { name: string; channelId: string | null }
 
 /**
- * The Discord channel a member has (Spec 17): a team's own, a project's own where it is listed
- * for everyone, its team's on a team's project. One bar in Discord's blurple: "Connect
- * Discord" with the line on what Discord asks, until the person has connected; then the way to
- * the channel, and below it the way to `also`: the channel a local team's members have
- * besides their own, #local-organizing.
+ * The Discord channel a member has (Spec 17): a national team's own, a project's own where it
+ * is listed for everyone, its team's on a team's project, a local group's where it has one from
+ * before 2026-11-24. One bar in Discord's blurple: "Connect Discord" with the line on what
+ * Discord asks, until the person has connected; then the way to the channel, and below it the
+ * way to `also`: the channel a local group's members have besides their own, #local-organizing,
+ * which shows alone where the group has none, to whoever has connected. Nothing where there is
+ * no channel to show: a local group without one offers no "Connect Discord" (Spec 17.3).
  */
 export function DiscordBar({
   person,
@@ -110,12 +112,13 @@ export function DiscordBar({
   back,
 }: {
   person: Person
-  channel: Channel
+  channel: Channel | null
   also?: Channel
   back: string
 }) {
   const connected = person.discordUserId !== null
-  const channels = connected && also ? [channel, also] : [channel]
+  const channels = [channel ?? [], connected && also ? also : []].flat()
+  if (channels.length === 0) return null
   return (
     <section
       className="mt-[22px] flex flex-col gap-3.5 bg-[#5865F2] px-[18px] py-4 text-white sm:px-6"

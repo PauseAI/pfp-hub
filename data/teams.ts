@@ -1,10 +1,11 @@
 import type { Prisma } from '@/generated/prisma/client'
-import { isLocal, TEAMS, type TeamKind, type TeamRole } from '@/lib/kinds'
+import { carriesDiscord, isLocal, TEAMS, type TeamKind, type TeamRole } from '@/lib/kinds'
 import { NEARBY_MILES } from '@/lib/links'
 import { communityName } from '@/lib/teams'
 import { milesBetween } from '@/lib/zip'
+import { CARRIES } from './discord'
 import { countWaiting } from './groups'
-import { createAtFreeAddress, type GroupPlace } from './manage'
+import { createAtFreeAddress } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { canManage, editsAsMember, IN_HUB, inHub, MANAGED, visibleTo } from './rules'
@@ -136,7 +137,10 @@ export type TeamPage = TeamCard & {
   members: TeamMember[]
   /** Its members' (rule 3); null for everybody else but whoever manages it. */
   resources: string | null
-  /** Its members' Discord channel (Spec 17); null for whoever is not in it. */
+  /**
+   * Its members' Discord channel (Spec 17); null for whoever is not in it, and where it carries
+   * none: a local group that has no role from before 2026-11-24.
+   */
   discord: { channelId: string | null } | null
   canManage: boolean
   /**
@@ -168,11 +172,14 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
       questions: true,
       resources: true,
       discordChannelId: true,
+      ...CARRIES,
       requests: { where: { kind: 'local_group', status: 'pending' }, select: { id: true } },
     },
   })
   if (!row) return null
-  const { expectations, questions, resources, discordChannelId, requests, ...cardRow } = row
+  const { expectations, questions, resources, discordChannelId, requests, ...rest } = row
+  const { listed, teamId, enrolls, discordRoleId, ...cardRow } = rest
+  const carries = carriesDiscord({ kind: row.kind, listed, teamId, enrolls, discordRoleId })
   const manages = canManage(person, row)
   const card = cardOf(person, cardRow, manages ? await countWaiting([row.id]) : new Map())
   const { role } = card
@@ -197,7 +204,7 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     questions,
     members,
     resources: inside || manages ? resources : null,
-    discord: inside ? { channelId: discordChannelId } : null,
+    discord: inside && carries ? { channelId: discordChannelId } : null,
     canManage: manages,
     canEdit: manages || editsAsMember(person, row, row.memberships[0]?.status ?? null),
     leave: !inside ? null : role === 'lead' ? 'lead' : 'member',
@@ -226,26 +233,36 @@ export async function listOwnCommunities(person: Person): Promise<{ id: string; 
 
 export type NewCommunity = { town: string; description: string }
 
+/** What the email on a new local group says of it (lib/hub.ts), and where its page is. */
+const NEW_GROUP = {
+  id: true,
+  kind: true,
+  slug: true,
+  name: true,
+  place: true,
+} satisfies Prisma.GroupSelect
+export type NewGroup = Prisma.GroupGetPayload<{ select: typeof NEW_GROUP }>
+
 /**
  * Rule 42: whoever is in the hub and in no local team creates a local community (P 17.1, 18):
  * "People for a Pause <town>", at the address its town gives, placed at their own ZIP code
  * (Spec 14.8), joined with one click. They are its creator and a member. One of the same name
  * by the same person within the last minute is the same form sent twice: that one is
- * returned. Null, creating nothing, for whoever is not in the hub or is in a local team. The
- * action then has the bot make its Discord role and channel (Spec 17).
+ * returned, as not `created`. Null, creating nothing, for whoever is not in the hub or is in a
+ * local team. The action then tells every admin of a new one (Spec 19); it gets no Discord
+ * role or channel (Spec 17.3).
  */
 export async function createCommunity(
   person: Person,
   { town, description }: NewCommunity,
-): Promise<(GroupPlace & { id: string }) | null> {
+): Promise<(NewGroup & { created: boolean }) | null> {
   if (!inHub(person)) return null
   const name = communityName(town)
-  const found = { id: true, kind: true, slug: true } satisfies Prisma.GroupSelect
   const twin = await prisma.group.findFirst({
     where: { creatorId: person.id, name, createdAt: { gte: new Date(Date.now() - 60_000) } },
-    select: found,
+    select: NEW_GROUP,
   })
-  if (twin) return twin
+  if (twin) return { ...twin, created: false }
   const settled = await prisma.group.count({
     where: {
       ...LOCAL,
@@ -256,7 +273,7 @@ export async function createCommunity(
     },
   })
   if (settled > 0) return null
-  return createAtFreeAddress('local_community', town, (slug) =>
+  const created = await createAtFreeAddress('local_community', town, (slug) =>
     prisma.group.create({
       data: {
         kind: 'local_community',
@@ -269,9 +286,10 @@ export async function createCommunity(
         creatorId: person.id,
         memberships: { create: { userId: person.id, status: 'member' } },
       },
-      select: found,
+      select: NEW_GROUP,
     }),
   )
+  return { ...created, created: true }
 }
 
 /**

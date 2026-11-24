@@ -34,7 +34,8 @@ import {
 // beside its name a local group's status (Spec 12); the description, what the team does and
 // who should apply, with Join or "Apply to join" for whoever has no part in it, and folded away
 // for whoever is in it; for those the Discord channel, where its projects are talked about
-// too, below it in a local group the channel of everyone who organizes locally
+// too (a local group has one only from before 2026-11-24: Spec 17.3), below it in a local
+// group, to whoever has connected Discord, the channel of everyone who organizes locally
 // (`LOCAL_ORGANIZING`), and the team's resources; its projects, all of them, for the members
 // of a forming group first the quest that comes with one, and for whoever is in the team
 // "Create team project" below them (Spec 21.4); who is in it, by what they are there. At the
@@ -133,10 +134,10 @@ export function TeamView({
         <div data-testid="about">{about}</div>
       )}
 
-      {team.discord && discordOn() && (
+      {inside && discordOn() && (
         <DiscordBar
           person={person}
-          channel={{ name: team.name, ...team.discord }}
+          channel={team.discord && { name: team.name, ...team.discord }}
           also={isLocal(team.kind) ? LOCAL_ORGANIZING : undefined}
           back={groupPath(team)}
         />

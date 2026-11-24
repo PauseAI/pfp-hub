@@ -7,16 +7,16 @@ import {
   setGroupDiscord,
 } from '@/data/discord'
 import type { Person } from '@/data/people'
-import type { GroupKind } from '@/generated/prisma/client'
 import { env } from './env'
 import { carriesDiscord, isLocal } from './kinds'
 
 // Discord (Spec 23). Nobody is on PFP's volunteer server before an acceptance, and the hub is
 // the only way in: "Connect Discord" (app/api/discord/) sends a member through Discord's
 // consent screen (`identify` + `guilds.join`), and the bot adds them to the server with the
-// roles of what they are in, of what carries one: a team, a project that is listed for
-// everyone (lib/kinds.ts, `carriesDiscord`). Each of those has a role and a private channel
-// only that role (and the server's admins) sees. The roles follow the memberships:
+// roles of what they are in, of what carries one: a national team, a project that is listed
+// for everyone, a local group that has its role from before 2026-11-24 (lib/kinds.ts,
+// `carriesDiscord`). Each of those has a role and a private channel only that role (and the
+// server's admins) sees; the bot makes them for all but a local group, which gets none. The roles follow the memberships:
 // `syncRoles` after an acceptance, an Undo, a newly named lead; a group that is removed takes
 // its role with it. The bot only ever adds or removes the roles the hub made; the others on
 // the server it leaves alone. Discord never signs anybody in, and the hub keeps no token.
@@ -119,8 +119,9 @@ export function authorizeUrl(state: string): string {
 
 /**
  * #local-organizing on the volunteer server: the one channel of everyone who organizes where
- * they live, open to everyone on the server. A local team's page shows its members the way to
- * it below their own channel (components/team-view.tsx). The channel was made on the server by
+ * they live, open to everyone on the server. A local group's page shows its members who have
+ * connected the way to it, below the group's own channel where it has one
+ * (components/team-view.tsx). The channel was made on the server by
  * hand, and the hub does nothing to it: this is its id there.
  */
 export const LOCAL_ORGANIZING = { name: 'Local organizing', channelId: '1573469481710256279' }
@@ -293,25 +294,24 @@ function inTurn<Result>(groupId: string, work: () => Promise<Result>): Promise<R
 }
 
 /**
- * The server's category that the channels of a kind are made in: a local community's and a
- * local group's in one, a project's and a national team's in the other.
+ * The server's category that the bot makes a channel in: that of the national teams and the
+ * projects. "Local communities" holds what it made for local groups before 2026-11-24.
  */
-function categoryOf(kind: GroupKind): string {
-  return isLocal(kind) ? 'Local communities' : 'Projects'
-}
+const CATEGORY_NAME = 'projects'
 
 /**
- * Makes a group's channel and returns its id: in the category of its kind, which is found on
+ * Makes a group's channel and returns its id: in the category "Projects", which is found on
  * the server by its name (capitals aside), and outside every category where the server has
  * none of that name or Discord refuses the channel there (a category holds 50 channels; one
  * the bot does not see). There it keeps the overwrites it is made with, whatever the
  * category's are. Only a new channel is placed: the bot moves none.
  */
-async function makeChannel(kind: GroupKind, channel: object): Promise<string> {
+async function makeChannel(channel: object): Promise<string> {
   const path = `/guilds/${env.discord!.guildId}/channels`
   const { data: all } = await call<{ id: string; type: number; name: string }[]>('GET', path)
-  const name = categoryOf(kind).toLowerCase()
-  const category = all.find((one) => one.type === CATEGORY && one.name.toLowerCase() === name)
+  const category = all.find(
+    (one) => one.type === CATEGORY && one.name.toLowerCase() === CATEGORY_NAME,
+  )
   if (category) {
     const inside = await call<{ id: string }>('POST', path, {
       body: { ...channel, parent_id: category.id },
@@ -325,9 +325,11 @@ async function makeChannel(kind: GroupKind, channel: object): Promise<string> {
 
 /**
  * Gives a group that carries them what it lacks of its role and its private channel (a new
- * one is named like its page's address, in the category of its kind: `makeChannel`). Returns
- * false for a group that has none (a team's project, an unlisted one, a quest nobody joins, a
- * vacancy) or does not exist. Throws if Discord refuses.
+ * one is named like its page's address: `makeChannel`). Returns false for a group that has
+ * none (a local group without a role from before, a team's project, an unlisted one, a quest
+ * nobody joins, a vacancy) or does not exist. A local group that has its role keeps what it
+ * has, and gets nothing made, also where its channel is gone (Spec 17.3). Throws if Discord
+ * refuses.
  */
 export function ensureGroupDiscord(groupId: string): Promise<boolean> {
   return inTurn(groupId, () => ensure(groupId))
@@ -337,6 +339,7 @@ async function ensure(groupId: string): Promise<boolean> {
   const config = env.discord
   const group = await discordOfGroup(groupId)
   if (!config || !group || !carriesDiscord(group)) return false
+  if (isLocal(group.kind)) return true
   let roleId = group.discordRoleId
   if (!roleId) {
     const { data } = await call<{ id: string }>('POST', `/guilds/${config.guildId}/roles`, {
@@ -349,7 +352,7 @@ async function ensure(groupId: string): Promise<boolean> {
     ? (await call('GET', `/channels/${group.discordChannelId}`, { allow: [404] })).status
     : 404
   if (channel === 404) {
-    const made = await makeChannel(group.kind, {
+    const made = await makeChannel({
       name: group.slug,
       type: 0,
       // Private from its first moment.
@@ -384,8 +387,8 @@ export function channelIdOf(typed: string): string | null {
 }
 
 /**
- * An admin ties an existing channel of the server to a team or a listed project (Town halls,
- * Op-eds), in place of the one it had: the channel becomes private to the group's role. The
+ * An admin ties an existing channel of the server to what carries one (Town halls, Op-eds),
+ * in place of the one it had: the channel becomes private to the group's role. The
  * one it had goes if the hub made it and nobody has written in it. 'unknown-channel' if the
  * server has no such channel, false for a group without Discord; throws if Discord refuses.
  */
@@ -452,8 +455,9 @@ export async function dropGroupRoleLogged(roleId: string | null): Promise<void> 
 
 /**
  * After what a group carries of Discord may have changed (Spec 17): a project that was listed
- * for everyone, or is no longer; a community that became a local group. It gets the role and
- * channel it lacks, if it carries them; either way its members' roles follow.
+ * for everyone, or is no longer; a forming local group that became established, which gets
+ * nothing made. It gets the role and channel it lacks, if it carries them and is no local
+ * group; either way its members' roles follow.
  */
 export async function syncGroupLogged(groupId: string): Promise<void> {
   if (!discordOn()) return
@@ -463,8 +467,8 @@ export async function syncGroupLogged(groupId: string): Promise<void> {
 
 /**
  * `npm run discord-sync`: brings Discord up to the hub. Everything that carries a role and a
- * channel (Spec 17: every team, a local community too, and every project that is listed for
- * everyone) gets what it lacks of them, and everyone who connected Discord the roles of what
+ * channel (Spec 17: a national team, and every project that is listed for everyone) gets what
+ * it lacks of them, a local group with its role from before keeps what it has, and everyone who connected Discord the roles of what
  * they are a member of, of those, and loses the hub's other roles: those of a project that is
  * listed no more, of a team they left, of all of them once they are out of the hub. For when
  * Discord failed an action; safe to repeat. `failed` names what Discord refused.

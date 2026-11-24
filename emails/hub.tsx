@@ -3,10 +3,12 @@ import { ActionButton, EmailLayout, Paragraph } from './layout'
 // The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9, 14.3,
 // 15, 19): to the admins when an application to the hub, a request to become a member, a
 // request to list a project or a forming local group's application to become established
-// comes in, and to whoever sent it when it is decided. Their words name both kinds of local
-// team a local group, forming or established (Spec 12, 20). Their texts are the core team's to change (Spec
-// 20). Those to the admins name nobody and quote nothing: they read it in the hub. Those about
-// a project or a team name it: its creator typed that name.
+// comes in, and to whoever sent it when it is decided; and to every admin when someone creates
+// a local group, which waits for nobody. Their words name both kinds of local team a local
+// group, forming or established (Spec 12, 20). Their texts are the core team's to change (Spec
+// 20). Those to the admins name nobody and quote nothing: they read it in the hub; the one on a
+// new local group names its creator by the first name alone (`greetingNameOf`; CLAUDE.md, rule
+// 8). Those about a project or a team name it: its creator typed that name.
 
 export const NEW_REQUEST = {
   hub: {
@@ -184,6 +186,29 @@ export function NoLocalGroupEmail({ group, url }: Of) {
       </Paragraph>
       <ActionButton href={url}>Open {group}</ActionButton>
       <Paragraph>The People for a Pause team</Paragraph>
+    </EmailLayout>
+  )
+}
+
+export const newLocalGroupSubject = (group: string) => `New local group: ${group}`
+
+/**
+ * To every admin, when someone creates a local group (Spec 19): its name and town, who created
+ * it, by `greetingNameOf` of their name (null: "Someone"), and the way to its page, which
+ * shows who is in it. Nothing waits for a decision.
+ */
+export function NewLocalGroupEmail({
+  group,
+  place,
+  creator,
+  url,
+}: Of & { place: string | null; creator: string | null }) {
+  const created = `${creator ?? 'Someone'} created ${group}, a new local group${place ? ` in ${place}` : ''}.`
+  return (
+    <EmailLayout preview={created}>
+      <Paragraph>{created}</Paragraph>
+      <Paragraph>Nobody has to approve it. You can see who is in it on its page.</Paragraph>
+      <ActionButton href={url}>Open the group</ActionButton>
     </EmailLayout>
   )
 }

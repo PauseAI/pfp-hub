@@ -7,6 +7,7 @@ import { Icon } from '@/components/icon'
 import { Markdown } from '@/components/markdown'
 import { TaskView } from '@/components/task-view'
 import { button, Crumb, DoneLine, PageHead, quietAction } from '@/components/ui'
+import { progressOf } from '@/data/groups'
 import { getProject, type ProjectStep } from '@/data/projects'
 import { APPLICATION_MAX } from '@/lib/applications'
 import { discordOn } from '@/lib/discord'
@@ -47,7 +48,7 @@ export default async function StepPage({
   const connects = step.connectsDiscord && discordOn()
   const canMark = isMember && !project.ended && !step.done && !step.past && !connects
   const asksReport = step.reportQuestion !== ''
-  const next = project.steps.find((other) => !other.done && !other.past)
+  const { next } = progressOf(project.steps)
   const recording = webLink(step.recordingUrl)
   const here = stepPath(project, Number(number))
   const stepId = <input type="hidden" name="step" value={step.id} />
@@ -128,6 +129,7 @@ export default async function StepPage({
         eyebrow={
           <>
             Step {number} of {project.steps.length}
+            {step.optional && ' · Optional'}
             {step.isEvent && (
               <>
                 {' · '}

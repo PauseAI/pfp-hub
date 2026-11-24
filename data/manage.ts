@@ -56,6 +56,7 @@ const managedFields = {
   ended: true,
   hidden: true,
   discordChannelId: true,
+  discordRoleId: true,
   leadId: true,
   lead: { select: { email: true } },
   steps: {

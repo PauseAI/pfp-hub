@@ -194,9 +194,11 @@ export async function seed(): Promise<void> {
         resources: team.resources,
         creatorId: team.creator && people[team.creator],
         leadId: team.lead && people[team.lead],
-        // Every team carries a Discord role and channel (lib/kinds.ts).
-        discordChannelId: discordId(1),
-        discordRoleId: discordId(3),
+        // A national team carries a Discord role and channel, and so does an established local
+        // group, as one from before 2026-11-24 does; a forming one has none, as no local group
+        // made since (lib/kinds.ts).
+        discordChannelId: team.kind === 'local_community' ? null : discordId(1),
+        discordRoleId: team.kind === 'local_community' ? null : discordId(3),
         memberships: {
           create: [
             ...team.members.map((key) => ({

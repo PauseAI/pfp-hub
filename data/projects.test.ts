@@ -434,6 +434,23 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
     })
     // An unlisted project of no team has none.
     expect((await getProject(creator, 'a-talk'))?.discord).toBeNull()
+    // Nor has a local group's project where the group has none (Spec 17.3).
+    const local = await createGroup({
+      kind: 'local_community',
+      byApplication: false,
+      slug: 'asheville',
+      zip: '28801',
+    })
+    await createMembership(inTeam.id, local.id, 'member')
+    await createGroup({
+      kind: 'collab',
+      byApplication: false,
+      listed: false,
+      slug: 'flyers',
+      teamId: local.id,
+    })
+    expect(await joinOpen(inTeam, 'flyers')).not.toBeNull()
+    expect((await getProject(inTeam, 'flyers'))?.discord).toBeNull()
   })
 })
 

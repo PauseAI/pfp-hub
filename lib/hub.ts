@@ -1,6 +1,8 @@
 import type { RequestDecision } from '@/data/hub'
 import { listReviewerEmails } from '@/data/people'
+import type { Person } from '@/data/people'
 import type { GroupDecision } from '@/data/requests'
+import type { NewGroup } from '@/data/teams'
 import {
   HubAcceptedEmail,
   hubAcceptedSubject,
@@ -15,6 +17,8 @@ import {
   MemberDeclinedEmail,
   memberDeclinedSubject,
   NEW_REQUEST,
+  NewLocalGroupEmail,
+  newLocalGroupSubject,
   NewRequestEmail,
   NoLocalGroupEmail,
   noLocalGroupSubject,
@@ -31,7 +35,7 @@ import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 // The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9,
 // 14.3, 15, 19): what follows an application to the hub, a request to become a member, a
 // request to list a project and a community's application to become a local group, and a
-// decision on any of them. The actions send them after the response (`after()`): an email that
+// decision on any of them; and, to every admin, a new local group. The actions send them after the response (`after()`): an email that
 // fails is logged and changes nothing that was saved.
 
 /** Emails to the admins about one kind of request, hub-wide, in a day: a flood is read in the hub. */
@@ -51,6 +55,27 @@ export async function tellAdminsOfRequest(kind: keyof typeof NEW_REQUEST): Promi
     '[hub] the admins could not be told of a request',
     { limit: REQUEST_MAILS_PER_DAY, windowMs: 24 * 60 * 60 * 1000 },
     listReviewerEmails,
+  )
+}
+
+/**
+ * Tells every admin that someone created a local group (Spec 19): every admin, and not the
+ * reviewers alone, since a new group is rare; up to `REQUEST_MAILS_PER_DAY` a day. Nothing
+ * waits to be decided, so it stands in no list.
+ */
+export async function tellAdminsOfNewGroup(creator: Person, group: NewGroup): Promise<void> {
+  await tellAdmins(
+    'new-local-group',
+    newLocalGroupSubject(group.name),
+    async () =>
+      NewLocalGroupEmail({
+        group: group.name,
+        place: group.place,
+        creator: greetingNameOf(creator.name),
+        url: `${env.BETTER_AUTH_URL}${groupPath(group)}`,
+      }),
+    '[hub] the admins could not be told of a new local group',
+    { limit: REQUEST_MAILS_PER_DAY, windowMs: 24 * 60 * 60 * 1000 },
   )
 }
 

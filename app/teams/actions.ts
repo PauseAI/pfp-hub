@@ -4,28 +4,27 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { createCommunity, requestLocalGroup } from '@/data/teams'
-import { ensureGroupDiscordLogged } from '@/lib/discord'
-import { tellAdminsOfRequest } from '@/lib/hub'
+import { tellAdminsOfNewGroup, tellAdminsOfRequest } from '@/lib/hub'
 import { becomeGroupPath, groupPath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { readCommunity, readLocalGroupRequest } from '@/lib/teams'
 import { oneLine } from '@/lib/text'
 
-// What only a team has (the project ",create hub v2", Spec 14.8, 15, 17; P 18, 19): creating a
+// What only a team has (the project ",create hub v2", Spec 14.8, 15, 19; P 18, 19): creating a
 // local community, and a community's application to become a local group. Joining, applying,
 // leaving and withdrawing are app/projects/actions.ts, for projects and teams alike.
 
 /**
- * "Create community" (rule 42): the community exists, its creator is in it, and its page
- * opens. The bot makes its Discord role and private channel after the response (Spec 17), and
- * gives the role to its creator.
+ * "Create local group" (rule 42): a forming local group exists, its creator is in it, and its
+ * page opens. Every admin is emailed after the response (Spec 19), once: not for the same form
+ * sent twice. It gets no Discord role or channel (Spec 17.3).
  */
 export async function createLocalCommunity(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const read = readCommunity(formData)
   const community = read && (await createCommunity(person, read))
   if (!community) redirect('/teams/new?error=1')
-  after(() => ensureGroupDiscordLogged(community.id))
+  if (community.created) after(() => tellAdminsOfNewGroup(person, community))
   revalidatePath('/', 'layout')
   redirect(groupPath(community))
 }
