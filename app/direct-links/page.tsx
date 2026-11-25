@@ -11,7 +11,7 @@ import { eventDayLabel } from '@/lib/format'
 import { isProject } from '@/lib/kinds'
 import { directLinkPath, profilePath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
-import { endDirectLink, makeLink } from './actions'
+import { endDirectLink, makeLink, saveLastDay } from './actions'
 
 const STATE = { open: null, over: 'Its last day has passed', ended: 'Ended' }
 
@@ -41,12 +41,15 @@ const dayFrom = (days: number) =>
 // form makes one, with a label for the admins, the page it leads on to (a project, which it
 // also enrolls in: rule 49; a team; none: Projects) and its last day, a week on unless they
 // change it (`LINK_DAYS`). Below, every link: its address to copy, what it does with the page
-// it was made for (`pageLine`), who came in through it, and End, which lets nobody in from then.
+// it was made for (`pageLine`), its last day to change until it is ended (one whose last day
+// has passed lets in again with a later one), who came in through it, and End, which lets
+// nobody in from then.
 export default async function DirectLinksPage({ searchParams }: PageProps<'/direct-links'>) {
   const person = await requireInHub()
   const [links, pages] = await Promise.all([listLinks(person), listLinkPages(person)])
   if (!links || !pages) notFound()
   const { error } = await searchParams
+  const today = hubToday()
 
   return (
     <HubFrame person={person}>
@@ -84,7 +87,7 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
           type="date"
           defaultValue={dayFrom(LINK_DAYS)}
           required
-          min={hubToday()}
+          min={today}
         />
         <div>
           <button className={button.ink} data-testid="create-link">
@@ -104,7 +107,7 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
                     <span className="block text-[15px] text-muted" data-testid="link-does">
                       {[
                         pageLine(link),
-                        STATE[link.state] ?? `through ${eventDayLabel(link.lastDay)}`,
+                        STATE[link.state] ?? `through ${eventDayLabel(link.lastDay, today)}`,
                       ]
                         .filter(Boolean)
                         .join(' · ')}
@@ -127,6 +130,31 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
                     {env.BETTER_AUTH_URL}
                     {directLinkPath(link.token)}
                   </p>
+                )}
+                {link.state !== 'ended' && (
+                  <form
+                    action={saveLastDay}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-4 py-2.5"
+                    data-testid="last-day-form"
+                  >
+                    <input type="hidden" name="link" value={link.id} />
+                    <label htmlFor={`last-day-${link.id}`} className="text-[15px] font-bold">
+                      Last day
+                    </label>
+                    <input
+                      id={`last-day-${link.id}`}
+                      name="lastDay"
+                      type="date"
+                      defaultValue={link.lastDay}
+                      required
+                      min={today}
+                      className="border-2 border-ink bg-paper px-2 py-1 text-[15px] focus:border-blue focus:outline-none"
+                      data-testid="last-day"
+                    />
+                    <button className={button.tool} data-testid="save-last-day">
+                      Save
+                    </button>
+                  </form>
                 )}
                 {link.people.length > 0 && (
                   <p className="border-t border-line px-4 py-2.5 text-[15px]" data-testid="came-in">

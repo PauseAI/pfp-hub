@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { createLink, endLink } from '@/data/direct-links'
+import { changeLastDay, createLink, endLink } from '@/data/direct-links'
 import { hubToday, isDay } from '@/lib/days'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
@@ -27,6 +27,20 @@ export async function makeLink(formData: FormData): Promise<void> {
   })
   revalidatePath('/', 'layout')
   redirect(link ? '/direct-links' : '/')
+}
+
+/**
+ * Save of a link's last day, beside a link that has not been ended: today or later. For a day
+ * that no form sent, and for anybody but an admin (rule 25), nothing changes.
+ */
+export async function saveLastDay(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const lastDay = oneLine(formData.get('lastDay'))
+  if (isDay(lastDay) && lastDay >= hubToday()) {
+    await changeLastDay(person, oneLine(formData.get('link')), lastDay)
+  }
+  revalidatePath('/', 'layout')
+  redirect('/direct-links')
 }
 
 /** End, beside a link that lets people in: it lets nobody in from now. */

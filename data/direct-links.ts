@@ -9,8 +9,8 @@ import { IN_HUB, isAdmin, joinableBy, SHOWN } from './rules'
 
 // Direct links (the project ",create hub v2", Spec 8; rules 25 and 49): a link that lets
 // into the hub whom a human has vetted already, the attendees of an event, say. An admin makes
-// one, with the page it leads on to and its last day, sees who came in through it, and ends
-// it. Whoever opens it signed in gets in with one click; whoever is not asks for a sign-in
+// one, with the page it leads on to and its last day, sees who came in through it, gives it
+// another last day until it ends it, and ends it. Whoever opens it signed in gets in with one click; whoever is not asks for a sign-in
 // link that carries its invitation (data/sign-in-links.ts), so that only a proven address gets
 // in. Whoever an admin rejected or took out of the hub in the last 30 days it turns away, by
 // either way (`turnedAway` in data/hub.ts): they get the application, as without a link. A
@@ -232,6 +232,25 @@ export async function listLinks(person: Person) {
       state: endedAt ? 'ended' : day < today ? 'over' : 'open',
     } as const
   })
+}
+
+/**
+ * Rule 25: an admin gives a direct link that has not been ended another last day, `lastDay`
+ * (YYYY-MM-DD, today or later: the caller's to check), later or sooner, at the same address:
+ * one whose last day has passed lets people in again. False, changing nothing, for anybody
+ * else and for one that has ended, which stays so.
+ */
+export async function changeLastDay(
+  person: Person,
+  linkId: string,
+  lastDay: string,
+): Promise<boolean> {
+  if (!isAdmin(person)) return false
+  const { count } = await prisma.directLink.updateMany({
+    where: { id: linkId, endedAt: null },
+    data: { lastDay: new Date(lastDay) },
+  })
+  return count > 0
 }
 
 /**
