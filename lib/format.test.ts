@@ -128,4 +128,10 @@ describe('days', () => {
     expect(eventDayLabel('2026-12-03')).toBe('Thu, Dec 3')
     expect(eventDayLabel('2026-11-23')).toBe('Mon, Nov 23')
   })
+
+  it('adds the year of a day in another year than today’s', () => {
+    expect(eventDayLabel('2026-11-27', '2026-11-25')).toBe('Fri, Nov 27')
+    expect(eventDayLabel('2099-12-31', '2026-11-25')).toBe('Thu, Dec 31, 2099')
+    expect(eventDayLabel('2027-01-04', '2026-12-30')).toBe('Mon, Jan 4, 2027')
+  })
 })

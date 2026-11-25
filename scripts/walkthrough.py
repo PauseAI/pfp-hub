@@ -245,6 +245,8 @@ def checks(w, state, path):
     if state == "admin" and path == "/direct-links":
         expect(w.tid("link")).to_have_count(3)
         expect(w.tid("end-link")).to_have_count(1)
+        # Its last day, to change, beside each but the one an admin ended.
+        expect(w.tid("last-day-form")).to_have_count(2)
         expect(w.tid("came-in")).to_contain_text("Isaac Brennan")
         # What each does now: the one that lets people in enrolls, the two that let nobody in name no page.
         expect(w.tid("link-does")).to_have_text(
@@ -1776,6 +1778,13 @@ def journey(browser, width, options, shots, errors, emails):
     newcomer.close()
     admin.goto("/direct-links")
     expect(made.get_by_test_id("came-in")).to_contain_text("Theo Lindgren")
+    # A link whose last day has passed: a later one lets people in through it again, at the same address.
+    over = admin.tid("link").filter(has_text="Local groups info session")
+    over.get_by_test_id("last-day").fill("2099-12-31")
+    over.get_by_test_id("save-last-day").click()
+    expect(over.get_by_test_id("link-does")).to_have_text("through Thu, Dec 31, 2099")
+    expect(over.get_by_test_id("link-address")).to_contain_text("/join/seed-info-session")
+    admin.shot("journey-direct-link-last-day")
     admin.close()
 
 

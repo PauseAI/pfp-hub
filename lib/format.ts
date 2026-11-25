@@ -57,12 +57,16 @@ export function dayOf(date: Date): string {
   })
 }
 
-/** The day of an event, with its weekday: "Thu, Dec 3". */
-export function eventDayLabel(day: string): string {
+/**
+ * The day of an event, with its weekday: "Thu, Dec 3". Given the hub's `today`, also its year
+ * where that is another: "Thu, Dec 31, 2099".
+ */
+export function eventDayLabel(day: string, today?: string): string {
   return new Date(day).toLocaleDateString('en-US', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
+    ...(today && day.slice(0, 4) !== today.slice(0, 4) && { year: 'numeric' }),
     timeZone: 'UTC',
   })
 }

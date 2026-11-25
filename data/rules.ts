@@ -118,7 +118,9 @@ import type { Person } from './people'
  *     invitation back, unless another acceptance or a group they lead still carries it.
  * 25. A direct link lets in, as a trial member, whoever opens it signed in or signs in with a
  *     link that carries its invitation, through its last day and until an admin ends it.
- *     Admins alone make one, read them with who came in through each, and end one. It leads
+ *     Admins alone make one, read them with who came in through each, give one that has not
+ *     been ended another last day (one whose last day has passed then lets in again), and end
+ *     one, which stays ended. It leads
  *     on to a page the newcomer opens or to none: a team, or a project that takes people, and
  *     neither a template nor anything hidden, as that page stands when the link is opened. It
  *     turns away whoever an admin rejected or took out of the hub in the last 30 days, also

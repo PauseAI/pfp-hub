@@ -6,6 +6,7 @@ import { hasAnswers, type Answers } from '@/lib/profile'
 import { currentAnnouncement, getAnnouncement, setAnnouncement } from './announcement'
 import { deleteOwnAccount, ownAccount } from './deletion'
 import {
+  changeLastDay,
   createLink,
   endLink,
   enterByLink,
@@ -215,6 +216,10 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     endLink: async (person) => {
       const link = await prisma.directLink.findFirstOrThrow()
       return endLink(person, link.id)
+    },
+    changeLastDay: async (person) => {
+      const link = await prisma.directLink.findFirstOrThrow()
+      return changeLastDay(person, link.id, '2099-12-31')
     },
     inCommunity: (person) => inCommunity(person),
     listProjects: async (person) =>
@@ -791,6 +796,34 @@ describe('rule 25: a direct link lets in whoever opens it signed in, until it en
     // Through its last day, a day of the hub's, it still does.
     await link({ token: 'today', lastDay: new Date(new Date().toISOString().slice(0, 10)) })
     expect(await enterByLink(person, 'today')).toEqual({ to: null })
+  })
+
+  it('lets admins alone give one that has not been ended another last day, at the same address', async () => {
+    const day = (link: { id: string }) =>
+      prisma.directLink.findUniqueOrThrow({ where: { id: link.id }, select: { lastDay: true } })
+    const workshop = await link({ token: 'workshop' })
+    for (const person of [lead, member]) {
+      expect(await changeLastDay(person, workshop.id, '2030-01-01')).toBe(false)
+    }
+    expect(await day(workshop)).toEqual({ lastDay: new Date('2099-01-01') })
+    // Sooner, or later.
+    expect(await changeLastDay(admin, workshop.id, '2030-01-01')).toBe(true)
+    expect(await day(workshop)).toEqual({ lastDay: new Date('2030-01-01') })
+    // One whose last day has passed lets people in again, through the same secret.
+    const over = await link({ token: 'over', lastDay: new Date(Date.now() - 2 * DAY) })
+    const person = await createPerson({ standing: 'signed_up' })
+    expect(await enterByLink(person, 'over')).toBeNull()
+    expect(await changeLastDay(admin, over.id, '2099-12-31')).toBe(true)
+    expect((await listLinks(admin))!.find(({ id }) => id === over.id)).toMatchObject({
+      state: 'open',
+      lastDay: '2099-12-31',
+    })
+    expect(await enterByLink(person, 'over')).toEqual({ to: null })
+    expect(await fresh(person)).toMatchObject({ standing: 'trial', directLinkId: over.id })
+    // One that an admin ended stays ended.
+    const ended = await link({ token: 'ended', endedAt: new Date() })
+    expect(await changeLastDay(admin, ended.id, '2099-12-31')).toBe(false)
+    expect(await findOpenLink('ended')).toBeNull()
   })
 
   it('lets in whoever signs in with a link that carries its invitation, while it lets people in', async () => {
