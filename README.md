@@ -394,10 +394,11 @@ Every page comes with a Content-Security-Policy (`lib/csp.ts`; `proxy.ts` sends 
 
 ## Dependencies
 
-`npm audit` is quiet since 2026-11-17, with two packages that the hub's own dependencies bring along replaced by `overrides` in `package.json`. Nothing a request sends reaches either: they merge the hub's own settings, when an email's text is made and when Prisma's command line starts. Take an entry out once the dependency above it has caught up, and see that `npm audit` stays quiet about it.
+`npm audit` is quiet since 2026-11-17, with three packages that the hub's own dependencies bring along replaced by `overrides` in `package.json` (the third on 2026-11-27). Nothing a request sends reaches any of them: they merge or read the hub's own settings, when an email's text is made and when Prisma's command line starts. Take an entry out once the dependency above it has caught up, and see that `npm audit` stays quiet about it.
 
 1. `@react-email/render` 2.2.0, where `@react-email/components` pins 2.0.6: it makes an email's text with `html-to-text` 10, which no longer uses `deepmerge` (GHSA-gcqx-w48m-w2h4; no release of `deepmerge` fixes it). Every email of the hub came out the same with both, HTML and text (2026-11-12). Out once `@react-email/components` asks for 2.2.0 or later itself.
 2. `deepmerge-ts` 8, where `@prisma/config` pins 7.1.5 (GHSA-ggr8-5vv4-36mx): Prisma's command line merges its configuration with it. Out with Prisma 7.10.1 or later, which is a migration of its own.
+3. `effect` 3.22, where `@prisma/config` pins 3.21.0 (GHSA-7589-6fvf-x4pw, a regular expression of `Schema.TemplateLiteral` that can take very long): Prisma's command line reads its configuration with it, at every start (`npm run migrate`). Out once a Prisma release asks for 3.22.1 or later itself; none does yet (7.10.1 pins 3.20.0).
 
 ## Production
 
