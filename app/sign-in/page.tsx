@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
-import { pageAfterSignIn } from '@/lib/links'
+import { pageAfterSignIn, withNext } from '@/lib/links'
+import { signsInLocally } from '@/lib/local-sign-in'
 import { currentPerson } from '@/lib/session'
 import { LinkRequestForm, SignInFrame, SignUpLine } from './frame'
 
@@ -14,6 +15,10 @@ export default async function SignInPage({ searchParams }: PageProps<'/sign-in'>
   const { sent, deleted, error, next: asked } = await searchParams
   const next = pageAfterSignIn(asked)
   if (await currentPerson()) redirect(next)
+  // `npm run local`: signed in at once as the seed's admin (lib/local-sign-in.ts).
+  if (!sent && !deleted && !error && (await signsInLocally())) {
+    redirect(withNext('/sign-in/local', next))
+  }
   if (sent || deleted) {
     return (
       <SignInFrame>

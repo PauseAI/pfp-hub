@@ -2,7 +2,9 @@
 // v2", Spec 22). It starts the local Postgres (docker compose), brings it to the latest
 // migration, fills it with the invented world (scripts/seeding.ts), prints a sign-in link for
 // each of the people to look at it as, and starts the hub. `-- --keep` leaves the database
-// as it is, so that what was changed by hand stays, and only prints fresh links.
+// as it is, so that what was changed by hand stays, and only prints fresh links. Any page
+// opens signed in as the seed's admin, in any browser (lib/local-sign-in.ts):
+// `LOCAL_SIGN_IN_AS=<name>@seed.example` signs in as somebody else, `off` leaves it signed out.
 //
 // Nothing here reaches beyond this machine: without `RESEND_API_KEY` every email is printed
 // to this terminal instead of being sent, and without the `DISCORD_*` values Discord is off.
@@ -38,15 +40,21 @@ async function main() {
     links.push(`${state.padEnd(16)} ${PEOPLE[key].name}: ${shows}\n  ${link}\n`)
   }
   await prisma.$disconnect()
+  process.env.LOCAL_SIGN_IN_AS ??= emailOf('renee')
+  const as = process.env.LOCAL_SIGN_IN_AS
 
-  console.log(`\nHub v2 at ${url.origin}, with invented people. Sign in as:\n`)
+  console.log(`\nHub v2 at ${url.origin}, with invented people.`)
+  console.log(!as || as === 'off' ? 'Sign in as:\n' : `Any page opens signed in as ${as}. Or as:\n`)
   console.log(links.join('\n'))
   console.log(
     'Each link signs in once, in the browser that opens it: one private window per person\n' +
       'shows several side by side. A fresh link: npm run sign-in-link -- <name>@seed.example\n',
   )
 
-  const hub = spawn('npx', ['next', 'dev', '-p', url.port || '3000'], { stdio: 'inherit' })
+  // At the address of `BETTER_AUTH_URL` alone, not on the network too: whoever opens a page is
+  // signed in at once.
+  const args = ['next', 'dev', '-H', url.hostname, '-p', url.port || '3000']
+  const hub = spawn('npx', args, { stdio: 'inherit' })
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => hub.kill(signal))
   hub.on('exit', (code) => process.exit(code ?? 0))
 }
