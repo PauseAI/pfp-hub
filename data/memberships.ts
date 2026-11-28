@@ -1,10 +1,11 @@
 import { Prisma, type GroupKind } from '@/generated/prisma/client'
-import { isProject, isTeam, PROJECTS } from '@/lib/kinds'
+import { isProject, isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
 import { START_A_GROUP_SLUG } from '@/lib/links'
 import { listReviewerEmails, type Person } from './people'
 import { prisma } from './prisma'
 import {
   canManage,
+  IN_HUB,
   inHub,
   isAdmin,
   joinableBy,
@@ -20,7 +21,8 @@ import {
 
 // Where a membership begins and ends (for the Discord roles: README, Discord): it begins in
 // `decide` (Accept), in `joinOpen` (Join, of what anybody joins), in `admitAdmin` (an admin's
-// Join of what others apply to), in `enterByLink` of data/direct-links.ts (a direct link to a
+// Join of what others apply to), in `addMember` (an admin's "Add a member" in a team's Manage:
+// rule 51), in `enterByLink` of data/direct-links.ts (a direct link to a
 // project: rule 49) and, for a lead, in `addGroup`, `updateSettings` and
 // `makeLocalGroup` of data/manage.ts (a community's lead, named or accepted with its
 // application: data/requests.ts); it ends in `undoDecision` (Undo of an acceptance: rejecting someone accepted
@@ -121,18 +123,15 @@ export async function listMembers(person: Person, groupId: string) {
     select: {
       trial: true,
       manager: { select: { userId: true } },
-      user: { select: { id: true, name: true, discordUserId: true } },
+      user: { select: { id: true, name: true } },
     },
   })
-  // Who has connected Discord: for those who manage the group (Spec 18).
-  const manages = canManage(person, group)
-  return members.map(({ trial, manager, user: { discordUserId, ...user } }) => ({
+  return members.map(({ trial, manager, user }) => ({
     ...user,
     /** A team's trial team member (rule 41). */
     trial,
     /** A project's manager (rule 29). */
     manager: manager !== null,
-    discord: manages && discordUserId !== null,
   }))
 }
 
@@ -150,6 +149,59 @@ export async function makeTeamMember(
     data: { trial: false },
   })
   return count > 0
+}
+
+/**
+ * Rule 51: what an admin adds people to: a team (a local group, forming or established, a
+ * national team) that is not hidden.
+ */
+const ADDS_TO = { kind: { in: [...TEAMS] }, hidden: false } satisfies Prisma.GroupWhereInput
+
+/** Rule 51: whom an admin adds to it: whoever is in the hub and is neither in it nor its lead. */
+const addableTo = (groupId: string) =>
+  ({
+    ...IN_HUB,
+    memberships: { none: { groupId, status: 'member' } },
+    ledGroups: { none: { id: groupId } },
+  }) satisfies Prisma.UserWhereInput
+
+/** How many people "Add a member" shows for a name: the first by name. */
+const ADDABLE_MAX = 20
+
+/**
+ * Rule 51: whom an admin may add to a team (`ADDS_TO`), of those whose name holds `name`,
+ * capitals aside: by name, at most `ADDABLE_MAX`, each with where they live. Null for anybody
+ * but an admin, and for anything but such a team.
+ */
+export async function listAddable(person: Person, groupId: string, name: string) {
+  if (!isAdmin(person)) return null
+  const team = await prisma.group.count({ where: { id: groupId, ...ADDS_TO } })
+  if (team === 0) return null
+  return prisma.user.findMany({
+    where: { ...addableTo(groupId), name: { contains: name, mode: 'insensitive' } },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    take: ADDABLE_MAX,
+    select: { id: true, name: true, zip: true, state: true },
+  })
+}
+
+/**
+ * Rule 51: an admin adds someone who is in the hub to a team that is not hidden: a team member
+ * at once, as a lead who is named is (rule 41), also where others apply, where an application
+ * of theirs, waiting or rejected, is settled as accepted by the admin (`admit`). Their Discord
+ * role begins (the caller's `syncRolesLogged`); nobody is emailed. False, changing nothing, for
+ * anybody else, for whoever is outside the hub, in the team already or its lead, and for
+ * anything but such a team.
+ */
+export async function addMember(person: Person, groupId: string, userId: string): Promise<boolean> {
+  if (!isAdmin(person)) return false
+  const [team, addable] = await Promise.all([
+    prisma.group.count({ where: { id: groupId, ...ADDS_TO } }),
+    prisma.user.count({ where: { id: userId, ...addableTo(groupId) } }),
+  ])
+  if (team === 0 || addable === 0) return false
+  await prisma.$transaction(admit(userId, groupId, person.id))
+  return true
 }
 
 /**

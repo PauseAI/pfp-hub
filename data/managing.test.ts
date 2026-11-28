@@ -12,10 +12,12 @@ import {
   updateTask,
 } from './manage'
 import {
+  addMember,
   applyTo,
   decide,
   joinOpen,
   leave,
+  listAddable,
   listLeadApplications,
   listMembers,
   makeTeamMember,
@@ -38,8 +40,8 @@ import {
 import { countAllWaiting, decideGroupRequest, listGroupRequests } from './requests'
 import { getTeam, requestLocalGroup } from './teams'
 
-// One test per rule of Manage and the admins' one list (data/rules.ts, 44 to 48, and what 13
-// and 35 got with them; the project ",create hub v2", Spec 14.1, 14.3, 15, 18, 19), on a small
+// One test per rule of Manage and the admins' one list (data/rules.ts, 44 to 48 and 51, and
+// what 13 and 35 got with them; the project ",create hub v2", Spec 14.1, 14.3, 15, 18, 19), on a small
 // world: an admin; a national team with its lead, a team member and a trial team member, and a
 // project of the team; a collab of its creator's with one member; a quest whose lead an admin
 // named, with a step that asks for a report; a local community of its creator's with two
@@ -778,5 +780,75 @@ describe('rule 5: admins find what no list has', () => {
         ['rally', false],
       ])
     }
+  })
+})
+
+describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-29)', () => {
+  const names = async (person: Person, group: { id: string }, name: string) =>
+    (await listAddable(person, group.id, name))?.map((one) => one.name) ?? null
+
+  it('finds by name whoever is in the hub and not in the team, and adds them: a team member at once', async () => {
+    await createPerson({ name: 'Strangeway', standing: 'applied' })
+    // Capitals aside, a part of the name; not whoever is outside the hub, in the team already
+    // (a trial team member too) or its lead.
+    expect(await names(admin, comms, 'STRANGE')).toEqual(['Stranger'])
+    expect(await names(admin, comms, 'lead')).toEqual(['Quest Lead'])
+    expect(await names(admin, comms, 'team')).toEqual([])
+    expect(await names(admin, comms, 'trial')).toEqual([])
+    expect(await names(admin, community, 'neigh')).toEqual([])
+    expect(await names(admin, community, 'creat')).toEqual(['Creator'])
+
+    expect(await addMember(admin, comms.id, stranger.id)).toBe(true)
+    expect(await membership(stranger, comms)).toMatchObject({
+      status: 'member',
+      trial: false,
+      decidedById: admin.id,
+    })
+    expect((await getTeam(stranger, 'comms'))?.role).toBe('member')
+    expect(await names(admin, comms, 'strange')).toEqual([])
+    // Once more: they are in it.
+    expect(await addMember(admin, comms.id, stranger.id)).toBe(false)
+    // A forming local group, and an established one, the same.
+    expect(await addMember(admin, community.id, creator.id)).toBe(true)
+    expect((await getTeam(creator, 'asheville'))?.role).toBe('member')
+    const greenville = await createGroup({
+      kind: 'local_group',
+      byApplication: false,
+      slug: 'greenville',
+      leadId: lead.id,
+    })
+    expect(await addMember(admin, greenville.id, helper.id)).toBe(true)
+    expect((await getTeam(helper, 'greenville'))?.role).toBe('member')
+  })
+
+  it('settles an application of theirs, waiting or rejected, as accepted by the admin', async () => {
+    expect(await applyTo(stranger, comms.id, 'Please')).not.toBeNull()
+    expect(await addMember(admin, comms.id, stranger.id)).toBe(true)
+    expect(await membership(stranger, comms)).toMatchObject({
+      status: 'member',
+      trial: false,
+      applicationText: 'Please',
+      decidedById: admin.id,
+    })
+    expect(await applyTo(helper, comms.id, 'Me too')).not.toBeNull()
+    await decide(lead, (await membership(helper, comms))!.id, 'rejected')
+    expect(await addMember(admin, comms.id, helper.id)).toBe(true)
+    expect(await membership(helper, comms)).toMatchObject({ status: 'member', trial: false })
+  })
+
+  it('lets nobody else, and adds nobody outside the hub, to a hidden team or to a project', async () => {
+    const before = await prisma.membership.count()
+    for (const person of [lead, teamMember, founder, stranger]) {
+      expect(await addMember(person, comms.id, helper.id)).toBe(false)
+      expect(await listAddable(person, comms.id, 'Helper')).toBeNull()
+    }
+    const outside = await createPerson({ name: 'Outside', standing: 'invited' })
+    expect(await addMember(admin, comms.id, outside.id)).toBe(false)
+    expect(await addMember(admin, merch.id, stranger.id)).toBe(false)
+    expect(await listAddable(admin, merch.id, 'Stranger')).toBeNull()
+    await prisma.group.update({ where: { id: comms.id }, data: { hidden: true } })
+    expect(await addMember(admin, comms.id, stranger.id)).toBe(false)
+    expect(await listAddable(admin, comms.id, 'Stranger')).toBeNull()
+    expect(await prisma.membership.count()).toBe(before)
   })
 })

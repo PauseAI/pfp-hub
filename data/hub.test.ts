@@ -49,11 +49,13 @@ import {
   updateTask,
 } from './manage'
 import {
+  addMember,
   admitAdmin,
   applyTo,
   decide,
   joinOpen,
   leave,
+  listAddable,
   listApplications,
   listLeadApplications,
   listMembers,
@@ -308,8 +310,11 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     createCommunity: (person) => createCommunity(person, { town: 'Mine', description: '' }),
     requestLocalGroup: (person) => requestLocalGroup(person, 'their-community', person.id, 'Mine'),
     listOwnCommunities: (person) => listOwnCommunities(person),
-    // Manage and the admins' one list (rules 44 to 48).
+    // Manage and the admins' one list (rules 44 to 48, 51).
     makeTeamMember: (person) => makeTeamMember(person, group.id, member.id),
+    // Someone in the hub who is not in the group: the admin.
+    listAddable: (person) => listAddable(person, group.id, 'Admin'),
+    addMember: (person) => addMember(person, group.id, admin.id),
     // A member of the quest they are in, themselves: as an admin they would manage it.
     setManager: (person) => setManager(person, open.id, person.id, true),
     listLeadApplications: (person) => listLeadApplications(person),

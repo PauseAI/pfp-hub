@@ -258,6 +258,15 @@ import type { Person } from './people'
  *     acceptance, its Undo and being named a lead leave them as they are (24), and a direct
  *     link lets them in like anyone outside the hub (25).
  *
+ * An admin adds a member to a team (data/memberships.ts; since 2026-11-29), tested in
+ * managing.test.ts:
+ *
+ * 51. Admins alone add someone who is in the hub to a team that is not hidden (a local group,
+ *     forming or established, or a national team), finding them by name among whoever is in
+ *     the hub and not in the team: a team member at once, as a lead who is named is (41), also
+ *     where others apply, where an application of theirs, waiting or rejected, is settled as
+ *     accepted by the admin. Nobody is emailed.
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).

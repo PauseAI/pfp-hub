@@ -78,6 +78,15 @@ export const ABOUT_MAX = 2000
 
 const length = (text: string) => Array.from(text).length
 
+/**
+ * The name "Add a member" looks for, or a part of one (data/rules.ts, rule 51): one line, no
+ * longer than a name may be. A longer one, which its form does not send, looks for nothing.
+ */
+export function readSought(value: unknown): string {
+  const name = oneLine(value)
+  return length(name) <= NAME_MAX ? name : ''
+}
+
 /** An answer of text: null for none, or for one that is too long. */
 function answer(form: FormData, field: string): string | null {
   const text = lines(form.get(field))
