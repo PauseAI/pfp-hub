@@ -466,12 +466,14 @@ async function main() {
     !home.html.includes('Add to the hub') && (await page('/manage')).status === 404,
   )
   // An admin creates a project as anyone does, with "Create a project": a quest that anybody
-  // joins. It is unlisted until an admin lists it in its Manage.
+  // joins, shared with only the people they invite (the list "Share with", whose first option
+  // a browser sends). It is unlisted until an admin lists it in its Manage.
   const projectForm = formOf((await pageAs('/projects/new', admin)).html, 'create-project-form')
   projectForm.set('name', 'Social media')
   projectForm.set('kind', 'quest')
   projectForm.set('join', 'open')
   projectForm.set('description', 'Do it **now**')
+  projectForm.set('share', 'private')
   const createdProject = await post('/projects/new', projectForm, { cookie: admin })
   // The one project of the checks below; the quest that came with the migrations is the other.
   const group = (columns) => sql(`select ${columns} from groups where slug = 'social-media'`)
