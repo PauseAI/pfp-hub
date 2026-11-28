@@ -26,8 +26,8 @@ done, a report, a task taken and done on its page, an application with its creat
 Leave, a project created from a template picked in its form, its request to be listed, and "End project". And `teams`
 goes through Teams (P 17 to 19): the local group nearby, a forming one, joined with one click from Teams, and left; a
 local group created, a project of it from a template, and its application to become established; an application to a
-team, withdrawn, sent again and accepted by its lead; the application to lead a local group; and a local group's old
-address; a forming group's member editing its texts in its Manage. Last, `manage` goes through Manage and the admins'
+national team, withdrawn and sent again; the application to lead a local group; an established local group joined with
+one click too; and a local group's old address; a forming group's member editing its texts in its Manage. Last, `manage` goes through Manage and the admins'
 screens (Spec 14.1, 15, 18, 19) as a project's creator, a team's lead and an admin: a collab's tasks in their form, an
 application accepted, "End project" and its way back; "Make team member" and Remove; the admins' one list with a
 request to list a project, a forming group's application to become established and an application to lead one, each
@@ -140,7 +140,7 @@ PAGES = {
         "/projects/t-shirts-and-stickers",
         "/teams/greenville",
     ],
-    "direct-link": ["/apply", "/me", "/teams", "/teams/greenville", "/teams/greenville/apply"],
+    "direct-link": ["/apply", "/me", "/teams", "/teams/greenville"],
     "team-lead": [
         "/teams",
         "/teams/community-engagement",
@@ -470,12 +470,13 @@ def teams_checks(w, state, path):
         # Spec 21.2: no local group near you on Projects; Teams has it at its top.
         expect(w.tid("nearby")).to_have_count(0)
     if path == "/teams" and state == "direct-link":
-        # The local group nearby: an established one, joined by application.
+        # The local group nearby: an established one, joined with one click as a forming one is (since 2026-11-28).
         near = w.tid("local").get_by_test_id("nearby").first
         expect(near).to_contain_text("People for a Pause Greenville")
         expect(near.get_by_test_id("stamp")).to_have_text("Local group")
         expect(near.get_by_test_id("status")).to_have_text("Established")
-        expect(near.get_by_test_id("apply")).to_have_attribute("href", "/teams/greenville/apply")
+        expect(near.get_by_test_id("join")).to_be_visible()
+        expect(near.get_by_test_id("apply")).to_have_count(0)
     if path == "/teams":
         local = w.tid("local")
         # P 18: the title alone, without a chip above it; "All local groups" in blue (Spec 21.7).
@@ -506,8 +507,8 @@ def teams_checks(w, state, path):
             # Spec 12: one name, "Local group", and how far each is beside it.
             expect(local.get_by_test_id("nearby").get_by_test_id("stamp")).to_have_text(["Local group", "Local group"])
             expect(local.get_by_test_id("nearby").get_by_test_id("status")).to_have_text(["Forming", "Established"])
-            expect(local.get_by_test_id("nearby").first.get_by_test_id("join")).to_be_visible()
-            expect(local.get_by_test_id("nearby").last.get_by_test_id("apply")).to_be_visible()
+            expect(local.get_by_test_id("nearby").get_by_test_id("join")).to_have_count(2)
+            expect(local.get_by_test_id("nearby").get_by_test_id("apply")).to_have_count(0)
             expect(local.get_by_test_id("create-community")).to_have_text("Create a local group")
         if state == "active":
             # P 18: your teams, each with what you are there; whoever is in a local group creates no second.
@@ -619,7 +620,8 @@ def teams_checks(w, state, path):
     if state == "member" and path == "/teams/greenville":
         expect(w.tid("page-head").get_by_test_id("status")).to_have_text("Established")
         expect(w.tid("lead")).to_have_text("Walt Hensley")
-        expect(w.tid("apply")).to_have_attribute("href", "/teams/greenville/apply")
+        expect(w.tid("join")).to_be_visible()
+        expect(w.tid("apply")).to_have_count(0)
     if state == "team-lead" and path == "/teams/community-engagement":
         expect(w.tid("page-head")).to_contain_text("Lead")
         expect(w.tid("manage").get_by_test_id("waiting")).to_have_text("2")
@@ -649,7 +651,7 @@ def teams_checks(w, state, path):
             ["People for a Pause Greenville on Discord", "Local organizing on Discord"]
         )
     if state == "admin" and path == "/teams/greenville":
-        # Rule 17: an admin joins at once what others apply to.
+        # An admin joins a local group as anyone does, with one click.
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("apply")).to_have_count(0)
 
@@ -658,7 +660,7 @@ def manage_checks(w, state, path):
     """Manage and the admins' screens (Spec 14.1, 15, 18, 19), as the seed's lead, creator and admin meet them."""
     if state == "admin" and path == "/":
         # Spec 19: the count of all that waits: eight applications, and one request of each of the four kinds.
-        expect(w.tid("applications-link").get_by_test_id("waiting")).to_have_text("13")
+        expect(w.tid("applications-link").get_by_test_id("waiting")).to_have_text("12")
     if state == "admin" and path == "/applications":
         # Spec 19: first what waits for the core team, each decided here; then the rest, by what was applied to.
         expect(w.page.locator("h2")).to_have_text(
@@ -691,12 +693,10 @@ def manage_checks(w, state, path):
         expect(named).to_contain_text("Your local group")
         expect(named).to_contain_text("People for a Pause Asheville")
         expect(lead).not_to_contain_text("Your local group")
-        # Spec 12: an established group among what waits, with its status.
-        expect(w.tid("waiting-in").filter(has_text="People for a Pause Greenville")).to_contain_text(
-            "Established local group"
-        )
+        # No local group among what waits: anyone joins one with one click (since 2026-11-28).
+        expect(w.tid("waiting-in").filter(has_text="People for a Pause")).to_have_count(0)
         # The applications to lead a local group stand in their own part, the other vacancy's with the rest.
-        expect(w.tid("waiting-in")).to_have_count(5)
+        expect(w.tid("waiting-in")).to_have_count(4)
         expect(w.tid("group-applications")).not_to_contain_text("Lead a local group")
     if state == "admin" and path == "/applications/past":
         # Spec 19: the past applications to the hub, newest first, to read: what was decided, when, by whom.
@@ -1379,26 +1379,27 @@ def teams(browser, width, options, shots, errors, emails):
     expect(new.tid("apply-form")).to_be_visible()
     new.close()
 
-    # A local group is joined by application, which its lead accepts in Manage: a trial team member (P 17.4).
+    # An established local group is joined with one click too, as a forming one is: a team member at once, with no
+    # application for its lead to decide (since 2026-11-28; a trial team member comes from a national team's
+    # application: `manage`).
     applicant = walk("direct-link")
     applicant.goto("/teams")
-    applicant.tid("local").get_by_test_id("nearby").first.get_by_test_id("apply").click()
-    applicant.tid("application-text").fill("I live ten minutes from the market.")
-    applicant.tid("send-application").click()
+    applicant.tid("local").get_by_test_id("nearby").first.get_by_test_id("join").click()
     expect(applicant.page).to_have_url(URL + "/teams/greenville")
-    lead = walk("group-lead")
-    lead.goto("/teams/greenville")
-    expect(lead.tid("manage").get_by_test_id("waiting")).to_have_text("2")
-    lead.tid("manage").click()
-    lead.tid("application").filter(has_text="Isaac Brennan").get_by_test_id("accept").click()
-    expect(lead.tid("decided-application").filter(has_text="Isaac Brennan")).to_contain_text("Accepted")
-    lead.close()
-    applicant.goto("/teams/greenville")
-    expect(applicant.tid("page-head")).to_contain_text("Trial team member")
-    expect(applicant.tid("members").locator("li").last).to_contain_text("Isaac Brennan · trial team member")
+    expect(applicant.tid("page-head")).to_contain_text("Team member")
+    expect(applicant.tid("page-head")).not_to_contain_text("Trial team member")
+    expect(applicant.tid("members")).to_contain_text("Isaac Brennan")
+    expect(applicant.tid("members")).not_to_contain_text("trial team member")
     expect(applicant.tid("create-project")).to_be_visible()
     expect(applicant.tid("card-saturday-market-table")).to_be_visible()
-    applicant.shot("teams-trial-team-member")
+    applicant.shot("teams-joined-established-group")
+    lead = walk("group-lead")
+    lead.goto("/teams/greenville")
+    expect(lead.tid("manage").get_by_test_id("waiting")).to_have_count(0)
+    lead.tid("manage").click()
+    expect(lead.tid("application")).to_have_count(0)
+    expect(lead.tid("manage-member").filter(has_text="Isaac Brennan")).to_be_visible()
+    lead.close()
     # In a local group now: Teams has "Join a local group".
     applicant.goto("/teams")
     expect(applicant.tid("local").locator("h2")).to_have_text("Join a local group")
@@ -1774,7 +1775,7 @@ def journey(browser, width, options, shots, errors, emails):
     newcomer.page.goto(address)
     newcomer.tid("join-hub").click()
     expect(newcomer.page).to_have_url(URL + "/teams/tulsa")
-    expect(newcomer.tid("apply")).to_be_visible()
+    expect(newcomer.tid("join")).to_be_visible()
     newcomer.close()
     admin.goto("/direct-links")
     expect(made.get_by_test_id("came-in")).to_contain_text("Theo Lindgren")

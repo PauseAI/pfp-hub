@@ -33,9 +33,8 @@ type Applied = {
 }
 
 /**
- * The apply page of what is joined by application (a project, a local group, a national
- * team): what whoever reviews expects, and its form. Its page has checked that the person may
- * apply.
+ * The apply page of what is joined by application (a project, a national team): what whoever
+ * reviews expects, and its form. Its page has checked that the person may apply.
  */
 export function ApplyView({
   person,

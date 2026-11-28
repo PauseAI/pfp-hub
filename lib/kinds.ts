@@ -35,8 +35,8 @@ export const TEAM_KINDS = {
 
 /**
  * How far a local group is (Spec 12), wherever its kind shows: a local community is one that
- * forms (anyone creates one, joined with one click, no lead), a local group of the data one
- * that is established (recognized, with a lead, joined by application).
+ * forms (anyone creates one, no lead), a local group of the data one that is established
+ * (recognized, with a lead). Both are joined with one click (since 2026-11-28).
  */
 export const LOCAL_STATUS = {
   local_community: 'Forming',
@@ -68,13 +68,14 @@ export function hasSteps(kind: GroupKind): boolean {
 export type Joining = { kind: GroupKind; byApplication: boolean; enrolls: Enrolls | null }
 
 /**
- * Whether it has a lead, whom admins name: whatever is joined by application but the vacancy,
- * whose applications the core team reviews. So a local group, a national team and a project
- * by application have one; a local community, a project anybody joins and a quest nobody
- * joins have none.
+ * Whether it has a lead, whom admins name: a team but a local community, and a project joined
+ * by application. So a local group (joined with one click since 2026-11-28), a national team
+ * and a project by application have one; a local community, a project anybody joins, a quest
+ * nobody joins and the vacancy, whose applications the core team reviews, have none.
  */
 export function hasLead({ kind, byApplication }: Pick<Joining, 'kind' | 'byApplication'>): boolean {
-  return byApplication && kind !== 'vacancy'
+  if (isTeam(kind)) return kind !== 'local_community'
+  return isProject(kind) && byApplication
 }
 
 /**

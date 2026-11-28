@@ -11,7 +11,6 @@ import {
   visibleTo,
 } from './rules'
 import { dayOfDate, hasPassed, hubToday, nextEventOf } from '@/lib/days'
-import { hasLead } from '@/lib/kinds'
 
 // Rule 1: what anyone signed in may read of a group.
 const publicFields = {
@@ -224,7 +223,8 @@ export async function getGroup(person: Person, slug: string): Promise<GroupPage 
     memberCount: _count.memberships,
     membership,
     canManage: manages,
-    canJoin: person.isAdmin && hasLead(page) && membership !== 'member',
+    canJoin:
+      person.isAdmin && page.byApplication && page.kind !== 'vacancy' && membership !== 'member',
     waiting: manages ? ((await countWaiting([page.id])).get(page.id) ?? 0) : null,
     memberContent:
       page.kind !== 'vacancy' && seesMemberContent(person, managed, membership)

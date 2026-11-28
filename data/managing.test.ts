@@ -429,7 +429,7 @@ describe('rule 48: admins alone make a local community a local group', () => {
     ])
   })
 
-  it('makes it a local group with the lead it names, on Accept: the same members, joined by application', async () => {
+  it('makes it a local group with the lead it names, on Accept: the same members, joined with one click', async () => {
     await asked()
     const { id } = await requestOf('local_group', community)
     const decision = await decideGroupRequest(admin, id, 'accepted')
@@ -442,7 +442,7 @@ describe('rule 48: admins alone make a local community a local group', () => {
     })
     expect(await row(community)).toMatchObject({
       kind: 'local_group',
-      byApplication: true,
+      byApplication: false,
       leadId: neighbor.id,
     })
     expect(await getTeam(neighbor, 'asheville')).toMatchObject({ role: 'lead', canManage: true })
@@ -450,12 +450,15 @@ describe('rule 48: admins alone make a local community a local group', () => {
     expect(await getTeam(founder, 'asheville')).toMatchObject({ role: 'member', canManage: false })
     expect(await getManaged(founder, { slug: 'asheville' })).toBeNull()
     expect((await getTeam(stranger, 'asheville'))?.members).toHaveLength(3)
-    // From now on one applies, and its lead accepts: a trial team member.
-    expect(await joinOpen(stranger, 'asheville')).toBeNull()
-    expect((await getTeam(stranger, 'asheville'))?.way).toBe('apply')
-    await applyTo(stranger, community.id, 'Please')
-    await decide(neighbor, (await membership(stranger, community))!.id, 'member')
-    expect((await getTeam(stranger, 'asheville'))?.role).toBe('trial')
+    // Anyone still joins it with one click, a team member at once (since 2026-11-28), and
+    // nobody applies.
+    expect((await getTeam(stranger, 'asheville'))?.way).toBe('join')
+    expect(await applyTo(stranger, community.id, 'Please')).toBeNull()
+    expect(await joinOpen(stranger, 'asheville')).toEqual({
+      kind: 'local_group',
+      slug: 'asheville',
+    })
+    expect((await getTeam(stranger, 'asheville'))?.role).toBe('member')
   })
 
   it('does not accept one whose lead has left the community, or the hub', async () => {
@@ -506,7 +509,7 @@ describe('rule 48: admins alone make a local community a local group', () => {
     })
     expect(await row(community)).toMatchObject({
       kind: 'local_group',
-      byApplication: true,
+      byApplication: false,
       leadId: third.id,
     })
     expect(await requestOf('local_group', community)).toMatchObject({ status: 'accepted' })

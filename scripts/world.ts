@@ -415,20 +415,20 @@ export const TEAMS: readonly Team[] = [
     name: 'People for a Pause Greenville',
     kind: 'local_group',
     description:
-      'We meet on the first Tuesday of the month and run a table at the Saturday market downtown.\n\n### What we do\n\nA table at the downtown market every Saturday morning, a meeting on the first Tuesday of the month at Walt’s house, and a visit to our representative’s district office every few months.\n\n### Who should apply\n\nAnyone within reach of Greenville who can come to the meeting most months. Walt talks with everyone who applies.',
+      'We meet on the first Tuesday of the month and run a table at the Saturday market downtown.\n\n### What we do\n\nA table at the downtown market every Saturday morning, a meeting on the first Tuesday of the month at Walt’s house, and a visit to our representative’s district office every few months.\n\n### Who should join\n\nAnyone within reach of Greenville who can come to the meeting most months. Walt calls everyone who joins.',
     place: 'Greenville, SC',
     zip: '29609',
     lead: 'walt',
-    members: ['walt', 'tasha'],
-    // Sent before the switch, by someone who is not in the hub: accepted, it lets him in (Spec 11).
-    applied: [['peter', 'I work second shift, so mornings and the Saturday market suit me.']],
+    // Peter applied before the switch, from outside the hub; his application waited until local
+    // groups were joined with one click (2026-11-28), which made him a team member.
+    members: ['walt', 'tasha', 'peter'],
   },
   {
     slug: 'madison',
     name: 'People for a Pause Madison',
     kind: 'local_group',
     description:
-      'We meet once a month and visit our representatives’ district offices together.\n\n### What we do\n\nWe meet on the second Thursday of the month, and go to our representatives’ district offices in twos and threes.\n\n### Who should apply\n\nPeople in or near Madison who can make the monthly meeting. You don’t need any experience.',
+      'We meet once a month and visit our representatives’ district offices together.\n\n### What we do\n\nWe meet on the second Thursday of the month, and go to our representatives’ district offices in twos and threes.\n\n### Who should join\n\nPeople in or near Madison who can make the monthly meeting. You don’t need any experience.',
     place: 'Madison, WI',
     zip: '53703',
     lead: 'greg',

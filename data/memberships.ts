@@ -227,11 +227,11 @@ export async function listLeadApplications(person: Person) {
 }
 
 /**
- * Rule 7: joins what anybody joins, at once: a project or a local community that is not
- * joined by application, until it has ended; a team's project only from within the team (rule
- * 32). Returns the group. Anything else is joined by an application that its lead accepts, or
- * not at all (a quest nobody joins, a template): for anything else this returns null and
- * changes nothing, as it does for a hidden one (rule 14).
+ * Rule 7: joins what anybody joins, at once: a project that is not joined by application,
+ * until it has ended, and a local group, forming or established; a team's project only from
+ * within the team (rule 32). Returns the group. Anything else is joined by an application
+ * that its lead accepts, or not at all (a quest nobody joins, a template): for anything else
+ * this returns null and changes nothing, as it does for a hidden one (rule 14).
  */
 export async function joinOpen(
   person: Person,
@@ -304,10 +304,10 @@ function invite(userId: string, acceptedAs?: string, db: Db = prisma) {
 }
 
 /**
- * Rule 17: an admin joins what is joined by application (a project, a local group, a national
- * team) at once, without one, whatever they were in it before. Returns the group; null,
- * changing nothing, for anybody else and for anything else. Their Discord role begins (the
- * caller's `syncRolesLogged`).
+ * Rule 17: an admin joins what is joined by application (a project, a national team) at once,
+ * without one, whatever they were in it before. Returns the group; null, changing nothing,
+ * for anybody else and for anything else. Their Discord role begins (the caller's
+ * `syncRolesLogged`).
  */
 export async function admitAdmin(
   person: Person,
@@ -350,12 +350,12 @@ export type Application = {
 }
 
 /**
- * Rule 12: the person applies to what is joined by application (a project, a local group, a
- * national team, a vacancy), with the one text or with their answers to its questions (the
- * caller has read them: lib/applications.ts). One who was rejected applies again, in the same
- * row. Null, changing nothing, for what anybody joins, a quest nobody joins, a group the
- * person leads, is in or waits on, a hidden one, a template, a project that has ended, a
- * team's project for whoever is not in the team (rule 32), or one that does not exist.
+ * Rule 12: the person applies to what is joined by application (a project, a national team, a
+ * vacancy), with the one text or with their answers to its questions (the caller has read
+ * them: lib/applications.ts). One who was rejected applies again, in the same row. Null,
+ * changing nothing, for what anybody joins (a local group among it), a quest nobody joins, a
+ * group the person leads, is in or waits on, a hidden one, a template, a project that has
+ * ended, a team's project for whoever is not in the team (rule 32), or one that does not exist.
  */
 export async function applyTo(
   person: Person,
@@ -482,7 +482,9 @@ export async function undoDecision(
       where: { id: membershipId, status: 'rejected', group: managedBy(person) },
       data: { status: 'pending', decidedAt: null, decidedById: null },
     })
-    // Rule 24: an invitation that stood on this acceptance alone is taken back.
+    // Rule 24: an invitation that stood on this acceptance alone is taken back. Another
+    // acceptance is a membership of what others apply to: not a local group's, which nobody
+    // has applied to since 2026-11-28 (no invited person was in one on production then).
     await tx.user.updateMany({
       where: {
         id: membership.userId,

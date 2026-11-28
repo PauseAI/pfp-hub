@@ -41,8 +41,8 @@ import { listTeams } from './teams'
 
 // One test per access rule of data/rules.ts, on the same small world:
 // a stream (a quest joined by application) led by `lead` with a member, an applicant and a
-// rejected applicant; a local group of another lead that only `member` is in too; an admin;
-// and a stranger who is in nothing.
+// rejected applicant; a local group of another lead, which anyone joins with one click (since
+// 2026-11-28), that only `member` is in too; an admin; and a stranger who is in nothing.
 
 let lead: Person, otherLead: Person, member: Person, applicant: Person, rejected: Person
 let stranger: Person, admin: Person
@@ -55,6 +55,7 @@ let stream: { id: string; slug: string }, localGroup: { id: string; slug: string
 const QUEST = added('quest', false)
 const OPEN_QUEST = added('quest', true)
 const LOCAL_GROUP = added('local_group', false)
+const NATIONAL_TEAM = added('national_team', false)
 const VACANCY = added('vacancy', false)
 const GET_STARTED = { kind: 'quest', enrolls: 'everyone' } as const
 
@@ -711,11 +712,32 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
     expect(await listMembers(stranger, collab.id)).toBeNull()
   })
 
-  it('lets nobody into a stream, a local group, a national team or a vacancy that way', async () => {
-    await createGroup({ ...VACANCY, slug: 'media' })
-    await createGroup({ ...added('national_team', false), slug: 'comms' })
+  it('makes them a team member of an established local group at once too (since 2026-11-28)', async () => {
+    expect(await joinOpen(stranger, 'iowa-city')).toEqual({
+      kind: 'local_group',
+      slug: 'iowa-city',
+    })
+    expect(await listOwnMemberships(stranger)).toMatchObject([
+      { status: 'member', applicationText: null, group: { slug: 'iowa-city' } },
+    ])
+    // A team member, not a trial one (rule 41), with what the group keeps for its members.
+    expect(await listMembers(stranger, localGroup.id)).toContainEqual(
+      expect.objectContaining({ name: 'Stranger', trial: false }),
+    )
+    expect((await getGroup(stranger, 'iowa-city'))?.memberContent).toMatchObject({
+      resources: 'Next meeting: Thursday 7 pm, the library',
+    })
+    // It takes no application, and nobody joins one that is hidden.
+    expect(await applyTo(applicant, localGroup.id, 'I live nearby')).toBeNull()
+    await prisma.group.update({ where: { id: localGroup.id }, data: { hidden: true } })
+    expect(await joinOpen(applicant, 'iowa-city')).toBeNull()
+  })
 
-    for (const slug of ['town-halls', 'iowa-city', 'comms', 'media', 'no-such-group']) {
+  it('lets nobody into a stream, a national team or a vacancy that way', async () => {
+    await createGroup({ ...VACANCY, slug: 'media' })
+    await createGroup({ ...NATIONAL_TEAM, slug: 'comms' })
+
+    for (const slug of ['town-halls', 'comms', 'media', 'no-such-group']) {
       expect(await joinOpen(stranger, slug)).toBeNull()
     }
     // Not the applicant who waits, and not the one who was rejected, either.
@@ -1131,9 +1153,11 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       listed: true,
       leadId: admin.id,
     })
+    // A local group is joined with one click (since 2026-11-28), and has its lead all the same.
     expect(await prisma.group.findUnique({ where: { slug: 'town-halls-2' } })).toMatchObject({
-      byApplication: true,
+      byApplication: false,
       listed: false,
+      leadId: admin.id,
     })
     // The content and nothing else: not an address or a channel of the caller's choosing.
     const sneaky = { name: 'Sneaky', slug: 'taken-over', discordChannelId: '999', leadId: lead.id }
@@ -1375,22 +1399,27 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
   })
 })
 
-describe('rule 12: anyone signed in applies to a stream, a local group or a vacancy', () => {
+describe('rule 12: anyone signed in applies to a stream, a national team or a vacancy', () => {
+  // A national team of the other lead's; a local group takes no application (rule 7).
+  const nationalTeam = () =>
+    createGroup({ ...NATIONAL_TEAM, name: 'Comms', slug: 'comms', leadId: otherLead.id })
+
   it('makes an application that waits, which its lead reads, with the lead to tell', async () => {
-    expect(await applyTo(stranger, localGroup.id, 'I live nearby')).toEqual({
-      group: { id: localGroup.id, kind: 'local_group', name: 'Iowa City', slug: 'iowa-city' },
+    const team = await nationalTeam()
+    expect(await applyTo(stranger, team.id, 'I write')).toEqual({
+      group: { id: team.id, kind: 'national_team', name: 'Comms', slug: 'comms' },
       reviewers: [otherLead.email],
     })
 
     expect(await listOwnMemberships(stranger)).toMatchObject([
-      { status: 'pending', applicationText: 'I live nearby', group: { slug: 'iowa-city' } },
+      { status: 'pending', applicationText: 'I write', group: { slug: 'comms' } },
     ])
-    expect(await listApplications(otherLead, localGroup.id)).toContainEqual(
-      expect.objectContaining({ status: 'pending', applicationText: 'I live nearby' }),
+    expect(await listApplications(otherLead, team.id)).toContainEqual(
+      expect.objectContaining({ status: 'pending', applicationText: 'I write' }),
     )
     // The applicant sees their own application only; another group's lead none of it.
-    expect(await listApplications(stranger, localGroup.id)).toBeNull()
-    expect(await listApplications(lead, localGroup.id)).toBeNull()
+    expect(await listApplications(stranger, team.id)).toBeNull()
+    expect(await listApplications(lead, team.id)).toBeNull()
   })
 
   it('tells the admins where the group has no lead, as a vacancy has none', async () => {
@@ -1412,13 +1441,14 @@ describe('rule 12: anyone signed in applies to a stream, a local group or a vaca
   })
 
   it('keeps the answers to a group’s questions, each with its question, for whoever reviews', async () => {
+    const team = await nationalTeam()
     const answers = [
-      { question: 'Where would your group be?', answer: 'Iowa City' },
+      { question: 'What would you write?', answer: 'Op-eds' },
       { question: 'A public profile (optional)', answer: '' },
     ]
-    expect(await applyTo(stranger, localGroup.id, null, answers)).not.toBeNull()
+    expect(await applyTo(stranger, team.id, null, answers)).not.toBeNull()
 
-    expect(await listApplications(otherLead, localGroup.id)).toContainEqual(
+    expect(await listApplications(otherLead, team.id)).toContainEqual(
       expect.objectContaining({ status: 'pending', applicationText: null, answers }),
     )
     expect(await listOwnMemberships(stranger)).toMatchObject([{ applicationAnswers: answers }])
@@ -1430,7 +1460,7 @@ describe('rule 12: anyone signed in applies to a stream, a local group or a vaca
       where: { userId: stranger.id },
       data: { applicationAnswers: [{ question: 'Half an answer' }, 'no answer', null] },
     })
-    expect(await listApplications(otherLead, localGroup.id)).toContainEqual(
+    expect(await listApplications(otherLead, team.id)).toContainEqual(
       expect.objectContaining({ status: 'pending', answers: [] }),
     )
   })
@@ -1677,7 +1707,7 @@ describe('rule 16: anyone signed in reads the announcement; admins alone set it'
   })
 })
 
-describe('rule 17: an admin joins a stream or a local group at once, without an application', () => {
+describe('rule 17: an admin joins a stream or a national team at once, without an application', () => {
   const own = (person: Person) =>
     prisma.membership.findFirst({ where: { userId: person.id, groupId: stream.id } })
 
@@ -1704,10 +1734,15 @@ describe('rule 17: an admin joins a stream or a local group at once, without an 
     expect(await own(another)).toMatchObject({ status: 'member', applicationText: 'Let me in' })
   })
 
-  it('makes the admin a member of a local group too', async () => {
-    expect((await getGroup(admin, 'iowa-city'))?.canJoin).toBe(true)
-    expect(await admitAdmin(admin, 'iowa-city')).toEqual({ kind: 'local_group', slug: 'iowa-city' })
-    expect((await getGroup(admin, 'iowa-city'))?.membership).toBe('member')
+  it('makes the admin a member of a national team too; a local group they join as anyone does', async () => {
+    await createGroup({ ...NATIONAL_TEAM, slug: 'comms', leadId: otherLead.id })
+    expect((await getGroup(admin, 'comms'))?.canJoin).toBe(true)
+    expect(await admitAdmin(admin, 'comms')).toEqual({ kind: 'national_team', slug: 'comms' })
+    expect((await getGroup(admin, 'comms'))?.membership).toBe('member')
+    // A local group is joined with one click (rule 7), by an admin too.
+    expect((await getGroup(admin, 'iowa-city'))?.canJoin).toBe(false)
+    expect(await admitAdmin(admin, 'iowa-city')).toBeNull()
+    expect(await joinOpen(admin, 'iowa-city')).toEqual({ kind: 'local_group', slug: 'iowa-city' })
   })
 
   it('lets nobody else join that way, and an admin nothing but a stream or a group', async () => {

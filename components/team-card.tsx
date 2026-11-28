@@ -41,9 +41,9 @@ export function GroupStatus({ kind }: { kind: TeamKind }) {
 }
 
 /**
- * The way into a team for whoever has no part in it (P 17; `team.way`): a forming local group
- * is joined with one click; an established one and a national team by application, which
- * "Apply to join" opens; an admin joins those at once (rule 17).
+ * The way into a team for whoever has no part in it (P 17; `team.way`): a local group, forming
+ * or established, is joined with one click; a national team by application, which "Apply to
+ * join" opens; an admin joins one at once (rule 17).
  */
 export function JoinTeam({ team, className = button.primary }: { team: Team; className?: string }) {
   const wide = `${className} min-w-[150px]`
@@ -69,8 +69,8 @@ export function JoinTeam({ team, className = button.primary }: { team: Team; cla
 
 /**
  * A local group near the person, at the top of Teams, with its way in on it (P 18): its kind
- * as a stamp, like a card's, with its status, its name, miles and members, and Join or "Apply
- * to join", in red on the one that is the page's main action.
+ * as a stamp, like a card's, with its status, its name, miles and members, and Join, in red on
+ * the one that is the page's main action.
  */
 export function NearbyTeam({ team, main }: { team: Team; main: boolean }) {
   return (

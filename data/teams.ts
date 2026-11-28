@@ -53,9 +53,10 @@ export type TeamCard = Pick<
   /** What the person is in it (rule 41); null: nothing, also after a rejection. */
   role: TeamRole | null
   /**
-   * How the person gets in, where they have no part in it: with one click (`join`: a
-   * community), by application (`apply`), or as an admin at once where others apply (`admin`:
-   * rule 17). Null otherwise, and for a hidden team, which takes nobody (rule 14).
+   * How the person gets in, where they have no part in it: with one click (`join`: a local
+   * group, forming or established), by application (`apply`: a national team), or as an admin
+   * at once where others apply (`admin`: rule 17). Null otherwise, and for a hidden team, which
+   * takes nobody (rule 14).
    */
   way: 'join' | 'apply' | 'admin' | null
   /** The applications that wait; null unless the person manages it. */
