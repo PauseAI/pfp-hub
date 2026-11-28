@@ -23,7 +23,12 @@ import { CARD_FORMAT, renderSize } from './formats'
 import { JOIN_URL, type Values } from './templates'
 
 // The grotesk's bold is narrower than the serif, so the fake widths roughly follow the real faces.
-const WIDTH: Record<string, number> = { display: 0.5, displayLight: 0.47, bodyLight: 0.5 }
+const WIDTH: Record<string, number> = {
+  display: 0.5,
+  displayLight: 0.47,
+  bodyLight: 0.5,
+  link: 0.52,
+}
 const fakeMeasure: CardMeasure = (text, size, font) => text.length * size * WIDTH[font]
 /** The wordmark's width over its height, about what the browser draws (wordmark.ts). */
 const LOGO_ASPECT = 9.3
@@ -37,8 +42,10 @@ const LONG: Values = {
   firstName: 'Maximiliana-Alexandra',
   lastName: 'Vanderbilt-Wolfeschlegelsteinhausen',
   title: 'National Coordinator for Policy, Lobbying and Volunteer Outreach',
+  emailAbove: 'Write to me any time, day or night, at this address',
   email: 'maximiliana.vanderbilt-wolfeschlegelsteinhausen@peopleforapause.org',
-  area: 'Greater Asheville and the Mountains of Western North Carolina',
+  emailBelow: 'to connect in Greater Asheville and the Mountains',
+  phone: '+1 (828) 555-0142 ext. 12345',
   qrHeading: 'Join People for a Pause today, please',
   qr: 'https://peopleforapause.org/join',
 }
@@ -49,10 +56,30 @@ const FILLED: Values = {
   lastName: 'Whitfield',
   title: 'Group lead',
   email: 'jordan@peopleforapause.org',
-  area: 'Asheville',
+  emailBelow: 'to connect in the Asheville area',
 }
 
 const EMPTY: Values = cardDefaults()
+
+/** The organisation's card: no name, and its own words around the email. */
+const ORG: Values = {
+  ...cardDefaults(),
+  title: 'For a global pause on superhuman AI',
+  emailAbove: 'Email us at',
+  email: 'hello@peopleforapause.org',
+  emailBelow: '',
+}
+
+/** A plain contact block: no sentence around a long email, and a phone number. */
+const PLAIN: Values = {
+  ...FILLED,
+  emailAbove: '',
+  emailBelow: '',
+  email: 'maximiliana.vanderbilt@peopleforapause.org',
+  phone: '+1 (212) 555-0199',
+}
+
+const textsOf = (items: CardItem[]) => items.flatMap((i) => (i.kind === 'text' ? [i.text] : []))
 
 function boxFor(bleed = true) {
   return cardBox(CARD_FORMAT, renderSize(CARD_FORMAT, { bleed }))
@@ -119,8 +146,16 @@ describe('card fields', () => {
     expect(cardDefaults().qr).toBe(JOIN_URL)
   })
 
-  it('start with the details blank', () => {
-    expect(EMPTY).toMatchObject({ firstName: '', lastName: '', title: '', email: '', area: '' })
+  it('start with the details blank, and the sentence around the email', () => {
+    expect(EMPTY).toMatchObject({
+      firstName: '',
+      lastName: '',
+      title: '',
+      emailAbove: 'Email me at',
+      email: '',
+      emailBelow: 'to connect',
+      phone: '',
+    })
   })
 })
 
@@ -150,17 +185,18 @@ describe('isEmail', () => {
 })
 
 describe('cardMissing', () => {
-  it('asks for the first name and email before download', () => {
-    expect(cardMissing(EMPTY)).toBe('To download, add your first name and your email address.')
-    expect(cardMissing({ ...FILLED, firstName: ' ' })).toBe('To download, add your first name.')
+  it('asks for an email address alone before download', () => {
+    expect(cardMissing(EMPTY)).toBe('To download, add an email address.')
     expect(cardMissing({ ...FILLED, email: 'jordan' })).toBe(
       'To download, add a full email address, like name@peopleforapause.org.',
     )
   })
 
-  it('lets a card with a name and email download, title and area being optional', () => {
+  it('lets a card with an email download, everything else being optional', () => {
     expect(cardMissing(FILLED)).toBeNull()
-    expect(cardMissing({ ...FILLED, lastName: '', title: '', area: '' })).toBeNull()
+    expect(cardMissing(ORG)).toBeNull()
+    const bare = Object.fromEntries(CARD_FIELDS.map((f) => [f.key, '']))
+    expect(cardMissing({ ...bare, email: 'hello@peopleforapause.org' })).toBeNull()
   })
 })
 
@@ -179,6 +215,8 @@ describe('cards', () => {
     ['blank', EMPTY],
     ['filled', FILLED],
     ['very long', LONG],
+    ["the organisation's", ORG],
+    ['plain', PLAIN],
   ])('with %s details', (_, values) => {
     it.each(FACES)('keeps everything on the %s side inside the crop-safe area', (face) => {
       const { items } = layout(face, box, values)
@@ -209,32 +247,64 @@ describe('cards', () => {
       if (qr?.kind === 'qr') expect(qr.x).toBeGreaterThanOrEqual(panel.x)
       for (const item of items) {
         const e = extent(item)
-        // The heading above the code is in the panel; everything else stays left of it.
+        // The heading above the code and the address under it are in the panel; everything else stays left of it.
         if (item.kind !== 'text' || !e || e.x0 >= panel.x) continue
         expect(e.x1, item.text).toBeLessThanOrEqual(panel.x)
       }
     })
   })
 
-  it('prints the full email the volunteer typed, on any domain, with no fixed suffix', () => {
-    const texts = (values: Values) =>
-      layout('connect', box, values).items.flatMap((i) => (i.kind === 'text' ? [i.text] : []))
-    expect(texts(FILLED)).toEqual(
-      expect.arrayContaining(['Email me at', 'to connect in the', 'Asheville area']),
+  /** The navy side's lines: the text left of the QR panel, below the bar. */
+  const navyLines = (values: Values) => {
+    const { items } = layout('connect', box, values)
+    const panel = items.find((i) => i.kind === 'rect' && i.fill === '#FFFFFF')
+    if (panel?.kind !== 'rect') throw new Error('no QR panel')
+    return items.flatMap((i) =>
+      i.kind === 'text' && i.x < panel.x && i.size > 0 && i.text !== ' ' ? [i] : [],
     )
-    // Whole, or broken before the @.
-    expect(texts(FILLED).join('')).toContain('jordan@peopleforapause.org')
+  }
+
+  it('prints the email the volunteer typed, on any domain, with the lines above and below it', () => {
+    const texts = (values: Values) => navyLines(values).map((i) => i.text)
+    expect(texts(FILLED)).toEqual([
+      'Email me at',
+      'jordan@peopleforapause.org',
+      'to connect in the',
+      'Asheville area',
+    ])
     const other = texts({ ...FILLED, email: 'anne@pfp.example' })
     expect(other).toContain('anne@pfp.example')
     expect(other.join(' ')).not.toContain('peopleforapause.org')
   })
 
-  it('ends the sentence "to connect" when there is no area', () => {
-    const texts = layout('connect', box, { ...FILLED, area: '' }).items.flatMap((i) =>
-      i.kind === 'text' ? [i.text] : [],
-    )
-    expect(texts).toContain('to connect')
-    expect(texts.join(' ')).not.toContain('area')
+  it('prints whatever is typed above and below the email, and nothing where they are empty', () => {
+    expect(navyLines(ORG).map((i) => i.text)).toEqual(['Email us at', 'hello@peopleforapause.org'])
+    const plain = { ...FILLED, emailAbove: '', emailBelow: '' }
+    expect(navyLines(plain).map((i) => i.text)).toEqual(['jordan@peopleforapause.org'])
+  })
+
+  it('wraps a long line above or below the email evenly, with no word left alone', () => {
+    const lines = navyLines(FILLED).map((i) => i.text)
+    expect(lines.slice(-2)).toEqual(['to connect in the', 'Asheville area'])
+  })
+
+  it.each([
+    ['filled', FILLED],
+    ['very long', LONG],
+    ["the organisation's", ORG],
+    ['plain', PLAIN],
+  ])("prints the navy side's lines with %s details in one size", (_, values) => {
+    const sizes = new Set(navyLines(values).map((i) => i.size))
+    expect(sizes.size).toBe(1)
+  })
+
+  it('sets the phone number a little apart below the email', () => {
+    const lines = navyLines(PLAIN)
+    const phone = lines.find((i) => i.text === PLAIN.phone)
+    const above = lines[lines.indexOf(phone!) - 1]
+    expect(above.text).toBe('@peopleforapause.org')
+    // Half a line more than the lines above it are apart.
+    expect(phone!.y - above.y).toBeGreaterThan(above.size * 1.5 * 1.25)
   })
 
   it.each([
@@ -255,17 +325,11 @@ describe('cards', () => {
     }
   })
 
-  it('shrinks a long email on its own, not the whole Connect card', () => {
-    const sizeOf = (values: Values, text: string) => {
-      const item = layout('connect', box, values).items.find(
-        (i) => i.kind === 'text' && i.text === text,
-      )
-      return item?.kind === 'text' ? item.size : NaN
+  it('keeps an email on one line as long as it fits at the smallest size', () => {
+    for (const email of ['felix@peopleforapause.net', 'organizing@peopleforapause.org']) {
+      const lines = navyLines({ ...FILLED, email }).map((i) => i.text)
+      expect(lines).toContain(email)
     }
-    const long = { ...FILLED, email: LONG.email }
-    const [local] = LONG.email.split('@')
-    expect(sizeOf(long, 'Email me at')).toBeCloseTo(sizeOf(FILLED, 'Email me at'))
-    expect(sizeOf(long, local)).toBeLessThan(sizeOf(FILLED, '@peopleforapause.org'))
   })
 
   it('breaks an email too long for one line before the @', () => {
@@ -283,9 +347,23 @@ describe('cards', () => {
     expect(qr?.kind === 'qr' && qr.size / box.pxPerMm).toBeGreaterThan(30)
   })
 
-  it('leaves the QR code out, and says so, when there is no link', () => {
+  it('prints the address the code opens under it, as the designs print one', () => {
+    const under = (qr: string) => {
+      const { items } = layout('connect', box, { ...FILLED, qr })
+      const code = items.find((i) => i.kind === 'qr')
+      const caption = items.find((i) => i.kind === 'text' && i.font === 'link')
+      if (code?.kind !== 'qr' || caption?.kind !== 'text') throw new Error('no code or address')
+      expect(caption.y).toBeGreaterThan(code.y + code.size)
+      return caption.text
+    }
+    expect(under(JOIN_URL)).toBe('peopleforapause.org/join')
+    expect(under('https://www.peopleforapause.org/events/')).toBe('peopleforapause.org/events')
+  })
+
+  it('leaves the QR code and its address out, and says so, when there is no link', () => {
     const { items, issues } = layout('connect', box, { ...FILLED, qr: '' })
     expect(items.some((i) => i.kind === 'qr')).toBe(false)
+    expect(items.some((i) => i.kind === 'text' && i.font === 'link')).toBe(false)
     expect(issues.map((i) => i.id)).toContain('card-no-qr')
   })
 
@@ -305,10 +383,27 @@ describe('cards', () => {
     expect(texts('connect').join('')).toContain('jordan@peopleforapause.org')
   })
 
-  it('leaves the name out of the preview until it is typed, with no lines to write on', () => {
+  it("is the organisation's card without a name: no bar, and the wordmark bigger, in the middle", () => {
+    const logoOf = (values: Values) => {
+      const logo = layout('name', box, values).items.find((i) => i.kind === 'logo')
+      if (logo?.kind !== 'logo') throw new Error('no wordmark')
+      return logo
+    }
     const { items } = layout('name', box, EMPTY)
-    expect(items.some((i) => i.kind === 'text')).toBe(false)
-    expect(items.map((i) => i.kind)).toEqual(['rect', 'rect', 'logo'])
+    expect(items.map((i) => i.kind)).toEqual(['rect', 'logo'])
+    const org = logoOf(EMPTY)
+    expect(org.w).toBeGreaterThan(logoOf(FILLED).w * 1.3)
+    expect(org.x + org.w / 2).toBeCloseTo(box.width / 2)
+    expect(org.y + org.h / 2).toBeCloseTo(box.height / 2)
+  })
+
+  it("prints the title below the organisation's wordmark, in the middle", () => {
+    const { items } = layout('name', box, ORG)
+    const logo = items.find((i) => i.kind === 'logo')
+    const title = items.find((i) => i.kind === 'text' && i.text === ORG.title)
+    if (logo?.kind !== 'logo' || title?.kind !== 'text') throw new Error('no wordmark or title')
+    expect(title.y).toBeGreaterThan(logo.y + logo.h)
+    expect(title.x + fakeMeasure(title.text, title.size, title.font) / 2).toBeCloseTo(box.width / 2)
   })
 
   it('breaks a long name onto two lines rather than shrinking it a long way', () => {
@@ -337,16 +432,20 @@ describe('cards', () => {
   })
 
   it('leaves out a blank title', () => {
-    const texts = layout('name', box, { ...FILLED, title: '' }).items.flatMap((i) =>
-      i.kind === 'text' ? [i.text] : [],
-    )
-    expect(texts).toEqual(['Jordan', ' ', 'Whitfield'])
+    expect(textsOf(layout('name', box, { ...FILLED, title: '' }).items)).toEqual([
+      'Jordan',
+      ' ',
+      'Whitfield',
+    ])
+    expect(textsOf(layout('name', box, EMPTY).items)).toEqual([])
   })
 
   it('warns about a QR link that is not a web address, or too long to scan', () => {
     const ids = (qr: string) => layout('connect', box, { ...FILLED, qr }).issues.map((i) => i.id)
     expect(ids('peopleforapause org')).toContain('card-qr-link')
     expect(ids(`peopleforapause.org/${'ж'.repeat(120)}`)).toContain('card-qr-long')
+    // Short enough to encode, but its dots would be too small at the size the card has for the code.
+    expect(ids(`peopleforapause.org/${'a'.repeat(150)}`)).toContain('card-qr-long')
     expect(ids(JOIN_URL)).toEqual([])
   })
 
@@ -360,7 +459,7 @@ describe('cards', () => {
 
 describe('card fonts', () => {
   // Canvas text in a face that isn't loaded is drawn in a fallback: every face is one of the two fonts.ts loads.
-  it.each(['display', 'displayLight', 'bodyLight'] as const)(
+  it.each(['display', 'displayLight', 'bodyLight', 'link'] as const)(
     'draws %s text in a loaded face',
     (font) => {
       const css = cardFontCss(font, 10)

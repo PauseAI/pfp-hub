@@ -346,8 +346,8 @@ def checks(w, state, path):
         expect(w.tid("section-form")).to_be_visible()
     if path == "/resources/materials":
         # README, Materials: a design drawn in the browser, its checks and its download, and the credit PauseAI's
-        # license asks for; the business card waits for a name and an email, and is shot with them (both sides in
-        # the page's colors).
+        # license asks for; the business card waits for an email, and is shot with it alone (the organisation's
+        # card) and with a name and a phone number (both sides in the page's colors).
         expect(w.tid("tab-resources")).to_have_attribute("aria-current", "page")
         expect(w.tid("preview")).to_be_visible()
         expect(w.tid("checks").first).to_contain_text("No problems found.")
@@ -356,9 +356,11 @@ def checks(w, state, path):
         w.page.get_by_text("Business cards", exact=True).click()
         expect(w.tid("card-connect")).to_be_visible()
         expect(w.tid("download-card-pdf")).to_be_disabled()
-        w.page.fill("#card-firstName", "Jordan")
-        w.page.fill("#card-email", "jordan@example.org")
+        w.page.fill("#card-email", "hello@example.org")
         expect(w.tid("download-card-pdf")).to_be_enabled()
+        w.shot(f"{state}-resources-materials-card-org")
+        w.page.fill("#card-firstName", "Jordan")
+        w.page.fill("#card-phone", "+1 (828) 555-0142")
         w.shot(f"{state}-resources-materials-cards")
         w.page.get_by_text("Single image", exact=True).click()
     if path == "/resources/qr":
