@@ -140,11 +140,12 @@ function aspectOf(d: Drawable): number {
 }
 
 /** The small-text colours to use: the style's own, or its darker on-photo ones when a photo is behind the text. */
-function smallTextColours(a: DrawArgs): { muted: string; accentText: string } {
+function smallTextColours(a: DrawArgs): { muted: string; accentText: string; date: string } {
   const onPhoto = a.photo ? a.theme.onPhoto : undefined
   return {
     muted: onPhoto?.muted ?? a.theme.muted,
     accentText: onPhoto?.accentText ?? a.theme.accentText,
+    date: onPhoto?.date ?? a.theme.date,
   }
 }
 
@@ -288,6 +289,7 @@ const LOGO_SHARE_WITH_PARTNERS = 0.55
  */
 function drawHeader(a: DrawArgs, g: Geometry): number {
   const { values, theme } = a
+  drawBar(a, g.u)
   const partners = (a.partnerLogos ?? []).length > 0
   // The wordmark is wide: beside partner logos it gives up some of its width, so that they have room.
   const logoW = partners
@@ -322,6 +324,22 @@ function drawHeader(a: DrawArgs, g: Geometry): number {
 }
 
 /**
+ * Height of a style's bar along the top edge, in design units, below the bleed: more on a tall format, whose title
+ * grows into its height.
+ */
+function barUnits(cls: AspectClass): number {
+  return cls === 'story' ? 56 : cls === 'portrait' ? 38 : 28
+}
+
+/** The style's bar along the top edge (`bar` in themes.ts), through the bleed. */
+function drawBar(a: DrawArgs, u: number) {
+  if (!a.theme.bar) return
+  const cls = aspectClass(a.width - 2 * a.bleedPx, a.height - 2 * a.bleedPx)
+  a.ctx.fillStyle = a.theme.bar
+  a.ctx.fillRect(0, 0, a.width, a.bleedPx + barUnits(cls) * u)
+}
+
+/**
  * How far a band reaches beyond what stands on it: the margin, and more on a story, whose bands would otherwise be
  * too small a share of it to hold the navy in balance.
  */
@@ -339,6 +357,7 @@ function onBand(a: DrawArgs, band: Band): DrawArgs {
     accent: band.accent,
     onAccent: band.onAccent,
     accentText: band.text,
+    date: band.text,
     onPhoto: undefined,
     band: undefined,
   }
@@ -405,10 +424,13 @@ export function drawLogoCover(a: DrawArgs, title = '') {
   const band = clear ? undefined : a.theme.band
   const on = band ? onBand(a, band) : a
   if (band) {
-    const top = y - (a.height - r.y - r.h)
+    // Without a title, the band still reaches up two fifths of the cover, so that the navy above it stays in balance.
+    const top = Math.min(y - (a.height - r.y - r.h), a.height * 0.6)
     ctx.fillStyle = band.fill
     ctx.fillRect(0, top, a.width, a.height - top)
   }
+  // The bar holds the red in balance with the title: without one the wordmark is in balance on its own.
+  if (fit) drawBar(a, u)
   ctx.save()
   if (clear) darkShadow(ctx, r.h)
   ctx.drawImage(a.logo.source, r.x, r.y, r.w, r.h)
@@ -734,30 +756,10 @@ function drawLines(a: DrawArgs, lines: string[], x: number, y: number, lineHeigh
   lines.forEach((line, i) => fillText(a, line, x, y + i * lineHeightPx))
 }
 
-/**
- * A title, in the font set, as the wordmark has the name: its last lines in the style's emphasis (red on white),
- * a third of them rounded up, the lines above in its text colour, so that red and blue stay in balance (README,
- * Materials). A title of one line has its last word so; of one word, none.
- */
+/** A title, in the font set: one colour, the style's text (README, Materials). */
 function drawTitle(a: DrawArgs, lines: string[], x: number, y: number, lineHeightPx: number) {
-  const { ctx, theme } = a
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'top'
-  const firstRed = lines.length - Math.ceil(lines.length / 3)
-  lines.forEach((line, i) => {
-    const ly = y + i * lineHeightPx
-    const cut = lines.length === 1 ? line.trimEnd().lastIndexOf(' ') : -1
-    if (cut > 0) {
-      const head = line.slice(0, cut + 1)
-      ctx.fillStyle = theme.text
-      fillText(a, head, x, ly)
-      ctx.fillStyle = theme.emphasis
-      fillText(a, line.slice(cut + 1), x + ctx.measureText(head).width, ly)
-      return
-    }
-    ctx.fillStyle = lines.length > 1 && i >= firstRed ? theme.emphasis : theme.text
-    fillText(a, line, x, ly)
-  })
+  a.ctx.fillStyle = a.theme.text
+  drawLines(a, lines, x, y, lineHeightPx)
 }
 
 function drawKicker(a: DrawArgs, g: Geometry, text: string, y: number): number {
@@ -968,7 +970,7 @@ const event: Template = {
     const g = geometry(a)
     paintBackground(a)
     const zone = bodyZone(a, g)
-    const { ctx, theme, values } = a
+    const { ctx, values } = a
     const compact = g.cls === 'banner'
 
     const kicker = values.kicker?.trim()
@@ -1085,7 +1087,7 @@ const event: Template = {
       ctx.fillRect(g.left, y, 8 * g.u, detailsH)
       let ty = y
       if (whenFit) {
-        ctx.fillStyle = theme.text
+        ctx.fillStyle = smallTextColours(a).date
         setFont(ctx, 800, whenFit.fontSize, SANS)
         drawLines(a, whenFit.lines, textX, ty, whenFit.lineHeightPx)
         ty += whenFit.height + 6 * g.u

@@ -18,7 +18,7 @@ import type { PrintFormat, RenderSize } from './formats'
 import type { LintIssue } from './lint'
 import { isQrLink, normaliseUrl, qrTarget, qrTooLong } from './qr'
 import { JOIN_URL, type FieldDef, type Values } from './templates'
-import { NAVY, PAPER, RED } from './themes'
+import { MUTED, NAVY, PAPER, RED } from './themes'
 
 /** Crop-safe margin inside the trim, ⅛ in. Text, logos and QR codes stay inside it, as cutting can wander this far. */
 export const SAFE_MM = 3.175
@@ -32,9 +32,8 @@ const PT_TO_MM = 25.4 / 72
 const FIGMA_W = 490
 const FIGMA_H = 280
 
-/** Light red on navy, and the title's light navy (themes.ts, the Navy style). */
-const RED_LIGHT = '#ff8e9b'
-const MUTED_ON_NAVY = '#d3dbf0'
+/** Side 1's red bar along the top edge, in Figma px: White's bar (templates.ts), in balance with the navy name. */
+const CARD_BAR = 16
 
 /** `name` is side 1 (name and title), `connect` side 2 (email, area and QR code). */
 export type CardFace = 'name' | 'connect'
@@ -141,8 +140,8 @@ export type CardItem =
       fill: string
       maxWidth?: number
     }
-  /** The wordmark, white (the Navy style's), in the red top bar. */
-  | { kind: 'logo'; x: number; y: number; w: number; h: number }
+  /** The wordmark: white (the Navy style's) on red, or `paper`, navy and red (the White style's) on white. */
+  | { kind: 'logo'; x: number; y: number; w: number; h: number; paper?: boolean }
   | { kind: 'qr'; url: string; x: number; y: number; size: number }
 
 export interface CardLayout {
@@ -348,13 +347,13 @@ function layoutConnect(f: Frame, values: Values): CardItem[] {
   const text = (t: string, fill = PAPER): Segment => ({ text: t, font: 'display', fill })
   const { local, domain } = emailParts(values.email ?? '')
   const area = values.area?.trim() ?? ''
-  // The email line is light red, the rest white. Each detail prints on one line, or breaks before the @ (or before
+  // One sentence, in one colour (README, Materials). Each detail prints on one line, or breaks before the @ (or before
   // "area") when that keeps it much bigger. Without an area the sentence ends "to connect".
   const emailChoices: Segment[][][] = !local
     ? [[]]
     : domain
-      ? [[[text(local + domain, RED_LIGHT)]], [[text(local, RED_LIGHT)], [text(domain, RED_LIGHT)]]]
-      : [[[text(local, RED_LIGHT)]]]
+      ? [[[text(local + domain)]], [[text(local)], [text(domain)]]]
+      : [[[text(local)]]]
   const areaChoices: Segment[][][] = area
     ? [[[text(`${area} area`)]], [[text(area)], [text('area')]]]
     : [[]]
@@ -413,13 +412,15 @@ function layoutConnect(f: Frame, values: Values): CardItem[] {
   return items
 }
 
-/** Side 1: the wordmark in the red top bar, and the name and title on the navy below it. */
+/**
+ * Side 1, in the White style: a red bar along the top edge, the wordmark below it, and the name in navy and the
+ * title below it at the foot, on white.
+ */
 function layoutName(f: Frame, values: Values): CardItem[] {
   const { s, safe, box } = f
-  // A third of the card: the red in balance with the navy.
-  const barBottom = f.top + 100 * s
+  const barBottom = f.top + CARD_BAR * s
   const items: CardItem[] = [
-    { kind: 'rect', x: 0, y: 0, w: box.width, h: box.height, fill: NAVY },
+    { kind: 'rect', x: 0, y: 0, w: box.width, h: box.height, fill: PAPER },
     { kind: 'rect', x: 0, y: 0, w: box.width, h: barBottom, fill: RED },
   ]
 
@@ -428,8 +429,8 @@ function layoutName(f: Frame, values: Values): CardItem[] {
 
   const logoW = Math.min(240 * s, maxWidth)
   const logoH = logoW / f.logoAspect
-  const logoY = Math.max(safe.top, (f.top + barBottom - logoH) / 2)
-  items.push({ kind: 'logo', x, y: logoY, w: logoW, h: logoH })
+  const logoY = Math.max(safe.top, barBottom + 34 * s)
+  items.push({ kind: 'logo', x, y: logoY, w: logoW, h: logoH, paper: true })
 
   const first = values.firstName?.trim() ?? ''
   const last = values.lastName?.trim() ?? ''
@@ -441,7 +442,7 @@ function layoutName(f: Frame, values: Values): CardItem[] {
 
   // The title, just above the wordmark. It is optional, so a blank one is left out. The email is on side 2 only, in
   // its sentence, so it never prints twice.
-  const info: Segment[][] = title ? [[{ text: title, font: 'bodyLight', fill: MUTED_ON_NAVY }]] : []
+  const info: Segment[][] = title ? [[{ text: title, font: 'bodyLight', fill: MUTED }]] : []
   let infoSize = fitLines(f, info, maxWidth, infoMax)
   // A long title wraps onto a second line before it shrinks a long way.
   if (title && infoSize < infoMax * 0.8) {
@@ -449,8 +450,8 @@ function layoutName(f: Frame, values: Values): CardItem[] {
     const mid = Math.ceil(words.length / 2)
     if (words.length > 1) {
       const wrapped = [
-        [{ text: words.slice(0, mid).join(' '), font: 'bodyLight', fill: MUTED_ON_NAVY }],
-        [{ text: words.slice(mid).join(' '), font: 'bodyLight', fill: MUTED_ON_NAVY }],
+        [{ text: words.slice(0, mid).join(' '), font: 'bodyLight', fill: MUTED }],
+        [{ text: words.slice(mid).join(' '), font: 'bodyLight', fill: MUTED }],
       ] as Segment[][]
       const wrappedSize = fitLines(f, wrapped, maxWidth, infoMax)
       if (wrappedSize > infoSize) {
@@ -467,11 +468,11 @@ function layoutName(f: Frame, values: Values): CardItem[] {
   // The name: first name bold, last name regular, on one line, or two when that would shrink it a long way.
   // The name is required before download (see cardMissing), so while it is still empty the preview leaves it out.
   if (first || last) {
-    const firstSeg: Segment = { text: first, font: 'display', fill: PAPER }
-    const lastSeg: Segment = { text: last, font: 'displayLight', fill: PAPER }
+    const firstSeg: Segment = { text: first, font: 'display', fill: NAVY }
+    const lastSeg: Segment = { text: last, font: 'displayLight', fill: NAVY }
     const oneLine: Segment[][] = [
       first && last
-        ? [firstSeg, { text: ' ', font: 'displayLight', fill: PAPER }, lastSeg]
+        ? [firstSeg, { text: ' ', font: 'displayLight', fill: NAVY }, lastSeg]
         : [first ? firstSeg : lastSeg],
     ]
     const twoLines: Segment[][] = [[firstSeg], [lastSeg]]
@@ -480,7 +481,7 @@ function layoutName(f: Frame, values: Values): CardItem[] {
       : anchor + nameMax * TEXT_DESCENT
     const fitName = (lines: Segment[][]) => {
       const byWidth = fitLines(f, lines, maxWidth, nameMax)
-      const byHeight = (nameBottom - barBottom - 14 * s) / (lines.length * 1.05)
+      const byHeight = (nameBottom - (logoY + logoH) - 14 * s) / (lines.length * 1.05)
       return Math.max(f.minFont, Math.min(byWidth, byHeight))
     }
     let lines = oneLine

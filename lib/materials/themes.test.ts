@@ -31,8 +31,9 @@ describe.each(THEMES)('theme $id', (theme) => {
     expect(contrastRatio(theme.wordmark.second, ground)).toBeGreaterThanOrEqual(3)
   })
 
-  it('has a title whose emphasis reads as large text on the background', () => {
-    expect(contrastRatio(theme.emphasis, theme.bg)).toBeGreaterThanOrEqual(3)
+  it('has an event date that reads as large text, on the background and over a photo', () => {
+    expect(contrastRatio(theme.date, theme.bg)).toBeGreaterThanOrEqual(3)
+    expect(contrastRatio(theme.onPhoto?.date ?? theme.date, theme.bg)).toBeGreaterThanOrEqual(3)
   })
 
   it('has AA contrast on its band, for its text and inside its button', () => {

@@ -19,6 +19,8 @@ export interface CardRenderOptions {
   values: Values
   /** The wordmark that reads on the red top bar: white (the Navy style's). */
   logo: Drawable
+  /** The wordmark that reads on white: navy and red (the White style's). */
+  logoOnPaper: Drawable
   /** Include the ⅛ in bleed, for the print PDF. */
   bleed?: boolean
   /** Scale down so the longest side is at most this many px. Used for the live preview. */
@@ -48,7 +50,8 @@ export function renderCardFace(
     measure,
     opts.logo.width / opts.logo.height,
   )
-  for (const item of items) paint(ctx, item, opts.logo)
+  for (const item of items)
+    paint(ctx, item, item.kind === 'logo' && item.paper ? opts.logoOnPaper : opts.logo)
   return { issues }
 }
 
