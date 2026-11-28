@@ -10,8 +10,9 @@ down also holds the sticky top bar with its ribbon, so its pixels count there to
 blue pixels (the hub's two colors, light and dark, their hover shades and anti-aliased edges; pale tints and the dark
 mode's dark one don't count). Not counted: Discord's blurple (#5865F2, hue 235 degrees; the hub's blue is 222, and
 220 in the dark), the brand color of the Discord button, which the hub keeps as it is. A screenful with little color
-of either (under 0.05% of its pixels) passes: the top bar's ribbon is in it anyway. Prints the worst screenful of
-every screenshot; exit 1 if any fails. Needs numpy and Pillow.
+of either (under 0.05% of its pixels) passes: the top bar's ribbon is in it anyway. Not checked: the comms strategy's
+page, whose colors are those of Matilda's file in its frame (README, People and Resources, 7). Prints the worst
+screenful of every screenshot; exit 1 if any fails. Needs numpy and Pillow.
 """
 
 import sys
@@ -23,6 +24,7 @@ from PIL import Image
 SHOTS = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/pfp-hub-walkthrough")
 MAX_RATIO = float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
 QUIET = 0.0005  # share of a screenful's pixels below which its color doesn't matter
+NOT_THE_HUBS = "-resources-comms-strategy.png"  # the end of the comms strategy's screenshots: Matilda's colors
 
 
 def masks(img):
@@ -46,7 +48,7 @@ def top_bar(red, blue):
 
 
 def main():
-    files = sorted(SHOTS.glob("*.png"))
+    files = sorted(f for f in SHOTS.glob("*.png") if not f.name.endswith(NOT_THE_HUBS))
     if not files:
         sys.exit(f"No screenshots in {SHOTS}")
     failed = 0

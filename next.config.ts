@@ -20,7 +20,15 @@ const nextConfig: NextConfig = {
   // Next's badge in a corner of every page in development: it would be in every screenshot.
   devIndicators: false,
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }]
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // The comms strategy's file, which its page frames (`FILE_PAGES` in lib/csp.ts; README,
+      // Content security policy, 5): a page of the hub may frame it, and nothing else.
+      {
+        source: '/resources/comms-strategy/file',
+        headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }],
+      },
+    ]
   },
   // What was a stream before v2 is a project, and a local group a team: its old address leads
   // to its new page (the project ",create hub v2", Spec 13.6), so that links in emails and in

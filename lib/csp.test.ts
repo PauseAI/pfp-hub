@@ -44,16 +44,22 @@ describe('the Content-Security-Policy of a page', () => {
 })
 
 describe('the policy of a page that is a file of its own', () => {
-  it('is the comms strategy’s alone; every other page has the hub’s, with its nonce', () => {
+  it('is the comms strategy’s file’s alone; every other page has the hub’s, with its nonce', () => {
     vi.stubEnv('NODE_ENV', 'production')
 
-    expect(policyOf('/resources/comms-strategy', 'bm9uY2U=')).toBe(FILE_PAGE_POLICY)
-    for (const path of ['/resources', '/resources/edit', '/resources/comms-strategy/x', '/']) {
+    expect(policyOf('/resources/comms-strategy/file', 'bm9uY2U=')).toBe(FILE_PAGE_POLICY)
+    for (const path of [
+      '/resources',
+      '/resources/edit',
+      '/resources/comms-strategy',
+      '/resources/comms-strategy/file/x',
+      '/',
+    ]) {
       expect(policyOf(path, 'bm9uY2U=')).toBe(contentSecurityPolicy('bm9uY2U='))
     }
   })
 
-  it('runs the file’s own script sandboxed, loads Google Fonts and nothing else', () => {
+  it('runs the file’s own script sandboxed, loads Google Fonts and nothing else, framed by the hub alone', () => {
     expect(FILE_PAGE_POLICY.split('; ')).toEqual([
       "default-src 'none'",
       "script-src 'unsafe-inline'",
@@ -62,7 +68,7 @@ describe('the policy of a page that is a file of its own', () => {
       'img-src data:',
       "base-uri 'none'",
       "form-action 'none'",
-      "frame-ancestors 'none'",
+      "frame-ancestors 'self'",
       'sandbox allow-scripts',
       'report-uri /api/csp-report',
     ])

@@ -107,6 +107,7 @@ PAGES = {
         "/teams",
         "/people",
         "/resources",
+        "/resources/comms-strategy",
         "/projects/get-started",
         "/projects/get-started/2",
         "/projects/get-started/3",
@@ -284,6 +285,17 @@ def checks(w, state, path):
         expect(w.tid("edit-resources")).to_have_count(1 if state == "admin" else 0)
     if path == "/resources/edit":
         expect(w.tid("resources-text")).not_to_be_empty()
+    if path == "/resources/comms-strategy":
+        # README, People and Resources, 7: Matilda's file under the tab Resources, its own top bar hidden, and its
+        # frame as tall as the file, so that the page scrolls as one.
+        expect(w.tid("tab-resources")).to_have_attribute("aria-current", "page")
+        file = w.page.frame_locator("[data-testid=file-frame]")
+        expect(file.get_by_role("button", name="Expand all")).to_be_visible()
+        expect(file.locator(".p4p-bar")).to_be_hidden()
+        frame = next(f for f in w.page.frames if f.url.endswith("/resources/comms-strategy/file"))
+        frame.wait_for_function(
+            "Math.abs(innerHeight - Math.ceil(document.body.getBoundingClientRect().height)) <= 1"
+        )
 
 
 def projects_checks(w, state, path):

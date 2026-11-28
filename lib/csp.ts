@@ -42,17 +42,19 @@ export function contentSecurityPolicy(nonce: string): string {
 }
 
 /**
- * The pages that are an HTML file of their own, served as it was made instead of built by the
- * hub: the comms strategy (README, People and Resources, 7). Such a file brings its script
- * and styles inline and its fonts from Google Fonts, which the hub's policy blocks.
+ * The addresses of an HTML file of its own, served as it was made instead of built by the hub,
+ * and framed by a page of the hub: the comms strategy's (README, People and Resources, 7). Such
+ * a file brings its script and styles inline and its fonts from Google Fonts, which the hub's
+ * policy blocks.
  */
-const FILE_PAGES: readonly string[] = ['/resources/comms-strategy']
+const FILE_PAGES: readonly string[] = ['/resources/comms-strategy/file']
 
 /**
  * The policy of a file page: its own inline script and styles, Google Fonts' stylesheet and
- * fonts, `data:` images, and nothing else; nothing frames it, and it posts nowhere. `sandbox`
- * gives the page an origin of its own, so its script reaches nothing of the hub: no cookie,
- * no request with the session, no other window of the hub.
+ * fonts, `data:` images, and nothing else; only a page of the hub frames it, and it posts
+ * nowhere. `sandbox` gives the page an origin of its own, so its script reaches nothing of the
+ * hub: no cookie, no request with the session, no window of the hub but a message to the page
+ * that frames it.
  */
 export const FILE_PAGE_POLICY = [
   "default-src 'none'",
@@ -62,7 +64,7 @@ export const FILE_PAGE_POLICY = [
   'img-src data:',
   "base-uri 'none'",
   "form-action 'none'",
-  "frame-ancestors 'none'",
+  "frame-ancestors 'self'",
   'sandbox allow-scripts',
   `report-uri ${REPORT_PATH}`,
 ].join('; ')
