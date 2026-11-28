@@ -62,10 +62,13 @@ describe('readContent', () => {
       place: 'Royal Oak, MI',
       zip: '48067',
       description: 'We meet.\n\n- One\n  - Inside',
-      expectations: 'Come **once**.',
-      // A question to a line, and no line empty.
-      questions: 'Where would your group be?\nA public profile (optional)',
       resources: '- [Notes](https://example.com/notes)',
+    })
+    // What is joined by application also says what it expects, and asks a question to a line,
+    // no line empty.
+    expect(readContent(NATIONAL_TEAM, form(typed))).toMatchObject({
+      expectations: 'Come **once**.',
+      questions: 'Where would your group be?\nA public profile (optional)',
     })
   })
 
@@ -81,12 +84,13 @@ describe('readContent', () => {
       description: 'We meet.\n\n- One\n  - Inside',
       questions: 'Where would your group be?\nA public profile (optional)',
     })
-    // What anybody joins takes no application, so it asks nothing.
-    for (const group of [OPEN_QUEST, COMMUNITY, added('collab', true)]) {
+    // What anybody joins takes no application, so it asks nothing: a local group, forming or
+    // established, among it (since 2026-11-28).
+    for (const group of [OPEN_QUEST, COMMUNITY, LOCAL_GROUP, added('collab', true)]) {
       expect(fieldsOf(group)).not.toContain('expectations')
       expect(fieldsOf(group)).not.toContain('questions')
     }
-    for (const group of [QUEST, LOCAL_GROUP, NATIONAL_TEAM]) {
+    for (const group of [QUEST, NATIONAL_TEAM]) {
       expect(fieldsOf(group)).toContain('expectations')
       expect(fieldsOf(group)).toContain('questions')
     }
@@ -121,6 +125,11 @@ describe('readContent', () => {
       name: 'Detroit area',
       place: '',
       zip: '48067',
+      description: '',
+      resources: '',
+    })
+    expect(readContent(NATIONAL_TEAM, form({ name: 'Comms' }))).toEqual({
+      name: 'Comms',
       description: '',
       expectations: '',
       resources: '',
@@ -486,10 +495,11 @@ describe('added', () => {
     expect(added('quest', false)).toEqual({ kind: 'quest', byApplication: true, enrolls: null })
     expect(added('quest', true)).toEqual({ kind: 'quest', byApplication: false, enrolls: null })
     expect(added('collab', true).byApplication).toBe(false)
-    // It counts for nothing but a project.
+    // It counts for nothing but a project. A local group, forming or established, is joined
+    // with one click (since 2026-11-28).
     for (const open of [true, false]) {
       expect(added('local_community', open).byApplication).toBe(false)
-      expect(added('local_group', open).byApplication).toBe(true)
+      expect(added('local_group', open).byApplication).toBe(false)
       expect(added('national_team', open).byApplication).toBe(true)
       expect(added('vacancy', open).byApplication).toBe(true)
     }

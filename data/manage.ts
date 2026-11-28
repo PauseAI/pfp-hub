@@ -440,11 +440,11 @@ const UNNAMED: Record<GroupKind, string> = {
  * offers a national team and a local group: `KINDS`), with what its form held: the
  * content, and whether it is hidden. Its address comes from the name ("Town halls" is
  * town-halls; a second one town-halls-2). A project an admin adds is listed for everyone, as
- * every stream was. What is joined by application has a lead from its first moment (but the
- * vacancy): whoever has the address that was named, else the admin who adds it. `leadUnknown`
- * says that nobody has the address that was named. The lead is a member with that. One of
- * the same kind and name added within the last minute is the same form sent twice: that one
- * is returned. Null, adding nothing, for anybody else.
+ * every stream was. What has a lead (lib/kinds.ts, `hasLead`: a local group, a national team)
+ * has it from its first moment: whoever has the address that was named, else the admin who
+ * adds it. `leadUnknown` says that nobody has the address that was named. The lead is a
+ * member with that. One of the same kind and name added within the last minute is the same
+ * form sent twice: that one is returned. Null, adding nothing, for anybody else.
  * The action then has the bot make the Discord role and channel of what carries them
  * (lib/discord.ts, `ensureGroupDiscord`).
  */
@@ -515,7 +515,7 @@ export async function createAtFreeAddress<Created>(
 
 /**
  * Rule 48: what makes a local community a local group, as the statements of a transaction: it
- * is one, joined by application from now, with this lead, who is a member of it (whoever is
+ * is one, joined with one click as before, with this lead, who is a member of it (whoever is
  * outside the hub is invited with that: rule 24). Its members stay team members, and edit
  * its texts no more: its lead manages it (rule 39). A request of the community's that waits is
  * settled.
@@ -530,7 +530,7 @@ export function makeLocalGroup(
   return [
     db.group.updateMany({
       where: { id: groupId, kind: 'local_community' },
-      data: { kind: 'local_group', byApplication: true, leadId },
+      data: { kind: 'local_group', leadId },
     }),
     ...admit(leadId, groupId, deciderId, db),
     db.request.updateMany({
@@ -547,8 +547,8 @@ export function makeLocalGroup(
  * place among the recommended ones (null: none), and whether it is a template (rule 47; not
  * of a quest nobody joins). Whoever is newly named lead becomes a member of the group,
  * whatever they were in it before; a lead who is replaced stays one. Naming the lead of a
- * local community makes it a local group (rule 48). What anybody joins, a quest nobody joins
- * and a vacancy have no lead (lib/kinds.ts, `hasLead`), and a quest nobody joins is never
+ * local community makes it a local group (rule 48). A project anybody joins, a quest nobody
+ * joins and a vacancy have no lead (lib/kinds.ts, `hasLead`), and a quest nobody joins is never
  * hidden (rule 11). Listing a project settles its request to be listed, if one waits.
  * 'unknown-lead' if nobody has that address, 'address-taken' if another group has the
  * address, null for anybody but an admin: each changes nothing.

@@ -53,7 +53,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'before-switch',
     'peter',
-    'answered the onboarding before the switch: he completes his profile and is in; his application to the Greenville group waits since then',
+    'answered the onboarding before the switch: he completes his profile and is in; a team member of the Greenville group, which he applied to then (a local group is joined with one click since 2026-11-28)',
   ],
   [
     'rejected',
@@ -74,7 +74,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'group-lead',
     'walt',
-    'leads the Greenville group; one application waits; his flyer for county fairs has ended',
+    'leads the Greenville group, which Peter is in from outside the hub; his flyer for county fairs has ended',
   ],
   [
     'creator',
@@ -180,7 +180,8 @@ export async function seed(): Promise<void> {
 
   const teams: Record<string, string> = {}
   for (const team of TEAMS) {
-    const byApplication = team.kind !== 'local_community'
+    // A local group, forming or established, is joined with one click (since 2026-11-28).
+    const byApplication = team.kind === 'national_team'
     const reviewer = team.lead ? people[team.lead] : admin
     const { id } = await prisma.group.create({
       data: {
@@ -205,7 +206,7 @@ export async function seed(): Promise<void> {
               userId: people[key],
               status: 'member' as const,
               trial: team.trial?.includes(key) ?? false,
-              // A community is joined with one click; a lead is a member without a decision.
+              // A local group is joined with one click; a lead is a member without a decision.
               ...(byApplication && key !== team.lead ? decided(reviewer) : {}),
             })),
             ...(team.applied ?? []).map(([key, applicationText]) => ({

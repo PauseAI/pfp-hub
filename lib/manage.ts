@@ -343,10 +343,11 @@ export type Added = Joining & { enrolls: null }
 
 /**
  * How a new one of a kind is joined: a project as whoever adds it says (`open`: with one
- * click), a local community with one click, everything else by application.
+ * click), a local group, forming or established, with one click (since 2026-11-28), a
+ * national team and the vacancy by application.
  */
 export function added(kind: GroupKind, open = false): Added {
-  const byApplication = isProject(kind) ? !open : kind !== 'local_community'
+  const byApplication = isProject(kind) ? !open : !isLocal(kind)
   return { kind, byApplication, enrolls: null }
 }
 

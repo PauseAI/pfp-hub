@@ -20,7 +20,7 @@ export function NewApplicationEmail({ group, url }: Of) {
 
 export const acceptedSubject = (group: string) => `You’re in: ${group}`
 
-/** To the applicant, accepted into a stream or a local group. */
+/** To the applicant, accepted into a project or a national team. */
 export function AcceptedEmail({ group, url }: Of) {
   return (
     <EmailLayout preview={`Your application to ${group} was accepted.`}>

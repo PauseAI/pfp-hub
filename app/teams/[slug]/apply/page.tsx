@@ -4,9 +4,9 @@ import { getTeam } from '@/data/teams'
 import { groupPath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 
-// The apply page of a team that is joined by application, a local group or a national team (P
-// 17.4): its questions, or one text. Whoever cannot apply (they are in it, wait on it or lead
-// it; a community, which anybody joins) is sent to its page.
+// The apply page of a team that is joined by application, a national team (P 17.4): its
+// questions, or one text. Whoever cannot apply (they are in it, wait on it or lead it; a local
+// group, which anybody joins) is sent to its page.
 export default async function TeamApplyPage({
   params,
   searchParams,

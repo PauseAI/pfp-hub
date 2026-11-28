@@ -165,7 +165,6 @@ export function LocalGroupEmail({ group, url, lead }: Of & { lead: string }) {
     <EmailLayout preview={`${group} is an established local group now.`}>
       <Paragraph>
         {group} applied to become an established local group, and it is one now. {lead} leads it.
-        People who want to join apply from here on, and its lead accepts them.
       </Paragraph>
       <ActionButton href={url}>Open {group}</ActionButton>
       <Paragraph>The People for a Pause team</Paragraph>

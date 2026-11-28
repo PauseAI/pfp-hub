@@ -33,10 +33,10 @@ import type { Person } from './people'
  * 7. Everyone signed in is a member of Get started (`enrolls`), without joining it and without
  *    a membership of their own, and nobody leaves it. Anyone signed in joins what is not
  *    joined by application at once, with one click, until it has ended: a project, a local
- *    community. Everything else is joined by an application that its lead accepts, or by a
- *    direct link that leads to it (49). Being in Get started or in a project anybody joins
- *    shows nobody to anybody: not in a list of its members, not by opening a profile to those
- *    who are in it too.
+ *    community, a local group (since 2026-11-28). Everything else is joined by an application
+ *    that its lead accepts, or by a direct link that leads to it (49). Being in Get started or
+ *    in a project anybody joins shows nobody to anybody: not in a list of its members, not by
+ *    opening a profile to those who are in it too.
  * 8. A member marks their own progress on the steps of their quest, and everyone on those of
  *    Get started: nobody else's, and not on the steps of a quest they are not a member of.
  * 9. A person changes their own profile, and of it only their name, ZIP code and the
@@ -50,15 +50,16 @@ import type { Person } from './people'
  *     nothing of a group that is not theirs.
  * 11. Admins alone add a group to the hub, name or change its lead (who becomes a member with
  *     that), change its page's address, hide it and show it again, and take it out of the hub.
- *     What is joined by application is added with its lead: the admin who adds it, unless they
- *     name another. A quest nobody joins (7) is there for everyone it enrolls: nobody adds it,
+ *     What has a lead (a local group, a national team, a project joined by application:
+ *     lib/kinds.ts, `hasLead`) is added with its lead: the admin who adds it, unless they name
+ *     another. A quest nobody joins (7) is there for everyone it enrolls: nobody adds it,
  *     hides it or takes it out.
- * 12. Anyone signed in applies to what is joined by application (a project, a local group, a
- *     national team, a vacancy), with a text or with their answers to its questions: not to
- *     one they lead, are in or wait on already, and not to a project that has ended, whose
- *     applications that wait are still decided (13). Whoever was rejected applies again. An
- *     application to lead a local group may also name a local community the person is a
- *     member of, which is kept with its answers (Spec 15).
+ * 12. Anyone signed in applies to what is joined by application (a project, a national team, a
+ *     vacancy), with a text or with their answers to its questions: not to one they lead, are
+ *     in or wait on already, and not to a project that has ended, whose applications that wait
+ *     are still decided (13). Whoever was rejected applies again. An application to lead a
+ *     local group may also name a local community the person is a member of, which is kept
+ *     with its answers (Spec 15).
  * 13. The lead of a group and admins decide its applications: accept or reject one that waits,
  *     and undo a decision, which makes it wait again. Admins alone decide those of a vacancy
  *     (those to lead a local group, in their one list) and of a group without a lead. A
@@ -190,8 +191,9 @@ import type { Person } from './people'
  *     is in the team or manages it also reads those who are not (6). Its resources and its
  *     Discord channel are its members' (3). A hidden team is as in 14.
  * 41. Whoever is accepted into a team from an application is a trial team member, until its
- *     lead makes them a team member; the two have the same rights. Whoever joins a community,
- *     a lead who is named and an admin who joins (17) are team members at once.
+ *     lead makes them a team member; the two have the same rights. Whoever joins a local team
+ *     with one click (a community, a local group: 7), a lead who is named and an admin who
+ *     joins (17) are team members at once.
  * 42. Anyone in the hub who is in no local team, a community or a group, creates a local
  *     community: named after its town, placed at their own ZIP code, joined with one click
  *     (7). They are its creator and a member.
@@ -215,7 +217,7 @@ import type { Person } from './people'
  *     of their one list is undone: a project that was listed is unlisted in its Manage.
  * 48. Admins alone make a local community a local group: by accepting its application (43)
  *     with the lead it names, while that lead is in it and in the hub, or by naming its lead
- *     in Manage. It is joined by application from then on, its members stay team members, and
+ *     in Manage. It is joined with one click as before, its members stay team members, and
  *     its lead manages it (39). Decline leaves it a community, to apply again; whoever sent it
  *     is told, and its new lead.
  *

@@ -89,12 +89,13 @@ describe('the seed', () => {
       { status: 'member', group: { kind: 'local_group' } },
     ])
     // Answered the onboarding before the switch, and not all the application asks: he completes
-    // his profile and is in (rule 50). His application to a local group waits since then.
+    // his profile and is in (rule 50). He applied to a local group then, and is a team member of
+    // it since it is joined with one click (2026-11-28).
     const before = await person('peter')
     expect(before.standing).toBe('onboarded')
     expect(before).toMatchObject({ about: expect.any(String), interests: [], beenToEvent: null })
     expect(before.memberships).toMatchObject([
-      { status: 'pending', group: { kind: 'local_group' } },
+      { status: 'member', trial: false, group: { kind: 'local_group', byApplication: false } },
     ])
     // Rejected: signed up again, with the decision on record, of under 30 days: a direct link
     // turns him away (rule 25).
@@ -112,15 +113,15 @@ describe('the seed', () => {
       expect.objectContaining({ kind: 'member', status: 'pending' }),
     )
     expect((await person('curtis')).standing).toBe('member')
-    // A team's lead and a local group's, with applications waiting.
+    // A team's lead, with applications waiting, and a local group's, which nobody applies to.
     const waitingOn = (led: { memberships: unknown[] }[]) =>
       led.reduce((sum, group) => sum + group.memberships.length, 0)
     const teamLead = await person('alicia')
     expect(teamLead.ledGroups).toMatchObject([{ kind: 'national_team' }])
     expect(waitingOn(teamLead.ledGroups)).toBe(2)
     const groupLead = await person('walt')
-    expect(groupLead.ledGroups).toMatchObject([{ kind: 'local_group' }])
-    expect(waitingOn(groupLead.ledGroups)).toBe(1)
+    expect(groupLead.ledGroups).toMatchObject([{ kind: 'local_group', byApplication: false }])
+    expect(waitingOn(groupLead.ledGroups)).toBe(0)
     // A project of his has ended: it stands below his projects (Spec 21.2).
     expect(groupLead.createdGroups).toContainEqual(
       expect.objectContaining({ kind: 'collab', ended: 'done' }),

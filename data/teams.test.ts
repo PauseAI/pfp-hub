@@ -19,7 +19,8 @@ import { createCommunity, getTeam, listOwnCommunities, listTeams, requestLocalGr
 
 // One test per rule of teams (data/rules.ts, 39 to 43; the project ",create hub v2", Spec 12,
 // 14 and 15, P 17 to 19), on a small world: a local community in Asheville that its creator
-// made and one other is in; a local group in Greenville and a national team, each with its
+// made and one other is in; a local group in Greenville, which anyone joins with one click as
+// a community (since 2026-11-28), and a national team, which one applies to, each with its
 // lead; an admin; a neighbor 4 miles from the community who is in nothing; and somebody far
 // from every local team.
 
@@ -63,12 +64,12 @@ beforeEach(async () => {
   await createMembership(member.id, community.id, 'member')
   group = await createGroup({
     kind: 'local_group',
+    byApplication: false,
     name: 'People for a Pause Greenville',
     slug: 'greenville',
     place: 'Greenville, SC',
     zip: '29609',
     leadId: groupLead.id,
-    questions: 'Can you come to the meeting?',
     // Its Discord role and channel from before 2026-11-24 (Spec 17.3).
     discordRoleId: '2222',
     discordChannelId: '222',
@@ -80,6 +81,7 @@ beforeEach(async () => {
     slug: 'comms',
     leadId: teamLead.id,
     description: 'What we say in public.',
+    resources: 'Style guide',
   })
   await createMembership(teamLead.id, comms.id, 'member')
 })
@@ -185,7 +187,7 @@ describe('rule 39: a team is managed by its lead; a local community, which has n
   it('has a community that became a local group managed by its lead alone', async () => {
     await prisma.group.update({
       where: { id: community.id },
-      data: { kind: 'local_group', byApplication: true, leadId: member.id },
+      data: { kind: 'local_group', leadId: member.id },
     })
     expect(await getManaged(creator, { slug: 'asheville' })).toBeNull()
     expect(await getManaged(member, { slug: 'asheville' })).not.toBeNull()
@@ -207,7 +209,7 @@ describe('rule 39: a team is managed by its lead; a local community, which has n
 
 describe('rule 40: anyone in the hub reads a team’s page, and its members what is theirs', () => {
   it('shows its description, lead and size, and who is in it by what they are there', async () => {
-    await accepted(neighbor, group, groupLead)
+    await joinOpen(neighbor, 'greenville')
     await createMembership(member.id, group.id, 'member')
     expect(await getTeam(far, 'greenville')).toMatchObject({
       kind: 'local_group',
@@ -216,14 +218,24 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
       lead: { id: groupLead.id, name: 'Group Lead' },
       size: 3,
       role: null,
-      way: 'apply',
+      way: 'join',
       leave: null,
       canManage: false,
       waiting: null,
       members: [
         { id: groupLead.id, name: 'Group Lead', role: 'lead' },
         { id: member.id, name: 'Member', role: 'member' },
-        { id: neighbor.id, name: 'Neighbor', role: 'trial' },
+        { id: neighbor.id, name: 'Neighbor', role: 'member' },
+      ],
+    })
+    // A national team is applied to; whoever it accepts stands among its trial team members.
+    await accepted(member, comms, teamLead)
+    expect(await getTeam(far, 'comms')).toMatchObject({
+      kind: 'national_team',
+      way: 'apply',
+      members: [
+        { id: teamLead.id, name: 'Team Lead', role: 'lead' },
+        { id: member.id, name: 'Member', role: 'trial' },
       ],
     })
     expect(await getTeam(far, 'asheville')).toMatchObject({
@@ -251,8 +263,8 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
     }
     expect(await getTeam(groupLead, 'greenville')).toMatchObject({ discord: { channelId: '222' } })
     // An application that waits opens nothing; an admin reads the resources, as in Manage.
-    await applyTo(neighbor, group.id, 'Please')
-    expect(await getTeam(neighbor, 'greenville')).toMatchObject({
+    await applyTo(neighbor, comms.id, 'Please')
+    expect(await getTeam(neighbor, 'comms')).toMatchObject({
       role: 'applied',
       resources: null,
       discord: null,
@@ -295,7 +307,7 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
       yours: [],
       nearby: [
         { slug: 'asheville', kind: 'local_community', way: 'join', size: 2 },
-        { slug: 'greenville', kind: 'local_group', way: 'apply' },
+        { slug: 'greenville', kind: 'local_group', way: 'join' },
       ],
       national: [{ slug: 'comms', way: 'apply', lead: { name: 'Team Lead' } }],
       inLocal: false,
@@ -314,17 +326,18 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
 
   it('names no team twice: one a person waits on is theirs, and no longer one to join', async () => {
     await applyTo(groupLead, comms.id, 'Please')
-    await applyTo(far, group.id, 'Please')
+    await applyTo(far, comms.id, 'Please')
     const lists = await listTeams(far)
-    expect(slugs(lists.yours)).toEqual(['greenville'])
-    expect(slugs(lists.national)).toEqual(['comms'])
+    expect(slugs(lists.yours)).toEqual(['comms'])
+    expect(slugs(lists.national)).toEqual([])
     expect(lists.inLocal).toBe(false)
     expect(slugs((await listTeams(groupLead)).national)).toEqual([])
     // A rejected applicant has no part in it: it is one to join again.
-    const application = await membership(far, group)
-    await decide(groupLead, application!.id, 'rejected')
+    const application = await membership(far, comms)
+    await decide(teamLead, application!.id, 'rejected')
     expect(slugs((await listTeams(far)).yours)).toEqual([])
-    expect((await getTeam(far, 'greenville'))?.way).toBe('apply')
+    expect(slugs((await listTeams(far)).national)).toEqual(['comms'])
+    expect((await getTeam(far, 'comms'))?.way).toBe('apply')
   })
 
   it('leaves a hidden team out for whoever does not manage it, and it takes nobody', async () => {
@@ -345,34 +358,45 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
 
 describe('rule 41: whoever is accepted into a team from an application is a trial team member', () => {
   it('makes a trial team member of an accepted applicant, with a member’s rights', async () => {
-    expect(await accepted(neighbor, group, groupLead)).toMatchObject({ status: 'member' })
-    expect(await membership(neighbor, group)).toMatchObject({ status: 'member', trial: true })
-    expect(await getTeam(neighbor, 'greenville')).toMatchObject({
+    expect(await accepted(neighbor, comms, teamLead)).toMatchObject({ status: 'member' })
+    expect(await membership(neighbor, comms)).toMatchObject({ status: 'member', trial: true })
+    expect(await getTeam(neighbor, 'comms')).toMatchObject({
       role: 'trial',
       leave: 'member',
-      discord: { channelId: '222' },
+      resources: 'Style guide',
     })
-    expect((await listTeams(neighbor)).inLocal).toBe(true)
     // A team's project is theirs to create and to join (rules 32 and 33).
     const project = await createProject(neighbor, {
-      name: 'Market table',
+      name: 'Op-eds',
       kind: 'collab',
       description: '',
       byApplication: false,
       questions: '',
       list: false,
       template: null,
-      team: 'greenville',
+      team: 'comms',
     })
     expect(project).not.toBeNull()
-    expect(await leave(neighbor, 'greenville', 'member')).toMatchObject({ slug: 'greenville' })
+    expect(await leave(neighbor, 'comms', 'member')).toMatchObject({ slug: 'comms' })
   })
 
-  it('makes a team member at once of whoever joins a community, is named lead, or joins as an admin', async () => {
+  it('makes a team member at once of whoever joins a local group, is named lead, or joins as an admin', async () => {
     expect(await joinOpen(neighbor, 'asheville')).toMatchObject({ slug: 'asheville' })
     expect(await getTeam(neighbor, 'asheville')).toMatchObject({ role: 'member' })
-    expect(await admitAdmin(admin, 'greenville')).toMatchObject({ slug: 'greenville' })
-    expect(await getTeam(admin, 'greenville')).toMatchObject({ role: 'member' })
+    // An established one too, since 2026-11-28: with what is its members', and nobody applies.
+    expect(await applyTo(far, group.id, 'Please')).toBeNull()
+    expect(await joinOpen(far, 'greenville')).toMatchObject({ slug: 'greenville' })
+    expect(await membership(far, group)).toMatchObject({ status: 'member', trial: false })
+    expect(await getTeam(far, 'greenville')).toMatchObject({
+      role: 'member',
+      leave: 'member',
+      discord: { channelId: '222' },
+    })
+    expect((await listTeams(far)).inLocal).toBe(true)
+    // An admin joins it as anyone does; a national team at once, without an application.
+    expect(await admitAdmin(admin, 'greenville')).toBeNull()
+    expect(await admitAdmin(admin, 'comms')).toMatchObject({ slug: 'comms' })
+    expect(await getTeam(admin, 'comms')).toMatchObject({ role: 'member' })
     // A trial team member who is named lead is one no more.
     await accepted(far, comms, teamLead)
     await updateSettings(admin, comms.id, { leadEmail: far.email })
@@ -382,11 +406,11 @@ describe('rule 41: whoever is accepted into a team from an application is a tria
   })
 
   it('ends the trial with the membership: an Undo makes the application wait again', async () => {
-    await accepted(neighbor, group, groupLead)
-    const application = await membership(neighbor, group)
-    expect(await undoDecision(groupLead, application!.id)).toMatchObject({ slug: 'greenville' })
-    expect(await membership(neighbor, group)).toMatchObject({ status: 'pending', trial: false })
-    expect((await getTeam(neighbor, 'greenville'))?.role).toBe('applied')
+    await accepted(neighbor, comms, teamLead)
+    const application = await membership(neighbor, comms)
+    expect(await undoDecision(teamLead, application!.id)).toMatchObject({ slug: 'comms' })
+    expect(await membership(neighbor, comms)).toMatchObject({ status: 'pending', trial: false })
+    expect((await getTeam(neighbor, 'comms'))?.role).toBe('applied')
   })
 
   it('has no trial in a project: whoever is accepted into one is a member', async () => {
@@ -439,14 +463,21 @@ describe('rule 42: whoever is in no local team creates a local community', () =>
   })
 
   it('lets nobody create a second: not a member or the lead of a local team, on trial or not', async () => {
-    await accepted(neighbor, group, groupLead)
-    for (const person of [creator, member, groupLead, neighbor]) {
+    await joinOpen(neighbor, 'greenville')
+    // A trial team member of a local group, accepted before it was joined with one click.
+    await prisma.membership.create({
+      data: { userId: far.id, groupId: group.id, status: 'member', trial: true },
+    })
+    for (const person of [creator, member, groupLead, neighbor, far]) {
       expect(await createCommunity(person, { town: 'Weaverville', description: '' })).toBeNull()
     }
     expect(await prisma.group.count({ where: { kind: 'local_community' } })).toBe(1)
-    // Whoever only waits on a local group, or is in a national team, is in no local team.
-    await applyTo(far, group.id, 'Please')
-    expect(await createCommunity(far, { town: 'Albuquerque', description: '' })).not.toBeNull()
+    // Whoever waits on a national team, or is in one, is in no local team.
+    await applyTo(member, comms.id, 'Please')
+    await leave(member, 'asheville', 'member')
+    expect(
+      await createCommunity(member, { town: 'Black Mountain', description: '' }),
+    ).not.toBeNull()
     expect(await createCommunity(teamLead, { town: 'Columbus', description: '' })).not.toBeNull()
   })
 
