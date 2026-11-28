@@ -177,6 +177,7 @@ PAGES = {
         "/manage/a-talk-for-churches-and-civic-clubs",
         "/manage/template-flyering",
         "/manage/boise",
+        "/manage/comms",
         "/manage/start-a-local-group",
         "/projects/browse",
         "/projects/past",
@@ -827,6 +828,10 @@ def manage_checks(w, state, path):
     if state == "admin" and path == "/manage/a-talk-for-churches-and-civic-clubs":
         expect(w.tid("listed")).not_to_be_checked()
         expect(w.tid("manage-task")).to_have_count(3)
+        # Rule 11: beside Remove, what goes with a project.
+        expect(w.tid("remove-what")).to_have_text(
+            "A talk for churches and civic clubs, with 3 tasks and 2 members. It can’t be undone."
+        )
     if state == "admin" and path == "/manage/template-flyering":
         # Spec 14.4: a template is a project an admin marked Template; nobody ends it.
         expect(w.tid("template")).to_be_checked()
@@ -846,6 +851,13 @@ def manage_checks(w, state, path):
         # Spec 15: naming a forming group's lead makes it established.
         expect(w.page.locator("input[name=leadEmail]")).to_have_value("")
         expect(w.tid("leadEmail-note")).to_contain_text("Naming one makes it established")
+    if state == "admin" and path == "/manage/comms":
+        # Rule 11: beside Remove, what goes with a team: how many of each, and its projects by name, which go with it.
+        w.tid("remove").locator("summary").click()
+        expect(w.tid("remove-what")).to_have_text(
+            "Comms team, with 3 members, 1 application, and 4 projects: “Blog posts”, “Media outreach”, “Newsletter”,"
+            " “Social media”. It can’t be undone."
+        )
     if state == "creator" and path == "/manage/boise":
         expect(w.tid("admin")).to_have_count(0)
     if state == "team-lead" and path == "/manage/community-engagement":

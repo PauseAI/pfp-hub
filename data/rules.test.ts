@@ -1397,6 +1397,38 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     expect(await removeGroup(admin, stream.id)).toBeNull()
   })
 
+  it('tells an admin what goes with a group before they remove it, and nobody else', async () => {
+    // Its steps, its member and the application that waits; not the rejected one, nor its lead.
+    expect((await getManaged(admin, { slug: 'town-halls' }))?.removal).toEqual({
+      members: 1,
+      applications: 1,
+      steps: 2,
+      tasks: 0,
+      projects: [],
+    })
+    // A team's projects go with it, by name, ended and hidden ones too.
+    await createGroup({ kind: 'collab', name: 'Flyering', teamId: localGroup.id, hidden: true })
+    await createGroup({
+      kind: 'collab',
+      name: 'Door knocking',
+      teamId: localGroup.id,
+      ended: 'done',
+    })
+    expect((await getManaged(admin, { slug: 'iowa-city' }))?.removal).toEqual({
+      members: 1,
+      applications: 0,
+      steps: 0,
+      tasks: 0,
+      projects: ['Door knocking', 'Flyering'],
+    })
+    // Its own lead manages it, and is told nothing: only admins remove.
+    expect(await getManaged(otherLead, { slug: 'iowa-city' })).toMatchObject({ removal: null })
+    expect(await getManaged(lead, { slug: 'town-halls' })).toMatchObject({ removal: null })
+    // A quest nobody joins stays.
+    const start = await createGroup({ ...GET_STARTED, slug: 'getting-started' })
+    expect(await getManaged(admin, { id: start.id })).toMatchObject({ removal: null })
+  })
+
   it('keeps Getting started in the hub, and shown: it is everyone’s', async () => {
     const start = await createGroup({ ...GET_STARTED, slug: 'getting-started' })
 
