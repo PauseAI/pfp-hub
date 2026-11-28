@@ -31,24 +31,51 @@ const DOCS = {
 } as const
 type Doc = keyof typeof DOCS
 
+/** Where a document is. */
+const docUrl = (id: Doc) => `https://example.com/docs/${id.replaceAll('_', '-')}`
+
 /** A document as a link in a text, by its title or by `text`. */
-const doc = (id: Doc, text: string = DOCS[id]) =>
-  `[${text}](https://example.com/docs/${id.replaceAll('_', '-')})`
+const doc = (id: Doc, text: string = DOCS[id]) => `[${text}](${docUrl(id)})`
 
 /** Resources as the hub keeps them: markdown, a link to a line. */
 export const docs = (...ids: Doc[]): string => ids.map((id) => `- ${doc(id)}`).join('\n')
 
-/** The Resources page (P 21): one text, its groups of documents and its one tool. */
-export const RESOURCES_PAGE = [
-  '### Local organizing',
-  docs('local_organizing', 'flyering', 'tabling', 'first_event', 'movie_night'),
-  '### Lobbying',
-  docs('meeting_guide', 'meeting_request', 'handout'),
-  '### Talking about AI risk',
-  docs('conversation_guide', 'news_stories'),
-  '### Tools',
-  '- [Flyer creator](https://example.com/tools/flyer-creator): our flyer with your event’s date and place on it, to print',
-].join('\n\n')
+export type Resource = { title: string; url: string; description?: string }
+
+/** Documents as resources of the Resources page, by their titles. */
+const asResources = (...ids: Doc[]): Resource[] =>
+  ids.map((id) => ({ title: DOCS[id], url: docUrl(id) }))
+
+/**
+ * The Resources page (P 21): its sections of documents, a line on some, and its one tool.
+ */
+export const RESOURCE_SECTIONS: { name: string; resources: Resource[] }[] = [
+  {
+    name: 'Local organizing',
+    resources: [
+      {
+        ...asResources('local_organizing')[0],
+        description: 'Start here: the first four weeks of a group',
+      },
+      ...asResources('flyering', 'tabling', 'first_event', 'movie_night'),
+    ],
+  },
+  {
+    name: 'Lobbying',
+    resources: asResources('meeting_guide', 'meeting_request', 'handout'),
+  },
+  { name: 'Talking about AI risk', resources: asResources('conversation_guide', 'news_stories') },
+  {
+    name: 'Tools',
+    resources: [
+      {
+        title: 'Flyer creator',
+        url: 'https://example.com/tools/flyer-creator',
+        description: 'Our flyer with your event’s date and place on it, to print',
+      },
+    ],
+  },
+]
 
 export type Person = {
   name: string

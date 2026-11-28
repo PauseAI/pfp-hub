@@ -18,7 +18,7 @@ import {
   OLD_VACANCY,
   PEOPLE,
   PROJECTS,
-  RESOURCES_PAGE,
+  RESOURCE_SECTIONS,
   TEAMS,
   type Person,
   type PersonKey,
@@ -163,11 +163,18 @@ export async function seed(): Promise<void> {
     create: { id: 1, ...announcement },
     update: announcement,
   })
-  await prisma.resourcesPage.upsert({
-    where: { id: 1 },
-    create: { id: 1, text: RESOURCES_PAGE },
-    update: { text: RESOURCES_PAGE },
-  })
+  await prisma.resourceSection.deleteMany()
+  for (const [index, { name, resources }] of RESOURCE_SECTIONS.entries()) {
+    await prisma.resourceSection.create({
+      data: {
+        name,
+        position: index + 1,
+        resources: {
+          create: resources.map((resource, place) => ({ ...resource, position: place + 1 })),
+        },
+      },
+    })
+  }
 
   const people = {} as Record<PersonKey, string>
   for (const [key, person] of Object.entries(PEOPLE) as [PersonKey, Person][]) {

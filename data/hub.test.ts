@@ -66,7 +66,17 @@ import { getPerson, markActive, type Person } from './people'
 import { prisma } from './prisma'
 import { getProfile, listPeople, updateOwnProfile } from './profiles'
 import { setStepDone } from './progress'
-import { getResources, setResources } from './resources'
+import {
+  addResource,
+  addSection,
+  getResources,
+  moveResource,
+  moveSection,
+  removeResource,
+  removeSection,
+  renameSection,
+  updateResource,
+} from './resources'
 import {
   createProject,
   endProject,
@@ -187,7 +197,40 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     setAnnouncement: (person) =>
       setAnnouncement(person, { text: 'Mine', url: null, lastDay: '2030-01-01' }),
     getResources: (person) => getResources(person),
-    setResources: (person) => setResources(person, 'Mine'),
+    addSection: (person) => addSection(person, 'Mine'),
+    renameSection: async (person) => {
+      const section = await prisma.resourceSection.findFirstOrThrow()
+      return renameSection(person, section.id, 'Mine')
+    },
+    moveSection: async (person) => {
+      const section = await prisma.resourceSection.findFirstOrThrow()
+      return moveSection(person, section.id, 1)
+    },
+    removeSection: async (person) => {
+      const section = await prisma.resourceSection.findFirstOrThrow()
+      return removeSection(person, section.id)
+    },
+    addResource: async (person) => {
+      const section = await prisma.resourceSection.findFirstOrThrow()
+      return addResource(person, {
+        sectionId: section.id,
+        title: 'Mine',
+        url: '/projects',
+        description: '',
+      })
+    },
+    updateResource: async (person) => {
+      const resource = await prisma.resource.findFirstOrThrow()
+      return updateResource(person, resource.id, { title: 'Mine' })
+    },
+    moveResource: async (person) => {
+      const resource = await prisma.resource.findFirstOrThrow()
+      return moveResource(person, resource.id, 1)
+    },
+    removeResource: async (person) => {
+      const resource = await prisma.resource.findFirstOrThrow()
+      return removeResource(person, resource.id)
+    },
     canConnectDiscord: (person) => canConnectDiscord(person),
     linkDiscord: (person) => linkDiscord(person, '333333333333333333', 'me'),
     getManaged: (person) => getManaged(person, { id: group.id }),
@@ -319,7 +362,20 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       await prisma.announcement.create({
         data: { id: 1, text: 'For the hub', lastDay: new Date('2030-01-01') },
       })
-      await prisma.resourcesPage.create({ data: { id: 1, text: 'For the hub' } })
+      // Two sections of the Resources page, the first with two resources: something to move.
+      await prisma.resourceSection.create({
+        data: {
+          name: 'For the hub',
+          position: 1,
+          resources: {
+            create: [
+              { title: 'A guide', url: 'https://example.com/guide', position: 1 },
+              { title: 'Another', url: '/projects', position: 2 },
+            ],
+          },
+        },
+      })
+      await prisma.resourceSection.create({ data: { name: 'Another', position: 2 } })
       // A collab the outsider created and is in, with an open task and one of their own; a
       // template; and a local community they are in.
       const theirs = await createGroup({
@@ -413,7 +469,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     expect((await listGroups(trial)).length).toBe(2)
     expect(await getProfile(trial, member.id)).not.toBeNull()
     expect(await listPeople(trial)).toHaveLength(3)
-    expect(await getResources(trial)).toBe('')
+    expect(await getResources(trial)).toEqual([])
     expect(await listWaiting(trial)).toEqual([])
     expect(await listRequests(trial)).toEqual([])
     expect(await listPastApplications(trial)).toEqual([])

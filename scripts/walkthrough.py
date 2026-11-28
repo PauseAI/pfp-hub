@@ -21,7 +21,7 @@ for real: applying, feedback from the waiting page, an admin's Accept, the invit
 signed in and signed out, and one that turns away whoever was rejected or taken out, the request at the end of the
 trial month, the past applications, taking a person out. `people`
 goes People and profiles and Resources (Spec 14.5, 16): the filters, a profile from People and an admin's, Edit, an
-admin's view of a profile, and an admin's Edit of Resources. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
+admin's view of a profile, and an admin's Edit of Resources: a section, a resource, moved. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
 done, a report, a task taken and done on its page with where its result is, an application with its creator's questions and its Withdraw,
 Leave, a project created from a template picked in its form, its request to be listed, and "End project". And `teams`
 goes through Teams (P 17 to 19): the local group nearby, a forming one, joined with one click from Teams, and left; a
@@ -164,6 +164,8 @@ PAGES = {
         "/people",
         "/resources",
         "/resources/edit",
+        "/resources/edit/resource",
+        "/resources/edit/section",
         "/applications",
         "/applications/past",
         "/direct-links",
@@ -294,7 +296,9 @@ def checks(w, state, path):
         expect(w.tid("interests")).to_be_visible()
         expect(w.tid("event")).to_have_count(0)
     if path == "/resources":
+        # Its sections as cards, each resource a row that opens it; Edit for admins alone.
         expect(w.tid("resource-group").first).to_be_visible()
+        expect(w.tid("resource").first.locator("a")).to_be_visible()
         expect(w.tid("edit-resources")).to_have_count(1 if state == "admin" else 0)
         # The project ",get protest project template live on the hub", Spec 14: admins alone find every template
         # here, each with its kind and the way to its Manage.
@@ -307,7 +311,12 @@ def checks(w, state, path):
         else:
             expect(w.tid("templates")).to_have_count(0)
     if path == "/resources/edit":
-        expect(w.tid("resources-text")).not_to_be_empty()
+        expect(w.tid("manage-section").first).to_be_visible()
+        expect(w.tid("add-section")).to_be_visible()
+    if path == "/resources/edit/resource":
+        expect(w.tid("resource-form")).to_be_visible()
+    if path == "/resources/edit/section":
+        expect(w.tid("section-form")).to_be_visible()
     if path == "/resources/comms-strategy":
         # README, People and Resources, 7: Matilda's file under the tab Resources, its own top bar hidden, and its
         # frame as tall as the file, so that the page scrolls as one.
@@ -1184,14 +1193,30 @@ def people(browser, width, options, shots, errors, emails):
     outside.goto(profile)
     expect(outside.page).to_have_url(URL + "/apply")
     outside.close()
-    # Resources: one markdown text, its headings the cards.
+    # Resources: in its Edit, a new section with two resources, the second moved up; the page shows them.
     admin.goto("/resources")
     admin.tid("edit-resources").click()
-    text = admin.tid("resources-text")
-    text.fill(text.input_value() + "\n\n### Fundraising\n\n- [Asking friends](https://example.com/docs/asking)")
+    admin.tid("add-section").click()
+    admin.page.locator("input[name=name]").fill("Fundraising")
     admin.tid("save").click()
-    expect(admin.page).to_have_url(URL + "/resources")
-    expect(admin.tid("resource-group").filter(has_text="Fundraising")).to_contain_text("Asking friends")
+    section = admin.tid("manage-section").filter(has_text="Fundraising")
+    section.get_by_test_id("add-resource").click()
+    admin.page.locator("input[name=title]").fill("Asking friends")
+    admin.page.locator("input[name=url]").fill("https://example.com/docs/asking")
+    admin.page.locator("input[name=description]").fill("How to ask, and for how much")
+    admin.tid("save").click()
+    section.get_by_test_id("add-resource").click()
+    admin.page.locator("input[name=title]").fill("Grants we could apply for")
+    admin.page.locator("input[name=url]").fill("/projects")
+    admin.tid("save").click()
+    section.get_by_test_id("manage-resource").last.get_by_test_id("move-up").click()
+    expect(section.get_by_test_id("manage-resource").first).to_contain_text("Grants we could apply for")
+    admin.shot("story-admin-resources-edit")
+    admin.tid("back").click()
+    group = admin.tid("resource-group").filter(has_text="Fundraising")
+    expect(group.get_by_test_id("resource").first).to_contain_text("Grants we could apply for")
+    expect(group.get_by_test_id("resource").first.locator("a")).to_have_attribute("href", "/projects")
+    expect(group.get_by_test_id("resource").last).to_contain_text("How to ask, and for how much")
     admin.shot("story-admin-resources")
     admin.close()
 
