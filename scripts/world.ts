@@ -490,8 +490,11 @@ export type Step = {
   report?: string
 }
 
-/** A collab's task, with its how-to (Spec 14.1). */
-export type Task = { title: string; body?: string; who?: PersonKey; done?: true }
+/**
+ * A collab's task, with its how-to (Spec 14.1); one that is done with where its result is (the
+ * vault's project ",get protest project template live on the hub", Spec 11).
+ */
+export type Task = { title: string; body?: string; who?: PersonKey; done?: true; result?: string }
 
 export type Project = {
   slug: string
@@ -711,7 +714,13 @@ export const PROJECTS: readonly Project[] = [
     team: 'comms',
     creator: 'diane',
     tasks: [
-      { title: 'Answer the comments on Monday’s post', who: 'diane', done: true },
+      {
+        title: 'Answer the comments on Monday’s post',
+        who: 'diane',
+        done: true,
+        result:
+          'All answered. The two questions worth a post of their own are in the team’s channel.',
+      },
       { title: 'Draft next week’s five posts', who: 'caleb' },
       {
         title: 'Cut a 30-second clip from the Senate hearing',
@@ -746,7 +755,12 @@ export const PROJECTS: readonly Project[] = [
     team: 'comms',
     creator: 'diane',
     tasks: [
-      { title: 'Send the November issue', who: 'diane', done: true },
+      {
+        title: 'Send the November issue',
+        who: 'diane',
+        done: true,
+        result: 'https://example.com/newsletter/november',
+      },
       {
         title: 'Write the volunteer story for the December issue',
         who: 'laura',
@@ -806,7 +820,12 @@ export const PROJECTS: readonly Project[] = [
     team: 'greenville',
     creator: 'walt',
     tasks: [
-      { title: 'Print 200 flyers', who: 'tasha', done: true },
+      {
+        title: 'Print 200 flyers',
+        who: 'tasha',
+        done: true,
+        result: 'In the box with the sign, at Walt’s.',
+      },
       { title: 'Staff the table on November 21', who: 'walt' },
       {
         title: 'Staff the table on November 28',
@@ -825,7 +844,13 @@ export const PROJECTS: readonly Project[] = [
     team: 'asheville',
     creator: 'laura',
     tasks: [
-      { title: 'Pick the film and get the license to show it', who: 'hannah', done: true },
+      {
+        title: 'Pick the film and get the license to show it',
+        who: 'hannah',
+        done: true,
+        result:
+          'The film and its license are in [our folder](https://example.com/folders/movie-night).',
+      },
       {
         title: 'Book a room',
         who: 'laura',
@@ -857,7 +882,12 @@ export const PROJECTS: readonly Project[] = [
     ],
     listed: true,
     tasks: [
-      { title: 'Get quotes from two print shops', who: 'mei', done: true },
+      {
+        title: 'Get quotes from two print shops',
+        who: 'mei',
+        done: true,
+        result: `Both quotes are in ${doc('print_shops', 'Print shops and prices')}.`,
+      },
       { title: 'Draw three shirt designs to vote on', who: 'priya' },
       {
         title: 'Set up the order form',
@@ -906,9 +936,24 @@ export const PROJECTS: readonly Project[] = [
     creator: 'walt',
     listed: true,
     tasks: [
-      { title: 'Write the text', who: 'tasha', done: true },
-      { title: 'Lay it out', who: 'priya', done: true },
-      { title: 'Try it at the Greenville market', who: 'walt', done: true },
+      {
+        title: 'Write the text',
+        who: 'tasha',
+        done: true,
+        result: 'https://example.com/docs/fair-flyer-text',
+      },
+      {
+        title: 'Lay it out',
+        who: 'priya',
+        done: true,
+        result: '[The flyer, ready to print](https://example.com/docs/fair-flyer)',
+      },
+      {
+        title: 'Try it at the Greenville market',
+        who: 'walt',
+        done: true,
+        result: '40 handed out, 6 signed up. What people asked is in the group chat.',
+      },
     ],
     members: ['walt', 'tasha', 'priya'],
     ended: 'done',
@@ -923,7 +968,12 @@ export const PROJECTS: readonly Project[] = [
     byApplication: true,
     listed: true,
     tasks: [
-      { title: 'Write the call script', who: 'rob', done: true },
+      {
+        title: 'Write the call script',
+        who: 'rob',
+        done: true,
+        result: '[The call script](https://example.com/docs/call-script)',
+      },
       { title: 'Collect the offices’ phone numbers', who: 'darnell' },
       { title: 'Find ten callers' },
     ],

@@ -22,7 +22,7 @@ signed in and signed out, and one that turns away whoever was rejected or taken 
 trial month, the past applications, taking a person out. `people`
 goes People and profiles and Resources (Spec 14.5, 16): the filters, a profile from People, Edit, an admin's view of a
 profile, and an admin's Edit of Resources. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
-done, a report, a task taken and done on its page, an application with its creator's questions and its Withdraw,
+done, a report, a task taken and done on its page with where its result is, an application with its creator's questions and its Withdraw,
 Leave, a project created from a template picked in its form, its request to be listed, and "End project". And `teams`
 goes through Teams (P 17 to 19): the local group nearby, a forming one, joined with one click from Teams, and left; a
 local group created, a project of it from a template, and its application to become established; an application to a
@@ -96,6 +96,7 @@ PAGES = {
     "accepted-nearby": [
         "/projects/talk-to-friends/1",
         "/projects/movie-night",
+        "/projects/movie-night/1",
         "/projects/movie-night/4",
         "/teams",
         "/teams/asheville",
@@ -116,6 +117,7 @@ PAGES = {
         "/projects/newsletter",
         "/projects/newsletter/2",
         "/projects/newsletter/4",
+        "/projects/movie-night/1",
         "/projects/movie-night/2",
         "/projects/a-talk-for-churches-and-civic-clubs",
         "/projects/new",
@@ -353,6 +355,10 @@ def projects_checks(w, state, path):
         expect(w.tid("tasks").locator("li")).to_have_count(5)
         expect(w.tid("back")).to_have_attribute("href", "/teams/asheville")
         expect(w.tid("back")).to_have_text("People for a Pause Asheville")
+    if state == "accepted-nearby" and path == "/projects/movie-night/1":
+        # A task that is done: where its result is is for the project's members and whoever manages it alone.
+        expect(w.tid("page-head")).to_contain_text("Done")
+        expect(w.tid("task-result")).to_have_count(0)
     if state == "accepted-nearby" and path == "/projects/movie-night/4":
         # A task's page, to whoever may open its project: its how-to, and nobody takes it from outside.
         expect(w.tid("page-head")).to_contain_text("Task 4 of 5")
@@ -399,12 +405,20 @@ def projects_checks(w, state, path):
         order = w.page.locator(parts).evaluate_all("parts => parts.map((part) => part.dataset.testid)")
         assert order == ["about", "tasks", "resources", "members"], order
     if state == "active" and path == "/projects/newsletter/2":
-        # Her own task's page: its how-to, and Mark done.
+        # Her own task's page: its how-to, and Mark done with where its result is.
         expect(w.tid("page-head")).to_contain_text("Task 2 of 4")
         expect(w.tid("assignee")).to_have_text("You")
         expect(w.tid("how-to")).to_contain_text("300 words")
+        expect(w.tid("result")).to_have_value("")
         expect(w.tid("mark-done")).to_be_visible()
         expect(w.tid("edit")).to_have_count(0)
+    if state == "active" and path == "/projects/movie-night/1":
+        # Another member's task that is done: where its result is, with its link (Spec 11 of the vault's project
+        # ",get protest project template live on the hub").
+        expect(w.tid("task-result").get_by_role("link", name="our folder")).to_have_attribute(
+            "href", "https://example.com/folders/movie-night"
+        )
+        expect(w.tid("task-actions")).to_have_count(0)
     if state == "active" and path == "/projects/newsletter/4":
         expect(w.tid("assignee")).to_have_text("Open")
         expect(w.tid("take-task")).to_be_visible()
@@ -1194,12 +1208,20 @@ def projects(browser, width, options, shots, errors, emails):
     expect(new.tid("how-to")).to_contain_text("Saturday mornings")
     new.tid("take-task").click()
     expect(new.tid("assignee")).to_have_text("You")
+    # Done takes where its result is (Spec 11 of the vault's project ",get protest project template live on the hub"):
+    # without it the browser sends nothing.
+    expect(new.tid("result")).to_have_attribute("required", "")
+    new.tid("result").fill("In our plan, under Places: https://example.com/docs/our-plan")
+    new.shot("projects-task-result")
     new.tid("mark-done").click()
     expect(new.tid("done")).to_have_text("Done")
+    expect(new.tid("task-result").get_by_role("link")).to_have_attribute("href", "https://example.com/docs/our-plan")
     expect(new.tid("next-task")).to_contain_text("Make the flyer and print 50")
     new.shot("projects-task-done")
+    # Not done again, its field keeps what she wrote.
     new.tid("undo").click()
     expect(new.tid("mark-done")).to_be_visible()
+    expect(new.tid("result")).to_have_value(re.compile("under Places"))
     new.tid("back").click()
     expect(new.tid("task-done")).to_have_count(0)
     expect(new.tid("tasks").locator("li").first).to_contain_text("You")
@@ -1214,6 +1236,7 @@ def projects(browser, width, options, shots, errors, emails):
     # A task he did stays his when he leaves, and he changes it no more: its page says Done, without Undo (rule 36).
     other.goto("/projects/flyers-at-the-farmers-market/2")
     other.tid("take-task").click()
+    other.tid("result").fill("Printed, in my bag for Saturday.")
     other.tid("mark-done").click()
     expect(other.tid("undo")).to_be_visible()
     other.goto("/projects/flyers-at-the-farmers-market")
@@ -1473,6 +1496,8 @@ def manage(browser, width, options, shots, errors, emails):
     expect(creator.tid("done")).to_have_text("Done")
     creator.goto("/manage/t-shirts-and-stickers")
     tasks.first.get_by_test_id("open-task").click()
+    expect(creator.tid("task-result-field")).to_have_value(re.compile(r"\[Print shops and prices\]"))
+    creator.shot("manage-task-form-done")
     creator.tid("task-done").uncheck()
     creator.tid("save-task").click()
     creator.goto("/manage/t-shirts-and-stickers")
@@ -1741,6 +1766,7 @@ def journey(browser, width, options, shots, errors, emails):
     expect(olivia.tid("team")).to_have_text("People for a Pause Tulsa")
     olivia.tid("tasks").locator("li").first.get_by_role("link").click()
     olivia.tid("take-task").click()
+    olivia.tid("result").fill("Library, Saturday the 6th, 10 to 1. The form is in our group chat.")
     olivia.tid("mark-done").click()
     expect(olivia.tid("done")).to_be_visible()
     olivia.tid("back").click()

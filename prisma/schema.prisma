@@ -378,6 +378,9 @@ model Task {
   assigneeId String? @map("assignee_id")
   assignee   User?   @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
   done       Boolean @default(false)
+  /// Where its result is: what whoever marked it done wrote (a link, a short note), markdown;
+  /// empty: nothing written. Since 2026-11-28.
+  result     String  @default("")
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 

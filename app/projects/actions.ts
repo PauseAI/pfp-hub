@@ -23,6 +23,7 @@ import {
 import { syncRolesLogged } from '@/lib/discord'
 import { tellAdminsOfRequest } from '@/lib/hub'
 import { applyPath, groupPath, newProjectPath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
+import { readResult } from '@/lib/manage'
 import { readProject } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
 import { lines, oneLine } from '@/lib/text'
@@ -133,12 +134,15 @@ export async function takeTask(formData: FormData): Promise<void> {
 
 async function markTask(formData: FormData, done: boolean): Promise<never> {
   const person = await requireInHub()
-  const task = await setTaskDone(person, oneLine(formData.get('task')), done)
+  // A task is done with where its result is (the vault's project ",get protest project
+  // template live on the hub", Spec 11).
+  const result = done ? readResult(formData.get('result')) : null
+  const task = await setTaskDone(person, oneLine(formData.get('task')), done, result)
   revalidatePath('/', 'layout')
   redirect(task ? stepPath(task, task.number) : '/')
 }
 
-/** Mark done, on the page of the person's own task. */
+/** Mark done, with where the result is, on the page of the person's own task. */
 export async function markTaskDone(formData: FormData): Promise<void> {
   await markTask(formData, true)
 }

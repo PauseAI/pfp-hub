@@ -269,6 +269,7 @@ export async function seed(): Promise<void> {
             body: task.body,
             assigneeId: task.who && people[task.who],
             done: task.done ?? false,
+            result: task.result,
           })),
         },
         memberships: {

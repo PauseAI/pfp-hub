@@ -14,6 +14,7 @@ import {
   readContent,
   readKind,
   readNewSettings,
+  readResult,
   readSettings,
   readStep,
   readTask,
@@ -445,7 +446,7 @@ describe('readNewSettings', () => {
 })
 
 describe('readTask', () => {
-  it('reads a task’s form: its title, its how-to, whose it is and whether it is done', () => {
+  it('reads a task’s form: its title, its how-to, whose it is, whether it is done and its result', () => {
     expect(
       readTask(
         form({
@@ -453,6 +454,7 @@ describe('readTask', () => {
           body: 'A library.\r\n\r\n- [Rooms](https://example.org/rooms)',
           assigneeId: 'laura',
           done: 'on',
+          result: '\r\nIn the plan:\r\nhttps://example.org/plan\r\n\r\n',
         }),
       ),
     ).toEqual({
@@ -460,14 +462,18 @@ describe('readTask', () => {
       body: 'A library.\n\n- [Rooms](https://example.org/rooms)',
       assigneeId: 'laura',
       done: true,
+      result: 'In the plan:\nhttps://example.org/plan',
     })
     // Given to nobody: open. A box that is not ticked, or a new task's form without one: not done.
+    // Without the result's field (a new task's form, or one opened before it was there) the
+    // result stays as it is; with it emptied, there is none.
     expect(readTask(form({ title: 'Book a room', assigneeId: '' }))).toEqual({
       title: 'Book a room',
       body: '',
       assigneeId: null,
       done: false,
     })
+    expect(readTask(form({ title: 'Book a room', result: ' ' }))).toMatchObject({ result: '' })
   })
 
   it('wants a title, and no text longer than a field holds', () => {
@@ -475,6 +481,9 @@ describe('readTask', () => {
     expect(readTask(form({ title: 't'.repeat(LINE_MAX + 1) }))).toBeNull()
     expect(readTask(form({ title: 'Book a room', body: 'b'.repeat(TEXT_MAX + 1) }))).toBeNull()
     expect(readTask(form({ title: 'Book a room', body: 'b'.repeat(TEXT_MAX) }))).not.toBeNull()
+    expect(readTask(form({ title: 'Book a room', result: 'r'.repeat(TEXT_MAX + 1) }))).toBeNull()
+    expect(readResult('r'.repeat(TEXT_MAX + 1))).toBeNull()
+    expect(readResult('r'.repeat(TEXT_MAX))).toHaveLength(TEXT_MAX)
   })
 })
 

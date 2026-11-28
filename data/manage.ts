@@ -77,7 +77,7 @@ const managedFields = {
   },
   tasks: {
     orderBy: taskOrder,
-    select: { id: true, title: true, body: true, done: true, assigneeId: true },
+    select: { id: true, title: true, body: true, done: true, result: true, assigneeId: true },
   },
 } satisfies Prisma.GroupSelect
 
@@ -366,21 +366,21 @@ async function managedTaskPlace(person: Person, taskId: string) {
 
 /**
  * Rule 45: whoever manages a collab that runs changes a task: its title, its how-to, whose it
- * is (one of the project's members; null: open), and whether it is done, of them what it is
- * given. Returns where the task is (its collab, and its number among its tasks); null,
- * changing nothing, for anybody else, in a project that has ended, and for somebody who is no
- * member of it.
+ * is (one of the project's members; null: open), whether it is done, and where its result is
+ * (done needs none from them), of them what it is given. Returns where the task is (its
+ * collab, and its number among its tasks); null, changing nothing, for anybody else, in a
+ * project that has ended, and for somebody who is no member of it.
  */
 export async function updateTask(
   person: Person,
   taskId: string,
-  { title, body, assigneeId, done }: Partial<TaskContent>,
+  { title, body, assigneeId, done, result }: Partial<TaskContent>,
 ): Promise<(GroupPlace & { number: number }) | null> {
   const found = await managedTaskPlace(person, taskId)
   if (!found || !(await isMemberOf(found.groupId, assigneeId))) return null
   await prisma.task.updateMany({
     where: managedTask(person, taskId),
-    data: { title, body, assigneeId, done },
+    data: { title, body, assigneeId, done, result },
   })
   return { ...found.group, number: found.number }
 }

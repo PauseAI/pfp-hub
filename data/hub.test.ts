@@ -243,7 +243,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     requestListing: (person) => requestListing(person, 'theirs'),
     endProject: (person) => endProject(person, 'theirs', 'done'),
     takeTask: (person) => takeTask(person, taskId),
-    setTaskDone: (person) => setTaskDone(person, ownTaskId, true),
+    setTaskDone: (person) => setTaskDone(person, ownTaskId, true, 'Here'),
     listTeams: async (person) =>
       Object.values(await listTeams(person))
         .flat()
