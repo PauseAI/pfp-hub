@@ -79,7 +79,7 @@ type Team = { name: string; slug: string; kind: (typeof TEAMS)[number] }
 
 export type ProjectCard = Omit<
   Prisma.GroupGetPayload<{ select: typeof cardFields }>,
-  'leadId' | 'creatorId' | 'team'
+  'leadId' | 'creatorId' | 'team' | 'managers'
 > & {
   team: Team | null
   /** The person's own status in it: a member (of a quest nobody joins, whom it enrolls), or waiting. */
@@ -197,7 +197,8 @@ async function cardsOf(
   )
   const today = hubToday()
   return rows.map((row): ProjectCard => {
-    const { memberships, requests, tasks, steps, leadId, creatorId, team, ...card } = row
+    const { memberships, requests, tasks, steps, leadId, creatorId, team, ...rest } = row
+    const { managers: _managers, ...card } = rest
     const status = statusIn(row, memberships, enrolled)
     const membership = status === 'rejected' ? null : status
     const shown = steps.map((step) => shownStep(step, person, today))
@@ -361,7 +362,7 @@ export async function getProject(person: Person, slug: string): Promise<ProjectP
 }
 
 async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<ProjectPage> {
-  const { memberships, requests, steps, tasks, team, ...rest } = row
+  const { memberships, requests, steps, tasks, team, managers: _managers, ...rest } = row
   const { leadId, creatorId, teamId: _teamId, template, instructions, ...page } = rest
   const { discordChannelId: _channel, discordRoleId: _role, ...shownPage } = page
   // Nobody is in a template (rule 30): whoever was in it before it was made one, its creator

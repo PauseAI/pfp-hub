@@ -139,11 +139,14 @@ import type { Person } from './people'
  *
  * Projects (data/projects.ts; Spec 12 and 14, P 14 to 16), tested in projects.test.ts:
  *
- * 29. A project is managed by its creator, by its team's lead and by the lead an admin named
- *     for it, besides admins: where 4, 10, 13 and 19 say "the lead of a group", read for a
- *     project "whoever manages it". A new application to it is told to the first of them
- *     there is whom a human let in (`vetted`): its lead, its creator, its team's lead, else
- *     the admins. A creator who was taken out of the hub hears of none.
+ * 29. A project is managed by its creator, by its team's lead, by the lead an admin named for
+ *     it and by its managers, besides admins: where 4, 10, 13 and 19 say "the lead of a group",
+ *     read for a project "whoever manages it". Whoever manages a project makes a member of it
+ *     a manager, but in a template, which nobody is in (30), and takes that back; a manager
+ *     manages it while they are a member (since 2026-11-28). What admins alone set stays
+ *     theirs (11, 47). A new application to it is told to the first there is whom a human let
+ *     in (`vetted`): its lead, its creator, its team's lead, else the admins. A creator who was
+ *     taken out of the hub hears of none.
  * 30. What stands in a list: a project is among the national projects once it is listed and
  *     while it has not ended; once it has ended, among its own people's past projects, and if
  *     it is listed among the past projects that admins alone list (the project ",create hub
@@ -265,12 +268,16 @@ import type { Person } from './people'
 type Led = Pick<Group, 'leadId'>
 
 /**
- * What says who manages a group (rules 4, 29 and 39): its lead; of a project also its creator
- * and its team's lead. A local community has no lead: admins alone manage it.
+ * What says who manages a group (rules 4, 29 and 39): its lead; of a project also its creator,
+ * its team's lead and its managers. A local community has no lead: admins alone manage it.
  */
 export type Managed = Pick<Group, 'kind' | 'leadId' | 'creatorId'> & {
   team: Led | null
+  managers: { userId: string }[]
 }
+
+/** Rule 29: a manager of a project manages it while they are a member of it. */
+const STILL_MEMBER = { membership: { status: 'member' } } satisfies Prisma.ManagerWhereInput
 
 /** The same as what a query selects. */
 export const MANAGED = {
@@ -278,6 +285,7 @@ export const MANAGED = {
   leadId: true,
   creatorId: true,
   team: { select: { leadId: true } },
+  managers: { where: STILL_MEMBER, select: { userId: true } },
 } satisfies Prisma.GroupSelect
 
 /** Rule 22: whether the person is in the hub: a trial member or a member. */
@@ -383,14 +391,18 @@ export function statusIn(
 }
 
 /**
- * Rules 4, 5, 10, 29 and 39: an admin, the group's lead, and of a project its creator and its
- * team's lead. A local community, which has no lead, admins alone.
+ * Rules 4, 5, 10, 29 and 39: an admin, the group's lead, and of a project its creator, its
+ * team's lead and its managers. A local community, which has no lead, admins alone.
  */
 export function canManage(person: Person, group: Managed): boolean {
   if (!inHub(person)) return false
   if (person.isAdmin || group.leadId === person.id) return true
   if (!isProject(group.kind)) return false
-  return group.creatorId === person.id || group.team?.leadId === person.id
+  return (
+    group.creatorId === person.id ||
+    group.team?.leadId === person.id ||
+    group.managers.some(({ userId }) => userId === person.id)
+  )
 }
 
 /**
@@ -406,6 +418,7 @@ export function managedBy(person: Person): Prisma.GroupWhereInput {
       { kind: { in: [...PROJECTS] }, creatorId: person.id },
       // Only a project has a team.
       { team: { leadId: person.id } },
+      { kind: { in: [...PROJECTS] }, managers: { some: { userId: person.id, ...STILL_MEMBER } } },
     ],
   }
 }

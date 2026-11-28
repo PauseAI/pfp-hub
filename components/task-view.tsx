@@ -156,15 +156,7 @@ export function TaskView({
         </div>
       )}
       {task.steps.length > 0 && <TaskSteps steps={task.steps} ticks={ticks} />}
-      {task.done && task.result && (
-        // Ink, as what is done is (app/globals.css).
-        <div className="mt-9 border-l-4 border-line-strong pl-4" data-testid="task-result">
-          <p className="text-[17px] font-bold">Result</p>
-          <div className="mt-1.5">
-            <Markdown>{task.result}</Markdown>
-          </div>
-        </div>
-      )}
+      {task.done && task.result && <TaskResult result={task.result} />}
       {acts && !task.done ? (
         <form action={markTaskDone} className="mt-9">
           {taskId}
@@ -188,14 +180,38 @@ export function TaskView({
 }
 
 /**
+ * Where a task's result is, on a task that is done, to whoever reads results (rule 31). Ink,
+ * as what is done is (app/globals.css).
+ */
+export function TaskResult({ result }: { result: string }) {
+  return (
+    <div className="mt-9 border-l-4 border-line-strong pl-4" data-testid="task-result">
+      <p className="text-[17px] font-bold">Result</p>
+      <div className="mt-1.5">
+        <Markdown>{result}</Markdown>
+      </div>
+    </div>
+  )
+}
+
+/**
  * A task's steps, short lines with no pages of their own, each with its mark (the vault's
  * project ",get protest project template live on the hub", Spec 17). Where the person ticks
  * them (`ticks`), each is a button of a form of its own, which ticks it or unticks it and
- * leads back here, to the steps. Ticking them marks nothing done.
+ * leads back here, to the steps (`id`; none where several tasks stand on one page). Ticking
+ * them marks nothing done.
  */
-function TaskSteps({ steps, ticks }: { steps: ProjectTask['steps']; ticks: boolean }) {
+export function TaskSteps({
+  steps,
+  ticks,
+  id = 'steps',
+}: {
+  steps: ProjectTask['steps']
+  ticks: boolean
+  id?: string
+}) {
   return (
-    <section id="steps" className="mt-9 scroll-mt-24" data-testid="task-steps">
+    <section id={id || undefined} className="mt-9 scroll-mt-24" data-testid="task-steps">
       <p className="text-[17px] font-bold">Steps</p>
       <ul className="mt-2 panel overflow-hidden">
         {steps.map((step) => {

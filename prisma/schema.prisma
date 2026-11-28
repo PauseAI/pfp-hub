@@ -329,6 +329,8 @@ model Group {
   steps       Step[]
   tasks       Task[]
   memberships Membership[]
+  /// Of a project: the members whom whoever manages it made its managers. Since 2026-11-28.
+  managers    Manager[]
   requests    Request[]
   directLinks DirectLink[]
 
@@ -430,10 +432,26 @@ model Membership {
   decidedBy          User?            @relation("MembershipDecider", fields: [decidedById], references: [id], onDelete: SetNull)
   createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Of a project's member: they manage it (`Manager`).
+  manager            Manager?
 
   @@unique([userId, groupId])
   @@index([groupId, status])
   @@map("memberships")
+}
+
+/// A member of a project whom whoever manages it made one of its managers: they manage it as
+/// its creator does (data/rules.ts, rule 29). It hangs on the membership, and goes with it, or
+/// when it is a member's no more (`ending` in data/memberships.ts). Since 2026-11-28.
+model Manager {
+  userId     String     @map("user_id")
+  groupId    String     @map("group_id")
+  group      Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  membership Membership @relation(fields: [userId, groupId], references: [userId, groupId], onDelete: Cascade)
+
+  @@id([userId, groupId])
+  @@index([groupId])
+  @@map("managers")
 }
 
 model StepProgress {

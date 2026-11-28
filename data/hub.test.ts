@@ -61,6 +61,7 @@ import {
   listWaiting,
   makeTeamMember,
   removeMember,
+  setManager,
   undoDecision,
 } from './memberships'
 import { getPerson, markActive, type Person } from './people'
@@ -309,6 +310,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     listOwnCommunities: (person) => listOwnCommunities(person),
     // Manage and the admins' one list (rules 44 to 48).
     makeTeamMember: (person) => makeTeamMember(person, group.id, member.id),
+    // A member of the quest they are in, themselves: as an admin they would manage it.
+    setManager: (person) => setManager(person, open.id, person.id, true),
     listLeadApplications: (person) => listLeadApplications(person),
     addTask: async (person) => {
       const theirs = await prisma.group.findUniqueOrThrow({ where: { slug: 'theirs' } })
