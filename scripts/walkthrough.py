@@ -30,7 +30,8 @@ local group created, a project of it from a template, and its application to bec
 national team, withdrawn and sent again; the application to lead a local group; an established local group joined with
 one click too; and a local group's old address; a forming group's member editing its texts in its Manage. Last, `manage` goes through Manage and the admins'
 screens (Spec 14.1, 15, 18, 19) as a project's creator, a team's lead and an admin: a collab's tasks in their form, with
-steps and a due date, a step ticked by whoever manages it, tasks moved up and down, an application accepted, "End project" and its way back; "Make team member" and Remove; the admins' one list with a
+steps and a due date, a step ticked by whoever manages it, tasks moved up and down, an application accepted, a member made a
+manager and taken back, "End project" and its way back; "Make team member" and Remove; the admins' one list with a
 request to list a project, a forming group's application to become established and an application to lead one, each
 decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a forming group's lead
 named; a national team and a local group added; a step's form, opened from the quest's page, a button only Get started's,
@@ -103,6 +104,7 @@ PAGES = {
         "/projects/movie-night",
         "/projects/movie-night/1",
         "/projects/movie-night/4",
+        "/projects/movie-night/tasks",
         "/teams",
         "/teams/asheville",
     ],
@@ -126,6 +128,7 @@ PAGES = {
         "/projects/newsletter/2",
         "/projects/newsletter/3",
         "/projects/newsletter/4",
+        "/projects/newsletter/tasks",
         "/projects/movie-night/1",
         "/projects/movie-night/2",
         "/projects/a-talk-for-churches-and-civic-clubs",
@@ -169,6 +172,7 @@ PAGES = {
         "/manage/boise",
     ],
     "group-lead": ["/me", "/teams/greenville", "/manage/greenville"],
+    "manager": ["/projects/movie-night", "/manage/movie-night", "/projects/movie-night/tasks"],
     "admin": [
         "/people",
         "/resources",
@@ -192,6 +196,7 @@ PAGES = {
         "/projects/past",
         "/projects/campus-groups",
         "/projects/template-flyering",
+        "/projects/template-flyering/tasks",
         "/teams",
         "/teams/greenville",
         "/teams/lead",
@@ -628,6 +633,36 @@ def projects_checks(w, state, path):
         # A quest without steps: whoever manages it has "Add a step" where they would stand.
         expect(w.tid("steps").locator("li")).to_have_count(0)
         expect(w.tid("add-step")).to_have_attribute("href", "/manage/campus-groups/step?from=page")
+    if state == "manager" and path == "/projects/movie-night":
+        # A manager manages the project as its creator does: Manage, and "Add a task" below its tasks (Spec 20 of the
+        # vault's project ",get protest project template live on the hub").
+        expect(w.tid("manage")).to_have_attribute("href", "/manage/movie-night")
+        expect(w.tid("add-task")).to_be_visible()
+        # Below the tasks, the way to all of them on one page (Spec 19 there).
+        expect(w.tid("all-tasks")).to_have_attribute("href", "/projects/movie-night/tasks")
+    if path == "/projects/movie-night/tasks":
+        # Every task in full, in the list's order, each opening its page, to read: no button. Where a result is, the
+        # project's members and whoever manages it alone read (Spec 19 there).
+        tasks = w.tid("all-tasks-task")
+        expect(tasks).to_have_count(5)
+        expect(tasks.first.locator("h2 a")).to_have_attribute("href", "/projects/movie-night/1")
+        expect(tasks.nth(1)).to_contain_text("Book a room")
+        expect(tasks.nth(1)).to_contain_text("movie night guide")
+        expect(tasks.nth(3)).to_contain_text("Open")
+        expect(w.tid("task-result")).to_have_count(1 if state == "manager" else 0)
+        expect(w.page.locator("main button, main form")).to_have_count(0)
+    if state == "active" and path == "/projects/newsletter/tasks":
+        # A task's steps, ticked or not, and the day it is due, to read.
+        expect(w.tid("all-tasks-task")).to_have_count(4)
+        expect(w.tid("task-step-done")).to_have_text("Asheville")
+        expect(w.tid("task-step")).to_have_text(["Greenville", "Boise"])
+        expect(w.tid("tick")).to_have_count(0)
+        expect(w.tid("all-tasks-task").nth(1)).to_contain_text("You · Due ")
+        expect(w.tid("task-result")).to_have_count(1)
+    if state == "admin" and path == "/projects/template-flyering/tasks":
+        # A template has the page too.
+        expect(w.tid("all-tasks-task")).to_have_count(4)
+        expect(w.tid("back")).to_have_attribute("href", "/projects/template-flyering")
 
 
 def teams_checks(w, state, path):
@@ -981,6 +1016,26 @@ def manage_checks(w, state, path):
     if state == "group-lead" and path == "/manage/greenville":
         expect(w.page.locator("input[name=place]")).to_have_value("Greenville, SC")
         expect(w.page.locator("input[name=zip]")).to_have_value("29609")
+    if state == "manager" and path == "/manage/movie-night":
+        # A manager's Manage is its creator's, without Admin: beside a member "Make manager", beside a manager "Remove
+        # as manager", and neither beside its creator (Spec 20 of the vault's project ",get protest project template
+        # live on the hub").
+        members = w.tid("manage-member")
+        expect(members.filter(has_text="Priya Raman").get_by_test_id("member-manager")).to_be_visible()
+        expect(members.filter(has_text="Priya Raman").get_by_test_id("take-back-manager")).to_be_visible()
+        expect(members.filter(has_text="Hannah Brandt").get_by_test_id("make-manager")).to_be_visible()
+        expect(members.filter(has_text="Laura Whitfield").get_by_test_id("make-manager")).to_have_count(0)
+        expect(w.tid("make-manager")).to_have_count(1)
+        expect(w.tid("admin")).to_have_count(0)
+    if path in ("/manage/movie-night", "/manage/talk-to-friends"):
+        # A project's tasks, or a quest's steps, above its resources, as on its page (Spec 21 there).
+        parts = (
+            "[data-testid=content], [data-testid=for-members], [data-testid=manage-steps],"
+            " [data-testid=manage-tasks], [data-testid=manage-resources]"
+        )
+        order = w.page.locator(parts).evaluate_all("parts => parts.map((part) => part.dataset.testid)")
+        steps = "manage-tasks" if path == "/manage/movie-night" else "manage-steps"
+        assert order == ["content", "for-members", steps, "manage-resources"], order
 
 
 def npm(*args):
@@ -1768,6 +1823,31 @@ def manage(browser, width, options, shots, errors, emails):
     expect(creator.tid("decided-application").filter(has_text="Curtis Odom")).to_contain_text("Accepted")
     expect(creator.page.locator("input[name=commitment]")).to_have_value("A few evenings")
     expect(creator.tid("manage-member")).to_have_count(3)
+    # A member made a manager, who manages the project as its creator does, and taken back (Spec 20 of the vault's
+    # project ",get protest project template live on the hub"). Its creator is none: she manages it.
+    priya = creator.tid("manage-member").filter(has_text="Priya Raman")
+    expect(creator.tid("manage-member").filter(has_text="Mei Zhao").get_by_test_id("make-manager")).to_have_count(0)
+    priya.get_by_test_id("make-manager").click()
+    expect(creator.page).to_have_url(URL + "/manage/t-shirts-and-stickers#members")
+    expect(priya.get_by_test_id("member-manager")).to_be_visible()
+    expect(creator.page.locator("input[name=commitment]")).to_have_value("A few evenings")
+    creator.shot("manage-manager")
+    manager = walk("manager")
+    manager.goto("/projects/t-shirts-and-stickers")
+    manager.tid("manage").click()
+    expect(manager.page).to_have_url(URL + "/manage/t-shirts-and-stickers")
+    expect(manager.tid("application").filter(has_text="Tasha Greene")).to_be_visible()
+    expect(manager.tid("admin")).to_have_count(0)
+    priya.get_by_test_id("take-back-manager").click()
+    expect(priya.get_by_test_id("member-manager")).to_have_count(0)
+    manager.goto("/projects/t-shirts-and-stickers")
+    expect(manager.tid("manage")).to_have_count(0)
+    # Whoever takes it back from themselves manages it no more, and is led to its page.
+    manager.goto("/manage/movie-night")
+    manager.tid("manage-member").filter(has_text="Priya Raman").get_by_test_id("take-back-manager").click()
+    expect(manager.page).to_have_url(URL + "/projects/movie-night")
+    expect(manager.tid("manage")).to_have_count(0)
+    manager.close()
     # "End project", and the way back.
     creator.tid("end").locator("summary").click()
     creator.tid("end-done").click()

@@ -552,6 +552,8 @@ export type Project = {
   steps?: readonly Step[]
   tasks?: readonly Task[]
   members?: readonly PersonKey[]
+  /** Of its members, those whom whoever manages it made its managers (rule 29). */
+  managers?: readonly PersonKey[]
   applied?: readonly (readonly [PersonKey, readonly string[]])[]
   /** Who has done which of a quest's steps, counted from 0; a step's report, where one was sent. */
   done?: Partial<Record<PersonKey, readonly number[]>>
@@ -902,6 +904,7 @@ export const PROJECTS: readonly Project[] = [
       { title: 'Bring a projector and snacks' },
     ],
     members: ['hannah', 'laura', 'priya'],
+    managers: ['priya'],
     resources: docs('movie_night'),
   },
   // A volunteer's own: listed, joined by application, with questions; two applications wait.

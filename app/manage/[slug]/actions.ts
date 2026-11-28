@@ -19,7 +19,7 @@ import {
   type GroupPlace,
   type ManagedGroup,
 } from '@/data/manage'
-import { decide, makeTeamMember, removeMember, undoDecision } from '@/data/memberships'
+import { decide, makeTeamMember, removeMember, setManager, undoDecision } from '@/data/memberships'
 import { endProject, reopenProject } from '@/data/projects'
 import { discordOfGroup } from '@/data/discord'
 import { notifyApplicant } from '@/lib/applications'
@@ -231,6 +231,31 @@ export async function makeMember(userId: string, formData: FormData): Promise<vo
   await makeTeamMember(person, oneLine(formData.get('group')), oneLine(userId))
   revalidatePath('/', 'layout')
   redirect(`${managePath(saved)}#members`)
+}
+
+/**
+ * "Make manager" (`made`) and "Remove as manager", beside a project's member (rule 29; the
+ * vault's project ",get protest project template live on the hub", Spec 20). Whoever took it
+ * back from themselves, and manages the project no more, goes on to its page.
+ */
+async function manager(userId: string, formData: FormData, made: boolean): Promise<never> {
+  const saved = await save(formData)
+  const person = await requireInHub()
+  const groupId = oneLine(formData.get('group'))
+  await setManager(person, groupId, oneLine(userId), made)
+  revalidatePath('/', 'layout')
+  const still = await getManaged(person, { id: groupId })
+  redirect(still?.manages ? `${managePath(saved)}#members` : groupPath(saved))
+}
+
+/** "Make manager", beside a project's member. */
+export async function makeManager(userId: string, formData: FormData): Promise<void> {
+  await manager(userId, formData, true)
+}
+
+/** "Remove as manager", beside a project's manager. */
+export async function takeBackManager(userId: string, formData: FormData): Promise<void> {
+  await manager(userId, formData, false)
 }
 
 /** "Set to Done" and "Set to Cancelled", below "End project" (rule 35): a past project. */

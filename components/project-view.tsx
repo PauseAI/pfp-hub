@@ -2,11 +2,12 @@ import Link from 'next/link'
 import { askListing, endProject, join, joinAsAdmin, leaveGroup } from '@/app/projects/actions'
 import { progressOf } from '@/data/groups'
 import type { Person } from '@/data/people'
-import type { ProjectPage } from '@/data/projects'
+import type { ProjectPage, ProjectTask } from '@/data/projects'
 import { discordOn } from '@/lib/discord'
 import { env } from '@/lib/env'
 import { dueLabel, eventDayLabel, firstNameOf, minutesLabel } from '@/lib/format'
 import {
+  allTasksPath,
   applyPath,
   groupPath,
   managePath,
@@ -419,7 +420,9 @@ function Steps({ project }: { project: ProjectPage }) {
  * A collab's tasks (P 15.2), each with who has it, or "Open", and whether it is done or else
  * the day it is due (since 2026-11-28), each opening its own page (components/task-view.tsx),
  * where a member takes it and whoever has it marks it done. A member's own that is not done
- * stands out, as their next step does. Below them "Add a task" for whoever manages it (`Add`).
+ * stands out, as their next step does. Below them "Add a task" for whoever manages it (`Add`),
+ * and the way to all of them in full on one page (since 2026-11-28, the vault's project ",get
+ * protest project template live on the hub", Spec 19: app/projects/[slug]/tasks).
  */
 function Tasks({ project }: { project: ProjectPage }) {
   const add = addsTo(project) ? (
@@ -436,7 +439,7 @@ function Tasks({ project }: { project: ProjectPage }) {
   }
   return (
     <Block title="Tasks" id="tasks" testId="tasks">
-      <ul className={`panel overflow-hidden ${add ? 'mb-4' : ''}`}>
+      <ul className="mb-4 panel overflow-hidden">
         {project.tasks.map((task, index) => {
           const toDo = task.mine && !task.done && !project.ended
           return (
@@ -457,27 +460,40 @@ function Tasks({ project }: { project: ProjectPage }) {
                 >
                   {task.title}
                 </Link>
-                <p className="text-[15px] text-muted">
-                  {task.assignee ? (
-                    task.mine ? (
-                      'You'
-                    ) : (
-                      task.assignee.name
-                    )
-                  ) : (
-                    <span className="text-xs font-extrabold tracking-[0.07em] text-red uppercase">
-                      Open
-                    </span>
-                  )}
-                  {task.done ? ' · Done' : task.due && ` · ${dueLabel(task.due)}`}
-                </p>
+                <TaskFacts task={task} />
               </div>
             </li>
           )
         })}
       </ul>
-      {add}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        {add}
+        <Link href={allTasksPath(project)} className={textLink} data-testid="all-tasks">
+          All tasks on one page
+        </Link>
+      </div>
     </Block>
+  )
+}
+
+/**
+ * Below a task's title: who has it ("You", their name, or "Open"), and whether it is done or
+ * else the day it is due.
+ */
+export function TaskFacts({ task }: { task: ProjectTask }) {
+  return (
+    <p className="text-[15px] text-muted">
+      {task.assignee ? (
+        task.mine ? (
+          'You'
+        ) : (
+          task.assignee.name
+        )
+      ) : (
+        <span className="text-xs font-extrabold tracking-[0.07em] text-red uppercase">Open</span>
+      )}
+      {task.done ? ' · Done' : task.due && ` · ${dueLabel(task.due)}`}
+    </p>
   )
 }
 

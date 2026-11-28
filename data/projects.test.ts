@@ -3,8 +3,18 @@ import { createGroup, createMembership, createPerson } from '@/test/factories'
 import { hubToday } from '@/lib/days'
 import { inCommunity, listGroups } from './groups'
 import { takeOut } from './hub'
-import { getManaged, updateContent } from './manage'
-import { applyTo, decide, joinOpen, leave, listApplications, removeMember } from './memberships'
+import { getManaged, updateContent, updateSettings } from './manage'
+import {
+  applyTo,
+  decide,
+  joinOpen,
+  leave,
+  listApplications,
+  listMembers,
+  removeMember,
+  setManager,
+  undoDecision,
+} from './memberships'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { setStepDone } from './progress'
@@ -164,6 +174,80 @@ describe('rule 29: a project is managed by its creator and by its team’s lead'
     expect(await takeOut(admin, creator.id)).toBe(true)
     expect((await applyTo(stranger, talk.id, 'Please'))?.reviewers).toEqual([admin.email])
     expect((await applyTo(inTeam, newsletter.id, 'Please'))?.reviewers).toEqual([teamLead.email])
+  })
+})
+
+describe('rule 29: whoever manages a project makes a member of it a manager (since 2026-11-28)', () => {
+  const managers = () => prisma.manager.findMany({ select: { userId: true, groupId: true } })
+
+  it('makes a member a manager, who manages it as its creator does, and takes that back', async () => {
+    await createMembership(stranger.id, talk.id, 'member')
+    expect(await setManager(creator, talk.id, stranger.id, true)).toBe(true)
+    expect(await listMembers(creator, talk.id)).toContainEqual(
+      expect.objectContaining({ id: stranger.id, manager: true }),
+    )
+    expect(await getManaged(stranger, { slug: 'a-talk' })).toMatchObject({ manages: true })
+    expect(await updateContent(stranger, talk.id, { name: 'The talk' })).toBe(true)
+    expect(await getProject(stranger, 'a-talk')).toMatchObject({
+      canManage: true,
+      canEnd: true,
+      instructions: 'For members',
+    })
+    // What admins alone set stays theirs (rules 11, 47).
+    expect(await updateSettings(stranger, talk.id, { hidden: true })).toBeNull()
+    // A manager makes another, and takes it back from anybody, also from the one who made them.
+    await createMembership(inTeam.id, talk.id, 'member')
+    expect(await setManager(stranger, talk.id, inTeam.id, true)).toBe(true)
+    expect(await setManager(inTeam, talk.id, stranger.id, false)).toBe(true)
+    expect(await getManaged(stranger, { slug: 'a-talk' })).toBeNull()
+    expect(await updateContent(stranger, talk.id, { name: 'Mine' })).toBe(false)
+    expect((await getProject(stranger, 'a-talk'))?.canManage).toBe(false)
+    expect(await managers()).toEqual([{ userId: inTeam.id, groupId: talk.id }])
+    // An admin does both too, a team's lead in a project of the team.
+    expect(await setManager(admin, talk.id, inTeam.id, false)).toBe(true)
+    await createMembership(inTeam.id, newsletter.id, 'member')
+    expect(await setManager(teamLead, newsletter.id, inTeam.id, true)).toBe(true)
+    expect((await getProject(inTeam, 'newsletter'))?.canManage).toBe(true)
+  })
+
+  it('makes none for anybody else, of whoever is no member, in a team or in a template', async () => {
+    await createMembership(stranger.id, talk.id, 'member')
+    await createMembership(inTeam.id, talk.id, 'member')
+    await createMembership(teamLead.id, talk.id, 'pending')
+    expect(await setManager(inTeam, talk.id, stranger.id, true)).toBe(false)
+    expect(await setManager(creator, talk.id, teamLead.id, true)).toBe(false)
+    expect(await setManager(creator, talk.id, admin.id, true)).toBe(false)
+    expect(await setManager(admin, team.id, inTeam.id, true)).toBe(false)
+    await prisma.group.update({ where: { id: talk.id }, data: { template: true } })
+    expect(await setManager(creator, talk.id, stranger.id, true)).toBe(false)
+    expect(await managers()).toEqual([])
+    // Nor takes it back for anybody else.
+    await prisma.manager.create({ data: { userId: stranger.id, groupId: talk.id } })
+    expect(await setManager(inTeam, talk.id, stranger.id, false)).toBe(false)
+    expect(await managers()).toHaveLength(1)
+  })
+
+  it('ends with the membership: left, removed, or an acceptance undone', async () => {
+    await joinOpen(stranger, 'a-talk')
+    await setManager(creator, talk.id, stranger.id, true)
+    expect(await leave(stranger, 'a-talk', 'member')).not.toBeNull()
+    await joinOpen(stranger, 'a-talk')
+    expect((await getProject(stranger, 'a-talk'))?.canManage).toBe(false)
+    await setManager(creator, talk.id, stranger.id, true)
+    expect(await removeMember(creator, talk.id, stranger.id)).toBe(true)
+    expect(await managers()).toEqual([])
+    // An acceptance undone: a manager no more, also once accepted again.
+    await prisma.group.update({ where: { id: talk.id }, data: { byApplication: true } })
+    expect(await applyTo(stranger, talk.id, 'Please')).not.toBeNull()
+    const [waiting] = (await listApplications(creator, talk.id))!.filter(
+      (one) => one.status === 'pending',
+    )
+    expect(await decide(creator, waiting.id, 'member')).not.toBeNull()
+    expect(await setManager(creator, talk.id, stranger.id, true)).toBe(true)
+    expect(await undoDecision(creator, waiting.id)).not.toBeNull()
+    expect(await getManaged(stranger, { slug: 'a-talk' })).toBeNull()
+    expect(await decide(creator, waiting.id, 'member')).not.toBeNull()
+    expect((await getProject(stranger, 'a-talk'))?.canManage).toBe(false)
   })
 })
 

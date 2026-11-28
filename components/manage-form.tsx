@@ -112,6 +112,19 @@ export function ContentBlocks({
   )
 }
 
+/**
+ * A project's resources, which its Manage has below its steps or tasks, as its page has them
+ * (the vault's project ",get protest project template live on the hub", Spec 21; since
+ * 2026-11-28): `ContentBlocks` is given its other fields.
+ */
+export function ResourcesBlock({ group }: { group: Shown }) {
+  return (
+    <Block title="Resources" testId="manage-resources">
+      <Fields group={group} fields={['resources']} />
+    </Block>
+  )
+}
+
 /** A line each, the texts as markdown, in a card. */
 function Fields({ group, fields }: { group: Shown; fields: ContentField[] }) {
   return (

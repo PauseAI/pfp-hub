@@ -82,6 +82,11 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
     'created T-shirts and stickers (two applications wait) and the Boise group (forming), whose application to become established waits',
   ],
   [
+    'manager',
+    'priya',
+    'a member, in the Asheville group: Laura made her a manager of its Movie night, which she manages as Laura does',
+  ],
+  [
     'admin',
     'renee',
     'an admin: in Applications waits one of every kind (to the hub, to become a member, to list a project, to become an established group, to lead one); three direct links; Add to the hub',
@@ -314,6 +319,9 @@ export async function seed(): Promise<void> {
       },
     })
     projects[project.slug] = created.id
+    await prisma.manager.createMany({
+      data: (project.managers ?? []).map((key) => ({ userId: people[key], groupId: created.id })),
+    })
     for (const [key, done] of Object.entries(project.done ?? {}) as [PersonKey, number[]][]) {
       await prisma.stepProgress.createMany({
         data: done.map((index) => {

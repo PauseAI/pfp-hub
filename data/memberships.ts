@@ -1,5 +1,5 @@
-import type { GroupKind, Prisma } from '@/generated/prisma/client'
-import { isProject, isTeam } from '@/lib/kinds'
+import { Prisma, type GroupKind } from '@/generated/prisma/client'
+import { isProject, isTeam, PROJECTS } from '@/lib/kinds'
 import { START_A_GROUP_SLUG } from '@/lib/links'
 import { listReviewerEmails, type Person } from './people'
 import { prisma } from './prisma'
@@ -55,9 +55,10 @@ async function standing(person: Person, groupId: string) {
 
 /**
  * Rule 38: what ends with a person's membership of a group, for the transaction that ends
- * it: their open tasks there are open again, and with a team's membership go their
- * memberships and applications in the team's projects, which only its members are in (32),
- * with their open tasks there.
+ * it: their open tasks there are open again, a project's manager is one no more (rule 29;
+ * a membership that is deleted takes it with it, one that waits again by this), and with a
+ * team's membership go their memberships and applications in the team's projects, which only
+ * its members are in (32), with their open tasks there.
  */
 export function ending(tx: Prisma.TransactionClient, userId: string, groupId: string) {
   const here = { OR: [{ id: groupId }, { teamId: groupId }] } satisfies Prisma.GroupWhereInput
@@ -66,6 +67,7 @@ export function ending(tx: Prisma.TransactionClient, userId: string, groupId: st
       where: { assigneeId: userId, done: false, group: here },
       data: { assigneeId: null },
     }),
+    tx.manager.deleteMany({ where: { userId, groupId } }),
     tx.membership.deleteMany({ where: { userId, group: { teamId: groupId } } }),
   ])
 }
@@ -116,14 +118,20 @@ export async function listMembers(person: Person, groupId: string) {
   const members = await prisma.membership.findMany({
     where: { groupId, status: 'member' },
     orderBy: { user: { name: 'asc' } },
-    select: { trial: true, user: { select: { id: true, name: true, discordUserId: true } } },
+    select: {
+      trial: true,
+      manager: { select: { userId: true } },
+      user: { select: { id: true, name: true, discordUserId: true } },
+    },
   })
   // Who has connected Discord: for those who manage the group (Spec 18).
   const manages = canManage(person, group)
-  return members.map(({ trial, user: { discordUserId, ...user } }) => ({
+  return members.map(({ trial, manager, user: { discordUserId, ...user } }) => ({
     ...user,
     /** A team's trial team member (rule 41). */
     trial,
+    /** A project's manager (rule 29). */
+    manager: manager !== null,
     discord: manages && discordUserId !== null,
   }))
 }
@@ -142,6 +150,43 @@ export async function makeTeamMember(
     data: { trial: false },
   })
   return count > 0
+}
+
+/**
+ * Rule 29: whoever manages a project makes a member of it one of its managers (`manager`
+ * true), who then manages it as its creator does, or takes that back (false), from anybody,
+ * themselves too (the vault's project ",get protest project template live on the hub", Spec
+ * 20). False, changing nothing, for anybody else, for whoever is no member of it, for a team,
+ * and for a template, which nobody is in (rule 30).
+ */
+export async function setManager(
+  person: Person,
+  groupId: string,
+  userId: string,
+  manager: boolean,
+): Promise<boolean> {
+  if (!inHub(person)) return false
+  const project = { kind: { in: [...PROJECTS] }, AND: [managedBy(person)] }
+  if (!manager) {
+    const { count } = await prisma.manager.deleteMany({
+      where: { userId, groupId, group: project },
+    })
+    return count > 0
+  }
+  const member = await prisma.membership.count({
+    where: { userId, groupId, status: 'member', group: { ...project, template: false } },
+  })
+  if (member === 0) return false
+  try {
+    await prisma.manager.createMany({ data: [{ userId, groupId }], skipDuplicates: true })
+  } catch (error) {
+    // P2003: the membership has ended in the meantime.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+      return false
+    }
+    throw error
+  }
+  return true
 }
 
 /**

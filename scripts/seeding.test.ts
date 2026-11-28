@@ -134,6 +134,12 @@ describe('the seed', () => {
     expect(project?.memberships).toHaveLength(2)
     const community = creator.createdGroups.find((group) => group.kind === 'local_community')
     expect(community?.requests).toMatchObject([{ kind: 'local_group', status: 'pending' }])
+    // A project's manager, a member of it whom its creator made one (rule 29).
+    const manager = await person('priya')
+    expect(manager.createdGroups).toEqual([])
+    expect(await prisma.manager.findMany({ where: { userId: manager.id } })).toMatchObject([
+      { groupId: manager.memberships.find((one) => one.group.slug === 'movie-night')?.groupId },
+    ])
     expect(await person('renee')).toMatchObject({ isAdmin: true, standing: 'member' })
   })
 

@@ -95,7 +95,7 @@ type ManagedRow = Prisma.GroupGetPayload<{ select: typeof managedFields }>
 type ManagedStep = ManagedRow['steps'][number]
 type ManagedTask = ManagedRow['tasks'][number]
 
-export type ManagedGroup = Omit<ManagedRow, 'lead' | 'steps' | 'tasks' | 'creatorId' | 'team'> & {
+export type ManagedGroup = Omit<ManagedRow, 'lead' | 'steps' | 'tasks' | 'managers'> & {
   /**
    * Whether the person manages it (rules 10, 29 and 39); false for a local community's member,
    * who edits its description and resources alone (`editsAsMember`).
@@ -142,8 +142,8 @@ export async function getManaged(
     select: managedFields,
   })
   if (!group) return null
-  const { lead, steps, tasks, creatorId, team, ...managed } = group
-  const manages = canManage(person, { ...managed, creatorId, team })
+  const { lead, steps, tasks, managers: _managers, ...managed } = group
+  const manages = canManage(person, group)
   const today = hubToday()
   return {
     ...managed,

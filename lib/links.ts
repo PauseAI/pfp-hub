@@ -110,6 +110,14 @@ export function stepPath(group: { kind: GroupKind; slug: string }, number: numbe
   return `${groupPath(group)}/${number}`
 }
 
+/**
+ * The page of a collab's tasks all in full, one below the other (the vault's project ",get
+ * protest project template live on the hub", Spec 19).
+ */
+export function allTasksPath(group: { kind: GroupKind; slug: string }): string {
+  return `${groupPath(group)}/tasks`
+}
+
 /** Manage, the page of a group's lead and of admins (Spec 18); one address for every kind. */
 export function managePath(group: { slug: string }): string {
   return `/manage/${encodeURIComponent(group.slug)}`
