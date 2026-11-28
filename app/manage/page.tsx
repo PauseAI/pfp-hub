@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import type { ReactNode } from 'react'
 import { KIND } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import {
@@ -12,11 +11,10 @@ import {
   SaveBar,
 } from '@/components/manage-form'
 import { GroupStatus } from '@/components/team-card'
-import { Block, button, Crumb, Empty, PageHead } from '@/components/ui'
+import { Block, button, Crumb, ManageRow, ManageRows, PageHead } from '@/components/ui'
 import type { Person } from '@/data/people'
-import { listEnrolling, listTemplates } from '@/data/projects'
+import { listEnrolling } from '@/data/projects'
 import { discordFor } from '@/lib/discord'
-import { managePath } from '@/lib/links'
 import { added, KINDS, readKind, type Added } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { create } from './actions'
@@ -28,9 +26,10 @@ import { create } from './actions'
 // leaves nothing behind. A local group is added for whoever will lead it (Spec 15): the form
 // names its lead. A project is not added here: an admin creates one like anyone, with "Create
 // a project", and lists it, recommends it or makes it a template in its Manage. Below stand
-// what no list of Projects has for an admin, each with the way to its Manage: the templates
-// (Spec 14.4), and the quests nobody joins (Spec 12), Get started and the quest that comes
-// with a local community.
+// the quests nobody joins (Spec 12), Get started and the quest that comes with a local
+// community, which no list of Projects has for an admin, each with the way to its Manage. The
+// templates stand on Resources since 2026-11-28 (the project ",get protest project template
+// live on the hub", Spec 14).
 
 const ENROLLS = {
   everyone: 'everyone in the hub',
@@ -43,7 +42,7 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
   const { kind, error } = await searchParams
   const adding = readKind(kind)
   if (adding) return <NewForm person={person} group={added(adding)} error={error} />
-  const [templates, enrolling] = await Promise.all([listTemplates(person), listEnrolling(person)])
+  const enrolling = await listEnrolling(person)
 
   return (
     <HubFrame person={person}>
@@ -67,57 +66,21 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
           Announcement
         </Link>
       </div>
-      <Block title="Templates" testId="templates">
-        {templates.length > 0 ? (
-          <Rows>
-            {templates.map((template) => (
-              <Row key={template.slug} of={template} fact={KIND[template.kind]} testId="template" />
-            ))}
-          </Rows>
-        ) : (
-          <Empty testId="no-templates">No templates yet.</Empty>
-        )}
-      </Block>
       {enrolling && enrolling.length > 0 && (
         <Block title="Quests everyone is in" testId="enrolling">
-          <Rows>
+          <ManageRows>
             {enrolling.map((quest) => (
-              <Row key={quest.slug} of={quest} fact={ENROLLS[quest.enrolls]} testId="enrolls" />
+              <ManageRow
+                key={quest.slug}
+                of={quest}
+                fact={ENROLLS[quest.enrolls]}
+                testId="enrolls"
+              />
             ))}
-          </Rows>
+          </ManageRows>
         </Block>
       )}
     </HubFrame>
-  )
-}
-
-function Rows({ children }: { children: ReactNode }) {
-  return <ul className="border-2 border-ink bg-paper">{children}</ul>
-}
-
-/** A project by name, with a word on what it is, and the way to its Manage. */
-function Row({
-  of,
-  fact,
-  testId,
-}: {
-  of: { slug: string; name: string }
-  fact: string
-  testId: string
-}) {
-  return (
-    <li
-      className="flex flex-wrap items-center justify-between gap-3 border-line px-4 py-2.5 not-first:border-t"
-      data-testid={testId}
-    >
-      <p>
-        <span className="font-bold">{of.name}</span>{' '}
-        <span className="text-[15px] text-muted">· {fact}</span>
-      </p>
-      <Link href={managePath(of)} className={button.tool} data-testid="manage">
-        Manage
-      </Link>
-    </li>
   )
 }
 

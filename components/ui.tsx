@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { initialsOf } from '@/lib/format'
-import { MARKDOWN_URL, PRIVACY_URL } from '@/lib/links'
+import { managePath, MARKDOWN_URL, PRIVACY_URL } from '@/lib/links'
 import { Icon, type IconName } from './icon'
 
 // The pieces the pages are built from. Colors follow the roles in app/globals.css.
@@ -421,12 +421,20 @@ export function Chip({ children }: { children: ReactNode }) {
 }
 
 /**
- * What a page says about its team, folded away for whoever is in it already (P 19): `title`
- * opens it.
+ * What a page says about its team, folded away for whoever is in it already (P 19), and the
+ * resources a template brings in the form that creates a project: `title` opens it.
  */
-export function Folded({ title, children }: { title: string; children: ReactNode }) {
+export function Folded({
+  title,
+  testId = 'about',
+  children,
+}: {
+  title: string
+  testId?: string
+  children: ReactNode
+}) {
   return (
-    <details className="group border-2 border-ink bg-paper" data-testid="about">
+    <details className="group border-2 border-ink bg-paper" data-testid={testId}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-bold [&::-webkit-details-marker]:hidden">
         {title}
         <Icon name="down" className="text-red group-open:rotate-180" />
@@ -474,6 +482,43 @@ export function HiddenBadge({ hidden }: { hidden: boolean }) {
       Hidden
     </span>
   ) : null
+}
+
+/**
+ * What admins find in no list of Projects, in ink: the quests nobody joins on "Add to the hub",
+ * the templates on Resources. Each row is a `ManageRow`.
+ */
+export function ManageRows({ children }: { children: ReactNode }) {
+  return <ul className="border-2 border-ink bg-paper">{children}</ul>
+}
+
+/** A project by name, with a word on what it is, whether it is hidden, and the way to its Manage. */
+export function ManageRow({
+  of,
+  fact,
+  testId,
+}: {
+  of: { slug: string; name: string; hidden?: boolean }
+  fact: string
+  testId: string
+}) {
+  return (
+    <li
+      className="flex flex-wrap items-center justify-between gap-3 border-line px-4 py-2.5 not-first:border-t"
+      data-testid={testId}
+    >
+      <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <span>
+          <span className="font-bold">{of.name}</span>{' '}
+          <span className="text-[15px] text-muted">· {fact}</span>
+        </span>
+        <HiddenBadge hidden={of.hidden === true} />
+      </p>
+      <Link href={managePath(of)} className={button.tool} data-testid="manage">
+        Manage
+      </Link>
+    </li>
+  )
 }
 
 /** How many applications wait, on Manage and on a lead's card (Spec 18); none when none. */

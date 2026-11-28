@@ -5,14 +5,18 @@ import { useState, type ReactNode } from 'react'
 // "Create from template" (P 15.4; the project ",create hub v2", Spec 14.4), the first field of
 // the form that creates a project: picking a template fills in the form as one picks, its name,
 // description and kind replacing what was written there (which the line below the label says),
-// and shows below the list what the template brings along. A client component, for filling in
-// the form in place (CLAUDE.md, Layout). Without a script the template is sent with the form
-// all the same, and the project is made from it, with its kind.
+// and shows below the list what the template brings along. Each template is named with its
+// kind, Collab or Quest (since 2026-11-28: the project ",get protest project template live on
+// the hub", Spec 14). A client component, for filling in the form in place (CLAUDE.md,
+// Layout). Without a script the template is sent with the form all the same, and the project
+// is made from it, with its kind.
 
 export type TemplateChoice = {
   slug: string
   name: string
   kind: 'quest' | 'collab'
+  /** What its kind is called: "Collab" or "Quest". */
+  kindName: string
   description: string
   /** Its steps or tasks and its resources, rendered on the server. */
   brings: ReactNode
@@ -46,9 +50,9 @@ export function TemplatePicker({ templates }: { templates: TemplateChoice[] }) {
         data-testid="template"
       >
         <option value="">No template</option>
-        {templates.map(({ slug, name }) => (
+        {templates.map(({ slug, name, kindName }) => (
           <option key={slug} value={slug}>
-            {name}
+            {`${name} · ${kindName}`}
           </option>
         ))}
       </select>

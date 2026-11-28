@@ -150,7 +150,8 @@ import type { Person } from './people'
  *     v2", Spec 21.2). An unlisted project stands in no list but that of its own people
  *     (whoever is in it, waits on it, created or leads it, or has a task in it), and anyone in
  *     the hub who has its address opens it. A template shows to whoever manages it alone,
- *     takes nobody, and gives everyone in the hub what "Create from template" copies. The
+ *     takes nobody, and gives everyone in the hub what "Create from template" copies, but a
+ *     hidden one (14); admins alone list every template, the hidden ones too. The
  *     quest that comes with a local community shows to whoever is in one, once it has steps:
  *     they are in it as everyone is in Get started (7), and nobody else sees it.
  * 31. Whoever opens a project reads all of it: its steps and its tasks, each with its how-to,

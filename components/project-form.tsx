@@ -6,16 +6,17 @@ import { CheckBox, Choice, FormActions, NOT_BLANK, Note, TextArea, TextField } f
 import { KIND } from './group-cards'
 import { Markdown } from './markdown'
 import { TemplatePicker } from './template-picker'
-import { button, Chip, quietAction } from './ui'
+import { button, Chip, Folded, quietAction } from './ui'
 
 const LABEL = 'text-[17px] font-bold'
 
 /**
  * The form that creates a project (P 15.4; rule 33), on "Create a project" and wherever else
  * one is started: a team's project (`team`). Its first field is "Create from template"
- * (components/template-picker.tsx): picking one fills in the form, and names right below the
- * list the steps or tasks and the resources the template brings along; its kind is the
- * template's. Whoever picks "By application" can set the questions an applicant answers. A
+ * (components/template-picker.tsx), each template named with its kind: picking one fills in the
+ * form, and names right below the list the steps or tasks and the resources the template brings
+ * along; its kind is the template's. Whoever picks "By application" can set the questions an
+ * applicant answers. A
  * project of no team can ask to be listed for everyone. `back` is where Cancel leads.
  */
 export function ProjectForm({
@@ -47,6 +48,7 @@ export function ProjectForm({
             slug: template.slug,
             name: template.name,
             kind: template.kind,
+            kindName: KIND[template.kind],
             description: template.description,
             brings: <Brings template={template} />,
           }))}
@@ -120,7 +122,10 @@ export function ProjectForm({
   )
 }
 
-/** Below the list of templates, what the one that is picked brings along: its steps or tasks, its resources. */
+/**
+ * Below the list of templates, what the one that is picked brings along: its steps or tasks,
+ * and its resources folded, which can be long (a guide), so that the form's fields stay near.
+ */
 function Brings({ template }: { template: Template }) {
   const titles = template.kind === 'quest' ? template.steps : template.tasks
   return (
@@ -134,7 +139,11 @@ function Brings({ template }: { template: Template }) {
           <li key={index}>{title}</li>
         ))}
       </ul>
-      {template.resources && <Markdown>{template.resources}</Markdown>}
+      {template.resources && (
+        <Folded title="Resources" testId="template-resources">
+          <Markdown>{template.resources}</Markdown>
+        </Folded>
+      )}
     </div>
   )
 }
