@@ -32,11 +32,7 @@ export default async function FeedbackPage() {
       {feedback.length > 0 ? (
         <ul className="flex flex-col gap-4">
           {feedback.map(({ id, kind, text, page, createdAt, user }) => (
-            <li
-              key={id}
-              className="border-2 border-ink bg-paper px-4 py-3"
-              data-testid="feedback-item"
-            >
+            <li key={id} className="panel px-4 py-3" data-testid="feedback-item">
               {kind && (
                 <p className="mb-1 font-bold" data-testid="feedback-kind">
                   {FEEDBACK_KINDS[kind]}

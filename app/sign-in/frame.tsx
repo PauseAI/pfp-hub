@@ -53,7 +53,7 @@ export function LinkRequestForm({
           autoComplete="email"
           required
           defaultValue={email}
-          className="mt-1.5 block w-full border-2 border-ink bg-paper px-3 py-2.5 font-normal focus:border-blue focus:outline-none"
+          className="input-box mt-1.5 block w-full px-3 py-2.5 font-normal"
         />
       </label>
       <button className={button.secondary}>{label}</button>

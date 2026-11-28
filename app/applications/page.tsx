@@ -192,11 +192,7 @@ export default async function ApplicationsPage() {
             {[...groups.values()].map((applications) => {
               const [{ group }] = applications
               return (
-                <li
-                  key={group.id}
-                  className="border-2 border-ink bg-paper"
-                  data-testid="waiting-in"
-                >
+                <li key={group.id} className="panel" data-testid="waiting-in">
                   <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                     <p>
                       <span className="block text-[13px] font-bold tracking-[0.07em] text-muted uppercase">
@@ -261,7 +257,7 @@ function Waiting({
   children?: ReactNode
 }) {
   return (
-    <li className="border-2 border-ink bg-paper" data-testid={testId}>
+    <li className="panel" data-testid={testId}>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <p>
           {of}

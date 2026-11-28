@@ -21,7 +21,7 @@ export function greetingNameOf(name: string): string | null {
   return first.charAt(0).toUpperCase() + first.slice(1)
 }
 
-/** Up to two letters for a person's square: of their first and last name, else of their address. */
+/** Up to two letters for a person's circle: of their first and last name, else of their address. */
 export function initialsOf(name: string, email = ''): string {
   const words = name.trim().split(/\s+/).filter(Boolean)
   const letters = words.length > 1 ? [words[0], words[words.length - 1]] : words

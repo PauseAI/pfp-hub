@@ -26,10 +26,7 @@ export default async function DeleteAccountPage({ searchParams }: PageProps<'/me
       <Crumb href={back.href}>{back.label}</Crumb>
       <PageHead eyebrow="Your profile" title="Delete your account" />
       {kept ? (
-        <div
-          className="flex flex-col gap-3 border-2 border-ink bg-paper p-[18px] sm:p-6"
-          data-testid="delete-kept"
-        >
+        <div className="flex flex-col gap-3 panel p-[18px] sm:p-6" data-testid="delete-kept">
           {account.isAdmin && (
             <p>
               You’re an admin of the hub. To delete your account, ask the team to take away your

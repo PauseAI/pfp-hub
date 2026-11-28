@@ -70,7 +70,7 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
             id="link-page"
             name="page"
             defaultValue=""
-            className="w-full border-2 border-ink bg-paper px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none"
+            className="input-box w-full px-3 py-2.5 leading-[1.45]"
             data-testid="link-page"
           >
             <option value="">Projects</option>
@@ -100,7 +100,7 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
         {links.length > 0 ? (
           <ul className="flex flex-col gap-4">
             {links.map((link) => (
-              <li key={link.id} className="border-2 border-ink bg-paper" data-testid="link">
+              <li key={link.id} className="panel" data-testid="link">
                 <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <p>
                     <span className="text-[19px] font-extrabold">{link.label}</span>
@@ -148,7 +148,7 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
                       defaultValue={link.lastDay}
                       required
                       min={today}
-                      className="border-2 border-ink bg-paper px-2 py-1 text-[15px] focus:border-blue focus:outline-none"
+                      className="input-box px-2 py-1 text-[15px]"
                       data-testid="last-day"
                     />
                     <button className={button.tool} data-testid="save-last-day">

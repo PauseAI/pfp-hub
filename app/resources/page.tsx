@@ -47,7 +47,7 @@ export default async function ResourcesPage() {
           {sections.map((section) => (
             <section
               key={section.id}
-              className="border-2 border-ink bg-paper"
+              className="panel overflow-hidden"
               data-testid="resource-group"
             >
               <h2 className="px-5 pt-5 pb-3 text-[22px] leading-[1.15] font-extrabold tracking-[-0.02em]">

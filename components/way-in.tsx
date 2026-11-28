@@ -123,7 +123,7 @@ export function WhoSees({ answers }: { answers: string }) {
  */
 export function AccountFoot() {
   return (
-    <div className="mt-11 flex flex-wrap items-center gap-x-5 gap-y-3 border-t-2 border-ink pt-6">
+    <div className="mt-11 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line pt-6">
       <form action={signOut}>
         <button className={`${quietAction} min-h-11`} data-testid="sign-out">
           Sign out

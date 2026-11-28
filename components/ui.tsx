@@ -7,8 +7,8 @@ import { Icon, type IconName } from './icon'
 // The pieces the pages are built from. Colors follow the roles in app/globals.css.
 
 const SHAPE =
-  'inline-flex cursor-pointer items-center justify-center gap-2 border-2 text-center leading-tight font-bold'
-const BUTTON = `${SHAPE} min-h-11 px-[18px] py-2.5 text-base`
+  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-control text-center leading-tight font-bold'
+const BUTTON = `${SHAPE} min-h-11 border-2 px-[18px] py-2.5 text-base`
 
 /**
  * A page's one main action is `primary`, red; an action beside it `secondary`, blue. What only
@@ -22,7 +22,7 @@ export const button = {
   primary: `${BUTTON} border-red bg-red text-paper hover:border-red-deep hover:bg-red-deep`,
   secondary: `${BUTTON} border-blue bg-paper text-blue hover:bg-blue-tint`,
   ink: `${BUTTON} border-ink bg-ink text-paper hover:border-ink-hover hover:bg-ink-hover`,
-  tool: `${SHAPE} min-h-9 border-ink bg-paper px-3 py-1 text-[15px] text-ink hover:bg-paper-2`,
+  tool: `${SHAPE} min-h-9 border border-line-strong bg-paper px-3 py-1 text-[15px] text-ink hover:border-ink hover:bg-paper-2`,
   danger: `${BUTTON} border-red bg-paper text-red hover:bg-red hover:text-paper`,
   /** Discord's own button, in Discord's blurple (Spec 23, 27). */
   discord: `${BUTTON} border-[#5865F2] bg-[#5865F2] text-white hover:border-[#4752C4] hover:bg-[#4752C4]`,
@@ -97,7 +97,7 @@ export function PageHead({
       <div className="min-w-0 flex-1">
         {eyebrow && (
           <p
-            className={`mb-2.5 inline-block px-2 py-[3px] text-[13px] font-extrabold tracking-[0.07em] text-paper uppercase ${tool ? 'bg-ink' : 'bg-red'}`}
+            className={`mb-2.5 inline-block rounded-tag px-2 py-[3px] text-[13px] font-extrabold tracking-[0.07em] text-paper uppercase ${tool ? 'bg-ink' : 'bg-red'}`}
           >
             {eyebrow}
           </p>
@@ -158,7 +158,7 @@ export function Callout({
 }) {
   return (
     <section
-      className="mt-[22px] flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-2 border-ink bg-paper p-[18px] sm:px-6 sm:py-5"
+      className="mt-[22px] flex flex-wrap items-center justify-between gap-x-6 gap-y-3 panel p-[18px] sm:px-6 sm:py-5"
       data-testid={testId}
     >
       <div className="min-w-0 flex-1 basis-[260px]">
@@ -239,7 +239,7 @@ export function SmallLinks({ children }: { children: ReactNode }) {
 /** At the foot of a page, below a rule: the one thing few come for (P 18, 19). */
 export function FootLink({ href, testId, label }: { href: string; testId: string; label: string }) {
   return (
-    <div className="mt-11 border-t-2 border-ink pt-6">
+    <div className="mt-11 border-t border-line pt-6">
       <Link
         href={href}
         className="text-xl font-bold text-red underline hover:text-red-deep sm:text-[22px]"
@@ -255,7 +255,7 @@ export function FootLink({ href, testId, label }: { href: string; testId: string
 export function Empty({ testId, children }: { testId?: string; children: ReactNode }) {
   return (
     <p
-      className="border-2 border-dashed border-line-dashed px-[18px] py-4 text-muted"
+      className="rounded-box border-2 border-dashed border-line-dashed px-[18px] py-4 text-muted"
       data-testid={testId}
     >
       {children}
@@ -293,7 +293,7 @@ export function DoneLine({
 export function Stamp({ tone = 'red', children }: { tone?: 'red' | 'blue'; children: ReactNode }) {
   return (
     <span
-      className={`border-2 px-[5px] text-[11px] leading-[1.45] font-extrabold tracking-[0.08em] whitespace-nowrap uppercase ${
+      className={`rounded-tag border-2 px-[5px] text-[11px] leading-[1.45] font-extrabold tracking-[0.08em] whitespace-nowrap uppercase ${
         tone === 'blue' ? 'border-blue text-blue' : 'border-red text-red'
       }`}
       data-testid="stamp"
@@ -334,7 +334,7 @@ export function Card({
   const stamp = kind && <Stamp tone={tone}>{kind}</Stamp>
   return (
     <article
-      className="relative flex flex-col gap-2 border-2 border-ink bg-paper p-5 has-[h3_a:hover]:shadow-[5px_5px_0_var(--color-ink)]"
+      className="panel relative flex flex-col gap-2 p-5 transition-shadow has-[h3_a:hover]:border-line-strong has-[h3_a:hover]:shadow-lg"
       data-testid={testId}
     >
       {(kind || badge) && (
@@ -379,11 +379,11 @@ export function CardMeta({ icon, parts }: { icon: IconName; parts: (string | nul
 }
 
 const BADGE =
-  'inline-flex items-center gap-[5px] border-2 bg-paper px-2 py-px text-[13px] leading-[1.3] font-bold tracking-[0.02em] whitespace-nowrap'
+  'inline-flex items-center gap-[5px] rounded-tag border-2 bg-paper px-2 py-px text-[13px] leading-[1.3] font-bold tracking-[0.02em] whitespace-nowrap'
 
 const BADGE_TONES = {
   blue: 'border-blue text-blue',
-  ink: 'border-ink text-ink',
+  ink: 'border-line-strong text-ink',
   red: 'border-red text-red',
 }
 
@@ -414,7 +414,7 @@ export function Badge({
 /** A red chip beside a title or on a card, like the one above a page's title: "Start here". */
 export function Chip({ children }: { children: ReactNode }) {
   return (
-    <span className="bg-red px-2 py-[3px] text-[13px] leading-[1.3] font-extrabold tracking-[0.07em] whitespace-nowrap text-paper uppercase">
+    <span className="rounded-tag bg-red px-2 py-[3px] text-[13px] leading-[1.3] font-extrabold tracking-[0.07em] whitespace-nowrap text-paper uppercase">
       {children}
     </span>
   )
@@ -434,7 +434,7 @@ export function Folded({
   children: ReactNode
 }) {
   return (
-    <details className="group border-2 border-ink bg-paper" data-testid={testId}>
+    <details className="group panel" data-testid={testId}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-bold [&::-webkit-details-marker]:hidden">
         {title}
         <Icon name="down" className="text-red group-open:rotate-180" />
@@ -458,7 +458,7 @@ export function PersonList({
       {people.map((person) => (
         <li key={person.id} className="flex items-center gap-2">
           <span
-            className="grid size-[26px] flex-none place-items-center border border-line bg-paper text-[11px] font-extrabold"
+            className="grid size-[26px] flex-none place-items-center rounded-full border border-line bg-paper text-[11px] font-extrabold"
             aria-hidden="true"
           >
             {initialsOf(person.name)}
@@ -478,7 +478,7 @@ export function PersonList({
 /** For those who manage a group, in ink: it is hidden (rule 14). */
 export function HiddenBadge({ hidden }: { hidden: boolean }) {
   return hidden ? (
-    <span className={`${BADGE} border-ink text-ink`} data-testid="hidden">
+    <span className={`${BADGE} border-line-strong text-ink`} data-testid="hidden">
       Hidden
     </span>
   ) : null
@@ -489,7 +489,7 @@ export function HiddenBadge({ hidden }: { hidden: boolean }) {
  * the templates on Resources. Each row is a `ManageRow`.
  */
 export function ManageRows({ children }: { children: ReactNode }) {
-  return <ul className="border-2 border-ink bg-paper">{children}</ul>
+  return <ul className="panel">{children}</ul>
 }
 
 /** A project by name, with a word on what it is, whether it is hidden, and the way to its Manage. */
@@ -526,7 +526,7 @@ export function WaitingCount({ count, label = false }: { count: number | null; l
   if (!count) return null
   return (
     <span
-      className="inline-grid min-w-6 place-items-center bg-ink px-1.5 text-[13px] leading-6 font-extrabold text-paper"
+      className="inline-grid min-w-6 place-items-center rounded-full bg-ink px-1.5 text-[13px] leading-6 font-extrabold text-paper"
       data-testid="waiting"
     >
       {label ? `${count} to review` : count}

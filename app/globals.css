@@ -1,9 +1,13 @@
 @import 'tailwindcss';
 
-/* The look (Spec 27): the website's red, blue and ink and its two fonts, square corners, 2px
-   ink borders. Red and blue are in balance within every screenful, at desktop and phone width
-   (the check: scripts/color_balance.py). Who gets which:
-   - the sticky top bar carries both, in its ribbon;
+/* The look (Spec 27): the website's red and blue and its two fonts, with its ink softened
+   towards navy. Since 2026-11-28 less brash (Matilda; the vault's project ",create hub v3"):
+   round corners (the radii below) and grey hairlines where there were square corners and 2px
+   ink borders: a box is a `panel`, a field an `input-box` (below). Red and blue are in balance
+   within every screenful, at desktop and phone width (the check: scripts/color_balance.py).
+   Who gets which:
+   - the sticky top bar carries both, in its ribbon and in the name, "People for" in blue and
+     "a Pause." in red (components/hub-frame.tsx);
    - a page head pairs its blue title with the red chip above it and the red call to action
      beside it (on a team's page, for whoever is in the team, "Create team project");
    - red marks what you can do (the main buttons, a card's arrow, the next step's Start, the
@@ -19,7 +23,7 @@
      stands beside them. Red there is only what removes something, and the bar beside what a
      form says when it comes back.
    Dark mode follows the device's setting (prefers-color-scheme) until someone presses the
-   switch at the foot of a page (components/theme-switch.tsx), which keeps the choice in that
+   switch in the top bar (components/theme-switch.tsx), which keeps the choice in that
    browser: the same roles, with paper dark and ink light, and red and blue lighter so that
    they read on it. So a page names
    colors only by these roles, never white or black: what stands on a fill of red, blue or
@@ -31,9 +35,10 @@
 }
 
 @theme {
-  --color-ink: #0e1116;
-  --color-ink-hover: #3a3e46;
-  --color-muted: #545861;
+  /* Ink: 16:1 on paper, a dark navy grey (the website's, #0e1116, has 19:1). */
+  --color-ink: #1b2232;
+  --color-ink-hover: #3b4357;
+  --color-muted: #5a6172;
   --color-paper: #ffffff;
   --color-paper-2: #f3f3f1;
   --color-line: #d9d9d5;
@@ -44,6 +49,11 @@
   --color-red-deep: #b01d31;
   --color-blue: #173a8f;
   --color-blue-tint: #e9eef9;
+  /* Corners: a panel's (`rounded-box`), a button's or a field's (`rounded-control`), a tag's:
+     a badge, a stamp, a chip (`rounded-tag`). Initials and a step's mark are circles. */
+  --radius-box: 12px;
+  --radius-control: 8px;
+  --radius-tag: 5px;
 }
 
 /* Dark mode. Red and blue are as strong as the check counts them (scripts/color_balance.py: a
@@ -86,6 +96,27 @@ body {
   color: var(--color-ink);
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+/* A box: a card, a form, a list, a callout, a popover. A list whose rows have a background of
+   their own adds `overflow-hidden`, so that its corners stay round. */
+@utility panel {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-box);
+  background-color: var(--color-paper);
+}
+
+/* A field to type into or pick from: a grey frame, blue with a soft ring while it has the
+   focus. */
+@utility input-box {
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background-color: var(--color-paper);
+  &:focus {
+    border-color: var(--color-blue);
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue) 25%, transparent);
+  }
 }
 
 :focus-visible {
@@ -150,7 +181,7 @@ body {
 
   .prose ul {
     padding-left: 22px;
-    list-style: square;
+    list-style: disc;
   }
 
   .prose ul > li::marker {
@@ -163,7 +194,7 @@ body {
     margin-top: 8px;
   }
 
-  /* A numbered list is a how-to: its numbers stand in ink squares. */
+  /* A numbered list is a how-to: its numbers stand in ink circles. */
   .prose ol {
     counter-reset: item;
   }
@@ -187,6 +218,7 @@ body {
     place-items: center;
     width: 26px;
     height: 26px;
+    border-radius: 50%;
     background: var(--color-ink);
     color: var(--color-paper);
     font-family: var(--font-sans);
@@ -200,7 +232,7 @@ body {
   }
 
   .prose hr {
-    border-top: 2px solid var(--color-ink);
+    border-top: 1px solid var(--color-line);
   }
 
   .prose code {

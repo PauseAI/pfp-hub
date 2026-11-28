@@ -35,7 +35,7 @@ export default async function ProfilePage({ params, searchParams }: PageProps<'/
           out && (
             <p
               role="status"
-              className="mt-4 border-l-4 border-ink pl-3 font-bold"
+              className="mt-4 border-l-4 border-line-strong pl-3 font-bold"
               data-testid="taken-out"
             >
               Taken out of the hub.
