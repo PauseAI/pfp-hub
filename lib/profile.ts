@@ -14,8 +14,11 @@ export const HOURS: Record<Hours, string> = {
   over_10: 'Over 10 hours',
 }
 
-/** Where someone in the hub stands, as People and a profile say it beside their name (P 20). */
-export const STANDINGS = { trial: 'Trial member', member: 'Member' } as const
+/**
+ * Where someone in the hub stands, as People and a profile say it beside their name (P 20): an
+ * admin, whose rights are a member's and more, is "Admin" in place of it (Spec 16).
+ */
+export const STANDINGS = { trial: 'Trial member', member: 'Member', admin: 'Admin' } as const
 
 /**
  * What someone would like to help with (P 11.2), in the application's order: picked there,

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { PersonRow } from '@/data/profiles'
 import { dayOfDate } from '@/lib/days'
 import { activeLabel, initialsOf, milesLabel } from '@/lib/format'
+import { LEADS } from '@/lib/kinds'
 import { HOURS, INTERESTS, STANDINGS, type Interest } from '@/lib/profile'
 import { placeOf } from '@/lib/zip'
 import { Icon, type IconName } from './icon'
@@ -94,16 +95,23 @@ export function Interests({ interests }: { interests: readonly string[] }) {
   )
 }
 
-/** "Trial member" or "Member" beside a name; nothing for whoever is not in the hub. */
-function standingOf({ standing }: Pick<PersonRow, 'standing'>): string | null {
-  return standing === 'trial' || standing === 'member' ? STANDINGS[standing] : null
+type Standing = Pick<PersonRow, 'standing' | 'isAdmin' | 'leads'>
+
+/**
+ * "Trial member", "Member" or "Admin" beside a name, and after it "Group lead" or "Team lead"
+ * for whoever leads a team: "Member · Group lead". Nothing for whoever is not in the hub.
+ */
+function standingOf({ standing, isAdmin, leads }: Standing): string | null {
+  if (standing !== 'trial' && standing !== 'member') return null
+  const words = isAdmin ? STANDINGS.admin : STANDINGS[standing]
+  return leads ? `${words} · ${LEADS[leads]}` : words
 }
 
 /**
  * On People, as a small red label: unframed, so that a row has about as much red as the blue
  * icons of its facts (a stamp's frame tripled it).
  */
-export function StandingStamp({ person }: { person: Pick<PersonRow, 'standing'> }) {
+export function StandingStamp({ person }: { person: Standing }) {
   const standing = standingOf(person)
   return (
     standing && (
@@ -118,7 +126,7 @@ export function StandingStamp({ person }: { person: Pick<PersonRow, 'standing'> 
 }
 
 /** On a profile, as the red chip of the page's head, beside the name. */
-export function StandingChip({ person }: { person: Pick<PersonRow, 'standing'> }) {
+export function StandingChip({ person }: { person: Standing }) {
   const standing = standingOf(person)
   return (
     standing && (

@@ -15,8 +15,9 @@ import { Block, PageHead, textLink } from './ui'
 // (`ApplicationFields` in components/way-in.tsx).
 
 /**
- * Today's profile with the town in place of the state, "Trial member" or "Member" as the red
- * chip beside the name, and below its facts the answers: about, why, the interests as tags
+ * Today's profile with the town in place of the state, what People says beside a name ("Trial
+ * member", "Member" or "Admin", and "Group lead" or "Team lead") as the red chip beside the
+ * name, and below its facts the answers: about, why, the interests as tags
  * with "Something else", the experience; then the teams, linked. `miles` from the reader,
  * none on one's own; `action` stands beside the name and `notice` below the facts: "Connect
  * Discord" on one's own profile, and how it ended.
