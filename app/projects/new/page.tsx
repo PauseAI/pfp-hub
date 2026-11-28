@@ -1,15 +1,16 @@
 import { HubFrame } from '@/components/hub-frame'
 import { ProjectForm } from '@/components/project-form'
 import { Crumb, PageHead } from '@/components/ui'
-import { listTemplates } from '@/data/projects'
+import { listOwnTeams, listTemplates } from '@/data/projects'
 import { requireInHub } from '@/lib/session'
 
 // "Create a project" (P 15.4), from Projects: the form, which a template picked in it fills
-// in. "Create project" makes it and opens its page.
+// in, and from a template's "Use this template" with that template picked (`template`). Who it
+// is shared with offers the person's teams. "Create project" makes it and opens its page.
 export default async function NewProjectPage({ searchParams }: PageProps<'/projects/new'>) {
   const person = await requireInHub()
-  const { error } = await searchParams
-  const templates = await listTemplates(person)
+  const { error, template } = await searchParams
+  const [templates, teams] = await Promise.all([listTemplates(person), listOwnTeams(person)])
 
   return (
     <HubFrame person={person} tab="projects">
@@ -17,6 +18,8 @@ export default async function NewProjectPage({ searchParams }: PageProps<'/proje
       <PageHead eyebrow="New" title="Create a project" />
       <ProjectForm
         templates={templates}
+        picked={typeof template === 'string' ? template : undefined}
+        teams={teams}
         back="/projects"
         notice={error ? 'Give it a name, and say what it is.' : undefined}
       />

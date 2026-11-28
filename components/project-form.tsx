@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { createProject } from '@/app/projects/actions'
 import type { Template } from '@/data/projects'
 import { NAME_MAX, TEXT_MAX } from '@/lib/manage'
-import { CheckBox, Choice, FormActions, NOT_BLANK, Note, TextArea, TextField } from './form'
+import { SHARE } from '@/lib/projects'
+import { Choice, FormActions, NOT_BLANK, TextArea, TextField } from './form'
 import { KIND } from './group-cards'
 import { Markdown } from './markdown'
 import { TemplatePicker } from './template-picker'
@@ -10,27 +11,38 @@ import { button, Chip, Folded, quietAction } from './ui'
 
 const LABEL = 'text-[17px] font-bold'
 
+/** A team whose project it may be, as the form names it. */
+type TeamChoice = { slug: string; name: string }
+
 /**
  * The form that creates a project (P 15.4; rule 33), on "Create a project" and wherever else
  * one is started: a team's project (`team`). Its first field is "Create from template"
  * (components/template-picker.tsx), each template named with its kind: picking one fills in the
- * form, and names right below the list the steps or tasks and the resources the template brings
- * along; its kind is the template's. Whoever picks "By application" can set the questions an
- * applicant answers. A
- * project of no team can ask to be listed for everyone. `back` is where Cancel leads.
+ * form, and names right below the list the template's line, and the steps or tasks and the
+ * resources it brings along; its kind is the template's. `picked` is picked from the start:
+ * "Use this template" on its page. Whoever picks "By application" can set the questions an
+ * applicant answers. Its last field says who it is shared with (`Share`). `back` is where
+ * Cancel leads.
  */
 export function ProjectForm({
   templates,
+  picked,
+  teams = [],
   team,
   back,
   notice,
 }: {
   templates: Template[]
-  /** The team it is a project of, by its address. */
-  team?: string
+  /** The address of the template picked from the start. */
+  picked?: string
+  /** The person's teams, whose project it may be (`listOwnTeams`). */
+  teams?: TeamChoice[]
+  /** The team it is a project of, picked and fixed: "Create team project" on its page. */
+  team?: TeamChoice
   back: string
   notice?: string
 }) {
+  const start = templates.find(({ slug }) => slug === picked)
   return (
     <form
       action={createProject}
@@ -49,16 +61,17 @@ export function ProjectForm({
             name: template.name,
             kind: template.kind,
             kindName: KIND[template.kind],
+            hidden: template.hidden,
             description: template.description,
             brings: <Brings template={template} />,
           }))}
+          picked={start?.slug}
         />
       )}
-      {team && <input type="hidden" name="team" value={team} />}
       <TextField
         name="name"
         label="Name"
-        defaultValue=""
+        defaultValue={start?.name ?? ''}
         required
         pattern={NOT_BLANK}
         maxLength={NAME_MAX}
@@ -70,13 +83,14 @@ export function ProjectForm({
           quest: `${KIND.quest}: everyone goes through the same steps`,
           collab: `${KIND.collab}: people work on one goal`,
         }}
-        defaultValue={null}
+        defaultValue={start?.kind ?? null}
+        hidden={start !== undefined}
         testId="kind"
       />
       <TextArea
         name="description"
         label="Description"
-        defaultValue=""
+        defaultValue={start?.description ?? ''}
         rows={3}
         maxLength={TEXT_MAX}
         markdown
@@ -102,14 +116,7 @@ export function ProjectForm({
           />
         </div>
       </div>
-      {!team && (
-        <div className="flex flex-col gap-1.5">
-          <CheckBox name="listed" label="List it for everyone" testId="listed" />
-          <Note of="listed">
-            Needs the core team’s approval. Until then only you and the people you invite see it.
-          </Note>
-        </div>
-      )}
+      <Share teams={teams} team={team} />
       <FormActions>
         <button className={button.primary} data-testid="create">
           Create project
@@ -123,13 +130,65 @@ export function ProjectForm({
 }
 
 /**
- * Below the list of templates, what the one that is picked brings along: its steps or tasks,
- * and its resources folded, which can be long (a guide), so that the form's fields stay near.
+ * Who it is shared with (the vault's project ",get protest project template live on the hub",
+ * Spec 14.7), one list in place of the box "List it for everyone": only the people its creator
+ * invites, everyone once the core team has approved it (rule 34), or one of the creator's
+ * teams, whose page it then stands on. From a team's page that team, picked and fixed: the list
+ * shows it, and the form sends it.
+ */
+function Share({ teams, team }: { teams: TeamChoice[]; team?: TeamChoice }) {
+  const value = team ? `${SHARE.team}${team.slug}` : SHARE.private
+  return (
+    <div className="flex flex-col gap-1.5" data-field="share">
+      <label htmlFor="share" className={LABEL}>
+        Share with
+      </label>
+      <select
+        id="share"
+        name="share"
+        defaultValue={value}
+        disabled={team !== undefined}
+        className="input-box w-full cursor-pointer px-3 py-2.5 leading-[1.45] disabled:cursor-default disabled:text-muted"
+        data-testid="share"
+      >
+        {team ? (
+          <option value={value}>{team.name}</option>
+        ) : (
+          <>
+            <option value={SHARE.private}>Only the people you invite</option>
+            <option value={SHARE.listed}>Everyone (needs approval)</option>
+            {teams.length > 0 && (
+              <optgroup label="Your teams">
+                {teams.map(({ slug, name }) => (
+                  <option key={slug} value={`${SHARE.team}${slug}`}>
+                    {name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </>
+        )}
+      </select>
+      {team && <input type="hidden" name="share" value={value} />}
+    </div>
+  )
+}
+
+/**
+ * Below the list of templates, what the one that is picked brings along: its line on what it
+ * is a template for (the vault's project ",get protest project template live on the hub", Spec
+ * 14.8), its steps or tasks, and its resources folded, which can be long (a guide), so that
+ * the form's fields stay near.
  */
 function Brings({ template }: { template: Template }) {
   const titles = template.kind === 'quest' ? template.steps : template.tasks
   return (
     <div className="mt-2 flex flex-col gap-2" data-testid="template-brings">
+      {template.templateLine && (
+        <p className="text-[15px]" data-testid="template-line">
+          {template.templateLine}
+        </p>
+      )}
       <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <span className={LABEL}>{template.kind === 'quest' ? 'Steps' : 'Tasks'}</span>
         <Chip>From the template</Chip>

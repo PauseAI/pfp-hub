@@ -10,6 +10,7 @@ import {
   applyPath,
   groupPath,
   managePath,
+  newProjectPath,
   profilePath,
   stepFormPath,
   stepPath,
@@ -41,7 +42,9 @@ import {
 // members. What differs is what one can do, and all of it follows from the data
 // (`ProjectPage`): a member marks steps done, takes tasks and has the Discord channel; whoever
 // is not in it has the one way in (`way`); its creator invites people while it is unlisted,
-// asks to list it, and ends it at the foot. The link back leads to its team, where it has one.
+// asks to list it, and ends it at the foot; a template, which nobody is in, is read here by
+// everyone it shows to, who starts a project from it. The link back leads to its team, where
+// it has one.
 // Whoever manages it gets Manage beside it, with the number of applications that wait, and
 // while it runs "Add a step" or "Add a task" below the list (Spec 14.1). Nothing here asks who
 // the person is.
@@ -227,9 +230,19 @@ export function ProjectView({
  * a team's project, for whoever is not in the team; for an admin Join where others apply (rule
  * 17). A member has none: a quest names their next step in its list. Except the creator of a
  * project that is not listed, who gives its address to the people who may see it (Spec 14.3).
+ * A template, which nobody is in, has "Use this template" for everyone who opens it: "Create a
+ * project" with it picked (the vault's project ",get protest project template live on the
+ * hub", Spec 14.5).
  */
 function MainAction({ project }: { project: ProjectPage }) {
   const wide = `${button.primary} min-w-[150px]`
+  if (project.template) {
+    return (
+      <Link href={newProjectPath(project)} className={wide} data-testid="use-template">
+        Use this template
+      </Link>
+    )
+  }
   if (project.invites) {
     return (
       <details className="relative" data-testid="invite">

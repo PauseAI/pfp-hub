@@ -23,7 +23,8 @@ trial month, the past applications, taking a person out. `people`
 goes People and profiles and Resources (Spec 14.5, 16): the filters, a profile from People and an admin's, Edit, an
 admin's view of a profile, and an admin's Edit of Resources: a section, a resource, moved. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
 done, a report, a task taken and done on its page with where its result is, and given back, an application with its creator's questions and its Withdraw,
-Leave, a project created from a template picked in its form, its request to be listed, and "End project". And `teams`
+Leave, a project created from a template by "Use this template" on its page, its request to be listed, and "End
+project", and one listed for everyone from the start. And `teams`
 goes through Teams (P 17 to 19): the local group nearby, a forming one, joined with one click from Teams, and left; a
 local group created, a project of it from a template, and its application to become established; an application to a
 national team, withdrawn and sent again; the application to lead a local group; an established local group joined with
@@ -34,8 +35,9 @@ request to list a project, a forming group's application to become established a
 decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a forming group's lead
 named; a national team and a local group added; a step's form, opened from the quest's page, a button only Get started's,
 and the reports; and a project, whose first task is added from its page, made a template, hidden, which Projects then
-lists no more, Resources lists as a card marked so, whose page has nobody in it, and no form offers, and given its line
-and shown again from there. And
+lists no more, Resources lists as a card marked so, whose page has nobody in it, which the admin's form offers marked so
+and a volunteer has nowhere, and given its line and shown again from there, which the volunteer then has on Resources
+and in his form. And
 `journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
 in its form. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
@@ -126,6 +128,8 @@ PAGES = {
         "/projects/movie-night/2",
         "/projects/a-talk-for-churches-and-civic-clubs",
         "/projects/new",
+        "/projects/template-movie-night",
+        "/projects/new?template=template-movie-night",
         "/projects/senate-hearing-phone-bank",
         "/teams/local",
         "/teams/asheville",
@@ -304,20 +308,21 @@ def checks(w, state, path):
         expect(w.tid("resource-group").first).to_be_visible()
         expect(w.tid("resource").first.locator("a")).to_be_visible()
         expect(w.tid("edit-resources")).to_have_count(1 if state == "admin" else 0)
-        # The project ",get protest project template live on the hub", Spec 14 and 14.1: admins alone find every
-        # template here, each a small card with its kind and its line, which opens its page, and Manage beside it.
+        # The project ",get protest project template live on the hub", Spec 14 and 14.1: everyone finds every
+        # template here (since 2026-11-28; before, admins alone), each a small card with its kind and its line, which
+        # opens its page, and admins Manage beside it.
+        cards = w.tid("template")
+        expect(cards.locator("h3")).to_have_text(["Flyering", "Movie night", "Tabling"])
+        expect(cards.get_by_test_id("stamp")).to_have_text(["Collab"] * 3)
+        expect(cards.first.get_by_test_id("template-line")).to_have_text("Template for a team’s first hour of flyering.")
+        expect(cards.first.locator("h3 a")).to_have_attribute("href", "/projects/template-flyering")
+        expect(cards.get_by_test_id("hidden")).to_have_count(0)
+        # Smaller than a project's card: no description, no time.
+        expect(cards.first).not_to_contain_text("An hour or two")
         if state == "admin":
-            cards = w.tid("template")
-            expect(cards.locator("h3")).to_have_text(["Flyering", "Movie night", "Tabling"])
-            expect(cards.get_by_test_id("stamp")).to_have_text(["Collab"] * 3)
-            expect(cards.first.get_by_test_id("template-line")).to_have_text("Template for a team’s first hour of flyering.")
-            expect(cards.first.locator("h3 a")).to_have_attribute("href", "/projects/template-flyering")
             expect(cards.first.get_by_test_id("manage")).to_have_attribute("href", "/manage/template-flyering")
-            expect(cards.get_by_test_id("hidden")).to_have_count(0)
-            # Smaller than a project's card: no description, no time.
-            expect(cards.first).not_to_contain_text("An hour or two")
         else:
-            expect(w.tid("templates")).to_have_count(0)
+            expect(w.tid("templates").get_by_test_id("manage")).to_have_count(0)
     if path == "/resources/edit":
         expect(w.tid("manage-section").first).to_be_visible()
         expect(w.tid("add-section")).to_be_visible()
@@ -517,8 +522,20 @@ def projects_checks(w, state, path):
         expect(w.tid("template").locator("option")).to_have_text(
             ["No template", "Flyering · Collab", "Movie night · Collab", "Tabling · Collab"]
         )
+        # Shared with only the people she invites, unless she picks everyone (which needs approval) or one of her
+        # teams, not one she waits on (the project ",get protest project template live on the hub", Spec 14.7).
+        expect(w.tid("share")).to_have_value("private")
+        expect(w.tid("share").locator("option")).to_have_text(
+            ["Only the people you invite", "Everyone (needs approval)", "Asheville for a Pause", "Comms team"]
+        )
+        expect(w.tid("share").locator("optgroup")).to_have_attribute("label", "Your teams")
+        expect(w.tid("listed")).to_have_count(0)
         w.page.locator("input[name=name]").fill("Our own name")
         w.tid("template").select_option("template-movie-night")
+        # Below the list, the line of the template that is picked (Spec 14.8 there).
+        expect(w.tid("template-brings").get_by_test_id("template-line")).to_have_text(
+            "Template for a film and a talk, for people new to us."
+        )
         expect(w.tid("template-brings").locator("li")).to_have_count(6)
         # Its resources folded, which open below their title.
         resources = w.tid("template-resources")
@@ -542,6 +559,23 @@ def projects_checks(w, state, path):
         expect(w.tid("page-head")).to_contain_text("Cancelled")
         expect(w.tid("tasks").locator("li")).to_have_count(3)
         expect(w.tid("apply")).to_have_count(0)
+    if state == "active" and path == "/projects/template-movie-night":
+        # The project ",get protest project template live on the hub", Spec 14.4, 14.5: everyone in the hub reads a
+        # template's page, which nobody joins, and starts a project from it.
+        expect(w.tid("use-template")).to_have_attribute("href", "/projects/new?template=template-movie-night")
+        for absent in ("join", "leave", "manage", "members", "invite"):
+            expect(w.tid(absent)).to_have_count(0)
+        expect(w.tid("tasks").locator("li")).to_have_count(5)
+        expect(w.tid("instructions")).to_have_count(0)
+    if state == "active" and path == "/projects/new?template=template-movie-night":
+        # "Use this template": the form with it picked, filled in, its kind out of sight; on her own teams' list.
+        expect(w.tid("template")).to_have_value("template-movie-night")
+        expect(w.page.locator("input[name=name]")).to_have_value("Movie night")
+        expect(w.tid("description")).to_have_value(re.compile("A film and a talk"))
+        expect(w.page.locator("input[name=kind][value=collab]")).to_be_checked()
+        expect(w.tid("kind")).to_be_hidden()
+        expect(w.tid("template-brings").get_by_test_id("template-line")).to_be_visible()
+        expect(w.tid("share")).to_have_value("private")
     if state == "month-end" and path == "/projects/t-shirts-and-stickers":
         expect(w.tid("apply")).to_have_attribute("href", "/projects/t-shirts-and-stickers/apply")
     if state == "month-end" and path == "/projects/t-shirts-and-stickers/apply":
@@ -563,8 +597,10 @@ def projects_checks(w, state, path):
         expect(w.tid("manage")).to_be_visible()
         expect(w.tid("add-task")).to_be_visible()
     if state == "admin" and path == "/projects/template-flyering":
-        # Spec 14.4: a template stands in no list and takes nobody; an admin opens it from Resources.
+        # Spec 14.4: a template stands in no list and takes nobody; an admin opens it from Resources, and has its
+        # Manage beside "Use this template".
         expect(w.tid("join")).to_have_count(0)
+        expect(w.tid("use-template")).to_have_attribute("href", "/projects/new?template=template-flyering")
         expect(w.tid("manage")).to_be_visible()
         expect(w.tid("add-task")).to_be_visible()
     if state == "admin" and path == "/projects/campus-groups":
@@ -705,11 +741,14 @@ def teams_checks(w, state, path):
             expect(w.tid("open-discord")).to_have_count(0)
             expect(w.tid("open-discord-also")).to_have_attribute("href", re.compile(r"/1573469481710256279$"))
     if state == "active" and path == "/teams/asheville/new-project":
-        # The form of "Create a project", with its templates; a team's project is never listed.
+        # The form of "Create a project", with its templates; a team's project is never listed: the team is picked
+        # and fixed (the project ",get protest project template live on the hub", Spec 14.7), and sent with the form.
         w.tid("template").select_option("template-flyering")
         expect(w.tid("template-brings").locator("li")).to_have_count(5)
         expect(w.page.locator("input[name=name]")).to_have_value("Flyering")
-        expect(w.tid("listed")).to_have_count(0)
+        expect(w.tid("share")).to_be_disabled()
+        expect(w.tid("share").locator("option")).to_have_text(["Asheville for a Pause"])
+        expect(w.page.locator("input[type=hidden][name=share]")).to_have_value("team:asheville")
     if state == "active" and path == "/teams/asheville/become-a-group":
         expect(w.tid("page-head")).to_contain_text("Become an established group")
         expect(w.tid("lead").locator("label")).to_have_count(4)
@@ -1316,10 +1355,15 @@ def projects(browser, width, options, shots, errors, emails):
     new.tid("withdraw-confirm").click()
     expect(new.tid("apply")).to_be_visible()
 
-    # A project from a template, picked in its form (Spec 14.4): its tasks come along with their how-tos, and it is
-    # unlisted, its creator's to invite people to.
-    new.goto("/projects/new")
-    new.tid("template").select_option("template-flyering")
+    # A project from a template (Spec 14.4), by "Use this template" on the template's page, which she finds on
+    # Resources (the project ",get protest project template live on the hub", Spec 14 to 14.5): the form, with it
+    # picked; its tasks come along with their how-tos, and it is unlisted, its creator's to invite people to.
+    new.goto("/resources")
+    new.tid("template").filter(has_text="Flyering").locator("h3 a").click()
+    expect(new.page).to_have_url(URL + "/projects/template-flyering")
+    new.tid("use-template").click()
+    expect(new.page).to_have_url(URL + "/projects/new?template=template-flyering")
+    expect(new.tid("template")).to_have_value("template-flyering")
     expect(new.page.locator("input[name=name]")).to_have_value("Flyering")
     new.page.locator("input[name=name]").fill("Flyers at the farmers market")
     new.tid("create").click()
@@ -1402,13 +1446,13 @@ def projects(browser, width, options, shots, errors, emails):
     expect(new.tid("yours-past")).to_contain_text("Flyers at the farmers market · Done")
     expect(new.tid("yours").get_by_test_id("card-flyers-at-the-farmers-market")).to_have_count(0)
     assert new.context.request.get(URL + "/projects/past").status == 404
-    # With "List it for everyone" ticked the request waits from the start; a quest by application.
+    # Shared with everyone, the request waits from the start; a quest by application.
     new.goto("/projects/new")
     new.page.locator("input[name=name]").fill("Letters to the editor")
     new.tid("kind").get_by_text("Quest").click()
     new.tid("join").get_by_text("By application").click()
     new.tid("questions").fill("What would you write about?")
-    new.tid("listed").check()
+    new.tid("share").select_option("listed")
     new.shot("projects-new-filled")
     new.tid("create").click()
     expect(new.tid("waits-for-approval")).to_be_visible()
@@ -1836,7 +1880,8 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("tasks").locator("li")).to_have_text([re.compile("Find a room and a date")])
     admin.shot("project-task-added")
     # A template, hidden until it is ready (the project ",get protest project template live on the hub", Spec 3,
-    # 14): Resources lists it, marked so, and no form offers it; unticking Hide in its Manage makes it live.
+    # 14): Resources lists it to admins, marked so, and their form offers it, marked so (Spec 14.6 there); a
+    # volunteer has it nowhere. Unticking Hide in its Manage makes it live.
     admin.tid("manage").click()
     admin.tid("template").check()
     admin.tid("hide").check()
@@ -1858,7 +1903,20 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("template").get_by_test_id("hidden")).to_have_count(1)
     admin.shot("resources-admin-templates")
     admin.goto("/projects/new")
-    expect(admin.page.locator("#template option[value=letter-writing-evening]")).to_have_count(0)
+    expect(admin.page.locator("#template option[value=letter-writing-evening]")).to_have_text(
+        "Letter-writing evening · Collab · Hidden"
+    )
+    admin.tid("template").select_option("letter-writing-evening")
+    expect(admin.page.locator("input[name=name]")).to_have_value("Letter-writing evening")
+    expect(admin.tid("template-brings")).to_contain_text("Find a room and a date")
+    hiding = walk("member")
+    hiding.goto("/resources")
+    expect(hiding.tid("template")).to_have_count(3)
+    expect(hiding.tid("templates")).not_to_contain_text("Letter-writing evening")
+    hiding.goto("/projects/new")
+    expect(hiding.page.locator("#template option[value=letter-writing-evening]")).to_have_count(0)
+    assert hiding.context.request.get(URL + "/projects/letter-writing-evening").status == 404
+    hiding.close()
     # Its card opens its page, where nobody is in it, its creator included (Spec 14.3 there): it is read, and
     # changed in its Manage.
     admin.goto("/resources")
@@ -1867,6 +1925,7 @@ def manage(browser, width, options, shots, errors, emails):
     for absent in ("badge", "leave", "members", "join"):
         expect(admin.tid(absent)).to_have_count(0)
     expect(admin.tid("manage")).to_be_visible()
+    expect(admin.tid("use-template")).to_have_attribute("href", "/projects/new?template=letter-writing-evening")
     admin.shot("project-template")
     admin.tid("tasks").locator("li").first.get_by_role("link").click()
     expect(admin.tid("assignee")).to_have_text("Open")
@@ -1888,11 +1947,16 @@ def manage(browser, width, options, shots, errors, emails):
     admin.tid("template").select_option("letter-writing-evening")
     expect(admin.tid("template-brings")).to_contain_text("Find a room and a date")
     admin.close()
-    # What a volunteer has of it: Manage is not theirs, and the template stands in their form.
+    # What a volunteer has of it: Manage is not theirs, and the template, live now, stands on Resources, without
+    # Manage, and in their form.
     other = walk("member")
     assert other.context.request.get(URL + "/manage/t-shirts-and-stickers").status == 404
     assert other.context.request.get(URL + "/applications").status == 404
     assert other.context.request.get(URL + "/manage").status == 404
+    other.goto("/resources")
+    live = other.tid("template").filter(has_text="Letter-writing evening")
+    expect(live.get_by_test_id("template-line")).to_have_text("Template for an evening of letters to Congress.")
+    expect(live.get_by_test_id("manage")).to_have_count(0)
     other.goto("/projects/new")
     expect(other.tid("template").locator("option")).to_contain_text(["Letter-writing evening"])
     # He leads Asheville now, an established local group: its Manage is his.

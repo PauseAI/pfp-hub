@@ -13,6 +13,7 @@ import {
   endProject,
   getProject,
   giveTaskBack,
+  listOwnTeams,
   listProjects,
   listTeamProjects,
   listTemplates,
@@ -266,7 +267,7 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
     expect((await listProjects(stranger)).national).toEqual([])
   })
 
-  it('shows a template to whoever manages it alone, and gives everyone what it copies', async () => {
+  it('shows a template to everyone in the hub, and gives whoever it shows to what it copies (since 2026-11-28)', async () => {
     const template = await createGroup({
       kind: 'collab',
       byApplication: false,
@@ -276,12 +277,22 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
       slug: 'template-flyering',
       description: 'An hour with flyers.',
       resources: 'The guide',
+      instructions: 'For members',
+      templateLine: 'Template for an hour of flyering',
     })
     await prisma.task.create({ data: { groupId: template.id, position: 1, title: 'Print 50' } })
-    expect(await getProject(stranger, 'template-flyering')).toBeNull()
+    // Its page is read, with "Use this template" (the vault's project ",get protest project
+    // template live on the hub", Spec 14.4, 14.5); what is its members' nobody reads there.
+    expect(await getProject(stranger, 'template-flyering')).toMatchObject({
+      template: true,
+      way: null,
+      canManage: false,
+      canEnd: false,
+      instructions: null,
+    })
     expect(await getProject(admin, 'template-flyering')).toMatchObject({ way: null, canEnd: false })
     expect(await joinOpen(stranger, 'template-flyering')).toBeNull()
-    expect(slugs(await listGroups(stranger))).not.toContain('template-flyering')
+    expect(slugs(await listGroups(stranger))).toContain('template-flyering')
     expect(slugs((await listProjects(admin)).national)).toEqual(['meet'])
     expect(await listTemplates(stranger)).toEqual([
       {
@@ -292,20 +303,37 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
         resources: 'The guide',
         steps: [],
         tasks: ['Print 50'],
+        templateLine: 'Template for an hour of flyering',
+        hidden: false,
+        manages: false,
       },
     ])
     // It takes nobody, also where it is joined by application, and stands in no list, also
-    // where an admin listed it; a hidden one is offered to nobody, and copied by nobody (14).
+    // where an admin listed it.
     await prisma.group.update({
       where: { id: template.id },
       data: { byApplication: true, listed: true },
     })
     expect(await applyTo(stranger, template.id, 'Please')).toBeNull()
     expect(slugs((await listProjects(admin)).national)).toEqual(['meet'])
+    // A hidden one shows to whoever manages it alone (14), who is offered it, marked so, and
+    // creates a project from it (Spec 14.6 there); nobody else opens it, is offered it or
+    // copies it.
     await prisma.group.update({ where: { id: template.id }, data: { hidden: true } })
+    expect(await getProject(stranger, 'template-flyering')).toBeNull()
     expect(await listTemplates(stranger)).toEqual([])
     expect(await createProject(stranger, { ...NEW, template: 'template-flyering' })).toBeNull()
-    // Nor one of a hidden team.
+    expect(await listTemplates(admin)).toMatchObject([
+      { slug: 'template-flyering', hidden: true, manages: true },
+    ])
+    const made = await createProject(admin, { ...NEW, template: 'template-flyering' })
+    expect(made).toMatchObject({ kind: 'collab' })
+    expect(await getProject(admin, made!.slug)).toMatchObject({
+      template: false,
+      tasks: [{ title: 'Print 50' }],
+      resources: 'The guide',
+    })
+    // Nor one of a hidden team, which its team's lead manages.
     await prisma.group.update({
       where: { id: template.id },
       data: { hidden: false, teamId: team.id },
@@ -313,6 +341,9 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
     await prisma.group.update({ where: { id: team.id }, data: { hidden: true } })
     expect(await listTemplates(stranger)).toEqual([])
     expect(await createProject(stranger, { ...NEW, template: 'template-flyering' })).toBeNull()
+    expect(await listTemplates(teamLead)).toMatchObject([
+      { slug: 'template-flyering', hidden: true, manages: true },
+    ])
   })
 
   it('has nobody in a template, its creator included: no list, no member, no task to take (since 2026-11-28)', async () => {
@@ -618,6 +649,23 @@ describe('rule 33: anyone in the hub creates a project', () => {
       canList: false,
     })
     expect(await prisma.request.count()).toBe(0)
+  })
+
+  it('offers whoever creates one the teams they are in, which they see (since 2026-11-28)', async () => {
+    // The vault's project ",get protest project template live on the hub", Spec 14.7: not a
+    // team they wait on, and not one hidden from them (14).
+    const local = await createGroup({ kind: 'local_group', name: 'Asheville', slug: 'asheville' })
+    await createMembership(inTeam.id, local.id, 'member')
+    await createMembership(stranger.id, local.id, 'pending')
+    expect(await listOwnTeams(inTeam)).toEqual([
+      { slug: 'asheville', name: 'Asheville' },
+      { slug: 'comms', name: 'Comms' },
+    ])
+    expect(await listOwnTeams(stranger)).toEqual([])
+    expect(await listOwnTeams(admin)).toEqual([])
+    await prisma.group.update({ where: { id: local.id }, data: { hidden: true } })
+    expect(await listOwnTeams(inTeam)).toEqual([{ slug: 'comms', name: 'Comms' }])
+    expect(await createProject(inTeam, { ...NEW, team: 'asheville' })).toBeNull()
   })
 
   it('gives no project an address the hub keeps for its own pages', async () => {

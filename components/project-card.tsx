@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { progressOf } from '@/data/groups'
-import type { ProjectCard as Project, listAllTemplates } from '@/data/projects'
+import type { ProjectCard as Project, Template } from '@/data/projects'
 import type { Ending } from '@/generated/prisma/client'
 import { lineOf } from '@/lib/format'
 import { groupPath, managePath } from '@/lib/links'
@@ -128,16 +128,14 @@ export function ProjectCard({
   )
 }
 
-/** A template as Resources lists it for admins. */
-type Listed = NonNullable<Awaited<ReturnType<typeof listAllTemplates>>>[number]
-
 /**
- * A template on Resources, for admins (the vault's project ",get protest project template live
- * on the hub", Spec 14.1): a project's card made smaller, with less on it: its kind, "Hidden"
- * where it is, Manage, and the line on what it is a template for, which is not its description
- * (a copy gets that). The card opens the template's page, where nobody joins it.
+ * A template on Resources (the vault's project ",get protest project template live on the hub",
+ * Spec 14 and 14.1): a project's card made smaller, with less on it: its kind, "Hidden" where it
+ * is, Manage for whoever manages it, and the line on what it is a template for, which is not its
+ * description (a copy gets that). The card opens the template's page, where nobody joins it,
+ * and "Use this template" starts a project from it.
  */
-export function TemplateCard({ template }: { template: Listed }) {
+export function TemplateCard({ template }: { template: Template }) {
   return (
     <Card
       href={groupPath(template)}
@@ -146,13 +144,15 @@ export function TemplateCard({ template }: { template: Listed }) {
       tone={template.kind === 'quest' ? 'blue' : 'red'}
       status={<HiddenBadge hidden={template.hidden} />}
       badge={
-        <Link
-          href={managePath(template)}
-          className={`${button.tool} relative z-[1]`}
-          data-testid="manage"
-        >
-          Manage
-        </Link>
+        template.manages && (
+          <Link
+            href={managePath(template)}
+            className={`${button.tool} relative z-[1]`}
+            data-testid="manage"
+          >
+            Manage
+          </Link>
+        )
       }
       small
       testId="template"
@@ -166,8 +166,11 @@ export function TemplateCard({ template }: { template: Listed }) {
   )
 }
 
-/** Resources' "Templates", for admins alone: every template as its card, or that there is none. */
-export function Templates({ templates }: { templates: Listed[] }) {
+/**
+ * Resources' "Templates", for everyone in the hub (since 2026-11-28): every template that shows
+ * to the person as its card, or that there is none.
+ */
+export function Templates({ templates }: { templates: Template[] }) {
   return (
     <Block title="Templates" testId="templates">
       {templates.length > 0 ? (

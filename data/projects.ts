@@ -15,7 +15,6 @@ import {
   isAdmin,
   MANAGED,
   managedBy,
-  SHOWN,
   statusIn,
   visibleTo,
 } from './rules'
@@ -164,7 +163,7 @@ export async function listTeamProjects(person: Person, teamSlug: string): Promis
 
 /**
  * The projects that pass `where`, of those the person may see, by name, as cards. Never a
- * template, which stands in no list (rule 30): admins find every one on Resources.
+ * template, which stands in no list (rule 30): Resources has the templates.
  */
 async function cardsOf(
   person: Person,
@@ -322,6 +321,11 @@ export type ProjectPage = Omit<ProjectCard, 'steps'> &
     canList: boolean
     /** The person may end it (rule 35). */
     canEnd: boolean
+    /**
+     * It is a template, which nobody is in (rule 30): its page has "Use this template" (the
+     * vault's project ",get protest project template live on the hub", Spec 14.5).
+     */
+    template: boolean
   }
 
 /**
@@ -406,6 +410,7 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
     invites: stands && creatorId === person.id,
     canList: stands && creatorId === person.id && requests.length === 0,
     canEnd: manages && row.enrolls === null && !template && !row.ended,
+    template,
   }
 }
 
@@ -418,59 +423,49 @@ export type Template = {
   /** What it brings along: the titles of its steps, or of its tasks. */
   steps: string[]
   tasks: string[]
+  /** The line on what it is a template for, which a copy does not get. */
+  templateLine: string
+  /** Hidden (rule 14: itself, or its team): it shows to whoever manages it alone. */
+  hidden: boolean
+  /** The person manages it (rule 29): Manage beside its card. */
+  manages: boolean
 }
 
 /**
- * Rule 30: the templates, by name, with what "Create from template" copies of each (Spec
- * 14.4): for everyone in the hub.
+ * Rules 14 and 30: the templates that show to the person, by name, a hidden one to whoever
+ * manages it: what Resources lists, as cards, and what "Create from template" offers, with
+ * what it copies of each and the line on what it is a template for (Spec 14.4; the vault's
+ * project ",get protest project template live on the hub", Spec 14 to 14.8).
  */
 export async function listTemplates(person: Person): Promise<Template[]> {
   if (!inHub(person)) return []
   const templates = await prisma.group.findMany({
-    where: { ...ONLY_PROJECTS, template: true, ...SHOWN },
+    where: { ...ONLY_PROJECTS, template: true, AND: [visibleTo(person)] },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
     select: {
+      ...MANAGED,
       slug: true,
       name: true,
-      kind: true,
       description: true,
       resources: true,
+      templateLine: true,
+      hidden: true,
+      team: { select: { leadId: true, hidden: true } },
       steps: { orderBy: stepOrder, select: { title: true } },
       tasks: { orderBy: taskOrder, select: { title: true } },
     },
   })
-  return templates.map(({ steps, tasks, kind, ...template }) => ({
-    ...template,
-    kind: kind as Template['kind'],
-    steps: steps.map(({ title }) => title),
-    tasks: tasks.map(({ title }) => title),
-  }))
-}
-
-/**
- * Rules 5 and 30: every template, by name, for admins, each with its kind, whether it is
- * hidden (rule 14: itself, or its team), which "Create from template" leaves out, and the line
- * on what it is a template for: Resources lists them, as cards (the project ",get protest
- * project template live on the hub", Spec 14 and 14.1). Null for anybody else.
- */
-export async function listAllTemplates(person: Person) {
-  if (!isAdmin(person)) return null
-  const templates = await prisma.group.findMany({
-    where: { ...ONLY_PROJECTS, template: true },
-    orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    select: {
-      slug: true,
-      name: true,
-      kind: true,
-      templateLine: true,
-      hidden: true,
-      team: { select: { hidden: true } },
-    },
-  })
-  return templates.map(({ kind, hidden, team, ...template }) => ({
-    ...template,
-    kind: kind as Template['kind'],
-    hidden: hidden || team?.hidden === true,
+  return templates.map((row) => ({
+    slug: row.slug,
+    name: row.name,
+    kind: row.kind as Template['kind'],
+    description: row.description,
+    resources: row.resources,
+    steps: row.steps.map(({ title }) => title),
+    tasks: row.tasks.map(({ title }) => title),
+    templateLine: row.templateLine,
+    hidden: row.hidden || row.team?.hidden === true,
+    manages: canManage(person, row),
   }))
 }
 
@@ -507,14 +502,37 @@ export type NewProject = {
 // What a step carries over from a template: all of it but whose it is and who has done it.
 const copied = ({ id: _id, groupId: _group, ...step }: StepRow) => step
 
+/** Rule 33: the teams the person creates a project of: those they are a member of and see. */
+const ownTeams = (person: Person) =>
+  ({
+    kind: { in: [...TEAMS] },
+    memberships: { some: { userId: person.id, status: 'member' } },
+    AND: [visibleTo(person)],
+  }) satisfies Prisma.GroupWhereInput
+
+/**
+ * Rule 33: the teams whose project the person may create, by name: what "Create a project"
+ * offers beside a private project and one listed for everyone (the vault's project ",get
+ * protest project template live on the hub", Spec 14.7).
+ */
+export async function listOwnTeams(person: Person): Promise<{ slug: string; name: string }[]> {
+  if (!inHub(person)) return []
+  return prisma.group.findMany({
+    where: ownTeams(person),
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    select: { slug: true, name: true },
+  })
+}
+
 /**
  * Rule 33: the person creates a project, with what its form held (the caller has checked the
  * values: lib/projects.ts): they are its creator and a member, and it is unlisted. From a
- * template it takes the kind, the time, the resources and the steps or tasks; as a team's
- * project it is created by a member of that team. With `list`, the request to list it waits
- * (rule 34). One of the same name by the same person within the last minute is the same form
- * sent twice: that one is returned. Null, creating nothing, for whoever is not in the hub,
- * for a template that is none, and for a team the person is no member of.
+ * template that shows to them it takes the kind, the time, the resources and the steps or
+ * tasks; as a team's project it is created by a member of that team. With `list`, the request
+ * to list it waits (rule 34). One of the same name by the same person within the last minute
+ * is the same form sent twice: that one is returned. Null, creating nothing, for whoever is
+ * not in the hub, for a template that is none or does not show to them, and for a team that
+ * is not one of theirs (`listOwnTeams`).
  */
 export async function createProject(
   person: Person,
@@ -523,7 +541,12 @@ export async function createProject(
   if (!inHub(person)) return null
   const template = project.template
     ? await prisma.group.findFirst({
-        where: { slug: project.template, ...ONLY_PROJECTS, template: true, ...SHOWN },
+        where: {
+          slug: project.template,
+          ...ONLY_PROJECTS,
+          template: true,
+          AND: [visibleTo(person)],
+        },
         select: {
           kind: true,
           commitment: true,
@@ -535,11 +558,7 @@ export async function createProject(
     : null
   const team = project.team
     ? await prisma.group.findFirst({
-        where: {
-          slug: project.team,
-          kind: { in: [...TEAMS] },
-          memberships: { some: { userId: person.id, status: 'member' } },
-        },
+        where: { slug: project.team, ...ownTeams(person) },
         select: { id: true },
       })
     : null
