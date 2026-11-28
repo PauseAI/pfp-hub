@@ -8,8 +8,9 @@ import { groupPath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 
 // "Create team project" (P 19), from a team's page, for whoever is in the team: the form of
-// "Create a project", which a template picked in it fills in. "Create project" makes it a
-// project of this team and opens its page.
+// "Create a project", which a template picked in it fills in, with the team picked and fixed
+// (the vault's project ",get protest project template live on the hub", Spec 14.7). "Create
+// project" makes it a project of this team and opens its page.
 export default async function TeamProjectPage({ params }: PageProps<'/teams/[slug]/new-project'>) {
   const person = await requireInHub()
   const team = await getTeam(person, (await params).slug)
@@ -21,7 +22,11 @@ export default async function TeamProjectPage({ params }: PageProps<'/teams/[slu
     <HubFrame person={person} tab="teams">
       <Crumb href={groupPath(team)}>{team.name}</Crumb>
       <PageHead eyebrow={team.name} title="Create team project" />
-      <ProjectForm templates={templates} team={team.slug} back={groupPath(team)} />
+      <ProjectForm
+        templates={templates}
+        team={{ slug: team.slug, name: team.name }}
+        back={groupPath(team)}
+      />
     </HubFrame>
   )
 }

@@ -3,7 +3,7 @@ import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
 import { Templates } from '@/components/project-card'
 import { button, Empty, ExternalMark, Grid, PageHead } from '@/components/ui'
-import { listAllTemplates } from '@/data/projects'
+import { listTemplates } from '@/data/projects'
 import { getResources, type ResourceSections } from '@/data/resources'
 import { webLink } from '@/lib/format'
 import { isHubPage } from '@/lib/links'
@@ -12,12 +12,14 @@ import { requireInHub } from '@/lib/session'
 // Resources (the project ",create hub v2", Spec 14.5; P 21): for everyone in the hub, its
 // sections as cards, each resource a row that opens it, as P's groups of documents stand. Its
 // title has no blue line below, so that a page full of them keeps red and blue in balance
-// (P 21). Admins change it in Edit (rule 16). Below them, for admins alone, every template as a
-// small card that opens its page, a hidden one marked so, each with the way to its Manage (the
-// project ",get protest project template live on the hub", Spec 14 and 14.1).
+// (P 21). Admins change it in Edit (rule 16). Below them every template that shows to the
+// person, as a small card that opens its page, a hidden one, for whoever manages it, marked so,
+// and the way to its Manage for whoever manages it (the project ",get protest project template
+// live on the hub", Spec 14 and 14.1; for everyone since 2026-11-28, before for admins alone).
+// Where there is none, admins read so, and the others have no section.
 export default async function ResourcesPage() {
   const person = await requireInHub()
-  const [found, templates] = await Promise.all([getResources(person), listAllTemplates(person)])
+  const [found, templates] = await Promise.all([getResources(person), listTemplates(person)])
   const sections = found ?? []
 
   return (
@@ -55,7 +57,7 @@ export default async function ResourcesPage() {
       ) : (
         <Empty testId="no-resources">Nothing here yet.</Empty>
       )}
-      {templates && <Templates templates={templates} />}
+      {(templates.length > 0 || person.isAdmin) && <Templates templates={templates} />}
     </HubFrame>
   )
 }

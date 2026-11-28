@@ -78,9 +78,13 @@ export function groupPath(group: { kind: GroupKind; slug: string }): string {
  */
 export const RESERVED_SLUGS: readonly string[] = ['browse', 'new', 'past', 'local', 'lead']
 
-/** "Create a project": its form, which a template fills in (P 15.4). */
-export function newProjectPath(): string {
-  return '/projects/new'
+/**
+ * "Create a project": its form, which a template fills in (P 15.4); with `template`, that one
+ * picked: "Use this template" (the vault's project ",get protest project template live on the
+ * hub", Spec 14.5).
+ */
+export function newProjectPath(template?: { slug: string }): string {
+  return template ? `/projects/new?template=${encodeURIComponent(template.slug)}` : '/projects/new'
 }
 
 /** "Create team project", from a team's page: the same form, for a project of that team (P 19). */

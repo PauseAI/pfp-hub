@@ -6,10 +6,12 @@ import { useState, type ReactNode } from 'react'
 // the form that creates a project: picking a template fills in the form as one picks, its name,
 // description and kind replacing what was written there (which the line below the label says),
 // and shows below the list what the template brings along. Each template is named with its
-// kind, Collab or Quest (since 2026-11-28: the project ",get protest project template live on
-// the hub", Spec 14). A client component, for filling in the form in place (CLAUDE.md,
-// Layout). Without a script the template is sent with the form all the same, and the project
-// is made from it, with its kind.
+// kind, Collab or Quest, and a hidden one, which shows to whoever manages it alone, with
+// "Hidden" (since 2026-11-28: the project ",get protest project template live on the hub", Spec
+// 14 and 14.6). `picked` is picked from the start, the form filled in with it on the server
+// ("Use this template", Spec 14.5 there). A client component, for filling in the form in place
+// (CLAUDE.md, Layout). Without a script the template is sent with the form all the same, and
+// the project is made from it, with its kind.
 
 export type TemplateChoice = {
   slug: string
@@ -17,13 +19,20 @@ export type TemplateChoice = {
   kind: 'quest' | 'collab'
   /** What its kind is called: "Collab" or "Quest". */
   kindName: string
+  hidden: boolean
   description: string
-  /** Its steps or tasks and its resources, rendered on the server. */
+  /** Its line, its steps or tasks and its resources, rendered on the server. */
   brings: ReactNode
 }
 
-export function TemplatePicker({ templates }: { templates: TemplateChoice[] }) {
-  const [picked, setPicked] = useState('')
+export function TemplatePicker({
+  templates,
+  picked: start = '',
+}: {
+  templates: TemplateChoice[]
+  picked?: string
+}) {
+  const [picked, setPicked] = useState(start)
   const template = templates.find(({ slug }) => slug === picked)
   return (
     <div className="flex flex-col gap-1.5" data-field="template">
@@ -50,9 +59,9 @@ export function TemplatePicker({ templates }: { templates: TemplateChoice[] }) {
         data-testid="template"
       >
         <option value="">No template</option>
-        {templates.map(({ slug, name, kindName }) => (
+        {templates.map(({ slug, name, kindName, hidden }) => (
           <option key={slug} value={slug}>
-            {`${name} · ${kindName}`}
+            {`${name} · ${kindName}${hidden ? ' · Hidden' : ''}`}
           </option>
         ))}
       </select>

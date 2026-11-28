@@ -25,7 +25,6 @@ import { setStepDone } from './progress'
 import {
   endProject,
   getProject,
-  listAllTemplates,
   listEnrolling,
   listProjects,
   listTemplates,
@@ -33,6 +32,7 @@ import {
   requestListing,
   setTaskDone,
   takeTask,
+  type Template,
 } from './projects'
 import { countAllWaiting, decideGroupRequest, listGroupRequests } from './requests'
 import { getTeam, requestLocalGroup } from './teams'
@@ -352,8 +352,9 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
       template: true,
       templateLine: 'Template for a merch table',
     })
-    // A template stands in no list, and its page opens for whoever manages it alone (rule 30).
-    expect(await getProject(stranger, 'merch')).toBeNull()
+    // A template stands in no list, and its page opens for everyone in the hub, who joins it
+    // not (rule 30; since 2026-11-28, before for whoever managed it alone).
+    expect(await getProject(stranger, 'merch')).toMatchObject({ template: true, way: null })
 
     for (const person of [creator, lead, stranger]) {
       expect(
@@ -621,7 +622,7 @@ describe('rule 5: admins find what no list has', () => {
     }
   })
 
-  it('gives an admin every template, a hidden one marked so, with its line, and nobody else', async () => {
+  it('gives an admin every template, a hidden one marked so, with its line; anybody else those they see', async () => {
     await createGroup({
       kind: 'collab',
       template: true,
@@ -643,23 +644,43 @@ describe('rule 5: admins find what no list has', () => {
       data: { template: true, name: 'Newsletter' },
     })
     await prisma.group.update({ where: { id: comms.id }, data: { hidden: true } })
+    // Resources lists them, and "Create from template" offers them (the vault's project ",get
+    // protest project template live on the hub", Spec 14, 14.6): an admin all of them, with
+    // Manage beside each.
+    const card = ({ slug, kind, templateLine, hidden, manages }: Template) => ({
+      slug,
+      kind,
+      templateLine,
+      hidden,
+      manages,
+    })
     const line = { templateLine: '' }
-    expect(await listAllTemplates(admin)).toEqual([
-      { slug: 'calls', name: 'Calls', kind: 'quest', ...line, hidden: false },
-      { slug: 'flyering', name: 'Flyering', kind: 'collab', ...line, hidden: true },
-      { slug: 'newsletter', name: 'Newsletter', kind: 'collab', ...line, hidden: true },
+    expect((await listTemplates(admin)).map(card)).toEqual([
+      { slug: 'calls', kind: 'quest', ...line, hidden: false, manages: true },
+      { slug: 'flyering', kind: 'collab', ...line, hidden: true, manages: true },
+      { slug: 'newsletter', kind: 'collab', ...line, hidden: true, manages: true },
       {
         slug: 'rally',
-        name: 'Rally',
         kind: 'collab',
         templateLine: 'Template for a rally',
         hidden: false,
+        manages: true,
       },
     ])
-    // "Create from template" offers the two that are not hidden.
-    expect((await listTemplates(lead)).map(({ slug }) => slug)).toEqual(['calls', 'rally'])
-    for (const person of [lead, creator, teamMember, founder]) {
-      expect(await listAllTemplates(person)).toBeNull()
+    // Anybody else the two that are not hidden, without Manage; the team's hidden one whoever
+    // manages it (rule 14): its creator and its team's lead.
+    for (const person of [creator, founder, stranger]) {
+      expect((await listTemplates(person)).map(({ slug, manages }) => [slug, manages])).toEqual([
+        ['calls', false],
+        ['rally', false],
+      ])
+    }
+    for (const person of [lead, teamMember]) {
+      expect((await listTemplates(person)).map(({ slug, manages }) => [slug, manages])).toEqual([
+        ['calls', false],
+        ['newsletter', true],
+        ['rally', false],
+      ])
     }
   })
 })

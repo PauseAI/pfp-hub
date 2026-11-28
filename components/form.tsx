@@ -221,12 +221,13 @@ export function CheckBox({
   )
 }
 
-/** One of a few: radio buttons in a row, each a box of its own. */
+/** One of a few: radio buttons in a row, each a box of its own; `hidden` while it is settled. */
 export function Choice({
   name,
   legend,
   options,
   defaultValue,
+  hidden,
   testId,
 }: {
   name: string
@@ -234,10 +235,11 @@ export function Choice({
   /** Value and label, in the order they stand. */
   options: Record<string, string>
   defaultValue: string | null
+  hidden?: boolean
   testId: string
 }) {
   return (
-    <fieldset>
+    <fieldset hidden={hidden}>
       <legend className={`${LABEL} mb-2`}>{legend}</legend>
       <div className="flex flex-wrap gap-2" data-testid={testId}>
         {Object.entries(options).map(([value, label]) => (

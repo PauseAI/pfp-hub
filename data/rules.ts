@@ -149,9 +149,11 @@ import type { Person } from './people'
  *     it is listed among the past projects that admins alone list (the project ",create hub
  *     v2", Spec 21.2). An unlisted project stands in no list but that of its own people
  *     (whoever is in it, waits on it, created or leads it, or has a task in it), and anyone in
- *     the hub who has its address opens it. A template shows to whoever manages it alone,
- *     takes nobody, and gives everyone in the hub what "Create from template" copies, but a
- *     hidden one (14); admins alone list every template, the hidden ones too. It stands in no
+ *     the hub who has its address opens it. A template shows to everyone in the hub, but a
+ *     hidden one, which shows to whoever manages it alone (14), as anything hidden does (since
+ *     2026-11-28; before, every template showed to whoever managed it alone). Whoever it shows
+ *     to finds it on Resources, and "Create from template" offers it and copies it for them,
+ *     a hidden one for whoever manages it too (since 2026-11-28). It stands in no
  *     other list, its creator's own included, and nobody is in it: whoever was in it before it
  *     was made one, its creator among them, has no part in it, and takes, gives back or marks
  *     none of its tasks or steps (since 2026-11-28). The
@@ -165,9 +167,9 @@ import type { Person } from './people'
  * 32. A team's project is joined, or applied to, by the members of its team alone (7, 12).
  * 33. Anyone in the hub creates a project: a quest or a collab, joined with one click or by
  *     application with their questions, on its own or as a project of a team they are a
- *     member of, from nothing or from a template, whose kind, time, resources and steps or
- *     tasks, with their how-tos, it copies. They are its creator and a member, and it is
- *     unlisted.
+ *     member of and may see, from nothing or from a template that shows to them (30), whose
+ *     kind, time, resources and steps or tasks, with their how-tos, it copies. They are its
+ *     creator and a member, and it is unlisted.
  * 34. The creator of a project outside a team asks to list it for everyone, when creating it
  *     or later, and again after a refusal: the request waits for the admins.
  * 35. Whoever manages a project ends it, as done or cancelled: it is a past project, takes
@@ -435,16 +437,15 @@ export function editedBy(person: Person): Prisma.GroupWhereInput {
 
 /**
  * Rules 14, 22 and 30: the groups the person may see at all: every one they manage; those
- * that are neither hidden nor a template; and of the quests nobody joins Get started, and for
- * whoever is in a local community (`inCommunity`) the quest that comes with one. None for
- * whoever is not in the hub.
+ * that are not hidden, a template too (since 2026-11-28); and of the quests nobody joins Get
+ * started, and for whoever is in a local community (`inCommunity`) the quest that comes with
+ * one. None for whoever is not in the hub.
  */
 export function visibleTo(person: Person, inCommunity = false): Prisma.GroupWhereInput {
   if (!inHub(person)) return NOTHING
   if (person.isAdmin) return {}
   const open = {
     ...SHOWN,
-    template: false,
     OR: [{ enrolls: null }, FOR_EVERYONE],
   } satisfies Prisma.GroupWhereInput
   return { OR: [open, managedBy(person), ...(inCommunity ? [FOR_COMMUNITIES] : [])] }
