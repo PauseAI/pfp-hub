@@ -13,7 +13,8 @@ import { ASKED_FOR } from '@/lib/links'
  *    to it afterwards (`requirePerson`).
  * 2. It makes the nonce of this page's Content-Security-Policy (lib/csp.ts) and sends the
  *    policy to the browser, and to Next, which puts the nonce on its own scripts. A file page
- *    (the comms strategy) gets a policy of its own, without a nonce.
+ *    (the comms strategy's file, which its page frames) gets a policy of its own, without a
+ *    nonce.
  * 3. It keeps sessions sliding (Spec 5: 90 days from the last visit). Reading a session that
  *    has not been extended for a day extends it and re-issues its cookie.
  */
