@@ -4,14 +4,15 @@ import { cookies } from 'next/headers'
 import { themeOf, THEME_COOKIE } from '@/lib/theme'
 import './globals.css'
 
-// The website's two typefaces (peopleforapause.org), under the Open Font License (app/fonts/).
+// The website's two typefaces (peopleforapause.org), under the Open Font License (public/fonts/,
+// where the materials maker's canvases load them too: lib/materials/fonts.ts).
 const grotesk = localFont({
-  src: './fonts/schibsted-grotesk.woff2',
+  src: '../public/fonts/schibsted-grotesk.woff2',
   weight: '400 900',
   variable: '--font-grotesk',
 })
 const sourceSerif = localFont({
-  src: './fonts/source-serif-4.woff2',
+  src: '../public/fonts/source-serif-4.woff2',
   weight: '200 900',
   variable: '--font-source-serif',
 })

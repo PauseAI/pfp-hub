@@ -1,0 +1,83 @@
+// Ported from PauseAI's materials maker (CC BY 4.0; README, Materials).
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { CLEAR_PHOTO_WORDMARK, contrastRatio, getTheme, INK, NAVY, RED, THEMES } from './themes'
+
+describe('contrastRatio', () => {
+  it('is 21 for black on white and 1 for identical colours', () => {
+    expect(contrastRatio('#000000', '#FFFFFF')).toBeCloseTo(21, 0)
+    expect(contrastRatio(NAVY, NAVY)).toBeCloseTo(1, 5)
+  })
+})
+
+describe.each(THEMES)('theme $id', (theme) => {
+  it('has AA contrast for body text on the background', () => {
+    expect(contrastRatio(theme.text, theme.bg)).toBeGreaterThanOrEqual(7)
+    expect(contrastRatio(theme.muted, theme.bg)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('has AA contrast for accent text on the background', () => {
+    expect(contrastRatio(theme.accentText, theme.bg)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('has AA contrast for text inside the button', () => {
+    expect(contrastRatio(theme.onAccent, theme.accent)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('has a wordmark that reads as large text on the background', () => {
+    expect(contrastRatio(theme.wordmark.first, theme.bg)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(theme.wordmark.second, theme.bg)).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('getTheme', () => {
+  it('falls back to navy', () => {
+    expect(getTheme('nope').id).toBe('navy')
+  })
+})
+
+describe('brand colours', () => {
+  const css = readFileSync(join(process.cwd(), 'app/globals.css'), 'utf8').toLowerCase()
+
+  // The designs take the hub's colours (app/globals.css, its light mode), so they must not drift apart.
+  it.each([
+    ['--color-blue', NAVY],
+    ['--color-red', RED],
+    ['--color-ink', INK],
+  ])('%s is the hub’s', (name, value) => {
+    expect(css).toContain(`${name}: ${value.toLowerCase()};`)
+  })
+
+  it('is the red button on every style', () => {
+    for (const theme of THEMES) expect(theme.accent).toBe(RED)
+  })
+
+  it('has a light wordmark for an untinted photo', () => {
+    expect(contrastRatio(CLEAR_PHOTO_WORDMARK.first, '#000000')).toBeGreaterThan(15)
+  })
+})
+
+describe('on-photo text colours', () => {
+  // A photo under Strong colour can be anywhere from the style colour blended with black to blended with white.
+  // Small text over it should still reach AA against the style colour blended three parts to one with black.
+  const blendWithBlack = (hex: string, visible: number) =>
+    `#${[1, 3, 5]
+      .map((i) =>
+        Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - visible))
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')}`
+
+  it.each(THEMES.filter((t) => t.onPhoto))(
+    '$id small text reads over a dark photo at Strong colour',
+    (theme) => {
+      const behind = blendWithBlack(theme.bg, 0.25)
+      const muted = theme.onPhoto?.muted ?? theme.muted
+      const accent = theme.onPhoto?.accentText ?? theme.accentText
+      expect(contrastRatio(muted, behind)).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(accent, behind)).toBeGreaterThanOrEqual(4.5)
+    },
+  )
+})

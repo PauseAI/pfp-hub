@@ -110,6 +110,8 @@ PAGES = {
         "/people",
         "/resources",
         "/resources/comms-strategy",
+        "/resources/materials",
+        "/resources/qr",
         "/projects/get-started",
         "/projects/get-started/2",
         "/projects/get-started/3",
@@ -323,6 +325,28 @@ def checks(w, state, path):
         expect(w.tid("resource-form")).to_be_visible()
     if path == "/resources/edit/section":
         expect(w.tid("section-form")).to_be_visible()
+    if path == "/resources/materials":
+        # README, Materials: a design drawn in the browser, its checks and its download, the way to the QR code
+        # generator, and the credit PauseAI's license asks for; the business card waits for a name and an email.
+        expect(w.tid("tab-resources")).to_have_attribute("aria-current", "page")
+        expect(w.tid("preview")).to_be_visible()
+        expect(w.tid("checks").first).to_contain_text("No problems found.")
+        expect(w.tid("download-png")).to_be_enabled()
+        expect(w.tid("to-qr")).to_have_attribute("href", "/resources/qr")
+        expect(w.tid("credit")).to_contain_text("Harry Turnbull")
+        w.page.get_by_text("Business cards", exact=True).click()
+        expect(w.tid("card-connect")).to_be_visible()
+        expect(w.tid("download-card-pdf")).to_be_disabled()
+        w.page.fill("#card-firstName", "Jordan")
+        w.page.fill("#card-email", "jordan@example.org")
+        expect(w.tid("download-card-pdf")).to_be_enabled()
+        w.page.get_by_text("Single image", exact=True).click()
+    if path == "/resources/qr":
+        expect(w.tid("tab-resources")).to_have_attribute("aria-current", "page")
+        expect(w.tid("qr-preview")).to_be_visible()
+        expect(w.tid("download-qr-png")).to_be_enabled()
+        expect(w.tid("to-materials")).to_have_attribute("href", "/resources/materials")
+        expect(w.tid("credit")).to_contain_text("Harry Turnbull")
     if path == "/resources/comms-strategy":
         # README, People and Resources, 7: Matilda's file under the tab Resources, its own top bar hidden, and its
         # frame as tall as the file, so that the page scrolls as one.
