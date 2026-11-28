@@ -20,9 +20,11 @@ import { deleteTask, saveTask } from '../actions'
 
 // A collab's task's form in Manage (the project ",create hub v2", Spec 14.1; rule 45), while the
 // project runs: its title; whose it is, one of the project's members or open; whether it is
-// done; and its how-to, which its page shows. With `?id=` the task of that id, to change or to
-// remove; without, a new one, which goes to the end of the list. With `?from=page` it was
-// opened by "Add a task" on the project's page, and leads back there.
+// done, and where its result is, which whoever marked it done wrote and ticking Done here needs
+// none of (the vault's project ",get protest project template live on the hub", Spec 11); and
+// its how-to, which its page shows. With `?id=` the task of that id, to change or to remove;
+// without, a new one, which goes to the end of the list and is not done. With `?from=page` it
+// was opened by "Add a task" on the project's page, and leads back there.
 export default async function TaskFormPage({
   params,
   searchParams,
@@ -61,6 +63,7 @@ export default async function TaskFormPage({
               body: task.body,
               assigneeId: task.assigneeId,
               done: task.done,
+              result: task.result,
             }}
           />
         )}
@@ -92,7 +95,19 @@ export default async function TaskFormPage({
           </select>
         </div>
         {task && (
-          <CheckBox name="done" label="Done" defaultChecked={task.done} testId="task-done" />
+          <>
+            <CheckBox name="done" label="Done" defaultChecked={task.done} testId="task-done" />
+            <TextArea
+              name="result"
+              label="Result"
+              optional
+              rows={2}
+              maxLength={TEXT_MAX}
+              defaultValue={task.result}
+              markdown
+              testId="task-result-field"
+            />
+          </>
         )}
         <TextArea
           name="body"

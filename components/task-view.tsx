@@ -3,6 +3,8 @@ import { markTaskDone, takeTask, undoTaskDone } from '@/app/projects/actions'
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectTask } from '@/data/projects'
 import { groupPath, profilePath, stepPath, taskFormPath } from '@/lib/links'
+import { TEXT_MAX } from '@/lib/manage'
+import { TextArea } from './form'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
 import { Markdown } from './markdown'
@@ -10,12 +12,15 @@ import { button, Crumb, DoneLine, MetaItem, MetaList, PageHead, quietAction, tex
 
 // A collab's task's page (the project ",create hub v2", Spec 14.1; P 15.2), as a quest's step
 // has one, for whoever may open its project: its title, whose it is, its how-to. A member of the
-// project takes it while it is open; whoever has it marks it done, which then says so on that
-// line, with Undo, and offers below it the next task: their own next one, else the first that
-// is open. Nothing changes once the project has ended, and whoever left the project changes
-// nothing of the tasks they had done there (rule 36). Whoever manages it gets Edit,
-// the task's form in Manage, while it runs. The address is the task's number among its
-// project's tasks, from 1 (app/projects/[slug]/[step]).
+// project takes it while it is open; whoever has it marks it done, saying where its result is
+// (the field above Mark done, filled in with what they wrote before, if anything), which then
+// says so on that line, with Undo, and offers below it the next task: their own next one, else
+// the first that is open. Where the result is shows on a task that is done, to the project's
+// members and to whoever manages it (the vault's project ",get protest project template live on
+// the hub", Spec 11). Nothing changes once the project has ended, and whoever left the project
+// changes nothing of the tasks they had done there (rule 36). Whoever manages it gets Edit, the
+// task's form in Manage, while it runs. The address is the task's number among its project's
+// tasks, from 1 (app/projects/[slug]/[step]).
 
 export function TaskView({
   person,
@@ -58,13 +63,11 @@ export function TaskView({
       />
     )
   } else if (acts) {
+    // The button of the form around the result's field, below.
     actions = (
-      <form action={markTaskDone}>
-        {taskId}
-        <button className={button.primary} data-testid="mark-done">
-          <Icon name="check" /> Mark done
-        </button>
-      </form>
+      <button className={button.primary} data-testid="mark-done">
+        <Icon name="check" /> Mark done
+      </button>
     )
   } else if (runs && isMember && !task.assignee && !task.done) {
     actions = (
@@ -76,6 +79,12 @@ export function TaskView({
       </form>
     )
   }
+
+  const bar = actions && (
+    <div className="mt-8 border-t-2 border-ink pt-6" data-testid="task-actions">
+      {actions}
+    </div>
+  )
 
   return (
     <HubFrame person={person} tab="projects">
@@ -118,10 +127,32 @@ export function TaskView({
           <Markdown>{task.body}</Markdown>
         </div>
       )}
-      {actions && (
-        <div className="mt-8 border-t-2 border-ink pt-6" data-testid="task-actions">
-          {actions}
+      {task.done && task.result && (
+        // Ink, as what is done is (app/globals.css).
+        <div className="mt-9 border-l-4 border-ink pl-4" data-testid="task-result">
+          <p className="text-[17px] font-bold">Result</p>
+          <div className="mt-1.5">
+            <Markdown>{task.result}</Markdown>
+          </div>
         </div>
+      )}
+      {acts && !task.done ? (
+        <form action={markTaskDone} className="mt-9">
+          {taskId}
+          <TextArea
+            name="result"
+            label="Where is the result?"
+            defaultValue={task.result ?? ''}
+            rows={2}
+            required
+            maxLength={TEXT_MAX}
+            markdown
+            testId="result"
+          />
+          {bar}
+        </form>
+      ) : (
+        bar
       )}
     </HubFrame>
   )

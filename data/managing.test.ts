@@ -199,10 +199,20 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
     expect((await getProject(stranger, 'merch'))?.tasks[0]).toMatchObject({
       body: 'From three shops.',
     })
-    // Reopened, and open again for a member to take (rule 36).
+    // Reopened, and open again for a member to take (rule 36), who marks it done with where its
+    // result is; whoever manages it changes that, and ticks Done without one.
     expect(await updateTask(creator, quotes.id, { done: false, assigneeId: null })).toEqual(place)
     expect(await takeTask(helper, quotes.id)).toEqual(place)
-    expect(await setTaskDone(helper, quotes.id, true)).toEqual(place)
+    expect(await setTaskDone(helper, quotes.id, true, 'In the sheet')).toEqual(place)
+    expect(
+      await updateTask(creator, quotes.id, { result: 'In the [sheet](https://example.org)' }),
+    ).toEqual(place)
+    expect((await getManaged(creator, { slug: 'merch' }))?.tasks[0]).toMatchObject({
+      done: true,
+      result: 'In the [sheet](https://example.org)',
+    })
+    expect(await updateTask(creator, designs.id, { done: true })).toEqual({ ...place, number: 2 })
+    expect((await tasksOf(merch))[1]).toMatchObject({ done: true, result: '' })
 
     expect(await removeTask(creator, designs.id)).toEqual({ kind: 'collab', slug: 'merch' })
     expect(await tasksOf(merch)).toHaveLength(1)
@@ -226,7 +236,9 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
     const [task] = await tasksOf(merch)
     for (const person of [helper, lead, stranger]) {
       expect(await addTask(person, merch.id, { ...quotesTask, title: 'Mine' })).toBe(false)
-      expect(await updateTask(person, task.id, { title: 'Mine', body: 'Mine' })).toBeNull()
+      expect(
+        await updateTask(person, task.id, { title: 'Mine', body: 'Mine', result: 'Mine' }),
+      ).toBeNull()
       expect(await removeTask(person, task.id)).toBeNull()
     }
     // Whose it is: a member of the project.
@@ -236,7 +248,7 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
     ).toBe(false)
     expect(await addTask(questLead, quest.id, { ...quotesTask, title: 'A task' })).toBe(false)
     expect(await tasksOf(merch)).toMatchObject([
-      { title: 'Get quotes', body: 'From two shops.', assigneeId: null },
+      { title: 'Get quotes', body: 'From two shops.', assigneeId: null, result: '' },
     ])
 
     await endProject(creator, 'merch', 'done')

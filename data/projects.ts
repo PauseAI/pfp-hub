@@ -252,6 +252,7 @@ const pageFields = (person: Person) =>
         title: true,
         body: true,
         done: true,
+        result: true,
         assignee: { select: { id: true, name: true } },
       },
     },
@@ -278,6 +279,11 @@ export type ProjectTask = {
   /** The how-to, on the task's own page. */
   body: string
   done: boolean
+  /**
+   * Where its result is, as whoever marked it done wrote it (markdown; empty: nothing
+   * written). Null for whoever is no member of the project and does not manage it (rule 31).
+   */
+  result: string | null
   /** Whose it is; null: open. */
   assignee: { id: string; name: string } | null
   mine: boolean
@@ -370,7 +376,11 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
     listing: requests.length > 0,
     nextEvent: nextEventOf(shown, today),
     steps: shown,
-    tasks: tasks.map((task) => ({ ...task, mine: task.assignee?.id === person.id })),
+    tasks: tasks.map(({ result, ...task }) => ({
+      ...task,
+      result: isMember || manages ? result : null,
+      mine: task.assignee?.id === person.id,
+    })),
     task: own[0]?.title ?? null,
     mine: membership !== null || leadId === person.id || creatorId === person.id || own.length > 0,
     waiting: manages ? ((await countWaiting([row.id])).get(row.id) ?? 0) : null,
@@ -663,18 +673,21 @@ export async function takeTask(person: Person, taskId: string): Promise<TaskPlac
 }
 
 /**
- * Rule 36: whoever has a task marks it done, or not done again, while they are in its project:
- * whoever left keeps what they did (rule 38) and changes it no more, or a task that is open
- * again would be somebody's outside the project. Returns where the task is; null, changing
- * nothing, for a task that is not the person's, for whoever is no member of its project, and
- * in a project that has ended.
+ * Rule 36: whoever has a task marks it done, saying where its result is (`result`, which is
+ * saved with the mark), or not done again, which keeps what they wrote, for when they mark it
+ * done again; both while they are in its project: whoever left keeps what they did (rule 38)
+ * and changes it no more, or a task that is open again would be somebody's outside the
+ * project. Returns where the task is; null, changing nothing, for a task that is not the
+ * person's, for whoever is no member of its project, in a project that has ended, and for
+ * "done" without a result.
  */
 export async function setTaskDone(
   person: Person,
   taskId: string,
   done: boolean,
+  result: string | null = null,
 ): Promise<TaskPlace | null> {
-  if (!inHub(person)) return null
+  if (!inHub(person) || (done && !result)) return null
   const { count } = await prisma.task.updateMany({
     where: {
       id: taskId,
@@ -684,7 +697,7 @@ export async function setTaskDone(
         memberships: { some: { userId: person.id, status: 'member' } },
       },
     },
-    data: { done },
+    data: done ? { done, result: result ?? undefined } : { done },
   })
   return count > 0 ? placeOfTask(taskId) : null
 }

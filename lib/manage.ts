@@ -282,24 +282,46 @@ export function readSettings(group: Set, form: FormData): Settings | null {
 
 /**
  * A collab's task as Manage changes it (Spec 14.1): its title, its how-to (markdown, like a
- * step's), whose it is (null: open), done or not.
+ * step's), whose it is (null: open), done or not, and where its result is (`readResult`).
  */
-export type TaskContent = { title: string; body: string; assigneeId: string | null; done: boolean }
+export type TaskContent = {
+  title: string
+  body: string
+  assigneeId: string | null
+  done: boolean
+  result: string
+}
 
 /**
- * A task's form in Manage: its title, its how-to, whose it is (a member's id, or none: open) and
- * whether it is done (a new task's form has no box: it is not). Whose it is, the data-access
- * module holds against the project's members. Null unless the title and the how-to are sound.
+ * Where a task's result is, as whoever marks it done writes it, or whoever manages its project
+ * (the vault's project ",get protest project template live on the hub", Spec 11): a link or a
+ * short note, markdown like its how-to. Null for a text longer than a text may be.
  */
-export function readTask(form: FormData): TaskContent | null {
+export function readResult(value: unknown): string | null {
+  const result = markdown(value)
+  return length(result) <= TEXT_MAX ? result : null
+}
+
+/**
+ * A task's form in Manage: its title, its how-to, whose it is (a member's id, or none: open),
+ * whether it is done, and where its result is (a new task's form has neither: it is not done).
+ * Whose it is, the data-access module holds against the project's members. A form without the
+ * result's field, opened before the hub had one, leaves the result as it is. Null unless the
+ * title, the how-to and the result are sound.
+ */
+export function readTask(
+  form: FormData,
+): (Omit<TaskContent, 'result'> & { result?: string }) | null {
   const title = oneLine(form.get('title'))
   const body = markdown(form.get('body'))
-  if (!title || length(title) > LINE_MAX || length(body) > TEXT_MAX) return null
+  const result = form.has('result') ? readResult(form.get('result')) : undefined
+  if (!title || length(title) > LINE_MAX || length(body) > TEXT_MAX || result === null) return null
   return {
     title,
     body,
     assigneeId: oneLine(form.get('assigneeId')).slice(0, 100) || null,
     done: form.get('done') === 'on',
+    ...(result !== undefined && { result }),
   }
 }
 
