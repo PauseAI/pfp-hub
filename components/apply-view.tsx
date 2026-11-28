@@ -119,7 +119,7 @@ export function ApplyForm({
             id="community"
             name="community"
             defaultValue=""
-            className="w-full cursor-pointer border-2 border-ink bg-paper px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none"
+            className="input-box w-full cursor-pointer px-3 py-2.5 leading-[1.45]"
             data-testid="community"
           >
             <option value="">None</option>

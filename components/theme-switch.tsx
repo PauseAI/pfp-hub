@@ -23,7 +23,7 @@ export function ThemeSwitch() {
     <button
       type="button"
       onClick={toggle}
-      className="grid size-[38px] flex-none cursor-pointer place-items-center text-xl text-ink hover:bg-paper-2"
+      className="grid size-[38px] flex-none cursor-pointer place-items-center rounded-full text-xl text-ink hover:bg-paper-2"
       data-testid="theme-switch"
     >
       <span className="contents dark:hidden" title="Dark mode">

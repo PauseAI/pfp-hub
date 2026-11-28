@@ -23,7 +23,9 @@ export type Tab = keyof typeof TABS
 /**
  * The frame of every page, signed in or not: the top bar and the page's column, `wide` for the
  * card grids, narrow for reading. The bar is sticky, so its red and blue ribbon is in every
- * screenful. It holds the switch between light and dark at its right end (`ThemeSwitch`; Spec
+ * screenful. The name is navy and red in about equal parts (since 2026-11-28; Matilda: black
+ * and red reads as radical), "People for" in blue and "a Pause." in red: "a Pause" is one
+ * thing, and a red "Pause." alone leaves the name almost twice as blue. It holds the switch between light and dark at its right end (`ThemeSwitch`; Spec
  * 21.1). Before acceptance it holds the name and the switch alone (Spec 6): whoever is signed
  * out, has signed up, is invited or has applied sees no tab and no announcement. For whoever
  * is in the hub: the four tabs, the one the page belongs to (`tab`) in red, beside the blue of
@@ -59,7 +61,8 @@ export async function HubFrame({
             data-testid="home"
           >
             <span className="text-lg font-black tracking-[-0.03em] whitespace-nowrap sm:text-xl">
-              People for a Pause<span className="text-red">.</span>
+              <span className="text-blue">People for</span>{' '}
+              <span className="text-red">a Pause.</span>
             </span>
             <span className="text-[13px] font-bold whitespace-nowrap text-blue sm:border-l sm:border-line sm:pl-3 sm:text-[15px]">
               Volunteer hub
@@ -90,7 +93,7 @@ export async function HubFrame({
             {inside && (
               <Link
                 href="/me"
-                className="grid size-[38px] flex-none place-items-center bg-ink text-sm font-extrabold text-paper hover:bg-ink-hover"
+                className="grid size-[38px] flex-none place-items-center rounded-full bg-ink text-sm font-extrabold text-paper hover:bg-ink-hover"
                 title="Your profile"
                 aria-label="Your profile"
                 data-testid="me"
@@ -129,7 +132,7 @@ export async function HubFrame({
 function AnnouncementBar({ announcement, edit }: { announcement: Announcement; edit: boolean }) {
   const link = webLink(announcement.url)
   return (
-    <div className="border-b-2 border-ink bg-blue-tint">
+    <div className="border-b border-line bg-blue-tint">
       <div className="mx-auto flex w-full max-w-[1040px] items-baseline gap-4 px-4 py-2.5 sm:px-6">
         <p className="min-w-0 flex-1 text-[15px] font-bold" data-testid="announcement">
           {link ? (

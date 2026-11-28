@@ -83,7 +83,7 @@ export default async function TaskFormPage({
             id="assignee"
             name="assigneeId"
             defaultValue={task?.assigneeId ?? ''}
-            className="w-full cursor-pointer border-2 border-ink bg-paper px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none"
+            className="input-box w-full cursor-pointer px-3 py-2.5 leading-[1.45]"
             data-testid="task-assignee"
           >
             <option value="">Open</option>

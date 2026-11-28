@@ -57,7 +57,7 @@ export default async function StepPage({
   )
 
   const actions = (
-    <div className="mt-8 border-t-2 border-ink pt-6" data-testid="step-actions">
+    <div className="mt-8 border-t border-line pt-6" data-testid="step-actions">
       {isDone ? (
         <DoneLine
           label={rsvp ? 'RSVPed' : 'Done'}

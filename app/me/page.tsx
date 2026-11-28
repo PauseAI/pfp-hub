@@ -37,7 +37,7 @@ export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>)
           </>
         }
       />
-      <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 border-t-2 border-ink pt-6">
+      <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line pt-6">
         <Link href="/me/edit" className={button.primary} data-testid="edit-profile">
           Edit
         </Link>

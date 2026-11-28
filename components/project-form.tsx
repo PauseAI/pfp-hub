@@ -34,7 +34,7 @@ export function ProjectForm({
   return (
     <form
       action={createProject}
-      className="flex flex-col gap-5 border-2 border-ink bg-paper p-[18px] sm:p-6"
+      className="flex flex-col gap-5 panel p-[18px] sm:p-6"
       data-testid="create-project-form"
     >
       {notice && (
@@ -134,7 +134,7 @@ function Brings({ template }: { template: Template }) {
         <span className={LABEL}>{template.kind === 'quest' ? 'Steps' : 'Tasks'}</span>
         <Chip>From the template</Chip>
       </p>
-      <ul className="list-[square] pl-[22px] marker:text-red">
+      <ul className="list-disc pl-[22px] marker:text-red">
         {titles.map((title, index) => (
           <li key={index}>{title}</li>
         ))}

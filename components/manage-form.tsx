@@ -74,7 +74,7 @@ const LABELS: Record<ContentField, string> = {
 }
 const ROWS: Partial<Record<ContentField, number>> = { description: 8 }
 
-const CARD = 'flex flex-col gap-5 border-2 border-ink bg-paper p-[18px] sm:p-6'
+const CARD = 'flex flex-col gap-5 panel p-[18px] sm:p-6'
 
 /** A group as its form shows it: its kind, how it is joined, and what its fields hold. */
 export type Shown = Pick<ManagedGroup, keyof Joining | ContentField>
@@ -265,7 +265,7 @@ export function AdminFields({
 export function SaveBar({ children }: { children: ReactNode }) {
   return (
     <div
-      className="sticky bottom-0 mt-9 flex flex-wrap items-center gap-3 border-t-2 border-ink bg-paper py-3 pr-14 sm:pr-40 min-[1120px]:pr-0"
+      className="sticky bottom-0 mt-9 flex flex-wrap items-center gap-3 border-t border-line bg-paper py-3 pr-14 sm:pr-40 min-[1120px]:pr-0"
       data-testid="save-bar"
     >
       {children}

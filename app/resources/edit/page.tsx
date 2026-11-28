@@ -59,7 +59,7 @@ export default async function EditResourcesPage() {
             </div>
           </div>
           {section.resources.length > 0 && (
-            <ol className="mb-4 border-2 border-ink bg-paper">
+            <ol className="panel mb-4">
               {section.resources.map((resource, place) => (
                 <li
                   key={resource.id}

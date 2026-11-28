@@ -81,7 +81,7 @@ export function TaskView({
   }
 
   const bar = actions && (
-    <div className="mt-8 border-t-2 border-ink pt-6" data-testid="task-actions">
+    <div className="mt-8 border-t border-line pt-6" data-testid="task-actions">
       {actions}
     </div>
   )
@@ -129,7 +129,7 @@ export function TaskView({
       )}
       {task.done && task.result && (
         // Ink, as what is done is (app/globals.css).
-        <div className="mt-9 border-l-4 border-ink pl-4" data-testid="task-result">
+        <div className="mt-9 border-l-4 border-line-strong pl-4" data-testid="task-result">
           <p className="text-[17px] font-bold">Result</p>
           <div className="mt-1.5">
             <Markdown>{task.result}</Markdown>

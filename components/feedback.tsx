@@ -21,7 +21,7 @@ const NOTICE: Record<Exclude<FeedbackState, 'sent' | null>, string> = {
 
 // Ink on white: it stands on every screen, and tips none of them to red or blue (Spec 27).
 const FEEDBACK =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 border-2 border-ink bg-paper py-2.5 leading-tight font-bold text-ink hover:bg-paper-2'
+  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-line-strong bg-paper py-2.5 leading-tight font-bold text-ink hover:bg-paper-2'
 
 export function FeedbackButton() {
   // A new form each time it is closed: what was sent or said is gone when it opens again.
@@ -44,7 +44,7 @@ export function FeedbackButton() {
         onToggle={(event) => {
           if (event.newState === 'closed') setRound((n) => n + 1)
         }}
-        className="fixed inset-auto right-3 bottom-[64px] m-0 w-[min(380px,calc(100vw-24px))] border-2 border-ink bg-paper p-[18px] shadow-[0_4px_16px_rgba(14,17,22,0.2)] sm:right-5 sm:bottom-[76px]"
+        className="fixed inset-auto right-3 bottom-[64px] m-0 w-[min(380px,calc(100vw-24px))] panel p-[18px] shadow-lg sm:right-5 sm:bottom-[76px]"
         data-testid="feedback"
       >
         <FeedbackForm key={round} />
@@ -83,7 +83,7 @@ function FeedbackForm() {
           {Object.entries(FEEDBACK_KINDS).map(([kind, label]) => (
             <label
               key={kind}
-              className="inline-flex cursor-pointer items-center gap-2 border-2 border-line bg-paper px-3 py-1.5 text-[15px] font-semibold hover:border-blue has-checked:border-blue has-checked:bg-blue-tint has-checked:text-blue"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-control border-2 border-line bg-paper px-3 py-1.5 text-[15px] font-semibold hover:border-blue has-checked:border-blue has-checked:bg-blue-tint has-checked:text-blue"
             >
               <input
                 type="radio"
@@ -109,7 +109,7 @@ function FeedbackForm() {
         required
         maxLength={FEEDBACK_MAX}
         aria-label="Your feedback"
-        className="w-full resize-y border-2 border-ink bg-paper px-3 py-2.5 leading-[1.45] focus:border-blue focus:outline-none"
+        className="input-box w-full resize-y px-3 py-2.5 leading-[1.45]"
         data-testid="feedback-text"
       />
       <input type="hidden" name="page" value={page} />

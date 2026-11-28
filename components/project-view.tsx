@@ -236,7 +236,7 @@ function MainAction({ project }: { project: ProjectPage }) {
         <summary className={`${wide} list-none [&::-webkit-details-marker]:hidden`}>
           Invite people
         </summary>
-        <div className="mt-3 border-2 border-ink bg-paper p-4 sm:absolute sm:right-0 sm:z-[5] sm:w-[420px]">
+        <div className="panel mt-3 p-4 shadow-lg sm:absolute sm:right-0 sm:z-[5] sm:w-[420px]">
           <label htmlFor="invite-link" className="text-[15px] font-bold">
             Link to this project
           </label>
@@ -244,7 +244,7 @@ function MainAction({ project }: { project: ProjectPage }) {
             id="invite-link"
             readOnly
             value={`${env.BETTER_AUTH_URL}${groupPath(project)}`}
-            className="mt-1.5 w-full border-2 border-ink bg-paper px-3 py-2.5"
+            className="input-box mt-1.5 w-full px-3 py-2.5"
             data-testid="invite-link"
           />
         </div>
@@ -313,14 +313,14 @@ function Steps({ project }: { project: ProjectPage }) {
     <Block title={title} id="steps" testId="steps">
       {isMember && (
         <div
-          className="mb-3 h-2 bg-line"
+          className="mb-3 h-2 overflow-hidden rounded-full bg-line"
           role="img"
           aria-label={`${progress.done} of ${progress.of} done`}
         >
           <span className="block h-full bg-ink" style={{ width: `${percent}%` }} />
         </div>
       )}
-      <ol className={`border-2 border-ink bg-paper ${add ? 'mb-4' : ''}`}>
+      <ol className={`panel overflow-hidden ${add ? 'mb-4' : ''}`}>
         {steps.map((step, index) => {
           const isDone = isMember && step.done
           const isNext = step.id === next?.id
@@ -347,7 +347,7 @@ function Steps({ project }: { project: ProjectPage }) {
               data-testid={isNext ? 'step-next' : isDone ? 'step-done' : 'step'}
             >
               <span
-                className={`grid size-7 flex-none place-items-center border-2 bg-paper text-sm font-extrabold ${mark}`}
+                className={`grid size-7 flex-none place-items-center rounded-full border-2 bg-paper text-sm font-extrabold ${mark}`}
               >
                 {isDone ? <Icon name="check" /> : index + 1}
               </span>
@@ -379,7 +379,7 @@ function Steps({ project }: { project: ProjectPage }) {
                 )}
                 {isNext && (
                   <span
-                    className="mt-2.5 flex w-fit items-center gap-1.5 bg-red px-3.5 py-1.5 text-[15px] font-bold text-paper"
+                    className="mt-2.5 flex w-fit items-center gap-1.5 rounded-control bg-red px-3.5 py-1.5 text-[15px] font-bold text-paper"
                     aria-hidden="true"
                   >
                     {rsvp ? 'RSVP' : 'Start'} <Icon name="right" />
@@ -423,7 +423,7 @@ function Tasks({ project }: { project: ProjectPage }) {
   }
   return (
     <Block title="Tasks" id="tasks" testId="tasks">
-      <ul className={`border-2 border-ink bg-paper ${add ? 'mb-4' : ''}`}>
+      <ul className={`panel overflow-hidden ${add ? 'mb-4' : ''}`}>
         {project.tasks.map((task, index) => {
           const toDo = task.mine && !task.done && !project.ended
           return (
@@ -433,7 +433,7 @@ function Tasks({ project }: { project: ProjectPage }) {
               data-testid={task.done ? 'task-done' : task.assignee ? 'task' : 'task-open'}
             >
               <span
-                className={`grid size-7 flex-none place-items-center border-2 bg-paper ${task.done ? 'border-ink text-ink' : 'border-line-strong'}`}
+                className={`grid size-7 flex-none place-items-center rounded-full border-2 bg-paper ${task.done ? 'border-ink text-ink' : 'border-line-strong'}`}
               >
                 {task.done && <Icon name="check" />}
               </span>

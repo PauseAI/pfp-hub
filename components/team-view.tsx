@@ -190,7 +190,7 @@ export function TeamView({
         />
       )}
       {team.becoming === 'waiting' && (
-        <div className="mt-11 border-t-2 border-ink pt-6">
+        <div className="mt-11 border-t border-line pt-6">
           <p role="status" className="border-l-4 border-blue pl-3 font-bold" data-testid="becoming">
             Your group’s application to become established is in.
           </p>

@@ -292,14 +292,14 @@ function Steps({ group }: { group: ManagedGroup }) {
   return (
     <Block title="Steps" id="steps" testId="manage-steps">
       {group.steps.length > 0 && (
-        <ol className="mb-4 border-2 border-ink bg-paper">
+        <ol className="mb-4 panel">
           {group.steps.map((step, index) => (
             <li
               key={step.id}
               className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
               data-testid="manage-step"
             >
-              <span className="grid size-7 flex-none place-items-center border-2 border-line-strong bg-paper text-sm font-extrabold text-muted">
+              <span className="grid size-7 flex-none place-items-center rounded-full border-2 border-line-strong bg-paper text-sm font-extrabold text-muted">
                 {index + 1}
               </span>
               <div className="min-w-0 flex-1">
@@ -387,7 +387,7 @@ function Tasks({ tasks, members }: { tasks: ManagedGroup['tasks']; members: Memb
   return (
     <Block title="Tasks" id="tasks" testId="manage-tasks">
       {tasks.length > 0 && (
-        <ul className="mb-4 border-2 border-ink bg-paper">
+        <ul className="mb-4 panel">
           {tasks.map((task) => (
             <li
               key={task.id}
@@ -395,7 +395,7 @@ function Tasks({ tasks, members }: { tasks: ManagedGroup['tasks']; members: Memb
               data-testid="manage-task"
             >
               <span
-                className={`grid size-7 flex-none place-items-center border-2 bg-paper ${task.done ? 'border-ink text-ink' : 'border-line-strong'}`}
+                className={`grid size-7 flex-none place-items-center rounded-full border-2 bg-paper ${task.done ? 'border-ink text-ink' : 'border-line-strong'}`}
               >
                 {task.done && <Icon name="check" />}
               </span>
@@ -433,7 +433,7 @@ type ReportRows = NonNullable<Awaited<ReturnType<typeof listReports>>>
 function Reports({ reports }: { reports: ReportRows }) {
   return (
     <Block title="Reports" id="reports" testId="manage-reports">
-      <ul className="border-2 border-ink bg-paper">
+      <ul className="panel">
         {reports.map((step) => (
           <li
             key={step.id}
@@ -489,7 +489,7 @@ function Members({
   isTeam: boolean
 }) {
   return (
-    <ul className="border-2 border-ink bg-paper">
+    <ul className="panel">
       {members.map((member) => (
         <li
           key={member.id}
@@ -570,7 +570,7 @@ function Applications({ applications }: { applications: ApplicationRows }) {
       {decided.length > 0 && (
         <>
           <h3 className="mt-6 mb-2 text-lg font-extrabold">Decided</h3>
-          <ul className="border-2 border-ink bg-paper" data-testid="decided">
+          <ul className="panel" data-testid="decided">
             {decided.map((application) => (
               <li
                 key={application.id}
@@ -642,7 +642,7 @@ function Waiting({ application }: { application: ApplicationRows[number] }) {
     `applied ${dayOf(application.createdAt)}`,
   ].filter(Boolean)
   return (
-    <li className="border-2 border-ink bg-paper p-[18px] sm:p-6" data-testid="application">
+    <li className="panel p-[18px] sm:p-6" data-testid="application">
       <p className="text-[19px] font-extrabold">
         <Link href={profilePath(user.id)} className={textLink}>
           {user.name}

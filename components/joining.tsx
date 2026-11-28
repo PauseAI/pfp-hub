@@ -72,10 +72,7 @@ export function Pending({
 }) {
   const who = reviewer ? firstNameOf(reviewer) : 'The core team'
   return (
-    <section
-      className="mt-[22px] border-2 border-ink bg-paper p-[18px] sm:px-6 sm:py-5"
-      data-testid="pending"
-    >
+    <section className="mt-[22px] panel p-[18px] sm:px-6 sm:py-5" data-testid="pending">
       <p>{line ?? `${who} usually reviews applications within two days.`}</p>
       <details className="mt-3" data-testid="withdraw">
         <summary className={quietAction}>Withdraw application</summary>
@@ -121,7 +118,7 @@ export function DiscordBar({
   if (channels.length === 0) return null
   return (
     <section
-      className="mt-[22px] flex flex-col gap-3.5 bg-[#5865F2] px-[18px] py-4 text-white sm:px-6"
+      className="mt-[22px] flex flex-col gap-3.5 rounded-box bg-[#5865F2] px-[18px] py-4 text-white sm:px-6"
       data-testid="discord"
     >
       {channels.map((each) => (

@@ -80,7 +80,7 @@ export default async function PeoplePage({ searchParams }: PageProps<'/people'>)
       )}
       <form
         action="/people"
-        className={`${unfolded ? 'flex' : 'hidden'} flex-col gap-5 border-2 border-ink bg-paper p-[18px] sm:flex sm:p-6`}
+        className={`${unfolded ? 'flex' : 'hidden'} flex-col gap-5 panel p-[18px] sm:flex sm:p-6`}
         data-testid="filters"
       >
         <TagPicker
@@ -108,7 +108,7 @@ export default async function PeoplePage({ searchParams }: PageProps<'/people'>)
         {rows.length === 1 ? '1 person' : `${rows.length} people`}
       </p>
       {shown.length > 0 ? (
-        <ul className="border-2 border-ink bg-paper" data-testid="people">
+        <ul className="panel overflow-hidden" data-testid="people">
           {shown.map(({ person: one, miles }) => (
             <li
               key={one.id}
