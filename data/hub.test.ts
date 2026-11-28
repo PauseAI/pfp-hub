@@ -39,6 +39,7 @@ import {
   getManaged,
   listReports,
   moveStep,
+  moveTask,
   removeGroup,
   removeStep,
   removeTask,
@@ -91,6 +92,7 @@ import {
   requestListing,
   setTaskDone,
   takeTask,
+  tickTaskStep,
 } from './projects'
 import { countAllWaiting, decideGroupRequest, listGroupRequests } from './requests'
 import { createSignInToken, redeemSignInToken } from './sign-in-links'
@@ -291,6 +293,10 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     takeTask: (person) => takeTask(person, taskId),
     giveTaskBack: (person) => giveTaskBack(person, ownTaskId),
     setTaskDone: (person) => setTaskDone(person, ownTaskId, true, 'Here'),
+    tickTaskStep: async (person) => {
+      const step = await prisma.taskStep.findFirstOrThrow({ where: { taskId: ownTaskId } })
+      return tickTaskStep(person, step.id, true)
+    },
     listTeams: async (person) =>
       Object.values(await listTeams(person))
         .flat()
@@ -310,6 +316,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     },
     updateTask: (person) => updateTask(person, taskId, { title: 'Mine', assigneeId: person.id }),
     removeTask: (person) => removeTask(person, taskId),
+    moveTask: (person) => moveTask(person, ownTaskId, -1),
     listReports: (person) => listReports(person, open.id),
     reopenProject: (person) => reopenProject(person, 'theirs-ended'),
     listEnrolling: (person) => listEnrolling(person),
@@ -378,8 +385,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
         },
       })
       await prisma.resourceSection.create({ data: { name: 'Another', position: 2 } })
-      // A collab the outsider created and is in, with an open task and one of their own; a
-      // template; and a local community they are in.
+      // A collab the outsider created and is in, with an open task and one of their own, which
+      // has a step; a template; and a local community they are in.
       const theirs = await createGroup({
         kind: 'collab',
         byApplication: false,
@@ -396,6 +403,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       })
       taskId = tasks[0].id
       ownTaskId = tasks[1].id
+      await prisma.taskStep.create({ data: { taskId: ownTaskId, position: 1, title: 'A step' } })
       await createGroup({ kind: 'collab', template: true, slug: 'a-template' })
       const community = await createGroup({
         kind: 'local_community',

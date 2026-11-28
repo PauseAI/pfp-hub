@@ -1,4 +1,5 @@
 import type { ResourceContent } from '@/lib/resources'
+import { moved } from './groups'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { inHub, isAdmin } from './rules'
@@ -26,22 +27,6 @@ export async function getResources(person: Person) {
 }
 
 export type ResourceSections = NonNullable<Awaited<ReturnType<typeof getResources>>>
-
-/**
- * `ids` with `id` one place up (`by` -1) or down (1), each with its number, in the same order
- * of rows always: two who move in one list at the same moment wait for each other instead of
- * blocking each other for good. Null where `id` is not in the list or stands at its end.
- */
-function moved(ids: string[], id: string, by: -1 | 1): { id: string; position: number }[] | null {
-  const from = ids.indexOf(id)
-  const to = from + by
-  if (from < 0 || to < 0 || to >= ids.length) return null
-  ids[from] = ids[to]
-  ids[to] = id
-  return ids
-    .map((one, index) => ({ id: one, position: index + 1 }))
-    .sort((a, b) => a.id.localeCompare(b.id))
-}
 
 /** Rule 16: a new section, at the end of the page. Its id; null for anybody but an admin. */
 export async function addSection(person: Person, name: string): Promise<string | null> {

@@ -14,17 +14,19 @@ import { button, Crumb, MarkdownLink, PageHead, quietAction } from '@/components
 import { getManaged } from '@/data/manage'
 import { listMembers } from '@/data/memberships'
 import { groupPath, managePath } from '@/lib/links'
-import { LINE_MAX, TEXT_MAX } from '@/lib/manage'
+import { LINE_MAX, TASK_STEPS_MAX, TEXT_MAX } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { deleteTask, saveTask } from '../actions'
 
 // A collab's task's form in Manage (the project ",create hub v2", Spec 14.1; rule 45), while the
-// project runs: its title; whose it is, one of the project's members or open; whether it is
-// done, and where its result is, which whoever marked it done wrote and ticking Done here needs
-// none of (the vault's project ",get protest project template live on the hub", Spec 11); and
-// its how-to, which its page shows. With `?id=` the task of that id, to change or to remove;
-// without, a new one, which goes to the end of the list and is not done. With `?from=page` it
-// was opened by "Add a task" on the project's page, and leads back there.
+// project runs: its title; whose it is, one of the project's members or open; its due date (not
+// a template's, whose copies get none); whether it is done, and where its result is, which
+// whoever marked it done wrote and ticking Done here needs none of (the vault's project ",get
+// protest project template live on the hub", Spec 11 and 18); its how-to, which its page shows;
+// and its steps, one to a line, which whoever has it ticks on its page (Spec 17 there). With
+// `?id=` the task of that id, to change or to remove; without, a new one, which goes to the end
+// of the list and is not done. With `?from=page` it was opened by "Add a task" on the project's
+// page, and leads back there.
 export default async function TaskFormPage({
   params,
   searchParams,
@@ -50,7 +52,7 @@ export default async function TaskFormPage({
       />
       <FormCard
         action={saveTask}
-        notice={error ? 'Give it a title.' : undefined}
+        notice={error ? 'Check the title, the due date and the steps.' : undefined}
         testId="task-form"
       >
         <input type="hidden" name="group" value={group.id} />
@@ -64,6 +66,8 @@ export default async function TaskFormPage({
               assigneeId: task.assigneeId,
               done: task.done,
               result: task.result,
+              steps: task.steps,
+              due: task.due,
             }}
           />
         )}
@@ -94,6 +98,15 @@ export default async function TaskFormPage({
             ))}
           </select>
         </div>
+        {!group.template && (
+          <TextField
+            name="due"
+            label="Due date"
+            type="date"
+            optional
+            defaultValue={task?.due ?? ''}
+          />
+        )}
         {task && (
           <>
             <CheckBox name="done" label="Done" defaultChecked={task.done} testId="task-done" />
@@ -117,6 +130,16 @@ export default async function TaskFormPage({
           defaultValue={task?.body ?? ''}
           markdown
           testId="task-body"
+        />
+        <TextArea
+          name="steps"
+          label="Steps"
+          optional
+          rows={3}
+          maxLength={TASK_STEPS_MAX * (LINE_MAX + 1)}
+          note="One to a line."
+          defaultValue={task?.steps ?? ''}
+          testId="task-steps-field"
         />
         <FormActions>
           <button className={button.ink} data-testid="save-task">

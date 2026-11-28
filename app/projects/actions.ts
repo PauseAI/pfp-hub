@@ -13,6 +13,7 @@ import {
   requestListing,
   setTaskDone,
   takeTask as take,
+  tickTaskStep as tick,
 } from '@/data/projects'
 import { listOwnCommunities } from '@/data/teams'
 import {
@@ -163,6 +164,18 @@ export async function markTaskDone(formData: FormData): Promise<void> {
 /** Undo, on the page of the person's own task that is done. */
 export async function undoTaskDone(formData: FormData): Promise<void> {
   await markTask(formData, false)
+}
+
+/**
+ * A step of a task, pressed on the task's page: ticked, or unticked again (rules 36 and 45; the
+ * vault's project ",get protest project template live on the hub", Spec 17), and back to the
+ * task's steps.
+ */
+export async function tickTaskStep(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const task = await tick(person, oneLine(formData.get('step')), formData.get('done') === 'on')
+  revalidatePath('/', 'layout')
+  redirect(task ? `${stepPath(task, task.number)}#steps` : '/')
 }
 
 /**

@@ -5,6 +5,7 @@ import {
   addTask,
   getManaged,
   listReports,
+  moveTask,
   removeTask,
   updateSettings,
   updateStep,
@@ -59,6 +60,12 @@ const membership = (person: Person, group: { id: string }) =>
   })
 const tasksOf = (group: { id: string }) =>
   prisma.task.findMany({ where: { groupId: group.id }, orderBy: { position: 'asc' } })
+const stepsOf = (task: { id: string }) =>
+  prisma.taskStep.findMany({
+    where: { taskId: task.id },
+    orderBy: { position: 'asc' },
+    select: { id: true, title: true, done: true },
+  })
 const requestOf = (kind: 'listing' | 'local_group', group: { id: string }) =>
   prisma.request.findUniqueOrThrow({ where: { kind_groupId: { kind, groupId: group.id } } })
 
@@ -218,6 +225,77 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
 
     expect(await removeTask(creator, designs.id)).toEqual({ kind: 'collab', slug: 'merch' })
     expect(await tasksOf(merch)).toHaveLength(1)
+  })
+
+  it('lets it give a task steps and a due date, and keeps a tick where a step’s line stays (since 2026-11-28)', async () => {
+    // The vault's project ",get protest project template live on the hub", Spec 17 and 18.
+    expect(
+      await addTask(creator, merch.id, {
+        ...quotesTask,
+        steps: 'Ask the first shop\nAsk the second shop',
+        due: '2026-12-03',
+      }),
+    ).toBe(true)
+    const [quotes] = await tasksOf(merch)
+    expect(quotes.due).toEqual(new Date('2026-12-03'))
+    const [first, second] = await stepsOf(quotes)
+    expect([first, second]).toMatchObject([
+      { title: 'Ask the first shop', done: false },
+      { title: 'Ask the second shop', done: false },
+    ])
+    // Manage's form shows them as it writes them, and the day.
+    expect((await getManaged(creator, { slug: 'merch' }))?.tasks[0]).toMatchObject({
+      steps: 'Ask the first shop\nAsk the second shop',
+      due: '2026-12-03',
+    })
+    // A step whose line stays keeps its tick and its id, wherever it moved to; a new line is a
+    // step that is not ticked; a line that went takes its step with it.
+    await prisma.taskStep.update({ where: { id: second.id }, data: { done: true } })
+    const place = { kind: 'collab', slug: 'merch', number: 1 }
+    expect(
+      await updateTask(creator, quotes.id, {
+        steps: 'Ask the second shop\nAsk a third shop',
+        due: null,
+      }),
+    ).toEqual(place)
+    expect(await stepsOf(quotes)).toEqual([
+      { id: second.id, title: 'Ask the second shop', done: true },
+      { id: expect.any(String), title: 'Ask a third shop', done: false },
+    ])
+    expect((await tasksOf(merch))[0].due).toBeNull()
+    // Without the steps it leaves them as they are; emptied, there are none.
+    expect(await updateTask(creator, quotes.id, { title: 'Get quotes now' })).toEqual(place)
+    expect(await stepsOf(quotes)).toHaveLength(2)
+    expect(await updateTask(admin, quotes.id, { steps: '' })).toEqual(place)
+    expect(await stepsOf(quotes)).toEqual([])
+    // Nobody else writes them.
+    expect(await updateTask(helper, quotes.id, { steps: 'Mine' })).toBeNull()
+    expect(await stepsOf(quotes)).toEqual([])
+  })
+
+  it('lets it move a task up and down among the tasks (since 2026-11-28)', async () => {
+    // The vault's project ",get protest project template live on the hub", Spec 22.
+    for (const title of ['One', 'Two', 'Three']) {
+      await addTask(creator, merch.id, { ...quotesTask, title })
+    }
+    const [one, two, three] = await tasksOf(merch)
+    const titles = async () => (await tasksOf(merch)).map(({ title }) => title)
+    expect(await moveTask(creator, three.id, -1)).toEqual({ kind: 'collab', slug: 'merch' })
+    expect(await titles()).toEqual(['One', 'Three', 'Two'])
+    expect(await moveTask(admin, one.id, 1)).not.toBeNull()
+    expect(await titles()).toEqual(['Three', 'One', 'Two'])
+    // At the end of the list it stays.
+    expect(await moveTask(creator, two.id, 1)).not.toBeNull()
+    expect(await titles()).toEqual(['Three', 'One', 'Two'])
+    // Its page's number is its place.
+    expect(await updateTask(creator, three.id, { title: 'Three' })).toMatchObject({ number: 1 })
+    // Nobody else moves one, and nobody in a project that has ended.
+    for (const person of [helper, lead, stranger]) {
+      expect(await moveTask(person, two.id, -1)).toBeNull()
+    }
+    await endProject(creator, 'merch', 'done')
+    expect(await moveTask(creator, two.id, -1)).toBeNull()
+    expect(await titles()).toEqual(['Three', 'One', 'Two'])
   })
 
   it('lets its team’s lead and an admin, of a team’s project too', async () => {

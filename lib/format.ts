@@ -74,6 +74,14 @@ export function eventDayLabel(day: string, today?: string): string {
 }
 
 /**
+ * When a task is due (the vault's project ",get protest project template live on the hub",
+ * Spec 18), as an event's day is said: "Due Thu, Dec 3".
+ */
+export function dueLabel(day: string): string {
+  return `Due ${eventDayLabel(day)}`
+}
+
+/**
  * When someone was last in the hub, from the hub's day of their last visit (Spec 16): "Active
  * today", "Active yesterday", "Active 3 days ago", "Active 2 weeks ago", "Active 3 months ago".
  */

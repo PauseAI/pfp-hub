@@ -21,7 +21,14 @@ import {
 import { getManaged, listReports, type ManagedGroup } from '@/data/manage'
 import { listApplications, listMembers } from '@/data/memberships'
 import { channelNameOf, discordFor, discordLink } from '@/lib/discord'
-import { dayOf, eventDayLabel, firstNameOf, minutesLabel, removalLabel } from '@/lib/format'
+import {
+  dayOf,
+  dueLabel,
+  eventDayLabel,
+  firstNameOf,
+  minutesLabel,
+  removalLabel,
+} from '@/lib/format'
 import { hasSteps, isProject, isTeam } from '@/lib/kinds'
 import { groupPath, profilePath } from '@/lib/links'
 import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
@@ -35,6 +42,8 @@ import {
   makeMember,
   moveStepDown,
   moveStepUp,
+  moveTaskDown,
+  moveTaskUp,
   openStep,
   openTask,
   rejectApplication,
@@ -50,17 +59,18 @@ import {
 // (rule 39). Top to bottom: the applications; the members, each but the lead with
 // Remove, and beside a team's trial team member "Make team member"; what the group's pages
 // show, first what everyone reads, then what is kept for members; a quest's steps as a list,
-// and the reports its members sent; a collab's tasks as a list, each with whose it is and
-// whether it is done; "End project", or the way back for one that has ended; and for admins alone the
-// lead, the page's address, of a project whether it is listed, its place among the
-// recommended ones and Template, and the way out of the hub. A quest nobody joins has no
-// members to list, and stays in the hub. Anybody else finds nothing here.
+// and the reports its members sent; a collab's tasks as a list, each with whose it is, whether
+// it is done or else its due date, and its way up and down (since 2026-11-28); "End project",
+// or the way back for one that has ended; and for admins alone the lead, the page's address,
+// of a project whether it is listed, its place among the recommended ones and Template, and
+// the way out of the hub. A quest nobody joins has no members to list, and stays in the hub.
+// Anybody else finds nothing here.
 //
-// The whole page is one form with one Save at its foot. Every other button in it (a step's
-// arrows, its line, "Add a step", a task's line, "Add a task", "Make team member", "End
-// project") saves too before doing its part (./actions.ts), so that no button takes typed
-// text away. A step's and a task's own fields are in a form of their own, behind its line.
-// Save leads back to the page it manages, which shows what was saved.
+// The whole page is one form with one Save at its foot. Every other button in it (a step's or
+// a task's arrows, its line, "Add a step", "Add a task", "Make team member", "End project")
+// saves too before doing its part (./actions.ts), so that no button takes typed text away. A
+// step's and a task's own fields are in a form of their own, behind its line. Save leads back
+// to the page it manages, which shows what was saved.
 //
 // First come the applications that wait, with Accept and Reject, and the decided ones with
 // Undo: buttons of this form like the arrows. Each shows what its applicant wrote: their
@@ -316,8 +326,8 @@ function Steps({ group }: { group: ManagedGroup }) {
                 <StepFacts step={step} />
               </div>
               <div className="relative flex flex-none gap-1.5">
-                <Move action={moveStepUp} step={step.id} off={index === 0} up />
-                <Move action={moveStepDown} step={step.id} off={index === last} />
+                <Move action={moveStepUp} id={step.id} off={index === 0} up />
+                <Move action={moveStepDown} id={step.id} off={index === last} />
               </div>
             </li>
           ))}
@@ -351,22 +361,25 @@ function StepFacts({ step }: { step: ManagedGroup['steps'][number] }) {
   )
 }
 
-/** A step's way one place up or down; at the end of the list it is there and does nothing. */
+/**
+ * A step's or a task's way one place up or down; at the end of the list it is there and does
+ * nothing.
+ */
 function Move({
   action,
-  step,
+  id,
   off,
   up = false,
 }: {
-  action: (step: string, formData: FormData) => Promise<void>
-  step: string
+  action: (id: string, formData: FormData) => Promise<void>
+  id: string
   off: boolean
   up?: boolean
 }) {
   return (
     <button
       // Bound: React takes a button's own name for the action it names.
-      formAction={action.bind(null, step)}
+      formAction={action.bind(null, id)}
       disabled={off}
       className={`${button.tool} disabled:cursor-default disabled:opacity-25 disabled:hover:bg-paper`}
       aria-label={up ? 'Move up' : 'Move down'}
@@ -380,17 +393,19 @@ function Move({
 type Member = NonNullable<Awaited<ReturnType<typeof listMembers>>>[number]
 
 /**
- * A collab's tasks as a list (Spec 14.1; rule 45), each with whose it is and whether it is
- * done: each line opens the task's form; below, a new one. Buttons of Manage's form, which
- * save it first.
+ * A collab's tasks as a list (Spec 14.1; rule 45), each with whose it is, and whether it is
+ * done or else the day it is due: each line opens the task's form; the arrows move it (since
+ * 2026-11-28, the vault's project ",get protest project template live on the hub", Spec 22);
+ * below, a new one. Buttons of Manage's form, which save it first.
  */
 function Tasks({ tasks, members }: { tasks: ManagedGroup['tasks']; members: Member[] }) {
   const nameOf = (id: string | null) => members.find((member) => member.id === id)?.name
+  const last = tasks.length - 1
   return (
     <Block title="Tasks" id="tasks" testId="manage-tasks">
       {tasks.length > 0 && (
         <ul className="mb-4 panel">
-          {tasks.map((task) => (
+          {tasks.map((task, index) => (
             <li
               key={task.id}
               className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
@@ -411,8 +426,12 @@ function Tasks({ tasks, members }: { tasks: ManagedGroup['tasks']; members: Memb
                 </button>
                 <span className="block text-sm text-muted" data-testid="task-facts">
                   {nameOf(task.assigneeId) ?? 'Open'}
-                  {task.done && ' · Done'}
+                  {task.done ? ' · Done' : task.due && ` · ${dueLabel(task.due)}`}
                 </span>
+              </div>
+              <div className="relative flex flex-none gap-1.5">
+                <Move action={moveTaskUp} id={task.id} off={index === 0} up />
+                <Move action={moveTaskDown} id={task.id} off={index === last} />
               </div>
             </li>
           ))}
