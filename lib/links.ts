@@ -153,6 +153,18 @@ export function taskFormPath(group: { slug: string }, taskId?: string, fromPage 
   return formPath(group, 'task', taskId, fromPage)
 }
 
+/**
+ * "Add a member", from a team's Manage, for admins (rule 51): with `name`, whom it finds by
+ * that name; with `added`, whom it has just added.
+ */
+export function addMemberPath(group: { slug: string }, name = '', added = ''): string {
+  const query = new URLSearchParams()
+  if (name) query.set('name', name)
+  if (added) query.set('added', added)
+  const search = String(query)
+  return `${managePath(group)}/add-member${search && `?${search}`}`
+}
+
 function formPath(group: { slug: string }, of: string, id = '', fromPage = false): string {
   const query = new URLSearchParams()
   if (id) query.set('id', id)

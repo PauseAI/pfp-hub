@@ -19,7 +19,14 @@ import {
   type GroupPlace,
   type ManagedGroup,
 } from '@/data/manage'
-import { decide, makeTeamMember, removeMember, setManager, undoDecision } from '@/data/memberships'
+import {
+  addMember,
+  decide,
+  makeTeamMember,
+  removeMember,
+  setManager,
+  undoDecision,
+} from '@/data/memberships'
 import { endProject, reopenProject } from '@/data/projects'
 import { discordOfGroup } from '@/data/discord'
 import { notifyApplicant } from '@/lib/applications'
@@ -33,6 +40,7 @@ import {
 } from '@/lib/discord'
 import { isTeam } from '@/lib/kinds'
 import {
+  addMemberPath,
   adminErrorsPath,
   groupPath,
   managePath,
@@ -48,6 +56,7 @@ import {
   readStep,
   readTask,
 } from '@/lib/manage'
+import { readSought } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
@@ -222,6 +231,27 @@ export async function deleteTask(formData: FormData): Promise<void> {
   const group = await removeTask(person, oneLine(formData.get('task')))
   revalidatePath('/', 'layout')
   redirect(group ? `${managePath(group)}#tasks` : '/')
+}
+
+/** "Add a member", below a team's members, for admins (rule 51): on to its page. */
+export async function openAddMember(formData: FormData): Promise<void> {
+  const group = await save(formData)
+  redirect(addMemberPath(group))
+}
+
+/**
+ * Add, beside someone "Add a member" found by name (rule 51): a team member at once, whose
+ * Discord role follows; back to the same name, saying whom it added. Nobody is emailed.
+ */
+export async function addToTeam(userId: string, formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const group = await getManaged(person, { id: oneLine(formData.get('group')) })
+  if (!group) redirect('/')
+  const member = oneLine(userId)
+  const added = await addMember(person, group.id, member)
+  if (added) after(() => syncRolesLogged(member))
+  revalidatePath('/', 'layout')
+  redirect(addMemberPath(group, readSought(formData.get('name')), added ? member : ''))
 }
 
 /** "Make team member", beside a team's trial team member (rule 44). */

@@ -52,6 +52,7 @@ import {
   moveStepUp,
   moveTaskDown,
   moveTaskUp,
+  openAddMember,
   openStep,
   openTask,
   rejectApplication,
@@ -67,8 +68,9 @@ import {
 // admins), and of a local community's members, who edit its description and resources there
 // and nothing else (rule 39). Top to bottom: the applications; the members, each but the lead
 // with Remove, beside a team's trial team member "Make team member", and beside a project's
-// member "Make manager", or "Remove as manager" beside a manager (rule 29; since 2026-11-28);
-// what the group's pages show, first what everyone reads, then what is kept for members; a
+// member "Make manager", or "Remove as manager" beside a manager (rule 29; since 2026-11-28),
+// and below a team's, for admins, "Add a member" (rule 51; since 2026-11-29); what the group's
+// pages show, first what everyone reads, then what is kept for members; a
 // quest's steps as a list, and the reports its members sent; a collab's tasks as a list, each
 // with whose it is, whether it is done or else its due date, and its way up and down (since
 // 2026-11-28); a project's resources, below its steps or tasks as on its page (since
@@ -89,10 +91,9 @@ import {
 // answers under the questions as they were asked, or the one text; a decided one behind
 // "Application". What anybody joins and a quest nobody joins take none.
 //
-// Discord: the members who have connected it are marked; Admin names the channel the
-// group has, and takes the link or id of one that exists already to use in its place
-// (lib/discord.ts). Why a form came back stands where its fields are: at the top for the
-// content, in Admin for what admins set, where the page then opens.
+// Discord: Admin names the channel the group has, and takes the link or id of one that exists
+// already to use in its place (lib/discord.ts). Why a form came back stands where its fields
+// are: at the top for the content, in Admin for what admins set, where the page then opens.
 
 export default async function ManagePage({ params, searchParams }: PageProps<'/manage/[slug]'>) {
   const person = await requireInHub()
@@ -140,6 +141,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   const heads = isProject(group.kind)
     ? [group.leadId, group.creatorId, group.team?.leadId].filter((id) => typeof id === 'string')
     : null
+  // Admins add people to a team that is not hidden (rule 51).
+  const adds = person.isAdmin && isTeam(group.kind) && !group.hidden
 
   return (
     <HubFrame person={person}>
@@ -174,13 +177,21 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
               <Members
                 members={members}
                 leadId={group.leadId}
-                showDiscord={hasDiscord}
                 isTeam={isTeam(group.kind)}
                 heads={heads}
                 makes={!group.template}
               />
             ) : (
               <Empty testId="no-members">No members yet.</Empty>
+            )}
+            {adds && (
+              <button
+                formAction={openAddMember}
+                className={`${button.tool} mt-4`}
+                data-testid="add-member"
+              >
+                Add a member
+              </button>
             )}
           </Block>
         )}
@@ -535,25 +546,23 @@ function Reports({ reports }: { reports: ReportRows }) {
 }
 
 /**
- * The members (Spec 14.1), each with whether they have connected Discord, and Remove (rule
- * 19): it opens the button that removes them, a button of Manage's form like Undo. Beside the
- * lead there is none: an admin names another lead first. A team's trial team member is named
- * as one, with "Make team member" (rule 44): a team's trial has no end of its own. A project's
- * manager is named as one, with "Remove as manager", and its other members have "Make manager"
- * where it `makes` them (not in a template), but who manages it already (`heads`: its lead,
- * its creator, its team's lead); a team has none (`heads` null). Rule 29; since 2026-11-28.
+ * The members (Spec 14.1), each with what they are in it, and Remove (rule 19): it opens the
+ * button that removes them, a button of Manage's form like Undo. Beside the lead there is none:
+ * an admin names another lead first. A team's trial team member is named as one, with "Make
+ * team member" (rule 44): a team's trial has no end of its own. A project's manager is named
+ * as one, with "Remove as manager", and its other members have "Make manager" where it `makes`
+ * them (not in a template), but who manages it already (`heads`: its lead, its creator, its
+ * team's lead); a team has none (`heads` null). Rule 29; since 2026-11-28.
  */
 function Members({
   members,
   leadId,
-  showDiscord,
   isTeam,
   heads,
   makes,
 }: {
   members: Member[]
   leadId: string | null
-  showDiscord: boolean
   isTeam: boolean
   heads: string[] | null
   makes: boolean
@@ -581,12 +590,6 @@ function Members({
               <span className="text-muted" data-testid="member-trial">
                 {' '}
                 · trial team member
-              </span>
-            )}
-            {showDiscord && member.discord && (
-              <span className="text-muted" data-testid="member-discord">
-                {' '}
-                · Discord
               </span>
             )}
           </span>

@@ -35,7 +35,7 @@ steps and a due date, a step ticked by whoever manages it, tasks moved up and do
 manager and taken back, "End project" and its way back; "Make team member" and Remove; the admins' one list with a
 request to list a project, a forming group's application to become established and an application to lead one, each
 decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a forming group's lead
-named; a national team and a local group added; a step's form, opened from the quest's page, a button only Get started's,
+named; a national team and a local group added, and someone added to the national team by name; a step's form, opened from the quest's page, a button only Get started's,
 and the reports; and a project, whose first task is added from its page, made a template, hidden, which Projects then
 lists no more, Resources lists as a card marked so, whose page has nobody in it, which the admin's form offers marked so
 and a volunteer has nowhere, and given its line and shown again from there, which the volunteer then has on Resources
@@ -192,6 +192,8 @@ PAGES = {
         "/manage/template-flyering",
         "/manage/boise",
         "/manage/comms",
+        "/manage/comms/add-member",
+        "/manage/comms/add-member?name=a",
         "/manage/start-a-local-group",
         "/projects/browse",
         "/projects/past",
@@ -977,6 +979,8 @@ def manage_checks(w, state, path):
         expect(w.tid("template")).not_to_be_checked()
         expect(w.tid("end")).to_be_visible()
         expect(w.tid("manage-tasks")).to_have_count(0)
+        # Rule 51: people are added to a team, not to a project.
+        expect(w.tid("add-member")).to_have_count(0)
     if state == "admin" and path == "/manage/a-talk-for-churches-and-civic-clubs":
         expect(w.tid("listed")).not_to_be_checked()
         expect(w.tid("manage-task")).to_have_count(3)
@@ -994,6 +998,17 @@ def manage_checks(w, state, path):
         expect(w.tid("manage-step")).to_have_count(5)
         for absent in ("listed", "template", "hide", "manage-end", "remove", "manage-members"):
             expect(w.tid(absent)).to_have_count(0)
+    if state == "admin" and path == "/manage/comms/add-member":
+        expect(w.tid("find-member").locator("input[name=name]")).to_have_value("")
+        expect(w.tid("addable")).to_have_count(0)
+        expect(w.tid("nobody-found")).to_have_count(0)
+    if state == "admin" and path == "/manage/comms/add-member?name=a":
+        # Rule 51: by name, whoever is in the hub and not in the team: not its members (its lead, its trial team member),
+        # and nobody outside the hub.
+        expect(w.tid("find-member").locator("input[name=name]")).to_have_value("a")
+        expect(w.tid("addable-person").filter(has_text="Carmen Ortiz")).to_have_count(1)
+        for absent in ("Diane", "Caleb", "Laura", "Olivia", "Gloria", "Victor", "Peter"):
+            expect(w.tid("addable-person").filter(has_text=absent)).to_have_count(0)
     if state == "admin" and path == "/manage/start-a-local-group":
         # The vacancy behind "Apply to lead a local group": what its page says and asks; its address stays.
         expect(w.page.locator("textarea[name=questions]")).to_be_visible()
@@ -1004,6 +1019,8 @@ def manage_checks(w, state, path):
         expect(w.page.locator("input[name=leadEmail]")).to_have_value("")
         expect(w.tid("leadEmail-note")).to_contain_text("Naming one makes it established")
     if state == "admin" and path == "/manage/comms":
+        # Rule 51: admins add someone who is in the hub to a team, from below its members.
+        expect(w.tid("add-member")).to_be_visible()
         # Rule 11: beside Remove, what goes with a team: how many of each, and its projects by name, which go with it.
         w.tid("remove").locator("summary").click()
         expect(w.tid("remove-what")).to_have_text(
@@ -1020,6 +1037,8 @@ def manage_checks(w, state, path):
         expect(w.tid("make-member")).to_have_count(1)
         expect(w.tid("accept")).to_have_count(2)
         expect(w.page.locator("input[name=place]")).to_have_count(0)
+        # Rule 51: a lead adds nobody; admins alone do.
+        expect(w.tid("add-member")).to_have_count(0)
     if state == "team-lead" and path == "/manage/welcome-calls":
         # A team's project is managed by its team's lead: its tasks, each with whose it is, each opening its form.
         expect(w.tid("manage-task")).to_have_count(3)
@@ -2021,6 +2040,34 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("place")).to_contain_text("Charlotte, NC")
     admin.goto("/teams/local")
     expect(admin.tid("card-charlotte-for-a-pause")).to_be_visible()
+
+    # Rule 51 (since 2026-11-29): an admin adds someone who is in the hub to a team, found by name, a team member at
+    # once, also where others apply. "Add a member" is a button of Manage's form, which it saves first.
+    admin.goto("/manage/lobbying-team")
+    admin.page.locator("textarea[name=description]").fill("We help volunteers meet their members of Congress, in pairs.")
+    admin.tid("add-member").click()
+    expect(admin.page).to_have_url(URL + "/manage/lobbying-team/add-member")
+    admin.tid("find-member").locator("input[name=name]").fill("ortiz")
+    admin.tid("find").click()
+    expect(admin.tid("addable-person")).to_have_text([re.compile("Carmen Ortiz")])
+    admin.shot("manage-admin-add-member")
+    admin.tid("add").click()
+    expect(admin.tid("added")).to_have_text("Added Carmen Ortiz.")
+    expect(admin.tid("nobody-found")).to_be_visible()
+    # Its lead it finds no more than its members.
+    admin.tid("find-member").locator("input[name=name]").fill("Mancini")
+    admin.tid("find").click()
+    expect(admin.tid("nobody-found")).to_be_visible()
+    admin.tid("back").click()
+    expect(admin.page).to_have_url(URL + "/manage/lobbying-team#members")
+    expect(admin.page.locator("textarea[name=description]")).to_have_value(
+        "We help volunteers meet their members of Congress, in pairs."
+    )
+    added = admin.tid("manage-member").filter(has_text="Carmen Ortiz")
+    expect(added).to_be_visible()
+    expect(added.get_by_test_id("member-trial")).to_have_count(0)
+    admin.goto("/teams/lobbying-team")
+    expect(admin.tid("members")).to_contain_text("Carmen Ortiz")
 
     # A quest's steps (Spec 14.2): a new one that asks for a report, its links in its how-to, as a step has no
     # button of its own, added from the quest's page, which its form leads back to (Spec 14.1); an event's form with

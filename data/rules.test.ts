@@ -360,7 +360,7 @@ describe('rule 3: a member reads what their group keeps for members', () => {
 
   it('shows a member who else is a member, and no applicants', async () => {
     expect(await listMembers(member, stream.id)).toEqual([
-      { id: member.id, name: 'Member', trial: false, manager: false, discord: false },
+      { id: member.id, name: 'Member', trial: false, manager: false },
     ])
   })
 
@@ -1748,12 +1748,6 @@ describe('rule 15: everyone in the hub connects their own Discord, and nobody el
     expect(await linkDiscord(lead, '111111111111111111', 'someone')).toBe('taken')
     const rows = await prisma.user.findMany({ where: { discordUserId: { not: null } } })
     expect(rows).toMatchObject([{ id: member.id, discordName: 'member_on_discord' }])
-  })
-
-  it('shows those who manage the group who of its members has connected', async () => {
-    await linkDiscord(member, '111111111111111111', 'member_on_discord')
-    expect(await listMembers(lead, stream.id)).toMatchObject([{ discord: true }])
-    expect(await listMembers(member, stream.id)).toMatchObject([{ discord: false }])
   })
 })
 
