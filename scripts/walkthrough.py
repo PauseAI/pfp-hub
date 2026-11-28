@@ -41,7 +41,8 @@ lists no more, Resources lists as a card marked so, whose page has nobody in it,
 and a volunteer has nowhere, and given its line and shown again from there, which the volunteer then has on Resources
 and in his form. And
 `journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
-in its form. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
+in its form. A local group's invite link is opened signed out, before acceptance (and offered once in) and in the
+hub, where it is declined and then joined from the bar below the top bar. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
 the device's light or dark mode until someone presses its switch: run it once with --dark as well.
 """
@@ -890,6 +891,15 @@ def teams_checks(w, state, path):
         # An admin joins a local group as anyone does, with one click.
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("apply")).to_have_count(0)
+        expect(w.tid("invite")).to_have_count(0)
+    if state == "group-lead" and path == "/teams/greenville":
+        # Rule 52: a local group's members have its invite link beside its title, as a project's creator has its own.
+        w.tid("invite").locator("summary").click()
+        expect(w.tid("invite-link")).to_have_value(URL + "/teams/greenville/invite")
+        expect(w.tid("invite")).to_contain_text("Link to this group")
+    if state == "active" and path == "/teams/comms":
+        # A national team takes applications: no invite link, also for its members.
+        expect(w.tid("invite")).to_have_count(0)
 
 
 def manage_checks(w, state, path):
@@ -1155,6 +1165,9 @@ def story(browser, width, options, shots, errors, emails):
     # Applying: a form without a tag comes back, with what was typed and the box to commit still ticked; complete, it
     # waits. The experience may stay empty (Spec 7).
     new = walk("new")
+    # A local group's invite link, opened before she is in, lets her into nothing (rule 52): she applies.
+    new.goto("/teams/greenville/invite")
+    expect(new.page).to_have_url(URL + "/apply")
     new.goto("/people")
     expect(new.page).to_have_url(URL + "/apply")
     new.tid("about").fill("I teach music in Tulsa.")
@@ -1201,6 +1214,12 @@ def story(browser, width, options, shots, errors, emails):
     expect(new.page).to_have_url(URL + "/projects")
     expect(new.tid("tabs")).to_be_visible()
     expect(new.tid("answers-callout")).to_have_count(0)
+    # Once she is in, she is offered the group whose invite link she opened, until she joins it or says no.
+    expect(new.tid("group-invite")).to_have_text(re.compile("You’re invited to join Greenville for a Pause."))
+    new.shot("story-group-invite")
+    new.tid("group-invite-dismiss").click()
+    expect(new.page).to_have_url(URL + "/projects")
+    expect(new.tid("group-invite")).to_have_count(0)
     new.close()
 
     # Invited at the switch: one button, and on to the page that was asked for; then the callout.
@@ -1648,6 +1667,27 @@ def teams(browser, width, options, shots, errors, emails):
     near.tid("leave-confirm").click()
     expect(near.tid("join")).to_be_visible()
     expect(near.tid("size")).to_have_text("4 members")
+    # A local group's invite link (rule 52, since 2026-11-29), which its members copy from "Invite people": whoever
+    # opens it in the hub is offered the group below the top bar, on every page, until they join it or say no.
+    near.goto("/teams/asheville/invite")
+    expect(near.page).to_have_url(URL + "/teams/asheville")
+    expect(near.tid("group-invite")).to_have_text(re.compile("You’re invited to join Asheville for a Pause."))
+    near.shot("teams-group-invite")
+    near.goto("/people")
+    near.tid("group-invite-dismiss").click()
+    expect(near.page).to_have_url(URL + "/people")
+    expect(near.tid("group-invite")).to_have_count(0)
+    near.goto("/teams/asheville/invite")
+    near.tid("group-invite-join").click()
+    expect(near.page).to_have_url(URL + "/teams/asheville")
+    expect(near.tid("page-head")).to_contain_text("Team member")
+    expect(near.tid("group-invite")).to_have_count(0)
+    near.tid("invite").locator("summary").click()
+    expect(near.tid("invite-link")).to_have_value(URL + "/teams/asheville/invite")
+    near.tid("leave").locator("summary").click()
+    near.tid("leave-confirm").click()
+    expect(near.tid("size")).to_have_text("4 members")
+    expect(near.tid("group-invite")).to_have_count(0)
     near.close()
 
     # A forming group has no lead: each member edits its description and resources in its Manage, and Save leads
@@ -2376,6 +2416,10 @@ def run(browser, width, options):
     expect(signed_out.tid("link-ended")).to_be_visible()
     expect(signed_out.tid("link-ended-on")).to_have_attribute("href", "https://peopleforapause.org/join/")
     signed_out.shot("signed-out-direct-link-ended")
+    # A local group's invite link is no direct link: it lets nobody in, and leads whoever is signed out to sign in,
+    # and back to it (rule 52).
+    signed_out.goto("/teams/greenville/invite")
+    expect(signed_out.page).to_have_url(URL + "/sign-in?next=%2Fteams%2Fgreenville%2Finvite")
     signed_out.close()
 
     for person in cast:

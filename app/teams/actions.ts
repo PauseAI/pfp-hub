@@ -4,14 +4,16 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { createCommunity, requestLocalGroup } from '@/data/teams'
+import { forgetGroupInvite } from '@/lib/group-invite'
 import { tellAdminsOfNewGroup, tellAdminsOfRequest } from '@/lib/hub'
-import { becomeGroupPath, groupPath } from '@/lib/links'
+import { becomeGroupPath, groupPath, pageAfterSignIn } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { readCommunity, readLocalGroupRequest } from '@/lib/teams'
 import { oneLine } from '@/lib/text'
 
 // What only a team has (the project ",create hub v2", Spec 14.8, 15, 19; P 18, 19): creating a
-// local community, and a community's application to become a local group. Joining, applying,
+// local community, a community's application to become a local group, and saying no to a local
+// group's invitation (rule 52). Joining, applying,
 // leaving and withdrawing are app/projects/actions.ts, for projects and teams alike.
 
 /**
@@ -43,4 +45,15 @@ export async function askLocalGroup(formData: FormData): Promise<void> {
   }
   revalidatePath('/', 'layout')
   redirect(groupPath(community))
+}
+
+/**
+ * "Not now", beside the invitation to a local group below the top bar (rule 52): it is
+ * forgotten, and the page it stood on (`back`, a page of the hub) shows again, without it.
+ */
+export async function dismissGroupInvite(formData: FormData): Promise<void> {
+  await requireInHub()
+  await forgetGroupInvite()
+  revalidatePath('/', 'layout')
+  redirect(pageAfterSignIn(oneLine(formData.get('back'))))
 }

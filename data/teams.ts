@@ -152,6 +152,11 @@ export type TeamPage = TeamCard & {
   /** Whether Leave is theirs (rule 21): `lead` for its lead, who hands it over first. */
   leave: 'member' | 'lead' | null
   /**
+   * Whether "Invite people" is theirs, with the group's invite link (rule 52): they are in a
+   * local group, forming or established, that is not hidden.
+   */
+  invites: boolean
+  /**
    * For a member of a local community (rule 43): whether they may send its application to
    * become a local group (`open`), or it waits for the admins (`waiting`). Null otherwise.
    */
@@ -209,9 +214,37 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     canManage: manages,
     canEdit: manages || editsAsMember(person, row, row.memberships[0]?.status ?? null),
     leave: !inside ? null : role === 'lead' ? 'lead' : 'member',
+    invites: inside && isLocal(row.kind) && !row.hidden,
     becoming:
       row.kind !== 'local_community' || !inside ? null : requests.length > 0 ? 'waiting' : 'open',
   }
+}
+
+/**
+ * Rule 52: the local group whose invite link the person opened (lib/group-invite.ts), as the
+ * bar below the top bar offers it: one that is joined with one click (rule 7: a local group,
+ * forming or established, that is not hidden), which they are neither in nor lead. Null for
+ * anything else, and for whoever is not in the hub.
+ */
+export async function invitedTo(
+  person: Person,
+  slug: string,
+): Promise<{ kind: TeamKind; name: string; slug: string } | null> {
+  if (!inHub(person)) return null
+  const group = await prisma.group.findFirst({
+    where: {
+      slug,
+      ...LOCAL,
+      byApplication: false,
+      hidden: false,
+      memberships: { none: { userId: person.id, status: 'member' } },
+      OR: [{ leadId: null }, { leadId: { not: person.id } }],
+      AND: [visibleTo(person)],
+    },
+    select: { kind: true, name: true, slug: true },
+  })
+  // Of the kinds of a local team alone, which the query asked for.
+  return group && { ...group, kind: group.kind as TeamKind }
 }
 
 /**

@@ -4,12 +4,20 @@ import type { Person } from '@/data/people'
 import type { ProjectCard as Project } from '@/data/projects'
 import type { TeamPage } from '@/data/teams'
 import { discordOn, LOCAL_ORGANIZING } from '@/lib/discord'
+import { env } from '@/lib/env'
 import { firstNameOf, membersLabel, milesLabel } from '@/lib/format'
 import { isLocal, TEAM_KINDS } from '@/lib/kinds'
-import { becomeGroupPath, groupPath, managePath, profilePath, teamProjectPath } from '@/lib/links'
+import {
+  becomeGroupPath,
+  groupInvitePath,
+  groupPath,
+  managePath,
+  profilePath,
+  teamProjectPath,
+} from '@/lib/links'
 import { DiscordNotice } from './discord'
 import { HubFrame } from './hub-frame'
-import { DiscordBar, Leave, Pending } from './joining'
+import { DiscordBar, InvitePeople, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
 import { ProjectCard } from './project-card'
 import { GroupStatus, JoinTeam, RoleBadge } from './team-card'
@@ -40,7 +48,8 @@ import {
 // of a forming group first the quest that comes with one, and for whoever is in the team
 // "Create team project" below them (Spec 21.4); who is in it, by what they are there. At the
 // foot, for a forming group's member its application to become established (Spec 15), and
-// Leave (rule 21). Whoever manages it gets Manage beside the link back, with the number of
+// Leave (rule 21). Beside the title, for whoever is in a local group, "Invite people", with its
+// invite link (rule 52; since 2026-11-29), as a project's creator has it. Whoever manages it gets Manage beside the link back, with the number of
 // applications that wait, and so does a forming group's member, who edits its description and
 // resources there (rule 39). What differs follows from the data (`TeamPage`): nothing here
 // asks who the person is.
@@ -100,7 +109,18 @@ export function TeamView({
             <HiddenBadge hidden={team.hidden} />
           </>
         }
-        action={!inside && <JoinTeam team={team} />}
+        action={
+          !inside ? (
+            <JoinTeam team={team} />
+          ) : (
+            team.invites && (
+              <InvitePeople
+                link={`${env.BETTER_AUTH_URL}${groupInvitePath(team)}`}
+                label="Link to this group"
+              />
+            )
+          )
+        }
       >
         <MetaList>
           {(team.place || team.miles !== null) && (

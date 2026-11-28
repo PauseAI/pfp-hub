@@ -98,6 +98,14 @@ export function teamProjectPath(team: { slug: string }): string {
   return `/teams/${encodeURIComponent(team.slug)}/new-project`
 }
 
+/**
+ * A local group's invite link (data/rules.ts, rule 52; since 2026-11-29), which its members
+ * send: no direct link (`directLinkPath`), it lets nobody into the hub (app/teams/[slug]/invite).
+ */
+export function groupInvitePath(team: { slug: string }): string {
+  return `/teams/${encodeURIComponent(team.slug)}/invite`
+}
+
 /** A community's application to become a local group (P 19; Spec 15). */
 export function becomeGroupPath(team: { slug: string }): string {
   return `/teams/${encodeURIComponent(team.slug)}/become-a-group`
