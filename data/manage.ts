@@ -52,6 +52,7 @@ const managedFields = {
   listed: true,
   recommended: true,
   template: true,
+  templateLine: true,
   teamId: true,
   ended: true,
   hidden: true,
@@ -586,8 +587,8 @@ export function makeLocalGroup(
  * Rules 11, 47 and 48: an admin sets, of these what it is given (lib/manage.ts, `changed`): a
  * group's address; its lead, by the lead's email address (null: no lead); whether it is
  * hidden (rule 14); and of a project whether it is listed for everyone (never a team's), its
- * place among the recommended ones (null: none), and whether it is a template (rule 47; not
- * of a quest nobody joins). Whoever is newly named lead becomes a member of the group,
+ * place among the recommended ones (null: none), whether it is a template, and the line on
+ * what it is a template for (rule 47; not of a quest nobody joins). Whoever is newly named lead becomes a member of the group,
  * whatever they were in it before; a lead who is replaced stays one. Naming the lead of a
  * local community makes it a local group (rule 48). A project anybody joins, a quest nobody
  * joins and a vacancy have no lead (lib/kinds.ts, `hasLead`), and a quest nobody joins is never
@@ -598,7 +599,7 @@ export function makeLocalGroup(
 export async function updateSettings(
   person: Person,
   groupId: string,
-  { slug, leadEmail, hidden, listed, recommended, template }: Partial<Settings>,
+  { slug, leadEmail, hidden, listed, recommended, template, templateLine }: Partial<Settings>,
 ): Promise<GroupPlace | 'unknown-lead' | 'address-taken' | null> {
   if (!isAdmin(person)) return null
   const group = await prisma.group.findUnique({
@@ -632,6 +633,7 @@ export async function updateSettings(
           leadId: isCommunity ? undefined : leadId,
           hidden: group.enrolls === null ? hidden : undefined,
           template: has ? template : undefined,
+          templateLine: has ? templateLine : undefined,
           listed: lists,
           recommended: has === 'all' ? recommended : undefined,
         },

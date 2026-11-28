@@ -92,11 +92,13 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   const applications = group.byApplication ? await listApplications(person, group.id) : null
   const reports = hasSteps(group.kind) ? await listReports(person, group.id) : null
   const fields = editedFieldsOf(group)
-  // What admins set of a project: Template, and of one that is no team's its listing too.
+  // What admins set of a project: Template with its line, and of one that is no team's its
+  // listing too.
   const has = person.isAdmin ? projectSettingsOf(group) : null
   const project = has
     ? {
         template: group.template,
+        templateLine: group.templateLine,
         ...(has === 'all' && { listed: group.listed, recommended: group.recommended }),
       }
     : undefined

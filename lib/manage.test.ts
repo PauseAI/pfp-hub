@@ -411,6 +411,23 @@ describe('readSettings', () => {
     }
   })
 
+  it('reads of a project the line on what it is a template for, one line, where the form has it', () => {
+    const line = ' Template for  a rally \r\n'
+    expect(readSettings(PROJECT, form({ slug: 'flyers', templateLine: line }))).toMatchObject({
+      templateLine: 'Template for a rally',
+    })
+    expect(readSettings(OF_TEAM, form({ slug: 'flyers', templateLine: '' }))).toMatchObject({
+      templateLine: '',
+    })
+    // A form opened before the hub had the line leaves it as it is; nor has a team one.
+    expect(readSettings(PROJECT, form({ slug: 'flyers' }))).not.toHaveProperty('templateLine')
+    expect(readSettings(TEAM, form({ slug: 'flyers', templateLine: line }))).not.toHaveProperty(
+      'templateLine',
+    )
+    const long = form({ slug: 'flyers', templateLine: 'x'.repeat(LINE_MAX + 1) })
+    expect(readSettings(PROJECT, long)).toBeNull()
+  })
+
   it('wants an address of lower-case letters, digits and hyphens, and an email address', () => {
     for (const slug of [
       '',

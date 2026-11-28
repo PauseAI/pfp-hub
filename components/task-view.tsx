@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { markTaskDone, takeTask, undoTaskDone } from '@/app/projects/actions'
+import { giveTaskBack, markTaskDone, takeTask, undoTaskDone } from '@/app/projects/actions'
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectTask } from '@/data/projects'
 import { groupPath, profilePath, stepPath, taskFormPath } from '@/lib/links'
@@ -17,10 +17,12 @@ import { button, Crumb, DoneLine, MetaItem, MetaList, PageHead, quietAction, tex
 // says so on that line, with Undo, and offers below it the next task: their own next one, else
 // the first that is open. Where the result is shows on a task that is done, to the project's
 // members and to whoever manages it (the vault's project ",get protest project template live on
-// the hub", Spec 11). Nothing changes once the project has ended, and whoever left the project
-// changes nothing of the tasks they had done there (rule 36). Whoever manages it gets Edit, the
-// task's form in Manage, while it runs. The address is the task's number among its project's
-// tasks, from 1 (app/projects/[slug]/[step]).
+// the hub", Spec 11). Until it is done, "Give this task back" stands beside Mark done, where
+// "Take this task" stood: it is open again (Spec 11.1 there). Nothing changes once the project
+// has ended, and whoever left the project changes nothing of the tasks they had done there
+// (rule 36); nobody is in a template, so its tasks' pages offer nobody any of it (rule 30).
+// Whoever manages it gets Edit, the task's form in Manage, while it runs. The address is the
+// task's number among its project's tasks, from 1 (app/projects/[slug]/[step]).
 
 export function TaskView({
   person,
@@ -63,11 +65,21 @@ export function TaskView({
       />
     )
   } else if (acts) {
-    // The button of the form around the result's field, below.
+    // The buttons of the form around the result's field, below; giving it back needs no result.
     actions = (
-      <button className={button.primary} data-testid="mark-done">
-        <Icon name="check" /> Mark done
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button className={button.primary} data-testid="mark-done">
+          <Icon name="check" /> Mark done
+        </button>
+        <button
+          formAction={giveTaskBack}
+          formNoValidate
+          className={button.secondary}
+          data-testid="give-back"
+        >
+          Give this task back
+        </button>
+      </div>
     )
   } else if (runs && isMember && !task.assignee && !task.done) {
     actions = (

@@ -154,8 +154,10 @@ function Field({ group, field }: { group: Shown; field: ContentField }) {
  * one's comes from its name; a vacancy's stays); the Discord channel, where `discord` says what the group has or gets: the
  * field itself is only for a channel that exists already (lib/discord.ts); of a project
  * (`project`: lib/manage.ts, `projectSettingsOf`) whether it is listed for everyone, its
- * place among the recommended ones, and whether it is a template (Spec 14.1); and whether the
- * group is hidden, which a quest nobody joins never is (rule 11).
+ * place among the recommended ones, and whether it is a template (Spec 14.1), with the line on
+ * its card in Resources that says what it is a template for (the vault's project ",get protest
+ * project template live on the hub", Spec 14.1); and whether the group is hidden, which a
+ * quest nobody joins never is (rule 11).
  */
 export function AdminFields({
   group,
@@ -239,12 +241,21 @@ export function AdminFields({
         </>
       )}
       {project?.template !== undefined && (
-        <CheckBox
-          name="template"
-          label="Template"
-          defaultChecked={project.template}
-          testId="template"
-        />
+        <>
+          <CheckBox
+            name="template"
+            label="Template"
+            defaultChecked={project.template}
+            testId="template"
+          />
+          <TextField
+            name="templateLine"
+            label="What it is a template for"
+            optional
+            defaultValue={project.templateLine ?? ''}
+            maxLength={LINE_MAX}
+          />
+        </>
       )}
       {group.enrolls === null && (
         <CheckBox

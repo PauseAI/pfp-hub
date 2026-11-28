@@ -541,6 +541,8 @@ export type Project = {
   /** Its place among the recommended projects. */
   recommended?: number
   template?: true
+  /** A template's line on its card in Resources: what it is a template for. */
+  templateLine?: string
   ended?: 'done' | 'cancelled'
   enrolls?: 'everyone' | 'communities'
   hidden?: true
@@ -1007,7 +1009,8 @@ export const PROJECTS: readonly Project[] = [
     members: ['rob', 'darnell'],
     ended: 'cancelled',
   },
-  // What "Create from template" copies (Spec 14.4): they stand in no list.
+  // What "Create from template" copies (Spec 14.4): they stand in no list, and Resources has
+  // them as cards for admins, each with its line.
   {
     slug: 'template-flyering',
     name: 'Flyering',
@@ -1015,6 +1018,7 @@ export const PROJECTS: readonly Project[] = [
     description: 'An hour or two with flyers where people walk slowly.',
     time: 'An hour or two',
     template: true,
+    templateLine: 'Template for a team’s first hour of flyering.',
     tasks: [
       {
         title: 'Pick a place and a time',
@@ -1042,6 +1046,7 @@ export const PROJECTS: readonly Project[] = [
     description: 'A table at a market, a library or a campus, with flyers and a sign-up sheet.',
     time: 'A morning',
     template: true,
+    templateLine: 'Template for a table at a market, a library or a campus.',
     tasks: [
       {
         title: 'Ask for a spot',
@@ -1070,6 +1075,7 @@ export const PROJECTS: readonly Project[] = [
     description: 'A film and a talk afterwards, for people who haven’t heard of us yet.',
     time: 'One evening, and some planning',
     template: true,
+    templateLine: 'Template for a film and a talk, for people new to us.',
     tasks: [
       {
         title: 'Pick the film and get the license to show it',

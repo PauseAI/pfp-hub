@@ -340,27 +340,59 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
       recommended: 2,
     })
 
-    await updateSettings(admin, merch.id, { listed: false, recommended: null, template: true })
-    expect(await row(merch)).toMatchObject({ listed: false, recommended: null, template: true })
+    await updateSettings(admin, merch.id, {
+      listed: false,
+      recommended: null,
+      template: true,
+      templateLine: 'Template for a merch table',
+    })
+    expect(await row(merch)).toMatchObject({
+      listed: false,
+      recommended: null,
+      template: true,
+      templateLine: 'Template for a merch table',
+    })
     // A template stands in no list, and its page opens for whoever manages it alone (rule 30).
     expect(await getProject(stranger, 'merch')).toBeNull()
 
     for (const person of [creator, lead, stranger]) {
-      expect(await updateSettings(person, merch.id, { listed: true, template: false })).toBeNull()
+      expect(
+        await updateSettings(person, merch.id, { listed: true, template: false, templateLine: '' }),
+      ).toBeNull()
     }
-    expect(await row(merch)).toMatchObject({ listed: false, template: true })
+    expect(await row(merch)).toMatchObject({
+      listed: false,
+      template: true,
+      templateLine: 'Template for a merch table',
+    })
   })
 
   it('never lists a team’s project, and sets none of them for a quest nobody joins', async () => {
-    await updateSettings(admin, teamProject.id, { listed: true, recommended: 1, template: true })
+    await updateSettings(admin, teamProject.id, {
+      listed: true,
+      recommended: 1,
+      template: true,
+      templateLine: 'Template for a newsletter',
+    })
     expect(await row(teamProject)).toMatchObject({
       listed: false,
       recommended: null,
       template: true,
+      templateLine: 'Template for a newsletter',
     })
     const start = await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone' })
-    await updateSettings(admin, start.id, { listed: false, recommended: 1, template: true })
-    expect(await row(start)).toMatchObject({ listed: true, recommended: null, template: false })
+    await updateSettings(admin, start.id, {
+      listed: false,
+      recommended: 1,
+      template: true,
+      templateLine: 'Template for nothing',
+    })
+    expect(await row(start)).toMatchObject({
+      listed: true,
+      recommended: null,
+      template: false,
+      templateLine: '',
+    })
   })
 
   it('has the admins decide a request to list a project: Accept lists it', async () => {
@@ -589,8 +621,14 @@ describe('rule 5: admins find what no list has', () => {
     }
   })
 
-  it('gives an admin every template, a hidden one marked so, and nobody else', async () => {
-    await createGroup({ kind: 'collab', template: true, slug: 'rally', name: 'Rally' })
+  it('gives an admin every template, a hidden one marked so, with its line, and nobody else', async () => {
+    await createGroup({
+      kind: 'collab',
+      template: true,
+      slug: 'rally',
+      name: 'Rally',
+      templateLine: 'Template for a rally',
+    })
     await createGroup({ kind: 'quest', template: true, slug: 'calls', name: 'Calls' })
     await createGroup({
       kind: 'collab',
@@ -605,11 +643,18 @@ describe('rule 5: admins find what no list has', () => {
       data: { template: true, name: 'Newsletter' },
     })
     await prisma.group.update({ where: { id: comms.id }, data: { hidden: true } })
+    const line = { templateLine: '' }
     expect(await listAllTemplates(admin)).toEqual([
-      { slug: 'calls', name: 'Calls', kind: 'quest', hidden: false },
-      { slug: 'flyering', name: 'Flyering', kind: 'collab', hidden: true },
-      { slug: 'newsletter', name: 'Newsletter', kind: 'collab', hidden: true },
-      { slug: 'rally', name: 'Rally', kind: 'collab', hidden: false },
+      { slug: 'calls', name: 'Calls', kind: 'quest', ...line, hidden: false },
+      { slug: 'flyering', name: 'Flyering', kind: 'collab', ...line, hidden: true },
+      { slug: 'newsletter', name: 'Newsletter', kind: 'collab', ...line, hidden: true },
+      {
+        slug: 'rally',
+        name: 'Rally',
+        kind: 'collab',
+        templateLine: 'Template for a rally',
+        hidden: false,
+      },
     ])
     // "Create from template" offers the two that are not hidden.
     expect((await listTemplates(lead)).map(({ slug }) => slug)).toEqual(['calls', 'rally'])

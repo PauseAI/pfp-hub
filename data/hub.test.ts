@@ -81,6 +81,7 @@ import {
   createProject,
   endProject,
   getProject,
+  giveTaskBack,
   listProjects,
   listTeamProjects,
   listEnrolling,
@@ -287,6 +288,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     requestListing: (person) => requestListing(person, 'theirs'),
     endProject: (person) => endProject(person, 'theirs', 'done'),
     takeTask: (person) => takeTask(person, taskId),
+    giveTaskBack: (person) => giveTaskBack(person, ownTaskId),
     setTaskDone: (person) => setTaskDone(person, ownTaskId, true, 'Here'),
     listTeams: async (person) =>
       Object.values(await listTeams(person))
