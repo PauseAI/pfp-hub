@@ -15,10 +15,17 @@ import type { Person } from './people'
 import { prisma } from './prisma'
 import { createProject, getProject } from './projects'
 import { editsAsMember } from './rules'
-import { createCommunity, getTeam, listOwnCommunities, listTeams, requestLocalGroup } from './teams'
+import {
+  createCommunity,
+  getTeam,
+  invitedTo,
+  listOwnCommunities,
+  listTeams,
+  requestLocalGroup,
+} from './teams'
 
-// One test per rule of teams (data/rules.ts, 39 to 43; the project ",create hub v2", Spec 12,
-// 14 and 15, P 17 to 19), on a small world: a local community in Asheville that its creator
+// One test per rule of teams (data/rules.ts, 39 to 43, and 52; the project ",create hub v2",
+// Spec 12, 14 and 15, P 17 to 19), on a small world: a local community in Asheville that its creator
 // made and one other is in; a local group in Greenville, which anyone joins with one click as
 // a community (since 2026-11-28), and a national team, which one applies to, each with its
 // lead; an admin; a neighbor 4 miles from the community who is in nothing; and somebody far
@@ -578,5 +585,47 @@ describe('rule 12: an application to lead a local group may name a local communi
     const outside = await createPerson({ name: 'Outside', standing: 'invited' })
     await createMembership(outside.id, community.id, 'member')
     expect(await listOwnCommunities(outside)).toEqual([])
+  })
+})
+
+describe('rule 52: a local group’s invite link offers it once in the hub, and lets nobody in (since 2026-11-29)', () => {
+  it('is for whoever is in a local group, forming or established, that is not hidden', async () => {
+    expect((await getTeam(creator, 'asheville'))?.invites).toBe(true)
+    expect((await getTeam(groupLead, 'greenville'))?.invites).toBe(true)
+    // Not for whoever is not in it, an admin too, nor in a national team, which takes applications.
+    expect((await getTeam(neighbor, 'asheville'))?.invites).toBe(false)
+    expect((await getTeam(admin, 'greenville'))?.invites).toBe(false)
+    expect((await getTeam(teamLead, 'comms'))?.invites).toBe(false)
+    // A hidden one nobody joins: none, also for its lead, who still sees it.
+    await prisma.group.update({ where: { id: group.id }, data: { hidden: true } })
+    expect((await getTeam(groupLead, 'greenville'))?.invites).toBe(false)
+  })
+
+  it('offers the group to whoever is in the hub and in it neither as a member nor as its lead', async () => {
+    expect(await invitedTo(neighbor, 'asheville')).toEqual({
+      kind: 'local_community',
+      name: 'Asheville for a Pause',
+      slug: 'asheville',
+    })
+    expect(await invitedTo(far, 'greenville')).toMatchObject({ kind: 'local_group' })
+    expect(await invitedTo(admin, 'greenville')).not.toBeNull()
+    // Joined, it is offered no more.
+    expect(await joinOpen(neighbor, 'asheville')).not.toBeNull()
+    expect(await invitedTo(neighbor, 'asheville')).toBeNull()
+    expect(await invitedTo(member, 'asheville')).toBeNull()
+    expect(await invitedTo(groupLead, 'greenville')).toBeNull()
+    await prisma.membership.deleteMany({ where: { userId: groupLead.id } })
+    expect(await invitedTo(groupLead, 'greenville')).toBeNull()
+  })
+
+  it('offers nothing one applies to, nothing hidden, and nothing to whoever is outside the hub', async () => {
+    expect(await invitedTo(neighbor, 'comms')).toBeNull()
+    expect(await invitedTo(neighbor, 'no-such-group')).toBeNull()
+    for (const standing of ['signed_up', 'onboarded', 'invited', 'applied'] as const) {
+      expect(await invitedTo(await createPerson({ standing }), 'asheville')).toBeNull()
+    }
+    await prisma.group.update({ where: { id: group.id }, data: { hidden: true } })
+    expect(await invitedTo(neighbor, 'greenville')).toBeNull()
+    expect(await invitedTo(admin, 'greenville')).toBeNull()
   })
 })

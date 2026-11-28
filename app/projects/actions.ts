@@ -23,6 +23,7 @@ import {
   readApplication,
 } from '@/lib/applications'
 import { syncRolesLogged } from '@/lib/discord'
+import { forgetGroupInvite, groupInvite } from '@/lib/group-invite'
 import { tellAdminsOfRequest } from '@/lib/hub'
 import { applyPath, groupPath, newProjectPath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
 import { readResult } from '@/lib/manage'
@@ -37,12 +38,18 @@ import { lines, oneLine } from '@/lib/text'
 // show too (the cards of Projects): `revalidatePath` makes the browser fetch every page
 // afresh, also on the way back.
 
-/** The Join button of what anybody joins (rule 7): in at once. */
+/**
+ * The Join button of what anybody joins (rule 7): in at once. An invitation to it, below the
+ * top bar, whose Join this is too, is done with (rule 52).
+ */
 export async function join(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const group = await joinOpen(person, oneLine(formData.get('slug')))
-  // A member from here on: their Discord role begins, where the group carries one.
-  if (group) after(() => syncRolesLogged(person.id))
+  if (group) {
+    // A member from here on: their Discord role begins, where the group carries one.
+    after(() => syncRolesLogged(person.id))
+    if ((await groupInvite()) === group.slug) await forgetGroupInvite()
+  }
   revalidatePath('/', 'layout')
   redirect(group ? groupPath(group) : '/')
 }

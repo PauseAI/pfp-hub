@@ -99,7 +99,14 @@ import {
 } from './projects'
 import { countAllWaiting, decideGroupRequest, listGroupRequests } from './requests'
 import { createSignInToken, redeemSignInToken } from './sign-in-links'
-import { createCommunity, getTeam, listOwnCommunities, listTeams, requestLocalGroup } from './teams'
+import {
+  createCommunity,
+  getTeam,
+  invitedTo,
+  listOwnCommunities,
+  listTeams,
+  requestLocalGroup,
+} from './teams'
 
 // One test per rule of who is in the hub (data/rules.ts, 22 to 28; the project ",create hub
 // v2", Spec 6 to 11), on a small world: an admin; a member who leads a local group; and
@@ -310,6 +317,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     createCommunity: (person) => createCommunity(person, { town: 'Mine', description: '' }),
     requestLocalGroup: (person) => requestLocalGroup(person, 'their-community', person.id, 'Mine'),
     listOwnCommunities: (person) => listOwnCommunities(person),
+    // A local group they are not in (rule 52).
+    invitedTo: (person) => invitedTo(person, 'another-group'),
     // Manage and the admins' one list (rules 44 to 48, 51).
     makeTeamMember: (person) => makeTeamMember(person, group.id, member.id),
     // Someone in the hub who is not in the group: the admin.
@@ -373,6 +382,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       })
       await prisma.group.update({ where: { id: group.id }, data: { leadId: outsider.id } })
       await createGroup({ kind: 'quest', byApplication: false, slug: 'open-two' })
+      await createGroup({ kind: 'local_group', byApplication: false, slug: 'another-group' })
       await createGroup({ kind: 'quest', byApplication: true, slug: 'by-application' })
       await createMembership(outsider.id, group.id, 'member')
       await createMembership(outsider.id, open.id, 'member')
