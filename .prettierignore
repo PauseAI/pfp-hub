@@ -7,3 +7,4 @@ lib/zip3-states.json
 lib/zip-centroids.json
 lib/zip-towns.json
 *.md
+app/resources/comms-strategy/comms-strategy.html

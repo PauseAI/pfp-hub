@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { getSessionCookie } from 'better-auth/cookies'
 import { NextResponse, type NextRequest } from 'next/server'
 import { auth } from '@/lib/auth'
-import { contentSecurityPolicy, CSP_HEADER } from '@/lib/csp'
+import { CSP_HEADER, policyOf } from '@/lib/csp'
 import { ASKED_FOR } from '@/lib/links'
 
 /**
@@ -12,12 +12,13 @@ import { ASKED_FOR } from '@/lib/links'
  * 1. It tells the page which address was asked for: whoever has to sign in first is sent on
  *    to it afterwards (`requirePerson`).
  * 2. It makes the nonce of this page's Content-Security-Policy (lib/csp.ts) and sends the
- *    policy to the browser, and to Next, which puts the nonce on its own scripts.
+ *    policy to the browser, and to Next, which puts the nonce on its own scripts. A file page
+ *    (the comms strategy) gets a policy of its own, without a nonce.
  * 3. It keeps sessions sliding (Spec 5: 90 days from the last visit). Reading a session that
  *    has not been extended for a day extends it and re-issues its cookie.
  */
 export async function proxy(request: NextRequest) {
-  const policy = contentSecurityPolicy(randomBytes(16).toString('base64'))
+  const policy = policyOf(request.nextUrl.pathname, randomBytes(16).toString('base64'))
   const headers = new Headers(request.headers)
   headers.set(ASKED_FOR, request.nextUrl.pathname + request.nextUrl.search)
   headers.set('content-security-policy', policy)

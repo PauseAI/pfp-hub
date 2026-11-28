@@ -41,6 +41,37 @@ export function contentSecurityPolicy(nonce: string): string {
   ].join('; ')
 }
 
+/**
+ * The pages that are an HTML file of their own, served as it was made instead of built by the
+ * hub: the comms strategy (README, People and Resources, 7). Such a file brings its script
+ * and styles inline and its fonts from Google Fonts, which the hub's policy blocks.
+ */
+const FILE_PAGES: readonly string[] = ['/resources/comms-strategy']
+
+/**
+ * The policy of a file page: its own inline script and styles, Google Fonts' stylesheet and
+ * fonts, `data:` images, and nothing else; nothing frames it, and it posts nowhere. `sandbox`
+ * gives the page an origin of its own, so its script reaches nothing of the hub: no cookie,
+ * no request with the session, no other window of the hub.
+ */
+export const FILE_PAGE_POLICY = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline' https://fonts.googleapis.com",
+  'font-src https://fonts.gstatic.com',
+  'img-src data:',
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+  'sandbox allow-scripts',
+  `report-uri ${REPORT_PATH}`,
+].join('; ')
+
+/** The policy of the page at `path`: a file page's, else the hub's with this request's nonce. */
+export function policyOf(path: string, nonce: string): string {
+  return FILE_PAGES.includes(path) ? FILE_PAGE_POLICY : contentSecurityPolicy(nonce)
+}
+
 /** A report is a few hundred bytes plus the policy it quotes. */
 const REPORT_MAX_BYTES = 8 * 1024
 // A page that breaks sends a handful. More from one caller says nothing new.
