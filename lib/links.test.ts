@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { applyPath, groupPath, pageAfterSignIn, withNext } from './links'
+import {
+  applyPath,
+  groupPath,
+  pageAfterSignIn,
+  stepFormPath,
+  taskFormPath,
+  withNext,
+} from './links'
 
 // Anybody can write a link to the sign-in page with a `next` of their own, and mail it to
 // somebody who trusts the hub's address: wherever it is read, `next` is a page of the hub or
@@ -102,5 +109,29 @@ describe('the address of a group’s page', () => {
     expect(groupPath(leading)).toBe('/teams/lead')
     expect(applyPath(leading)).toBe('/teams/lead')
     expect(groupPath({ kind: 'vacancy', slug: 'media-outreach-lead' })).toBe('/applications')
+  })
+})
+
+// Manage's lines and "Add a step" or "Add a task" open the form there; the same buttons on a
+// project's page open a new one's that leads back to that page, and is a page that signing in
+// leads on to as much as Manage's.
+describe('the address of a step’s or a task’s form', () => {
+  const group = { slug: 'town-halls' }
+  const id = '0b0e7c0a-6d0c-4d2e-9a53-2f5d7c1b9e11'
+
+  it('names the step or task, or none for a new one', () => {
+    expect(stepFormPath(group)).toBe('/manage/town-halls/step')
+    expect(stepFormPath(group, id)).toBe(`/manage/town-halls/step?id=${id}`)
+    expect(taskFormPath(group)).toBe('/manage/town-halls/task')
+    expect(taskFormPath(group, id)).toBe(`/manage/town-halls/task?id=${id}`)
+  })
+
+  it('says so where the project’s page opened it', () => {
+    expect(stepFormPath(group, undefined, true)).toBe('/manage/town-halls/step?from=page')
+    expect(taskFormPath(group, '', true)).toBe('/manage/town-halls/task?from=page')
+    expect(taskFormPath(group, id, true)).toBe(`/manage/town-halls/task?id=${id}&from=page`)
+    expect(pageAfterSignIn(taskFormPath(group, undefined, true))).toBe(
+      '/manage/town-halls/task?from=page',
+    )
   })
 })

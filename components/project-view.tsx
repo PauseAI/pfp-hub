@@ -6,7 +6,15 @@ import type { ProjectPage } from '@/data/projects'
 import { discordOn } from '@/lib/discord'
 import { env } from '@/lib/env'
 import { eventDayLabel, firstNameOf, minutesLabel } from '@/lib/format'
-import { applyPath, groupPath, managePath, profilePath, stepPath } from '@/lib/links'
+import {
+  applyPath,
+  groupPath,
+  managePath,
+  profilePath,
+  stepFormPath,
+  stepPath,
+  taskFormPath,
+} from '@/lib/links'
 import { DiscordNotice } from './discord'
 import { EventMark, KIND } from './group-cards'
 import { HubFrame } from './hub-frame'
@@ -34,8 +42,9 @@ import {
 // (`ProjectPage`): a member marks steps done, takes tasks and has the Discord channel; whoever
 // is not in it has the one way in (`way`); its creator invites people while it is unlisted,
 // asks to list it, and ends it at the foot. The link back leads to its team, where it has one.
-// Whoever manages it gets Manage beside it, with the number of applications that wait.
-// Nothing here asks who the person is.
+// Whoever manages it gets Manage beside it, with the number of applications that wait, and
+// while it runs "Add a step" or "Add a task" below the list (Spec 14.1). Nothing here asks who
+// the person is.
 
 export function ProjectView({
   person,
@@ -277,18 +286,31 @@ function MainAction({ project }: { project: ProjectPage }) {
  * calendar mark and its day below its title, and RSVP in place of Start; a workshop says that
  * there is a recording too. An event whose day has passed says "Past event", and is nobody's
  * next step; nor is the optional step (Get started's that connects Discord: Spec 14.2), which
- * says so below its title and counts for nothing in the bar (`progressOf`).
+ * says so below its title and counts for nothing in the bar (`progressOf`). Below them "Add a
+ * step" for whoever manages it (`Add`).
  */
 function Steps({ project }: { project: ProjectPage }) {
   const { steps } = project
-  if (steps.length === 0) return null
   const isMember = project.membership === 'member'
+  const title = isMember ? 'Your steps' : 'Steps'
+  const add = addsTo(project) ? (
+    <Add href={stepFormPath(project, undefined, true)} testId="add-step">
+      Add a step
+    </Add>
+  ) : null
+  if (steps.length === 0) {
+    return add ? (
+      <Block title={title} id="steps" testId="steps">
+        {add}
+      </Block>
+    ) : null
+  }
   const progress = progressOf(steps)
   const next = isMember && !project.ended ? progress.next : null
   const percent = progress.of > 0 ? Math.round((100 * progress.done) / progress.of) : 100
 
   return (
-    <Block title={isMember ? 'Your steps' : 'Steps'} testId="steps">
+    <Block title={title} id="steps" testId="steps">
       {isMember && (
         <div
           className="mb-3 h-2 bg-line"
@@ -298,7 +320,7 @@ function Steps({ project }: { project: ProjectPage }) {
           <span className="block h-full bg-ink" style={{ width: `${percent}%` }} />
         </div>
       )}
-      <ol className="border-2 border-ink bg-paper">
+      <ol className={`border-2 border-ink bg-paper ${add ? 'mb-4' : ''}`}>
         {steps.map((step, index) => {
           const isDone = isMember && step.done
           const isNext = step.id === next?.id
@@ -375,6 +397,7 @@ function Steps({ project }: { project: ProjectPage }) {
           )
         })}
       </ol>
+      {add}
     </Block>
   )
 }
@@ -382,13 +405,25 @@ function Steps({ project }: { project: ProjectPage }) {
 /**
  * A collab's tasks (P 15.2), each with who has it, or "Open", and whether it is done, each
  * opening its own page (components/task-view.tsx), where a member takes it and whoever has it
- * marks it done. A member's own that is not done stands out, as their next step does.
+ * marks it done. A member's own that is not done stands out, as their next step does. Below
+ * them "Add a task" for whoever manages it (`Add`).
  */
 function Tasks({ project }: { project: ProjectPage }) {
-  if (project.tasks.length === 0) return null
+  const add = addsTo(project) ? (
+    <Add href={taskFormPath(project, undefined, true)} testId="add-task">
+      Add a task
+    </Add>
+  ) : null
+  if (project.tasks.length === 0) {
+    return add ? (
+      <Block title="Tasks" id="tasks" testId="tasks">
+        {add}
+      </Block>
+    ) : null
+  }
   return (
-    <Block title="Tasks" testId="tasks">
-      <ul className="border-2 border-ink bg-paper">
+    <Block title="Tasks" id="tasks" testId="tasks">
+      <ul className={`border-2 border-ink bg-paper ${add ? 'mb-4' : ''}`}>
         {project.tasks.map((task, index) => {
           const toDo = task.mine && !task.done && !project.ended
           return (
@@ -428,6 +463,27 @@ function Tasks({ project }: { project: ProjectPage }) {
           )
         })}
       </ul>
+      {add}
     </Block>
+  )
+}
+
+/**
+ * Whether the page has "Add a step" or "Add a task": for whoever manages the project (Spec
+ * 14.1), while it runs, as its Manage has a collab's tasks (rule 45).
+ */
+function addsTo(project: ProjectPage): boolean {
+  return project.canManage && !project.ended
+}
+
+/**
+ * "Add a step" or "Add a task": the form of a new one in Manage, which leads back to this
+ * page, where it stands at the end of the list. In ink, as Manage's own are (rule 5).
+ */
+function Add({ href, testId, children }: { href: string; testId: string; children: string }) {
+  return (
+    <Link href={href} className={button.tool} data-testid={testId}>
+      {children}
+    </Link>
   )
 }
