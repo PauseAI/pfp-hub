@@ -37,18 +37,22 @@ export function CardStudio({
   const canvases = useRef<(HTMLCanvasElement | null)[]>([])
 
   const values = useMemo(() => ({ ...cardDefaults(), ...edited }), [edited])
-  // The Navy style's wordmark, white, for the red top bar.
+  // The Navy style's wordmark, white, for side 2's red top bar, and the White style's for side 1's white.
   const logo = useMemo(
     () => (fontsReady ? wordmark(getTheme('navy').wordmark) : null),
     [fontsReady],
   )
+  const logoOnPaper = useMemo(
+    () => (fontsReady ? wordmark(getTheme('white').wordmark) : null),
+    [fontsReady],
+  )
   // The first name and email are required: the downloads wait for them, and say what is missing.
   const missing = cardMissing(values)
-  const ready = !busy && !missing && Boolean(logo)
+  const ready = !busy && !missing && Boolean(logo && logoOnPaper)
 
   // The live preview of both sides, redrawn whenever anything changes.
   useEffect(() => {
-    if (!logo) return
+    if (!logo || !logoOnPaper) return
     const found: LintIssue[] = []
     CARD_SIDES.forEach(({ face }, i) => {
       const canvas = canvases.current[i]
@@ -58,17 +62,25 @@ export function CardStudio({
         face,
         values,
         logo,
+        logoOnPaper,
         maxSide: PREVIEW_MAX_SIDE,
       })
       for (const issue of result.issues)
         if (!found.some((f) => f.id === issue.id)) found.push(issue)
     })
     setIssues((before) => (sameIssues(before, found) ? before : found))
-  }, [logo, values])
+  }, [logo, logoOnPaper, values])
 
   function side(face: CardFace, bleed: boolean): HTMLCanvasElement {
     const c = document.createElement('canvas')
-    renderCardFace(c, { format: CARD_FORMAT, face, values, logo: logo!, bleed })
+    renderCardFace(c, {
+      format: CARD_FORMAT,
+      face,
+      values,
+      logo: logo!,
+      logoOnPaper: logoOnPaper!,
+      bleed,
+    })
     return c
   }
 

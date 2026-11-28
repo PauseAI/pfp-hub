@@ -31,8 +31,13 @@ export interface Theme {
   onAccent: string
   /** Accent colour that is safe to use as text on `bg`. */
   accentText: string
-  /** The title's last line, as the wordmark ends in red: red where it reads (`drawTitle` in templates.ts). */
-  emphasis: string
+  /** An event's day and time, below its title. */
+  date: string
+  /**
+   * A bar along the top edge, as the website has its red top bar: on White, the red in balance with the navy title
+   * (README, Materials).
+   */
+  bar?: string
   /** The wordmark in colours that read where it stands: on `bg`, or on the band. */
   wordmark: WordmarkColors
   /**
@@ -44,7 +49,7 @@ export interface Theme {
    * Darker small-text colours for when a photo sits behind the text. A tinted photo is darker and busier than the
    * plain style colour, so colours that pass on `bg` alone can fail over it (measured by the contrast check).
    */
-  onPhoto?: { muted?: string; accentText?: string }
+  onPhoto?: { muted?: string; accentText?: string; date?: string }
 }
 
 // The website's and the hub's colours (peopleforapause.org; app/globals.css). Navy and red in about equal parts,
@@ -56,7 +61,7 @@ const RED_LIGHT = '#ff8e9b'
 export const INK = '#1b2232'
 export const PAPER = '#FFFFFF'
 /** The hub's muted text, and a darker one for over a photo. */
-const MUTED = '#5a6172'
+export const MUTED = '#5a6172'
 const MUTED_ON_PHOTO = '#343a48'
 
 export const THEMES: Theme[] = [
@@ -65,26 +70,26 @@ export const THEMES: Theme[] = [
     label: 'White',
     bg: PAPER,
     text: NAVY,
-    emphasis: RED,
+    bar: RED,
     muted: MUTED,
     accent: RED,
     onAccent: PAPER,
     accentText: RED,
+    date: RED,
     wordmark: { first: NAVY, second: RED },
-    // Red reads on plain white only, so small text turns to navy over a photo.
-    onPhoto: { muted: MUTED_ON_PHOTO, accentText: NAVY },
+    // Red reads on plain white only, so small text and the date turn to navy over a photo.
+    onPhoto: { muted: MUTED_ON_PHOTO, accentText: NAVY, date: NAVY },
   },
   {
     id: 'navy',
     label: 'Navy',
     bg: NAVY,
     text: PAPER,
-    // The bands hold the red: light red would read as pink at a title's size.
-    emphasis: PAPER,
     muted: '#d3dbf0',
     accent: RED,
     onAccent: PAPER,
     accentText: RED_LIGHT,
+    date: PAPER,
     // On the red band: the website's red top bar has its name in white.
     wordmark: { first: PAPER, second: PAPER },
     band: { fill: RED, text: PAPER, accent: PAPER, onAccent: RED },
