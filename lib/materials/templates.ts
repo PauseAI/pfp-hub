@@ -380,13 +380,8 @@ export function drawLogoCover(a: DrawArgs, title = '') {
   const { ctx } = a
   const clear = !!a.photo && a.photoSettings.visible >= 1
   const r = logoCoverRect(a.width, a.height, aspectOf(a.logo))
-  ctx.save()
-  if (clear) darkShadow(ctx, r.h)
-  ctx.drawImage(a.logo.source, r.x, r.y, r.w, r.h)
-  ctx.restore()
-
-  if (!title.trim()) return
-  const length = title.trim().length
+  const text = title.trim()
+  const length = text.length
   if (length > LOGO_COVER_TITLE_CHARS) {
     a.lint?.add({
       id: 'cover-title-long',
@@ -396,14 +391,30 @@ export function drawLogoCover(a: DrawArgs, title = '') {
   }
   const u = Math.sqrt(a.width * a.height) / 1000
   const gap = 44 * u
-  const fit = fitText(headlineMeasure(ctx), title, {
-    maxWidth: a.width - 2 * r.x,
-    maxHeight: Math.max(0, r.y - gap - r.x),
-    maxFont: 130 * u,
-    minFont: 56 * u,
-    lineHeight: 1,
-  })
-  const y = r.y - gap - fit.height
+  const fit = text
+    ? fitText(headlineMeasure(ctx), title, {
+        maxWidth: a.width - 2 * r.x,
+        maxHeight: Math.max(0, r.y - gap - r.x),
+        maxFont: 130 * u,
+        minFont: 56 * u,
+        lineHeight: 1,
+      })
+    : null
+  const y = fit ? r.y - gap - fit.height : r.y
+  // A style with bands has the wordmark and the title on one, reaching as far above them as the edge is below.
+  const band = clear ? undefined : a.theme.band
+  const on = band ? onBand(a, band) : a
+  if (band) {
+    const top = y - (a.height - r.y - r.h)
+    ctx.fillStyle = band.fill
+    ctx.fillRect(0, top, a.width, a.height - top)
+  }
+  ctx.save()
+  if (clear) darkShadow(ctx, r.h)
+  ctx.drawImage(a.logo.source, r.x, r.y, r.w, r.h)
+  ctx.restore()
+  if (!fit) return
+
   ctx.save()
   setHeadlineFont(ctx, fit.fontSize)
   if (clear) {
@@ -414,8 +425,7 @@ export function drawLogoCover(a: DrawArgs, title = '') {
     darkShadow(ctx, fit.fontSize)
     fit.lines.forEach((line, i) => ctx.fillText(line, r.x, y + i * fit.lineHeightPx))
   } else {
-    ctx.fillStyle = a.theme.text
-    drawLines(a, fit.lines, r.x, y, fit.lineHeightPx)
+    drawTitle(on, fit.lines, r.x, y, fit.lineHeightPx)
   }
   ctx.restore()
 }
