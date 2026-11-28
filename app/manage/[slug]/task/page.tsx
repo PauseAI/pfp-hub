@@ -19,14 +19,16 @@ import { requireInHub } from '@/lib/session'
 import { deleteTask, saveTask } from '../actions'
 
 // A collab's task's form in Manage (the project ",create hub v2", Spec 14.1; rule 45), while the
-// project runs: its title; whose it is, one of the project's members or open; its due date (not
-// a template's, whose copies get none); whether it is done, and where its result is, which
-// whoever marked it done wrote and ticking Done here needs none of (the vault's project ",get
-// protest project template live on the hub", Spec 11 and 18); its how-to, which its page shows;
-// and its steps, one to a line, which whoever has it ticks on its page (Spec 17 there). With
-// `?id=` the task of that id, to change or to remove; without, a new one, which goes to the end
-// of the list and is not done. With `?from=page` it was opened by "Add a task" on the project's
-// page, and leads back there.
+// project runs: its title; whose it is, one of the project's members or open; its due date;
+// whether it is done, and where its result is, which whoever marked it done wrote and ticking
+// Done here needs none of (the vault's project ",get protest project template live on the
+// hub", Spec 11 and 18); its how-to, which its page shows; and its steps, one to a line, which
+// whoever has it ticks on its page (Spec 17 there). A template's task is nobody's and not done,
+// and its copies get no due date: its form has its title, how-to and steps alone (since
+// 2026-11-28), and saving it makes it nobody's and not done, as one of a project that was made
+// a template may not be. With `?id=` the task of that id, to change or to remove; without, a
+// new one, which goes to the end of the list and is not done. With `?from=page` it was opened
+// by "Add a task" on the project's page, and leads back there.
 export default async function TaskFormPage({
   params,
   searchParams,
@@ -38,7 +40,9 @@ export default async function TaskFormPage({
   const index = group.tasks.findIndex((task) => task.id === id)
   const task = index < 0 ? null : group.tasks[index]
   if (id !== undefined && !task) notFound()
-  const members = (await listMembers(person, group.id)) ?? []
+  // Whose it is, its due date, whether it is done and its result: a project's, not a template's.
+  const status = !group.template
+  const members = status ? ((await listMembers(person, group.id)) ?? []) : []
   const fromPage = from === 'page'
   const back = `${fromPage ? groupPath(group) : managePath(group)}#tasks`
 
@@ -63,11 +67,13 @@ export default async function TaskFormPage({
             of={{
               title: task.title,
               body: task.body,
-              assigneeId: task.assigneeId,
-              done: task.done,
-              result: task.result,
               steps: task.steps,
-              due: task.due,
+              ...(status && {
+                assigneeId: task.assigneeId,
+                done: task.done,
+                result: task.result,
+                due: task.due,
+              }),
             }}
           />
         )}
@@ -79,35 +85,37 @@ export default async function TaskFormPage({
           pattern={NOT_BLANK}
           maxLength={LINE_MAX}
         />
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="assignee" className="text-[17px] font-bold">
-            Whose it is
-          </label>
-          <select
-            id="assignee"
-            name="assigneeId"
-            defaultValue={task?.assigneeId ?? ''}
-            className="input-box w-full cursor-pointer px-3 py-2.5 leading-[1.45]"
-            data-testid="task-assignee"
-          >
-            <option value="">Open</option>
-            {members.map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        {!group.template && (
-          <TextField
-            name="due"
-            label="Due date"
-            type="date"
-            optional
-            defaultValue={task?.due ?? ''}
-          />
+        {status && (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="assignee" className="text-[17px] font-bold">
+                Whose it is
+              </label>
+              <select
+                id="assignee"
+                name="assigneeId"
+                defaultValue={task?.assigneeId ?? ''}
+                className="input-box w-full cursor-pointer px-3 py-2.5 leading-[1.45]"
+                data-testid="task-assignee"
+              >
+                <option value="">Open</option>
+                {members.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <TextField
+              name="due"
+              label="Due date"
+              type="date"
+              optional
+              defaultValue={task?.due ?? ''}
+            />
+          </>
         )}
-        {task && (
+        {task && status && (
           <>
             <CheckBox name="done" label="Done" defaultChecked={task.done} testId="task-done" />
             <TextArea

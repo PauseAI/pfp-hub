@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
 import {
   giveTaskBack,
   markTaskDone,
@@ -15,7 +16,18 @@ import { TextArea } from './form'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
 import { Markdown } from './markdown'
-import { button, Crumb, DoneLine, MetaItem, MetaList, PageHead, quietAction, textLink } from './ui'
+import { tabOf, TaskFacts } from './project-view'
+import {
+  button,
+  Crumb,
+  DoneLine,
+  Empty,
+  MetaItem,
+  MetaList,
+  PageHead,
+  quietAction,
+  textLink,
+} from './ui'
 
 // A collab's task's page (the project ",create hub v2", Spec 14.1; P 15.2), as a quest's step
 // has one, for whoever may open its project: its title, whose it is, the day it is due, its
@@ -29,9 +41,10 @@ import { button, Crumb, DoneLine, MetaItem, MetaList, PageHead, quietAction, tex
 // (Spec 11 there). Until it is done, "Give this task back" stands beside Mark done, where "Take
 // this task" stood: it is open again (Spec 11.1 there). Nothing changes once the project has
 // ended, and whoever left the project changes nothing of the tasks they had done there (rule
-// 36); nobody is in a template, so its tasks' pages offer nobody any of it (rule 30). Whoever
-// manages it gets Edit, the task's form in Manage, while it runs. The address is the task's
-// number among its project's tasks, from 1 (app/projects/[slug]/[step]).
+// 36); nobody is in a template, so its tasks' pages offer nobody any of it (rule 30), and say
+// nothing of whose a task is, whether it is done, or of its steps' ticks (since 2026-11-28).
+// Whoever manages it gets Edit, the task's form in Manage, while it runs. The address is the
+// task's number among its project's tasks, from 1 (components/step-view.tsx).
 
 export function TaskView({
   person,
@@ -110,7 +123,7 @@ export function TaskView({
   )
 
   return (
-    <HubFrame person={person} tab="projects">
+    <HubFrame person={person} tab={tabOf(project)}>
       <Crumb
         href={groupPath(project)}
         aside={
@@ -128,35 +141,39 @@ export function TaskView({
         eyebrow={`Task ${project.tasks.indexOf(task) + 1} of ${project.tasks.length}`}
         title={task.title}
       >
-        <MetaList>
-          <MetaItem icon="user">
-            {task.assignee ? (
-              <Link
-                href={profilePath(task.assignee.id)}
-                className={textLink}
-                data-testid="assignee"
-              >
-                {task.mine ? 'You' : task.assignee.name}
-              </Link>
-            ) : (
-              <span data-testid="assignee">Open</span>
-            )}
-          </MetaItem>
-          {task.due && (
-            <MetaItem icon="calendar">
-              <span data-testid="due">{dueLabel(task.due)}</span>
+        {!project.template && (
+          <MetaList>
+            <MetaItem icon="user">
+              {task.assignee ? (
+                <Link
+                  href={profilePath(task.assignee.id)}
+                  className={textLink}
+                  data-testid="assignee"
+                >
+                  {task.mine ? 'You' : task.assignee.name}
+                </Link>
+              ) : (
+                <span data-testid="assignee">Open</span>
+              )}
             </MetaItem>
-          )}
-          {task.done && !acts && <MetaItem icon="check">Done</MetaItem>}
-        </MetaList>
+            {task.due && (
+              <MetaItem icon="calendar">
+                <span data-testid="due">{dueLabel(task.due)}</span>
+              </MetaItem>
+            )}
+            {task.done && !acts && <MetaItem icon="check">Done</MetaItem>}
+          </MetaList>
+        )}
       </PageHead>
       {task.body && (
         <div data-testid="how-to">
           <Markdown>{task.body}</Markdown>
         </div>
       )}
-      {task.steps.length > 0 && <TaskSteps steps={task.steps} ticks={ticks} />}
-      {task.done && task.result && <TaskResult result={task.result} />}
+      {task.steps.length > 0 && (
+        <TaskSteps steps={task.steps} ticks={ticks} marks={!project.template} />
+      )}
+      {task.done && task.result && !project.template && <TaskResult result={task.result} />}
       {acts && !task.done ? (
         <form action={markTaskDone} className="mt-9">
           {taskId}
@@ -196,18 +213,20 @@ export function TaskResult({ result }: { result: string }) {
 
 /**
  * A task's steps, short lines with no pages of their own, each with its mark (the vault's
- * project ",get protest project template live on the hub", Spec 17). Where the person ticks
- * them (`ticks`), each is a button of a form of its own, which ticks it or unticks it and
- * leads back here, to the steps (`id`; none where several tasks stand on one page). Ticking
- * them marks nothing done.
+ * project ",get protest project template live on the hub", Spec 17), but a template's, which
+ * nobody ticks (`marks`: since 2026-11-28). Where the person ticks them (`ticks`), each is a
+ * button of a form of its own, which ticks it or unticks it and leads back here, to the steps
+ * (`id`; none where several tasks stand on one page). Ticking them marks nothing done.
  */
 export function TaskSteps({
   steps,
   ticks,
+  marks = true,
   id = 'steps',
 }: {
   steps: ProjectTask['steps']
   ticks: boolean
+  marks?: boolean
   id?: string
 }) {
   return (
@@ -215,21 +234,24 @@ export function TaskSteps({
       <p className="text-[17px] font-bold">Steps</p>
       <ul className="mt-2 panel overflow-hidden">
         {steps.map((step) => {
+          const done = marks && step.done
           const line = (
             <>
-              <span
-                className={`grid size-6 flex-none place-items-center rounded-full border-2 bg-paper ${step.done ? 'border-ink text-ink' : 'border-line-strong'}`}
-              >
-                {step.done && <Icon name="check" />}
-              </span>
-              <span className={step.done ? 'text-muted' : undefined}>{step.title}</span>
+              {marks && (
+                <span
+                  className={`grid size-6 flex-none place-items-center rounded-full border-2 bg-paper ${done ? 'border-ink text-ink' : 'border-line-strong'}`}
+                >
+                  {done && <Icon name="check" />}
+                </span>
+              )}
+              <span className={done ? 'text-muted' : undefined}>{step.title}</span>
             </>
           )
           return (
             <li
               key={step.id}
               className="border-line not-first:border-t"
-              data-testid={step.done ? 'task-step-done' : 'task-step'}
+              data-testid={done ? 'task-step-done' : 'task-step'}
             >
               {ticks ? (
                 <form action={tickTaskStep}>
@@ -251,5 +273,59 @@ export function TaskSteps({
         })}
       </ul>
     </section>
+  )
+}
+
+/**
+ * A collab's tasks all in full, one below the other, to read (the vault's project ",get protest
+ * project template live on the hub", Spec 19; since 2026-11-28), for whoever may open the
+ * project, a template's too (`allTasksPath`): each task's title, which opens its page, whose it
+ * is, whether it is done or else the day it is due, its how-to, its steps, ticked or not, and
+ * where its result is, to whoever reads results (rule 31); of a template's, as on their pages,
+ * none of whose they are, done or ticked. Nothing is done here: a task is taken, ticked and
+ * marked done on its own page. The project's page leads here from below its tasks.
+ */
+export function AllTasksView({ person, project }: { person: Person; project: ProjectPage }) {
+  if (project.kind !== 'collab') notFound()
+  const { tasks, template } = project
+
+  return (
+    <HubFrame person={person} tab={tabOf(project)}>
+      <Crumb href={groupPath(project)}>{project.name}</Crumb>
+      <PageHead
+        eyebrow={tasks.length === 1 ? '1 task' : `All ${tasks.length} tasks`}
+        title={project.name}
+      />
+      {tasks.length === 0 && <Empty testId="no-tasks">No tasks yet.</Empty>}
+      <div data-testid="all-tasks">
+        {tasks.map((task, index) => (
+          <section
+            key={task.id}
+            className="border-line not-first:mt-10 not-first:border-t not-first:pt-8"
+            data-testid="all-tasks-task"
+          >
+            <h2 className="text-2xl leading-[1.2] font-extrabold tracking-[-0.02em]">
+              <Link href={stepPath(project, index + 1)} className="hover:underline">
+                {index + 1}. {task.title}
+              </Link>
+            </h2>
+            {!template && (
+              <div className="mt-1.5">
+                <TaskFacts task={task} />
+              </div>
+            )}
+            {task.body && (
+              <div className="mt-4">
+                <Markdown>{task.body}</Markdown>
+              </div>
+            )}
+            {task.steps.length > 0 && (
+              <TaskSteps steps={task.steps} ticks={false} marks={!template} id="" />
+            )}
+            {task.done && task.result && !template && <TaskResult result={task.result} />}
+          </section>
+        ))}
+      </div>
+    </HubFrame>
   )
 }

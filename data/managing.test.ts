@@ -189,7 +189,7 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
     ])
 
     // Each change says where the task's page is: its project, and its number there.
-    const place = { kind: 'collab', slug: 'merch', number: 1 }
+    const place = { kind: 'collab', slug: 'merch', template: false, number: 1 }
     expect(await updateTask(creator, quotes.id, { assigneeId: helper.id })).toEqual(place)
     expect(
       await updateTask(creator, quotes.id, {
@@ -223,7 +223,11 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
     expect(await updateTask(creator, designs.id, { done: true })).toEqual({ ...place, number: 2 })
     expect((await tasksOf(merch))[1]).toMatchObject({ done: true, result: '' })
 
-    expect(await removeTask(creator, designs.id)).toEqual({ kind: 'collab', slug: 'merch' })
+    expect(await removeTask(creator, designs.id)).toEqual({
+      kind: 'collab',
+      slug: 'merch',
+      template: false,
+    })
     expect(await tasksOf(merch)).toHaveLength(1)
   })
 
@@ -251,7 +255,7 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
     // A step whose line stays keeps its tick and its id, wherever it moved to; a new line is a
     // step that is not ticked; a line that went takes its step with it.
     await prisma.taskStep.update({ where: { id: second.id }, data: { done: true } })
-    const place = { kind: 'collab', slug: 'merch', number: 1 }
+    const place = { kind: 'collab', slug: 'merch', template: false, number: 1 }
     expect(
       await updateTask(creator, quotes.id, {
         steps: 'Ask the second shop\nAsk a third shop',
@@ -280,7 +284,11 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
     }
     const [one, two, three] = await tasksOf(merch)
     const titles = async () => (await tasksOf(merch)).map(({ title }) => title)
-    expect(await moveTask(creator, three.id, -1)).toEqual({ kind: 'collab', slug: 'merch' })
+    expect(await moveTask(creator, three.id, -1)).toEqual({
+      kind: 'collab',
+      slug: 'merch',
+      template: false,
+    })
     expect(await titles()).toEqual(['One', 'Three', 'Two'])
     expect(await moveTask(admin, one.id, 1)).not.toBeNull()
     expect(await titles()).toEqual(['Three', 'One', 'Two'])
@@ -410,7 +418,7 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
   it('lets an admin set them in Manage, and nobody else', async () => {
     expect(
       await updateSettings(admin, merch.id, { listed: true, recommended: 2, template: false }),
-    ).toMatchObject({ slug: 'merch' })
+    ).toEqual({ kind: 'collab', slug: 'merch', template: false })
     expect(await row(merch)).toMatchObject({ listed: true, recommended: 2, template: false })
     expect((await listProjects(stranger)).recommended.map(({ slug }) => slug)).toEqual(['merch'])
     expect(await getManaged(admin, { slug: 'merch' })).toMatchObject({
@@ -418,17 +426,26 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
       recommended: 2,
     })
 
-    await updateSettings(admin, merch.id, {
-      listed: false,
-      recommended: null,
-      template: true,
-      templateLine: 'Template for a merch table',
-    })
+    // Where its page now is, which Save leads to: a template's is below /templates/ (since
+    // 2026-11-28), also where its Template was not changed.
+    expect(
+      await updateSettings(admin, merch.id, {
+        listed: false,
+        recommended: null,
+        template: true,
+        templateLine: 'Template for a merch table',
+      }),
+    ).toEqual({ kind: 'collab', slug: 'merch', template: true })
     expect(await row(merch)).toMatchObject({
       listed: false,
       recommended: null,
       template: true,
       templateLine: 'Template for a merch table',
+    })
+    expect(await updateSettings(admin, merch.id, { hidden: false })).toEqual({
+      kind: 'collab',
+      slug: 'merch',
+      template: true,
     })
     // A template stands in no list, and its page opens for everyone in the hub, who joins it
     // not (rule 30; since 2026-11-28, before for whoever managed it alone).
@@ -631,6 +648,7 @@ describe('rule 48: admins alone make a local community a local group', () => {
     expect(await updateSettings(admin, community.id, { leadEmail: third.email })).toEqual({
       kind: 'local_group',
       slug: 'asheville',
+      template: false,
     })
     expect(await row(community)).toMatchObject({
       kind: 'local_group',

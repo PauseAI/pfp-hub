@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  allTasksPath,
   applyPath,
   groupPath,
   pageAfterSignIn,
   stepFormPath,
+  stepPath,
   taskFormPath,
   withNext,
 } from './links'
@@ -102,6 +104,19 @@ describe('the address of a group’s page', () => {
       expect(applyPath({ kind, slug: 'asheville' })).toBe('/teams/asheville/apply')
     }
     expect(applyPath({ kind: 'quest', slug: 'town-halls' })).toBe('/projects/town-halls/apply')
+  })
+
+  // The vault's project ",get protest project template live on the hub" (since 2026-11-28).
+  it('is below Templates for a template, its tasks and their page below it', () => {
+    const template = { kind: 'collab', slug: 'rally-or-protest', template: true } as const
+    expect(groupPath(template)).toBe('/templates/rally-or-protest')
+    expect(stepPath(template, 3)).toBe('/templates/rally-or-protest/3')
+    expect(allTasksPath(template)).toBe('/templates/rally-or-protest/tasks')
+    expect(groupPath({ kind: 'quest', slug: 'town-halls', template: true })).toBe(
+      '/templates/town-halls',
+    )
+    expect(groupPath({ ...template, template: false })).toBe('/projects/rally-or-protest')
+    expect(pageAfterSignIn('/templates/rally-or-protest/3')).toBe('/templates/rally-or-protest/3')
   })
 
   it('is the application to lead a local group for its vacancy, and the admins’ list for any other', () => {

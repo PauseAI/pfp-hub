@@ -23,7 +23,8 @@ trial month, the past applications, taking a person out. `people`
 goes People and profiles and Resources (Spec 14.5, 16): the filters, a profile from People and an admin's, Edit, an
 admin's view of a profile, and an admin's Edit of Resources: a section, a resource, moved. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
 done, a report, a task taken, its steps ticked, and done on its page with where its result is, and given back, an application with its creator's questions and its Withdraw,
-Leave, a project created from a template by "Use this template" on its page, its request to be listed, and "End
+Leave, a template's old addresses below /projects/, which lead below /templates/, a project created from a template by
+"Use this template" on its page, its request to be listed, and "End
 project", and one listed for everyone from the start. And `teams`
 goes through Teams (P 17 to 19): the local group nearby, a forming one, joined with one click from Teams, and left; a
 local group created, a project of it from a template, and its application to become established; an application to a
@@ -133,7 +134,7 @@ PAGES = {
         "/projects/movie-night/2",
         "/projects/a-talk-for-churches-and-civic-clubs",
         "/projects/new",
-        "/projects/template-movie-night",
+        "/templates/template-movie-night",
         "/projects/new?template=template-movie-night",
         "/projects/senate-hearing-phone-bank",
         "/teams/local",
@@ -195,8 +196,9 @@ PAGES = {
         "/projects/browse",
         "/projects/past",
         "/projects/campus-groups",
-        "/projects/template-flyering",
-        "/projects/template-flyering/tasks",
+        "/templates/template-flyering",
+        "/templates/template-flyering/1",
+        "/templates/template-flyering/tasks",
         "/teams",
         "/teams/greenville",
         "/teams/lead",
@@ -322,7 +324,7 @@ def checks(w, state, path):
         expect(cards.locator("h3")).to_have_text(["Flyering", "Movie night", "Tabling"])
         expect(cards.get_by_test_id("stamp")).to_have_text(["Collab"] * 3)
         expect(cards.first.get_by_test_id("template-line")).to_have_text("Template for a team’s first hour of flyering.")
-        expect(cards.first.locator("h3 a")).to_have_attribute("href", "/projects/template-flyering")
+        expect(cards.first.locator("h3 a")).to_have_attribute("href", "/templates/template-flyering")
         expect(cards.get_by_test_id("hidden")).to_have_count(0)
         # Smaller than a project's card: no description, no time.
         expect(cards.first).not_to_contain_text("An hour or two")
@@ -585,14 +587,24 @@ def projects_checks(w, state, path):
         expect(w.tid("page-head")).to_contain_text("Cancelled")
         expect(w.tid("tasks").locator("li")).to_have_count(3)
         expect(w.tid("apply")).to_have_count(0)
-    if state == "active" and path == "/projects/template-movie-night":
+    if state == "active" and path == "/templates/template-movie-night":
         # The project ",get protest project template live on the hub", Spec 14.4, 14.5: everyone in the hub reads a
-        # template's page, which nobody joins, and starts a project from it.
+        # template's page, which nobody joins, and starts a project from it. Its pages are below /templates/, under
+        # Resources, which lists it (since 2026-11-28).
         expect(w.tid("use-template")).to_have_attribute("href", "/projects/new?template=template-movie-night")
         for absent in ("join", "leave", "manage", "members", "invite"):
             expect(w.tid(absent)).to_have_count(0)
         expect(w.tid("tasks").locator("li")).to_have_count(5)
         expect(w.tid("instructions")).to_have_count(0)
+        expect(w.tid("back")).to_have_attribute("href", "/resources#templates")
+        expect(w.tid("back")).to_have_text("Templates")
+        expect(w.tid("tab-resources")).to_have_attribute("aria-current", "page")
+        # A template's tasks are nobody's and not done: each with its number, and no status (since 2026-11-28).
+        expect(w.tid("tasks").locator("li span.grid")).to_have_text(["1", "2", "3", "4", "5"])
+        expect(w.tid("tasks")).not_to_contain_text("Open")
+        expect(w.tid("tasks").locator("li").first.get_by_role("link")).to_have_attribute(
+            "href", "/templates/template-movie-night/1"
+        )
     if state == "active" and path == "/projects/new?template=template-movie-night":
         # "Use this template": the form with it picked, filled in, its kind out of sight; on her own teams' list.
         expect(w.tid("template")).to_have_value("template-movie-night")
@@ -622,7 +634,7 @@ def projects_checks(w, state, path):
     if state == "team-lead" and path == "/projects/welcome-calls":
         expect(w.tid("manage")).to_be_visible()
         expect(w.tid("add-task")).to_be_visible()
-    if state == "admin" and path == "/projects/template-flyering":
+    if state == "admin" and path == "/templates/template-flyering":
         # Spec 14.4: a template stands in no list and takes nobody; an admin opens it from Resources, and has its
         # Manage beside "Use this template".
         expect(w.tid("join")).to_have_count(0)
@@ -659,10 +671,24 @@ def projects_checks(w, state, path):
         expect(w.tid("tick")).to_have_count(0)
         expect(w.tid("all-tasks-task").nth(1)).to_contain_text("You · Due ")
         expect(w.tid("task-result")).to_have_count(1)
-    if state == "admin" and path == "/projects/template-flyering/tasks":
-        # A template has the page too.
+    if state == "admin" and path == "/templates/template-flyering/tasks":
+        # A template has the page too, without whose a task is, done or ticked (since 2026-11-28).
         expect(w.tid("all-tasks-task")).to_have_count(4)
-        expect(w.tid("back")).to_have_attribute("href", "/projects/template-flyering")
+        expect(w.tid("back")).to_have_attribute("href", "/templates/template-flyering")
+        expect(w.tid("all-tasks")).not_to_contain_text("Open")
+        expect(w.tid("all-tasks-task").first.locator("h2 a")).to_have_attribute("href", "/templates/template-flyering/1")
+        expect(w.tid("task-step")).to_have_count(2)
+        expect(w.tid("all-tasks").locator("[data-testid=task-step] span.rounded-full")).to_have_count(0)
+    if state == "admin" and path == "/templates/template-flyering/1":
+        # A template's task: its how-to and its steps, nothing of whose it is, done or ticked, nothing to do but Edit.
+        expect(w.tid("how-to")).to_be_visible()
+        for absent in ("assignee", "due", "task-actions", "tick", "task-step-done", "task-result"):
+            expect(w.tid(absent)).to_have_count(0)
+        expect(w.tid("task-step")).to_have_count(2)
+        expect(w.tid("task-steps").locator("span.rounded-full")).to_have_count(0)
+        expect(w.tid("edit")).to_be_visible()
+        expect(w.tid("back")).to_have_attribute("href", "/templates/template-flyering")
+        expect(w.tid("tab-resources")).to_have_attribute("aria-current", "page")
 
 
 def teams_checks(w, state, path):
@@ -1436,7 +1462,26 @@ def projects(browser, width, options, shots, errors, emails):
     # picked; its tasks come along with their how-tos, and it is unlisted, its creator's to invite people to.
     new.goto("/resources")
     new.tid("template").filter(has_text="Flyering").locator("h3 a").click()
-    expect(new.page).to_have_url(URL + "/projects/template-flyering")
+    expect(new.page).to_have_url(URL + "/templates/template-flyering")
+    # Its old address below /projects/, and its tasks' and their page's, lead here for good; a project that is no
+    # template is found at its own address, not below /templates/, which alone leads to the templates on Resources
+    # (since 2026-11-28).
+    for old, to in (
+        ("/projects/template-flyering", "/templates/template-flyering"),
+        ("/projects/template-flyering/2", "/templates/template-flyering/2"),
+        ("/projects/template-flyering/tasks", "/templates/template-flyering/tasks"),
+        ("/projects/template-flyering/apply", "/templates/template-flyering"),
+        ("/templates/movie-night", "/projects/movie-night"),
+        ("/templates/movie-night/2", "/projects/movie-night/2"),
+    ):
+        moved = new.context.request.get(URL + old, max_redirects=0)
+        assert (moved.status, moved.headers.get("location")) == (308, to), (old, moved.status, moved.headers)
+    lead = new.context.request.get(URL + "/templates", max_redirects=0)
+    assert (lead.status, lead.headers.get("location")) == (307, "/resources#templates"), lead.headers
+    assert new.context.request.get(URL + "/templates/no-such-template").status == 404
+    new.goto("/projects/template-flyering/2")
+    expect(new.page).to_have_url(URL + "/templates/template-flyering/2")
+    new.goto("/templates/template-flyering")
     new.tid("use-template").click()
     expect(new.page).to_have_url(URL + "/projects/new?template=template-flyering")
     expect(new.tid("template")).to_have_value("template-flyering")
@@ -2035,11 +2080,20 @@ def manage(browser, width, options, shots, errors, emails):
     # 14): Resources lists it to admins, marked so, and their form offers it, marked so (Spec 14.6 there); a
     # volunteer has it nowhere. Unticking Hide in its Manage makes it live.
     admin.tid("manage").click()
+    # Its address in Admin is below /projects/ until it is a template, and its page then below /templates/ (since
+    # 2026-11-28).
+    expect(admin.tid("admin").get_by_text("/projects/", exact=True)).to_be_visible()
     admin.tid("template").check()
     admin.tid("hide").check()
     admin.tid("save").click()
-    expect(admin.page).to_have_url(URL + "/projects/letter-writing-evening")
+    expect(admin.page).to_have_url(URL + "/templates/letter-writing-evening")
+    admin.goto("/projects/letter-writing-evening")
+    expect(admin.page).to_have_url(URL + "/templates/letter-writing-evening")
     admin.goto("/manage/letter-writing-evening")
+    expect(admin.tid("admin").get_by_text("/templates/", exact=True)).to_be_visible()
+    # Its task is nobody's and not done: its line in Manage has its number, and nothing of that.
+    expect(admin.tid("manage-task").locator("span.grid")).to_have_text("1")
+    expect(admin.tid("task-facts")).to_have_count(0)
     expect(admin.tid("manage-task")).to_have_count(1)
     expect(admin.tid("manage-end")).to_have_count(0)
     admin.goto("/manage")
@@ -2068,24 +2122,29 @@ def manage(browser, width, options, shots, errors, emails):
     hiding.goto("/projects/new")
     expect(hiding.page.locator("#template option[value=letter-writing-evening]")).to_have_count(0)
     assert hiding.context.request.get(URL + "/projects/letter-writing-evening").status == 404
+    assert hiding.context.request.get(URL + "/templates/letter-writing-evening").status == 404
     hiding.close()
     # Its card opens its page, where nobody is in it, its creator included (Spec 14.3 there): it is read, and
     # changed in its Manage.
     admin.goto("/resources")
     hidden.locator("h3 a").click()
-    expect(admin.page).to_have_url(URL + "/projects/letter-writing-evening")
+    expect(admin.page).to_have_url(URL + "/templates/letter-writing-evening")
     for absent in ("badge", "leave", "members", "join"):
         expect(admin.tid(absent)).to_have_count(0)
     expect(admin.tid("manage")).to_be_visible()
     expect(admin.tid("use-template")).to_have_attribute("href", "/projects/new?template=letter-writing-evening")
     admin.shot("project-template")
     admin.tid("tasks").locator("li").first.get_by_role("link").click()
-    expect(admin.tid("assignee")).to_have_text("Open")
+    expect(admin.page).to_have_url(URL + "/templates/letter-writing-evening/1")
+    expect(admin.tid("assignee")).to_have_count(0)
     expect(admin.tid("task-actions")).to_have_count(0)
     expect(admin.tid("edit")).to_be_visible()
     # A template's task has steps, which nobody ticks there, and no due date: a copy gets none (Spec 17, 18 there).
+    # Its form has nothing of whose it is or whether it is done either (since 2026-11-28).
     admin.tid("edit").click()
     expect(admin.page.locator("input[name=due]")).to_have_count(0)
+    for absent in ("task-assignee", "task-done", "task-result-field"):
+        expect(admin.tid(absent)).to_have_count(0)
     admin.tid("task-steps-field").fill("Book the room\nAsk two friends to come")
     admin.tid("save-task").click()
     expect(admin.tid("task-step")).to_have_count(2)
@@ -2097,7 +2156,7 @@ def manage(browser, width, options, shots, errors, emails):
     admin.page.locator("input[name=templateLine]").fill("Template for an evening of letters to Congress.")
     admin.tid("hide").uncheck()
     admin.tid("save").click()
-    expect(admin.page).to_have_url(URL + "/projects/letter-writing-evening")
+    expect(admin.page).to_have_url(URL + "/templates/letter-writing-evening")
     admin.goto("/resources")
     shown = admin.tid("template").filter(has_text="Letter-writing evening")
     expect(shown.get_by_test_id("template-line")).to_have_text("Template for an evening of letters to Congress.")

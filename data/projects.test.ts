@@ -388,6 +388,7 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
         slug: 'template-flyering',
         name: 'Flyering',
         kind: 'collab',
+        template: true,
         description: 'An hour with flyers.',
         resources: 'The guide',
         steps: [],
@@ -699,7 +700,7 @@ describe('rule 33: anyone in the hub creates a project', () => {
       byApplication: true,
       questions: 'What would you do?',
     })
-    expect(made).toEqual({ kind: 'collab', slug: 'flyers-at-the-fair' })
+    expect(made).toEqual({ kind: 'collab', slug: 'flyers-at-the-fair', template: false })
     expect(await getProject(stranger, 'flyers-at-the-fair')).toMatchObject({
       name: 'Flyers at the fair',
       description: 'One page.',
@@ -864,6 +865,7 @@ describe('rule 35: whoever manages a project ends it', () => {
     expect(await endProject(creator, 'a-talk', 'cancelled')).toEqual({
       kind: 'collab',
       slug: 'a-talk',
+      template: false,
     })
     expect(await getProject(stranger, 'a-talk')).toMatchObject({
       ended: 'cancelled',
@@ -899,7 +901,12 @@ describe('rule 36: a member takes an open task, and whoever has one marks it don
     expect(await takeTask(stranger, open.id)).toBeNull()
     await joinOpen(stranger, 'a-talk')
     // Where its page is: the project, and the task's number there.
-    expect(await takeTask(stranger, open.id)).toEqual({ kind: 'collab', slug: 'a-talk', number: 2 })
+    expect(await takeTask(stranger, open.id)).toEqual({
+      kind: 'collab',
+      slug: 'a-talk',
+      template: false,
+      number: 2,
+    })
     expect((await task(open.id)).assigneeId).toBe(stranger.id)
     // Nobody takes what another has, or what is done.
     expect(await takeTask(creator, open.id)).toBeNull()
@@ -915,6 +922,7 @@ describe('rule 36: a member takes an open task, and whoever has one marks it don
     expect(await setTaskDone(creator, mine.id, true, 'In the plan')).toEqual({
       kind: 'collab',
       slug: 'a-talk',
+      template: false,
       number: 1,
     })
     expect(await task(mine.id)).toMatchObject({ done: true, result: 'In the plan' })
@@ -932,6 +940,7 @@ describe('rule 36: a member takes an open task, and whoever has one marks it don
     expect(await giveTaskBack(creator, mine.id)).toEqual({
       kind: 'collab',
       slug: 'a-talk',
+      template: false,
       number: 1,
     })
     expect(await task(mine.id)).toMatchObject({ assigneeId: null, done: false })
@@ -976,7 +985,7 @@ describe('rule 36: whoever has a task ticks its steps, and whoever manages the p
     expect(await tickTaskStep(stranger, first.id, true)).toBeNull()
     await takeTask(stranger, open.id)
     // Where its page is: the project, and the task's number there.
-    const place = { kind: 'collab', slug: 'a-talk', number: 2 }
+    const place = { kind: 'collab', slug: 'a-talk', template: false, number: 2 }
     expect(await tickTaskStep(stranger, first.id, true)).toEqual(place)
     expect(await tickTaskStep(stranger, second.id, true)).toEqual(place)
     expect(await ticks(open.id)).toEqual([true, true])

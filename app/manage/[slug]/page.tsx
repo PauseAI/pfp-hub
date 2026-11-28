@@ -192,7 +192,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
 
         {hasSteps(group.kind) && <Steps group={group} />}
         {reports && reports.length > 0 && <Reports reports={reports} />}
-        {tasks && <Tasks tasks={tasks} members={members ?? []} />}
+        {tasks && <Tasks tasks={tasks} members={members ?? []} template={group.template} />}
         {resourcesBelow && <ResourcesBlock group={group} />}
 
         {ends && (
@@ -419,11 +419,20 @@ type Member = NonNullable<Awaited<ReturnType<typeof listMembers>>>[number]
 
 /**
  * A collab's tasks as a list (Spec 14.1; rule 45), each with whose it is, and whether it is
- * done or else the day it is due: each line opens the task's form; the arrows move it (since
- * 2026-11-28, the vault's project ",get protest project template live on the hub", Spec 22);
- * below, a new one. Buttons of Manage's form, which save it first.
+ * done or else the day it is due; a template's with its number alone, as a quest's steps,
+ * whom nobody is on (since 2026-11-28): each line opens the task's form; the arrows move it
+ * (since 2026-11-28, the vault's project ",get protest project template live on the hub",
+ * Spec 22); below, a new one. Buttons of Manage's form, which save it first.
  */
-function Tasks({ tasks, members }: { tasks: ManagedGroup['tasks']; members: Member[] }) {
+function Tasks({
+  tasks,
+  members,
+  template,
+}: {
+  tasks: ManagedGroup['tasks']
+  members: Member[]
+  template: boolean
+}) {
   const nameOf = (id: string | null) => members.find((member) => member.id === id)?.name
   const last = tasks.length - 1
   return (
@@ -436,11 +445,17 @@ function Tasks({ tasks, members }: { tasks: ManagedGroup['tasks']; members: Memb
               className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
               data-testid="manage-task"
             >
-              <span
-                className={`grid size-7 flex-none place-items-center rounded-full border-2 bg-paper ${task.done ? 'border-ink text-ink' : 'border-line-strong'}`}
-              >
-                {task.done && <Icon name="check" />}
-              </span>
+              {template ? (
+                <span className="grid size-7 flex-none place-items-center rounded-full border-2 border-line-strong bg-paper text-sm font-extrabold text-muted">
+                  {index + 1}
+                </span>
+              ) : (
+                <span
+                  className={`grid size-7 flex-none place-items-center rounded-full border-2 bg-paper ${task.done ? 'border-ink text-ink' : 'border-line-strong'}`}
+                >
+                  {task.done && <Icon name="check" />}
+                </span>
+              )}
               <div className="min-w-0 flex-1">
                 <button
                   formAction={openTask.bind(null, task.id)}
@@ -449,10 +464,12 @@ function Tasks({ tasks, members }: { tasks: ManagedGroup['tasks']; members: Memb
                 >
                   {task.title}
                 </button>
-                <span className="block text-sm text-muted" data-testid="task-facts">
-                  {nameOf(task.assigneeId) ?? 'Open'}
-                  {task.done ? ' · Done' : task.due && ` · ${dueLabel(task.due)}`}
-                </span>
+                {!template && (
+                  <span className="block text-sm text-muted" data-testid="task-facts">
+                    {nameOf(task.assigneeId) ?? 'Open'}
+                    {task.done ? ' · Done' : task.due && ` · ${dueLabel(task.due)}`}
+                  </span>
+                )}
               </div>
               <div className="relative flex flex-none gap-1.5">
                 <Move action={moveTaskUp} id={task.id} off={index === 0} up />

@@ -16,10 +16,11 @@ import {
   stepFormPath,
   stepPath,
   taskFormPath,
+  TEMPLATES_PATH,
 } from '@/lib/links'
 import { DiscordNotice } from './discord'
 import { EventMark, KIND } from './group-cards'
-import { HubFrame } from './hub-frame'
+import { HubFrame, type Tab } from './hub-frame'
 import { Icon } from './icon'
 import { Act, DiscordBar, Foot, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
@@ -45,7 +46,8 @@ import {
 // is not in it has the one way in (`way`); its creator invites people while it is unlisted,
 // asks to list it, and ends it at the foot; a template, which nobody is in, is read here by
 // everyone it shows to, who starts a project from it. The link back leads to its team, where
-// it has one.
+// it has one, and a template's to the templates on Resources, the tab it stands under (since
+// 2026-11-28: its pages are below /templates/).
 // Whoever manages it gets Manage beside it, with the number of applications that wait, and
 // while it runs "Add a step" or "Add a task" below the list (Spec 14.1). Nothing here asks who
 // the person is.
@@ -64,9 +66,11 @@ export function ProjectView({
   const progress = progressOf(project.steps)
   const reviewer = project.lead ?? project.creator
   return (
-    <HubFrame person={person} tab="projects">
+    <HubFrame person={person} tab={tabOf(project)}>
       <Crumb
-        href={project.team ? groupPath(project.team) : '/projects'}
+        href={
+          project.template ? TEMPLATES_PATH : project.team ? groupPath(project.team) : '/projects'
+        }
         aside={
           project.canManage && (
             <Link
@@ -79,7 +83,7 @@ export function ProjectView({
           )
         }
       >
-        {project.team ? project.team.name : 'Projects'}
+        {project.template ? 'Templates' : project.team ? project.team.name : 'Projects'}
       </Crumb>
       <PageHead
         // A member of a quest reads how far they are in the red chip: the head has no red
@@ -420,9 +424,11 @@ function Steps({ project }: { project: ProjectPage }) {
  * A collab's tasks (P 15.2), each with who has it, or "Open", and whether it is done or else
  * the day it is due (since 2026-11-28), each opening its own page (components/task-view.tsx),
  * where a member takes it and whoever has it marks it done. A member's own that is not done
- * stands out, as their next step does. Below them "Add a task" for whoever manages it (`Add`),
- * and the way to all of them in full on one page (since 2026-11-28, the vault's project ",get
- * protest project template live on the hub", Spec 19: app/projects/[slug]/tasks).
+ * stands out, as their next step does. A template's, which are nobody's, have none of that:
+ * their numbers stand in their marks, as a quest's steps' do (since 2026-11-28). Below them
+ * "Add a task" for whoever manages it (`Add`), and the way to all of them in full on one page
+ * (since 2026-11-28, the vault's project ",get protest project template live on the hub", Spec
+ * 19: `allTasksPath`).
  */
 function Tasks({ project }: { project: ProjectPage }) {
   const add = addsTo(project) ? (
@@ -442,25 +448,29 @@ function Tasks({ project }: { project: ProjectPage }) {
       <ul className="mb-4 panel overflow-hidden">
         {project.tasks.map((task, index) => {
           const toDo = task.mine && !task.done && !project.ended
+          // A template's task is nobody's and not done: no status, its number in its mark.
+          const done = task.done && !project.template
           return (
             <li
               key={task.id}
               className={`relative flex items-start gap-3.5 border-line px-4 py-3.5 not-first:border-t ${toDo ? 'bg-blue-tint shadow-[inset_6px_0_0_var(--color-blue)]' : ''}`}
-              data-testid={task.done ? 'task-done' : task.assignee ? 'task' : 'task-open'}
+              data-testid={
+                done ? 'task-done' : task.assignee || project.template ? 'task' : 'task-open'
+              }
             >
               <span
-                className={`grid size-7 flex-none place-items-center rounded-full border-2 bg-paper ${task.done ? 'border-ink text-ink' : 'border-line-strong'}`}
+                className={`grid size-7 flex-none place-items-center rounded-full border-2 bg-paper ${done ? 'border-ink text-ink' : 'border-line-strong'} ${project.template ? 'text-sm font-extrabold text-muted' : ''}`}
               >
-                {task.done && <Icon name="check" />}
+                {project.template ? index + 1 : done && <Icon name="check" />}
               </span>
               <div className="min-w-0 flex-1">
                 <Link
                   href={stepPath(project, index + 1)}
-                  className={`text-[17px] font-bold after:absolute after:inset-0 hover:underline ${task.done ? 'text-muted' : ''}`}
+                  className={`text-[17px] font-bold after:absolute after:inset-0 hover:underline ${done ? 'text-muted' : ''}`}
                 >
                   {task.title}
                 </Link>
-                <TaskFacts task={task} />
+                {!project.template && <TaskFacts task={task} />}
               </div>
             </li>
           )
@@ -495,6 +505,14 @@ export function TaskFacts({ task }: { task: ProjectTask }) {
       {task.done ? ' · Done' : task.due && ` · ${dueLabel(task.due)}`}
     </p>
   )
+}
+
+/**
+ * The tab a project's pages stand under: a template's under Resources, which lists it (the
+ * vault's project ",get protest project template live on the hub", Spec 14; since 2026-11-28).
+ */
+export function tabOf(project: { template: boolean }): Tab {
+  return project.template ? 'resources' : 'projects'
 }
 
 /**

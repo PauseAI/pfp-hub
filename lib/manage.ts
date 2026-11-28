@@ -335,10 +335,11 @@ export function readResult(value: unknown): string | null {
 /**
  * A task's form in Manage: its title, its how-to, whose it is (a member's id, or none: open),
  * whether it is done, where its result is (a new task's form has neither: it is not done), its
- * steps and its due date (a template's form has none: a copy gets none). Whose it is, the
- * data-access module holds against the project's members. A form without the field of the
- * result, the steps or the due date, opened before the hub had them, leaves it as it is. Null
- * unless the title, the how-to, the result, the steps and the day are sound.
+ * steps and its due date (a template's form has its title, how-to and steps alone: its task is
+ * nobody's and not done, and a copy gets no due date). Whose it is, the data-access module
+ * holds against the project's members. A form without the field of the result, the steps or
+ * the due date, opened before the hub had them, leaves it as it is. Null unless the title, the
+ * how-to, the result, the steps and the day are sound.
  */
 export function readTask(
   form: FormData,

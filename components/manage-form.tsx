@@ -164,8 +164,9 @@ function Field({ group, field }: { group: Shown; field: ContentField }) {
  * What only admins set, in a card: the lead of what has one (lib/kinds.ts), by their email
  * address (required), and of a local community, which has none, the lead whose naming makes
  * it a local group (Spec 15); the page's address, of a project or a team that is there (a new
- * one's comes from its name; a vacancy's stays); the Discord channel, where `discord` says what the group has or gets: the
- * field itself is only for a channel that exists already (lib/discord.ts); of a project
+ * one's comes from its name; a vacancy's stays), below /templates/ for a template; the Discord
+ * channel, where `discord` says what the group has or gets: the field itself is only for a
+ * channel that exists already (lib/discord.ts); of a project
  * (`project`: lib/manage.ts, `projectSettingsOf`) whether it is listed for everyone, its
  * place among the recommended ones, and whether it is a template (Spec 14.1), with the line on
  * its card in Resources that says what it is a template for (the vault's project ",get protest
@@ -217,7 +218,7 @@ export function AdminFields({
         <TextField
           name="slug"
           label="Address"
-          before={groupPath({ kind, slug: '' })}
+          before={groupPath({ kind, slug: '', template: project?.template })}
           defaultValue={slug}
           required
           pattern="[a-z0-9]+(-[a-z0-9]+)*"

@@ -976,7 +976,11 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
     const [first, second] = (await getGroup(member, 'town-halls'))!.steps
     await setStepDone(member, second.id, true)
 
-    expect(await addStep(lead, stream.id, aStep)).toEqual({ kind: 'quest', slug: 'town-halls' })
+    expect(await addStep(lead, stream.id, aStep)).toEqual({
+      kind: 'quest',
+      slug: 'town-halls',
+      template: false,
+    })
     expect(await stepTitles('town-halls')).toEqual(['First step', 'Second step', 'A new step'])
 
     expect(
@@ -987,7 +991,7 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
         actionUrl: 'https://example.org/',
         isEvent: true,
       }),
-    ).toEqual({ kind: 'quest', slug: 'town-halls', number: 2 })
+    ).toEqual({ kind: 'quest', slug: 'town-halls', template: false, number: 2 })
     expect((await getGroup(member, 'town-halls'))!.steps[1]).toMatchObject({
       title: 'The second step',
       minutes: null,
@@ -996,7 +1000,11 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
       done: true,
     })
 
-    expect(await moveStep(lead, second.id, -1)).toEqual({ kind: 'quest', slug: 'town-halls' })
+    expect(await moveStep(lead, second.id, -1)).toEqual({
+      kind: 'quest',
+      slug: 'town-halls',
+      template: false,
+    })
     expect(await stepTitles('town-halls')).toEqual(['The second step', 'First step', 'A new step'])
     // At the end of the list a step stays where it is.
     await moveStep(lead, second.id, -1)
@@ -1009,7 +1017,11 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
       false,
     ])
 
-    expect(await removeStep(lead, second.id)).toEqual({ kind: 'quest', slug: 'town-halls' })
+    expect(await removeStep(lead, second.id)).toEqual({
+      kind: 'quest',
+      slug: 'town-halls',
+      template: false,
+    })
     expect(await stepTitles('town-halls')).toEqual(['A new step', 'First step'])
     expect(await prisma.stepProgress.count()).toBe(0)
   })
@@ -1102,7 +1114,11 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
 
   it('adds a step once when its Save is sent twice', async () => {
     await addStep(lead, stream.id, aStep)
-    expect(await addStep(lead, stream.id, aStep)).toEqual({ kind: 'quest', slug: 'town-halls' })
+    expect(await addStep(lead, stream.id, aStep)).toEqual({
+      kind: 'quest',
+      slug: 'town-halls',
+      template: false,
+    })
     expect(await stepTitles('town-halls')).toEqual(['First step', 'Second step', 'A new step'])
 
     // Another step, and the same one again after it, are added.
@@ -1119,10 +1135,12 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
     expect(await addStep(admin, open!.id, aStep)).toEqual({
       kind: 'quest',
       slug: 'share-the-video',
+      template: false,
     })
     expect(await addStep(admin, start.id, { ...aStep, isEvent: true })).toEqual({
       kind: 'quest',
       slug: 'getting-started',
+      template: false,
     })
     expect((await getGroup(stranger, 'getting-started'))!.steps).toMatchObject([
       { title: 'A new step', isEvent: true },
@@ -1150,6 +1168,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       id: expect.any(String),
       kind: 'vacancy',
       slug: 'start-a-local-group',
+      template: false,
       leadUnknown: false,
     })
     expect(await getGroup(admin, 'start-a-local-group')).toMatchObject({
@@ -1285,18 +1304,21 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     expect(await updateSettings(admin, stream.id, { slug: 'questions' })).toEqual({
       kind: 'quest',
       slug: 'questions',
+      template: false,
     })
     expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: lead.id } })
 
     expect(await updateSettings(admin, stream.id, { leadEmail: member.email })).toEqual({
       kind: 'quest',
       slug: 'questions',
+      template: false,
     })
     expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: member.id } })
 
     expect(await updateSettings(admin, stream.id, {})).toEqual({
       kind: 'quest',
       slug: 'questions',
+      template: false,
     })
     expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: member.id } })
   })
@@ -1306,7 +1328,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     for (const person of [stranger, applicant, rejected]) {
       expect(
         await updateSettings(admin, stream.id, { slug: 'town-halls', leadEmail: person.email }),
-      ).toEqual({ kind: 'quest', slug: 'town-halls' })
+      ).toEqual({ kind: 'quest', slug: 'town-halls', template: false })
 
       expect(await getGroup(person, 'town-halls')).toMatchObject({
         lead: { id: person.id },
@@ -1364,7 +1386,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
         slug: 'town-hall-questions',
         leadEmail: lead.email,
       }),
-    ).toEqual({ kind: 'quest', slug: 'town-hall-questions' })
+    ).toEqual({ kind: 'quest', slug: 'town-hall-questions', template: false })
     expect(await getGroup(stranger, 'town-halls')).toBeNull()
     expect(await getGroup(stranger, 'town-hall-questions')).toMatchObject({
       name: 'Town halls',
@@ -1436,6 +1458,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     expect(await updateSettings(admin, start.id, { hidden: true, slug: 'start' })).toEqual({
       kind: 'quest',
       slug: 'start',
+      template: false,
     })
     expect(await getGroup(stranger, 'start')).toMatchObject({ hidden: false })
   })

@@ -11,7 +11,7 @@ import {
   taskOrder,
   taskStepOrder,
 } from './groups'
-import { createAtFreeAddress, type GroupPlace } from './manage'
+import { createAtFreeAddress, PLACE, type GroupPlace } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import {
@@ -438,6 +438,8 @@ export type Template = {
   slug: string
   name: string
   kind: (typeof PROJECTS)[number]
+  /** It is one: its pages are below /templates/ (`groupPath`). */
+  template: true
   description: string
   resources: string
   /** What it brings along: the titles of its steps, or of its tasks. */
@@ -479,6 +481,7 @@ export async function listTemplates(person: Person): Promise<Template[]> {
     slug: row.slug,
     name: row.name,
     kind: row.kind as Template['kind'],
+    template: true,
     description: row.description,
     resources: row.resources,
     steps: row.steps.map(({ title }) => title),
@@ -595,7 +598,7 @@ export async function createProject(
   const { name } = project
   const twin = await prisma.group.findFirst({
     where: { creatorId: person.id, name, createdAt: { gte: new Date(Date.now() - 60_000) } },
-    select: { kind: true, slug: true },
+    select: PLACE,
   })
   if (twin) return twin
   const kind = template?.kind ?? project.kind
@@ -623,7 +626,7 @@ export async function createProject(
         requests:
           project.list && !team ? { create: { kind: 'listing', senderId: person.id } } : undefined,
       },
-      select: { kind: true, slug: true },
+      select: PLACE,
     }),
   )
 }
@@ -690,7 +693,7 @@ export async function endProject(
   } satisfies Prisma.GroupWhereInput
   const project = await prisma.group.findFirst({
     where: running,
-    select: { id: true, kind: true, slug: true },
+    select: { id: true, ...PLACE },
   })
   if (!project) return null
   const [{ count }] = await prisma.$transaction([
@@ -699,7 +702,8 @@ export async function endProject(
       where: { kind: 'listing', groupId: project.id, status: 'pending' },
     }),
   ])
-  return count > 0 ? { kind: project.kind, slug: project.slug } : null
+  const { id: _id, ...place } = project
+  return count > 0 ? place : null
 }
 
 /**
@@ -713,7 +717,7 @@ export async function reopenProject(person: Person, slug: string): Promise<Group
     ended: { not: null },
     AND: [managedBy(person)],
   } satisfies Prisma.GroupWhereInput
-  const project = await prisma.group.findFirst({ where: ended, select: { kind: true, slug: true } })
+  const project = await prisma.group.findFirst({ where: ended, select: PLACE })
   if (!project) return null
   const { count } = await prisma.group.updateMany({ where: ended, data: { ended: null } })
   return count > 0 ? project : null
@@ -728,7 +732,7 @@ async function placeOfTask(taskId: string): Promise<TaskPlace | null> {
     where: { id: taskId, group: { ended: null } },
     select: {
       group: {
-        select: { kind: true, slug: true, tasks: { orderBy: taskOrder, select: { id: true } } },
+        select: { ...PLACE, tasks: { orderBy: taskOrder, select: { id: true } } },
       },
     },
   })
