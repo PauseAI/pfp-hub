@@ -52,7 +52,7 @@ beforeEach(async () => {
   community = await createGroup({
     kind: 'local_community',
     byApplication: false,
-    name: 'People for a Pause Asheville',
+    name: 'Asheville for a Pause',
     slug: 'asheville',
     place: 'Asheville, NC',
     zip: '28801',
@@ -65,7 +65,7 @@ beforeEach(async () => {
   group = await createGroup({
     kind: 'local_group',
     byApplication: false,
-    name: 'People for a Pause Greenville',
+    name: 'Greenville for a Pause',
     slug: 'greenville',
     place: 'Greenville, SC',
     zip: '29609',
@@ -110,7 +110,7 @@ describe('rule 39: a team is managed by its lead; a local community, which has n
       expect(await updateSettings(person, community.id, { hidden: true })).toBeNull()
     }
     expect(await prisma.group.findUniqueOrThrow({ where: { id: community.id } })).toMatchObject({
-      name: 'People for a Pause Asheville',
+      name: 'Asheville for a Pause',
       place: 'Asheville, NC',
       zip: '28801',
       description: 'Ours',
@@ -213,7 +213,7 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
     await createMembership(member.id, group.id, 'member')
     expect(await getTeam(far, 'greenville')).toMatchObject({
       kind: 'local_group',
-      name: 'People for a Pause Greenville',
+      name: 'Greenville for a Pause',
       place: 'Greenville, SC',
       lead: { id: groupLead.id, name: 'Group Lead' },
       size: 3,
@@ -427,7 +427,7 @@ describe('rule 42: whoever is in no local team creates a local community', () =>
     const made = await createCommunity(far, { town: 'Albuquerque', description: 'Hello' })
     expect(made).toMatchObject({ kind: 'local_community', slug: 'albuquerque' })
     expect(await prisma.group.findUnique({ where: { id: made!.id } })).toMatchObject({
-      name: 'People for a Pause Albuquerque',
+      name: 'Albuquerque for a Pause',
       byApplication: false,
       place: 'Albuquerque, NM',
       zip: '87102',
@@ -558,16 +558,16 @@ describe('rule 12: an application to lead a local group may name a local communi
     const boise = await createGroup({
       kind: 'local_community',
       byApplication: false,
-      name: 'People for a Pause Boise',
+      name: 'Boise for a Pause',
       slug: 'boise',
     })
     await createMembership(member.id, boise.id, 'member')
     expect(await listOwnCommunities(member)).toEqual([
-      { id: community.id, name: 'People for a Pause Asheville' },
-      { id: boise.id, name: 'People for a Pause Boise' },
+      { id: community.id, name: 'Asheville for a Pause' },
+      { id: boise.id, name: 'Boise for a Pause' },
     ])
     expect(await listOwnCommunities(creator)).toEqual([
-      { id: community.id, name: 'People for a Pause Asheville' },
+      { id: community.id, name: 'Asheville for a Pause' },
     ])
     // A local group, a national team and a community one is not in are none of them.
     for (const person of [groupLead, teamLead, neighbor]) {

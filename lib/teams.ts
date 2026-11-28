@@ -11,11 +11,14 @@ export const TOWN_MAX = 60
 
 const length = (text: string) => Array.from(text).length
 
-/** A community's name follows from its town (P 17.1): "People for a Pause Asheville". */
-export const COMMUNITY_PREFIX = 'People for a Pause'
+/**
+ * A community's name follows from its town: "Asheville for a Pause" (Spec 14.8, since 2026-11-28;
+ * P 17.1 had "People for a Pause Asheville").
+ */
+export const COMMUNITY_SUFFIX = 'for a Pause'
 
 export function communityName(town: string): string {
-  return `${COMMUNITY_PREFIX} ${town}`
+  return `${town} ${COMMUNITY_SUFFIX}`
 }
 
 /** "Create your local group": the town, and a description if they like. Null without a town. */

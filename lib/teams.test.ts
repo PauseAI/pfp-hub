@@ -16,7 +16,8 @@ describe('the form that creates a local community', () => {
       town: 'Asheville',
       description: '',
     })
-    expect(communityName('Asheville')).toBe('People for a Pause Asheville')
+    expect(communityName('Asheville')).toBe('Asheville for a Pause')
+    expect(communityName('DC')).toBe('DC for a Pause')
   })
 
   it('takes none without a town, or with one no address could hold', () => {

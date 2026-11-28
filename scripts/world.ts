@@ -26,7 +26,7 @@ const DOCS = {
   newsletter_plan: 'Newsletter: plan for the next three issues',
   blog_style: 'Blog posts: what we publish',
   comms_handbook: 'Comms team: who does what, and who signs off',
-  asheville_notes: 'People for a Pause Asheville: meeting notes',
+  asheville_notes: 'Asheville for a Pause: meeting notes',
   print_shops: 'Print shops and prices',
 } as const
 type Doc = keyof typeof DOCS
@@ -400,7 +400,7 @@ export type Team = {
 export const TEAMS: readonly Team[] = [
   {
     slug: 'asheville',
-    name: 'People for a Pause Asheville',
+    name: 'Asheville for a Pause',
     kind: 'local_community',
     description:
       'For anyone in or near Asheville. We’re four people so far and are planning our first movie night.',
@@ -412,7 +412,7 @@ export const TEAMS: readonly Team[] = [
   },
   {
     slug: 'greenville',
-    name: 'People for a Pause Greenville',
+    name: 'Greenville for a Pause',
     kind: 'local_group',
     description:
       'We meet on the first Tuesday of the month and run a table at the Saturday market downtown.\n\n### What we do\n\nA table at the downtown market every Saturday morning, a meeting on the first Tuesday of the month at Walt’s house, and a visit to our representative’s district office every few months.\n\n### Who should join\n\nAnyone within reach of Greenville who can come to the meeting most months. Walt calls everyone who joins.',
@@ -425,7 +425,7 @@ export const TEAMS: readonly Team[] = [
   },
   {
     slug: 'madison',
-    name: 'People for a Pause Madison',
+    name: 'Madison for a Pause',
     kind: 'local_group',
     description:
       'We meet once a month and visit our representatives’ district offices together.\n\n### What we do\n\nWe meet on the second Thursday of the month, and go to our representatives’ district offices in twos and threes.\n\n### Who should join\n\nPeople in or near Madison who can make the monthly meeting. You don’t need any experience.',
@@ -437,7 +437,7 @@ export const TEAMS: readonly Team[] = [
   },
   {
     slug: 'boise',
-    name: 'People for a Pause Boise',
+    name: 'Boise for a Pause',
     kind: 'local_community',
     description:
       'Started in October. So far we’ve put up stickers around downtown, and we’re looking for a place to meet indoors this winter.',
