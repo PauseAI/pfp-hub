@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
+import { Tools } from '@/components/materials/tools'
 import { Templates } from '@/components/project-card'
 import { button, Empty, ExternalMark, Grid, PageHead } from '@/components/ui'
 import { listTemplates } from '@/data/projects'
@@ -16,7 +17,8 @@ import { requireInHub } from '@/lib/session'
 // person, as a small card that opens its page, a hidden one, for whoever manages it, marked so,
 // and the way to its Manage for whoever manages it (the project ",get protest project template
 // live on the hub", Spec 14 and 14.1; for everyone since 2026-11-28, before for admins alone).
-// Where there is none, admins read so, and the others have no section.
+// Where there is none, admins read so, and the others have no section. Below them the tools,
+// written in code, not in the page's content: a small card for each (README, Materials).
 export default async function ResourcesPage() {
   const person = await requireInHub()
   const [found, templates] = await Promise.all([getResources(person), listTemplates(person)])
@@ -58,6 +60,7 @@ export default async function ResourcesPage() {
         <Empty testId="no-resources">Nothing here yet.</Empty>
       )}
       {(templates.length > 0 || person.isAdmin) && <Templates templates={templates} />}
+      <Tools />
     </HubFrame>
   )
 }

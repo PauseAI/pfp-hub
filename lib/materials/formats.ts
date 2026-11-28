@@ -1,4 +1,5 @@
-// Ported from PauseAI's materials maker (CC BY 4.0; README, Materials), with US paper alone.
+// Ported from PauseAI's materials maker (CC BY 4.0; README, Materials), with US paper alone: Letter, its half and
+// quarter (the A5 and A6 of the US) for handouts, Tabloid and 18 × 24 in for posters and signs.
 export type AspectClass = 'square' | 'portrait' | 'story' | 'landscape' | 'banner'
 export type FormatGroup = 'Social' | 'Events' | 'Slides' | 'Print'
 
@@ -135,12 +136,36 @@ export const FORMATS: Format[] = [
     heightMm: 279.4,
   },
   {
+    id: 'half-letter',
+    label: 'Half-letter handout',
+    group: 'Print',
+    kind: 'print',
+    widthMm: 139.7,
+    heightMm: 215.9,
+  },
+  {
+    id: 'quarter-letter',
+    label: 'Quarter-letter handout',
+    group: 'Print',
+    kind: 'print',
+    widthMm: 107.95,
+    heightMm: 139.7,
+  },
+  {
     id: 'tabloid',
     label: 'US Tabloid poster',
     group: 'Print',
     kind: 'print',
     widthMm: 279.4,
     heightMm: 431.8,
+  },
+  {
+    id: 'poster',
+    label: 'Poster or sign',
+    group: 'Print',
+    kind: 'print',
+    widthMm: 457.2,
+    heightMm: 609.6,
   },
 ]
 
@@ -175,7 +200,7 @@ export function mmToPx(mm: number, dpi: number): number {
 }
 
 // iOS Safari refuses canvases much above ~16.7M pixels, so Tabloid at 300 dpi (~16.8M, and
-// ~17.5M with bleed) is scaled down until it fits.
+// ~17.5M with bleed) is scaled down until it fits, and 18 × 24 in to 190 dpi.
 export const MAX_CANVAS_PIXELS = 16_000_000
 
 export interface RenderSize {

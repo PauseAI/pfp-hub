@@ -209,7 +209,7 @@ describe('the seed', () => {
     expect(buttons.filter((step) => step.group.enrolls !== 'everyone' && !step.isEvent)).toEqual([])
     expect(buttons.filter((step) => step.group.enrolls !== 'everyone')).toHaveLength(1)
     expect(await prisma.stepProgress.count({ where: { report: { not: null } } })).toBe(2)
-    expect(await prisma.resourceSection.count()).toBe(4)
+    expect(await prisma.resourceSection.count()).toBe(3)
   })
 
   it('has feedback of every kind and the announcement of something still ahead', async () => {

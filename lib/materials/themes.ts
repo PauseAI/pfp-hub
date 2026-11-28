@@ -1,12 +1,21 @@
 // Ported from PauseAI's materials maker (CC BY 4.0; README, Materials), in PFP's colors.
 import { contrastOf, hexToRgb, luminance } from './contrast'
 
-export type ThemeId = 'navy' | 'white' | 'sky'
+export type ThemeId = 'white' | 'navy'
 
 /** The wordmark's two parts, "People for" and "a Pause.", as the hub's top bar has them. */
 export interface WordmarkColors {
   first: string
   second: string
+}
+
+/** What a band is filled with, and what stands on it. */
+export interface Band {
+  fill: string
+  text: string
+  /** The button on the band. */
+  accent: string
+  onAccent: string
 }
 
 export interface Theme {
@@ -22,8 +31,15 @@ export interface Theme {
   onAccent: string
   /** Accent colour that is safe to use as text on `bg`. */
   accentText: string
-  /** The wordmark in colours that read on `bg`. */
+  /** The title's last line, as the wordmark ends in red: red where it reads (`drawTitle` in templates.ts). */
+  emphasis: string
+  /** The wordmark in colours that read where it stands: on `bg`, or on the band. */
   wordmark: WordmarkColors
+  /**
+   * Bands across the top and the foot, behind the wordmark and behind the button, web address and QR codes: the
+   * website's red top bar, and the red in balance with a ground of navy (README, Materials).
+   */
+  band?: Band
   /**
    * Darker small-text colours for when a photo sits behind the text. A tinted photo is darker and busier than the
    * plain style colour, so colours that pass on `bg` alone can fail over it (measured by the contrast check).
@@ -35,34 +51,21 @@ export interface Theme {
 // never black and red, which reads as radical (Matilda, 2026-11-27).
 export const NAVY = '#173a8f'
 export const RED = '#d7263d'
-/** The hub's red-deep: red that reads as small text on the light blue. */
-const RED_DEEP = '#b01d31'
 /** Red lightened until it reads as small text on navy (4.7:1), as the website's accent-light. */
 const RED_LIGHT = '#ff8e9b'
 export const INK = '#1b2232'
 export const PAPER = '#FFFFFF'
-const SKY = '#e9eef9'
 /** The hub's muted text, and a darker one for over a photo. */
 const MUTED = '#5a6172'
 const MUTED_ON_PHOTO = '#343a48'
 
 export const THEMES: Theme[] = [
   {
-    id: 'navy',
-    label: 'Navy',
-    bg: NAVY,
-    text: PAPER,
-    muted: '#d3dbf0',
-    accent: RED,
-    onAccent: PAPER,
-    accentText: RED_LIGHT,
-    wordmark: { first: PAPER, second: RED_LIGHT },
-  },
-  {
     id: 'white',
     label: 'White',
     bg: PAPER,
     text: NAVY,
+    emphasis: RED,
     muted: MUTED,
     accent: RED,
     onAccent: PAPER,
@@ -72,20 +75,23 @@ export const THEMES: Theme[] = [
     onPhoto: { muted: MUTED_ON_PHOTO, accentText: NAVY },
   },
   {
-    id: 'sky',
-    label: 'Light blue',
-    bg: SKY,
-    text: NAVY,
-    muted: MUTED,
+    id: 'navy',
+    label: 'Navy',
+    bg: NAVY,
+    text: PAPER,
+    // The bands hold the red: light red would read as pink at a title's size.
+    emphasis: PAPER,
+    muted: '#d3dbf0',
     accent: RED,
     onAccent: PAPER,
-    accentText: RED_DEEP,
-    wordmark: { first: NAVY, second: RED },
-    onPhoto: { muted: MUTED_ON_PHOTO, accentText: NAVY },
+    accentText: RED_LIGHT,
+    // On the red band: the website's red top bar has its name in white.
+    wordmark: { first: PAPER, second: PAPER },
+    band: { fill: RED, text: PAPER, accent: PAPER, onAccent: RED },
   },
 ]
 
-export const DEFAULT_THEME_ID: ThemeId = 'navy'
+export const DEFAULT_THEME_ID: ThemeId = 'white'
 
 /** The wordmark drawn straight onto an untinted photo: light lettering, which reads on most photos with a shadow. */
 export const CLEAR_PHOTO_WORDMARK: WordmarkColors = { first: PAPER, second: RED_LIGHT }

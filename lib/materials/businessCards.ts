@@ -1,12 +1,12 @@
 // Ported from PauseAI's materials maker by Harry Turnbull (CC BY 4.0; README, Materials): its business card, after
-// PauseAI's Figma design, in PFP's colours, with the wordmark for the logo and the full stop for the mark.
+// PauseAI's Figma design, in PFP's colours, with the wordmark for the logo.
 /**
- * The PFP business card, US size (3.5 × 2 in). Both sides are navy:
+ * The PFP business card, US size (3.5 × 2 in). Both sides are navy below a red top bar, the website's, which holds the
+ * wordmark and keeps red and blue in balance (README, Materials):
  *
- * - Side 1: the volunteer's name (first name bold) and title over a big faded full stop, the wordmark's mark, with
- *   the small wordmark.
- * - Side 2: the wordmark and "Email me at <address> to connect in the <area> area" (or just "to connect"), beside a
- *   red "Join us" heading over a QR code to join.
+ * - Side 1: the wordmark in the bar; the volunteer's name (first name bold) and title on the navy.
+ * - Side 2: the wordmark and the "Join us" heading in the bar; below it "Email me at <address> to connect in the
+ *   <area> area" (or just "to connect") on the navy, beside a QR code to join on white.
  *
  * The email, any address the volunteer types, prints on side 2 only, in its sentence, so it never appears twice. The
  * first name and email are required before download (cardMissing); the title and area are optional.
@@ -141,11 +141,9 @@ export type CardItem =
       fill: string
       maxWidth?: number
     }
-  /** The wordmark, white and light red (the Navy style's). */
+  /** The wordmark, white (the Navy style's), in the red top bar. */
   | { kind: 'logo'; x: number; y: number; w: number; h: number }
   | { kind: 'qr'; url: string; x: number; y: number; size: number }
-  /** The big faded full stop: a circle. */
-  | { kind: 'mark'; cx: number; cy: number; r: number; fill: string; alpha: number }
 
 export interface CardLayout {
   items: CardItem[]
@@ -288,9 +286,9 @@ function layoutConnect(f: Frame, values: Values): CardItem[] {
   items.push({ kind: 'rect', x: 0, y: 0, w: box.width, h: box.height, fill: NAVY })
   items.push({ kind: 'rect', x: panelX, y: 0, w: box.width - panelX, h: box.height, fill: PAPER })
 
-  // Heading band, tall enough that its text sits inside the safe area.
-  const headerBottom = f.top + Math.max(47 * s, safe.top - f.top + 28 * s)
-  items.push({ kind: 'rect', x: panelX, y: 0, w: box.width - panelX, h: headerBottom, fill: RED })
+  // The red top bar, across the card: the wordmark on the left, the heading over the QR code, inside the safe area.
+  const headerBottom = f.top + Math.max(60 * s, safe.top - f.top + 28 * s)
+  items.push({ kind: 'rect', x: 0, y: 0, w: box.width, h: headerBottom, fill: RED })
   const heading = values.qrHeading?.trim() ?? ''
   if (heading) {
     const headingLeft = panelX + 10 * s
@@ -344,7 +342,7 @@ function layoutConnect(f: Frame, values: Values): CardItem[] {
 
   const logoW = Math.min(200 * s, maxWidth)
   const logoH = logoW / f.logoAspect
-  const logoY = Math.max(safe.top, f.top + 28 * s)
+  const logoY = Math.max(safe.top, (f.top + headerBottom - logoH) / 2)
   items.push({ kind: 'logo', x: cx - logoW / 2, y: logoY, w: logoW, h: logoH })
 
   const text = (t: string, fill = PAPER): Segment => ({ text: t, font: 'display', fill })
@@ -365,7 +363,7 @@ function layoutConnect(f: Frame, values: Values): CardItem[] {
     [text(area ? 'to connect in the' : 'to connect')],
   ]
 
-  const top = logoY + logoH + 14 * s
+  const top = headerBottom + 12 * s
   const room = safe.bottom - top
   const LINE = 1.5
   // How big a choice prints, counting any squeeze of a line still too wide at the smallest size.
@@ -404,8 +402,8 @@ function layoutConnect(f: Frame, values: Values): CardItem[] {
 
   const lh = base * LINE
   const blockH = rows.length * lh
-  // Centred between the wordmark and the card's bottom edge, as in Figma, but kept inside the safe area.
-  const centre = (logoY + logoH + f.bottom) / 2
+  // Centred between the bar and the card's bottom edge, but kept inside the safe area.
+  const centre = (headerBottom + f.bottom) / 2
   const blockTop = Math.min(Math.max(top, centre - blockH / 2), safe.bottom - blockH)
   rows.forEach(({ line, size }, i) => {
     const w = Math.min(maxWidth, lineWidth(f, line, size))
@@ -415,22 +413,23 @@ function layoutConnect(f: Frame, values: Values): CardItem[] {
   return items
 }
 
-/** Side 1: the faded full stop, name and title, and the small wordmark. */
+/** Side 1: the wordmark in the red top bar, and the name and title on the navy below it. */
 function layoutName(f: Frame, values: Values): CardItem[] {
   const { s, safe, box } = f
+  // A third of the card: the red in balance with the navy.
+  const barBottom = f.top + 100 * s
   const items: CardItem[] = [
     { kind: 'rect', x: 0, y: 0, w: box.width, h: box.height, fill: NAVY },
-    // Anchored to the right edge, so it crops the same way however wide the card is.
-    { kind: 'mark', cx: f.right - 70 * s, cy: f.top + 95 * s, r: 150 * s, fill: PAPER, alpha: 0.1 },
+    { kind: 'rect', x: 0, y: 0, w: box.width, h: barBottom, fill: RED },
   ]
 
   const x = Math.max(safe.left, f.left + 40 * s)
   const maxWidth = safe.right - x
 
-  const logoH = 20 * s
-  const logoW = Math.min(logoH * f.logoAspect, maxWidth)
-  const logoY = Math.min(f.top + 228 * s, safe.bottom - logoW / f.logoAspect)
-  items.push({ kind: 'logo', x, y: logoY, w: logoW, h: logoW / f.logoAspect })
+  const logoW = Math.min(240 * s, maxWidth)
+  const logoH = logoW / f.logoAspect
+  const logoY = Math.max(safe.top, (f.top + barBottom - logoH) / 2)
+  items.push({ kind: 'logo', x, y: logoY, w: logoW, h: logoH })
 
   const first = values.firstName?.trim() ?? ''
   const last = values.lastName?.trim() ?? ''
@@ -438,7 +437,7 @@ function layoutName(f: Frame, values: Values): CardItem[] {
 
   const nameMax = 46 * s
   const infoMax = 20 * s
-  const anchor = logoY - 31 * s
+  const anchor = safe.bottom - 8 * s
 
   // The title, just above the wordmark. It is optional, so a blank one is left out. The email is on side 2 only, in
   // its sentence, so it never prints twice.
@@ -481,7 +480,7 @@ function layoutName(f: Frame, values: Values): CardItem[] {
       : anchor + nameMax * TEXT_DESCENT
     const fitName = (lines: Segment[][]) => {
       const byWidth = fitLines(f, lines, maxWidth, nameMax)
-      const byHeight = (nameBottom - safe.top) / (lines.length * 1.05)
+      const byHeight = (nameBottom - barBottom - 14 * s) / (lines.length * 1.05)
       return Math.max(f.minFont, Math.min(byWidth, byHeight))
     }
     let lines = oneLine

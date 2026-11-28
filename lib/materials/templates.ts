@@ -15,7 +15,7 @@ import { QR_GAP_UNITS, qrPlan, qrTarget, usableQrCodes, type QrCode } from './qr
 import { displayLink } from './qrCaption'
 import { drawMark, QR_INK, qrShape, type QrShape } from './qrShape'
 import { coverRect, fitText, type FitResult, type Measure } from './text'
-import { PAPER, type Theme } from './themes'
+import { PAPER, type Band, type Theme } from './themes'
 
 /** The website's address, which the designs point to unless the volunteer gives another. */
 export const SITE = 'peopleforapause.org'
@@ -287,28 +287,62 @@ const LOGO_SHARE_WITH_PARTNERS = 0.55
  * edge.
  */
 function drawHeader(a: DrawArgs, g: Geometry): number {
-  const { ctx, values } = a
+  const { values, theme } = a
   const partners = (a.partnerLogos ?? []).length > 0
   // The wordmark is wide: beside partner logos it gives up some of its width, so that they have room.
   const logoW = partners
     ? Math.min(g.logoW, (g.right - g.headerLeft) * LOGO_SHARE_WITH_PARTNERS)
     : g.logoW
   const logoH = logoW / aspectOf(a.logo)
-  ctx.drawImage(a.logo.source, g.headerLeft, g.top, logoW, logoH)
-  const rowBottom = Math.max(g.top + logoH, drawPartnerLogos(a, g, logoW, logoH))
-
   const label = (values.group ?? '').trim().toUpperCase()
-  if (!label) return rowBottom
   const size = (g.cls === 'banner' ? 22 : 26) * g.u
+  // A band reaches as far below the header as the margin above it: partner logos, taller than the wordmark, are
+  // centred on its row.
+  let bandBottom = 0
+  if (theme.band) {
+    const row = partners ? logoH / 2 + (logoH * PARTNER_HEIGHT) / 2 : logoH
+    bandBottom = g.top + bandPad(a, g) + row + (label ? 12 * g.u + size : 0)
+    a.ctx.fillStyle = theme.band.fill
+    a.ctx.fillRect(0, 0, a.width, bandBottom)
+  }
+  const h = theme.band ? onBand(a, theme.band) : a
+  h.ctx.drawImage(a.logo.source, g.headerLeft, g.top, logoW, logoH)
+  const rowBottom = Math.max(g.top + logoH, drawPartnerLogos(h, g, logoW, logoH))
+  if (!label) return Math.max(rowBottom, bandBottom)
+  const { ctx } = h
   const top = rowBottom + 12 * g.u
   ctx.save()
   setFont(ctx, 700, size, SANS, CAPS_TRACKING)
-  ctx.fillStyle = smallTextColours(a).accentText
+  ctx.fillStyle = smallTextColours(h).accentText
   ctx.textAlign = 'left'
   ctx.textBaseline = 'top'
-  fillText(a, label, g.headerLeft, top, g.right - g.headerLeft)
+  fillText(h, label, g.headerLeft, top, g.right - g.headerLeft)
   ctx.restore()
-  return top + size
+  return Math.max(top + size, bandBottom)
+}
+
+/**
+ * How far a band reaches beyond what stands on it: the margin, and more on a story, whose bands would otherwise be
+ * too small a share of it to hold the navy in balance.
+ */
+function bandPad(a: DrawArgs, g: Geometry): number {
+  return (g.top - a.bleedPx) * (g.cls === 'story' ? 1.4 : g.cls === 'portrait' ? 1.15 : 1)
+}
+
+/** What draws on a band: its colours, and no photo behind it, which the band covers. */
+function onBand(a: DrawArgs, band: Band): DrawArgs {
+  const theme: Theme = {
+    ...a.theme,
+    bg: band.fill,
+    text: band.text,
+    muted: band.text,
+    accent: band.accent,
+    onAccent: band.onAccent,
+    accentText: band.text,
+    onPhoto: undefined,
+    band: undefined,
+  }
+  return { ...a, theme, photo: null }
 }
 
 /** Longest title that still reads at Luma's ~280px on a logo cover. Longer ones are flagged, not cut. */
@@ -346,13 +380,8 @@ export function drawLogoCover(a: DrawArgs, title = '') {
   const { ctx } = a
   const clear = !!a.photo && a.photoSettings.visible >= 1
   const r = logoCoverRect(a.width, a.height, aspectOf(a.logo))
-  ctx.save()
-  if (clear) darkShadow(ctx, r.h)
-  ctx.drawImage(a.logo.source, r.x, r.y, r.w, r.h)
-  ctx.restore()
-
-  if (!title.trim()) return
-  const length = title.trim().length
+  const text = title.trim()
+  const length = text.length
   if (length > LOGO_COVER_TITLE_CHARS) {
     a.lint?.add({
       id: 'cover-title-long',
@@ -362,14 +391,30 @@ export function drawLogoCover(a: DrawArgs, title = '') {
   }
   const u = Math.sqrt(a.width * a.height) / 1000
   const gap = 44 * u
-  const fit = fitText(headlineMeasure(ctx), title, {
-    maxWidth: a.width - 2 * r.x,
-    maxHeight: Math.max(0, r.y - gap - r.x),
-    maxFont: 130 * u,
-    minFont: 56 * u,
-    lineHeight: 1,
-  })
-  const y = r.y - gap - fit.height
+  const fit = text
+    ? fitText(headlineMeasure(ctx), title, {
+        maxWidth: a.width - 2 * r.x,
+        maxHeight: Math.max(0, r.y - gap - r.x),
+        maxFont: 130 * u,
+        minFont: 56 * u,
+        lineHeight: 1,
+      })
+    : null
+  const y = fit ? r.y - gap - fit.height : r.y
+  // A style with bands has the wordmark and the title on one, reaching as far above them as the edge is below.
+  const band = clear ? undefined : a.theme.band
+  const on = band ? onBand(a, band) : a
+  if (band) {
+    const top = y - (a.height - r.y - r.h)
+    ctx.fillStyle = band.fill
+    ctx.fillRect(0, top, a.width, a.height - top)
+  }
+  ctx.save()
+  if (clear) darkShadow(ctx, r.h)
+  ctx.drawImage(a.logo.source, r.x, r.y, r.w, r.h)
+  ctx.restore()
+  if (!fit) return
+
   ctx.save()
   setHeadlineFont(ctx, fit.fontSize)
   if (clear) {
@@ -380,8 +425,7 @@ export function drawLogoCover(a: DrawArgs, title = '') {
     darkShadow(ctx, fit.fontSize)
     fit.lines.forEach((line, i) => ctx.fillText(line, r.x, y + i * fit.lineHeightPx))
   } else {
-    ctx.fillStyle = a.theme.text
-    drawLines(a, fit.lines, r.x, y, fit.lineHeightPx)
+    drawTitle(on, fit.lines, r.x, y, fit.lineHeightPx)
   }
   ctx.restore()
 }
@@ -606,7 +650,7 @@ const MIN_URL_SCALE = 0.75
 
 /** Button plus URL and optional QR codes along the bottom margin. Returns the y of the footer's top edge. */
 function drawFooter(a: DrawArgs, g: Geometry): number {
-  const { ctx, theme, values } = a
+  const { ctx, values } = a
   const cta = values.cta?.trim()
   const url = values.url?.trim()
   const fs = (g.cls === 'banner' ? 26 : 30) * g.u
@@ -635,19 +679,28 @@ function drawFooter(a: DrawArgs, g: Geometry): number {
 
   let textBottom = g.bottom
   let top = g.bottom - textH
+  let qrAt = { x: g.left, y: 0 }
   if (q) {
     if (q.side) {
-      const qy = g.bottom - q.blockH
-      drawQrBlock(a, q, g.right - q.blockW, qy)
+      qrAt = { x: g.right - q.blockW, y: g.bottom - q.blockH }
       // Centre the text block on the QR panels.
-      textBottom = Math.min(g.bottom, qy + q.size / 2 + textH / 2)
-      top = Math.min(qy, textBottom - textH)
+      textBottom = Math.min(g.bottom, qrAt.y + q.size / 2 + textH / 2)
+      top = Math.min(qrAt.y, textBottom - textH)
     } else {
-      const qy = g.bottom - textH - (textH ? gap : 0) - q.blockH
-      drawQrBlock(a, q, g.left, qy)
-      top = qy
+      qrAt = { x: g.left, y: g.bottom - textH - (textH ? gap : 0) - q.blockH }
+      top = qrAt.y
     }
   }
+  // A band reaches as far above the footer as the margin below it.
+  const band = a.theme.band && top < g.bottom ? a.theme.band : undefined
+  const bandTop = top - bandPad(a, g)
+  if (band) {
+    ctx.fillStyle = band.fill
+    ctx.fillRect(0, bandTop, a.width, a.height - bandTop)
+  }
+  const f = band ? onBand(a, band) : a
+  const { theme } = f
+  if (q) drawQrBlock(f, q, qrAt.x, qrAt.y)
 
   const pillX = g.left
   const pillY = textBottom - textH
@@ -669,9 +722,9 @@ function drawFooter(a: DrawArgs, g: Geometry): number {
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     // maxWidth squeezes a URL that is still too long at the smallest size, rather than letting it run under a QR code.
-    fillText(a, url, urlX, urlY, urlRoom)
+    fillText(f, url, urlX, urlY, urlRoom)
   }
-  return top
+  return band ? bandTop : top
 }
 
 /** Lines of text from the top-left of a block. */
@@ -679,6 +732,32 @@ function drawLines(a: DrawArgs, lines: string[], x: number, y: number, lineHeigh
   a.ctx.textAlign = 'left'
   a.ctx.textBaseline = 'top'
   lines.forEach((line, i) => fillText(a, line, x, y + i * lineHeightPx))
+}
+
+/**
+ * A title, in the font set, as the wordmark has the name: its last lines in the style's emphasis (red on white),
+ * a third of them rounded up, the lines above in its text colour, so that red and blue stay in balance (README,
+ * Materials). A title of one line has its last word so; of one word, none.
+ */
+function drawTitle(a: DrawArgs, lines: string[], x: number, y: number, lineHeightPx: number) {
+  const { ctx, theme } = a
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'top'
+  const firstRed = lines.length - Math.ceil(lines.length / 3)
+  lines.forEach((line, i) => {
+    const ly = y + i * lineHeightPx
+    const cut = lines.length === 1 ? line.trimEnd().lastIndexOf(' ') : -1
+    if (cut > 0) {
+      const head = line.slice(0, cut + 1)
+      ctx.fillStyle = theme.text
+      fillText(a, head, x, ly)
+      ctx.fillStyle = theme.emphasis
+      fillText(a, line.slice(cut + 1), x + ctx.measureText(head).width, ly)
+      return
+    }
+    ctx.fillStyle = lines.length > 1 && i >= firstRed ? theme.emphasis : theme.text
+    fillText(a, line, x, ly)
+  })
 }
 
 function drawKicker(a: DrawArgs, g: Geometry, text: string, y: number): number {
@@ -775,17 +854,23 @@ const announcement: Template = {
   id: 'announcement',
   label: 'Announcement',
   fields: [
-    { key: 'kicker', label: 'Kicker', kind: 'text', maxLength: 40, default: 'Take action' },
+    {
+      key: 'kicker',
+      label: 'Line above the title',
+      kind: 'text',
+      maxLength: 40,
+      default: 'Take action',
+    },
     {
       key: 'headline',
-      label: 'Headline',
+      label: 'Title',
       kind: 'textarea',
       maxLength: 90,
       default: 'We want a future.',
     },
     {
       key: 'sub',
-      label: 'Sub-line',
+      label: 'Line below the title',
       kind: 'textarea',
       maxLength: 140,
       default: 'Together, we will pause AI development and ban general superintelligent AI.',
@@ -796,7 +881,7 @@ const announcement: Template = {
     const g = geometry(a)
     paintBackground(a)
     const zone = bodyZone(a, g)
-    const { ctx, theme, values } = a
+    const { ctx, values } = a
 
     const kicker = values.kicker?.trim()
     const kickerH = kicker ? 30 * g.u * 1.3 + 22 * g.u : 0
@@ -832,9 +917,8 @@ const announcement: Template = {
       drawKicker(a, g, kicker, y)
       y += kickerH
     }
-    ctx.fillStyle = theme.text
     setHeadlineFont(ctx, headline.fontSize)
-    drawLines(a, headline.lines, g.left, y, headline.lineHeightPx)
+    drawTitle(a, headline.lines, g.left, y, headline.lineHeightPx)
     y += headline.height
     if (subFit) {
       y += 22 * g.u
@@ -849,7 +933,13 @@ const event: Template = {
   id: 'event',
   label: 'Event',
   fields: [
-    { key: 'kicker', label: 'Kicker', kind: 'text', maxLength: 40, default: 'Join us' },
+    {
+      key: 'kicker',
+      label: 'Line above the title',
+      kind: 'text',
+      maxLength: 40,
+      default: 'Join us',
+    },
     {
       key: 'headline',
       label: 'Event title',
@@ -983,9 +1073,8 @@ const event: Template = {
       drawKicker(a, g, kicker, y)
       y += kickerH
     }
-    ctx.fillStyle = theme.text
     setHeadlineFont(ctx, headline.fontSize)
-    drawLines(a, headline.lines, g.left, y, headline.lineHeightPx)
+    drawTitle(a, headline.lines, g.left, y, headline.lineHeightPx)
     y += headline.height
 
     if (detailsH) {
@@ -1051,7 +1140,7 @@ const quote: Template = {
     const g = geometry(a)
     paintBackground(a)
     const zone = bodyZone(a, g)
-    const { ctx, theme, values } = a
+    const { ctx, values } = a
     const compact = g.cls === 'banner'
 
     const name = values.name?.trim()
@@ -1089,9 +1178,8 @@ const quote: Template = {
       fillText(a, '“', g.left - 6 * g.u, y + mark.actualBoundingBoxAscent)
       y += markH
     }
-    ctx.fillStyle = theme.text
     setFont(ctx, 800, q.fontSize, SANS)
-    drawLines(a, q.lines, g.left, y, q.lineHeightPx)
+    drawTitle(a, q.lines, g.left, y, q.lineHeightPx)
     y += q.height
 
     if (attrH) {
@@ -1114,8 +1202,77 @@ const quote: Template = {
   },
 }
 
-export const TEMPLATES: Template[] = [announcement, quote, event]
-export const DEFAULT_TEMPLATE_ID = 'announcement'
+/**
+ * The back of a print format, which the front brings along when asked (README, Materials): the wordmark, a title and
+ * a paragraph on what PFP wants, and a big QR code with the button and the web address, which it opens. Its words
+ * are the website's (peopleforapause.org).
+ */
+export const BACK: Template = {
+  id: 'back',
+  label: 'Back side',
+  fields: [
+    {
+      key: 'headline',
+      label: 'Title',
+      kind: 'textarea',
+      maxLength: 80,
+      default: 'Superhuman AI threatens us all.',
+    },
+    {
+      key: 'sub',
+      label: 'Text',
+      kind: 'textarea',
+      maxLength: 320,
+      default:
+        'The race to build smarter-than-human AI threatens the lives of every person on Earth. The US, China, and other nations must agree to pause AI development and ban superhuman AI, before it’s too late.',
+    },
+    { ...FOOTER_FIELDS[0], default: 'Join us' },
+    { ...FOOTER_FIELDS[1], default: JOIN_URL },
+  ],
+  draw(a) {
+    const url = a.values.url?.trim()
+    // One code, big, to the web address: the back is what people take home and scan.
+    const b: DrawArgs = { ...a, qrCodes: url ? [{ label: '', url }] : [], qrSize: 'l' }
+    const g = geometry(b)
+    paintBackground(b)
+    const zone = bodyZone(b, g)
+    const { ctx } = b
+    const sub = b.values.sub?.trim()
+    const subReserve = sub ? zone.height * 0.5 : 0
+    const range = headlineRange(b, maxHeadlineFont(g.cls, g.u) * 0.75, 34 * g.u)
+    const headline = fitText(headlineMeasure(ctx), b.values.headline ?? '', {
+      maxWidth: g.cw,
+      maxHeight: Math.max(0, zone.height - subReserve),
+      ...range,
+      lineHeight: 1,
+    })
+    lintHeadline(b, headline, range.maxFont)
+    const subFit = sub
+      ? fitText(measurer(ctx, 400, SERIF), sub, {
+          maxWidth: g.cw,
+          maxHeight: Math.max(0, subReserve - 26 * g.u),
+          maxFont: 40 * g.u,
+          minFont: 22 * g.u,
+          lineHeight: 1.35,
+        })
+      : null
+    if (subFit?.overflow) lintHeadline(b, subFit, subFit.fontSize)
+    const subH = subFit ? subFit.height + 26 * g.u : 0
+    let y = zone.top + Math.max(0, (zone.height - headline.height - subH) / 2)
+    setHeadlineFont(ctx, headline.fontSize)
+    drawTitle(b, headline.lines, g.left, y, headline.lineHeightPx)
+    y += headline.height
+    if (subFit) {
+      y += 26 * g.u
+      ctx.fillStyle = smallTextColours(b).muted
+      setFont(ctx, 400, subFit.fontSize, SERIF)
+      drawLines(b, subFit.lines, g.left, y, subFit.lineHeightPx)
+    }
+  },
+}
+
+export const TEMPLATES: Template[] = [event, announcement, quote]
+export const DEFAULT_TEMPLATE_ID = 'event'
 
 export function getTemplate(id: string): Template {
   return TEMPLATES.find((t) => t.id === id) ?? TEMPLATES[0]

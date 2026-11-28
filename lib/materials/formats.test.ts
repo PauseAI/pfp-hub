@@ -74,8 +74,15 @@ describe('formats', () => {
   it('has US paper alone', () => {
     expect(FORMATS.filter((f) => f.kind === 'print').map((f) => f.id)).toEqual([
       'letter',
+      'half-letter',
+      'quarter-letter',
       'tabloid',
+      'poster',
     ])
+  })
+
+  it('prints the 18 × 24 in poster at no less than 150 dpi', () => {
+    expect(renderSize(getFormat('poster'), { bleed: true }).dpi).toBeGreaterThanOrEqual(150)
   })
 })
 

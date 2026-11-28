@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type PointerEvent,
+  type ReactNode,
   type RefObject,
 } from 'react'
 import { button } from '@/components/ui'
@@ -47,6 +48,7 @@ import {
 } from '@/lib/materials/qr'
 import { fileToDrawable, renderDesign, type RenderOptions } from '@/lib/materials/render'
 import {
+  BACK,
   DEFAULT_TEMPLATE_ID,
   defaultValues,
   getTemplate,
@@ -80,10 +82,17 @@ type Named = { drawable: Drawable; name: string }
 
 /**
  * Single image (the materials maker's first mode): a design in one format, its preview beside its
- * controls, redrawn as anything changes, with its checks and its downloads. Everything stays in
- * the browser: an uploaded photo or logo is read there and never sent.
+ * controls, redrawn as anything changes, with its checks and its downloads; a print format also
+ * with a back side, when asked. Everything stays in the browser: an uploaded photo or logo is read
+ * there and never sent. `head` is the page's head, with the main download as its call to action.
  */
-export function DesignStudio({ fontsReady }: { fontsReady: boolean }) {
+export function DesignStudio({
+  fontsReady,
+  head,
+}: {
+  fontsReady: boolean
+  head: (action: ReactNode) => ReactNode
+}) {
   const [formatId, setFormatId] = useState(DEFAULT_FORMAT_ID)
   const [templateId, setTemplateId] = useState(DEFAULT_TEMPLATE_ID)
   const [themeId, setThemeId] = useState<string>(DEFAULT_THEME_ID)
@@ -103,10 +112,14 @@ export function DesignStudio({ fontsReady }: { fontsReady: boolean }) {
   const [coverTitle, setCoverTitle] = useState(true)
   const [partnerLogos, setPartnerLogos] = useState<Named[]>([])
   const [headlineScale, setHeadlineScale] = useState(1)
+  // A print format's back side: asked for, and what was typed for it.
+  const [backAsked, setBackAsked] = useState(false)
+  const [backEdited, setBackEdited] = useState<Values>({})
   const [issues, setIssues] = useState<LintIssue[]>([])
-  const [busy, setBusy] = useState<'png' | 'pdf' | null>(null)
+  const [busy, setBusy] = useState<'png' | 'back' | 'pdf' | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const backCanvas = useRef<HTMLCanvasElement>(null)
 
   const format = getFormat(formatId)
   const template = getTemplate(templateId)
@@ -120,6 +133,12 @@ export function DesignStudio({ fontsReady }: { fontsReady: boolean }) {
   const photoView = crop.photo === current ? crop.view : DEFAULT_PHOTO_VIEW
   const logo = useMemo(() => (fontsReady ? wordmark(theme.wordmark) : null), [fontsReady, theme])
   const ready = Boolean(logo) && !busy
+  const withBack = format.kind === 'print' && backAsked
+  // The back has the front's local group too.
+  const backValues: Values = useMemo(
+    () => ({ ...defaultValues(BACK), ...backEdited, group: values.group ?? '' }),
+    [backEdited, values.group],
+  )
 
   // Why QR codes are hidden or trimmed on this format, shown below them.
   const qrReason = useMemo(() => {
@@ -171,6 +190,22 @@ export function DesignStudio({ fontsReady }: { fontsReady: boolean }) {
     ],
   )
 
+  // What the back draws: the front's style, wordmark and partner logos, with its own words and no photo.
+  const drawnBack: RenderOptions | null = useMemo(
+    () =>
+      drawn && withBack
+        ? {
+            ...drawn,
+            template: BACK,
+            values: backValues,
+            photo: null,
+            qrCodes: [],
+            headlineScale: 1,
+          }
+        : null,
+    [drawn, withBack, backValues],
+  )
+
   // The live preview and its checks, redrawn whenever anything it draws changes.
   useEffect(() => {
     if (!drawn || !canvas.current) return
@@ -179,8 +214,17 @@ export function DesignStudio({ fontsReady }: { fontsReady: boolean }) {
       maxSide: PREVIEW_MAX_SIDE,
       lint: true,
     }).issues
+    if (drawnBack && backCanvas.current) {
+      const onBack = renderDesign(backCanvas.current, {
+        ...drawnBack,
+        maxSide: PREVIEW_MAX_SIDE,
+        lint: true,
+      }).issues
+      for (const issue of onBack)
+        found.push({ ...issue, id: `back-${issue.id}`, message: `Back: ${issue.message}` })
+    }
     setIssues((before) => (sameIssues(before, found) ? before : found))
-  }, [drawn])
+  }, [drawn, drawnBack])
 
   function setValue(key: string, value: string) {
     setValuesByTemplate((all) => ({
@@ -225,29 +269,40 @@ export function DesignStudio({ fontsReady }: { fontsReady: boolean }) {
     }
   }
 
-  async function download(kind: 'png' | 'pdf') {
+  async function download(kind: 'png' | 'back' | 'pdf') {
     if (!drawn) return
     setBusy(kind)
     setMessage(null)
+    const name = [template.id, format.id, theme.id]
     try {
       const c = document.createElement('canvas')
       if (kind === 'png') {
         renderDesign(c, drawn)
-        await downloadCanvasPng(c, exportFilename([template.id, format.id, theme.id], 'png'))
+        await downloadCanvasPng(c, exportFilename(name, 'png'))
+      } else if (kind === 'back' && drawnBack) {
+        renderDesign(c, drawnBack)
+        await downloadCanvasPng(c, exportFilename([...name, 'back'], 'png'))
       } else {
+        // Two pages when the back is asked for: the front, then the back.
         renderDesign(c, { ...drawn, bleed: true })
+        const pages = [c]
+        if (drawnBack) {
+          const b = document.createElement('canvas')
+          renderDesign(b, { ...drawnBack, bleed: true })
+          pages.push(b)
+        }
         await downloadCanvasPdf(
-          c,
+          pages,
           format as PrintFormat,
           BLEED_MM,
-          exportFilename([template.id, format.id, theme.id], 'pdf'),
+          exportFilename(drawnBack ? [...name, 'two-sided'] : name, 'pdf'),
         )
       }
     } catch {
       setMessage(
-        kind === 'png'
-          ? 'Could not create the image. Try a smaller format.'
-          : 'Could not create the PDF. Try again, or download the PNG instead.',
+        kind === 'pdf'
+          ? 'Could not create the PDF. Try again, or download the PNG instead.'
+          : 'Could not create the image. Try a smaller format.',
       )
     } finally {
       setBusy(null)
@@ -258,283 +313,374 @@ export function DesignStudio({ fontsReady }: { fontsReady: boolean }) {
   const titleFlagged = issues.some((i) => TITLE_ISSUES.includes(i.id))
   const shownAt = previewStyle(format)?.width
 
+  // The main download, the page's call to action: a print format's PDF, else the PNG.
+  const main =
+    format.kind === 'print' ? (
+      <button
+        type="button"
+        className={button.primary}
+        disabled={!ready}
+        onClick={() => void download('pdf')}
+        data-testid="download-pdf"
+      >
+        {busy === 'pdf' ? 'Making the PDF…' : 'Download print PDF'}
+      </button>
+    ) : (
+      <button
+        type="button"
+        className={button.primary}
+        disabled={!ready}
+        onClick={() => void download('png')}
+        data-testid="download-png"
+      >
+        {busy === 'png' ? 'Making the image…' : 'Download PNG'}
+      </button>
+    )
+  const preview = `block h-auto max-w-full rounded-control border border-line ${withBack ? 'max-h-[40vh] lg:max-h-[calc(100vh-330px)]' : 'max-h-[45vh] lg:max-h-[calc(100vh-280px)]'}`
+
   return (
-    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
-      <div className="flex flex-col gap-4 lg:sticky lg:top-24">
-        <div className="flex min-h-[200px] justify-center">
-          <canvas
-            ref={canvas}
-            aria-label={`Preview of the ${format.label}`}
-            hidden={!logo}
-            data-testid="preview"
-            className={`block h-auto max-h-[45vh] w-auto max-w-full rounded-control border border-line lg:max-h-[calc(100vh-280px)] ${photo ? 'cursor-grab touch-none select-none active:cursor-grabbing' : ''}`}
-            style={shownAt ? { width: shownAt } : undefined}
-            {...gestures}
-          />
-          {!logo && <p className="grid place-items-center text-muted">Loading…</p>}
-        </div>
-        <p className="text-center text-[15px] text-muted">
-          {format.label} · {formatDimensionLabel(format)}
-        </p>
-        <Checks issues={issues} />
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            className={button.primary}
-            disabled={!ready}
-            onClick={() => void download('png')}
-            data-testid="download-png"
-          >
-            {busy === 'png' ? 'Making the image…' : 'Download PNG'}
-          </button>
-          {format.kind === 'print' && (
-            <button
-              type="button"
-              className={button.secondary}
-              disabled={!ready}
-              onClick={() => void download('pdf')}
-              data-testid="download-pdf"
-            >
-              {busy === 'pdf' ? 'Making the PDF…' : 'Download print PDF'}
-            </button>
-          )}
-        </div>
-        {message && <Status>{message}</Status>}
-      </div>
-
-      <div className="flex flex-col gap-7 panel p-[18px] sm:p-6">
-        <Section title="Format">
-          <Field id="format" label="Where it will be used">
-            <select
-              id="format"
-              className={INPUT}
-              value={formatId}
-              onChange={(e) => setFormatId(e.target.value)}
-            >
-              {FORMAT_GROUPS.map((group) => (
-                <optgroup key={group} label={group}>
-                  {FORMATS.filter((f) => f.group === group).map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.label} ({formatDimensionLabel(f)})
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </Field>
-          {format.kind === 'digital' && format.logoCover && (
-            <>
-              <Tick checked={coverTitle} onChange={setCoverTitle}>
-                Show the title on the Luma cover (up to {LOGO_COVER_TITLE_CHARS} characters)
-              </Tick>
-              {photo && (
-                <Tick checked={photoClear} onChange={setPhotoClear}>
-                  Leave the photo clear, with no colour over it
-                </Tick>
+    <>
+      {head(main)}
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
+        <div className="flex flex-col gap-4 lg:sticky lg:top-24">
+          <div className={`flex min-h-[200px] justify-center ${withBack ? 'gap-4' : ''}`}>
+            <figure className="flex min-w-0 flex-col items-center gap-1.5">
+              <canvas
+                ref={canvas}
+                aria-label={`Preview of the ${format.label}`}
+                hidden={!logo}
+                data-testid="preview"
+                className={`${preview} w-auto ${photo ? 'cursor-grab touch-none select-none active:cursor-grabbing' : ''}`}
+                style={shownAt ? { width: shownAt } : undefined}
+                {...gestures}
+              />
+              {withBack && logo && (
+                <figcaption className="text-[15px] text-muted">Front</figcaption>
               )}
-            </>
-          )}
-        </Section>
-
-        <Section title="Layout">
-          <Chips
-            name="layout"
-            legend="Layout"
-            options={TEMPLATES.map((t) => ({ id: t.id, label: t.label }))}
-            value={template.id}
-            onChange={setTemplateId}
-          />
-        </Section>
-
-        <Section title="Style">
-          <Chips
-            name="style"
-            legend="Style"
-            options={THEMES.map((t) => ({
-              id: t.id,
-              label: (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex h-5 w-8 items-end rounded-tag border border-line p-[3px]"
-                    style={{ backgroundColor: t.bg }}
-                  >
-                    <span
-                      className="block h-1.5 w-1/2 rounded-full"
-                      style={{ backgroundColor: t.accent }}
-                    />
-                  </span>
-                  {t.label}
-                </>
-              ),
-            }))}
-            value={theme.id}
-            onChange={setThemeId}
-          />
-        </Section>
-
-        <Section title="Text">
-          {template.fields.map((field) => {
-            const id = `${template.id}-${field.key}`
-            const value = values[field.key] ?? ''
-            const input = {
-              id,
-              value,
-              className: INPUT,
-              onChange: (e: { target: { value: string } }) => setValue(field.key, e.target.value),
-            }
-            return (
-              <Field key={id} id={id} label={field.label} optional={field.optional}>
-                {field.kind === 'textarea' ? (
-                  <textarea
-                    {...input}
-                    rows={2}
-                    maxLength={field.maxLength}
-                    className={`${INPUT} field-sizing-content resize-y`}
-                  />
-                ) : field.kind === 'date' || field.kind === 'time' ? (
-                  <input {...input} type={field.kind} />
-                ) : (
-                  <input {...input} type="text" maxLength={field.maxLength} />
-                )}
-                <CharCount value={value} max={field.maxLength} />
-                {field.key === 'headline' && (
-                  <TitleSize
-                    value={headlineScale}
-                    onChange={setHeadlineScale}
-                    open={titleFlagged}
-                  />
-                )}
-              </Field>
-            )
-          })}
-        </Section>
-
-        <Section title="QR codes">
-          {qrCodes.map((code, i) => (
-            <div key={i} className="flex items-start gap-2" data-testid="qr-row">
-              <div className="flex min-w-0 flex-1 flex-col gap-2">
-                <input
-                  className={INPUT}
-                  type="text"
-                  aria-label={`QR code ${i + 1}: label`}
-                  placeholder="Label under the code"
-                  maxLength={QR_LABEL_MAX}
-                  value={code.label}
-                  onChange={(e) =>
-                    setQrCodes((codes) =>
-                      codes.map((c, j) => (j === i ? { ...c, label: e.target.value } : c)),
-                    )
-                  }
+            </figure>
+            {withBack && (
+              <figure className="flex min-w-0 flex-col items-center gap-1.5">
+                <canvas
+                  ref={backCanvas}
+                  aria-label={`Preview of the back of the ${format.label}`}
+                  hidden={!logo}
+                  data-testid="preview-back"
+                  className={`${preview} w-auto`}
                 />
-                <input
-                  className={INPUT}
-                  type="text"
-                  aria-label={`QR code ${i + 1}: web address`}
-                  placeholder="Web address"
-                  maxLength={QR_URL_MAX}
-                  value={code.url}
-                  onChange={(e) =>
-                    setQrCodes((codes) =>
-                      codes.map((c, j) => (j === i ? { ...c, url: e.target.value } : c)),
-                    )
-                  }
-                />
-              </div>
+                {logo && <figcaption className="text-[15px] text-muted">Back</figcaption>}
+              </figure>
+            )}
+            {!logo && <p className="grid place-items-center text-muted">Loading…</p>}
+          </div>
+          <p className="text-center text-[15px] text-muted">
+            {format.label} · {formatDimensionLabel(format)}
+          </p>
+          <Checks issues={issues} />
+          {format.kind === 'print' && (
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
               <button
                 type="button"
-                className={button.tool}
-                aria-label={`Remove QR code ${i + 1}`}
-                onClick={() => setQrCodes((codes) => codes.filter((_, j) => j !== i))}
+                className={`${QUIET} disabled:cursor-default disabled:text-muted disabled:no-underline`}
+                disabled={!ready}
+                onClick={() => void download('png')}
+                data-testid="download-png"
               >
-                ×
+                {busy === 'png' ? 'Making the image…' : withBack ? 'Front as PNG' : 'Download PNG'}
               </button>
+              {withBack && (
+                <button
+                  type="button"
+                  className={`${QUIET} disabled:cursor-default disabled:text-muted disabled:no-underline`}
+                  disabled={!ready}
+                  onClick={() => void download('back')}
+                  data-testid="download-back-png"
+                >
+                  {busy === 'back' ? 'Making the image…' : 'Back as PNG'}
+                </button>
+              )}
             </div>
-          ))}
-          {qrCodes.length < MAX_QR_CODES && (
-            <button
-              type="button"
-              className={`${button.tool} w-fit`}
-              onClick={addQr}
-              data-testid="add-qr"
-            >
-              {qrCodes.length === 0 ? 'Add a QR code' : 'Add another'}
-            </button>
           )}
-          {qrCodes.length > 0 && (
-            <>
-              <Chips
-                name="qr-size"
-                legend="QR code size"
-                options={QR_SIZES}
-                value={qrSize}
-                onChange={setQrSize}
-              />
-              {format.kind === 'digital' && format.screen && (
-                <Tick checked={screenQr} onChange={setScreenQr}>
-                  Show the QR codes on the {format.label}
-                </Tick>
-              )}
-              {qrReason && (screenQr || format.kind === 'print' || !format.screen) && (
-                <p className="text-[15px] text-muted">{qrReason}</p>
-              )}
-            </>
-          )}
-        </Section>
+          {message && <Status>{message}</Status>}
+        </div>
 
-        <Section title="Photo">
-          <FilePick
-            label={photo ? 'Another photo' : 'Upload a photo'}
-            accept="image/*"
-            onFile={(file) =>
-              void readFile(file, setPhoto, 'Could not read that image. Try a JPG or PNG.')
-            }
-          />
-          {photo && (
-            <>
-              <p className="flex flex-wrap items-baseline gap-x-3 text-[15px]">
-                <span className="min-w-0 break-all">{photo.name}</span>
-                <button type="button" className={QUIET} onClick={() => setPhoto(null)}>
+        <div className="flex flex-col gap-7 panel p-[18px] sm:p-6">
+          <Section title="Format">
+            <Field id="format" label="Where it will be used">
+              <select
+                id="format"
+                className={INPUT}
+                value={formatId}
+                onChange={(e) => setFormatId(e.target.value)}
+              >
+                {FORMAT_GROUPS.map((group) => (
+                  <optgroup key={group} label={group}>
+                    {FORMATS.filter((f) => f.group === group).map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label} ({formatDimensionLabel(f)})
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </Field>
+            {format.kind === 'digital' && format.logoCover && (
+              <>
+                <Tick checked={coverTitle} onChange={setCoverTitle}>
+                  Show the title on the Luma cover (up to {LOGO_COVER_TITLE_CHARS} characters)
+                </Tick>
+                {photo && (
+                  <Tick checked={photoClear} onChange={setPhotoClear}>
+                    Leave the photo clear, with no colour over it
+                  </Tick>
+                )}
+              </>
+            )}
+          </Section>
+
+          <Section title="Layout">
+            <Chips
+              name="layout"
+              legend="Layout"
+              options={TEMPLATES.map((t) => ({ id: t.id, label: t.label }))}
+              value={template.id}
+              onChange={setTemplateId}
+            />
+          </Section>
+
+          <Section title="Style">
+            <Chips
+              name="style"
+              legend="Style"
+              options={THEMES.map((t) => ({
+                id: t.id,
+                label: (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-5 w-8 items-end rounded-tag border border-line p-[3px]"
+                      style={{ backgroundColor: t.bg }}
+                    >
+                      <span
+                        className="block h-1.5 w-1/2 rounded-full"
+                        style={{ backgroundColor: t.accent }}
+                      />
+                    </span>
+                    {t.label}
+                  </>
+                ),
+              }))}
+              value={theme.id}
+              onChange={setThemeId}
+            />
+          </Section>
+
+          <Section title="Text">
+            {template.fields.map((field) => {
+              const id = `${template.id}-${field.key}`
+              const value = values[field.key] ?? ''
+              const input = {
+                id,
+                value,
+                className: INPUT,
+                onChange: (e: { target: { value: string } }) => setValue(field.key, e.target.value),
+              }
+              return (
+                <Field key={id} id={id} label={field.label} optional={field.optional}>
+                  {field.kind === 'textarea' ? (
+                    <textarea
+                      {...input}
+                      rows={2}
+                      maxLength={field.maxLength}
+                      className={`${INPUT} field-sizing-content resize-y`}
+                    />
+                  ) : field.kind === 'date' || field.kind === 'time' ? (
+                    <input {...input} type={field.kind} />
+                  ) : (
+                    <input {...input} type="text" maxLength={field.maxLength} />
+                  )}
+                  <CharCount value={value} max={field.maxLength} />
+                  {field.key === 'headline' && (
+                    <TitleSize
+                      value={headlineScale}
+                      onChange={setHeadlineScale}
+                      open={titleFlagged}
+                    />
+                  )}
+                </Field>
+              )
+            })}
+          </Section>
+
+          <Section title="QR codes">
+            {qrCodes.map((code, i) => (
+              <div key={i} className="flex items-start gap-2" data-testid="qr-row">
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <input
+                    className={INPUT}
+                    type="text"
+                    aria-label={`QR code ${i + 1}: label`}
+                    placeholder="Label under the code"
+                    maxLength={QR_LABEL_MAX}
+                    value={code.label}
+                    onChange={(e) =>
+                      setQrCodes((codes) =>
+                        codes.map((c, j) => (j === i ? { ...c, label: e.target.value } : c)),
+                      )
+                    }
+                  />
+                  <input
+                    className={INPUT}
+                    type="text"
+                    aria-label={`QR code ${i + 1}: web address`}
+                    placeholder="Web address"
+                    maxLength={QR_URL_MAX}
+                    value={code.url}
+                    onChange={(e) =>
+                      setQrCodes((codes) =>
+                        codes.map((c, j) => (j === i ? { ...c, url: e.target.value } : c)),
+                      )
+                    }
+                  />
+                </div>
+                <button
+                  type="button"
+                  className={button.tool}
+                  aria-label={`Remove QR code ${i + 1}`}
+                  onClick={() => setQrCodes((codes) => codes.filter((_, j) => j !== i))}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+            {qrCodes.length < MAX_QR_CODES && (
+              <button
+                type="button"
+                className={`${button.tool} w-fit`}
+                onClick={addQr}
+                data-testid="add-qr"
+              >
+                {qrCodes.length === 0 ? 'Add a QR code' : 'Add another'}
+              </button>
+            )}
+            {qrCodes.length > 0 && (
+              <>
+                <Chips
+                  name="qr-size"
+                  legend="QR code size"
+                  options={QR_SIZES}
+                  value={qrSize}
+                  onChange={setQrSize}
+                />
+                {format.kind === 'digital' && format.screen && (
+                  <Tick checked={screenQr} onChange={setScreenQr}>
+                    Show the QR codes on the {format.label}
+                  </Tick>
+                )}
+                {qrReason && (screenQr || format.kind === 'print' || !format.screen) && (
+                  <p className="text-[15px] text-muted">{qrReason}</p>
+                )}
+              </>
+            )}
+          </Section>
+
+          <Section title="Photo">
+            <FilePick
+              label={photo ? 'Another photo' : 'Upload a photo'}
+              accept="image/*"
+              onFile={(file) =>
+                void readFile(file, setPhoto, 'Could not read that image. Try a JPG or PNG.')
+              }
+            />
+            {photo && (
+              <>
+                <p className="flex flex-wrap items-baseline gap-x-3 text-[15px]">
+                  <span className="min-w-0 break-all">{photo.name}</span>
+                  <button type="button" className={QUIET} onClick={() => setPhoto(null)}>
+                    Remove
+                  </button>
+                </p>
+                <Crop
+                  view={photoView}
+                  onChange={(patch) => setPhotoView((v) => ({ ...v, ...patch }))}
+                />
+              </>
+            )}
+          </Section>
+
+          <Section title="Partner logos">
+            {partnerLogos.map((l, i) => (
+              <p
+                key={`${l.name}-${i}`}
+                className="flex flex-wrap items-baseline gap-x-3 text-[15px]"
+              >
+                <span className="min-w-0 break-all">{l.name}</span>
+                <button
+                  type="button"
+                  className={QUIET}
+                  onClick={() => setPartnerLogos((all) => all.filter((_, j) => j !== i))}
+                >
                   Remove
                 </button>
               </p>
-              <Crop
-                view={photoView}
-                onChange={(patch) => setPhotoView((v) => ({ ...v, ...patch }))}
+            ))}
+            {partnerLogos.length < MAX_PARTNER_LOGOS && (
+              <FilePick
+                label="Upload a logo"
+                accept="image/png,image/jpeg,image/webp"
+                onFile={(file) =>
+                  void readFile(
+                    file,
+                    (logo) => setPartnerLogos((all) => [...all, logo].slice(0, MAX_PARTNER_LOGOS)),
+                    'Could not read that logo. Try a PNG with a transparent background.',
+                  )
+                }
               />
-            </>
-          )}
-        </Section>
+            )}
+          </Section>
 
-        <Section title="Partner logos">
-          {partnerLogos.map((l, i) => (
-            <p key={`${l.name}-${i}`} className="flex flex-wrap items-baseline gap-x-3 text-[15px]">
-              <span className="min-w-0 break-all">{l.name}</span>
-              <button
-                type="button"
-                className={QUIET}
-                onClick={() => setPartnerLogos((all) => all.filter((_, j) => j !== i))}
-              >
-                Remove
-              </button>
-            </p>
-          ))}
-          {partnerLogos.length < MAX_PARTNER_LOGOS && (
-            <FilePick
-              label="Upload a logo"
-              accept="image/png,image/jpeg,image/webp"
-              onFile={(file) =>
-                void readFile(
-                  file,
-                  (logo) => setPartnerLogos((all) => [...all, logo].slice(0, MAX_PARTNER_LOGOS)),
-                  'Could not read that logo. Try a PNG with a transparent background.',
-                )
-              }
-            />
+          {format.kind === 'print' && (
+            <Section title="Back side">
+              <Tick checked={backAsked} onChange={setBackAsked}>
+                Print a back side
+              </Tick>
+              {backAsked &&
+                BACK.fields.map((field) => {
+                  const id = `back-${field.key}`
+                  const value = backValues[field.key] ?? ''
+                  return (
+                    <Field key={id} id={id} label={field.label} optional={field.optional}>
+                      {field.kind === 'textarea' ? (
+                        <textarea
+                          id={id}
+                          value={value}
+                          rows={field.key === 'sub' ? 4 : 2}
+                          maxLength={field.maxLength}
+                          className={`${INPUT} field-sizing-content resize-y`}
+                          onChange={(e) =>
+                            setBackEdited((all) => ({ ...all, [field.key]: e.target.value }))
+                          }
+                        />
+                      ) : (
+                        <input
+                          id={id}
+                          type="text"
+                          value={value}
+                          maxLength={field.maxLength}
+                          className={INPUT}
+                          onChange={(e) =>
+                            setBackEdited((all) => ({ ...all, [field.key]: e.target.value }))
+                          }
+                        />
+                      )}
+                      <CharCount value={value} max={field.maxLength} />
+                    </Field>
+                  )
+                })}
+            </Section>
           )}
-        </Section>
+        </div>
       </div>
-    </div>
+    </>
   )
 }
 

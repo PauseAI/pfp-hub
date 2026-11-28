@@ -11,8 +11,8 @@ blue pixels (the hub's two colors, light and dark, their hover shades and anti-a
 mode's dark one don't count). Not counted: Discord's blurple (#5865F2, hue 235 degrees; the hub's blue is 222, and
 220 in the dark), the brand color of the Discord button, which the hub keeps as it is. A screenful with little color
 of either (under 0.05% of its pixels) passes: the top bar's ribbon is in it anyway. Not checked: the comms strategy's
-page, whose colors are those of Matilda's file in its frame (README, People and Resources, 7), and the materials
-maker's, whose preview has the colors of the design (README, Materials). Prints the worst screenful of every
+page, whose colors are those of Matilda's file in its frame (README, People and Resources, 7). The materials maker's
+page is, with the design its preview shows first (README, Materials). Prints the worst screenful of every
 screenshot; exit 1 if any fails. Needs numpy and Pillow.
 """
 
@@ -25,8 +25,8 @@ from PIL import Image
 SHOTS = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/pfp-hub-walkthrough")
 MAX_RATIO = float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
 QUIET = 0.0005  # share of a screenful's pixels below which its color doesn't matter
-# The ends of the screenshots whose colors are not the hub's: Matilda's file, a design's preview.
-NOT_THE_HUBS = ("-resources-comms-strategy.png", "-resources-materials.png")
+# The ends of the screenshots whose colors are not the hub's: Matilda's file.
+NOT_THE_HUBS = ("-resources-comms-strategy.png",)
 
 
 def masks(img):
