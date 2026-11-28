@@ -22,7 +22,7 @@ signed in and signed out, and one that turns away whoever was rejected or taken 
 trial month, the past applications, taking a person out. `people`
 goes People and profiles and Resources (Spec 14.5, 16): the filters, a profile from People and an admin's, Edit, an
 admin's view of a profile, and an admin's Edit of Resources: a section, a resource, moved. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
-done, a report, a task taken and done on its page with where its result is, an application with its creator's questions and its Withdraw,
+done, a report, a task taken and done on its page with where its result is, and given back, an application with its creator's questions and its Withdraw,
 Leave, a project created from a template picked in its form, its request to be listed, and "End project". And `teams`
 goes through Teams (P 17 to 19): the local group nearby, a forming one, joined with one click from Teams, and left; a
 local group created, a project of it from a template, and its application to become established; an application to a
@@ -33,8 +33,9 @@ application accepted, "End project" and its way back; "Make team member" and Rem
 request to list a project, a forming group's application to become established and an application to lead one, each
 decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a forming group's lead
 named; a national team and a local group added; a step's form, opened from the quest's page, a button only Get started's,
-and the reports; and a project, whose first task is added from its page, made a template, hidden, which Resources then
-lists marked so and no form offers, and shown again from there. And
+and the reports; and a project, whose first task is added from its page, made a template, hidden, which Projects then
+lists no more, Resources lists as a card marked so, whose page has nobody in it, and no form offers, and given its line
+and shown again from there. And
 `journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
 in its form. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
@@ -301,14 +302,18 @@ def checks(w, state, path):
         expect(w.tid("resource-group").first).to_be_visible()
         expect(w.tid("resource").first.locator("a")).to_be_visible()
         expect(w.tid("edit-resources")).to_have_count(1 if state == "admin" else 0)
-        # The project ",get protest project template live on the hub", Spec 14: admins alone find every template
-        # here, each with its kind and the way to its Manage.
+        # The project ",get protest project template live on the hub", Spec 14 and 14.1: admins alone find every
+        # template here, each a small card with its kind and its line, which opens its page, and Manage beside it.
         if state == "admin":
-            expect(w.tid("template").locator("p")).to_have_text(
-                ["Flyering · Collab", "Movie night · Collab", "Tabling · Collab"]
-            )
-            expect(w.tid("template").get_by_test_id("manage").first).to_have_attribute("href", "/manage/template-flyering")
-            expect(w.tid("template").get_by_test_id("hidden")).to_have_count(0)
+            cards = w.tid("template")
+            expect(cards.locator("h3")).to_have_text(["Flyering", "Movie night", "Tabling"])
+            expect(cards.get_by_test_id("stamp")).to_have_text(["Collab"] * 3)
+            expect(cards.first.get_by_test_id("template-line")).to_have_text("Template for a team’s first hour of flyering.")
+            expect(cards.first.locator("h3 a")).to_have_attribute("href", "/projects/template-flyering")
+            expect(cards.first.get_by_test_id("manage")).to_have_attribute("href", "/manage/template-flyering")
+            expect(cards.get_by_test_id("hidden")).to_have_count(0)
+            # Smaller than a project's card: no description, no time.
+            expect(cards.first).not_to_contain_text("An hour or two")
         else:
             expect(w.tid("templates")).to_have_count(0)
     if path == "/resources/edit":
@@ -534,7 +539,7 @@ def projects_checks(w, state, path):
         expect(w.tid("manage")).to_be_visible()
         expect(w.tid("add-task")).to_be_visible()
     if state == "admin" and path == "/projects/template-flyering":
-        # Spec 14.4: a template stands in no list and takes nobody; an admin opens it by its address.
+        # Spec 14.4: a template stands in no list and takes nobody; an admin opens it from Resources.
         expect(w.tid("join")).to_have_count(0)
         expect(w.tid("manage")).to_be_visible()
         expect(w.tid("add-task")).to_be_visible()
@@ -1318,6 +1323,15 @@ def projects(browser, width, options, shots, errors, emails):
     new.tid("undo").click()
     expect(new.tid("mark-done")).to_be_visible()
     expect(new.tid("result")).to_have_value(re.compile("under Places"))
+    # Given back, beside Mark done, with what she wrote: open again, "Take this task" where it stood (Spec 11.1 of
+    # the vault's project ",get protest project template live on the hub"); and taken again.
+    new.tid("give-back").click()
+    expect(new.page).to_have_url(URL + "/projects/flyers-at-the-farmers-market/1")
+    expect(new.tid("assignee")).to_have_text("Open")
+    expect(new.tid("give-back")).to_have_count(0)
+    new.shot("projects-task-given-back")
+    new.tid("take-task").click()
+    expect(new.tid("give-back")).to_be_visible()
     new.tid("back").click()
     expect(new.tid("task-done")).to_have_count(0)
     expect(new.tid("tasks").locator("li").first).to_contain_text("You")
@@ -1809,20 +1823,43 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("manage-end")).to_have_count(0)
     admin.goto("/manage")
     expect(admin.tid("templates")).to_have_count(0)
+    # It stands on Projects no more, among its creator's own neither (Spec 14.2 there).
+    admin.goto("/projects")
+    expect(admin.tid("card-letter-writing-evening")).to_have_count(0)
     admin.goto("/resources")
     expect(admin.tid("template")).to_have_count(4)
     hidden = admin.tid("template").filter(has_text="Letter-writing evening")
     expect(hidden.get_by_test_id("hidden")).to_have_text("Hidden")
+    expect(hidden.get_by_test_id("template-line")).to_have_count(0)
     expect(admin.tid("template").get_by_test_id("hidden")).to_have_count(1)
     admin.shot("resources-admin-templates")
     admin.goto("/projects/new")
     expect(admin.page.locator("#template option[value=letter-writing-evening]")).to_have_count(0)
+    # Its card opens its page, where nobody is in it, its creator included (Spec 14.3 there): it is read, and
+    # changed in its Manage.
+    admin.goto("/resources")
+    hidden.locator("h3 a").click()
+    expect(admin.page).to_have_url(URL + "/projects/letter-writing-evening")
+    for absent in ("badge", "leave", "members", "join"):
+        expect(admin.tid(absent)).to_have_count(0)
+    expect(admin.tid("manage")).to_be_visible()
+    admin.shot("project-template")
+    admin.tid("tasks").locator("li").first.get_by_role("link").click()
+    expect(admin.tid("assignee")).to_have_text("Open")
+    expect(admin.tid("task-actions")).to_have_count(0)
+    expect(admin.tid("edit")).to_be_visible()
+    # Manage beside its card; there, what it is a template for, its line on the card.
     admin.goto("/resources")
     hidden.get_by_test_id("manage").click()
     expect(admin.page).to_have_url(URL + "/manage/letter-writing-evening")
+    admin.page.locator("input[name=templateLine]").fill("Template for an evening of letters to Congress.")
     admin.tid("hide").uncheck()
     admin.tid("save").click()
     expect(admin.page).to_have_url(URL + "/projects/letter-writing-evening")
+    admin.goto("/resources")
+    shown = admin.tid("template").filter(has_text="Letter-writing evening")
+    expect(shown.get_by_test_id("template-line")).to_have_text("Template for an evening of letters to Congress.")
+    expect(shown.get_by_test_id("hidden")).to_have_count(0)
     admin.goto("/projects/new")
     admin.tid("template").select_option("letter-writing-evening")
     expect(admin.tid("template-brings")).to_contain_text("Find a room and a date")

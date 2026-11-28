@@ -9,6 +9,7 @@ import { setStepDone } from '@/data/progress'
 import {
   createProject as create,
   endProject as end,
+  giveTaskBack as giveBack,
   requestListing,
   setTaskDone,
   takeTask as take,
@@ -128,6 +129,18 @@ export async function undoDone(formData: FormData): Promise<void> {
 export async function takeTask(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const task = await take(person, oneLine(formData.get('task')))
+  revalidatePath('/', 'layout')
+  redirect(task ? stepPath(task, task.number) : '/')
+}
+
+/**
+ * "Give this task back", beside Mark done on the page of the person's own task (rule 36; the
+ * vault's project ",get protest project template live on the hub", Spec 11.1): open again, and
+ * back to its page, where "Take this task" stands again.
+ */
+export async function giveTaskBack(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const task = await giveBack(person, oneLine(formData.get('task')))
   revalidatePath('/', 'layout')
   redirect(task ? stepPath(task, task.number) : '/')
 }

@@ -309,13 +309,16 @@ model Group {
 
   /// A project among the national projects everyone browses (Spec 14.3). A team's project is
   /// never listed, and it means nothing for a team or the vacancy.
-  listed      Boolean @default(false)
+  listed       Boolean @default(false)
   /// A listed project's place among the recommended ones; none: not recommended.
-  recommended Int?
+  recommended  Int?
   /// A project that "Create from template" copies; it stands in no list (Spec 14.4).
-  template    Boolean @default(false)
+  template     Boolean @default(false)
+  /// One line: what a template is for, on its card in Resources; a copy does not get it, as it
+  /// gets the description. Since 2026-11-28.
+  templateLine String  @default("") @map("template_line")
   /// How a project ended; none while it runs.
-  ended       Ending?
+  ended        Ending?
 
   /// Left out of every list and page for whoever does not manage it, until it is ready.
   hidden Boolean @default(false)

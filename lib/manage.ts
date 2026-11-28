@@ -232,9 +232,16 @@ export type NewSettings = { leadEmail: string | null; hidden: boolean }
 /**
  * What only admins set of a project (the project ",create hub v2", Spec 14.1): whether it is
  * listed for everyone (not a team's project), its place among the recommended ones (none: not
- * recommended), and whether it is a template.
+ * recommended), whether it is a template, and the line on what it is a template for, on its
+ * card in Resources (the vault's project ",get protest project template live on the hub",
+ * Spec 14.1).
  */
-export type ProjectSettings = { listed: boolean; recommended: number | null; template: boolean }
+export type ProjectSettings = {
+  listed: boolean
+  recommended: number | null
+  template: boolean
+  templateLine: string
+}
 
 export type Settings = NewSettings & { slug: string } & Partial<ProjectSettings>
 
@@ -261,7 +268,8 @@ export function readNewSettings(form: FormData): NewSettings | null {
 
 /**
  * And of one that exists: the page's address too, and of a project what `projectSettingsOf`
- * says it has. Null unless the address, the email and the place are sound.
+ * says it has. A form without the template's line, opened before the hub had one, leaves the
+ * line as it is. Null unless the address, the email, the line and the place are sound.
  */
 export function readSettings(group: Set, form: FormData): Settings | null {
   const slug = oneLine(form.get('slug'))
@@ -269,15 +277,20 @@ export function readSettings(group: Set, form: FormData): Settings | null {
   if (!settings || !isSlug(slug)) return null
   const has = projectSettingsOf(group)
   if (!has) return { slug, ...settings }
-  const template = form.get('template') === 'on'
-  if (has === 'template') return { slug, ...settings, template }
+  const templateLine = oneLine(form.get('templateLine'))
+  if (length(templateLine) > LINE_MAX) return null
+  const asTemplate = {
+    template: form.get('template') === 'on',
+    ...(form.has('templateLine') && { templateLine }),
+  }
+  if (has === 'template') return { slug, ...settings, ...asTemplate }
   const typed = oneLine(form.get('recommended'))
   const recommended = typed ? Number(typed) : null
   const sound =
     recommended === null ||
     (Number.isInteger(recommended) && recommended >= 1 && recommended <= PLACE_MAX)
   if (!sound) return null
-  return { slug, ...settings, template, listed: form.get('listed') === 'on', recommended }
+  return { slug, ...settings, ...asTemplate, listed: form.get('listed') === 'on', recommended }
 }
 
 /**

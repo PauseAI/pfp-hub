@@ -151,7 +151,10 @@ import type { Person } from './people'
  *     (whoever is in it, waits on it, created or leads it, or has a task in it), and anyone in
  *     the hub who has its address opens it. A template shows to whoever manages it alone,
  *     takes nobody, and gives everyone in the hub what "Create from template" copies, but a
- *     hidden one (14); admins alone list every template, the hidden ones too. The
+ *     hidden one (14); admins alone list every template, the hidden ones too. It stands in no
+ *     other list, its creator's own included, and nobody is in it: whoever was in it before it
+ *     was made one, its creator among them, has no part in it, and takes, gives back or marks
+ *     none of its tasks or steps (since 2026-11-28). The
  *     quest that comes with a local community shows to whoever is in one, once it has steps:
  *     they are in it as everyone is in Get started (7), and nobody else sees it.
  * 31. Whoever opens a project reads all of it: its steps and its tasks, each with its how-to,
@@ -171,8 +174,9 @@ import type { Person } from './people'
  *     nobody, and nothing of it is deleted. Not a quest nobody joins, and not a template.
  *     They reopen one that has ended: it runs again, with all it had.
  * 36. A member of a collab takes a task that is open; whoever has a task marks it done, saying
- *     where its result is (since 2026-11-28), or not done again, while they are in the project.
- *     Nobody takes a task another has, and no task changes in a project that has ended.
+ *     where its result is (since 2026-11-28), or not done again, while they are in the project,
+ *     and gives it back while it is not done, which opens it again (since 2026-11-28). Nobody
+ *     takes a task another has, and no task changes in a project that has ended.
  * 37. A step that asks for a report is marked done with one, which is saved with the done
  *     mark and is the person's own to read. A step whose action is "Connect Discord" is done
  *     for whoever has connected. An event is done no more once its day has passed

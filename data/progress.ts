@@ -12,8 +12,8 @@ import { inHub, statusIn } from './rules'
  * `report`, which is saved with the mark (rule 37): without one it stays as it is. An event
  * whose day has passed is done no more, a workshop excepted (rule 37). Returns
  * where the step is (its group, and its number among the group's steps), or null, changing
- * nothing, if there is no such step, the person is not a member of its group, or the report
- * is missing.
+ * nothing, if there is no such step, the person is not a member of its group, which a
+ * template has none of (rule 30), or the report is missing.
  */
 export async function setStepDone(
   person: Person,
@@ -34,13 +34,14 @@ export async function setStepDone(
           kind: true,
           enrolls: true,
           slug: true,
+          template: true,
           steps: { orderBy: stepOrder, select: { id: true } },
           memberships: { where: { userId: person.id, status: 'member' }, select: { status: true } },
         },
       },
     },
   })
-  if (!step) return null
+  if (!step || step.group.template) return null
   const { group } = step
   const enrolled = group.enrolls === 'communities' && (await inCommunity(person))
   if (statusIn(group, group.memberships, enrolled) !== 'member') return null

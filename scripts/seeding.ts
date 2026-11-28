@@ -250,6 +250,7 @@ export async function seed(): Promise<void> {
         listed: project.listed ?? false,
         recommended: project.recommended,
         template: project.template ?? false,
+        templateLine: project.templateLine,
         ended: project.ended,
         hidden: project.hidden ?? false,
         discordChannelId: carries ? discordId(1) : null,

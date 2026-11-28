@@ -307,7 +307,8 @@ export function Stamp({ tone = 'red', children }: { tone?: 'red' | 'blue'; child
  * A card has no button: its title is a link stretched over the whole card, and the arrow only
  * says that it opens a page. `kind` says in a word what the thing is, as a stamp in the color
  * `tone`, and `status` beside it how far it is. A link inside a card needs `relative` to lie
- * above the title's.
+ * above the title's, and one in `badge`, which comes before it, `z-[1]` too. `small` is a card
+ * with less on it, among cards of its own kind: a template's on Resources.
  */
 export function Card({
   href,
@@ -316,6 +317,7 @@ export function Card({
   status,
   tone = 'red',
   badge,
+  small = false,
   testId,
   children,
 }: {
@@ -325,6 +327,7 @@ export function Card({
   status?: ReactNode
   tone?: 'red' | 'blue'
   badge?: ReactNode
+  small?: boolean
   testId: string
   children?: ReactNode
 }) {
@@ -334,7 +337,7 @@ export function Card({
   const stamp = kind && <Stamp tone={tone}>{kind}</Stamp>
   return (
     <article
-      className="panel relative flex flex-col gap-2 p-5 transition-shadow has-[h3_a:hover]:border-line-strong has-[h3_a:hover]:shadow-lg"
+      className={`panel relative flex flex-col transition-shadow has-[h3_a:hover]:border-line-strong has-[h3_a:hover]:shadow-lg ${small ? 'gap-1.5 px-4 py-3.5' : 'gap-2 p-5'}`}
       data-testid={testId}
     >
       {(kind || badge) && (
@@ -350,7 +353,9 @@ export function Card({
           {badge}
         </div>
       )}
-      <h3 className="text-[22px] leading-[1.15] font-extrabold tracking-[-0.02em]">
+      <h3
+        className={`leading-[1.15] font-extrabold tracking-[-0.02em] ${small ? 'text-lg' : 'text-[22px]'}`}
+      >
         <Link href={href} className="after:absolute after:inset-0">
           {words.join(' ')}{' '}
           <span className="whitespace-nowrap">
@@ -485,20 +490,20 @@ export function HiddenBadge({ hidden }: { hidden: boolean }) {
 }
 
 /**
- * What admins find in no list of Projects, in ink: the quests nobody joins on "Add to the hub",
- * the templates on Resources. Each row is a `ManageRow`.
+ * What admins find in no list of Projects, in ink: the quests nobody joins on "Add to the hub".
+ * Each row is a `ManageRow`.
  */
 export function ManageRows({ children }: { children: ReactNode }) {
   return <ul className="panel">{children}</ul>
 }
 
-/** A project by name, with a word on what it is, whether it is hidden, and the way to its Manage. */
+/** A project by name, with a word on what it is, and the way to its Manage. */
 export function ManageRow({
   of,
   fact,
   testId,
 }: {
-  of: { slug: string; name: string; hidden?: boolean }
+  of: { slug: string; name: string }
   fact: string
   testId: string
 }) {
@@ -507,12 +512,9 @@ export function ManageRow({
       className="flex flex-wrap items-center justify-between gap-3 border-line px-4 py-2.5 not-first:border-t"
       data-testid={testId}
     >
-      <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <span>
-          <span className="font-bold">{of.name}</span>{' '}
-          <span className="text-[15px] text-muted">· {fact}</span>
-        </span>
-        <HiddenBadge hidden={of.hidden === true} />
+      <p>
+        <span className="font-bold">{of.name}</span>{' '}
+        <span className="text-[15px] text-muted">· {fact}</span>
       </p>
       <Link href={managePath(of)} className={button.tool} data-testid="manage">
         Manage
