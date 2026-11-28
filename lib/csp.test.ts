@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { contentSecurityPolicy, CSP_HEADER, handleCspReport } from './csp'
+import {
+  contentSecurityPolicy,
+  CSP_HEADER,
+  FILE_PAGE_POLICY,
+  handleCspReport,
+  policyOf,
+} from './csp'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -34,6 +40,32 @@ describe('the Content-Security-Policy of a page', () => {
 
     expect(directive(policy, 'script-src')).toContain("'unsafe-eval'")
     expect(directive(policy, 'style-src')).toBe("style-src 'self' 'unsafe-inline'")
+  })
+})
+
+describe('the policy of a page that is a file of its own', () => {
+  it('is the comms strategy’s alone; every other page has the hub’s, with its nonce', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+
+    expect(policyOf('/resources/comms-strategy', 'bm9uY2U=')).toBe(FILE_PAGE_POLICY)
+    for (const path of ['/resources', '/resources/edit', '/resources/comms-strategy/x', '/']) {
+      expect(policyOf(path, 'bm9uY2U=')).toBe(contentSecurityPolicy('bm9uY2U='))
+    }
+  })
+
+  it('runs the file’s own script sandboxed, loads Google Fonts and nothing else', () => {
+    expect(FILE_PAGE_POLICY.split('; ')).toEqual([
+      "default-src 'none'",
+      "script-src 'unsafe-inline'",
+      "style-src 'unsafe-inline' https://fonts.googleapis.com",
+      'font-src https://fonts.gstatic.com',
+      'img-src data:',
+      "base-uri 'none'",
+      "form-action 'none'",
+      "frame-ancestors 'none'",
+      'sandbox allow-scripts',
+      'report-uri /api/csp-report',
+    ])
   })
 })
 
