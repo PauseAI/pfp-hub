@@ -13,7 +13,7 @@ import { HubFrame } from '@/components/hub-frame'
 import { button, Crumb, MarkdownLink, PageHead, quietAction } from '@/components/ui'
 import { getManaged } from '@/data/manage'
 import { listMembers } from '@/data/memberships'
-import { managePath } from '@/lib/links'
+import { groupPath, managePath } from '@/lib/links'
 import { LINE_MAX, TEXT_MAX } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { deleteTask, saveTask } from '../actions'
@@ -21,7 +21,8 @@ import { deleteTask, saveTask } from '../actions'
 // A collab's task's form in Manage (the project ",create hub v2", Spec 14.1; rule 45), while the
 // project runs: its title; whose it is, one of the project's members or open; whether it is
 // done; and its how-to, which its page shows. With `?id=` the task of that id, to change or to
-// remove; without, a new one, which goes to the end of the list.
+// remove; without, a new one, which goes to the end of the list. With `?from=page` it was
+// opened by "Add a task" on the project's page, and leads back there.
 export default async function TaskFormPage({
   params,
   searchParams,
@@ -29,16 +30,17 @@ export default async function TaskFormPage({
   const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
   if (!group || group.kind !== 'collab' || group.ended) notFound()
-  const { id, error } = await searchParams
+  const { id, error, from } = await searchParams
   const index = group.tasks.findIndex((task) => task.id === id)
   const task = index < 0 ? null : group.tasks[index]
   if (id !== undefined && !task) notFound()
   const members = (await listMembers(person, group.id)) ?? []
-  const back = `${managePath(group)}#tasks`
+  const fromPage = from === 'page'
+  const back = `${fromPage ? groupPath(group) : managePath(group)}#tasks`
 
   return (
     <HubFrame person={person}>
-      <Crumb href={back}>Manage</Crumb>
+      <Crumb href={back}>{fromPage ? group.name : 'Manage'}</Crumb>
       <PageHead
         tool
         eyebrow={task ? `Task ${index + 1} of ${group.tasks.length}` : group.name}
@@ -51,6 +53,7 @@ export default async function TaskFormPage({
       >
         <input type="hidden" name="group" value={group.id} />
         {task && <input type="hidden" name="task" value={task.id} />}
+        {fromPage && <input type="hidden" name="from" value="page" />}
         {task && (
           <Marks
             of={{

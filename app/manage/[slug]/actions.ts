@@ -16,6 +16,7 @@ import {
   updateStep,
   updateTask,
   type GroupPlace,
+  type ManagedGroup,
 } from '@/data/manage'
 import { decide, makeTeamMember, removeMember, undoDecision } from '@/data/memberships'
 import { endProject, reopenProject } from '@/data/projects'
@@ -132,6 +133,19 @@ export async function moveStepDown(stepId: string, formData: FormData): Promise<
 }
 
 /**
+ * The list a new step or task goes to the end of, where the next one is added: the project's
+ * page where "Add a step" or "Add a task" there opened its form (`from`), else Manage.
+ */
+function listOf(group: ManagedGroup, fromPage: boolean, of: 'steps' | 'tasks'): string {
+  return `${fromPage ? groupPath(group) : managePath(group)}#${of}`
+}
+
+/** A form's address again, saying that it was not saved. */
+function withError(path: string): string {
+  return `${path}${path.includes('?') ? '&' : '?'}error=1`
+}
+
+/**
  * Save, of a step's form. A new step goes to the end of the list, and back to it, where the
  * next one is added; a step that was changed is shown on its page. A step of Get started has
  * a button, and no other (Spec 14.2).
@@ -141,12 +155,13 @@ export async function saveStep(formData: FormData): Promise<void> {
   const group = await getManaged(person, { id: oneLine(formData.get('group')) })
   if (!group) redirect('/')
   const stepId = oneLine(formData.get('step'))
+  const fromPage = oneLine(formData.get('from')) === 'page'
   const step = readStep(formData, group.enrolls === 'everyone')
-  if (!step) redirect(`${stepFormPath(group, stepId)}${stepId ? '&' : '?'}error=1`)
+  if (!step) redirect(withError(stepFormPath(group, stepId, fromPage)))
   const saved = stepId ? await updateStep(person, stepId, changed(step, formData)) : null
   if (!stepId) await addStep(person, group.id, step)
   revalidatePath('/', 'layout')
-  redirect(saved ? stepPath(saved, saved.number) : `${managePath(group)}#steps`)
+  redirect(saved ? stepPath(saved, saved.number) : listOf(group, fromPage, 'steps'))
 }
 
 /** Remove, in a step's form. */
@@ -172,13 +187,14 @@ export async function saveTask(formData: FormData): Promise<void> {
   const group = await getManaged(person, { id: oneLine(formData.get('group')) })
   if (!group) redirect('/')
   const taskId = oneLine(formData.get('task'))
+  const fromPage = oneLine(formData.get('from')) === 'page'
   const task = readTask(formData)
-  if (!task) redirect(`${taskFormPath(group, taskId)}${taskId ? '&' : '?'}error=1`)
+  if (!task) redirect(withError(taskFormPath(group, taskId, fromPage)))
   // Whoever it was given to may have left meanwhile: then it stays as it was.
   const saved = taskId ? await updateTask(person, taskId, changed(task, formData)) : null
   if (!taskId) await addTask(person, group.id, task)
   revalidatePath('/', 'layout')
-  redirect(saved ? stepPath(saved, saved.number) : `${managePath(group)}#tasks`)
+  redirect(saved ? stepPath(saved, saved.number) : listOf(group, fromPage, 'tasks'))
 }
 
 /** Remove, in a task's form. */

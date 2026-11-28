@@ -119,14 +119,28 @@ export function adminErrorsPath(group: { slug: string }, errors: string[]): stri
   return `${managePath(group)}?${errors.map((error) => `error=${error}`).join('&')}#admin`
 }
 
-/** The form of a step in Manage: of the step with this id, or of a new one. */
-export function stepFormPath(group: { slug: string }, stepId?: string): string {
-  return `${managePath(group)}/step${stepId ? `?id=${encodeURIComponent(stepId)}` : ''}`
+/**
+ * The form of a step in Manage: of the step with this id, or of a new one. `fromPage`: opened
+ * by "Add a step" on the quest's page, which it leads back to.
+ */
+export function stepFormPath(group: { slug: string }, stepId?: string, fromPage = false): string {
+  return formPath(group, 'step', stepId, fromPage)
 }
 
-/** The form of a collab's task in Manage: of the task with this id, or of a new one. */
-export function taskFormPath(group: { slug: string }, taskId?: string): string {
-  return `${managePath(group)}/task${taskId ? `?id=${encodeURIComponent(taskId)}` : ''}`
+/**
+ * The form of a collab's task in Manage: of the task with this id, or of a new one; `fromPage`
+ * as for a step's, from "Add a task".
+ */
+export function taskFormPath(group: { slug: string }, taskId?: string, fromPage = false): string {
+  return formPath(group, 'task', taskId, fromPage)
+}
+
+function formPath(group: { slug: string }, of: string, id = '', fromPage = false): string {
+  const query = new URLSearchParams()
+  if (id) query.set('id', id)
+  if (fromPage) query.set('from', 'page')
+  const search = String(query)
+  return `${managePath(group)}/${of}${search && `?${search}`}`
 }
 
 /** A direct link's page (Spec 8): what an admin copies and sends to whoever was vetted. */

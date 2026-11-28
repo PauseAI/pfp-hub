@@ -13,7 +13,7 @@ import { HubFrame } from '@/components/hub-frame'
 import { button, Crumb, MarkdownLink, PageHead, quietAction } from '@/components/ui'
 import { getManaged } from '@/data/manage'
 import { hasSteps } from '@/lib/kinds'
-import { managePath } from '@/lib/links'
+import { groupPath, managePath } from '@/lib/links'
 import { LABEL_MAX, LINE_MAX, MINUTES_MAX, TEXT_MAX, URL_MAX } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { deleteStep, saveStep } from '../actions'
@@ -25,7 +25,8 @@ import { deleteStep, saveStep } from '../actions'
 // A step of Get started, which admins alone manage, has a button besides: its link, a page of
 // the web or of the hub, with what it says, or "Connect Discord" in the link's place; its
 // link is also an event's RSVP. With `?id=` the step of that id, to change or to remove;
-// without, a new one, which goes to the end of the list.
+// without, a new one, which goes to the end of the list. With `?from=page` it was opened by
+// "Add a step" on the quest's page, and leads back there.
 export default async function StepFormPage({
   params,
   searchParams,
@@ -33,11 +34,12 @@ export default async function StepFormPage({
   const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
   if (!group || !hasSteps(group.kind)) notFound()
-  const { id, error } = await searchParams
+  const { id, error, from } = await searchParams
   const index = group.steps.findIndex((step) => step.id === id)
   const step = index < 0 ? null : group.steps[index]
   if (id !== undefined && !step) notFound()
-  const back = `${managePath(group)}#steps`
+  const fromPage = from === 'page'
+  const back = `${fromPage ? groupPath(group) : managePath(group)}#steps`
   // Get started's steps alone have a button (Spec 14.2).
   const buttons = group.enrolls === 'everyone'
   const link = (label: string) => (
@@ -53,7 +55,7 @@ export default async function StepFormPage({
 
   return (
     <HubFrame person={person}>
-      <Crumb href={back}>Manage</Crumb>
+      <Crumb href={back}>{fromPage ? group.name : 'Manage'}</Crumb>
       <PageHead
         tool
         eyebrow={step ? `Step ${index + 1} of ${group.steps.length}` : group.name}
@@ -66,6 +68,7 @@ export default async function StepFormPage({
       >
         <input type="hidden" name="group" value={group.id} />
         {step && <input type="hidden" name="step" value={step.id} />}
+        {fromPage && <input type="hidden" name="from" value="page" />}
         {step && (
           <Marks
             of={{

@@ -32,8 +32,8 @@ screens (Spec 14.1, 15, 18, 19) as a project's creator, a team's lead and an adm
 application accepted, "End project" and its way back; "Make team member" and Remove; the admins' one list with a
 request to list a project, a forming group's application to become established and an application to lead one, each
 decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a forming group's lead
-named; a national team and a local group added; a step's form, a button only Get started's, and the reports; and a
-project made a template. And
+named; a national team and a local group added; a step's form, opened from the quest's page, a button only Get started's,
+and the reports; and a project, whose first task is added from its page, made a template. And
 `journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
 in its form. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
@@ -338,6 +338,7 @@ def projects_checks(w, state, path):
     if state == "accepted" and path == "/projects/talk-to-friends":
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("steps").locator("li")).to_have_count(4)
+        expect(w.tid("add-step")).to_have_count(0)
         expect(w.tid("event-day")).to_contain_text("or the recording")
     if state == "accepted-nearby" and path == "/projects/talk-to-friends/1":
         # Anyone reads a step before joining: the workshop's RSVP and its recording, and no Mark done.
@@ -393,6 +394,7 @@ def projects_checks(w, state, path):
         expect(w.tid("take-task")).to_have_count(0)
         expect(w.tid("members").locator("li")).to_have_count(3)
         expect(w.tid("manage")).to_have_count(0)
+        expect(w.tid("add-task")).to_have_count(0)
         parts = "[data-testid=about], [data-testid=instructions], [data-testid=tasks], [data-testid=resources], [data-testid=members]"
         order = w.page.locator(parts).evaluate_all("parts => parts.map((part) => part.dataset.testid)")
         assert order == ["about", "tasks", "resources", "members"], order
@@ -453,15 +455,23 @@ def projects_checks(w, state, path):
         expect(w.tid("withdraw")).to_be_visible()
     if state == "creator" and path == "/projects/t-shirts-and-stickers":
         expect(w.tid("manage").get_by_test_id("waiting")).to_have_text("2")
+        # Spec 14.1: whoever manages a project adds to it from its page too, below the list.
+        expect(w.tid("add-task")).to_have_attribute("href", "/manage/t-shirts-and-stickers/task?from=page")
     if state == "creator" and path == "/manage/t-shirts-and-stickers":
         # Spec 14.1: a project's creator manages it.
         expect(w.tid("accept")).to_have_count(2)
     if state == "team-lead" and path == "/projects/welcome-calls":
         expect(w.tid("manage")).to_be_visible()
+        expect(w.tid("add-task")).to_be_visible()
     if state == "admin" and path == "/projects/template-flyering":
         # Spec 14.4: a template stands in no list and takes nobody; an admin opens it by its address.
         expect(w.tid("join")).to_have_count(0)
         expect(w.tid("manage")).to_be_visible()
+        expect(w.tid("add-task")).to_be_visible()
+    if state == "admin" and path == "/projects/campus-groups":
+        # A quest without steps: whoever manages it has "Add a step" where they would stand.
+        expect(w.tid("steps").locator("li")).to_have_count(0)
+        expect(w.tid("add-step")).to_have_attribute("href", "/manage/campus-groups/step?from=page")
 
 
 def teams_checks(w, state, path):
@@ -1491,6 +1501,9 @@ def manage(browser, width, options, shots, errors, emails):
     creator.shot("manage-ended")
     creator.goto("/")
     expect(creator.tid("yours-past")).to_contain_text("T-shirts and stickers · Done")
+    creator.goto("/projects/t-shirts-and-stickers")
+    expect(creator.tid("tasks").locator("li")).to_have_count(3)
+    expect(creator.tid("add-task")).to_have_count(0)
     creator.goto("/manage/t-shirts-and-stickers")
     creator.tid("reopen").click()
     expect(creator.tid("end")).to_be_visible()
@@ -1608,10 +1621,13 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("card-people-for-a-pause-charlotte")).to_be_visible()
 
     # A quest's steps (Spec 14.2): a new one that asks for a report, its links in its how-to, as a step has no
-    # button of its own; an event's form with its day, its link to RSVP and its recording; and the reports, read in
-    # Manage. Get started's steps alone have a button, which admins set.
-    admin.goto("/manage/talk-to-friends")
+    # button of its own, added from the quest's page, which its form leads back to (Spec 14.1); an event's form with
+    # its day, its link to RSVP and its recording; and the reports, read in Manage. Get started's steps alone have a
+    # button, which admins set.
+    admin.goto("/projects/talk-to-friends")
     admin.tid("add-step").click()
+    expect(admin.page).to_have_url(URL + "/manage/talk-to-friends/step?from=page")
+    expect(admin.tid("back")).to_have_attribute("href", "/projects/talk-to-friends#steps")
     expect(admin.tid("step-button")).to_have_count(0)
     expect(admin.page.locator("textarea[name=resources]")).to_have_count(0)
     admin.page.locator("input[name=title]").fill("Tell us what you would do differently")
@@ -1619,7 +1635,9 @@ def manage(browser, width, options, shots, errors, emails):
     admin.page.locator("input[name=reportQuestion]").fill("What would you do differently next time?")
     admin.shot("manage-admin-step-form")
     admin.tid("save-step").click()
-    expect(admin.page).to_have_url(URL + "/manage/talk-to-friends#steps")
+    expect(admin.page).to_have_url(URL + "/projects/talk-to-friends#steps")
+    expect(admin.tid("steps").locator("li").last).to_contain_text("Tell us what you would do differently")
+    admin.goto("/manage/talk-to-friends")
     expect(admin.tid("manage-step")).to_have_count(5)
     expect(admin.tid("step-reports")).to_have_count(2)
     expect(admin.tid("step-reports").last.get_by_test_id("report-count")).to_have_text("· 0 reports")
@@ -1647,11 +1665,18 @@ def manage(browser, width, options, shots, errors, emails):
     admin.tid("kind").get_by_text("Collab").click()
     admin.tid("create").click()
     expect(admin.page).to_have_url(URL + "/projects/letter-writing-evening")
-    admin.tid("manage").click()
+    # Its first task, from its page, where "Add a task" stands without a list yet; its form leads back there.
+    expect(admin.tid("tasks").locator("li")).to_have_count(0)
     admin.tid("add-task").click()
+    expect(admin.page).to_have_url(URL + "/manage/letter-writing-evening/task?from=page")
+    expect(admin.tid("back")).to_have_text("Letter-writing evening")
     admin.page.locator("input[name=title]").fill("Find a room and a date")
     admin.tid("task-body").fill("A library’s meeting room, a weekday evening.")
     admin.tid("save-task").click()
+    expect(admin.page).to_have_url(URL + "/projects/letter-writing-evening#tasks")
+    expect(admin.tid("tasks").locator("li")).to_have_text([re.compile("Find a room and a date")])
+    admin.shot("project-task-added")
+    admin.tid("manage").click()
     admin.tid("template").check()
     admin.tid("save").click()
     expect(admin.page).to_have_url(URL + "/projects/letter-writing-evening")
