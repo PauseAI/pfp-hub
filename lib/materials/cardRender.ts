@@ -17,7 +17,7 @@ export interface CardRenderOptions {
   format: PrintFormat
   face: CardFace
   values: Values
-  /** The wordmark that reads on navy: white and light red. */
+  /** The wordmark that reads on the red top bar: white (the Navy style's). */
   logo: Drawable
   /** Include the ⅛ in bleed, for the print PDF. */
   bleed?: boolean
@@ -71,15 +71,6 @@ function paint(ctx: CanvasRenderingContext2D, item: CardItem, logo: Drawable) {
       return
     case 'qr':
       drawQr(ctx, qrTarget(item.url), item.x, item.y, item.size)
-      return
-    case 'mark':
-      ctx.save()
-      ctx.globalAlpha = item.alpha
-      ctx.fillStyle = item.fill
-      ctx.beginPath()
-      ctx.arc(item.cx, item.cy, item.r, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.restore()
       return
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { button } from '@/components/ui'
 import {
   CARD_FIELDS,
@@ -22,7 +22,13 @@ const PREVIEW_MAX_SIDE = 900
  * Business cards (the materials maker's second mode): both sides of a US card, their preview
  * beside the details, a print PDF of both sides with bleed, and a PNG of both to share.
  */
-export function CardStudio({ fontsReady }: { fontsReady: boolean }) {
+export function CardStudio({
+  fontsReady,
+  head,
+}: {
+  fontsReady: boolean
+  head: (action: ReactNode) => ReactNode
+}) {
   /** Only what the volunteer typed; the rest are the defaults. */
   const [edited, setEdited] = useState<Values>({})
   const [issues, setIssues] = useState<LintIssue[]>([])
@@ -31,7 +37,7 @@ export function CardStudio({ fontsReady }: { fontsReady: boolean }) {
   const canvases = useRef<(HTMLCanvasElement | null)[]>([])
 
   const values = useMemo(() => ({ ...cardDefaults(), ...edited }), [edited])
-  // The Navy style's wordmark: white and light red.
+  // The Navy style's wordmark, white, for the red top bar.
   const logo = useMemo(
     () => (fontsReady ? wordmark(getTheme('navy').wordmark) : null),
     [fontsReady],
@@ -95,77 +101,81 @@ export function CardStudio({ fontsReady }: { fontsReady: boolean }) {
   }
 
   return (
-    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
-      <div className="flex flex-col gap-4 lg:sticky lg:top-24">
-        <div className="grid gap-4 sm:grid-cols-2">
-          {CARD_SIDES.map(({ face, label }, i) => (
-            <figure key={face} className="flex flex-col gap-1.5">
-              <canvas
-                ref={(el) => {
-                  canvases.current[i] = el
-                }}
-                aria-label={`${label} of the business card`}
-                hidden={!logo}
-                data-testid={`card-${face}`}
-                className="block h-auto w-full rounded-control border border-line"
-              />
-              <figcaption className="text-center text-[15px] text-muted">{label}</figcaption>
-            </figure>
-          ))}
-          {!logo && <p className="text-muted">Loading…</p>}
-        </div>
-        <p className="text-center text-[15px] text-muted">
-          {CARD_FORMAT.label} · {formatDimensionLabel(CARD_FORMAT)}
-        </p>
-        <Checks issues={issues} />
-        {missing && <Status>{missing}</Status>}
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            className={button.primary}
-            disabled={!ready}
-            onClick={() => void download('pdf')}
-            data-testid="download-card-pdf"
-          >
-            {busy === 'pdf' ? 'Making the PDF…' : 'Download print PDF'}
-          </button>
-          <button
-            type="button"
-            className={button.secondary}
-            disabled={!ready}
-            onClick={() => void download('png')}
-          >
-            {busy === 'png' ? 'Making the image…' : 'Download PNG'}
-          </button>
-        </div>
-        {message && <Status>{message}</Status>}
-      </div>
-
-      <div className="flex flex-col gap-7 panel p-[18px] sm:p-6">
-        <Section title="Your details">
-          {CARD_FIELDS.map((field) => {
-            const id = `card-${field.key}`
-            const value = values[field.key] ?? ''
-            return (
-              <Field key={id} id={id} label={field.label} optional={field.optional}>
-                <input
-                  id={id}
-                  className={INPUT}
-                  type={field.key === 'email' ? 'email' : 'text'}
-                  maxLength={field.maxLength}
-                  required={field.required}
-                  value={value}
-                  onChange={(e) => setEdited((all) => ({ ...all, [field.key]: e.target.value }))}
+    <>
+      {head(
+        <button
+          type="button"
+          className={button.primary}
+          disabled={!ready}
+          onClick={() => void download('pdf')}
+          data-testid="download-card-pdf"
+        >
+          {busy === 'pdf' ? 'Making the PDF…' : 'Download print PDF'}
+        </button>,
+      )}
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
+        <div className="flex flex-col gap-4 lg:sticky lg:top-24">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {CARD_SIDES.map(({ face, label }, i) => (
+              <figure key={face} className="flex flex-col gap-1.5">
+                <canvas
+                  ref={(el) => {
+                    canvases.current[i] = el
+                  }}
+                  aria-label={`${label} of the business card`}
+                  hidden={!logo}
+                  data-testid={`card-${face}`}
+                  className="block h-auto w-full rounded-control border border-line"
                 />
-                <CharCount value={value} max={field.maxLength} />
-              </Field>
-            )
-          })}
-          <button type="button" className={`${QUIET} w-fit`} onClick={() => setEdited({})}>
-            Clear my details
-          </button>
-        </Section>
+                <figcaption className="text-center text-[15px] text-muted">{label}</figcaption>
+              </figure>
+            ))}
+            {!logo && <p className="text-muted">Loading…</p>}
+          </div>
+          <p className="text-center text-[15px] text-muted">
+            {CARD_FORMAT.label} · {formatDimensionLabel(CARD_FORMAT)}
+          </p>
+          <Checks issues={issues} />
+          {missing && <Status>{missing}</Status>}
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              className={button.secondary}
+              disabled={!ready}
+              onClick={() => void download('png')}
+            >
+              {busy === 'png' ? 'Making the image…' : 'Download PNG'}
+            </button>
+          </div>
+          {message && <Status>{message}</Status>}
+        </div>
+
+        <div className="flex flex-col gap-7 panel p-[18px] sm:p-6">
+          <Section title="Your details">
+            {CARD_FIELDS.map((field) => {
+              const id = `card-${field.key}`
+              const value = values[field.key] ?? ''
+              return (
+                <Field key={id} id={id} label={field.label} optional={field.optional}>
+                  <input
+                    id={id}
+                    className={INPUT}
+                    type={field.key === 'email' ? 'email' : 'text'}
+                    maxLength={field.maxLength}
+                    required={field.required}
+                    value={value}
+                    onChange={(e) => setEdited((all) => ({ ...all, [field.key]: e.target.value }))}
+                  />
+                  <CharCount value={value} max={field.maxLength} />
+                </Field>
+              )
+            })}
+            <button type="button" className={`${QUIET} w-fit`} onClick={() => setEdited({})}>
+              Clear my details
+            </button>
+          </Section>
+        </div>
       </div>
-    </div>
+    </>
   )
 }

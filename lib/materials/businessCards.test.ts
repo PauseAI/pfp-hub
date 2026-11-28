@@ -308,7 +308,7 @@ describe('cards', () => {
   it('leaves the name out of the preview until it is typed, with no lines to write on', () => {
     const { items } = layout('name', box, EMPTY)
     expect(items.some((i) => i.kind === 'text')).toBe(false)
-    expect(items.map((i) => i.kind)).toEqual(['rect', 'mark', 'logo'])
+    expect(items.map((i) => i.kind)).toEqual(['rect', 'rect', 'logo'])
   })
 
   it('breaks a long name onto two lines rather than shrinking it a long way', () => {

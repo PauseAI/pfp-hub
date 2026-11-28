@@ -25,15 +25,26 @@ describe.each(THEMES)('theme $id', (theme) => {
     expect(contrastRatio(theme.onAccent, theme.accent)).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('has a wordmark that reads as large text on the background', () => {
-    expect(contrastRatio(theme.wordmark.first, theme.bg)).toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(theme.wordmark.second, theme.bg)).toBeGreaterThanOrEqual(3)
+  it('has a wordmark that reads as large text where it stands: on the band, or the background', () => {
+    const ground = theme.band?.fill ?? theme.bg
+    expect(contrastRatio(theme.wordmark.first, ground)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(theme.wordmark.second, ground)).toBeGreaterThanOrEqual(3)
+  })
+
+  it('has a title whose emphasis reads as large text on the background', () => {
+    expect(contrastRatio(theme.emphasis, theme.bg)).toBeGreaterThanOrEqual(3)
+  })
+
+  it('has AA contrast on its band, for its text and inside its button', () => {
+    if (!theme.band) return
+    expect(contrastRatio(theme.band.text, theme.band.fill)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(theme.band.onAccent, theme.band.accent)).toBeGreaterThanOrEqual(4.5)
   })
 })
 
 describe('getTheme', () => {
-  it('falls back to navy', () => {
-    expect(getTheme('nope').id).toBe('navy')
+  it('falls back to white, the default', () => {
+    expect(getTheme('nope').id).toBe('white')
   })
 })
 
