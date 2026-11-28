@@ -1,4 +1,4 @@
-import type { Prisma } from '@/generated/prisma/client'
+import type { GroupKind, Prisma } from '@/generated/prisma/client'
 import { TEAMS, type TeamKind, type TeamRole } from '@/lib/kinds'
 import type { Answers } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
@@ -15,13 +15,27 @@ const shown = {
   zip: true,
   state: true,
   standing: true,
+  isAdmin: true,
   interests: true,
   hours: true,
   lastActiveOn: true,
   discordName: true,
 } satisfies Prisma.UserSelect
 
-export type PersonRow = Prisma.UserGetPayload<{ select: typeof shown }>
+export type PersonRow = Prisma.UserGetPayload<{ select: typeof shown }> & {
+  /** The kind of team they lead, of those the reader may see: a local group first. */
+  leads: TeamKind | null
+}
+
+/** The teams the viewer may see (rule 14). */
+function teamsFor(viewer: Person) {
+  return { kind: { in: [...TEAMS] }, ...visibleTo(viewer) } satisfies Prisma.GroupWhereInput
+}
+
+/** Of the teams someone leads, the kind People and a profile name: a local group first. */
+function leadsOf(led: { kind: GroupKind }[]): TeamKind | null {
+  return TEAMS.find((kind) => led.some((team) => team.kind === kind)) ?? null
+}
 
 /** A team of the person's, with what they are in it. */
 export type TeamOf = { name: string; slug: string; kind: TeamKind; role: TeamRole }
@@ -49,10 +63,15 @@ export async function listPeople(viewer: Person): Promise<PersonRow[] | null> {
   if (!inHub(viewer)) return null
   const people = await prisma.user.findMany({
     where: { ...IN_HUB, id: { not: viewer.id } },
-    select: shown,
+    select: { ...shown, ledGroups: { where: teamsFor(viewer), select: { kind: true } } },
     orderBy: { name: 'asc' },
   })
-  return seesDiscord(viewer) ? people : people.map((person) => ({ ...person, discordName: null }))
+  const discord = seesDiscord(viewer)
+  return people.map(({ ledGroups, discordName, ...person }) => ({
+    ...person,
+    discordName: discord ? discordName : null,
+    leads: leadsOf(ledGroups),
+  }))
 }
 
 /**
@@ -81,8 +100,7 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
     },
     { memberships: { some: { group: { leadId: viewer.id } } } },
   ]
-  // The teams the viewer may see (rule 14).
-  const team = { kind: { in: [...TEAMS] }, ...visibleTo(viewer) } satisfies Prisma.GroupWhereInput
+  const team = teamsFor(viewer)
   const profile = await prisma.user.findFirst({
     where: own || isAdmin(viewer) ? { id: userId } : { id: userId, OR: visible },
     select: {
@@ -128,6 +146,7 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
     ...rest,
     discordName: own || seesDiscord(viewer) ? discordName : null,
     email: isAdmin(viewer) ? email : null,
+    leads: leadsOf(ledGroups),
     teams,
   }
 }

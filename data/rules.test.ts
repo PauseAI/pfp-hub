@@ -570,6 +570,30 @@ describe('rule 6: who reads a profile', () => {
     expect(await named(admin)).toBe('discord-1')
     expect(await named(stranger)).toBeNull()
   })
+
+  it('says who is an admin, and what kind of team someone leads, of the teams the reader may see', async () => {
+    await createGroup({ kind: 'national_team', name: 'Comms', leadId: member.id })
+    await createGroup({ kind: 'national_team', name: 'Events', leadId: otherLead.id })
+    await createGroup({ kind: 'national_team', name: 'Secret', leadId: stranger.id, hidden: true })
+    const row = async (viewer: Person, person: Person) =>
+      (await listPeople(viewer))?.find((one) => one.id === person.id)
+
+    // A stream is a project: its lead leads no team. A local group before a national team.
+    for (const [person, isAdmin, leads] of [
+      [admin, true, null],
+      [lead, false, null],
+      [otherLead, false, 'local_group'],
+      [member, false, 'national_team'],
+    ] as const) {
+      expect(await row(stranger, person)).toMatchObject({ isAdmin, leads })
+      expect(await getProfile(stranger, person.id)).toMatchObject({ isAdmin, leads })
+    }
+    // A hidden team's lead leads nothing for whoever does not see it; for an admin, a team.
+    expect(await row(member, stranger)).toMatchObject({ leads: null })
+    expect(await getProfile(member, stranger.id)).toMatchObject({ leads: null })
+    expect(await row(admin, stranger)).toMatchObject({ leads: 'national_team' })
+    expect(await getProfile(admin, stranger.id)).toMatchObject({ leads: 'national_team' })
+  })
 })
 
 describe('rule 7: everyone is in Getting started; anyone joins a stream without application at once', () => {

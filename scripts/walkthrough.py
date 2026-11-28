@@ -20,8 +20,8 @@ sign-in link's button says "Apply now" where the application follows. Then `stor
 for real: applying, feedback from the waiting page, an admin's Accept, the invitation's one button, a direct link
 signed in and signed out, and one that turns away whoever was rejected or taken out, the request at the end of the
 trial month, the past applications, taking a person out. `people`
-goes People and profiles and Resources (Spec 14.5, 16): the filters, a profile from People, Edit, an admin's view of a
-profile, and an admin's Edit of Resources. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
+goes People and profiles and Resources (Spec 14.5, 16): the filters, a profile from People and an admin's, Edit, an
+admin's view of a profile, and an admin's Edit of Resources. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
 done, a report, a task taken and done on its page with where its result is, an application with its creator's questions and its Withdraw,
 Leave, a project created from a template picked in its form, its request to be listed, and "End project". And `teams`
 goes through Teams (P 17 to 19): the local group nearby, a forming one, joined with one click from Teams, and left; a
@@ -159,7 +159,7 @@ PAGES = {
         "/teams/boise",
         "/manage/boise",
     ],
-    "group-lead": ["/teams/greenville", "/manage/greenville"],
+    "group-lead": ["/me", "/teams/greenville", "/manage/greenville"],
     "admin": [
         "/people",
         "/resources",
@@ -266,8 +266,20 @@ def checks(w, state, path):
             expect(w.tid("discord-name").first).to_be_visible()
         if state == "active":
             expect(w.tid("person").first.get_by_test_id("place")).to_contain_text("Asheville, NC")
+        # Spec 16: an admin is "Admin" in place of "Member", and a team's lead says what kind of team they lead.
+        def stamp(name):
+            return w.tid("person").filter(has_text=name).get_by_test_id("standing")
+
+        if state != "admin":
+            expect(stamp("Renee Calloway")).to_have_text("Admin")
+        expect(stamp("Walt Hensley")).to_have_text("Member · Group lead")
+        expect(stamp("Diane Kowalski")).to_have_text("Member · Team lead")
+        expect(stamp("Curtis Odom")).to_have_text("Member")
     if path == "/me":
         expect(w.tid("email")).to_have_count(0)
+        if state == "group-lead":
+            expect(w.tid("standing")).to_have_text("Member · Group lead")
+            expect(w.tid("profile-teams")).to_contain_text("Established local group · Lead")
         if state == "active":
             expect(w.tid("place")).to_have_text("Asheville, NC")
             expect(w.tid("standing")).to_have_text("Trial member")
@@ -1125,6 +1137,12 @@ def people(browser, width, options, shots, errors, emails):
     expect(active.tid("email")).to_have_count(0)
     expect(active.tid("take-out")).to_have_count(0)
     active.shot("story-profile")
+    # An admin's profile says so beside the name, in place of "Member" (Spec 16).
+    active.goto("/people")
+    active.tid("person").filter(has_text="Renee Calloway").get_by_role("link").click()
+    expect(active.tid("page-head")).to_contain_text("Renee Calloway")
+    expect(active.tid("standing")).to_have_text("Admin")
+    active.shot("story-profile-of-an-admin")
     # Resources' form is for admins alone (asked without the page, whose console would report the 404).
     assert active.context.request.get(URL + "/resources/edit").status == 404
     active.close()

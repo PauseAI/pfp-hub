@@ -46,7 +46,7 @@ export const LOCAL_STATUS = {
 /**
  * What someone is in a team, as the pages name it (P 17.4): its lead; where one applies, a
  * trial team member, then a team member, with the same rights; `applied` an application that
- * waits. Apart from the hub's own words, "Trial member" and "Member" (`STANDINGS`).
+ * waits. Apart from the hub's own words, "Trial member", "Member" and "Admin" (`STANDINGS`).
  */
 export const TEAM_ROLES = {
   lead: 'Lead',
@@ -55,6 +55,17 @@ export const TEAM_ROLES = {
   applied: 'Application sent',
 } as const
 export type TeamRole = keyof typeof TEAM_ROLES
+
+/**
+ * Whoever leads a team, as People and a profile say it after where they stand in the hub
+ * (Spec 16): of a local group "Group lead", of a national team "Team lead". A forming group
+ * has no lead.
+ */
+export const LEADS = {
+  local_community: 'Group lead',
+  local_group: 'Group lead',
+  national_team: 'Team lead',
+} as const satisfies Record<TeamKind, string>
 
 /** A team of one place: it has a ZIP code, and its miles from a person are counted from it. */
 export const isLocal = among(['local_community', 'local_group'])
