@@ -1,5 +1,7 @@
 // How the pages word names, times, distances and links.
 
+import type { Removal } from '@/data/manage'
+
 /** The first word of a name: how the hub greets. */
 export function firstNameOf(name: string): string {
   return name.trim().split(/\s+/)[0] ?? ''
@@ -92,6 +94,32 @@ export function milesLabel(miles: number): string {
 /** How many people a team has: "1 member", "4 members". */
 export function membersLabel(count: number): string {
   return count === 1 ? '1 member' : `${count} members`
+}
+
+const AND = new Intl.ListFormat('en-US')
+
+/**
+ * The line beside an admin's Remove in Manage (rule 11): the group's name, how many of each
+ * thing that goes with it it has, a team's projects by name, since they go too, and that it
+ * can't be undone: "Comms team, with 5 members and 2 projects: “Blog posts”, “Newsletter”. It
+ * can’t be undone."
+ */
+export function removalLabel(name: string, removal: Removal): string {
+  const { steps, tasks, members, applications, projects } = removal
+  const counts = (
+    [
+      [steps, 'step'],
+      [tasks, 'task'],
+      [members, 'member'],
+      [applications, 'application'],
+      [projects.length, 'project'],
+    ] as const
+  )
+    .filter(([count]) => count > 0)
+    .map(([count, noun]) => `${count} ${noun}${count === 1 ? '' : 's'}`)
+  const named = projects.map((project) => `“${project}”`).join(', ')
+  const lost = counts.length > 0 ? `, with ${AND.format(counts)}${named && `: ${named}`}` : ''
+  return `${name}${lost}. It can’t be undone.`
 }
 
 /**

@@ -21,7 +21,7 @@ import {
 import { getManaged, listReports, type ManagedGroup } from '@/data/manage'
 import { listApplications, listMembers } from '@/data/memberships'
 import { channelNameOf, discordFor, discordLink } from '@/lib/discord'
-import { dayOf, eventDayLabel, firstNameOf, minutesLabel } from '@/lib/format'
+import { dayOf, eventDayLabel, firstNameOf, minutesLabel, removalLabel } from '@/lib/format'
 import { hasSteps, isProject, isTeam } from '@/lib/kinds'
 import { groupPath, profilePath } from '@/lib/links'
 import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
@@ -71,15 +71,6 @@ import {
 // group has, and takes the link or id of one that exists already to use in its place
 // (lib/discord.ts). Why a form came back stands where its fields are: at the top for the
 // content, in Admin for what admins set, where the page then opens.
-
-// What goes with a group that is removed: the status line beside the button, after its name.
-// A quest nobody joins is not removed (rule 11).
-function lostWith({ kind, byApplication }: ManagedGroup): string {
-  if (kind === 'vacancy') return 'with its applications.'
-  const people = byApplication ? 'members and applications' : 'members'
-  if (isProject(kind)) return `with its ${kind === 'quest' ? 'steps' : 'tasks'} and ${people}.`
-  return `with its ${people} and its projects.`
-}
 
 export default async function ManagePage({ params, searchParams }: PageProps<'/manage/[slug]'>) {
   const person = await requireInHub()
@@ -216,7 +207,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
               project={project}
               hidden={group.hidden}
             />
-            {group.enrolls === null && (
+            {group.removal && (
               <details className="mt-5" data-testid="remove">
                 <summary className={`${quietAction} text-red`}>Remove from the hub</summary>
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -229,7 +220,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
                     Remove
                   </button>
                   <p className="text-[15px] text-muted" data-testid="remove-what">
-                    {group.name}, {lostWith(group)}
+                    {removalLabel(group.name, group.removal)}
                   </p>
                 </div>
               </details>
