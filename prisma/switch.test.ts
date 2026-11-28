@@ -164,7 +164,7 @@ describe('the switch to v2', () => {
       const added = [...after[table].keys()].filter((key) => !before[table].has(key))
       expect(added, table).toHaveLength(table === 'groups' ? 1 : 0)
     }
-    for (const table of ['tasks', 'requests', 'direct_links', 'resources_page']) {
+    for (const table of ['tasks', 'requests', 'direct_links', 'resource_sections', 'resources']) {
       expect(after[table].size, table).toBe(0)
     }
   })

@@ -36,7 +36,17 @@ import { listFeedback, sendFeedback } from './feedback'
 import { getProfile, listPeople, updateOwnProfile } from './profiles'
 import { setStepDone } from './progress'
 import { listProjects } from './projects'
-import { getResources, setResources } from './resources'
+import {
+  addResource,
+  addSection,
+  getResources,
+  moveResource,
+  moveSection,
+  removeResource,
+  removeSection,
+  renameSection,
+  updateResource,
+} from './resources'
 import { listTeams } from './teams'
 
 // One test per access rule of data/rules.ts, on the same small world:
@@ -1387,6 +1397,38 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     expect(await removeGroup(admin, stream.id)).toBeNull()
   })
 
+  it('tells an admin what goes with a group before they remove it, and nobody else', async () => {
+    // Its steps, its member and the application that waits; not the rejected one, nor its lead.
+    expect((await getManaged(admin, { slug: 'town-halls' }))?.removal).toEqual({
+      members: 1,
+      applications: 1,
+      steps: 2,
+      tasks: 0,
+      projects: [],
+    })
+    // A team's projects go with it, by name, ended and hidden ones too.
+    await createGroup({ kind: 'collab', name: 'Flyering', teamId: localGroup.id, hidden: true })
+    await createGroup({
+      kind: 'collab',
+      name: 'Door knocking',
+      teamId: localGroup.id,
+      ended: 'done',
+    })
+    expect((await getManaged(admin, { slug: 'iowa-city' }))?.removal).toEqual({
+      members: 1,
+      applications: 0,
+      steps: 0,
+      tasks: 0,
+      projects: ['Door knocking', 'Flyering'],
+    })
+    // Its own lead manages it, and is told nothing: only admins remove.
+    expect(await getManaged(otherLead, { slug: 'iowa-city' })).toMatchObject({ removal: null })
+    expect(await getManaged(lead, { slug: 'town-halls' })).toMatchObject({ removal: null })
+    // A quest nobody joins stays.
+    const start = await createGroup({ ...GET_STARTED, slug: 'getting-started' })
+    expect(await getManaged(admin, { id: start.id })).toMatchObject({ removal: null })
+  })
+
   it('keeps Getting started in the hub, and shown: it is everyone’s', async () => {
     const start = await createGroup({ ...GET_STARTED, slug: 'getting-started' })
 
@@ -1719,15 +1761,63 @@ describe('rule 16: anyone signed in reads the announcement; admins alone set it'
   })
 
   it('has the Resources page for everyone, which admins alone change', async () => {
-    expect(await getResources(stranger)).toBe('')
+    expect(await getResources(stranger)).toEqual([])
+    const guide = { title: 'A guide', url: 'https://example.com/guide', description: 'How' }
+    const lobbying = (await addSection(admin, 'Lobbying'))!
+    const comms = (await addSection(admin, 'Comms'))!
+    expect(await addResource(admin, { sectionId: lobbying, ...guide })).toBe(lobbying)
+    const agenda = { title: 'The agenda', url: '/projects/meet-with-congress', description: '' }
+    expect(await addResource(admin, { sectionId: lobbying, ...agenda })).toBe(lobbying)
+    const [first, second] = await prisma.resource.findMany({ orderBy: { position: 'asc' } })
+
     for (const person of [lead, member, stranger]) {
-      expect(await setResources(person, 'Mine')).toBe(false)
+      expect(await addSection(person, 'Mine')).toBeNull()
+      expect(await renameSection(person, lobbying, 'Mine')).toBeNull()
+      expect(await moveSection(person, comms, -1)).toBe(false)
+      expect(await removeSection(person, lobbying)).toBe(false)
+      expect(await addResource(person, { sectionId: comms, ...guide })).toBeNull()
+      expect(await updateResource(person, first.id, { title: 'Mine' })).toBeNull()
+      expect(await moveResource(person, second.id, -1)).toBeNull()
+      expect(await removeResource(person, first.id)).toBeNull()
     }
-    expect(await getResources(stranger)).toBe('')
-    expect(await setResources(admin, '### Lobbying')).toBe(true)
-    expect(await setResources(admin, '### Lobbying\n\n- A guide')).toBe(true)
-    expect(await getResources(stranger)).toBe('### Lobbying\n\n- A guide')
-    expect(await prisma.resourcesPage.count()).toBe(1)
+    const page = [
+      {
+        id: lobbying,
+        name: 'Lobbying',
+        resources: [
+          { id: first.id, ...guide },
+          { id: second.id, ...agenda },
+        ],
+      },
+      { id: comms, name: 'Comms', resources: [] },
+    ]
+    expect(await getResources(stranger)).toEqual(page)
+
+    // Moved, a resource within its section and a section on the page; at the end, nothing.
+    expect(await moveResource(admin, second.id, -1)).toBe(lobbying)
+    expect(await moveResource(admin, second.id, -1)).toBe(lobbying)
+    expect(await moveSection(admin, comms, -1)).toBe(true)
+    expect(await getResources(stranger)).toEqual([
+      { ...page[1] },
+      { ...page[0], resources: [page[0].resources[1], page[0].resources[0]] },
+    ])
+
+    // Into another section a resource goes at its end; a section goes with its resources.
+    expect(await renameSection(admin, comms, 'Comms and press')).toBe(comms)
+    expect(await updateResource(admin, first.id, { sectionId: comms, title: 'The guide' })).toBe(
+      comms,
+    )
+    expect(await removeResource(admin, second.id)).toBe(lobbying)
+    expect(await removeSection(admin, lobbying)).toBe(true)
+    expect(await getResources(stranger)).toEqual([
+      {
+        id: comms,
+        name: 'Comms and press',
+        resources: [{ id: first.id, ...guide, title: 'The guide' }],
+      },
+    ])
+    expect(await addResource(admin, { sectionId: lobbying, ...guide })).toBeNull()
+    expect(await updateResource(admin, second.id, { title: 'Gone' })).toBeNull()
   })
 })
 

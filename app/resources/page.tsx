@@ -1,81 +1,69 @@
 import Link from 'next/link'
 import { KIND } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
-import { Markdown } from '@/components/markdown'
-import { Block, button, Empty, Grid, ManageRow, ManageRows, PageHead } from '@/components/ui'
+import { Icon } from '@/components/icon'
+import {
+  Block,
+  button,
+  Empty,
+  ExternalMark,
+  Grid,
+  ManageRow,
+  ManageRows,
+  PageHead,
+} from '@/components/ui'
 import { listAllTemplates } from '@/data/projects'
-import { getResources } from '@/data/resources'
+import { getResources, type ResourceSections } from '@/data/resources'
+import { webLink } from '@/lib/format'
+import { isHubPage } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 
-/**
- * The text in its parts: what stands before its first heading, then each heading of the first
- * three levels with what follows it, up to the next. A line in a code block is no heading.
- */
-function sectionsOf(text: string): { title: string | null; body: string }[] {
-  const sections: { title: string | null; lines: string[] }[] = [{ title: null, lines: [] }]
-  let fenced = false
-  for (const line of text.split('\n')) {
-    if (/^ {0,3}(```|~~~)/.test(line)) fenced = !fenced
-    const heading = fenced ? null : /^ {0,3}#{1,3}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line)
-    if (heading) sections.push({ title: heading[1], lines: [] })
-    else sections[sections.length - 1].lines.push(line)
-  }
-  return sections
-    .map(({ title, lines }) => ({ title, body: lines.join('\n').trim() }))
-    .filter(({ title, body }) => title || body)
-}
-
-// Resources (the project ",create hub v2", Spec 14.5; P 21): one markdown text for everyone in
-// the hub, which admins edit (rule 16). Each of its headings opens a card of the grid, as P's
-// groups of documents and its tools stand, so that the core team shapes the page by the text
-// alone; what stands before the first heading stands above them. A page of links: their lines
-// are ink, not blue as in other texts, so that they tip no screenful (P 21). Below them, for
-// admins alone, every template, a hidden one marked so, each with the way to its Manage (the
-// project ",get protest project template live on the hub", Spec 14).
+// Resources (the project ",create hub v2", Spec 14.5; P 21): for everyone in the hub, its
+// sections as cards, each resource a row that opens it, as P's groups of documents stand. Its
+// title has no blue line below, so that a page full of them keeps red and blue in balance
+// (P 21). Admins change it in Edit (rule 16). Below them, for admins alone, every template, a
+// hidden one marked so, each with the way to its Manage (the project ",get protest project
+// template live on the hub", Spec 14).
 export default async function ResourcesPage() {
   const person = await requireInHub()
   const [found, templates] = await Promise.all([getResources(person), listAllTemplates(person)])
-  const text = found ?? ''
-  const sections = sectionsOf(text)
-  const intro = sections[0]?.title === null ? sections.shift() : undefined
+  const sections = found ?? []
 
   return (
     <HubFrame person={person} tab="resources" wide>
-      <div className="[&_a]:decoration-ink">
-        <PageHead
-          eyebrow="For everyone"
-          title="Resources and tools"
-          action={
-            person.isAdmin && (
-              <Link href="/resources/edit" className={button.tool} data-testid="edit-resources">
-                Edit
-              </Link>
-            )
-          }
-        />
-        {intro && (
-          <div className="mb-6">
-            <Markdown>{intro.body}</Markdown>
-          </div>
-        )}
-        {sections.length > 0 && (
-          <Grid>
-            {sections.map(({ title, body }, index) => (
-              <section
-                key={index}
-                className="border-2 border-ink bg-paper p-5"
-                data-testid="resource-group"
-              >
-                <h2 className="mb-3 text-[22px] leading-[1.15] font-extrabold tracking-[-0.02em]">
-                  {title}
-                </h2>
-                {body && <Markdown>{body}</Markdown>}
-              </section>
-            ))}
-          </Grid>
-        )}
-        {!text && <Empty testId="no-resources">Nothing here yet.</Empty>}
-      </div>
+      <PageHead
+        eyebrow="For everyone"
+        title="Resources and tools"
+        action={
+          person.isAdmin && (
+            <Link href="/resources/edit" className={button.tool} data-testid="edit-resources">
+              Edit
+            </Link>
+          )
+        }
+      />
+      {sections.length > 0 ? (
+        <Grid>
+          {sections.map((section) => (
+            <section
+              key={section.id}
+              className="border-2 border-ink bg-paper"
+              data-testid="resource-group"
+            >
+              <h2 className="px-5 pt-5 pb-3 text-[22px] leading-[1.15] font-extrabold tracking-[-0.02em]">
+                {section.name}
+              </h2>
+              <ul>
+                {section.resources.map((resource) => (
+                  <Row key={resource.id} resource={resource} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </Grid>
+      ) : (
+        <Empty testId="no-resources">Nothing here yet.</Empty>
+      )}
       {templates && (
         <Block title="Templates" testId="templates">
           {templates.length > 0 ? (
@@ -95,5 +83,49 @@ export default async function ResourcesPage() {
         </Block>
       )}
     </HubFrame>
+  )
+}
+
+/**
+ * A resource: a row that opens it, a page of the hub or, in a new tab, of the web; its line
+ * below its title.
+ */
+function Row({ resource }: { resource: ResourceSections[number]['resources'][number] }) {
+  const { title, url, description } = resource
+  const hub = isHubPage(url) ? url : null
+  const web = hub ? null : webLink(url)
+  const opens = 'font-semibold after:absolute after:inset-0'
+  // The mark that the link leaves the hub stays on the line of the title's last word.
+  const words = title.split(' ')
+  const last = words.pop()
+  return (
+    <li
+      className="relative flex items-start gap-2.5 border-t border-line px-5 py-3 has-[a:hover]:bg-paper-2"
+      data-testid="resource"
+    >
+      <Icon name="file" className="translate-y-1 text-blue" />
+      <div className="min-w-0 flex-1">
+        {hub ? (
+          <Link href={hub} prefetch={false} className={opens}>
+            {title}
+          </Link>
+        ) : web ? (
+          <a href={web.href} target="_blank" rel="noopener noreferrer" className={opens}>
+            {words.join(' ')}{' '}
+            <span className="whitespace-nowrap">
+              {last}
+              <ExternalMark />
+            </span>
+          </a>
+        ) : (
+          <span className="font-semibold">{title}</span>
+        )}
+        {description && (
+          <span className="block text-sm text-muted" data-testid="resource-line">
+            {description}
+          </span>
+        )}
+      </div>
+    </li>
   )
 }

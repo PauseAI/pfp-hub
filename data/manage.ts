@@ -96,6 +96,24 @@ export type ManagedGroup = Omit<
   leadEmail: string | null
   /** Each with an event's day as a day, and whether it has passed (lib/days.ts). */
   steps: (Omit<ManagedStep, 'day'> & { day: string | null; past: boolean })[]
+  /**
+   * What goes with it if an admin removes it (rule 11), for the line beside Remove; null for
+   * everybody else, and for a quest nobody joins, which stays.
+   */
+  removal: Removal | null
+}
+
+/**
+ * What goes with a group that is removed (`removeGroup`), counted: its members, the
+ * applications that wait, a quest's steps or a collab's tasks; and a team's projects by name,
+ * ended and hidden ones too, which go with all of theirs.
+ */
+export type Removal = {
+  members: number
+  applications: number
+  steps: number
+  tasks: number
+  projects: string[]
 }
 
 /**
@@ -125,6 +143,30 @@ export async function getManaged(
       const shown = { ...step, day: dayOfDate(step.day) }
       return { ...shown, past: hasPassed(shown, today) }
     }),
+    removal:
+      isAdmin(person) && managed.enrolls === null
+        ? await removalOf(managed.id, steps.length, managed.tasks.length)
+        : null,
+  }
+}
+
+// Rule 11: what an admin's Remove takes with a group, as the database's cascades take it.
+async function removalOf(groupId: string, steps: number, tasks: number): Promise<Removal> {
+  const [memberships, projects] = await Promise.all([
+    prisma.membership.groupBy({ by: ['status'], where: { groupId }, _count: true }),
+    prisma.group.findMany({
+      where: { teamId: groupId },
+      orderBy: { name: 'asc' },
+      select: { name: true },
+    }),
+  ])
+  const counted = (status: string) => memberships.find((row) => row.status === status)?._count ?? 0
+  return {
+    members: counted('member'),
+    applications: counted('pending'),
+    steps,
+    tasks,
+    projects: projects.map(({ name }) => name),
   }
 }
 

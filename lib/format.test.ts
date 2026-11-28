@@ -8,6 +8,7 @@ import {
   lineOf,
   milesLabel,
   minutesLabel,
+  removalLabel,
   webLink,
 } from './format'
 
@@ -97,6 +98,41 @@ describe('milesLabel', () => {
     expect(milesLabel(33.5)).toBe('34 mi from you')
     expect(milesLabel(0)).toBe('1 mi from you')
     expect(milesLabel(1135.8)).toBe('1,136 mi from you')
+  })
+})
+
+describe('removalLabel', () => {
+  const none = { members: 0, applications: 0, steps: 0, tasks: 0, projects: [] }
+
+  it('names a team’s projects, which go with it, with how many of each', () => {
+    expect(
+      removalLabel('DC for a Pause', {
+        ...none,
+        members: 2,
+        projects: ['Flyering', 'Rally on December 5', 'T-shirts and stickers'],
+      }),
+    ).toBe(
+      'DC for a Pause, with 2 members and 3 projects: “Flyering”, “Rally on December 5”, “T-shirts and stickers”. It can’t be undone.',
+    )
+    expect(removalLabel('DC for a Pause', { ...none, members: 1, projects: ['Flyering'] })).toBe(
+      'DC for a Pause, with 1 member and 1 project: “Flyering”. It can’t be undone.',
+    )
+    expect(removalLabel('DC for a Pause', { ...none, members: 2 })).toBe(
+      'DC for a Pause, with 2 members. It can’t be undone.',
+    )
+  })
+
+  it('counts a project’s steps or tasks, its members and the applications that wait', () => {
+    expect(removalLabel('Rally on December 5', { ...none, tasks: 12, members: 8 })).toBe(
+      'Rally on December 5, with 12 tasks and 8 members. It can’t be undone.',
+    )
+    expect(removalLabel('Town halls', { ...none, steps: 4, members: 23, applications: 1 })).toBe(
+      'Town halls, with 4 steps, 23 members, and 1 application. It can’t be undone.',
+    )
+    expect(removalLabel('Media outreach', { ...none, applications: 3 })).toBe(
+      'Media outreach, with 3 applications. It can’t be undone.',
+    )
+    expect(removalLabel('Flyering', none)).toBe('Flyering. It can’t be undone.')
   })
 })
 
