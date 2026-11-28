@@ -172,7 +172,7 @@ export function TemplateCard({ template }: { template: Template }) {
  */
 export function Templates({ templates }: { templates: Template[] }) {
   return (
-    <Block title="Templates" testId="templates">
+    <Block title="Templates" id="templates" testId="templates">
       {templates.length > 0 ? (
         <Grid>
           {templates.map((template) => (

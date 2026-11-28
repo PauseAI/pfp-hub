@@ -693,6 +693,24 @@ async function main() {
     old.status === 308 && old.headers.get('location') === '/projects/social-media/1',
     `${old.status} ${old.headers.get('location')}`,
   )
+  // A template's pages are below /templates/, where its addresses below /projects/ lead for
+  // good, and back once it is a template no more (the vault's project ",get protest project
+  // template live on the hub", since 2026-11-28); a browser keeps neither redirect.
+  sql("update groups set template = true where slug = 'social-media' returning slug")
+  const toTemplate = await get('/projects/social-media/1', { cookie })
+  const template = await page('/templates/social-media/1')
+  sql("update groups set template = false where slug = 'social-media' returning slug")
+  const toProject = await get('/templates/social-media', { cookie })
+  check(
+    'a template’s address below /projects/ leads below /templates/, and back once it is none',
+    toTemplate.status === 308 &&
+      toTemplate.headers.get('location') === '/templates/social-media/1' &&
+      /no-store/.test(toTemplate.headers.get('cache-control') ?? '') &&
+      template.status === 200 &&
+      toProject.status === 308 &&
+      toProject.headers.get('location') === '/projects/social-media',
+    `${toTemplate.status} ${toTemplate.headers.get('location')} ${toTemplate.headers.get('cache-control')}; ${template.status}; ${toProject.status} ${toProject.headers.get('location')}`,
+  )
   const me = await page('/me')
   check('/me is the person’s profile', me.status === 200 && me.html.includes('Smoke Test'))
 

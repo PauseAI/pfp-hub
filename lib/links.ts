@@ -60,17 +60,23 @@ export function withNext(path: string, next: unknown): string {
 }
 
 /**
- * A group's page (P; Spec 21): /projects/… for a project, /teams/… for a team. Of the
- * vacancies only the application to lead a local group has a page; the others, which the
- * switch hid (Spec 13.4), are decided from the admins' list, where their Manage leads back.
+ * A group's page (P; Spec 21): /projects/… for a project, /templates/… for a template (since
+ * 2026-11-28, the vault's project ",get protest project template live on the hub"), /teams/…
+ * for a team. Of the vacancies only the application to lead a local group has a page; the
+ * others, which the switch hid (Spec 13.4), are decided from the admins' list, where their
+ * Manage leads back.
  */
-export function groupPath(group: { kind: GroupKind; slug: string }): string {
+export function groupPath(group: { kind: GroupKind; slug: string; template?: boolean }): string {
   if (group.kind === 'vacancy') {
     return group.slug === START_A_GROUP_SLUG ? LEAD_PATH : '/applications'
   }
-  const tab = group.kind === 'quest' || group.kind === 'collab' ? 'projects' : 'teams'
+  const project = group.kind === 'quest' || group.kind === 'collab'
+  const tab = !project ? 'teams' : group.template ? 'templates' : 'projects'
   return `/${tab}/${encodeURIComponent(group.slug)}`
 }
+
+/** Resources' "Templates", where everyone finds the templates; `/templates` leads there. */
+export const TEMPLATES_PATH = '/resources#templates'
 
 /**
  * What stands below /projects/ and /teams/ beside the pages of projects and teams: no

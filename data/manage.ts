@@ -30,12 +30,12 @@ import { canManage, editedBy, isAdmin, MANAGED, managedBy } from './rules'
 /** The database, or a transaction on it. */
 type Db = Prisma.TransactionClient
 
-/** Where a group's pages are. */
-export type GroupPlace = { kind: GroupKind; slug: string }
-const place = { kind: true, slug: true } satisfies Prisma.GroupSelect
+/** Where a group's pages are (`groupPath`): a template's below /templates/ (since 2026-11-28). */
+export type GroupPlace = { kind: GroupKind; slug: string; template: boolean }
+export const PLACE = { kind: true, slug: true, template: true } satisfies Prisma.GroupSelect
 
 const managedFields = {
-  ...place,
+  ...PLACE,
   ...MANAGED,
   id: true,
   name: true,
@@ -51,7 +51,6 @@ const managedFields = {
   enrolls: true,
   listed: true,
   recommended: true,
-  template: true,
   templateLine: true,
   teamId: true,
   ended: true,
@@ -267,7 +266,7 @@ export async function addStep(
 ): Promise<GroupPlace | null> {
   const group = await prisma.group.findFirst({
     where: { id: groupId, ...managedBy(person) },
-    select: { ...place, steps: { orderBy: [{ position: 'desc' }, { id: 'desc' }], take: 1 } },
+    select: { ...PLACE, steps: { orderBy: [{ position: 'desc' }, { id: 'desc' }], take: 1 } },
   })
   if (!group || !hasSteps(group.kind)) return null
   const { steps, ...where } = group
@@ -295,7 +294,7 @@ async function managedStep(person: Person, stepId: string) {
   const step = await prisma.step.findFirst({
     where: { id: stepId, group: managedBy(person) },
     select: {
-      group: { select: { ...place, steps: { orderBy: stepOrder, select: { id: true } } } },
+      group: { select: { ...PLACE, steps: { orderBy: stepOrder, select: { id: true } } } },
     },
   })
   if (!step) return null
@@ -429,7 +428,7 @@ async function managedTaskPlace(person: Person, taskId: string) {
     select: {
       steps: { orderBy: taskStepOrder, select: { id: true, title: true } },
       group: {
-        select: { ...place, id: true, tasks: { orderBy: taskOrder, select: { id: true } } },
+        select: { ...PLACE, id: true, tasks: { orderBy: taskOrder, select: { id: true } } },
       },
     },
   })
@@ -598,7 +597,7 @@ export async function addGroup(
   const { name } = content
   const twin = await prisma.group.findFirst({
     where: { kind, name, createdAt: { gte: new Date(Date.now() - 60_000) } },
-    select: { ...place, id: true },
+    select: { ...PLACE, id: true },
   })
   if (twin) return { ...twin, leadUnknown }
   // A membership that begins without an application; the action gives the Discord role.
@@ -619,7 +618,7 @@ export async function addGroup(
       select: { id: true, slug: true },
     }),
   )
-  return { id, kind, slug, leadUnknown }
+  return { id, kind, slug, template: false, leadUnknown }
 }
 
 /**
@@ -694,7 +693,7 @@ export async function updateSettings(
   if (!isAdmin(person)) return null
   const group = await prisma.group.findUnique({
     where: { id: groupId },
-    select: { ...place, leadId: true, byApplication: true, enrolls: true, teamId: true },
+    select: { ...PLACE, leadId: true, byApplication: true, enrolls: true, teamId: true },
   })
   if (!group) return null
   const isCommunity = group.kind === 'local_community'
@@ -744,7 +743,11 @@ export async function updateSettings(
     if (isCode(error, 'P2025')) return null
     throw error
   }
-  return { kind: becomes ? 'local_group' : group.kind, slug: slug ?? group.slug }
+  return {
+    kind: becomes ? 'local_group' : group.kind,
+    slug: slug ?? group.slug,
+    template: (has ? template : undefined) ?? group.template,
+  }
 }
 
 /**
