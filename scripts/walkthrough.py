@@ -882,9 +882,10 @@ class Walk:
 
     def __init__(self, browser, width, options, shots, errors):
         self.width = width
+        self.context = browser.new_context(**options)
         # Signed out until it signs in, also against `npm run local`, which signs in every other browser at once
         # (lib/local-sign-in.ts).
-        self.context = browser.new_context(**options, extra_http_headers={"x-local-sign-in": "off"})
+        self.context.add_cookies([{"name": "local-sign-in", "value": "off", "url": URL}])
         self.page = self.context.new_page()
         self.shots = shots
         self.page.on("console", lambda msg: errors.append(f"console: {msg.text}") if msg.type == "error" else None)

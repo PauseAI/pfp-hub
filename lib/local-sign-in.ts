@@ -1,4 +1,4 @@
-import { headers } from 'next/headers'
+import { cookies } from 'next/headers'
 
 /**
  * `npm run local` only (README, Run it locally, 1): whom the hub signs in a visitor without a
@@ -20,10 +20,14 @@ export function localSignInAs(
   }
 }
 
-/** A browser that sends it stays signed out: the walkthrough's, which checks those pages. */
-export const LOCAL_SIGN_IN_OPT_OUT = 'x-local-sign-in'
+/**
+ * A browser with this cookie set to `off` stays signed out: the walkthrough's, which checks those
+ * pages. A cookie, not a header, so that it goes to the hub alone (a header would go to Google
+ * Fonts too, from the comms strategy's file, and fail its CORS).
+ */
+export const LOCAL_SIGN_IN_OPT_OUT = 'local-sign-in'
 
 /** Whether the sign-in page signs this request in at once, as `localSignInAs()`. */
 export async function signsInLocally(): Promise<boolean> {
-  return localSignInAs() !== null && (await headers()).get(LOCAL_SIGN_IN_OPT_OUT) !== 'off'
+  return localSignInAs() !== null && (await cookies()).get(LOCAL_SIGN_IN_OPT_OUT)?.value !== 'off'
 }
