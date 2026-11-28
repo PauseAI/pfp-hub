@@ -18,6 +18,9 @@ import { CharCount, Checks, Field, INPUT, QUIET, Section, Status } from './parts
 
 const PREVIEW_MAX_SIDE = 900
 
+/** The fields whose input is not plain text, so phones offer the right keyboard. */
+const INPUT_TYPES: Record<string, string> = { email: 'email', phone: 'tel' }
+
 /**
  * Business cards (the materials maker's second mode): both sides of a US card, their preview
  * beside the details, a print PDF of both sides with bleed, and a PNG of both to share.
@@ -46,7 +49,7 @@ export function CardStudio({
     () => (fontsReady ? wordmark(getTheme('white').wordmark) : null),
     [fontsReady],
   )
-  // The first name and email are required: the downloads wait for them, and say what is missing.
+  // The email is required: the downloads wait for it, and say what is missing.
   const missing = cardMissing(values)
   const ready = !busy && !missing && Boolean(logo && logoOnPaper)
 
@@ -172,7 +175,7 @@ export function CardStudio({
                   <input
                     id={id}
                     className={INPUT}
-                    type={field.key === 'email' ? 'email' : 'text'}
+                    type={INPUT_TYPES[field.key] ?? 'text'}
                     maxLength={field.maxLength}
                     required={field.required}
                     value={value}
