@@ -32,7 +32,6 @@ export default async function ProjectsPage() {
     <HubFrame person={person} tab="projects" wide>
       <PageHead
         title="Projects"
-        ink
         action={
           waiting !== null && (
             <div className="flex flex-wrap gap-2">

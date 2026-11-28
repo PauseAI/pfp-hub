@@ -56,11 +56,7 @@ export default async function StepFormPage({
   return (
     <HubFrame person={person}>
       <Crumb href={back}>{fromPage ? group.name : 'Manage'}</Crumb>
-      <PageHead
-        tool
-        eyebrow={step ? `Step ${index + 1} of ${group.steps.length}` : group.name}
-        title={step ? step.title : 'New step'}
-      />
+      <PageHead title={step ? step.title : 'New step'} />
       <FormCard
         action={saveStep}
         notice={error ? 'Check the title, the day, the minutes and the links.' : undefined}

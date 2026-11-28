@@ -26,7 +26,7 @@ export default async function NewCommunityPage({ searchParams }: PageProps<'/tea
   return (
     <HubFrame person={person} tab="teams">
       <Crumb href="/teams">Teams</Crumb>
-      <PageHead eyebrow="Get started with local organizing" title="Create your local group" />
+      <PageHead title="Create your local group" />
       <FormCard
         action={createLocalCommunity}
         notice={(await searchParams).error ? 'Name the town.' : undefined}

@@ -22,10 +22,7 @@ import { sendAnswers } from './actions'
 // For whoever is in the hub without the application's answers (Spec 8), the same questions
 // are behind the callout on Projects, as "Tell us about yourself", until they are answered.
 //
-// Its head is Projects' (Spec 21.2): the title in ink, and above the application no red chip.
-// In blue, beside the blue of the choices picked and of the line on who sees what, the page
-// read as blue (Simon, 11-20); in ink below P's red "Welcome, <name>", a phone's first screen
-// read as red. A form that comes back keeps the box to commit as it was sent (`committed`).
+// A form that comes back keeps the box to commit as it was sent (`committed`).
 export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
   const person = await requirePerson()
   const { error, committed } = await searchParams
@@ -37,11 +34,7 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
   return (
     <HubFrame person={person} tab={inside ? 'projects' : undefined}>
       {inside && <Crumb href="/">Projects</Crumb>}
-      {inside ? (
-        <PageHead eyebrow="Your profile" title="Tell us about yourself" ink />
-      ) : (
-        <PageHead title="Apply to join" ink />
-      )}
+      {inside ? <PageHead title="Tell us about yourself" /> : <PageHead title="Apply to join" />}
       <FormCard
         action={sendAnswers}
         notice={error ? ANSWERS_NOTICE : undefined}
@@ -80,7 +73,7 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
 function Waiting({ person }: { person: Person }) {
   return (
     <HubFrame person={person}>
-      <PageHead eyebrow="Volunteer hub" title="Your application is in" />
+      <PageHead title="Your application is in" />
       <p className="text-lg" data-testid="waiting-status">
         We’ll email you our answer, usually within a day.
       </p>

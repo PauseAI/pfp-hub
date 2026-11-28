@@ -49,11 +49,7 @@ export default async function TaskFormPage({
   return (
     <HubFrame person={person}>
       <Crumb href={back}>{fromPage ? group.name : 'Manage'}</Crumb>
-      <PageHead
-        tool
-        eyebrow={task ? `Task ${index + 1} of ${group.tasks.length}` : group.name}
-        title={task ? task.title : 'New task'}
-      />
+      <PageHead title={task ? task.title : 'New task'} />
       <FormCard
         action={saveTask}
         notice={error ? 'Check the title, the due date and the steps.' : undefined}

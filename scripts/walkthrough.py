@@ -429,7 +429,7 @@ def projects_checks(w, state, path):
         # Every past project listed for everyone, for admins (Spec 21.2).
         expect(w.tid("card-a-flyer-for-county-fairs")).to_contain_text("Done")
         expect(w.tid("card-senate-hearing-phone-bank")).to_contain_text("Cancelled")
-        expect(w.tid("page-head")).to_contain_text("Manage")
+        expect(w.tid("page-head")).to_have_text("Past projects")
     if state == "accepted" and path == "/projects/get-started/5":
         # Spec 14.2: its action is "Connect Discord", and it is optional; without Discord (the local stack) it is
         # marked like any step.
@@ -807,7 +807,7 @@ def teams_checks(w, state, path):
         # creator no more than the others (Spec 14.1), and any member applies for it to become established.
         expect(w.tid("page-head")).to_contain_text("Team member")
         # Spec 12: one name, and beside its name how far it is.
-        expect(w.tid("page-head").locator("p").first).to_have_text("Local group")
+        expect(w.tid("page-head").locator("li").first).to_have_text("Local group")
         expect(w.tid("page-head").get_by_test_id("status")).to_have_text("Forming")
         expect(w.tid("page-head").get_by_test_id("create-project")).to_have_count(0)
         expect(w.tid("about").locator("summary")).to_have_text("About Asheville for a Pause")
@@ -1347,15 +1347,27 @@ def people(browser, width, options, shots, errors, emails):
         w.sign_in(emails[state])
         return w
 
-    # The filters, a form the server answers, folded on a phone: whoever picked any of the interests, with the hours.
+    # The filters, a form that sends itself on every change (no Filter button), folded on a phone: whoever has every
+    # one of the interests picked, with at least the hours (Simon, 2026-11-29).
     active = walk("active")
     active.goto("/people")
     if width == "phone":
         expect(active.tid("filters")).to_be_hidden()
         active.tid("filters-toggle").click()
+    expect(active.tid("filter")).to_have_count(0)
     active.tid("filter-interests").get_by_text("Graphic design").click()
+    expect(active.page).to_have_url(URL + "/people?interests=design&hours=any")
+    expect(active.tid("person").filter(has_text="Mei Zhao")).to_have_count(1)
+    active.tid("filter-interests").get_by_text("Social media").click()
+    expect(active.page).to_have_url(URL + "/people?interests=social_media&interests=design&hours=any")
+    expect(active.tid("person").filter(has_text="Mei Zhao")).to_have_count(0)
+    rows = active.tid("person")
+    expect(rows.first).to_be_visible()
+    for row in rows.all():
+        expect(row.get_by_test_id("interests")).to_contain_text("Graphic design")
+        expect(row.get_by_test_id("interests")).to_contain_text("Social media")
+    active.tid("filter-interests").get_by_text("Social media").click()
     active.tid("filter-hours").get_by_text("2 or more").click()
-    active.tid("filter").click()
     expect(active.page).to_have_url(URL + "/people?interests=design&hours=from_2_to_5")
     expect(active.tid("people-count")).to_contain_text(" of ")
     rows = active.tid("person")

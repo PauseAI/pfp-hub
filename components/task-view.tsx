@@ -137,33 +137,35 @@ export function TaskView({
       >
         {project.name}
       </Crumb>
-      <PageHead
-        eyebrow={`Task ${project.tasks.indexOf(task) + 1} of ${project.tasks.length}`}
-        title={task.title}
-      >
-        {!project.template && (
-          <MetaList>
-            <MetaItem icon="user">
-              {task.assignee ? (
-                <Link
-                  href={profilePath(task.assignee.id)}
-                  className={textLink}
-                  data-testid="assignee"
-                >
-                  {task.mine ? 'You' : task.assignee.name}
-                </Link>
-              ) : (
-                <span data-testid="assignee">Open</span>
-              )}
-            </MetaItem>
-            {task.due && (
-              <MetaItem icon="calendar">
-                <span data-testid="due">{dueLabel(task.due)}</span>
+      <PageHead title={task.title}>
+        <MetaList>
+          <MetaItem>
+            Task {project.tasks.indexOf(task) + 1} of {project.tasks.length}
+          </MetaItem>
+          {!project.template && (
+            <>
+              <MetaItem icon="user">
+                {task.assignee ? (
+                  <Link
+                    href={profilePath(task.assignee.id)}
+                    className={textLink}
+                    data-testid="assignee"
+                  >
+                    {task.mine ? 'You' : task.assignee.name}
+                  </Link>
+                ) : (
+                  <span data-testid="assignee">Open</span>
+                )}
               </MetaItem>
-            )}
-            {task.done && !acts && <MetaItem icon="check">Done</MetaItem>}
-          </MetaList>
-        )}
+              {task.due && (
+                <MetaItem icon="calendar">
+                  <span data-testid="due">{dueLabel(task.due)}</span>
+                </MetaItem>
+              )}
+              {task.done && !acts && <MetaItem icon="check">Done</MetaItem>}
+            </>
+          )}
+        </MetaList>
       </PageHead>
       {task.body && (
         <div data-testid="how-to">
@@ -292,10 +294,7 @@ export function AllTasksView({ person, project }: { person: Person; project: Pro
   return (
     <HubFrame person={person} tab={tabOf(project)}>
       <Crumb href={groupPath(project)}>{project.name}</Crumb>
-      <PageHead
-        eyebrow={tasks.length === 1 ? '1 task' : `All ${tasks.length} tasks`}
-        title={project.name}
-      />
+      <PageHead title="All tasks" />
       {tasks.length === 0 && <Empty testId="no-tasks">No tasks yet.</Empty>}
       <div data-testid="all-tasks">
         {tasks.map((task, index) => (

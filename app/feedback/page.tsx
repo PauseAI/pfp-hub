@@ -28,7 +28,7 @@ export default async function FeedbackPage() {
   return (
     <HubFrame person={person}>
       <Crumb href="/">Projects</Crumb>
-      <PageHead tool eyebrow="Manage" title="Feedback" />
+      <PageHead title="Feedback" />
       {feedback.length > 0 ? (
         <ul className="flex flex-col gap-4">
           {feedback.map(({ id, kind, text, page, createdAt, user }) => (

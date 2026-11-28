@@ -16,7 +16,7 @@ export default async function PastProjectsPage() {
   return (
     <HubFrame person={person} tab="projects" wide>
       <Crumb href="/projects">Projects</Crumb>
-      <PageHead tool eyebrow="Manage" title="Past projects" />
+      <PageHead title="Past projects" />
       {past.length > 0 ? (
         <Grid>
           {past.map((project) => (

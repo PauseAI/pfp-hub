@@ -43,7 +43,6 @@ export default async function LeadPage({ searchParams }: PageProps<'/teams/lead'
         Teams
       </Crumb>
       <PageHead
-        eyebrow="Apply"
         title={leading.name}
         badge={
           sent ? (

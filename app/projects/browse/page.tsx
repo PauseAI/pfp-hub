@@ -14,7 +14,7 @@ export default async function BrowseProjectsPage() {
   return (
     <HubFrame person={person} tab="projects" wide>
       <Crumb href="/projects">Projects</Crumb>
-      <PageHead eyebrow="Join national projects" title="All national projects" />
+      <PageHead title="All national projects" />
       {national.length > 0 ? (
         <Grid>
           {national.map((project) => (

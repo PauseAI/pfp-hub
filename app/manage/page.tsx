@@ -47,7 +47,7 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
   return (
     <HubFrame person={person}>
       <Crumb href="/">Projects</Crumb>
-      <PageHead tool eyebrow="Manage" title="Add to the hub" />
+      <PageHead title="Add to the hub" />
       <div className="flex flex-wrap gap-3">
         {KINDS.map((kind) => (
           <Link
@@ -104,8 +104,6 @@ function NewForm({ person, group, error }: { person: Person; group: Added; error
     <HubFrame person={person}>
       <Crumb href="/manage">Add to the hub</Crumb>
       <PageHead
-        tool
-        eyebrow="Manage"
         title={`New ${word}`}
         badge={kind === 'local_group' && <GroupStatus kind={kind} />}
       />

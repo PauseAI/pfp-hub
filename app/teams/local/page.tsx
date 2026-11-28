@@ -13,7 +13,7 @@ export default async function LocalTeamsPage() {
   return (
     <HubFrame person={person} tab="teams" wide>
       <Crumb href="/teams">Teams</Crumb>
-      <PageHead eyebrow="Join a local group" title="All local groups" />
+      <PageHead title="All local groups" />
       {local.length > 0 ? (
         <Grid>
           {local.map((team) => (

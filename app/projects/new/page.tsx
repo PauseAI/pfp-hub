@@ -15,7 +15,7 @@ export default async function NewProjectPage({ searchParams }: PageProps<'/proje
   return (
     <HubFrame person={person} tab="projects">
       <Crumb href="/projects">Projects</Crumb>
-      <PageHead eyebrow="New" title="Create a project" />
+      <PageHead title="Create a project" />
       <ProjectForm
         templates={templates}
         picked={typeof template === 'string' ? template : undefined}

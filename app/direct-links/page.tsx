@@ -54,7 +54,7 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
   return (
     <HubFrame person={person}>
       <Crumb href="/manage">Add to the hub</Crumb>
-      <PageHead tool eyebrow="Manage" title="Direct links" />
+      <PageHead title="Direct links" />
       <FormCard
         action={makeLink}
         notice={error ? 'A label and a last day, today or later, are needed.' : undefined}

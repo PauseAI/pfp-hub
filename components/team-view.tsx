@@ -100,7 +100,6 @@ export function TeamView({
         Teams
       </Crumb>
       <PageHead
-        eyebrow={TEAM_KINDS[team.kind]}
         title={team.name}
         badge={
           <>
@@ -123,6 +122,7 @@ export function TeamView({
         }
       >
         <MetaList>
+          <MetaItem>{TEAM_KINDS[team.kind]}</MetaItem>
           {(team.place || team.miles !== null) && (
             <MetaItem icon="pin">
               <span data-testid="place">

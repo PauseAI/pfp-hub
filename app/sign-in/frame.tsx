@@ -20,7 +20,7 @@ export function SignInFrame({
   return (
     <HubFrame person={null}>
       <div className="mx-auto max-w-sm sm:pt-8">
-        <PageHead eyebrow="Volunteer hub" title={title} />
+        <PageHead title={title} />
         {notice && (
           <p role="status" className="font-bold text-red">
             {notice}

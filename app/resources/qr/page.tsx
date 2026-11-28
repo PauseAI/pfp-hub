@@ -12,7 +12,7 @@ export default async function QrPage() {
   return (
     <HubFrame person={person} tab="resources" wide>
       <Crumb href="/resources">Resources</Crumb>
-      <PageHead eyebrow="Tool" title="QR code generator" />
+      <PageHead title="QR code generator" />
       <QrMaker />
       <Credit tool="QR code generator" href="https://pauseai.info/tools/qr" />
     </HubFrame>

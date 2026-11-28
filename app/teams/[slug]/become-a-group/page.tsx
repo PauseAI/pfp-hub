@@ -24,7 +24,7 @@ export default async function BecomeGroupPage({
   return (
     <HubFrame person={person} tab="teams">
       <Crumb href={groupPath(team)}>{team.name}</Crumb>
-      <PageHead eyebrow="Apply" title="Become an established group" />
+      <PageHead title="Become an established group" />
       <p className="mb-7" data-testid="about">
         An established group is recognized by People for a Pause: it has a lead, it is on our
         website, and it gets more of our help.

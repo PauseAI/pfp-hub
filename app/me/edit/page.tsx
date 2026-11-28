@@ -18,7 +18,7 @@ export default async function EditProfilePage({ searchParams }: PageProps<'/me/e
   return (
     <HubFrame person={person}>
       <Crumb href="/me">Your profile</Crumb>
-      <PageHead eyebrow="Your profile" title="Edit" />
+      <PageHead title="Edit your profile" />
       <FormCard
         action={saveProfile}
         notice={

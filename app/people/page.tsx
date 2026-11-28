@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { FilterForm } from '@/components/filter-form'
 import { Choice, FormActions, TagPicker } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
@@ -33,21 +34,23 @@ function filterOf(query: Record<string, string | string[] | undefined>): Filter 
   }
 }
 
-/** Whoever has any of the interests picked, and at least the hours: none picked, everyone. */
+/**
+ * Whoever has every one of the interests picked (Simon, 2026-11-29; before, any of them), and
+ * at least the hours: none picked, everyone.
+ */
 function passes(person: PersonRow, { interests, least }: Filter): boolean {
   const hours =
     least === 'any' ||
     (person.hours !== null && ORDER.indexOf(person.hours) >= ORDER.indexOf(least))
-  return (
-    hours &&
-    (interests.length === 0 || person.interests.some((key) => interests.includes(key as Interest)))
-  )
+  return hours && interests.every((key) => person.interests.includes(key))
 }
 
 // People (the project ",create hub v2", Spec 16; P 20): everyone in the hub, nearest first, a
 // row each that opens their profile, for trial members as for members. The two filters are a
-// form the server answers, so they work without JavaScript; on a phone they are folded behind
-// "Filters" (an address of its own), so that the first screen shows people. Nobody is invited
+// form that sends itself on every change (`FilterForm`), which the server answers, so that
+// they work without JavaScript too, with the button that only then shows; on a phone they are
+// folded behind "Filters" (an address of its own), so that the first screen shows people, and
+// stay unfolded once the form was sent (its query names the hours). Nobody is invited
 // from here: the quest that comes with a local community sends its members here to message
 // those near them on Discord.
 export default async function PeoplePage({ searchParams }: PageProps<'/people'>) {
@@ -55,7 +58,7 @@ export default async function PeoplePage({ searchParams }: PageProps<'/people'>)
   const [people, query] = await Promise.all([listPeople(person), searchParams])
   const filter = filterOf(query)
   const unfolded =
-    query.filters !== undefined || filter.interests.length > 0 || filter.least !== 'any'
+    query.filters !== undefined || query.hours !== undefined || filter.interests.length > 0
   const today = hubToday()
   const rows = (people ?? [])
     .map((one) => ({
@@ -68,7 +71,7 @@ export default async function PeoplePage({ searchParams }: PageProps<'/people'>)
 
   return (
     <HubFrame person={person} tab="people" wide>
-      <PageHead eyebrow="Nearest first" title="People" />
+      <PageHead title="People" />
       {!unfolded && (
         <Link
           href="/people?filters"
@@ -78,10 +81,10 @@ export default async function PeoplePage({ searchParams }: PageProps<'/people'>)
           Filters <Icon name="down" />
         </Link>
       )}
-      <form
+      <FilterForm
         action="/people"
         className={`${unfolded ? 'flex' : 'hidden'} flex-col gap-5 panel p-[18px] sm:flex sm:p-6`}
-        data-testid="filters"
+        testId="filters"
       >
         <TagPicker
           name="interests"
@@ -97,12 +100,14 @@ export default async function PeoplePage({ searchParams }: PageProps<'/people'>)
           defaultValue={filter.least}
           testId="filter-hours"
         />
-        <FormActions>
-          <button className={button.secondary} data-testid="filter">
-            Filter
-          </button>
-        </FormActions>
-      </form>
+        <noscript>
+          <FormActions>
+            <button className={button.secondary} data-testid="filter">
+              Filter
+            </button>
+          </FormActions>
+        </noscript>
+      </FilterForm>
       <p className="mt-3 mb-2 text-[15px] text-muted sm:mt-6" data-testid="people-count">
         {shown.length < rows.length && `${shown.length} of `}
         {rows.length === 1 ? '1 person' : `${rows.length} people`}

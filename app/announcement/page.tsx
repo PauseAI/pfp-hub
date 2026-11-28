@@ -25,7 +25,7 @@ export default async function AnnouncementPage({ searchParams }: PageProps<'/ann
   return (
     <HubFrame person={person}>
       <Crumb href="/manage">Add to the hub</Crumb>
-      <PageHead tool eyebrow="Manage" title="Announcement" />
+      <PageHead title="Announcement" />
       <FormCard
         action={save}
         notice={
