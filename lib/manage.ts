@@ -153,10 +153,10 @@ export type StepContent = {
 export type NewStep = Pick<StepContent, 'title'> & Partial<StepContent>
 
 /**
- * A link somebody typed for a step's button: a page of the web, or a page of the hub
- * (`/teams`). Null for none, undefined for one no page may link.
+ * A link somebody typed for a step's button or a resource: a page of the web, or a page of the
+ * hub (`/teams`). Null for none, undefined for one no page may link.
  */
-function readAction(value: unknown): string | null | undefined {
+export function readPageLink(value: unknown): string | null | undefined {
   const typed = oneLine(value)
   return isHubPage(typed) ? typed : readLink(typed)
 }
@@ -176,7 +176,7 @@ export function readStep(form: FormData, buttons: boolean): StepContent | null {
   // Whatever a number field sends for a whole number: 5, 05, 5.0.
   const minutes = typed ? Number(typed) : null
   const body = markdown(form.get('body'))
-  const actionUrl = readAction(form.get('actionUrl'))
+  const actionUrl = readPageLink(form.get('actionUrl'))
   const actionLabel = oneLine(form.get('actionLabel'))
   const recordingUrl = readLink(form.get('recordingUrl'))
   const reportQuestion = oneLine(form.get('reportQuestion'))

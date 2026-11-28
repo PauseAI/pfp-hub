@@ -530,11 +530,28 @@ model Feedback {
   @@map("feedback")
 }
 
-/// The Resources page (Spec 14.5): one markdown text, which admins edit. One row or none.
-model ResourcesPage {
-  id        Int      @id @default(1)
-  text      String
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+/// The Resources page (Spec 14.5): its sections, each a card, in their order. Admins add,
+/// rename, move and remove them on the page.
+model ResourceSection {
+  id        String     @id @default(uuid())
+  position  Int
+  name      String
+  resources Resource[]
 
-  @@map("resources_page")
+  @@map("resource_sections")
+}
+
+/// A resource of the Resources page, in its section's order: its title, its link (a page of the
+/// web or of the hub), and a line on what it is.
+model Resource {
+  id          String          @id @default(uuid())
+  sectionId   String          @map("section_id")
+  section     ResourceSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  position    Int
+  title       String
+  url         String
+  description String          @default("")
+
+  @@index([sectionId])
+  @@map("resources")
 }
