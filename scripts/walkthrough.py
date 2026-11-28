@@ -323,6 +323,11 @@ def checks(w, state, path):
             expect(cards.first.get_by_test_id("manage")).to_have_attribute("href", "/manage/template-flyering")
         else:
             expect(w.tid("templates").get_by_test_id("manage")).to_have_count(0)
+        # README, Materials: below the templates the tools, written in code, a small card each that opens its page.
+        tools = w.tid("tools").get_by_test_id("tool")
+        expect(tools.locator("h3")).to_have_text(["Materials maker", "QR code generator"])
+        expect(tools.first.locator("h3 a")).to_have_attribute("href", "/resources/materials")
+        expect(tools.nth(1).locator("h3 a")).to_have_attribute("href", "/resources/qr")
     if path == "/resources/edit":
         expect(w.tid("manage-section").first).to_be_visible()
         expect(w.tid("add-section")).to_be_visible()

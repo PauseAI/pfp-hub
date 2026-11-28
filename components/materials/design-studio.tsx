@@ -377,10 +377,10 @@ export function DesignStudio({
           </p>
           <Checks issues={issues} />
           {format.kind === 'print' && (
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
               <button
                 type="button"
-                className={button.secondary}
+                className={`${QUIET} disabled:cursor-default disabled:text-muted disabled:no-underline`}
                 disabled={!ready}
                 onClick={() => void download('png')}
                 data-testid="download-png"
@@ -390,7 +390,7 @@ export function DesignStudio({
               {withBack && (
                 <button
                   type="button"
-                  className={button.secondary}
+                  className={`${QUIET} disabled:cursor-default disabled:text-muted disabled:no-underline`}
                   disabled={!ready}
                   onClick={() => void download('back')}
                   data-testid="download-back-png"

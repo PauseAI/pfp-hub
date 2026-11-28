@@ -65,16 +65,7 @@ export const RESOURCE_SECTIONS: { name: string; resources: Resource[] }[] = [
     resources: asResources('meeting_guide', 'meeting_request', 'handout'),
   },
   { name: 'Talking about AI risk', resources: asResources('conversation_guide', 'news_stories') },
-  {
-    name: 'Tools',
-    resources: [
-      {
-        title: 'Flyer creator',
-        url: 'https://example.com/tools/flyer-creator',
-        description: 'Our flyer with your event’s date and place on it, to print',
-      },
-    ],
-  },
+  // The tools have a section of their own below the templates, in code (README, Materials).
 ]
 
 export type Person = {

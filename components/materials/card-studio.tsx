@@ -140,7 +140,7 @@ export function CardStudio({
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
-              className={button.secondary}
+              className={`${QUIET} disabled:cursor-default disabled:text-muted disabled:no-underline`}
               disabled={!ready}
               onClick={() => void download('png')}
             >
