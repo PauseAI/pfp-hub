@@ -366,7 +366,7 @@ def projects_checks(w, state, path):
         expect(w.tid("join")).to_have_count(0)
         expect(w.tid("tasks").locator("li")).to_have_count(5)
         expect(w.tid("back")).to_have_attribute("href", "/teams/asheville")
-        expect(w.tid("back")).to_have_text("People for a Pause Asheville")
+        expect(w.tid("back")).to_have_text("Asheville for a Pause")
     if state == "accepted-nearby" and path == "/projects/movie-night/1":
         # A task that is done: where its result is is for the project's members and whoever manages it alone.
         expect(w.tid("page-head")).to_contain_text("Done")
@@ -508,7 +508,7 @@ def teams_checks(w, state, path):
     if path == "/teams" and state == "direct-link":
         # The local group nearby: an established one, joined with one click as a forming one is (since 2026-11-28).
         near = w.tid("local").get_by_test_id("nearby").first
-        expect(near).to_contain_text("People for a Pause Greenville")
+        expect(near).to_contain_text("Greenville for a Pause")
         expect(near.get_by_test_id("stamp")).to_have_text("Local group")
         expect(near.get_by_test_id("status")).to_have_text("Established")
         expect(near.get_by_test_id("join")).to_be_visible()
@@ -537,7 +537,7 @@ def teams_checks(w, state, path):
         if state == "accepted-nearby":
             # The teams within 50 miles, nearest first, each with its way in; the nearest's is the main button.
             expect(local.get_by_test_id("nearby-team")).to_have_text(
-                ["People for a Pause Asheville", "People for a Pause Greenville"]
+                ["Asheville for a Pause", "Greenville for a Pause"]
             )
             expect(local.get_by_test_id("nearby").first).to_contain_text("4 mi from you · 4 members")
             # Spec 12: one name, "Local group", and how far each is beside it.
@@ -565,12 +565,14 @@ def teams_checks(w, state, path):
         expect(w.page.locator("article")).to_have_count(4)
         expect(w.page.locator("article").get_by_test_id("stamp")).to_have_text(["Local group"] * 4)
         if state == "active":
-            expect(w.page.locator("article").first).to_contain_text("People for a Pause Asheville")
+            expect(w.page.locator("article").first).to_contain_text("Asheville for a Pause")
             expect(w.page.locator("article").first).to_contain_text("Team member")
     if state == "accepted" and path == "/teams/new":
-        # Spec 14.8, P 18: the town is the person's own, in front of it the name that follows from it.
+        # Spec 14.8, P 18: the town is the person's own, behind it the rest of the name that follows from it:
+        # "Albuquerque for a Pause" (since 2026-11-28; P has "People for a Pause Albuquerque").
         expect(w.page.locator("input[name=town]")).to_have_value("Albuquerque")
-        expect(w.tid("community-form")).to_contain_text("People for a Pause")
+        expect(w.tid("community-form")).to_contain_text("for a Pause")
+        expect(w.tid("community-form")).not_to_contain_text("People for a Pause")
     if state == "accepted" and path == "/teams/comms":
         # P 19: whoever is not in it reads what it does and who is in it, and has the way in; nothing of its members'.
         expect(w.tid("apply")).to_have_attribute("href", "/teams/comms/apply")
@@ -612,7 +614,7 @@ def teams_checks(w, state, path):
         expect(w.tid("page-head").locator("p").first).to_have_text("Local group")
         expect(w.tid("page-head").get_by_test_id("status")).to_have_text("Forming")
         expect(w.tid("page-head").get_by_test_id("create-project")).to_have_count(0)
-        expect(w.tid("about").locator("summary")).to_have_text("About People for a Pause Asheville")
+        expect(w.tid("about").locator("summary")).to_have_text("About Asheville for a Pause")
         expect(w.tid("resources")).to_contain_text("meeting notes")
         expect(w.tid("projects").locator("h3")).to_have_text(["Getting started with local organizing", "Movie night"])
         expect(w.tid("projects").get_by_test_id("create-project")).to_have_attribute(
@@ -684,7 +686,7 @@ def teams_checks(w, state, path):
         # Spec 17.3, where Discord is on: an established group keeps the channel it has from before, and below it
         # the channel of everyone who organizes locally.
         expect(w.tid("discord").locator("p")).to_have_text(
-            ["People for a Pause Greenville on Discord", "Local organizing on Discord"]
+            ["Greenville for a Pause on Discord", "Local organizing on Discord"]
         )
     if state == "admin" and path == "/teams/greenville":
         # An admin joins a local group as anyone does, with one click.
@@ -717,7 +719,7 @@ def manage_checks(w, state, path):
         expect(w.tid("listing-request")).to_contain_text("A talk for churches and civic clubs")
         expect(w.tid("listing-request")).to_contain_text("by Laura Whitfield")
         group = w.tid("local-group-request")
-        expect(group).to_contain_text("People for a Pause Boise")
+        expect(group).to_contain_text("Boise for a Pause")
         expect(group.get_by_test_id("lead")).to_have_text("Mei Zhao")
         expect(group).to_contain_text("150 stickers")
         expect(group.get_by_test_id("accept")).to_be_visible()
@@ -727,10 +729,10 @@ def manage_checks(w, state, path):
         # Spec 15: the forming local group an applicant named, with the application.
         named = w.tid("lead-application").filter(has_text="Priya Raman")
         expect(named).to_contain_text("Your local group")
-        expect(named).to_contain_text("People for a Pause Asheville")
+        expect(named).to_contain_text("Asheville for a Pause")
         expect(lead).not_to_contain_text("Your local group")
         # No local group among what waits: anyone joins one with one click (since 2026-11-28).
-        expect(w.tid("waiting-in").filter(has_text="People for a Pause")).to_have_count(0)
+        expect(w.tid("waiting-in").filter(has_text="for a Pause")).to_have_count(0)
         # The applications to lead a local group stand in their own part, the other vacancy's with the rest.
         expect(w.tid("waiting-in")).to_have_count(4)
         expect(w.tid("group-applications")).not_to_contain_text("Lead a local group")
@@ -1354,7 +1356,7 @@ def teams(browser, width, options, shots, errors, emails):
     expect(new.tid("create")).to_have_text("Create local group")
     new.tid("create").click()
     expect(new.page).to_have_url(URL + "/teams/albuquerque")
-    expect(new.tid("page-head")).to_contain_text("People for a Pause Albuquerque")
+    expect(new.tid("page-head")).to_contain_text("Albuquerque for a Pause")
     expect(new.tid("page-head")).to_contain_text("Team member")
     expect(new.tid("page-head").get_by_test_id("status")).to_have_text("Forming")
     expect(new.tid("place")).to_contain_text("Albuquerque, NM")
@@ -1373,11 +1375,11 @@ def teams(browser, width, options, shots, errors, emails):
     new.tid("template").select_option("template-tabling")
     new.tid("create").click()
     expect(new.page).to_have_url(URL + "/projects/tabling")
-    expect(new.tid("team")).to_have_text("People for a Pause Albuquerque")
+    expect(new.tid("team")).to_have_text("Albuquerque for a Pause")
     expect(new.tid("tasks").locator("li")).to_have_count(5)
     expect(new.tid("invite")).to_have_count(0)
     # Its link back leads to its team (Spec 21.3).
-    expect(new.tid("back")).to_have_text("People for a Pause Albuquerque")
+    expect(new.tid("back")).to_have_text("Albuquerque for a Pause")
     new.tid("back").click()
     expect(new.tid("card-tabling")).to_contain_text("Joined")
     # Its application to become established: who would lead, and what it has done; then it waits.
@@ -1411,8 +1413,8 @@ def teams(browser, width, options, shots, errors, emails):
     expect(new.tid("answer")).to_have_count(6)
     for answer in new.tid("answer").all()[:5]:
         answer.fill("Albuquerque, with two neighbors.")
-    expect(new.tid("community").locator("option")).to_have_text(["None", "People for a Pause Albuquerque"])
-    new.tid("community").select_option(label="People for a Pause Albuquerque")
+    expect(new.tid("community").locator("option")).to_have_text(["None", "Albuquerque for a Pause"])
+    new.tid("community").select_option(label="Albuquerque for a Pause")
     new.shot("teams-lead-form")
     new.tid("send-application").click()
     expect(new.page).to_have_url(URL + "/teams/lead")
@@ -1592,8 +1594,8 @@ def manage(browser, width, options, shots, errors, emails):
     admin.goto("/projects/browse")
     expect(admin.tid("card-a-talk-for-churches-and-civic-clubs")).to_be_visible()
     admin.goto("/applications")
-    admin.tid("local-group-request").filter(has_text="People for a Pause Boise").get_by_test_id("accept").click()
-    expect(admin.tid("local-group-request").filter(has_text="People for a Pause Boise")).to_have_count(0)
+    admin.tid("local-group-request").filter(has_text="Boise for a Pause").get_by_test_id("accept").click()
+    expect(admin.tid("local-group-request").filter(has_text="Boise for a Pause")).to_have_count(0)
     admin.tid("lead-application").filter(has_text="Darnell Whitaker").get_by_test_id("accept").click()
     expect(admin.tid("lead-application").filter(has_text="Darnell Whitaker")).to_have_count(0)
     admin.shot("manage-admin-decided")
@@ -1645,17 +1647,17 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("lead")).to_have_text("Rob Mancini")
     admin.goto("/manage")
     admin.tid("add-local_group").click()
-    admin.page.locator("input[name=name]").fill("People for a Pause Charlotte")
+    admin.page.locator("input[name=name]").fill("Charlotte for a Pause")
     admin.page.locator("input[name=place]").fill("Charlotte, NC")
     admin.page.locator("input[name=zip]").fill("28202")
     admin.page.locator("input[name=leadEmail]").fill("darnell@seed.example")
     admin.tid("create").click()
-    expect(admin.page).to_have_url(URL + "/teams/people-for-a-pause-charlotte")
+    expect(admin.page).to_have_url(URL + "/teams/charlotte-for-a-pause")
     expect(admin.tid("page-head").get_by_test_id("status")).to_have_text("Established")
     expect(admin.tid("lead")).to_have_text("Darnell Whitaker")
     expect(admin.tid("place")).to_contain_text("Charlotte, NC")
     admin.goto("/teams/local")
-    expect(admin.tid("card-people-for-a-pause-charlotte")).to_be_visible()
+    expect(admin.tid("card-charlotte-for-a-pause")).to_be_visible()
 
     # A quest's steps (Spec 14.2): a new one that asks for a report, its links in its how-to, as a step has no
     # button of its own, added from the quest's page, which its form leads back to (Spec 14.1); an event's form with
@@ -1775,7 +1777,7 @@ def journey(browser, width, options, shots, errors, emails):
     olivia.tid("create-project").click()
     olivia.tid("template").select_option("template-tabling")
     olivia.tid("create").click()
-    expect(olivia.tid("team")).to_have_text("People for a Pause Tulsa")
+    expect(olivia.tid("team")).to_have_text("Tulsa for a Pause")
     olivia.tid("tasks").locator("li").first.get_by_role("link").click()
     olivia.tid("take-task").click()
     olivia.tid("result").fill("Library, Saturday the 6th, 10 to 1. The form is in our group chat.")
@@ -1815,8 +1817,8 @@ def journey(browser, width, options, shots, errors, emails):
     expect(olivia.tid("becoming")).to_be_visible()
     admin = walk("admin")
     admin.goto("/applications")
-    admin.tid("local-group-request").filter(has_text="People for a Pause Tulsa").get_by_test_id("accept").click()
-    expect(admin.tid("local-group-request").filter(has_text="People for a Pause Tulsa")).to_have_count(0)
+    admin.tid("local-group-request").filter(has_text="Tulsa for a Pause").get_by_test_id("accept").click()
+    expect(admin.tid("local-group-request").filter(has_text="Tulsa for a Pause")).to_have_count(0)
     olivia.goto("/teams/tulsa")
     expect(olivia.tid("page-head")).to_contain_text("Lead")
     expect(olivia.tid("page-head").get_by_test_id("status")).to_have_text("Established")
@@ -1827,10 +1829,10 @@ def journey(browser, width, options, shots, errors, emails):
     # The core team: a direct link made in its form leads whoever comes in through it to the group's page.
     admin.goto("/direct-links")
     admin.page.locator("input[name=label]").fill("Tulsa info session")
-    admin.tid("link-page").select_option(label="Established local group: People for a Pause Tulsa")
+    admin.tid("link-page").select_option(label="Established local group: Tulsa for a Pause")
     admin.tid("create-link").click()
     made = admin.tid("link").filter(has_text="Tulsa info session")
-    expect(made.get_by_test_id("link-does")).to_contain_text("leads to People for a Pause Tulsa")
+    expect(made.get_by_test_id("link-does")).to_contain_text("leads to Tulsa for a Pause")
     address = made.get_by_test_id("link-address").inner_text().strip()
     admin.shot("journey-direct-link")
     # Theo, whose application waits: the link lets him in without it.

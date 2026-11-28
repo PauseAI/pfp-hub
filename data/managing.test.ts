@@ -120,7 +120,7 @@ beforeEach(async () => {
     kind: 'local_community',
     byApplication: false,
     slug: 'asheville',
-    name: 'People for a Pause Asheville',
+    name: 'Asheville for a Pause',
     place: 'Asheville, NC',
     zip: '28801',
     creatorId: founder.id,

@@ -6,12 +6,13 @@ import { button, Crumb, PageHead, quietAction } from '@/components/ui'
 import { listTeams } from '@/data/teams'
 import { TEXT_MAX } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
-import { COMMUNITY_PREFIX, TOWN_MAX } from '@/lib/teams'
+import { COMMUNITY_SUFFIX, TOWN_MAX } from '@/lib/teams'
 import { placeOf, townOfZip } from '@/lib/zip'
 import { createLocalCommunity } from '../actions'
 
-// "Create your local group" (P 18; Spec 21.7; rule 42), from Teams: the town, in front of which
-// stands the name that follows from it, and a description if they like. The town is filled in
+// "Create your local group" (P 18; Spec 21.7; rule 42), from Teams: the town, behind which
+// stands the rest of the name that follows from it ("for a Pause": Spec 14.8, since 2026-11-28),
+// and a description if they like. The town is filled in
 // with the person's own, unless a local group of that town exists already. "Create local
 // group" makes it, a forming one (the data's local community), and opens its page. Whoever is
 // in a local group has no way here.
@@ -34,7 +35,7 @@ export default async function NewCommunityPage({ searchParams }: PageProps<'/tea
         <TextField
           name="town"
           label="Town"
-          before={COMMUNITY_PREFIX}
+          after={COMMUNITY_SUFFIX}
           defaultValue={town && !taken ? town : ''}
           required
           pattern={NOT_BLANK}

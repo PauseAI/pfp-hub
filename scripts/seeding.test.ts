@@ -154,7 +154,7 @@ describe('the seed', () => {
     expect(toLead).toHaveLength(2)
     expect(toLead.map(({ applicationAnswers }) => applicationAnswers).flat()).toContainEqual({
       question: 'Your local group',
-      answer: 'People for a Pause Asheville',
+      answer: 'Asheville for a Pause',
     })
     // Whoever has applied to the hub has an application that waits, and nobody else.
     const applied = await prisma.user.findMany({ where: { standing: 'applied' } })

@@ -246,7 +246,7 @@ export type NewGroup = Prisma.GroupGetPayload<{ select: typeof NEW_GROUP }>
 
 /**
  * Rule 42: whoever is in the hub and in no local team creates a local community (P 17.1, 18):
- * "People for a Pause <town>", at the address its town gives, placed at their own ZIP code
+ * "<town> for a Pause", at the address its town gives, placed at their own ZIP code
  * (Spec 14.8), joined with one click. They are its creator and a member. One of the same name
  * by the same person within the last minute is the same form sent twice: that one is
  * returned, as not `created`. Null, creating nothing, for whoever is not in the hub or is in a

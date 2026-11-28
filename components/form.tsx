@@ -77,7 +77,8 @@ export function Note({ of, children }: { of: string; children: ReactNode }) {
 }
 
 /**
- * One line. `before` stands in front of the field: the part of an address that is given.
+ * One line. `before` stands in front of the field: the part of an address that is given;
+ * `after` behind it: the part of a name that is given ("for a Pause" behind a group's town).
  * `note` stands between the label and the field, where a field is filled in only by
  * exception: what there is without it (Manage's Discord channel, its application questions).
  */
@@ -87,9 +88,10 @@ export function TextField({
   defaultValue,
   optional,
   before,
+  after,
   note,
   ...input
-}: Field & { before?: string; note?: ReactNode } & Pick<
+}: Field & { before?: string; after?: string; note?: ReactNode } & Pick<
     ComponentProps<'input'>,
     'type' | 'required' | 'autoComplete' | 'inputMode' | 'pattern' | 'maxLength' | 'min' | 'max'
   >) {
@@ -104,6 +106,7 @@ export function TextField({
       <div className="flex items-center gap-2">
         {before && <span className="flex-none text-muted">{before}</span>}
         <input id={id} name={name} defaultValue={defaultValue} className={INPUT} {...input} />
+        {after && <span className="flex-none text-muted">{after}</span>}
       </div>
     </div>
   )
