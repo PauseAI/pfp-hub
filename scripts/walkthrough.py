@@ -33,7 +33,8 @@ application accepted, "End project" and its way back; "Make team member" and Rem
 request to list a project, a forming group's application to become established and an application to lead one, each
 decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a forming group's lead
 named; a national team and a local group added; a step's form, opened from the quest's page, a button only Get started's,
-and the reports; and a project, whose first task is added from its page, made a template. And
+and the reports; and a project, whose first task is added from its page, made a template, hidden, which Resources then
+lists marked so and no form offers, and shown again from there. And
 `journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
 in its form. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
@@ -283,6 +284,16 @@ def checks(w, state, path):
     if path == "/resources":
         expect(w.tid("resource-group").first).to_be_visible()
         expect(w.tid("edit-resources")).to_have_count(1 if state == "admin" else 0)
+        # The project ",get protest project template live on the hub", Spec 14: admins alone find every template
+        # here, each with its kind and the way to its Manage.
+        if state == "admin":
+            expect(w.tid("template").locator("p")).to_have_text(
+                ["Flyering · Collab", "Movie night · Collab", "Tabling · Collab"]
+            )
+            expect(w.tid("template").get_by_test_id("manage").first).to_have_attribute("href", "/manage/template-flyering")
+            expect(w.tid("template").get_by_test_id("hidden")).to_have_count(0)
+        else:
+            expect(w.tid("templates")).to_have_count(0)
     if path == "/resources/edit":
         expect(w.tid("resources-text")).not_to_be_empty()
     if path == "/resources/comms-strategy":
@@ -451,9 +462,20 @@ def projects_checks(w, state, path):
         # Spec 14.4: picking a template fills the form in, replacing what was written, which the form says.
         expect(w.tid("template-note")).to_have_text("Picking one replaces what you’ve written.")
         expect(w.tid("use-template")).to_have_count(0)
+        # Each template with its kind (the project ",get protest project template live on the hub", Spec 14).
+        expect(w.tid("template").locator("option")).to_have_text(
+            ["No template", "Flyering · Collab", "Movie night · Collab", "Tabling · Collab"]
+        )
         w.page.locator("input[name=name]").fill("Our own name")
         w.tid("template").select_option("template-movie-night")
         expect(w.tid("template-brings").locator("li")).to_have_count(6)
+        # Its resources folded, which open below their title.
+        resources = w.tid("template-resources")
+        expect(resources).not_to_have_attribute("open", "")
+        expect(resources.locator("a").first).to_be_hidden()
+        resources.locator("summary").click()
+        expect(resources.locator("a").first).to_be_visible()
+        resources.locator("summary").click()
         expect(w.page.locator("input[name=name]")).to_have_value("Movie night")
         expect(w.tid("description")).to_have_value(re.compile("A film and a talk"))
         # Its kind is the template's: picked, and out of sight while the template is.
@@ -748,13 +770,15 @@ def manage_checks(w, state, path):
         for absent in ("accept", "reject", "undo-request"):
             expect(w.tid(absent)).to_have_count(0)
     if state == "admin" and path == "/manage":
-        # Spec 18: a national team, a local group, a direct link; the announcement stays. And the templates.
+        # Spec 18: a national team, a local group, a direct link; the announcement stays. And the quests nobody
+        # joins; the templates stand on Resources (the project ",get protest project template live on the hub",
+        # Spec 14).
         for kind in ("national_team", "local_group"):
             expect(w.tid(f"add-{kind}")).to_have_attribute("href", f"/manage?kind={kind}")
         expect(w.tid("add-quest")).to_have_count(0)
         expect(w.tid("direct-links-link")).to_be_visible()
         expect(w.tid("announcement-link")).to_be_visible()
-        expect(w.tid("template")).to_have_count(3)
+        expect(w.tid("templates")).to_have_count(0)
         expect(w.tid("enrolls").locator("span.font-bold")).to_have_text(
             ["Get started", "Getting started with local organizing"]
         )
@@ -1715,16 +1739,32 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.page).to_have_url(URL + "/projects/letter-writing-evening#tasks")
     expect(admin.tid("tasks").locator("li")).to_have_text([re.compile("Find a room and a date")])
     admin.shot("project-task-added")
+    # A template, hidden until it is ready (the project ",get protest project template live on the hub", Spec 3,
+    # 14): Resources lists it, marked so, and no form offers it; unticking Hide in its Manage makes it live.
     admin.tid("manage").click()
     admin.tid("template").check()
+    admin.tid("hide").check()
     admin.tid("save").click()
     expect(admin.page).to_have_url(URL + "/projects/letter-writing-evening")
     admin.goto("/manage/letter-writing-evening")
     expect(admin.tid("manage-task")).to_have_count(1)
     expect(admin.tid("manage-end")).to_have_count(0)
     admin.goto("/manage")
+    expect(admin.tid("templates")).to_have_count(0)
+    admin.goto("/resources")
     expect(admin.tid("template")).to_have_count(4)
-    admin.shot("manage-admin-templates")
+    hidden = admin.tid("template").filter(has_text="Letter-writing evening")
+    expect(hidden.get_by_test_id("hidden")).to_have_text("Hidden")
+    expect(admin.tid("template").get_by_test_id("hidden")).to_have_count(1)
+    admin.shot("resources-admin-templates")
+    admin.goto("/projects/new")
+    expect(admin.page.locator("#template option[value=letter-writing-evening]")).to_have_count(0)
+    admin.goto("/resources")
+    hidden.get_by_test_id("manage").click()
+    expect(admin.page).to_have_url(URL + "/manage/letter-writing-evening")
+    admin.tid("hide").uncheck()
+    admin.tid("save").click()
+    expect(admin.page).to_have_url(URL + "/projects/letter-writing-evening")
     admin.goto("/projects/new")
     admin.tid("template").select_option("letter-writing-evening")
     expect(admin.tid("template-brings")).to_contain_text("Find a room and a date")

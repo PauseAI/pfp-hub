@@ -441,6 +441,32 @@ export async function listTemplates(person: Person): Promise<Template[]> {
 }
 
 /**
+ * Rules 5 and 30: every template, by name, for admins, each with its kind and whether it is
+ * hidden (rule 14: itself, or its team), which "Create from template" leaves out: Resources
+ * lists them (the project ",get protest project template live on the hub", Spec 14). Null for
+ * anybody else.
+ */
+export async function listAllTemplates(person: Person) {
+  if (!isAdmin(person)) return null
+  const templates = await prisma.group.findMany({
+    where: { ...ONLY_PROJECTS, template: true },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    select: {
+      slug: true,
+      name: true,
+      kind: true,
+      hidden: true,
+      team: { select: { hidden: true } },
+    },
+  })
+  return templates.map(({ kind, hidden, team, ...template }) => ({
+    ...template,
+    kind: kind as Template['kind'],
+    hidden: hidden || team?.hidden === true,
+  }))
+}
+
+/**
  * Rules 5 and 7: the quests nobody joins, for admins: Get started, which everyone in the hub
  * is in, then the quest that comes with a local community. No list of Projects has the
  * second for whoever is in no community, so "Add to the hub" leads to their Manage. Null for

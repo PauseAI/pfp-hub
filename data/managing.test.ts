@@ -25,8 +25,10 @@ import { setStepDone } from './progress'
 import {
   endProject,
   getProject,
+  listAllTemplates,
   listEnrolling,
   listProjects,
+  listTemplates,
   reopenProject,
   requestListing,
   setTaskDone,
@@ -584,6 +586,35 @@ describe('rule 5: admins find what no list has', () => {
     ])
     for (const person of [lead, creator, founder]) {
       expect(await listEnrolling(person)).toBeNull()
+    }
+  })
+
+  it('gives an admin every template, a hidden one marked so, and nobody else', async () => {
+    await createGroup({ kind: 'collab', template: true, slug: 'rally', name: 'Rally' })
+    await createGroup({ kind: 'quest', template: true, slug: 'calls', name: 'Calls' })
+    await createGroup({
+      kind: 'collab',
+      template: true,
+      hidden: true,
+      slug: 'flyering',
+      name: 'Flyering',
+    })
+    // A team's project made a template is hidden with its team (rule 14).
+    await prisma.group.update({
+      where: { id: teamProject.id },
+      data: { template: true, name: 'Newsletter' },
+    })
+    await prisma.group.update({ where: { id: comms.id }, data: { hidden: true } })
+    expect(await listAllTemplates(admin)).toEqual([
+      { slug: 'calls', name: 'Calls', kind: 'quest', hidden: false },
+      { slug: 'flyering', name: 'Flyering', kind: 'collab', hidden: true },
+      { slug: 'newsletter', name: 'Newsletter', kind: 'collab', hidden: true },
+      { slug: 'rally', name: 'Rally', kind: 'collab', hidden: false },
+    ])
+    // "Create from template" offers the two that are not hidden.
+    expect((await listTemplates(lead)).map(({ slug }) => slug)).toEqual(['calls', 'rally'])
+    for (const person of [lead, creator, teamMember, founder]) {
+      expect(await listAllTemplates(person)).toBeNull()
     }
   })
 })
