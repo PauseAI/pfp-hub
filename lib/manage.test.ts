@@ -18,7 +18,9 @@ import {
   readSettings,
   readStep,
   readTask,
+  readTaskSteps,
   slugOf,
+  TASK_STEPS_MAX,
   TEXT_MAX,
 } from './manage'
 
@@ -493,6 +495,33 @@ describe('readTask', () => {
     expect(readTask(form({ title: 'Book a room', result: ' ' }))).toMatchObject({ result: '' })
   })
 
+  it('reads its steps, one to a line, and its due date (since 2026-11-28)', () => {
+    // The vault's project ",get protest project template live on the hub", Spec 17 and 18.
+    expect(
+      readTask(
+        form({
+          title: 'Send the reminders',
+          steps: ' Two weeks  before \r\n\r\n\r\nOne week before\r\nThe day before\r\n',
+          due: '2026-12-03',
+        }),
+      ),
+    ).toMatchObject({
+      steps: 'Two weeks before\nOne week before\nThe day before',
+      due: '2026-12-03',
+    })
+    // Emptied: no steps, no day. Without their fields (a template's form has no due date, a
+    // form opened before the hub had them) they stay as they are.
+    expect(readTask(form({ title: 'Book a room', steps: ' \n ', due: '' }))).toMatchObject({
+      steps: '',
+      due: null,
+    })
+    expect(readTask(form({ title: 'Book a room' }))).not.toHaveProperty('steps')
+    expect(readTask(form({ title: 'Book a room' }))).not.toHaveProperty('due')
+    // A day of the calendar alone.
+    expect(readTask(form({ title: 'Book a room', due: '2026-02-30' }))).toBeNull()
+    expect(readTask(form({ title: 'Book a room', due: 'tomorrow' }))).toBeNull()
+  })
+
   it('wants a title, and no text longer than a field holds', () => {
     expect(readTask(form({ title: ' ', assigneeId: 'laura' }))).toBeNull()
     expect(readTask(form({ title: 't'.repeat(LINE_MAX + 1) }))).toBeNull()
@@ -501,6 +530,13 @@ describe('readTask', () => {
     expect(readTask(form({ title: 'Book a room', result: 'r'.repeat(TEXT_MAX + 1) }))).toBeNull()
     expect(readResult('r'.repeat(TEXT_MAX + 1))).toBeNull()
     expect(readResult('r'.repeat(TEXT_MAX))).toHaveLength(TEXT_MAX)
+    // A step is a line, and a task has a few of them.
+    const many = (count: number, step = 'Call') => Array(count).fill(step).join('\n')
+    expect(readTaskSteps(many(TASK_STEPS_MAX))).toBe(many(TASK_STEPS_MAX))
+    expect(readTaskSteps(many(TASK_STEPS_MAX + 1))).toBeNull()
+    expect(readTaskSteps('s'.repeat(LINE_MAX))).toHaveLength(LINE_MAX)
+    expect(readTaskSteps('s'.repeat(LINE_MAX + 1))).toBeNull()
+    expect(readTask(form({ title: 'Book a room', steps: many(TASK_STEPS_MAX + 1) }))).toBeNull()
   })
 })
 

@@ -1,8 +1,16 @@
 import type { Ending, MembershipStatus, Prisma } from '@/generated/prisma/client'
-import { hubToday, nextEventOf } from '@/lib/days'
+import { dayOfDate, hubToday, nextEventOf } from '@/lib/days'
 import { carriesDiscord, PROJECTS, TEAMS } from '@/lib/kinds'
 import { CARRIES } from './discord'
-import { countWaiting, inCommunity, shownStep, stepOrder, stepState, taskOrder } from './groups'
+import {
+  countWaiting,
+  inCommunity,
+  shownStep,
+  stepOrder,
+  stepState,
+  taskOrder,
+  taskStepOrder,
+} from './groups'
 import { createAtFreeAddress, type GroupPlace } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -252,6 +260,8 @@ const pageFields = (person: Person) =>
         body: true,
         done: true,
         result: true,
+        due: true,
+        steps: { orderBy: taskStepOrder, select: { id: true, title: true, done: true } },
         assignee: { select: { id: true, name: true } },
       },
     },
@@ -283,6 +293,14 @@ export type ProjectTask = {
    * written). Null for whoever is no member of the project and does not manage it (rule 31).
    */
   result: string | null
+  /** The day it is due (lib/days.ts), which whoever manages the project sets; null: none. */
+  due: string | null
+  /**
+   * Its steps, short lines to tick, in their order (the vault's project ",get protest project
+   * template live on the hub", Spec 17): whoever has it ticks them, and whoever manages the
+   * project (`tickTaskStep`).
+   */
+  steps: { id: string; title: string; done: boolean }[]
   /** Whose it is; null: open. */
   assignee: { id: string; name: string } | null
   mine: boolean
@@ -387,9 +405,10 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
     listing: requests.length > 0,
     nextEvent: nextEventOf(shown, today),
     steps: shown,
-    tasks: tasks.map(({ result, ...task }) => ({
+    tasks: tasks.map(({ result, due, ...task }) => ({
       ...task,
       result: isMember || manages ? result : null,
+      due: dayOfDate(due),
       mine: isMine(task),
     })),
     task: own[0]?.title ?? null,
@@ -528,11 +547,12 @@ export async function listOwnTeams(person: Person): Promise<{ slug: string; name
  * Rule 33: the person creates a project, with what its form held (the caller has checked the
  * values: lib/projects.ts): they are its creator and a member, and it is unlisted. From a
  * template that shows to them it takes the kind, the time, the resources and the steps or
- * tasks; as a team's project it is created by a member of that team. With `list`, the request
- * to list it waits (rule 34). One of the same name by the same person within the last minute
- * is the same form sent twice: that one is returned. Null, creating nothing, for whoever is
- * not in the hub, for a template that is none or does not show to them, and for a team that
- * is not one of theirs (`listOwnTeams`).
+ * tasks, a task with its steps, none ticked, and no due date (since 2026-11-28); as a team's
+ * project it is created by a member of that team. With `list`, the request to list it waits
+ * (rule 34). One of the same name by the same person within the last minute is the same form
+ * sent twice: that one is returned. Null, creating nothing, for whoever is not in the hub, for
+ * a template that is none or does not show to them, and for a team that is not one of theirs
+ * (`listOwnTeams`).
  */
 export async function createProject(
   person: Person,
@@ -552,7 +572,15 @@ export async function createProject(
           commitment: true,
           resources: true,
           steps: { orderBy: stepOrder },
-          tasks: { orderBy: taskOrder, select: { position: true, title: true, body: true } },
+          tasks: {
+            orderBy: taskOrder,
+            select: {
+              position: true,
+              title: true,
+              body: true,
+              steps: { orderBy: taskStepOrder, select: { position: true, title: true } },
+            },
+          },
         },
       })
     : null
@@ -585,7 +613,12 @@ export async function createProject(
         teamId: team?.id,
         memberships: { create: { userId: person.id, status: 'member' } },
         steps: { create: template?.steps.map(copied) },
-        tasks: { create: template?.tasks },
+        tasks: {
+          create: template?.tasks.map(({ steps, ...task }) => ({
+            ...task,
+            steps: { create: steps },
+          })),
+        },
         requests:
           project.list && !team ? { create: { kind: 'listing', senderId: person.id } } : undefined,
       },
@@ -776,4 +809,40 @@ export async function setTaskDone(
     data: done ? { done, result: result ?? undefined } : { done },
   })
   return count > 0 ? placeOfTask(taskId) : null
+}
+
+/**
+ * Rules 36 and 45: a step of a task is ticked, or unticked again (`done`), by whoever has the
+ * task while they are in its project, and by whoever manages the project (the vault's project
+ * ",get protest project template live on the hub", Spec 17). Ticking marks nothing done.
+ * Returns where the task is; null, changing nothing, for anybody else, and in a project that
+ * has ended or is a template, whose steps nobody ticks (rule 30).
+ */
+export async function tickTaskStep(
+  person: Person,
+  stepId: string,
+  done: boolean,
+): Promise<TaskPlace | null> {
+  if (!inHub(person)) return null
+  // Each way in full: Prisma passes nothing for an empty filter among others, which an admin's
+  // `managedBy` is.
+  const where = {
+    id: stepId,
+    task: {
+      OR: [
+        {
+          assigneeId: person.id,
+          group: {
+            ...TASKS_CHANGE,
+            memberships: { some: { userId: person.id, status: 'member' } },
+          },
+        },
+        { group: { ...TASKS_CHANGE, AND: [managedBy(person)] } },
+      ],
+    },
+  } satisfies Prisma.TaskStepWhereInput
+  const step = await prisma.taskStep.findFirst({ where, select: { taskId: true } })
+  if (!step) return null
+  const { count } = await prisma.taskStep.updateMany({ where, data: { done } })
+  return count > 0 ? placeOfTask(step.taskId) : null
 }

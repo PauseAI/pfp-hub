@@ -76,6 +76,8 @@ export const MINUTES_MAX = 10_000
 export const LABEL_MAX = 40
 /** A project's place among the recommended ones. */
 export const PLACE_MAX = 99
+/** A task's steps, each a line (the vault's project ",get protest project template live on the hub", Spec 17). */
+export const TASK_STEPS_MAX = 20
 
 const length = (text: string) => Array.from(text).length
 
@@ -295,7 +297,8 @@ export function readSettings(group: Set, form: FormData): Settings | null {
 
 /**
  * A collab's task as Manage changes it (Spec 14.1): its title, its how-to (markdown, like a
- * step's), whose it is (null: open), done or not, and where its result is (`readResult`).
+ * step's), whose it is (null: open), done or not, where its result is (`readResult`), its
+ * steps, one to a line (`readTaskSteps`), and the day it is due (null: none).
  */
 export type TaskContent = {
   title: string
@@ -303,6 +306,20 @@ export type TaskContent = {
   assigneeId: string | null
   done: boolean
   result: string
+  steps: string
+  due: string | null
+}
+
+/**
+ * A task's steps as its form has them, one to a line, which whoever has the task ticks on its
+ * page (the vault's project ",get protest project template live on the hub", Spec 17): no
+ * line is empty. Null for a step longer than a line, and for more steps than a task has.
+ */
+export function readTaskSteps(value: unknown): string | null {
+  const steps = lines(value).replace(/\n+/g, '\n')
+  const each = steps ? steps.split('\n') : []
+  const sound = each.length <= TASK_STEPS_MAX && each.every((step) => length(step) <= LINE_MAX)
+  return sound ? steps : null
 }
 
 /**
@@ -317,24 +334,30 @@ export function readResult(value: unknown): string | null {
 
 /**
  * A task's form in Manage: its title, its how-to, whose it is (a member's id, or none: open),
- * whether it is done, and where its result is (a new task's form has neither: it is not done).
- * Whose it is, the data-access module holds against the project's members. A form without the
- * result's field, opened before the hub had one, leaves the result as it is. Null unless the
- * title, the how-to and the result are sound.
+ * whether it is done, where its result is (a new task's form has neither: it is not done), its
+ * steps and its due date (a template's form has none: a copy gets none). Whose it is, the
+ * data-access module holds against the project's members. A form without the field of the
+ * result, the steps or the due date, opened before the hub had them, leaves it as it is. Null
+ * unless the title, the how-to, the result, the steps and the day are sound.
  */
 export function readTask(
   form: FormData,
-): (Omit<TaskContent, 'result'> & { result?: string }) | null {
+): (Omit<TaskContent, 'result' | 'steps' | 'due'> & Partial<TaskContent>) | null {
   const title = oneLine(form.get('title'))
   const body = markdown(form.get('body'))
   const result = form.has('result') ? readResult(form.get('result')) : undefined
-  if (!title || length(title) > LINE_MAX || length(body) > TEXT_MAX || result === null) return null
+  const steps = form.has('steps') ? readTaskSteps(form.get('steps')) : undefined
+  const due = oneLine(form.get('due'))
+  if (!title || length(title) > LINE_MAX || length(body) > TEXT_MAX) return null
+  if (result === null || steps === null || (due && !isDay(due))) return null
   return {
     title,
     body,
     assigneeId: oneLine(form.get('assigneeId')).slice(0, 100) || null,
     done: form.get('done') === 'on',
     ...(result !== undefined && { result }),
+    ...(steps !== undefined && { steps }),
+    ...(form.has('due') && { due: due || null }),
   }
 }
 

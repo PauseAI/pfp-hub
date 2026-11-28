@@ -8,6 +8,7 @@ import {
   addTask,
   getManaged,
   moveStep,
+  moveTask,
   removeGroup,
   removeStep,
   removeTask,
@@ -58,8 +59,8 @@ import { oneLine } from '@/lib/text'
 // written (`changed`).
 //
 // Manage is one form, and every button in it saves what was typed before it does its own
-// part (moving a step, opening a step's or a task's form, deciding an application, ending the
-// project): no button takes typed text away.
+// part (moving a step or a task, opening a step's or a task's form, deciding an application,
+// ending the project): no button takes typed text away.
 
 /**
  * Saves Manage's form: the content (of a local community, for its member who does not manage
@@ -114,22 +115,40 @@ export async function openStep(stepId: string, formData: FormData): Promise<void
   redirect(stepFormPath(group, oneLine(stepId) || undefined))
 }
 
-async function move(stepId: string, formData: FormData, by: -1 | 1): Promise<never> {
+async function move(
+  of: 'steps' | 'tasks',
+  id: string,
+  formData: FormData,
+  by: -1 | 1,
+): Promise<never> {
   const saved = await save(formData)
   const person = await requireInHub()
-  const group = await moveStep(person, oneLine(stepId), by)
+  const group = await (of === 'steps' ? moveStep : moveTask)(person, oneLine(id), by)
   revalidatePath('/', 'layout')
-  redirect(group ? `${managePath(saved)}#steps` : '/')
+  redirect(group ? `${managePath(saved)}#${of}` : '/')
 }
 
 /** A step's way up in the list of Manage. */
 export async function moveStepUp(stepId: string, formData: FormData): Promise<void> {
-  await move(stepId, formData, -1)
+  await move('steps', stepId, formData, -1)
 }
 
 /** And down. */
 export async function moveStepDown(stepId: string, formData: FormData): Promise<void> {
-  await move(stepId, formData, 1)
+  await move('steps', stepId, formData, 1)
+}
+
+/**
+ * A task's way up in the list of Manage (the vault's project ",get protest project template
+ * live on the hub", Spec 22).
+ */
+export async function moveTaskUp(taskId: string, formData: FormData): Promise<void> {
+  await move('tasks', taskId, formData, -1)
+}
+
+/** And down. */
+export async function moveTaskDown(taskId: string, formData: FormData): Promise<void> {
+  await move('tasks', taskId, formData, 1)
 }
 
 /**

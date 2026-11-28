@@ -512,7 +512,18 @@ export type Step = {
  * A collab's task, with its how-to (Spec 14.1); one that is done with where its result is (the
  * vault's project ",get protest project template live on the hub", Spec 11).
  */
-export type Task = { title: string; body?: string; who?: PersonKey; done?: true; result?: string }
+export type Task = {
+  title: string
+  body?: string
+  who?: PersonKey
+  done?: true
+  result?: string
+  /** Its steps, of which the first `ticked` are ticked. */
+  steps?: readonly string[]
+  ticked?: number
+  /** The day it is due, so many days from today. */
+  due?: number
+}
 
 export type Project = {
   slug: string
@@ -784,9 +795,16 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Write the volunteer story for the December issue',
         who: 'laura',
+        due: 6,
         body: `1. Ask a volunteer who did something for the first time this month, a table or a meeting with an office, for ten minutes on the phone.\n2. Write 300 words, in their words where you can, with a photo if they have one.\n3. ${doc('newsletter_plan', 'The plan for the next three issues')} says what else goes into December’s.`,
       },
-      { title: 'Collect December’s events from the local groups', who: 'caleb' },
+      {
+        title: 'Collect December’s events from the local groups',
+        who: 'caleb',
+        steps: ['Asheville', 'Greenville', 'Boise'],
+        ticked: 1,
+        due: 3,
+      },
       {
         title: 'Proofread the December issue',
         body: 'The draft is in the team’s channel from December 5. Check names, dates and links, and say there when you are through.',
@@ -1014,6 +1032,7 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Pick a place and a time',
         body: 'Where people walk slowly and have a minute: a farmers market, a campus at lunch, outside a library. Saturday mornings work best.',
+        steps: ['Walk past two places at the hour you would go', 'Pick one, and a Saturday'],
       },
       {
         title: 'Make the flyer and print 50',

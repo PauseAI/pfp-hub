@@ -20,6 +20,7 @@ import {
   requestListing,
   setTaskDone,
   takeTask,
+  tickTaskStep,
   type NewProject,
 } from './projects'
 
@@ -36,6 +37,10 @@ let open: { id: string }, mine: { id: string }, done: { id: string }
 const dayFrom = (offset: number) => new Date(Date.parse(hubToday()) + offset * 86_400_000)
 const slugs = (cards: { slug: string }[]) => cards.map(({ slug }) => slug)
 const task = (id: string) => prisma.task.findUniqueOrThrow({ where: { id } })
+const ticks = (taskId: string) =>
+  prisma.taskStep
+    .findMany({ where: { taskId }, orderBy: { position: 'asc' }, select: { done: true } })
+    .then((steps) => steps.map(({ done }) => done))
 const NEW: NewProject = {
   name: 'Flyers at the fair',
   kind: 'collab',
@@ -454,6 +459,8 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
         body: '',
         done: false,
         result: null,
+        due: null,
+        steps: [],
         assignee: { id: creator.id, name: 'Creator' },
         mine: false,
       },
@@ -463,6 +470,8 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
         body: 'One page, to leave behind.',
         done: false,
         result: null,
+        due: null,
+        steps: [],
         assignee: null,
         mine: false,
       },
@@ -472,6 +481,8 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
         body: '',
         done: true,
         result: null,
+        due: null,
+        steps: [],
         assignee: { id: creator.id, name: 'Creator' },
         mine: false,
       },
@@ -482,6 +493,30 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
       mine: true,
       invites: true,
       way: null,
+    })
+  })
+
+  it('shows a task’s steps, ticked or not, and the day it is due (since 2026-11-28)', async () => {
+    // The vault's project ",get protest project template live on the hub", Spec 17 and 18.
+    await prisma.task.update({
+      where: { id: open.id },
+      data: {
+        due: new Date('2026-12-03'),
+        steps: {
+          create: [
+            { position: 2, title: 'Print them' },
+            { position: 1, title: 'Write it', done: true },
+          ],
+        },
+      },
+    })
+    expect((await getProject(stranger, 'a-talk'))?.tasks[1]).toMatchObject({
+      title: 'Handout',
+      due: '2026-12-03',
+      steps: [
+        { title: 'Write it', done: true },
+        { title: 'Print them', done: false },
+      ],
     })
   })
 
@@ -628,15 +663,41 @@ describe('rule 33: anyone in the hub creates a project', () => {
       steps: [{ title: 'Ask', body: 'How', reportQuestion: 'Well?', done: false }],
     })
     expect(await createProject(creator, { ...NEW, template: 'a-talk' })).toBeNull()
-    // A collab's tasks come with their how-tos, and are nobody's, not done and without a result.
+    // A collab's tasks come with their how-tos, and are nobody's, not done and without a result;
+    // with their steps, none ticked, and without a due date (since 2026-11-28).
     await prisma.group.update({ where: { id: talk.id }, data: { template: true } })
-    await prisma.task.update({ where: { id: mine.id }, data: { body: 'Twenty minutes.' } })
+    await prisma.task.update({
+      where: { id: mine.id },
+      data: {
+        body: 'Twenty minutes.',
+        due: new Date('2026-12-03'),
+        steps: {
+          create: [
+            { position: 1, title: 'Outline', done: true },
+            { position: 2, title: 'Slides' },
+          ],
+        },
+      },
+    })
     const copy = await createProject(stranger, { ...NEW, name: 'Our talk', template: 'a-talk' })
     expect((await getProject(stranger, copy!.slug))?.tasks).toMatchObject([
-      { title: 'Draft', body: 'Twenty minutes.', assignee: null, done: false, result: '' },
-      { title: 'Handout', body: '', assignee: null, done: false, result: '' },
-      { title: 'Ask', body: '', assignee: null, done: false, result: '' },
+      {
+        title: 'Draft',
+        body: 'Twenty minutes.',
+        assignee: null,
+        done: false,
+        result: '',
+        due: null,
+        steps: [
+          { title: 'Outline', done: false },
+          { title: 'Slides', done: false },
+        ],
+      },
+      { title: 'Handout', body: '', assignee: null, done: false, result: '', steps: [] },
+      { title: 'Ask', body: '', assignee: null, done: false, result: '', steps: [] },
     ])
+    // The template keeps its own.
+    expect(await ticks(mine.id)).toEqual([true, false])
   })
 
   it('creates a team’s project for a member of the team alone, and never asks to list it', async () => {
@@ -812,6 +873,62 @@ describe('rule 36: a member takes an open task, and whoever has one marks it don
     expect(await task(mine.id)).toMatchObject({ done: false, result: 'https://example.org/draft' })
     await setTaskDone(creator, mine.id, true, 'In the plan, under Basics')
     expect(await task(mine.id)).toMatchObject({ done: true, result: 'In the plan, under Basics' })
+  })
+})
+
+describe('rule 36: whoever has a task ticks its steps, and whoever manages the project', () => {
+  // Since 2026-11-28: the vault's project ",get protest project template live on the hub",
+  // Spec 17.
+  let first: { id: string }, second: { id: string }
+  beforeEach(async () => {
+    first = await prisma.taskStep.create({ data: { taskId: open.id, position: 1, title: 'One' } })
+    second = await prisma.taskStep.create({ data: { taskId: open.id, position: 2, title: 'Two' } })
+    await joinOpen(stranger, 'a-talk')
+    await joinOpen(inTeam, 'a-talk')
+  })
+
+  it('lets whoever has it tick and untick them, which marks nothing done', async () => {
+    // Open, it is nobody's: a member ticks none of it.
+    expect(await tickTaskStep(stranger, first.id, true)).toBeNull()
+    await takeTask(stranger, open.id)
+    // Where its page is: the project, and the task's number there.
+    const place = { kind: 'collab', slug: 'a-talk', number: 2 }
+    expect(await tickTaskStep(stranger, first.id, true)).toEqual(place)
+    expect(await tickTaskStep(stranger, second.id, true)).toEqual(place)
+    expect(await ticks(open.id)).toEqual([true, true])
+    expect((await task(open.id)).done).toBe(false)
+    expect(await tickTaskStep(stranger, first.id, false)).toEqual(place)
+    expect(await ticks(open.id)).toEqual([false, true])
+    // Another member does not.
+    expect(await tickTaskStep(inTeam, first.id, true)).toBeNull()
+    expect(await ticks(open.id)).toEqual([false, true])
+  })
+
+  it('lets whoever manages the project tick them, its creator and an admin', async () => {
+    await takeTask(stranger, open.id)
+    expect(await tickTaskStep(creator, first.id, true)).not.toBeNull()
+    expect(await tickTaskStep(admin, second.id, true)).not.toBeNull()
+    expect(await ticks(open.id)).toEqual([true, true])
+    // Also of a task that is open.
+    await prisma.task.update({ where: { id: open.id }, data: { assigneeId: null } })
+    expect(await tickTaskStep(creator, first.id, false)).not.toBeNull()
+    expect(await ticks(open.id)).toEqual([false, true])
+  })
+
+  it('lets nobody tick them who has left, in a project that has ended, or in a template', async () => {
+    await takeTask(stranger, open.id)
+    await setTaskDone(stranger, open.id, true, 'Handed out')
+    await leave(stranger, 'a-talk', 'member')
+    // The task stays theirs, done, and they change it no more (38).
+    expect((await task(open.id)).assigneeId).toBe(stranger.id)
+    expect(await tickTaskStep(stranger, first.id, true)).toBeNull()
+    await endProject(creator, 'a-talk', 'done')
+    expect(await tickTaskStep(creator, first.id, true)).toBeNull()
+    await prisma.group.update({ where: { id: talk.id }, data: { ended: null, template: true } })
+    for (const person of [creator, admin]) {
+      expect(await tickTaskStep(person, first.id, true)).toBeNull()
+    }
+    expect(await ticks(open.id)).toEqual([false, false])
   })
 })
 

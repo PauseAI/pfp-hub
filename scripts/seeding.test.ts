@@ -199,6 +199,16 @@ describe('the seed', () => {
     // vault's project ",get protest project template live on the hub").
     expect(await prisma.task.count({ where: { done: true, result: '' } })).toBe(0)
     expect(await prisma.task.count({ where: { done: false, result: { not: '' } } })).toBe(0)
+    // A task with steps, one of them ticked, and a template's, none ticked; two due dates, none
+    // in a template (Spec 17 and 18 there).
+    expect(await prisma.taskStep.count({ where: { done: true } })).toBe(1)
+    expect(
+      await prisma.taskStep.count({ where: { done: false, task: { group: { template: true } } } }),
+    ).toBe(2)
+    expect(await prisma.task.count({ where: { due: { not: null } } })).toBe(2)
+    expect(
+      await prisma.task.count({ where: { due: { not: null }, group: { template: true } } }),
+    ).toBe(0)
     // A button is Get started's alone, and an event's link its RSVP (Spec 14.2).
     const buttons = await prisma.step.findMany({
       where: {

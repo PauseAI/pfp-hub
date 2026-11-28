@@ -1,7 +1,14 @@
 import Link from 'next/link'
-import { giveTaskBack, markTaskDone, takeTask, undoTaskDone } from '@/app/projects/actions'
+import {
+  giveTaskBack,
+  markTaskDone,
+  takeTask,
+  tickTaskStep,
+  undoTaskDone,
+} from '@/app/projects/actions'
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectTask } from '@/data/projects'
+import { dueLabel } from '@/lib/format'
 import { groupPath, profilePath, stepPath, taskFormPath } from '@/lib/links'
 import { TEXT_MAX } from '@/lib/manage'
 import { TextArea } from './form'
@@ -11,18 +18,20 @@ import { Markdown } from './markdown'
 import { button, Crumb, DoneLine, MetaItem, MetaList, PageHead, quietAction, textLink } from './ui'
 
 // A collab's task's page (the project ",create hub v2", Spec 14.1; P 15.2), as a quest's step
-// has one, for whoever may open its project: its title, whose it is, its how-to. A member of the
-// project takes it while it is open; whoever has it marks it done, saying where its result is
-// (the field above Mark done, filled in with what they wrote before, if anything), which then
-// says so on that line, with Undo, and offers below it the next task: their own next one, else
-// the first that is open. Where the result is shows on a task that is done, to the project's
-// members and to whoever manages it (the vault's project ",get protest project template live on
-// the hub", Spec 11). Until it is done, "Give this task back" stands beside Mark done, where
-// "Take this task" stood: it is open again (Spec 11.1 there). Nothing changes once the project
-// has ended, and whoever left the project changes nothing of the tasks they had done there
-// (rule 36); nobody is in a template, so its tasks' pages offer nobody any of it (rule 30).
-// Whoever manages it gets Edit, the task's form in Manage, while it runs. The address is the
-// task's number among its project's tasks, from 1 (app/projects/[slug]/[step]).
+// has one, for whoever may open its project: its title, whose it is, the day it is due, its
+// how-to, and its steps (since 2026-11-28, the vault's project ",get protest project template
+// live on the hub", Spec 17 and 18), which whoever has it ticks while the project runs, and so
+// does whoever manages it (`TaskSteps`). A member of the project takes it while it is open;
+// whoever has it marks it done, saying where its result is (the field above Mark done, filled
+// in with what they wrote before, if anything), which then says so on that line, with Undo,
+// and offers below it the next task: their own next one, else the first that is open. Where the
+// result is shows on a task that is done, to the project's members and to whoever manages it
+// (Spec 11 there). Until it is done, "Give this task back" stands beside Mark done, where "Take
+// this task" stood: it is open again (Spec 11.1 there). Nothing changes once the project has
+// ended, and whoever left the project changes nothing of the tasks they had done there (rule
+// 36); nobody is in a template, so its tasks' pages offer nobody any of it (rule 30). Whoever
+// manages it gets Edit, the task's form in Manage, while it runs. The address is the task's
+// number among its project's tasks, from 1 (app/projects/[slug]/[step]).
 
 export function TaskView({
   person,
@@ -36,6 +45,8 @@ export function TaskView({
   const runs = !project.ended
   const isMember = project.membership === 'member'
   const acts = runs && isMember && task.mine
+  // Nobody ticks a template's steps (rule 30), whoever manages it neither.
+  const ticks = acts || (runs && project.canManage && !project.template)
   const others = project.tasks.filter((other) => other.id !== task.id && !other.done)
   const next =
     others.find((other) => other.mine) ??
@@ -131,6 +142,11 @@ export function TaskView({
               <span data-testid="assignee">Open</span>
             )}
           </MetaItem>
+          {task.due && (
+            <MetaItem icon="calendar">
+              <span data-testid="due">{dueLabel(task.due)}</span>
+            </MetaItem>
+          )}
           {task.done && !acts && <MetaItem icon="check">Done</MetaItem>}
         </MetaList>
       </PageHead>
@@ -139,6 +155,7 @@ export function TaskView({
           <Markdown>{task.body}</Markdown>
         </div>
       )}
+      {task.steps.length > 0 && <TaskSteps steps={task.steps} ticks={ticks} />}
       {task.done && task.result && (
         // Ink, as what is done is (app/globals.css).
         <div className="mt-9 border-l-4 border-line-strong pl-4" data-testid="task-result">
@@ -167,5 +184,56 @@ export function TaskView({
         bar
       )}
     </HubFrame>
+  )
+}
+
+/**
+ * A task's steps, short lines with no pages of their own, each with its mark (the vault's
+ * project ",get protest project template live on the hub", Spec 17). Where the person ticks
+ * them (`ticks`), each is a button of a form of its own, which ticks it or unticks it and
+ * leads back here, to the steps. Ticking them marks nothing done.
+ */
+function TaskSteps({ steps, ticks }: { steps: ProjectTask['steps']; ticks: boolean }) {
+  return (
+    <section id="steps" className="mt-9 scroll-mt-24" data-testid="task-steps">
+      <p className="text-[17px] font-bold">Steps</p>
+      <ul className="mt-2 panel overflow-hidden">
+        {steps.map((step) => {
+          const line = (
+            <>
+              <span
+                className={`grid size-6 flex-none place-items-center rounded-full border-2 bg-paper ${step.done ? 'border-ink text-ink' : 'border-line-strong'}`}
+              >
+                {step.done && <Icon name="check" />}
+              </span>
+              <span className={step.done ? 'text-muted' : undefined}>{step.title}</span>
+            </>
+          )
+          return (
+            <li
+              key={step.id}
+              className="border-line not-first:border-t"
+              data-testid={step.done ? 'task-step-done' : 'task-step'}
+            >
+              {ticks ? (
+                <form action={tickTaskStep}>
+                  <input type="hidden" name="step" value={step.id} />
+                  {!step.done && <input type="hidden" name="done" value="on" />}
+                  <button
+                    aria-pressed={step.done}
+                    className="flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left hover:bg-paper-2"
+                    data-testid="tick"
+                  >
+                    {line}
+                  </button>
+                </form>
+              ) : (
+                <div className="flex items-start gap-3 px-4 py-3">{line}</div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }

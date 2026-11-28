@@ -160,16 +160,18 @@ import type { Person } from './people'
  *     quest that comes with a local community shows to whoever is in one, once it has steps:
  *     they are in it as everyone is in Get started (7), and nobody else sees it.
  * 31. Whoever opens a project reads all of it: its steps and its tasks, each with its how-to,
- *     whose each task is, a collab's members (whatever 7 says of a project anybody joins), its
- *     resources. Its instructions, where each task's result is (36), its Discord channel and,
- *     of a team's project, its team's channel are its members'; the instructions and the
- *     results also whoever manages it.
+ *     whose each task is, its steps, ticked or not, and the day it is due (since 2026-11-28),
+ *     a collab's members (whatever 7 says of a project anybody joins), its resources. Its
+ *     instructions, where each task's result is (36), its Discord channel and, of a team's
+ *     project, its team's channel are its members'; the instructions and the results also
+ *     whoever manages it.
  * 32. A team's project is joined, or applied to, by the members of its team alone (7, 12).
  * 33. Anyone in the hub creates a project: a quest or a collab, joined with one click or by
  *     application with their questions, on its own or as a project of a team they are a
  *     member of and may see, from nothing or from a template that shows to them (30), whose
- *     kind, time, resources and steps or tasks, with their how-tos, it copies. They are its
- *     creator and a member, and it is unlisted.
+ *     kind, time, resources and steps or tasks, with their how-tos, it copies, a task with its
+ *     steps, none ticked, and no due date (since 2026-11-28). They are its creator and a
+ *     member, and it is unlisted.
  * 34. The creator of a project outside a team asks to list it for everyone, when creating it
  *     or later, and again after a refusal: the request waits for the admins.
  * 35. Whoever manages a project ends it, as done or cancelled: it is a past project, takes
@@ -177,8 +179,10 @@ import type { Person } from './people'
  *     They reopen one that has ended: it runs again, with all it had.
  * 36. A member of a collab takes a task that is open; whoever has a task marks it done, saying
  *     where its result is (since 2026-11-28), or not done again, while they are in the project,
- *     and gives it back while it is not done, which opens it again (since 2026-11-28). Nobody
- *     takes a task another has, and no task changes in a project that has ended.
+ *     and gives it back while it is not done, which opens it again (since 2026-11-28). Whoever
+ *     has a task ticks its steps and unticks them while they are in the project, and so does
+ *     whoever manages it (45); ticking marks nothing done (since 2026-11-28). Nobody takes a
+ *     task another has, and no task changes in a project that has ended.
  * 37. A step that asks for a report is marked done with one, which is saved with the done
  *     mark and is the person's own to read. A step whose action is "Connect Discord" is done
  *     for whoever has connected. An event is done no more once its day has passed
@@ -215,8 +219,9 @@ import type { Person } from './people'
  * 44. Whoever manages a team makes a trial team member a team member (41). Nobody else does.
  * 45. Whoever manages a collab changes its tasks while it runs: adds one, changes its title
  *     and its how-to, gives it to a member of the project or opens it again, marks it done or
- *     not done, changes where its result is (done needs none from them), and removes it. A
- *     member still takes an open task and marks their own (36).
+ *     not done, changes where its result is (done needs none from them), writes its steps and
+ *     ticks them, sets the day it is due, moves it up and down among the tasks (since
+ *     2026-11-28), and removes it. A member still takes an open task and marks their own (36).
  * 46. Whoever manages a quest reads the reports its steps got, each with who sent it. Nobody
  *     else reads another's report (37).
  * 47. Admins alone list a project for everyone and unlist it, give it its place among the

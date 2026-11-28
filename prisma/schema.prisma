@@ -368,27 +368,46 @@ model Step {
   @@map("steps")
 }
 
-/// A collab's task: a title, its how-to, whose it is, done or not (Spec 12, 14.1).
+/// A collab's task: a title, its how-to, whose it is, done or not (Spec 12, 14.1); since
+/// 2026-11-28 also its due date and its steps.
 model Task {
-  id         String  @id @default(uuid())
-  groupId    String  @map("group_id")
-  group      Group   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  id         String     @id @default(uuid())
+  groupId    String     @map("group_id")
+  group      Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
   position   Int
   title      String
   /// The how-to, on the task's own page: markdown, like a step's.
-  body       String  @default("")
+  body       String     @default("")
   /// Whose it is; none: open, for a member to take.
-  assigneeId String? @map("assignee_id")
-  assignee   User?   @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
-  done       Boolean @default(false)
+  assigneeId String?    @map("assignee_id")
+  assignee   User?      @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  done       Boolean    @default(false)
   /// Where its result is: what whoever marked it done wrote (a link, a short note), markdown;
   /// empty: nothing written. Since 2026-11-28.
-  result     String  @default("")
+  result     String     @default("")
+  /// The day it is due (lib/days.ts), which whoever manages the project sets; none: no day.
+  /// Nothing is sent for it. Since 2026-11-28.
+  due        DateTime?  @db.Date
+  steps      TaskStep[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([groupId, position])
   @@map("tasks")
+}
+
+/// A task's step: a short line to tick on the task's page, with no page of its own. Ticking it
+/// marks nothing done. Since 2026-11-28.
+model TaskStep {
+  id       String  @id @default(uuid())
+  taskId   String  @map("task_id")
+  task     Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  position Int
+  title    String
+  done     Boolean @default(false)
+
+  @@index([taskId, position])
+  @@map("task_steps")
 }
 
 /// Applications and memberships alike: one row per person and group, re-used when someone

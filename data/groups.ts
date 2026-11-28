@@ -70,6 +70,34 @@ export const taskOrder = [
   { id: 'asc' },
 ] satisfies Prisma.TaskOrderByWithRelationInput[]
 
+/** A task's steps in the order of its page. */
+export const taskStepOrder = [
+  { position: 'asc' },
+  { id: 'asc' },
+] satisfies Prisma.TaskStepOrderByWithRelationInput[]
+
+/**
+ * The places of a list of ids, in order, once `id` has moved one place up (`by` -1) or down
+ * (1); null where it is at that end already, or not in the list. They come sorted by id, so
+ * that two who move items of one list at the same moment, writing them in this order, wait for
+ * each other instead of blocking each other for good.
+ */
+export function moved(
+  ids: string[],
+  id: string,
+  by: -1 | 1,
+): { id: string; position: number }[] | null {
+  const from = ids.indexOf(id)
+  const to = from + by
+  if (from < 0 || to < 0 || to >= ids.length) return null
+  const order = [...ids]
+  order[from] = order[to]
+  order[to] = id
+  return order
+    .map((one, index) => ({ id: one, position: index + 1 }))
+    .sort((a, b) => a.id.localeCompare(b.id))
+}
+
 // Rule 2: whether the person has marked a step done.
 export const ownProgress = (person: Person) =>
   ({ where: { userId: person.id }, select: { doneAt: true } }) satisfies Prisma.Step$progressArgs

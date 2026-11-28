@@ -278,6 +278,14 @@ export async function seed(): Promise<void> {
             assigneeId: task.who && people[task.who],
             done: task.done ?? false,
             result: task.result,
+            due: task.due === undefined ? undefined : day(task.due),
+            steps: {
+              create: (task.steps ?? []).map((title, place) => ({
+                position: place + 1,
+                title,
+                done: place < (task.ticked ?? 0),
+              })),
+            },
           })),
         },
         memberships: {

@@ -5,7 +5,7 @@ import type { Person } from '@/data/people'
 import type { ProjectPage } from '@/data/projects'
 import { discordOn } from '@/lib/discord'
 import { env } from '@/lib/env'
-import { eventDayLabel, firstNameOf, minutesLabel } from '@/lib/format'
+import { dueLabel, eventDayLabel, firstNameOf, minutesLabel } from '@/lib/format'
 import {
   applyPath,
   groupPath,
@@ -416,10 +416,10 @@ function Steps({ project }: { project: ProjectPage }) {
 }
 
 /**
- * A collab's tasks (P 15.2), each with who has it, or "Open", and whether it is done, each
- * opening its own page (components/task-view.tsx), where a member takes it and whoever has it
- * marks it done. A member's own that is not done stands out, as their next step does. Below
- * them "Add a task" for whoever manages it (`Add`).
+ * A collab's tasks (P 15.2), each with who has it, or "Open", and whether it is done or else
+ * the day it is due (since 2026-11-28), each opening its own page (components/task-view.tsx),
+ * where a member takes it and whoever has it marks it done. A member's own that is not done
+ * stands out, as their next step does. Below them "Add a task" for whoever manages it (`Add`).
  */
 function Tasks({ project }: { project: ProjectPage }) {
   const add = addsTo(project) ? (
@@ -469,7 +469,7 @@ function Tasks({ project }: { project: ProjectPage }) {
                       Open
                     </span>
                   )}
-                  {task.done && ' · Done'}
+                  {task.done ? ' · Done' : task.due && ` · ${dueLabel(task.due)}`}
                 </p>
               </div>
             </li>

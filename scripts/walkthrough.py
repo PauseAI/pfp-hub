@@ -22,15 +22,15 @@ signed in and signed out, and one that turns away whoever was rejected or taken 
 trial month, the past applications, taking a person out. `people`
 goes People and profiles and Resources (Spec 14.5, 16): the filters, a profile from People and an admin's, Edit, an
 admin's view of a profile, and an admin's Edit of Resources: a section, a resource, moved. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
-done, a report, a task taken and done on its page with where its result is, and given back, an application with its creator's questions and its Withdraw,
+done, a report, a task taken, its steps ticked, and done on its page with where its result is, and given back, an application with its creator's questions and its Withdraw,
 Leave, a project created from a template by "Use this template" on its page, its request to be listed, and "End
 project", and one listed for everyone from the start. And `teams`
 goes through Teams (P 17 to 19): the local group nearby, a forming one, joined with one click from Teams, and left; a
 local group created, a project of it from a template, and its application to become established; an application to a
 national team, withdrawn and sent again; the application to lead a local group; an established local group joined with
 one click too; and a local group's old address; a forming group's member editing its texts in its Manage. Last, `manage` goes through Manage and the admins'
-screens (Spec 14.1, 15, 18, 19) as a project's creator, a team's lead and an admin: a collab's tasks in their form, an
-application accepted, "End project" and its way back; "Make team member" and Remove; the admins' one list with a
+screens (Spec 14.1, 15, 18, 19) as a project's creator, a team's lead and an admin: a collab's tasks in their form, with
+steps and a due date, a step ticked by whoever manages it, tasks moved up and down, an application accepted, "End project" and its way back; "Make team member" and Remove; the admins' one list with a
 request to list a project, a forming group's application to become established and an application to lead one, each
 decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a forming group's lead
 named; a national team and a local group added; a step's form, opened from the quest's page, a button only Get started's,
@@ -48,6 +48,7 @@ import json
 import re
 import subprocess
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -123,6 +124,7 @@ PAGES = {
         "/projects/meet-your-representative/4",
         "/projects/newsletter",
         "/projects/newsletter/2",
+        "/projects/newsletter/3",
         "/projects/newsletter/4",
         "/projects/movie-night/1",
         "/projects/movie-night/2",
@@ -488,14 +490,28 @@ def projects_checks(w, state, path):
         parts = "[data-testid=about], [data-testid=instructions], [data-testid=tasks], [data-testid=resources], [data-testid=members]"
         order = w.page.locator(parts).evaluate_all("parts => parts.map((part) => part.dataset.testid)")
         assert order == ["about", "tasks", "resources", "members"], order
+        # A task's line says the day it is due, while it is not done (Spec 18 of the vault's project ",get protest
+        # project template live on the hub").
+        lines = w.tid("tasks").locator("li")
+        expect(lines.nth(1)).to_contain_text("You · Due ")
+        expect(lines.nth(2)).to_contain_text("Due ")
+        expect(lines.first).not_to_contain_text("Due ")
     if state == "active" and path == "/projects/newsletter/2":
-        # Her own task's page: its how-to, and Mark done with where its result is.
+        # Her own task's page: its how-to, the day it is due, and Mark done with where its result is.
         expect(w.tid("page-head")).to_contain_text("Task 2 of 4")
         expect(w.tid("assignee")).to_have_text("You")
+        expect(w.tid("due")).to_contain_text("Due ")
         expect(w.tid("how-to")).to_contain_text("300 words")
+        expect(w.tid("task-steps")).to_have_count(0)
         expect(w.tid("result")).to_have_value("")
         expect(w.tid("mark-done")).to_be_visible()
         expect(w.tid("edit")).to_have_count(0)
+    if state == "active" and path == "/projects/newsletter/3":
+        # Another member's task with its steps (Spec 17 there): she reads them, ticked or not, and ticks none.
+        expect(w.tid("task-step-done")).to_have_text("Asheville")
+        expect(w.tid("task-step")).to_have_text(["Greenville", "Boise"])
+        expect(w.tid("tick")).to_have_count(0)
+        expect(w.tid("due")).to_contain_text("Due ")
     if state == "active" and path == "/projects/movie-night/1":
         # Another member's task that is done: where its result is, with its link (Spec 11 of the vault's project
         # ",get protest project template live on the hub").
@@ -1380,8 +1396,23 @@ def projects(browser, width, options, shots, errors, emails):
     new.tid("tasks").locator("li").first.get_by_role("link").click()
     expect(new.page).to_have_url(URL + "/projects/flyers-at-the-farmers-market/1")
     expect(new.tid("how-to")).to_contain_text("Saturday mornings")
+    # Its steps came along, none ticked, and no due date (Spec 17, 18 of the vault's project ",get protest project
+    # template live on the hub").
+    expect(new.tid("task-step")).to_have_count(2)
+    expect(new.tid("task-step-done")).to_have_count(0)
+    expect(new.tid("due")).to_have_count(0)
     new.tid("take-task").click()
     expect(new.tid("assignee")).to_have_text("You")
+    # Whoever has it ticks a step, which leads back to the steps, and unticks it; ticking marks nothing done.
+    new.tid("tick").first.click()
+    expect(new.page).to_have_url(URL + "/projects/flyers-at-the-farmers-market/1#steps")
+    expect(new.tid("task-step-done")).to_have_text("Walk past two places at the hour you would go")
+    expect(new.tid("tick").first).to_have_attribute("aria-pressed", "true")
+    expect(new.tid("mark-done")).to_be_visible()
+    new.tid("tick").first.click()
+    expect(new.tid("task-step-done")).to_have_count(0)
+    new.tid("tick").first.click()
+    expect(new.tid("task-step-done")).to_have_count(1)
     # Done takes where its result is (Spec 11 of the vault's project ",get protest project template live on the hub"):
     # without it the browser sends nothing.
     expect(new.tid("result")).to_have_attribute("required", "")
@@ -1654,7 +1685,13 @@ def manage(browser, width, options, shots, errors, emails):
     expect(creator.tid("task-done")).to_have_count(0)
     creator.page.locator("input[name=title]").fill("Order 50 stickers")
     creator.tid("task-assignee").select_option(label="Priya Raman")
+    # Its due date and its steps, one to a line (Spec 17, 18 of the vault's project ",get protest project template
+    # live on the hub").
+    due = date.today() + timedelta(days=7)
+    due_label = "Due " + due.strftime("%a, %b ") + str(due.day)
+    creator.page.locator("input[name=due]").fill(due.isoformat())
     creator.tid("task-body").fill("From the shop with the best price in [the list](https://example.com/docs/print-shops).")
+    creator.tid("task-steps-field").fill("Pick the design\n\nOrder them from the cheaper shop")
     creator.shot("manage-task-form")
     creator.tid("save-task").click()
     expect(creator.page).to_have_url(URL + "/manage/t-shirts-and-stickers#tasks")
@@ -1662,7 +1699,27 @@ def manage(browser, width, options, shots, errors, emails):
     tasks = creator.tid("manage-task")
     expect(tasks).to_have_count(4)
     expect(tasks.last).to_contain_text("Order 50 stickers")
-    expect(tasks.last.get_by_test_id("task-facts")).to_have_text("Priya Raman")
+    expect(tasks.last.get_by_test_id("task-facts")).to_have_text("Priya Raman · " + due_label)
+    # Whoever manages the project ticks a task's steps on its page too, which marks nothing done.
+    creator.goto("/projects/t-shirts-and-stickers/4")
+    expect(creator.tid("due")).to_have_text(due_label)
+    expect(creator.tid("task-step")).to_have_text(["Pick the design", "Order them from the cheaper shop"])
+    creator.tid("tick").first.click()
+    expect(creator.page).to_have_url(URL + "/projects/t-shirts-and-stickers/4#steps")
+    expect(creator.tid("task-step-done")).to_have_text("Pick the design")
+    expect(creator.tid("assignee")).to_have_text("Priya Raman")
+    expect(creator.tid("page-head")).not_to_contain_text("Done")
+    creator.shot("project-task-steps")
+    # Its form shows the steps as they were written, and keeps the tick of a line that stays.
+    creator.tid("edit").click()
+    expect(creator.tid("task-steps-field")).to_have_value("Pick the design\nOrder them from the cheaper shop")
+    expect(creator.page.locator("input[name=due]")).to_have_value(due.isoformat())
+    creator.tid("task-steps-field").fill("Pick the design\nAsk Priya which shop\nOrder them from the cheaper shop")
+    creator.tid("save-task").click()
+    expect(creator.page).to_have_url(URL + "/projects/t-shirts-and-stickers/4")
+    expect(creator.tid("task-step-done")).to_have_text("Pick the design")
+    expect(creator.tid("task-step")).to_have_count(2)
+    creator.goto("/manage/t-shirts-and-stickers")
     tasks.nth(2).get_by_test_id("open-task").click()
     expect(creator.page).to_have_url(re.compile(r"/manage/t-shirts-and-stickers/task\?id="))
     creator.page.locator("input[name=title]").fill("Set up the order form for the local teams")
@@ -1690,6 +1747,16 @@ def manage(browser, width, options, shots, errors, emails):
     creator.tid("remove-confirm").click()
     expect(creator.page).to_have_url(URL + "/manage/t-shirts-and-stickers#tasks")
     expect(tasks).to_have_count(3)
+    expect(tasks.locator("[data-testid=task-facts]")).to_have_text(["Mei Zhao", "Priya Raman", "Mei Zhao · Done"])
+    # A task moves up and down, as a quest's step does (Spec 22 of the vault's project ",get protest project template
+    # live on the hub"); at either end of the list its arrow does nothing.
+    expect(tasks.first.get_by_test_id("move-up")).to_be_disabled()
+    expect(tasks.last.get_by_test_id("move-down")).to_be_disabled()
+    tasks.last.get_by_test_id("move-up").click()
+    expect(creator.page).to_have_url(URL + "/manage/t-shirts-and-stickers#tasks")
+    expect(tasks.locator("[data-testid=task-facts]")).to_have_text(["Mei Zhao", "Mei Zhao · Done", "Priya Raman"])
+    creator.shot("manage-tasks-moved")
+    tasks.nth(1).get_by_test_id("move-down").click()
     expect(tasks.locator("[data-testid=task-facts]")).to_have_text(["Mei Zhao", "Priya Raman", "Mei Zhao · Done"])
     creator.goto("/projects/t-shirts-and-stickers")
     expect(creator.tid("task-done")).to_have_count(1)
@@ -1936,6 +2003,13 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("assignee")).to_have_text("Open")
     expect(admin.tid("task-actions")).to_have_count(0)
     expect(admin.tid("edit")).to_be_visible()
+    # A template's task has steps, which nobody ticks there, and no due date: a copy gets none (Spec 17, 18 there).
+    admin.tid("edit").click()
+    expect(admin.page.locator("input[name=due]")).to_have_count(0)
+    admin.tid("task-steps-field").fill("Book the room\nAsk two friends to come")
+    admin.tid("save-task").click()
+    expect(admin.tid("task-step")).to_have_count(2)
+    expect(admin.tid("tick")).to_have_count(0)
     # Manage beside its card; there, what it is a template for, its line on the card.
     admin.goto("/resources")
     hidden.get_by_test_id("manage").click()
