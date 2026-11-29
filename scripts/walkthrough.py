@@ -1140,6 +1140,21 @@ def npm(*args):
     return subprocess.run(["npm", "run", "-s", *args], capture_output=True, text=True, check=True).stdout.strip()
 
 
+# A page that is loaded shows before React has hydrated it: in development up to half a second after `goto` returns.
+# Hydrating a <textarea>, React sets its text again (`initTextarea` in React 19's stable build, which Next 16 ships):
+# what was typed into it before is lost, and a selection made in it before collapses to its start, so that what is
+# typed next goes in front of the old text. Playwright's `fill` selects, then types: Manage's description stood twice
+# in its field, and was saved so. A browser acts on a loaded page once React has each of its fields, buttons and links
+# (not the hidden fields React adds to a form of a server action, which it never takes over).
+HYDRATED = """() => [...document.querySelectorAll('input:not([type=hidden]), textarea, select, button, a')]
+    .every((element) => Object.keys(element).some((key) => key.startsWith('__reactFiber')))"""
+
+
+def hydrated(page):
+    """Waits until React has hydrated the page `page` loaded (`HYDRATED`)."""
+    page.wait_for_function(HYDRATED)
+
+
 class Walk:
     """One person's browser at one width."""
 
@@ -1160,6 +1175,7 @@ class Walk:
     def goto(self, path):
         response = self.page.goto(URL + path)
         assert response and response.ok, f"{path} answered {response.status if response else 'nothing'}"
+        hydrated(self.page)
 
     def sign_in(self, email, state=None):
         """Signs in with a fresh link. `state`, one of the seed's as it stands: its landing page's button says where it
@@ -1971,6 +1987,7 @@ def manage(browser, width, options, shots, errors, emails):
     creator.tid("task-steps-field").fill("Pick the design\n" + long_step)
     other = creator.context.new_page()
     other.goto(URL + "/manage/t-shirts-and-stickers")
+    hydrated(other)
     other.get_by_test_id("end").locator("summary").click()
     other.get_by_test_id("end-done").click()
     expect(other.get_by_test_id("ended")).to_contain_text("Done")
@@ -2506,6 +2523,7 @@ def journey(browser, width, options, shots, errors, emails):
     # Theo, whose application waits: the link lets him in without it.
     newcomer = walk("waiting")
     newcomer.page.goto(address)
+    hydrated(newcomer.page)
     newcomer.tid("join-hub").click()
     expect(newcomer.page).to_have_url(URL + "/teams/tulsa")
     expect(newcomer.tid("join")).to_be_visible()
