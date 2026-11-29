@@ -108,17 +108,18 @@ const AND = new Intl.ListFormat('en-US')
 
 /**
  * The line beside an admin's Remove in Manage (rule 11): the group's name, how many of each
- * thing that goes with it it has, a team's projects by name, since they go too, and that it
- * can't be undone: "Comms team, with 5 members and 2 projects: “Blog posts”, “Newsletter”. It
- * can’t be undone."
+ * thing that goes with it it has, a team's roles among them (rule 53), a team's projects by
+ * name, since they go too, and that it can't be undone: "Comms team, with 5 members, 3 roles,
+ * and 2 projects: “Blog posts”, “Newsletter”. It can’t be undone."
  */
 export function removalLabel(name: string, removal: Removal): string {
-  const { steps, tasks, members, applications, projects } = removal
+  const { steps, tasks, members, applications, roles, projects } = removal
   const counts = counted([
     [steps, 'step'],
     [tasks, 'task'],
     [members, 'member'],
     [applications, 'application'],
+    [roles, 'role'],
     [projects.length, 'project'],
   ])
   const named = projects.map((project) => `“${project}”`).join(', ')

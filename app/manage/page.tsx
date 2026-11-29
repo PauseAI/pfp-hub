@@ -103,8 +103,8 @@ function NewForm({ person, group, kept }: { person: Person; group: Added; kept: 
   }
   const discord = discordFor(carries) && (
     <>
-      The bot makes a role and a private channel named after the {word} when you create it. Fill
-      this in only to use a channel that exists already instead: its link or ID.
+      The bot makes a Discord role and a private channel named after the {word} when you create it.
+      Fill this in only to use a channel that exists already instead: its link or ID.
     </>
   )
   return (

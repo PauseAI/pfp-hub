@@ -8,11 +8,13 @@ import {
   forMembers,
   isSlug,
   mark,
+  NEW_ROLE_TEXT,
   projectSettingsOf,
   readContent,
   readKind,
   readNewSettings,
   readResult,
+  readRole,
   readSettings,
   readStep,
   readTask,
@@ -614,6 +616,51 @@ describe('readTask', () => {
     const none: string[] = []
     expect(readTask(form({ title: 'Book a room', steps: 'Pick\nOrder' }), none)).not.toBeNull()
     expect(none).toEqual([])
+  })
+})
+
+describe('readRole (rule 53; since 2026-11-29)', () => {
+  it('reads a role’s form: its name, its text, and whose box is ticked', () => {
+    const sent = form({
+      name: ' Press  officer ',
+      description: '\r\n## Reports to\r\n\r\nDiane\r\n',
+    })
+    for (const holder of ['walt', 'diane', 'walt', ' ']) sent.append('holder', holder)
+    // Its holders once each, sorted, as the form's mark has them.
+    expect(readRole(sent)).toEqual({
+      name: 'Press officer',
+      description: '## Reports to\n\nDiane',
+      holders: ['diane', 'walt'],
+    })
+    // No box ticked: it is open.
+    expect(readRole(form({ name: 'Press officer' }))).toEqual({
+      name: 'Press officer',
+      description: '',
+      holders: [],
+    })
+  })
+
+  it('tells from its mark whether its holders were changed', () => {
+    const sent = form({ name: 'Press officer', 'was.holders': mark('diane,walt') })
+    for (const holder of ['walt', 'diane']) sent.append('holder', holder)
+    expect(changed(readRole(sent)!, sent)).toEqual({ name: 'Press officer', description: '' })
+    sent.append('holder', 'caleb')
+    expect(changed(readRole(sent)!, sent)).toMatchObject({ holders: ['caleb', 'diane', 'walt'] })
+  })
+
+  it('refuses one without a name, saying so', () => {
+    const why: string[] = []
+    expect(readRole(form({ name: ' ', description: 'Answers reporters.' }), why)).toBeNull()
+    expect(why).toEqual(['The name is empty.'])
+  })
+
+  it('starts a new role’s text with the four things a role says, a heading each', () => {
+    expect(NEW_ROLE_TEXT.split(/\n+/)).toEqual([
+      '## About the role',
+      '## Reports to',
+      '## Accountabilities and objectives',
+      '## Resources and people to know',
+    ])
   })
 })
 

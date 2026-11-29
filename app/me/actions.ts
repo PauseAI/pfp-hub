@@ -27,8 +27,8 @@ export async function saveProfile(formData: FormData): Promise<void> {
 }
 
 /**
- * "Delete my account" (rule 20), in the hub or before acceptance: the hub's roles on the
- * person's Discord account first (lib/deletion.ts), then their row with everything that hangs
+ * "Delete my account" (rule 20), in the hub or before acceptance: the hub's Discord roles on
+ * the person's Discord account first (lib/deletion.ts), then their row with everything that hangs
  * on it, then the cookie. They stay on the newsletter, which has its own way out (the project
  * ",create hub v2", Spec 6): MailerLite is not asked. If Discord fails, the account stays, and
  * the page says to try again. An admin or a lead is sent back to the page, which says why.

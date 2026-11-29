@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { prisma } from '@/data/prisma'
-import { CAST, emailOf, seed } from './seeding'
+import { CAST, emailOf, roleId, seed } from './seeding'
 import { PEOPLE, type PersonKey } from './world'
 
 // The seed (the project ",create hub v2", Spec 22) has someone to sign in as for every state:
@@ -227,6 +227,46 @@ describe('the seed', () => {
     expect(buttons.filter((step) => step.group.enrolls !== 'everyone')).toHaveLength(1)
     expect(await prisma.stepProgress.count({ where: { report: { not: null } } })).toBe(2)
     expect(await prisma.resourceSection.count()).toBe(3)
+  })
+
+  it('has roles in two teams, in every state a page shows one in (rule 53)', async () => {
+    await seed()
+    const roles = await prisma.role.findMany({
+      orderBy: [{ group: { slug: 'asc' } }, { name: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        group: { select: { slug: true } },
+        holders: {
+          orderBy: { membership: { user: { name: 'asc' } } },
+          select: { membership: { select: { trial: true, user: true } } },
+        },
+      },
+    })
+    const held = roles.map(({ name, group, holders }) => [
+      group.slug,
+      name,
+      ...holders.map(({ membership }) => membership.user.email),
+    ])
+    // One that one person holds, who holds a second; one that two hold, the team's lead and a
+    // trial team member; two that are open; and in an established group one whose holder is
+    // outside the hub. The other four teams have none.
+    expect(held).toEqual([
+      ['comms', 'Designer'],
+      ['comms', 'Newsletter editor', emailOf('diane'), emailOf('laura')],
+      ['comms', 'Press officer', emailOf('caleb')],
+      ['comms', 'Social media manager'],
+      ['comms', 'Video editor', emailOf('caleb')],
+      ['madison', 'Meeting host', emailOf('ruth')],
+      ['madison', 'Treasurer', emailOf('gloria')],
+    ])
+    const [, editor, press, , , , treasurer] = roles
+    expect(editor.holders.map(({ membership }) => membership.trial)).toEqual([false, true])
+    expect(treasurer.holders[0].membership.user.standing).toBe('invited')
+    // Each at an address the walkthrough names.
+    expect(press.id).toBe(roleId('comms', 'Press officer'))
+    expect(press.id).toBe('comms-press-officer')
+    expect(await prisma.group.count({ where: { roles: { some: {} } } })).toBe(2)
   })
 
   it('has feedback of every kind, one resolved, and the announcement of something still ahead', async () => {

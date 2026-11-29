@@ -6,23 +6,23 @@ import {
   isLocal,
   LOCAL_STATUS,
   TEAM_KINDS,
-  TEAM_ROLES,
+  TEAM_ACCESS,
   type TeamKind,
-  type TeamRole,
+  type TeamAccess,
 } from '@/lib/kinds'
 import { applyPath, groupPath } from '@/lib/links'
 import { Act } from './joining'
 import { Badge, button, Callout, Card, CardMeta, HiddenBadge, WaitingCount } from './ui'
 
 /** What the person is in a team, beside its name (P 17.4); an application that waits is ink. */
-export function RoleBadge({ role }: { role: TeamRole | null }) {
-  if (!role) return null
-  return role === 'applied' ? (
+export function AccessBadge({ access }: { access: TeamAccess | null }) {
+  if (!access) return null
+  return access === 'applied' ? (
     <Badge icon="clock" tone="ink">
-      {TEAM_ROLES.applied}
+      {TEAM_ACCESS.applied}
     </Badge>
   ) : (
-    <Badge icon={role === 'trial' ? undefined : 'check'}>{TEAM_ROLES[role]}</Badge>
+    <Badge icon={access === 'trial' ? undefined : 'check'}>{TEAM_ACCESS[access]}</Badge>
   )
 }
 
@@ -110,7 +110,7 @@ export function TeamCard({ team, standing = false }: { team: Team; standing?: bo
       tone={local ? 'red' : 'blue'}
       badge={
         <span className="flex flex-wrap gap-2">
-          {standing && <RoleBadge role={team.role} />}
+          {standing && <AccessBadge access={team.access} />}
           <HiddenBadge hidden={team.hidden} />
           <WaitingCount count={team.waiting} label />
         </span>

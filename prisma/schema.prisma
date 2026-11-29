@@ -329,6 +329,8 @@ model Group {
   memberships Membership[]
   /// Of a project: the members whom whoever manages it made its managers. Since 2026-11-28.
   managers    Manager[]
+  /// Of a team: its roles (`Role`). Since 2026-11-29.
+  roles       Role[]
   requests    Request[]
   directLinks DirectLink[]
 
@@ -432,6 +434,8 @@ model Membership {
   updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   /// Of a project's member: they manage it (`Manager`).
   manager            Manager?
+  /// Of a team's member: the roles they hold in it (`RoleHolder`).
+  roles              RoleHolder[]
 
   @@unique([userId, groupId])
   @@index([groupId, status])
@@ -450,6 +454,43 @@ model Manager {
   @@id([userId, groupId])
   @@index([groupId])
   @@map("managers")
+}
+
+/// A role in a team (since 2026-11-29; the vault's item "create a role feature within Teams in
+/// the hub"): a responsibility by name ("Press officer"), with a text that says all else of it,
+/// and its holders, any number of the team's members; none: it is open. It gives no rights. A
+/// project has none.
+model Role {
+  id          String       @id @default(uuid())
+  groupId     String       @map("group_id")
+  group       Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  name        String
+  /// What the role is, whom it reports to, its accountabilities and objectives, its resources
+  /// and people: markdown, like a team's description.
+  description String       @default("")
+  holders     RoleHolder[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  /// What `RoleHolder` refers to: a role with its team.
+  @@unique([id, groupId])
+  @@index([groupId])
+  @@map("roles")
+}
+
+/// Who holds a role: a member of the role's team. Its keys say so: the role's with its team,
+/// and the membership's of that person in that team, which takes it with it, as a project's
+/// member takes their `Manager`.
+model RoleHolder {
+  roleId     String     @map("role_id")
+  userId     String     @map("user_id")
+  groupId    String     @map("group_id")
+  role       Role       @relation(fields: [roleId, groupId], references: [id, groupId], onDelete: Cascade)
+  membership Membership @relation(fields: [userId, groupId], references: [userId, groupId], onDelete: Cascade)
+
+  @@id([roleId, userId])
+  @@index([userId, groupId])
+  @@map("role_holders")
 }
 
 model StepProgress {

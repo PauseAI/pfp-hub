@@ -396,6 +396,21 @@ export const PEOPLE = {
 
 export type PersonKey = keyof typeof PEOPLE
 
+/**
+ * A team's role (rule 53): its name, its text, and who of the team's members holds it; none:
+ * it is open.
+ */
+export type Role = { name: string; text: string; holders?: readonly PersonKey[] }
+
+/** A role's text under the four headings a new role's form starts with (lib/manage.ts). */
+const roleText = (about: string, reportsTo: string, objectives: string, resources: string) =>
+  [
+    `## About the role\n\n${about}`,
+    `## Reports to\n\n${reportsTo}`,
+    `## Accountabilities and objectives\n\n${objectives}`,
+    `## Resources and people to know\n\n${resources}`,
+  ].join('\n\n')
+
 export type Team = {
   slug: string
   name: string
@@ -415,6 +430,8 @@ export type Team = {
   trial?: readonly PersonKey[]
   /** Whose applications wait, each with what they wrote. */
   applied?: readonly (readonly [PersonKey, string])[]
+  /** Its roles (rule 53); most teams have none. */
+  roles?: readonly Role[]
 }
 
 export const TEAMS: readonly Team[] = [
@@ -455,6 +472,19 @@ export const TEAMS: readonly Team[] = [
     lead: 'greg',
     // Gloria was accepted into the group before the switch: invited, and not yet in the hub.
     members: ['greg', 'ruth', 'gloria'],
+    // One that somebody outside the hub holds, who shows to the group's own people alone.
+    roles: [
+      {
+        name: 'Meeting host',
+        text: 'Books the room at the library for the second Thursday, sends the reminder the week before, and opens the meeting.',
+        holders: ['ruth'],
+      },
+      {
+        name: 'Treasurer',
+        text: 'Keeps the coffee fund and the receipts for what we print.',
+        holders: ['gloria'],
+      },
+    ],
   },
   {
     slug: 'boise',
@@ -478,6 +508,58 @@ export const TEAMS: readonly Team[] = [
     members: ['diane', 'caleb', 'laura'],
     trial: ['laura'],
     applied: [['priya', 'I’d like to design for the accounts. I can do two posts a week.']],
+    // One that one person holds, and that person a second; one that two hold, the lead and a
+    // trial team member; two that are open.
+    roles: [
+      {
+        name: 'Press officer',
+        text: roleText(
+          'Answers the reporters who write to us, and pitches our stories to local and national outlets.',
+          'Diane Kowalski, who leads the Comms team.',
+          '- Every reporter gets an answer within a day.\n- One pitch a week to an outlet that has not covered us yet.\n- Nothing goes out in our name that Diane has not read.',
+          `- ${doc('press_list')}\n- ${doc('comms_handbook')}\n- Whoever edits the newsletter, for what we are about to publish.`,
+        ),
+        holders: ['caleb'],
+      },
+      {
+        name: 'Video editor',
+        text: roleText(
+          'Cuts the short videos for our accounts: clips from talks and protests, with captions.',
+          'Diane Kowalski.',
+          '- Two clips a month, each under a minute.',
+          `- ${doc('posting_guide')}`,
+        ),
+        holders: ['caleb'],
+      },
+      {
+        name: 'Newsletter editor',
+        text: roleText(
+          'Plans each issue of the monthly newsletter, edits what comes in, and sends it.',
+          'Diane Kowalski.',
+          '- An issue on the first Thursday of the month.\n- Each piece read by a second person before it goes out.',
+          `- ${doc('newsletter_plan')}\n- The [Newsletter](/projects/newsletter) project, where each issue’s tasks are.`,
+        ),
+        holders: ['diane', 'laura'],
+      },
+      {
+        name: 'Designer',
+        text: roleText(
+          'Makes the images for our posts and the newsletter’s header, in our colors and typefaces.',
+          'Diane Kowalski.',
+          '- Two images a week for the accounts.',
+          `- ${doc('posting_guide')}`,
+        ),
+      },
+      {
+        name: 'Social media manager',
+        text: roleText(
+          'Runs our accounts: a post most days, and answers to the people who write to them.',
+          'Diane Kowalski.',
+          '- A post on each account most days.\n- Replies within a day.',
+          `- ${doc('posting_guide')}\n- The Press officer, for anything a reporter asks there.`,
+        ),
+      },
+    ],
   },
   {
     slug: 'community-engagement',
