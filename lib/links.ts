@@ -109,9 +109,8 @@ export function teamProjectPath(team: { slug: string }): string {
 }
 
 /**
- * A team's invite link (data/rules.ts, rule 52; since 2026-11-29), which its members and the
- * admins send: no direct link (`directLinkPath`), it lets nobody into the hub
- * (app/teams/[slug]/invite).
+ * A team's invite link (data/rules.ts, rule 52; since 2026-11-29), which no page shows: no
+ * direct link (`directLinkPath`), it lets nobody into the hub (app/teams/[slug]/invite).
  */
 export function groupInvitePath(team: { slug: string }): string {
   return `/teams/${encodeURIComponent(team.slug)}/invite`

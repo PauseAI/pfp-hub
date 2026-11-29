@@ -282,14 +282,15 @@ import type { Person } from './people'
  * A team's invite link (data/teams.ts, lib/group-invite.ts; since 2026-11-29), tested in
  * teams.test.ts:
  *
- * 52. Whoever is in a team that is not hidden (a local group, forming or established, or a
- *     national team), and every admin, has its invite link: its address, with nothing secret
- *     in it, to send to anybody. It lets nobody into the hub, and gives nothing the team's
- *     page does not. Whoever opens it is offered the team once they are in the hub, if its
- *     page offers them a way in (they have no part in it), with that way: they join it with
- *     one click (7), apply (12), or as an admin join at once (17), or not. Their browser keeps
- *     it for 30 days, one team at a time; joining the team, applying to it, or saying no,
- *     forgets it.
+ * 52. A team that is not hidden (a local group, forming or established, or a national team)
+ *     has its invite link: its address, with nothing secret in it, to send to anybody, which
+ *     no page shows (since 2026-11-29: the hub's messaging is to send it; before, whoever was
+ *     in the team, and every admin, had it beside its title). It lets nobody into the hub,
+ *     and gives nothing the team's page does not. Whoever opens it is offered the team once
+ *     they are in the hub, if its page offers them a way in (they have no part in it), with
+ *     that way: they join it with one click (7), apply (12), or as an admin join at once
+ *     (17), or not. Their browser keeps it for 30 days, one team at a time; joining the team,
+ *     applying to it, or saying no, forgets it.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

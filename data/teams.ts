@@ -153,11 +153,6 @@ export type TeamPage = TeamCard & {
   /** Whether Leave is theirs (rule 21): `lead` for its lead, who hands it over first. */
   leave: 'member' | 'lead' | null
   /**
-   * Whether "Invite people" is theirs, with the team's invite link (rule 52): they are in it, or
-   * an admin, and it is not hidden.
-   */
-  invites: boolean
-  /**
    * For a member of a local community (rule 43): whether they may send its application to
    * become a local group (`open`), or it waits for the admins (`waiting`). Null otherwise.
    */
@@ -222,7 +217,6 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     canManage: manages,
     canEdit: manages || editsAsMember(person, row, row.memberships[0]?.status ?? null),
     leave: !inside ? null : role === 'lead' ? 'lead' : 'member',
-    invites: (inside || person.isAdmin) && !row.hidden,
     becoming:
       row.kind !== 'local_community' || !inside ? null : requests.length > 0 ? 'waiting' : 'open',
   }
