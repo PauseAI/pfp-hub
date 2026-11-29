@@ -429,14 +429,15 @@ describe('rule 41: whoever is accepted into a team from an application is a tria
 })
 
 describe('rule 42: whoever is in no local team creates a local community', () => {
-  it('makes it at its town’s address, at their ZIP code, with them as its creator and a member', async () => {
+  it('makes it at its town’s address, at its town’s ZIP code, with them as its creator and a member', async () => {
     const made = await createCommunity(far, { town: 'Albuquerque', description: 'Hello' })
     expect(made).toMatchObject({ kind: 'local_community', slug: 'albuquerque' })
     expect(await prisma.group.findUnique({ where: { id: made!.id } })).toMatchObject({
       name: 'Albuquerque for a Pause',
       byApplication: false,
       place: 'Albuquerque, NM',
-      zip: '87102',
+      // The ZIP code nearest the town's point (lib/places.ts; since 2026-11-29), not theirs.
+      zip: '87101',
       creatorId: far.id,
       leadId: null,
       description: 'Hello',
@@ -485,6 +486,38 @@ describe('rule 42: whoever is in no local team creates a local community', () =>
       await createCommunity(member, { town: 'Black Mountain', description: '' }),
     ).not.toBeNull()
     expect(await createCommunity(teamLead, { town: 'Columbus', description: '' })).not.toBeNull()
+  })
+
+  it('places it in the state they pick, at their own ZIP code where the Census has no such town (since 2026-11-29)', async () => {
+    // Someone in Hoboken, NJ, who starts a group across the river.
+    const across = await createPerson({ name: 'Across', zip: '07030', state: 'NJ' })
+    const city = await createCommunity(across, {
+      town: 'New York City',
+      state: 'NY',
+      description: '',
+    })
+    expect(await prisma.group.findUnique({ where: { id: city!.id } })).toMatchObject({
+      place: 'New York City, NY',
+      zip: '11213',
+    })
+    // No Census place: a borough. Their own ZIP code, in the state they picked.
+    const borough = await createPerson({ name: 'Borough', zip: '07030', state: 'NJ' })
+    const brooklyn = await createCommunity(borough, {
+      town: 'Brooklyn',
+      state: 'NY',
+      description: '',
+    })
+    expect(await prisma.group.findUnique({ where: { id: brooklyn!.id } })).toMatchObject({
+      place: 'Brooklyn, NY',
+      zip: '07030',
+    })
+    // Without a ZIP code of their own, the town's alone.
+    const nowhere = await createPerson({ name: 'Nowhere', zip: null, state: null })
+    const boise = await createCommunity(nowhere, { town: 'Boise', state: 'ID', description: '' })
+    expect(await prisma.group.findUnique({ where: { id: boise!.id } })).toMatchObject({
+      place: 'Boise, ID',
+      zip: expect.stringMatching(/^837/),
+    })
   })
 
   it('lets nobody create one who is not in the hub', async () => {

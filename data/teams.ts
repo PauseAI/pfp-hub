@@ -1,8 +1,9 @@
 import type { Prisma } from '@/generated/prisma/client'
 import { carriesDiscord, isLocal, TEAMS, type TeamKind, type TeamRole } from '@/lib/kinds'
 import { NEARBY_MILES } from '@/lib/links'
+import { pointOfTown } from '@/lib/places'
 import { communityName } from '@/lib/teams'
-import { milesBetween } from '@/lib/zip'
+import { milesBetween, nearestZip } from '@/lib/zip'
 import { CARRIES } from './discord'
 import { countWaiting } from './groups'
 import { createAtFreeAddress } from './manage'
@@ -265,7 +266,8 @@ export async function listOwnCommunities(person: Person): Promise<{ id: string; 
   })
 }
 
-export type NewCommunity = { town: string; description: string }
+/** A new local community's town, its state (none: its creator's), and its description. */
+export type NewCommunity = { town: string; state?: string | null; description: string }
 
 /** What the email on a new local group says of it (lib/hub.ts), and where its page is. */
 const NEW_GROUP = {
@@ -279,16 +281,19 @@ export type NewGroup = Prisma.GroupGetPayload<{ select: typeof NEW_GROUP }>
 
 /**
  * Rule 42: whoever is in the hub and in no local team creates a local community (P 17.1, 18):
- * "<town> for a Pause", at the address its town gives, placed at their own ZIP code
- * (Spec 14.8), joined with one click. They are its creator and a member. One of the same name
- * by the same person within the last minute is the same form sent twice: that one is
- * returned, as not `created`. Null, creating nothing, for whoever is not in the hub or is in a
- * local team. The action then tells every admin of a new one (Spec 19); it gets no Discord
- * role or channel (Spec 17.3).
+ * "<town> for a Pause", at the address its town gives, joined with one click. It stands in its
+ * town, "<town>, <state>", the state as they picked it or else theirs, at the ZIP code nearest
+ * the town's point (lib/places.ts, `pointOfTown`; since 2026-11-29), and at their own ZIP code
+ * where the Census has no place of that name in that state, a borough say (Spec 14.8; before
+ * 2026-11-29 always at theirs). They are its creator and a member. One of the same name by the
+ * same person within the last minute is the same form sent twice: that one is returned, as not
+ * `created`. Null, creating nothing, for whoever is not in the hub or is in a local team. The
+ * action then tells every admin of a new one (Spec 19); it gets no Discord role or channel
+ * (Spec 17.3).
  */
 export async function createCommunity(
   person: Person,
-  { town, description }: NewCommunity,
+  { town, state: picked, description }: NewCommunity,
 ): Promise<(NewGroup & { created: boolean }) | null> {
   if (!inHub(person)) return null
   const name = communityName(town)
@@ -307,6 +312,9 @@ export async function createCommunity(
     },
   })
   if (settled > 0) return null
+  const state = picked ?? person.state
+  const point = state ? pointOfTown(town, state) : null
+  const zip = (point && state && nearestZip(point, state)) ?? person.zip
   const created = await createAtFreeAddress('local_community', town, (slug) =>
     prisma.group.create({
       data: {
@@ -315,8 +323,8 @@ export async function createCommunity(
         slug,
         byApplication: false,
         description,
-        place: person.state ? `${town}, ${person.state}` : town,
-        zip: person.zip,
+        place: state ? `${town}, ${state}` : town,
+        zip,
         creatorId: person.id,
         memberships: { create: { userId: person.id, status: 'member' } },
       },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isZip, milesBetween, placeOf, stateName, stateOfZip } from './zip'
+import { isState, isZip, milesBetween, placeOf, stateName, stateOfZip, STATES_BY_NAME } from './zip'
 
 describe('isZip', () => {
   it('accepts five digits and nothing else', () => {
@@ -76,5 +76,16 @@ describe('milesBetween', () => {
   it('has no distance for a ZIP code in no region the Census knows', () => {
     expect(milesBetween('00000', '48104')).toBeNull()
     expect(milesBetween('48104', '')).toBeNull()
+  })
+})
+
+describe('isState', () => {
+  it('knows the states, DC and the territories by their codes, and nothing else', () => {
+    for (const code of ['NC', 'DC', 'PR', 'GU']) expect(isState(code)).toBe(true)
+    for (const not of ['', 'nc', 'XX', 'North Carolina', 'toString'])
+      expect(isState(not)).toBe(false)
+    // What the form of a new local group offers, by name.
+    expect(STATES_BY_NAME).toHaveLength(56)
+    expect(STATES_BY_NAME[0]).toEqual(['AL', 'Alabama'])
   })
 })
