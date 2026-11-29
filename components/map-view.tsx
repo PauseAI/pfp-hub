@@ -389,10 +389,11 @@ function Frame({ children }: { children: ReactNode }) {
       onBlur={() => point(null)}
     >
       {children}
+      {/* Unheard: each link of the map says the same in its `aria-label`. */}
       <div
         ref={box}
         className={`pointer-events-none absolute top-0 left-0 z-[1] max-w-[280px] panel px-3 py-2 text-sm leading-snug shadow-lg ${tip ? '' : 'invisible'}`}
-        role="status"
+        aria-hidden="true"
         data-testid="map-tip"
       >
         <p className="font-bold">{tip?.name}</p>
