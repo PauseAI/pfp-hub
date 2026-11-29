@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createGroup, createMembership, createPerson } from '@/test/factories'
+import { createGroup, createMembership, createPerson, secondsAgo } from '@/test/factories'
 import { historyNaming } from '@/test/history'
 import { added } from '@/lib/manage'
 import { hasAnswers, type Answers } from '@/lib/profile'
@@ -689,6 +689,8 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
     await applyToHub(applicant)
     const { id } = (await request('hub', applicant))!
     await decideRequest(admin, id, 'accepted')
+    // A second before the next decision (`secondsAgo`), which the list shows first.
+    await prisma.request.update({ where: { id }, data: { decidedAt: secondsAgo(1) } })
     expect(await listRequests(admin)).toEqual([])
     const other = await createPerson({ name: 'Other', standing: 'applied', ...ANSWERS })
     const rejected = await prisma.request.create({ data: { kind: 'hub', userId: other.id } })
@@ -805,6 +807,11 @@ describe('rule 25: a direct link lets in whoever opens it signed in, until it en
       expect(await listLinks(person)).toBeNull()
     }
     const created = await createLink(admin, made)
+    // A second before the next one (`secondsAgo`), which the list shows first.
+    await prisma.directLink.update({
+      where: { id: created!.id },
+      data: { createdAt: secondsAgo(1) },
+    })
     await createLink(admin, { label: 'No page', slug: 'no-such-page', lastDay: '2099-01-01' })
     const links = (await listLinks(admin))!
     expect(links).toMatchObject([
