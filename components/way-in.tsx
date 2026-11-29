@@ -187,9 +187,10 @@ export function MonthEnd({ month }: { month: 'over' | 'requested' }) {
 }
 
 /**
- * Above Projects, for whoever is in the hub without the application's answers (Spec 8: they
- * came in by a direct link, or were invited at the switch): the way to the questions, until
- * they are answered. Made to be moved, like `MonthEnd`.
+ * Above Projects, for whoever is in the hub without the answers a profile shows (`hasProfile`;
+ * Spec 8: they came in by a direct link, were invited at the switch, or answered the onboarding
+ * of before v2): the way to the questions but the one on events, until they are answered. Made
+ * to be moved, like `MonthEnd`.
  */
 export function AnswersCallout() {
   return (

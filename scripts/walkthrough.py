@@ -1274,6 +1274,8 @@ def story(browser, width, options, shots, errors, emails):
     invited.tid("answer").click()
     expect(invited.page).to_have_url(URL + "/apply")
     expect(invited.tid("commitment")).to_have_count(0)
+    # Whoever is in the hub is not asked about our events, which is for whoever reviews an application (2026-11-29).
+    expect(invited.tid("event")).to_have_count(0)
     invited.shot("story-invited-answers")
     invited.close()
 

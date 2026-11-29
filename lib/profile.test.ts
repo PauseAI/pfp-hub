@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasAnswers, readAnswers, readProfile } from './profile'
+import { hasAnswers, hasProfile, readAnswers, readProfile } from './profile'
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData()
@@ -69,6 +69,18 @@ describe('readAnswers', () => {
       expect(hasAnswers(answers), field).toBe(false)
     }
     expect(hasAnswers(readAnswers(applicationForm(application, [])))).toBe(false)
+  })
+
+  it('takes a profile as complete without the answer on events, which the application needs', () => {
+    const answers = readAnswers(applicationForm({ ...application, event: '' }))
+    expect(answers).toMatchObject({ beenToEvent: null })
+    expect(hasProfile(answers)).toBe(true)
+    expect(hasAnswers(answers)).toBe(false)
+    for (const field of ['about', 'why', 'hours']) {
+      const without = readAnswers(applicationForm({ ...application, [field]: ' ' }))
+      expect(hasProfile(without), field).toBe(false)
+    }
+    expect(hasProfile(readAnswers(applicationForm(application, [])))).toBe(false)
   })
 
   it('takes no interest the hub has not, no hours outside the choice, and every text whole', () => {
