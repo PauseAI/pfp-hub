@@ -6,10 +6,10 @@ import { STATE_IDS, STATES, viewOf } from '@/world'
 
 const EMAILS = {
   unread: 'what was unread for 10 minutes',
-  digest: 'the daily digest',
+  digest: 'the morning’s email about the day before',
 } as const
 
-// The site's root: the three people whose hub the prototype shows, and the emails they got.
+// The site's root: the four people whose hub the prototype shows, and the emails they got.
 export default function RootPage() {
   const emails = STATE_IDS.flatMap((state) =>
     (Object.keys(EMAILS) as (keyof typeof EMAILS)[])

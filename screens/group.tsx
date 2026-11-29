@@ -2,7 +2,6 @@ import Link from 'next/link'
 import { GroupCard } from '@/components/group-card'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
-import { ChannelPreview } from '@/components/messages/channel-preview'
 import { TaskCount } from '@/components/messages/discussion'
 import { MessageLink } from '@/components/person'
 import {
@@ -18,7 +17,16 @@ import {
   textLink,
 } from '@/components/ui'
 import { initialsOf, membersLabel, milesLabel, weekdayLabel } from '@/lib/format'
-import { askPage, at, groupPage, personPage, PROJECTS, taskPage, TEAMS } from '@/lib/links'
+import {
+  askPage,
+  at,
+  groupPage,
+  messagesPage,
+  personPage,
+  PROJECTS,
+  taskPage,
+  TEAMS,
+} from '@/lib/links'
 import {
   GROUPS,
   milesBetween,
@@ -32,10 +40,10 @@ import {
 
 /**
  * A team's or a project's page, as on `main` (its components/team-view.tsx, project-view.tsx),
- * with what messaging adds (Spec 15–17) and little else: for a member the channel's last three
- * messages with "Open channel", where the Discord channel stood; for anyone else "Ask a
+ * with what messaging adds (Spec 14–16) and little else: for a member "Open channel", a link
+ * without any of the channel's messages, as the page's action; for anyone else "Ask a
  * question" beside the way in, where there is a lead; a count on each task that has a
- * discussion; "Message" beside each member.
+ * discussion; "Message" beside each member. No Discord.
  */
 export function GroupPage({ view, group }: { view: View; group: Group }) {
   const { state, me } = view
@@ -73,7 +81,15 @@ export function GroupPage({ view, group }: { view: View; group: Group }) {
           </>
         }
         action={
-          !inside && (
+          inside ? (
+            <Link
+              href={at(state, messagesPage(group.slug))}
+              className={`${button.secondary} min-w-[150px]`}
+              data-testid="open-channel"
+            >
+              <Icon name="message" /> Open channel
+            </Link>
+          ) : (
             <div className="flex flex-wrap gap-3">
               {team ? (
                 <Link
@@ -136,7 +152,6 @@ export function GroupPage({ view, group }: { view: View; group: Group }) {
             <MetaItem icon="users">{membersLabel(group.count ?? group.members.length)}</MetaItem>
           )}
         </MetaList>
-        {inside && <ChannelPreview view={view} slug={group.slug} />}
       </PageHead>
 
       {isTeam && inside ? (
@@ -193,7 +208,7 @@ export function GroupPage({ view, group }: { view: View; group: Group }) {
 /**
  * The rally's tasks, as on `main`: each with who has it, or "Open", and whether it is done or
  * else the day it is due; a member's own that is not done stands out. New: for the project's
- * members, a count on each task whose discussion has messages (Spec 16).
+ * members, a count on each task whose discussion has messages (Spec 15).
  */
 function Tasks({ view, group, inside }: { view: View; group: Group; inside: boolean }) {
   return (

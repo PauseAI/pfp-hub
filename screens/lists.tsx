@@ -1,14 +1,15 @@
 import Link from 'next/link'
-import { GetStartedCard, GroupCard } from '@/components/group-card'
+import { GroupCard } from '@/components/group-card'
 import { HubFrame } from '@/components/hub-frame'
-import { Badge, button, Callout, Grid, PageHead, Section } from '@/components/ui'
+import { Badge, button, Callout, Grid, PageHead, Section, WaitingCount } from '@/components/ui'
 import { membersLabel, milesLabel } from '@/lib/format'
-import { at, groupPage } from '@/lib/links'
-import { GROUPS, milesBetween, type View } from '@/world'
+import { at, FEEDBACK as FEEDBACK_PAGE, groupPage } from '@/lib/links'
+import { FEEDBACK, GROUPS, milesBetween, PROFILES, type View } from '@/world'
 
 // Projects and Teams, as on `main` (its app/projects/page.tsx, app/teams/page.tsx), with no
 // more than the way to the pages that messaging touches: a person's projects and teams, and
-// those they could join.
+// those they could join; for an admin, beside the title, Feedback with the number of what is
+// open (Spec 18). Get started is left out: it has no step about messaging (Spec 19).
 
 export function ProjectsPage({ view }: { view: View }) {
   const projects = GROUPS.filter((group) => group.kind === 'project')
@@ -17,15 +18,29 @@ export function ProjectsPage({ view }: { view: View }) {
   const national = projects.filter((group) => !yours.includes(group) && !group.team)
   return (
     <HubFrame view={view} tab="projects" wide>
-      <PageHead title="Projects" />
-      <Section title="Your projects" testId="yours">
-        <Grid>
-          <GetStartedCard view={view} />
-          {yours.map((group) => (
-            <GroupCard key={group.slug} view={view} group={group} />
-          ))}
-        </Grid>
-      </Section>
+      <PageHead
+        title="Projects"
+        action={
+          PROFILES[view.me.id].standing === 'admin' && (
+            <Link
+              href={at(view.state, FEEDBACK_PAGE)}
+              className={`${button.tool} gap-2`}
+              data-testid="feedback-link"
+            >
+              Feedback <WaitingCount count={FEEDBACK.filter((each) => !each.resolved).length} />
+            </Link>
+          )
+        }
+      />
+      {yours.length > 0 && (
+        <Section title="Your projects" testId="yours">
+          <Grid>
+            {yours.map((group) => (
+              <GroupCard key={group.slug} view={view} group={group} />
+            ))}
+          </Grid>
+        </Section>
+      )}
       {national.length > 0 && (
         <Section title="Join national projects" testId="join">
           <Grid>

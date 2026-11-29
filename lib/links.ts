@@ -19,8 +19,8 @@ export function at(state: StateId, page = ''): string {
 /**
  * Messages: the list; a conversation by its `page` (a group's slug, `dm/<id>`); a thread by
  * its conversation and the id of its first message; `threads`, the member's threads. A DM
- * opened from "Ask a question" has the slug of the team or project asked about in the thread's
- * place (`askPage`).
+ * opened from "Ask a question" or "Reply in a DM" has what it is about in the thread's place:
+ * the slug of the team or project (`askPage`), the feedback's id (`replyPage`).
  */
 export function messagesPage(conversation?: string, thread?: string): string {
   if (!conversation) return 'messages'
@@ -37,6 +37,11 @@ export function dmPage(id: string): string {
 /** "Ask a question" about a team or project: the DM with its lead, which starts with its card. */
 export function askPage(group: { slug: string; lead: string | null }): string {
   return messagesPage(`dm/${group.lead}`, group.slug)
+}
+
+/** An admin's "Reply in a DM" to feedback: the DM with its writer, which starts with its card. */
+export function replyPage(feedback: { id: string; by: string }): string {
+  return messagesPage(`dm/${feedback.by}`, feedback.id)
 }
 
 // The pages around Messages.
@@ -60,14 +65,10 @@ export function taskPage(project: string, task: string): string {
   return `${PROJECTS}/${project}/tasks/${task}`
 }
 
-/** Get started, and its n-th step, from 1. */
-export const GET_STARTED = `${PROJECTS}/get-started`
+/** What came in through the Feedback button: an admin's page (Spec 18). */
+export const FEEDBACK = 'feedback'
 
-export function stepPage(number: number): string {
-  return `${GET_STARTED}/${number}`
-}
-
-/** The two emails (Spec 13), shown as pages. */
+/** The two emails (Spec 12), shown as pages. */
 export function emailPage(which: 'unread' | 'digest'): string {
   return `emails/${which}`
 }

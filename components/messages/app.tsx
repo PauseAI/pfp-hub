@@ -3,7 +3,8 @@
 import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { at, BASE_PATH, messagesPage, THREADS } from '@/lib/links'
-import { NOW, PFP_TEAM, type Conversation, type View } from '@/world'
+import { NOW, type Conversation, type View } from '@/world'
+import { FeedbackButton } from '../feedback'
 import { Conversation as ConversationPane, Placeholder, ThreadPane } from './conversation'
 import { ConversationList, EmptyMessages, ThreadsPane } from './lists'
 import { Toast } from './parts'
@@ -17,7 +18,7 @@ type Route =
       screen: 'conversation'
       conversation: Conversation
       thread: string | null
-      /** A DM opened from "Ask a question": the team or project asked about. */
+      /** A DM opened from "Ask a question" or "Reply in a DM": what it is about. */
       about: string | null
     }
 
@@ -48,8 +49,8 @@ export function MessagesApp({ view, start }: { view: View; start: string }) {
 
   const route = routeOf(page, conversations)
   const thread = route.screen === 'conversation' ? route.thread : null
-  // The conversation that is open. Opened from "Ask a question", it carries the card of what
-  // is asked about until a message with it is sent (Spec 15).
+  // The conversation that is open. Opened from "Ask a question" or "Reply in a DM", it carries
+  // the card of what it is about until a message with it is sent (Spec 14, 18).
   const open =
     route.screen === 'conversation'
       ? {
@@ -87,9 +88,6 @@ export function MessagesApp({ view, start }: { view: View; start: string }) {
       if (thread === message.id && open) actions.go(messagesPage(open.page))
       setToast('Message deleted.')
     },
-    report() {
-      setToast('Reported to PFP’s admins.')
-    },
     go(next) {
       depth.current += 1
       window.history.pushState(null, '', BASE_PATH + at(view.state, next))
@@ -114,9 +112,8 @@ export function MessagesApp({ view, start }: { view: View; start: string }) {
       conversation.id === open?.id,
   )
   const nothing = listed.length === 0
-  const pfpTeam = conversations.find((each) => each.other?.id === PFP_TEAM)!
   // In no team or project: what gets a channel, and "Ask the PFP team", stand in the list as
-  // long as that lasts, a DM or not (Spec 18, 19).
+  // long as that lasts, a DM or not (Spec 17).
   const noChannel = conversations.every((each) => each.kind === 'dm')
 
   const phoneShows = thread ? 'thread' : route.screen === 'list' ? 'list' : 'middle'
@@ -133,7 +130,7 @@ export function MessagesApp({ view, start }: { view: View; start: string }) {
           seen={seen}
           me={me}
           actions={actions}
-          empty={noChannel && <EmptyMessages pfpTeam={pfpTeam} actions={actions} />}
+          empty={noChannel && <EmptyMessages actions={actions} />}
         />
       </aside>
       <section
@@ -152,7 +149,7 @@ export function MessagesApp({ view, start }: { view: View; start: string }) {
           <ThreadsPane conversations={conversations} seen={seen} me={me} actions={actions} />
         ) : nothing ? (
           <div className="hidden min-h-0 flex-1 overflow-y-auto bg-paper-2 lg:block">
-            <EmptyMessages pfpTeam={pfpTeam} actions={actions} wide />
+            <EmptyMessages actions={actions} wide />
           </div>
         ) : (
           <Placeholder />
@@ -171,6 +168,7 @@ export function MessagesApp({ view, start }: { view: View; start: string }) {
         </aside>
       )}
       {toast && <Toast text={toast} done={hideToast} />}
+      <FeedbackButton messages hidden={phoneShows !== 'list'} />
     </div>
   )
 }

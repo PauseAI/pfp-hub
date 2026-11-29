@@ -7,7 +7,6 @@ import {
   type Message,
   type Notify,
   type Person,
-  type Reaction,
   type StateId,
   type View,
 } from '@/world'
@@ -39,7 +38,7 @@ export type Messaging = {
   conversations: Conversation[]
   seen: Record<string, string>
   send: (conversation: Conversation, text: string, extra?: Partial<Message>) => void
-  react: (message: Message, reaction: Reaction) => void
+  react: (message: Message, reaction: string) => void
   edit: (message: Message, text: string) => void
   /** Deletes a message, and with a thread's first message its replies. */
   remove: (message: Message) => void
@@ -50,7 +49,6 @@ export type Messaging = {
 
 /** What the pieces of Messages can do: change what is kept, and lead somewhere. */
 export type Actions = Omit<Messaging, 'me' | 'conversations' | 'seen' | 'read'> & {
-  report: () => void
   /** Opens a page of Messages. */
   go: (page: string) => void
   /** The address of a page of Messages, for a link that `go` opens. */

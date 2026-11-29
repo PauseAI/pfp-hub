@@ -8,10 +8,10 @@ import { at, BASE_PATH, messagesPage } from '@/lib/links'
 import { repliesTo, unreadReplies, type Conversation, type View } from '@/world'
 import { Icon } from '../icon'
 import { MessageRun } from './conversation'
-import { Composer, MessageItem, Toast } from './parts'
+import { Composer, MessageItem, Toast, type Draft } from './parts'
 import { useMessaging, type Actions, type Messaging } from './store'
 
-/** A task's discussion (Spec 7): the thread in its project's channel that begins with it. */
+/** A task's discussion (Spec 8): the thread in its project's channel that begins with it. */
 function discussionOf(messaging: Messaging, project: string, task: string) {
   const conversation = messaging.conversations.find((each) => each.id === project)
   const root = conversation?.messages.find((message) => message.task === task && !message.thread)
@@ -30,9 +30,10 @@ function discussionOf(messaging: Messaging, project: string, task: string) {
 
 /**
  * On a task's page, for the project's members: its discussion behind "Discussion (n)", so
- * that the page stays clean (Spec 7): a blue bar, as a page's second action is. Opened, it is
- * the thread as the channel has it, with the box to answer; a task without one gets its first
- * message here, which appears in the channel headed by the task's name.
+ * that the page stays clean (Spec 8): a blue bar, as a page's second action is. Opened, it is
+ * the thread as the channel has it, with the box to answer, which can also send to the channel
+ * (Spec 7); a task without one gets its first message here, which appears in the channel headed
+ * by the task's name.
  */
 export function Discussion({ view, project, task }: { view: View; project: string; task: string }) {
   const messaging = useMessaging(view)
@@ -51,7 +52,6 @@ export function Discussion({ view, project, task }: { view: View; project: strin
       messaging.remove(message)
       setToast('Message deleted.')
     },
-    report: () => setToast('Reported to PFP’s admins.'),
     go: (page) => router.push(at(view.state, page)),
     href: (page) => BASE_PATH + at(view.state, page),
     back: () => {},
@@ -61,8 +61,14 @@ export function Discussion({ view, project, task }: { view: View; project: strin
   const hasPage = view.conversations.some((each) =>
     each.messages.some((message) => message.id === root?.id),
   )
-  const send = (text: string) =>
-    messaging.send(conversation as Conversation, text, root ? { thread: root.id } : { task })
+  const send = (draft: Draft) =>
+    messaging.send(
+      conversation as Conversation,
+      draft.text,
+      root
+        ? { thread: root.id, alsoInChannel: draft.alsoInChannel, file: draft.file }
+        : { task, file: draft.file },
+    )
 
   return (
     <section className="mt-8 rounded-box border border-blue bg-paper" data-testid="discussion">
@@ -108,6 +114,7 @@ export function Discussion({ view, project, task }: { view: View; project: strin
               conversation={conversation}
               me={messaging.me}
               placeholder={root ? 'Reply' : 'Write about this task'}
+              alsoTo={root ? conversation.name : undefined}
               send={send}
             />
           </div>
@@ -132,7 +139,7 @@ export function Discussion({ view, project, task }: { view: View; project: strin
   )
 }
 
-/** In a list of tasks (Spec 16): how many messages a task's discussion has, and how many are new. */
+/** In a list of tasks (Spec 15): how many messages a task's discussion has, and how many are new. */
 export function TaskCount({ view, project, task }: { view: View; project: string; task: string }) {
   const { count, unread } = discussionOf(useMessaging(view), project, task)
   if (!count) return null

@@ -4,10 +4,11 @@ import { pagesOf } from '@/app/pages'
 import { initialsOf } from '@/lib/format'
 import { at, ME, PRIVACY_URL, PROJECTS } from '@/lib/links'
 import type { View } from '@/world'
+import { FeedbackButton } from './feedback'
 import { Icon } from './icon'
 import { TabCount } from './messages/tab-count'
 
-/** The tabs of the top bar, in their order; Messages last, with its count (Spec 8). */
+/** The tabs of the top bar, in their order; Messages last, with its count (Spec 9). */
 export const TABS = {
   projects: 'Projects',
   teams: 'Teams',
@@ -21,8 +22,9 @@ export type Tab = keyof typeof TABS
  * The frame of every page of the hub, as on `main` (its components/hub-frame.tsx): the sticky
  * top bar, "People for" in blue and "a Pause." in red, the tabs, the one the page belongs to
  * (`tab`) in red, the person's initials, which open their profile, the red and blue ribbon;
- * the page's column, `wide` for card grids, narrow for reading; at the foot the privacy page.
- * `fill`: the page fills the window below the bar and scrolls within itself, without the foot
+ * the page's column, `wide` for card grids, narrow for reading; at the foot the privacy page;
+ * the Feedback button in the bottom right corner. `fill`: the page fills the window below the
+ * bar and scrolls within itself, without the foot, and places the Feedback button itself
  * (Messages), up to 1280 px wide; the bar keeps its width there too, so that no tab moves when
  * one goes from tab to tab. A tab whose page the prototype does not have is no link (Resources).
  */
@@ -124,6 +126,7 @@ export function HubFrame({
               </a>
             </div>
           </footer>
+          <FeedbackButton />
         </>
       )}
     </div>

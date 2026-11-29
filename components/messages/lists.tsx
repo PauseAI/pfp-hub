@@ -1,11 +1,13 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { openFeedback } from '@/components/feedback'
 import { button } from '@/components/ui'
 import { firstNameOf, whenLabel } from '@/lib/format'
 import { messagesPage, THREADS } from '@/lib/links'
 import {
   followedThreads,
+  channelMessages,
   NOW,
   PEOPLE,
   RALLY_TASKS,
@@ -31,7 +33,7 @@ export function preview(message: Message, me: PersonId): string {
       : `${task?.title} is overdue`
   }
   const by = message.by === me ? 'You' : firstNameOf(PEOPLE[message.by as PersonId].name)
-  return `${by}: ${message.text.replace(/\s+/g, ' ')}`
+  return `${by}: ${message.text.replace(/\s+/g, ' ') || message.file?.name}`
 }
 
 function Count({ count }: { count: number }) {
@@ -117,9 +119,10 @@ function Title() {
 }
 
 /**
- * The left pane on a laptop, Messages' first screen on a phone (Spec 8): Threads, then Teams,
+ * The left pane on a laptop, Messages' first screen on a phone (Spec 9): Threads, then Teams,
  * Projects and Direct messages; an unread one bold, with its count. `empty`: for a member in
- * no team or project, what gets them a channel (Spec 19), above their DMs.
+ * no team or project, what gets them a channel (Spec 17), above their DMs. Room at its foot for
+ * the Feedback button.
  */
 export function ConversationList({
   conversations,
@@ -142,8 +145,7 @@ export function ConversationList({
   const unreadThreads = threads.filter(
     ({ conversation, root }) => unreadReplies(conversation, root.id, seen, me) > 0,
   ).length
-  const last = (conversation: Conversation) =>
-    conversation.messages.filter((message) => !message.thread).at(-1)
+  const last = (conversation: Conversation) => channelMessages(conversation).at(-1)
   const row = (conversation: Conversation) => {
     const message = last(conversation)
     return (
@@ -179,7 +181,7 @@ export function ConversationList({
     ],
   ]
   return (
-    <nav className="pb-6" aria-label="Conversations">
+    <nav className="pb-24" aria-label="Conversations">
       <div className="px-4 pt-6 pb-2 lg:px-5">
         <Title />
       </div>
@@ -216,7 +218,7 @@ export function ConversationList({
 }
 
 /**
- * "Threads": the threads the member wrote in or was mentioned in, unread first (Spec 8). A card
+ * "Threads": the threads the member wrote in or was mentioned in, unread first (Spec 9). A card
  * names the thread by its task or its first message, and shows its newest reply: what is new.
  */
 export function ThreadsPane({
@@ -293,19 +295,11 @@ export function ThreadsPane({
 }
 
 /**
- * Messages for a member in no team or project (Spec 19): what gets them a channel, and "Ask the
- * PFP team" (Spec 18), in the list above their DMs. `wide`: Messages on a laptop for a member
- * with no conversation at all, which has no list.
+ * Messages for a member in no team or project (Spec 17): what gets them a channel, and "Ask the
+ * PFP team", which opens Feedback with "Question" picked, in the list above their DMs. `wide`:
+ * Messages on a laptop for a member with no conversation at all, which has no list.
  */
-export function EmptyMessages({
-  pfpTeam,
-  actions,
-  wide = false,
-}: {
-  pfpTeam: Conversation
-  actions: Actions
-  wide?: boolean
-}) {
+export function EmptyMessages({ actions, wide = false }: { actions: Actions; wide?: boolean }) {
   const find = (page: string, label: string, className: string) => (
     <PageLink page={page} actions={actions} className={className}>
       {label}
@@ -330,14 +324,14 @@ export function EmptyMessages({
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 panel p-5 sm:p-6">
         <p className="min-w-0 flex-1 basis-48 font-bold">A question about anything?</p>
-        <Go
-          page={messagesPage(pfpTeam.page)}
-          actions={actions}
+        <button
+          type="button"
+          onClick={() => openFeedback('question')}
           className={button.secondary}
-          testId="ask-pfp-team"
+          data-testid="ask-pfp-team"
         >
           Ask the PFP team
-        </Go>
+        </button>
       </div>
     </div>
   )

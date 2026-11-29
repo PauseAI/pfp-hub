@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
+  <!-- Priya's image in the rally's channel: the print shop's proof of a sign, invented. -->
+  <rect width="1200" height="900" fill="#e4e4e1"/>
+  <text x="60" y="70" font-family="Helvetica, Arial, sans-serif" font-size="26" fill="#5a6172">PROOF · 18 x 24 in foam board · qty 20 · order 4471</text>
+  <g stroke="#9a9b9f" stroke-width="2">
+    <path d="M150 140v-40M110 180h-40M1050 140v-40M1090 180h40M150 800v40M110 760h-40M1050 800v40M1090 760h40"/>
+  </g>
+  <rect x="150" y="180" width="900" height="580" fill="#ffd23f"/>
+  <g font-family="Arial Black, Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="900" fill="#111111" text-anchor="middle">
+    <text x="600" y="400" font-size="190" letter-spacing="-4">PAUSE</text>
+    <text x="600" y="530" font-size="78" letter-spacing="-1">SUPERINTELLIGENCE</text>
+  </g>
+  <text x="600" y="680" font-family="Helvetica, Arial, sans-serif" font-size="40" font-weight="700" fill="#111111" text-anchor="middle">peopleforapause.org</text>
+</svg>

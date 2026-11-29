@@ -1,6 +1,6 @@
 // The invented world (README, The world): the one place people, teams, projects, tasks and
 // messages come from. One moment, Sunday 2026-11-29 in the evening: the Raleigh group plans its
-// rally of Dec 13. A state is one of three people looking at the hub at that moment (`STATES`),
+// rally of Dec 13. A state is one of four people looking at the hub at that moment (`STATES`),
 // and `viewOf` gives a page what that person sees.
 
 /** The moment it is in the prototype. Times are written as they are read: local, no zone. */
@@ -29,9 +29,6 @@ export type Person = { id: PersonId; name: string; town: string }
 export function person(id: PersonId): Person {
   return { id, ...PEOPLE[id] }
 }
-
-/** The admin who looks after volunteers: "Ask the PFP team" is a DM with her (Spec 18). */
-export const PFP_TEAM: PersonId = 'renee'
 
 /** The towns: their state, and where they are, to count the miles between two people. */
 const TOWNS: Record<string, [state: string, north: number, east: number]> = {
@@ -182,9 +179,9 @@ export const PROFILES: Record<PersonId, Profile> = {
 
 /**
  * A team or a project: each has exactly one channel, named like it, whose members are its
- * members (Spec 5.1). `managers` may post announcements and delete any message (the lead is
- * one). `oneClick`: anyone joins with one click, so its channel takes announcements only
- * (Spec 12); `count` is how many are in it, of whom `members` are those the world names.
+ * members (Spec 5.1). `managers` may delete any message in it (Spec 13; the lead is one).
+ * `oneClick`: anyone joins with one click; `count` is how many are in it, of whom `members`
+ * are those the world names.
  * For its page: `what` it is in a word, its `description` (the first paragraph is the line on
  * its card), a team's `town`, a project's `time`
  * and the `team` whose project it is: whoever is not in it joins a team and a `oneClick`
@@ -370,73 +367,77 @@ export const RALLY_TASKS: Task[] = [
   },
 ]
 
+/** A project's tasks: the rally's; the world's other projects have none. */
+export function tasksOf(group: string): Task[] {
+  return group === 'raleigh-rally' ? RALLY_TASKS : []
+}
+
 /**
- * Get started, the quest everyone in the hub is in: its steps as on `main`, with "Ask the PFP
- * team" where the step that connects Discord stood (Spec 18), optional as that one is. `done`:
- * who has done it.
+ * The reactions a message's menu offers at once; the picker has all the standard emoji
+ * (Spec 10, world/emoji.ts).
  */
-export type Step = {
-  title: string
-  minutes: number
-  optional?: true
-  body: string
-  done: PersonId[]
-}
+export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '🙏', '👀']
 
-export const GET_STARTED = {
-  slug: 'get-started',
-  name: 'Get started',
-  description: 'The first things to do in the hub.',
-  time: 'About 1 hour',
-  steps: [
-    { title: 'RSVP to an event', minutes: 5, body: '', done: ['dana', 'keisha'] },
-    {
-      title: 'Get started with local organizing',
-      minutes: 10,
-      body: '',
-      done: ['dana', 'keisha'],
-    },
-    { title: 'Find a project or a team', minutes: 15, body: '', done: ['dana', 'keisha'] },
-    { title: 'Write to your members of Congress', minutes: 2, body: '', done: ['keisha'] },
-    {
-      title: 'Ask the PFP team',
-      minutes: 2,
-      optional: true,
-      body: 'Renee looks after our volunteers. If you have a question about anything, or don’t know where to start, write to her.',
-      done: ['dana', 'keisha'],
-    },
-  ] as Step[],
-}
-
-export const REACTIONS = ['👍', '❤️', '😂', '🎉', '🙏', '👀'] as const
-export type Reaction = (typeof REACTIONS)[number]
-
-/** What the hub writes into a channel itself (Spec 10). */
+/** What the hub writes into a channel itself (Spec 11). */
 export type HubNote =
   | { kind: 'joined'; who: PersonId }
   | { kind: 'done'; who: PersonId; task: string }
   | { kind: 'overdue'; who: PersonId; task: string }
 
 /**
+ * A file or an image attached to a message (Spec 10): its name and size as the message shows
+ * them; an image also its address, below the site's (`files/…`) or the browser's own (`blob:`)
+ * for one attached in the browser.
+ */
+export type Attachment = { name: string; size: string; image?: string }
+
+/**
  * A message. `conv` is a group's slug or a DM's id (`dmId`); `thread` the id of the message
- * it answers in a thread. `task`: it begins the discussion of that task of the rally (Spec 7).
- * `card`: a message sent from "Ask a question" names the team or project (Spec 15).
- * Mentions are written in the text as @ and a member's first name.
+ * it answers in a thread, and `alsoInChannel` that the reply was also sent to the channel, where
+ * it stands as well (Spec 7). `task`: it begins the discussion of that task of the rally (Spec
+ * 8). `card`: what a DM's first message is about: the team or project it was asked about from
+ * "Ask a question" (Spec 14), or the feedback an admin answers (Spec 18, `FEEDBACK`). Mentions
+ * are written in the text as @ and a member's first name, or `@channel` (Spec 10).
  */
 export type Message = {
   id: string
   conv: string
   thread?: string
+  alsoInChannel?: true
   by: PersonId | 'hub'
   at: string
   text: string
   hub?: HubNote
   task?: string
-  announcement?: true
   card?: string
-  reactions?: Partial<Record<Reaction, PersonId[]>>
+  file?: Attachment
+  reactions?: Record<string, PersonId[]>
   /** Changed by its author after it was sent (in the browser only). */
   edited?: true
+}
+
+/** The kinds of feedback, in the form's order: `main`'s, and "Report someone" (Spec 18). */
+export const FEEDBACK_KINDS = {
+  question: 'Question',
+  problem: 'Bug or problem',
+  report: 'Report someone',
+  other: 'Other feedback',
+} as const
+export type FeedbackKind = keyof typeof FEEDBACK_KINDS
+
+/**
+ * What came in through the Feedback button (Spec 17, 18), as admins read it: who sent it, from
+ * which page of the hub (`page`, an address within a state), and, once an admin resolved it,
+ * who did and when.
+ */
+export type Feedback = {
+  id: string
+  by: PersonId
+  kind: FeedbackKind
+  at: string
+  page: string
+  text: string
+  resolved?: { by: PersonId; at: string }
 }
 
 /** A DM's id: the two people, in the order of their ids. */
@@ -513,6 +514,7 @@ export const MESSAGES: Message[] = [
     at: day('11-25', '12:30'),
     task: 'signs',
     text: 'Quote from Capital Print: 30 foam board signs and one 8 ft banner, $412. Too much? Staples is cheaper but they want the files by Monday',
+    file: { name: 'Capital Print quote.pdf', size: '84 KB' },
   },
   {
     id: 'signs-1',
@@ -537,7 +539,8 @@ export const MESSAGES: Message[] = [
     thread: 'signs',
     by: 'priya',
     at: day('11-26', '08:51'),
-    text: 'ok, 20 signs + the banner from Staples is $236. @Keisha does PFP pay that back or do I ask the group?',
+    text: 'ok, 20 signs + the banner from Staples is $236, proof below. @Keisha does PFP pay that back or do I ask the group?',
+    file: { name: 'staples-proof.png', size: '1.2 MB', image: 'files/sign-proof.svg' },
   },
   {
     id: 'signs-4',
@@ -551,6 +554,7 @@ export const MESSAGES: Message[] = [
     id: 'signs-5',
     conv: 'raleigh-rally',
     thread: 'signs',
+    alsoInChannel: true,
     by: 'priya',
     at: day('11-29', '17:26'),
     text: 'Ordered, pickup Dec 9. @Dana what should the banner say? Yours at the last one was good',
@@ -560,8 +564,7 @@ export const MESSAGES: Message[] = [
     conv: 'raleigh-rally',
     by: 'keisha',
     at: day('11-27', '19:12'),
-    announcement: true,
-    text: 'The rally is on: Sunday Dec 13, 12:00, Union Square in front of the Capitol.\n\nBring a sign if you can, we’ll have 20. Sign making at Dana’s, Thu Dec 10 at 7.\n\nThe one ask this week: invite two people each.',
+    text: '@channel The rally is on: Sunday Dec 13, 12:00, Union Square in front of the Capitol.\n\nBring a sign if you can, we’ll have 20. Sign making at Dana’s, Thu Dec 10 at 7.\n\nThe one ask this week: invite two people each.',
     reactions: { '👍': ['dana', 'owen', 'luis', 'hannah'], '🎉': ['priya'] },
   },
   {
@@ -691,14 +694,13 @@ export const MESSAGES: Message[] = [
     text: '@Dana could you bring the sign-in sheet on Tuesday? I lost ours',
   },
 
-  // The national project: announcements only.
+  // The national project.
   {
     id: 'week',
     conv: 'call-your-senators',
     by: 'alex',
     at: day('11-24', '12:00'),
-    announcement: true,
-    text: 'Call your senators week starts Monday Nov 30. The script and both offices’ numbers are on the project page. Log your call there when you’re done, voicemail counts.',
+    text: '@channel Call your senators week starts Monday Nov 30. The script and both offices’ numbers are on the project page. Log your call there when you’re done, voicemail counts.',
     reactions: { '👍': ['sofia', 'grace', 'dana'] },
   },
   {
@@ -722,7 +724,6 @@ export const MESSAGES: Message[] = [
     conv: 'call-your-senators',
     by: 'alex',
     at: day('11-29', '15:00'),
-    announcement: true,
     text: 'New version of the script, with a line on the US–China talks. Thanks to everyone who sent edits.',
   },
 
@@ -755,18 +756,13 @@ export const MESSAGES: Message[] = [
     at: day('11-29', '17:30'),
     text: 'also, do you have a really big piece of cardboard? I want to try the banner text first. could pick it up tomorrow',
   },
-  {
-    id: 'dr-1',
-    conv: dmId('dana', 'renee'),
-    by: 'dana',
-    at: day('11-12', '10:40'),
-    text: 'Hi! Is there a guide on posting about events in local groups without sounding spammy?',
-  },
+  // Renee's answer to Dana's feedback, by "Reply in a DM" (Spec 18).
   {
     id: 'dr-2',
     conv: dmId('dana', 'renee'),
     by: 'renee',
     at: day('11-12', '11:15'),
+    card: 'f-dana',
     text: 'There is: Social media basics, under Resources. Short version: post once, only in groups you’re actually in, and say who you are.',
   },
   {
@@ -800,21 +796,63 @@ export const MESSAGES: Message[] = [
   },
 ]
 
-/** How a member gets email from a channel (Spec 13); `mentions` is the default. */
-export type Notify = 'all' | 'mentions' | 'announcements'
+// Feedback, as the admins' page lists it: two open, one that Renee answered in a DM.
+export const FEEDBACK: Feedback[] = [
+  {
+    id: 'f-tom',
+    by: 'tom',
+    kind: 'question',
+    at: day('11-29', '19:02'),
+    page: 'messages',
+    text: 'Hello, I was accepted this afternoon. I’m retired, so I’m free most weekdays. Is there anything that needs doing during the week? Happy to drive to Raleigh.',
+  },
+  {
+    id: 'f-sofia',
+    by: 'sofia',
+    kind: 'report',
+    at: day('11-29', '13:40'),
+    page: 'messages',
+    text: 'a guy keeps DMing me links to his podcast. five times since Friday, I told him to stop on Saturday. his name is Dale Hutchins',
+  },
+  {
+    id: 'f-dana',
+    by: 'dana',
+    kind: 'question',
+    at: day('11-12', '10:40'),
+    page: 'projects/raleigh-rally/tasks/local-groups',
+    text: 'Hi! Is there a guide on posting about events in local groups without sounding spammy?',
+    resolved: { by: 'renee', at: day('11-12', '11:16') },
+  },
+]
+
+/**
+ * How soon a message reaches a member by email who hasn't read it (Spec 12): in the one email
+ * that goes out once something has been unread for 10 minutes, in the morning's email about the
+ * day before, or never.
+ */
+export type Frequency = 'soon' | 'daily' | 'never'
+
+/**
+ * A member's email setting for a conversation: `mentions`, for mentions of them, `@channel`
+ * and replies in a thread they wrote in, and `rest`, for everything else. A DM has one setting,
+ * for all its messages: `mentions` (every message of a DM is for them).
+ */
+export type Notify = { mentions: Frequency; rest: Frequency }
+
+export const DEFAULT_NOTIFY: Notify = { mentions: 'soon', rest: 'daily' }
 
 /**
  * The states (README, Addresses): who looks, what they read last (`seen`: per conversation,
  * or per thread by its first message's id, the time up to which they have read; what is not
- * named is read) and their email settings that are not the default. The two emails the
- * prototype shows (Spec 13): `emailed`, when the hub last sent them what had waited unread for
- * ten minutes, and `digest`, when their last daily digest came, which is about the day before.
+ * named is read) and their email settings that are not the default. The emails the prototype
+ * shows (Spec 12): `emailed`, when the hub last sent them what had waited unread for ten
+ * minutes, and `digest`, when their last morning's email came, which is about the day before.
  */
 type State = {
   line: string
   me: PersonId
   seen: Record<string, string>
-  notify: Partial<Record<string, Notify>>
+  notify: Partial<Record<string, Partial<Notify>>>
   emailed?: string
   digest?: string
 }
@@ -830,11 +868,12 @@ export const STATES = {
       'call-your-senators': day('11-28', '10:00'),
       [dmId('dana', 'priya')]: day('11-29', '12:00'),
     },
-    notify: { 'call-your-senators': 'announcements' },
+    notify: { 'call-your-senators': { rest: 'never' } },
     emailed: day('11-29', '17:36'),
+    digest: day('11-29', '08:00'),
   },
   lead: {
-    line: 'Keisha, who leads the rally: her announcement, Marcus joining, a question from Jamal, who is in no team, and deleting any message in her channel.',
+    line: 'Keisha, who leads the rally: Marcus joining, a question from Jamal, who is in no team, @channel, and deleting any message in her channel.',
     me: 'keisha',
     seen: {
       'raleigh-rally': day('11-29', '16:45'),
@@ -842,14 +881,19 @@ export const STATES = {
       apex: day('11-28', '12:00'),
       [dmId('jamal', 'keisha')]: day('11-29', '12:00'),
     },
-    notify: { 'raleigh-rally': 'all' },
+    notify: { 'raleigh-rally': { rest: 'soon' } },
     emailed: day('11-29', '18:15'),
-    digest: day('11-29', '08:00'),
   },
   new: {
-    line: 'Tom, just accepted, in no team or project: Messages is empty, and he asks Keisha about the rally.',
+    line: 'Tom, just accepted, in no team or project: Messages is empty; he asks Keisha about the rally, and the PFP team through Feedback.',
     me: 'tom',
     seen: {},
+    notify: {},
+  },
+  admin: {
+    line: 'Renee, an admin: Feedback, behind its button on Projects, with Tom’s question in it; Reply in a DM; her DM with Dana that began with Dana’s question.',
+    me: 'renee',
+    seen: { 'call-your-senators': day('11-29', '12:00') },
     notify: {},
   },
 } as const satisfies Record<string, State>
@@ -873,12 +917,10 @@ export type Conversation = {
   /** A channel: its group. */
   group: Group | null
   members: Person[]
-  /** Whether the person may post announcements and delete any message here. */
+  /** Whether the person may delete any message here: a manager or an admin (Spec 13). */
   manages: boolean
-  /** Only managers post (Spec 12). */
-  announcementsOnly: boolean
   notify: Notify
-  /** A DM opened from "Ask a question": the team or project the next message is about. */
+  /** A DM opened from "Ask a question" or "Reply in a DM": what the next message is about. */
   card: string | null
   messages: Message[]
 }
@@ -896,7 +938,9 @@ export type View = {
 export function viewOf(state: StateId): View {
   const { me: id, seen, notify } = STATES[state]
   const me = person(id)
-  const settings: Partial<Record<string, Notify>> = notify
+  const settings: Partial<Record<string, Partial<Notify>>> = notify
+  const notifyOf = (conv: string) => ({ ...DEFAULT_NOTIFY, ...settings[conv] })
+  const admin = PROFILES[id].standing === 'admin'
   const conversations: Conversation[] = []
   for (const group of GROUPS) {
     if (!group.members.includes(id)) continue
@@ -908,14 +952,13 @@ export function viewOf(state: StateId): View {
       other: null,
       group,
       members: group.members.map(person),
-      manages: group.managers.includes(id),
-      announcementsOnly: group.oneClick === true,
-      notify: settings[group.slug] ?? 'mentions',
+      manages: admin || group.managers.includes(id),
+      notify: notifyOf(group.slug),
       card: null,
       messages: MESSAGES.filter((message) => message.conv === group.slug),
     })
   }
-  // A DM with everyone, so that "Message" can open it anywhere (Spec 17).
+  // A DM with everyone, so that "Message" can open it anywhere (Spec 16).
   for (const other of Object.keys(PEOPLE) as PersonId[]) {
     if (other === id) continue
     const conv = dmId(id, other)
@@ -928,8 +971,7 @@ export function viewOf(state: StateId): View {
       group: null,
       members: [me, person(other)],
       manages: false,
-      announcementsOnly: false,
-      notify: 'mentions',
+      notify: notifyOf(conv),
       card: null,
       messages: MESSAGES.filter((message) => message.conv === conv),
     })
@@ -937,10 +979,10 @@ export function viewOf(state: StateId): View {
   return { state, me, conversations, seen: { ...seen }, groups: GROUPS, tasks: RALLY_TASKS }
 }
 
-// What is unread (Spec 8). Pure, so that Messages counts again in the browser as the member
+// What is unread (Spec 9). Pure, so that Messages counts again in the browser as the member
 // reads and writes: `seen` as in `View`; a message of their own is never unread.
 
-/** The people a text mentions: an @ and the first name of one of `members`. */
+/** The people a text mentions by name: an @ and the first name of one of `members`. */
 export function mentionsIn(text: string, members: Person[]): PersonId[] {
   const names = [...text.matchAll(/@(\p{L}+)/gu)].map((match) => match[1].toLowerCase())
   return members
@@ -948,12 +990,27 @@ export function mentionsIn(text: string, members: Person[]): PersonId[] {
     .map((member) => member.id)
 }
 
-/** How many messages of a conversation, not in threads, came after the member last looked. */
+/** Whether a text mentions every member of its channel (Spec 10). */
+export function mentionsChannel(text: string): boolean {
+  return /(^|\s)@channel\b/.test(text)
+}
+
+/** Whether a message stands in its channel: one that isn't a reply, or a reply also sent there (Spec 7). */
+export function inChannel(message: Message): boolean {
+  return !message.thread || message.alsoInChannel === true
+}
+
+/** The messages that stand in a conversation, in the order they were written. */
+export function channelMessages(conversation: Conversation): Message[] {
+  return conversation.messages.filter(inChannel).sort((a, b) => a.at.localeCompare(b.at))
+}
+
+/** How many messages of a conversation that stand in it came after the member last looked. */
 export function unreadIn(conversation: Conversation, seen: Record<string, string>, me: PersonId) {
   const since = seen[conversation.id]
   if (!since) return 0
   return conversation.messages.filter(
-    (message) => !message.thread && message.by !== me && message.at > since,
+    (message) => inChannel(message) && message.by !== me && message.at > since,
   ).length
 }
 
@@ -974,7 +1031,7 @@ export function unreadReplies(
   return repliesTo(conversation, root).filter((reply) => reply.by !== me && reply.at > since).length
 }
 
-/** The threads the member wrote in or was mentioned in (Spec 8), as [conversation, first message]. */
+/** The threads the member wrote in or was mentioned in (Spec 9), as [conversation, first message]. */
 export function followedThreads(conversations: Conversation[], me: PersonId) {
   return conversations.flatMap((conversation) =>
     conversation.messages
@@ -992,9 +1049,9 @@ export function followedThreads(conversations: Conversation[], me: PersonId) {
 }
 
 /**
- * The count beside the Messages tab: the conversations with an unread message outside threads,
- * and the member's threads with an unread reply. A thread counts on its own, as it does under
- * Threads, so that a channel's row stays plain once its own messages are read.
+ * The count beside the Messages tab: the conversations with an unread message that stands in
+ * them, and the member's threads with an unread reply. A thread counts on its own, as it does
+ * under Threads, so that a channel's row stays plain once its own messages are read.
  */
 export function unreadTotal(
   conversations: Conversation[],
@@ -1009,39 +1066,48 @@ export function unreadTotal(
   )
 }
 
-/** The groups a person may ask a question about (Spec 15): those they are not in that have a lead. */
+/** The groups a person may ask a question about (Spec 14): those they are not in that have a lead. */
 export function askable(me: PersonId): Group[] {
   return GROUPS.filter((group) => group.lead && !group.members.includes(me))
 }
 
-// How a message reaches someone who isn't looking (Spec 13).
+// How a message reaches someone who isn't looking (Spec 12).
 
 /**
- * `soon`: in the one email that goes out once it has been unread for ten minutes: a DM, an
- * announcement, a mention, a reply in a thread of one's own (one the member wrote in or was
- * mentioned in), a task of one's own that is overdue. `digest`: in the daily digest: whatever
- * else a channel set to "Everything" gets. Null: by no email.
+ * Whether a message is one of "Mentions and replies" for the member: it mentions them or the
+ * whole channel, it is a reply in a thread they wrote in, or the hub says that a task of theirs
+ * is overdue (which mentions them). Every message of a DM is.
  */
+export function isForMe(message: Message, conversation: Conversation, me: PersonId): boolean {
+  if (conversation.kind === 'dm') return true
+  if (message.hub) return message.hub.kind === 'overdue' && message.hub.who === me
+  if (mentionsIn(message.text, conversation.members).includes(me)) return true
+  if (mentionsChannel(message.text)) return true
+  if (!message.thread) return false
+  const root = conversation.messages.find((each) => each.id === message.thread)
+  return [root, ...repliesTo(conversation, message.thread)].some(
+    (each) => each && each.by === me && each.at < message.at,
+  )
+}
+
+/** By which email a message reaches the member, as their setting for its conversation says; null: none. */
 export function emailOf(
   message: Message,
   conversation: Conversation,
   me: PersonId,
-): 'soon' | 'digest' | null {
+): 'soon' | 'daily' | null {
   if (message.by === me) return null
-  if (conversation.kind === 'dm' || message.announcement) return 'soon'
-  if (conversation.notify === 'announcements') return null
-  const own =
-    mentionsIn(message.text, conversation.members).includes(me) ||
-    (message.hub?.kind === 'overdue' && message.hub.who === me) ||
-    followedThreads([conversation], me).some(({ root }) => root.id === message.thread)
-  return own ? 'soon' : conversation.notify === 'all' ? 'digest' : null
+  const frequency = isForMe(message, conversation, me)
+    ? conversation.notify.mentions
+    : conversation.notify.rest
+  return frequency === 'never' ? null : frequency
 }
 
 /** A message in an email: with its conversation and, of a reply, the thread's first message. */
 export type Emailed = { message: Message; conversation: Conversation; root: Message | null }
 
 /** The messages of a time that reach a state's person by one kind of email, in the order written. */
-function emailed(view: View, kind: 'soon' | 'digest', when: (at: string) => boolean): Emailed[] {
+function emailed(view: View, kind: 'soon' | 'daily', when: (at: string) => boolean): Emailed[] {
   return view.conversations
     .flatMap((conversation) =>
       conversation.messages
@@ -1066,19 +1132,19 @@ export function unreadEmail(view: View): { sent: string; items: Emailed[] } | nu
   return { sent, items }
 }
 
-/** A state's person's last daily digest, by channel, if they get one. */
+/** A state's person's last morning email about the day before, by conversation, if they got one. */
 export function digestEmail(
   view: View,
-): { sent: string; channels: { conversation: Conversation; items: Emailed[] }[] } | null {
+): { sent: string; conversations: { conversation: Conversation; items: Emailed[] }[] } | null {
   const { digest: sent }: State = STATES[view.state]
   if (!sent) return null
   const day = new Date(Date.parse(sent.slice(0, 10)) - 86_400_000).toISOString().slice(0, 10)
-  const items = emailed(view, 'digest', (at) => at.startsWith(day))
-  const channels = view.conversations
+  const items = emailed(view, 'daily', (at) => at.startsWith(day))
+  const conversations = view.conversations
     .map((conversation) => ({
       conversation,
       items: items.filter((item) => item.conversation === conversation),
     }))
-    .filter((channel) => channel.items.length > 0)
-  return { sent, channels }
+    .filter((each) => each.items.length > 0)
+  return { sent, conversations }
 }

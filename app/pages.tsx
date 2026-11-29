@@ -3,20 +3,20 @@ import {
   askPage,
   at,
   emailPage,
-  GET_STARTED as GET_STARTED_PAGE,
+  FEEDBACK as FEEDBACK_PAGE,
   groupPage,
   ME,
   messagesPage,
   PEOPLE as PEOPLE_PAGE,
   personPage,
   PROJECTS,
-  stepPage,
+  replyPage,
   taskPage,
   TEAMS,
   THREADS,
 } from '@/lib/links'
 import { DigestEmailPage, UnreadEmailPage } from '@/screens/emails'
-import { ASK_STEP, AskStepPage, GetStartedPage } from '@/screens/get-started'
+import { FeedbackPage } from '@/screens/feedback'
 import { GroupPage } from '@/screens/group'
 import { ProjectsPage, TeamsPage } from '@/screens/lists'
 import { MessagesScreen } from '@/screens/messages'
@@ -25,10 +25,11 @@ import { TaskPage } from '@/screens/task'
 import {
   askable,
   digestEmail,
-  GET_STARTED,
+  FEEDBACK,
   GROUPS,
   PEOPLE,
   person,
+  PROFILES,
   RALLY_TASKS,
   STATE_IDS,
   unreadEmail,
@@ -67,10 +68,13 @@ export function pagesOf(state: StateId): Pages {
       }
     }
   }
-  // "Ask a question" about a team or project one is not in (Spec 15).
+  // "Ask a question" about a team or project one is not in (Spec 14).
   for (const group of askable(me)) add(askPage(group))
+  // An admin's feedback (Spec 18): its page, and "Reply in a DM" to each.
+  const admin = PROFILES[me].standing === 'admin'
+  if (admin) for (const feedback of FEEDBACK) add(replyPage(feedback))
 
-  // The pages around Messages, each with what messaging adds to it (Spec 15–18).
+  // The pages around Messages, each with what messaging adds to it (Spec 14–16).
   pages[PROJECTS] = () => ProjectsPage({ view })
   pages[TEAMS] = () => TeamsPage({ view })
   for (const group of GROUPS) pages[groupPage(group)] = () => GroupPage({ view, group })
@@ -78,15 +82,14 @@ export function pagesOf(state: StateId): Pages {
   for (const task of RALLY_TASKS) {
     pages[taskPage(rally.slug, task.slug)] = () => TaskPage({ view, group: rally, task })
   }
-  pages[GET_STARTED_PAGE] = () => GetStartedPage({ view })
-  pages[stepPage(ASK_STEP)] = () => AskStepPage({ view, step: GET_STARTED.steps[ASK_STEP - 1] })
   pages[PEOPLE_PAGE] = () => PeoplePage({ view })
   for (const id of Object.keys(PEOPLE) as PersonId[]) {
     pages[personPage(id, me)] = () => ProfilePage({ view, who: person(id) })
   }
   pages[ME] = () => ProfilePage({ view, who: view.me })
+  if (admin) pages[FEEDBACK_PAGE] = () => FeedbackPage({ view, pages: Object.keys(pages) })
 
-  // The two emails (Spec 13), for whoever got one.
+  // The two emails (Spec 12), for whoever got one.
   if (unreadEmail(view)) pages[emailPage('unread')] = () => UnreadEmailPage({ view })
   if (digestEmail(view)) pages[emailPage('digest')] = () => DigestEmailPage({ view })
   return pages

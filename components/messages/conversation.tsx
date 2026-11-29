@@ -1,31 +1,32 @@
 'use client'
 
-import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { dayLine } from '@/lib/format'
 import { groupPage, messagesPage, personPage } from '@/lib/links'
 import {
+  channelMessages,
   NOW,
-  PFP_TEAM,
   repliesTo,
+  tasksOf,
   unreadReplies,
   type Conversation as ConversationData,
   type Message,
-  type Notify,
   type Person,
   type PersonId,
 } from '@/world'
 import { Icon } from '../icon'
-import { NOTIFY } from './notify'
+import { NotifyChoice } from './notify'
 import type { Actions } from './store'
 import {
+  AboutCard,
   Avatar,
   BackButton,
   Composer,
   GroupMark,
-  PageLink,
   MessageItem,
+  PageLink,
   PaneHead,
-  QuestionCard,
+  type Draft,
 } from './parts'
 
 /**
@@ -69,10 +70,9 @@ export function MessageRun({
       !fresh &&
       before.by === message.by &&
       !before.hub &&
-      !before.announcement &&
-      !message.announcement &&
       !message.task &&
       !message.card &&
+      !message.alsoInChannel &&
       Date.parse(message.at) - Date.parse(before.at) < 10 * 60_000
     return (
       <Fragment key={message.id}>
@@ -98,67 +98,17 @@ export function MessageRun({
   })
 }
 
-/** Which of a channel's messages reach the member by email (Spec 13). */
-function NotifyChoice({
-  conversation,
-  actions,
-}: {
-  conversation: ConversationData
-  actions: Actions
-}) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div className="relative flex-none">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-control border border-line-strong px-2.5 text-[14px] font-bold hover:border-ink"
-        aria-expanded={open}
-        title="Email me about"
-        data-testid="notify"
-      >
-        <Icon name="bell" className="text-blue" />
-        <span className="hidden sm:inline">{NOTIFY[conversation.notify].short}</span>
-        <Icon name="down" />
-      </button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-20" onClick={() => setOpen(false)} aria-hidden="true" />
-          <div
-            className="absolute top-11 right-0 z-30 w-[290px] panel py-2 shadow-xl"
-            data-testid="notify-menu"
-          >
-            <p className="px-4 pt-1 pb-2 text-[13px] font-extrabold tracking-[0.07em] text-muted uppercase">
-              Email me about
-            </p>
-            {(Object.keys(NOTIFY) as Notify[]).map((value) => (
-              <label
-                key={value}
-                className="flex cursor-pointer items-center gap-3 px-4 py-2.5 text-[15px] font-semibold hover:bg-paper-2"
-              >
-                <input
-                  type="radio"
-                  name={`notify-${conversation.id}`}
-                  checked={conversation.notify === value}
-                  onChange={() => {
-                    actions.setNotify(conversation, value)
-                    setOpen(false)
-                  }}
-                  className="size-4 accent-[var(--color-blue)]"
-                />
-                <span>
-                  {NOTIFY[value].long}
-                  {value === 'mentions' && (
-                    <span className="font-normal whitespace-nowrap text-muted"> (default)</span>
-                  )}
-                </span>
-              </label>
-            ))}
-          </div>
-        </>
-      )}
-    </div>
+/**
+ * What a channel's box sends (Spec 8): a message linked to a task starts the task's thread, or
+ * is a reply there, also sent to the channel, where the task has one.
+ */
+export function channelMessage(conversation: ConversationData, draft: Draft): Partial<Message> {
+  const extra: Partial<Message> = { file: draft.file }
+  if (!draft.task) return extra
+  const root = conversation.messages.find(
+    (message) => message.task === draft.task && !message.thread,
   )
+  return root ? { ...extra, thread: root.id, alsoInChannel: true } : { ...extra, task: draft.task }
 }
 
 /** The middle pane: a channel or a DM, its head, its messages, the box to write in. */
@@ -175,11 +125,10 @@ export function Conversation({
   newSince?: string
   actions: Actions
 }) {
-  const roots = conversation.messages.filter((message) => !message.thread)
+  const roots = channelMessages(conversation)
   const scroller = useBottom(roots.length, newSince)
   const group = conversation.group
   const other = conversation.other
-  const canPost = !conversation.announcementsOnly || conversation.manages
   return (
     <>
       <PaneHead>
@@ -194,31 +143,22 @@ export function Conversation({
               {conversation.name}
             </PageLink>
           </h1>
-          {group ? (
+          {group && (
             <p className="text-[13px] leading-snug text-muted" data-testid="channel-line">
               {group.kind === 'team' ? 'Team' : 'Project'} ·{' '}
               {group.count ?? conversation.members.length} members
-              {conversation.announcementsOnly && ' · Announcements only'}
-            </p>
-          ) : (
-            <p
-              className="flex items-center gap-1.5 text-[13px] text-muted"
-              data-testid="dm-privacy"
-            >
-              <Icon name="lock" className="flex-none" />
-              <span>Only the two of you. PFP’s admins see it if one of you reports it.</span>
             </p>
           )}
         </div>
-        {group && <NotifyChoice conversation={conversation} actions={actions} />}
+        <NotifyChoice conversation={conversation} setNotify={actions.setNotify} />
       </PaneHead>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto pb-3" data-testid="messages">
         {roots.length === 0 && other && (
           <div className="flex flex-col items-center gap-2 px-6 pt-14 text-center">
             <Avatar name={other.name} size={64} />
             <p className="text-xl font-extrabold">{other.name}</p>
-            <p className="text-muted">{other.id === PFP_TEAM ? 'PFP team' : other.town}</p>
-            {conversation.card && <QuestionCard slug={conversation.card} actions={actions} />}
+            <p className="text-muted">{other.town}</p>
+            {conversation.card && <AboutCard about={conversation.card} actions={actions} />}
           </div>
         )}
         <MessageRun
@@ -226,7 +166,7 @@ export function Conversation({
           newSince={newSince}
           me={me.id}
           render={(message, follows) => {
-            const replies = repliesTo(conversation, message.id)
+            const replies = message.thread ? [] : repliesTo(conversation, message.id)
             return (
               <MessageItem
                 message={message}
@@ -256,33 +196,17 @@ export function Conversation({
           }}
         />
       </div>
-      {canPost ? (
-        <Composer
-          conversation={conversation}
-          me={me}
-          placeholder={`Message ${group ? conversation.name : firstName(other!.name)}`}
-          announce={conversation.manages && !conversation.announcementsOnly}
-          send={(text, announcement) =>
-            actions.send(conversation, text, {
-              announcement: announcement || conversation.announcementsOnly ? true : undefined,
-            })
-          }
-        />
-      ) : (
-        <p
-          className="flex flex-none items-center gap-2 border-t border-line bg-paper-2 px-4 py-4 text-[15px] text-muted sm:px-5"
-          data-testid="announcements-only"
-        >
-          <Icon name="megaphone" className="flex-none text-blue" />
-          Only the project’s managers post here. Reply in an announcement’s thread.
-        </p>
-      )}
+      <Composer
+        conversation={conversation}
+        me={me}
+        placeholder={`Message ${group ? conversation.name : other!.name.split(' ')[0]}`}
+        tasks={group ? tasksOf(group.slug) : []}
+        send={(draft) =>
+          actions.send(conversation, draft.text, channelMessage(conversation, draft))
+        }
+      />
     </>
   )
-}
-
-function firstName(name: string) {
-  return name.split(' ')[0]
 }
 
 /** The right pane on a laptop, a screen of its own on a phone: a message and its replies. */
@@ -358,7 +282,14 @@ export function ThreadPane({
         conversation={conversation}
         me={me}
         placeholder="Reply"
-        send={(text) => actions.send(conversation, text, { thread: root })}
+        alsoTo={conversation.name}
+        send={(draft) =>
+          actions.send(conversation, draft.text, {
+            thread: root,
+            alsoInChannel: draft.alsoInChannel,
+            file: draft.file,
+          })
+        }
       />
     </>
   )

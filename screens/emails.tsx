@@ -5,7 +5,9 @@ import { clockLabel, dayLabel, firstNameOf, weekdayLabel } from '@/lib/format'
 import { at, dmPage, ME, messagesPage } from '@/lib/links'
 import {
   digestEmail,
+  FEEDBACK,
   GROUPS,
+  mentionsChannel,
   mentionsIn,
   PEOPLE,
   RALLY_TASKS,
@@ -16,8 +18,9 @@ import {
   type View,
 } from '@/world'
 
-// The two emails by which a message reaches someone who isn't looking (Spec 13), each as the
-// state's person got it last. What goes into which is the world's `emailOf`.
+// The two emails by which a message reaches someone who isn't looking (Spec 12), each as the
+// state's person got it last. What goes into which is the world's `emailOf`: the member's
+// setting for the conversation.
 
 const taskOf = (message: Message | null) => RALLY_TASKS.find((task) => task.slug === message?.task)
 const nameOf = (message: Message) => PEOPLE[message.by as PersonId].name
@@ -39,12 +42,17 @@ function hubLine({ hub }: Message): string {
     : `${task.title} was due ${dayLabel(task.due!)} and is still open. ${who.name} has it.`
 }
 
-/** A message's words as an email quotes them. */
+/** A message's words as an email quotes them, and the name of its file. */
 function Quote({ message }: { message: Message }) {
-  return <p className="border-l-4 border-line pl-3 whitespace-pre-wrap">{message.text}</p>
+  return (
+    <p className="border-l-4 border-line pl-3 whitespace-pre-wrap">
+      {message.text}
+      {message.file && <span className="block text-muted">Attached: {message.file.name}</span>}
+    </p>
+  )
 }
 
-/** The line at an email's foot: why it came, and the way to the profile's list (Spec 13). */
+/** The line at an email's foot: why it came, and the way to the profile's list (Spec 12). */
 function Foot({ view, children }: { view: View; children: ReactNode }) {
   return (
     <p className="mt-8 border-t border-line pt-4 text-sm leading-5 text-muted">
@@ -62,12 +70,17 @@ function happened(item: Emailed, me: PersonId): string {
   const name = nameOf(message)
   if (conversation.kind === 'dm') {
     const about = GROUPS.find((group) => group.slug === message.card)
-    return about ? `${name} asked about ${about.name}` : `${name} wrote to you`
+    if (about) return `${name} asked about ${about.name}`
+    const feedback = FEEDBACK.find((each) => each.id === message.card)
+    return feedback ? `${name} answered your feedback` : `${name} wrote to you`
   }
-  if (message.announcement) return `${name} announced in ${conversation.name}`
   const did = mentionsIn(message.text, conversation.members).includes(me)
     ? 'mentioned you'
-    : 'replied'
+    : mentionsChannel(message.text)
+      ? 'wrote to everyone'
+      : root
+        ? 'replied'
+        : 'wrote'
   return `${name} ${did} in ${conversation.name}${root ? `, ${threadOf(item)}` : ''}`
 }
 
@@ -113,22 +126,22 @@ export function UnreadEmailPage({ view }: { view: View }) {
         )
       })}
       <Foot view={view}>
-        You get this email when a message for you has been unread in the hub for 10 minutes.
+        You get this email when a message you set to “Within 10 minutes” has been unread for 10
+        minutes.
       </Foot>
     </EmailPage>
   )
 }
 
 /**
- * The daily digest: what else was written the day before in the channels the person set to
- * "Everything", channel by channel, in the order it was written.
+ * The morning's email: what was written the day before that the person set to "Once a day",
+ * conversation by conversation, in the order it was written. By default that is everything in
+ * a channel that isn't a mention or a reply to them.
  */
 export function DigestEmailPage({ view }: { view: View }) {
-  const { sent, channels } = digestEmail(view)!
+  const { sent, conversations: channels } = digestEmail(view)!
   const subject =
-    channels.length === 1
-      ? `Yesterday in ${channels[0].conversation.name}`
-      : 'Yesterday in your channels'
+    channels.length === 1 ? `Yesterday in ${channels[0].conversation.name}` : 'Yesterday in the hub'
   return (
     <EmailPage
       subject={subject}
@@ -157,11 +170,15 @@ export function DigestEmailPage({ view }: { view: View }) {
             )
           })}
           <EmailButton href={at(view.state, messagesPage(conversation.page))}>
-            Open the channel
+            {conversation.other
+              ? `Answer ${firstNameOf(conversation.other.name)}`
+              : 'Open the channel'}
           </EmailButton>
         </div>
       ))}
-      <Foot view={view}>You get this once a day for the channels you set to “Everything”.</Foot>
+      <Foot view={view}>
+        You get this every morning, about what you set to “Once a day” that came the day before.
+      </Foot>
     </EmailPage>
   )
 }
