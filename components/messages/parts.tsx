@@ -341,11 +341,10 @@ export function MessageItem({
           </p>
         )}
         {task && (
-          <p
-            className="mt-1 mb-1 flex flex-wrap items-center gap-2 text-[15px]"
-            data-testid="task-head"
-          >
-            <Stamp tone="blue">Task</Stamp>
+          <p className="mt-1 mb-1 text-[15px]" data-testid="task-head">
+            <span className="relative -top-px mr-2">
+              <Stamp tone="blue">Task</Stamp>
+            </span>
             <PageLink
               page={taskPage(conversation.id, task.slug)}
               actions={actions}
@@ -392,6 +391,21 @@ export function MessageItem({
             ))}
           </div>
         )}
+        {channel &&
+          !inThread &&
+          !replies &&
+          conversation.announcementsOnly &&
+          !conversation.manages && (
+            // Where only managers post, a thread is the one place to answer (Spec 12).
+            <Go
+              page={`messages/${threadPage}`}
+              actions={actions}
+              className="mt-1.5 -ml-1.5 flex w-fit items-center gap-2 rounded-control px-1.5 py-1 text-sm font-bold text-blue hover:bg-paper hover:ring-1 hover:ring-line"
+              testId="reply"
+            >
+              <Icon name="threads" /> Reply in thread
+            </Go>
+          )}
         {channel && !inThread && replies && replies.count > 0 && (
           <Go
             page={`messages/${threadPage}`}

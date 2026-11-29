@@ -115,26 +115,26 @@ export function MessagesApp({ view, start }: { view: View; start: string }) {
   )
   const nothing = listed.length === 0
   const pfpTeam = conversations.find((each) => each.other?.id === PFP_TEAM)!
+  // In no team or project: what gets a channel, and "Ask the PFP team", stand in the list as
+  // long as that lasts, a DM or not (Spec 18, 19).
+  const noChannel = conversations.every((each) => each.kind === 'dm')
 
   const phoneShows = thread ? 'thread' : route.screen === 'list' ? 'list' : 'middle'
   return (
     <div className="flex min-h-0 w-full flex-1 border-line bg-paper lg:border-x">
       <aside
-        className={`${phoneShows === 'list' ? 'flex' : 'hidden'} ${nothing ? 'lg:hidden' : 'lg:flex'} min-h-0 w-full flex-col overflow-y-auto border-line bg-paper-2 lg:w-[310px] lg:flex-none lg:border-r`}
+        className={`${phoneShows === 'list' ? 'flex' : 'hidden'} ${nothing ? 'lg:hidden' : 'lg:flex'} min-h-0 w-full flex-col overflow-y-auto border-line bg-paper-2 lg:w-[360px] lg:flex-none lg:border-r`}
         data-testid="conversation-list"
       >
-        {nothing ? (
-          <EmptyMessages pfpTeam={pfpTeam} actions={actions} />
-        ) : (
-          <ConversationList
-            conversations={listed}
-            all={conversations}
-            open={route.screen === 'threads' ? THREADS : (open?.id ?? null)}
-            seen={seen}
-            me={me}
-            actions={actions}
-          />
-        )}
+        <ConversationList
+          conversations={listed}
+          all={conversations}
+          open={route.screen === 'threads' ? THREADS : (open?.id ?? null)}
+          seen={seen}
+          me={me}
+          actions={actions}
+          empty={noChannel && <EmptyMessages pfpTeam={pfpTeam} actions={actions} />}
+        />
       </aside>
       <section
         className={`${phoneShows === 'middle' ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-1 flex-col lg:flex`}
@@ -151,7 +151,7 @@ export function MessagesApp({ view, start }: { view: View; start: string }) {
         ) : route.screen === 'threads' ? (
           <ThreadsPane conversations={conversations} seen={seen} me={me} actions={actions} />
         ) : nothing ? (
-          <div className="hidden min-h-0 flex-1 overflow-y-auto lg:block">
+          <div className="hidden min-h-0 flex-1 overflow-y-auto bg-paper-2 lg:block">
             <EmptyMessages pfpTeam={pfpTeam} actions={actions} wide />
           </div>
         ) : (

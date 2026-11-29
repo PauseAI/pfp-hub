@@ -42,10 +42,13 @@ def run(width, options):
         # --- member
         page.goto(URL + "/member/messages/", wait_until="networkidle")
         check(f"{width} member: tab count 5", count() == 5, str(count()))
+        home_x = tid("home").bounding_box()["x"]
         tid("row-raleigh-rally").click()
         page.wait_for_url("**/member/messages/raleigh-rally/")
         page.wait_for_timeout(300)
         check(f"{width} channel opened, count 4", count() == 4, str(count()))
+        below = page.evaluate("(() => { const m = document.querySelector('[data-testid=messages]'); return m.scrollHeight - m.scrollTop - m.clientHeight })()")
+        check(f"{width} the channel opens at its newest message, below the New line", below < 2, str(below))
         box = tid("composer-text").first
         box.click()
         box.type("first test message for @Mar")
@@ -102,6 +105,7 @@ def run(width, options):
         tid("tab-projects").click()
         page.wait_for_url("**/member/projects/")
         check(f"{width} Projects: count stays 3", count() == 3, str(count()))
+        check(f"{width} the top bar stands where it stood on Messages", tid("home").bounding_box()["x"] == home_x, str(tid("home").bounding_box()["x"]))
         check(f"{width} Projects: three cards", tid("yours").locator("article").count() == 3)
         tid("card-raleigh-rally").locator("h3 a").click()
         page.wait_for_url("**/member/projects/raleigh-rally/")
@@ -158,6 +162,13 @@ def run(width, options):
         tid("message-person").click()
         page.wait_for_url("**/member/messages/dm/keisha/")
         check(f"{width} profile's Message opens the DM, with no card", tid("question-card").count() == 0)
+        # announcements only: a thread is the way to answer
+        page.goto(URL + "/member/messages/call-your-senators/", wait_until="networkidle")
+        check(f"{width} announcements only: no box, Reply in thread below the unanswered", tid("composer").count() == 0 and tid("reply").count() == 1)
+        tid("reply").click()
+        page.wait_for_url("**/member/messages/call-your-senators/script/")
+        tid("thread").wait_for()
+        check(f"{width} Reply in thread opens the thread, with its box", tid("thread").is_visible() and page.locator("[data-testid=composer-text][placeholder=Reply]").is_visible())
         # state switch keeps the page
         page.goto(URL + "/member/projects/raleigh-rally/tasks/signs/", wait_until="networkidle")
         tid("state-new").click()
@@ -179,6 +190,10 @@ def run(width, options):
         check(f"{width} ask: a second message has no card", tid("question-card").count() == 1 and m.count() == 2)
         tid("question-card").locator("a").click()
         page.wait_for_url("**/new/projects/raleigh-rally/")
+        tid("tab-messages").click()
+        page.wait_for_url("**/new/messages/")
+        listed = tid("conversation-list")
+        check(f"{width} new, after asking: still what gets a channel, and the DM", listed.get_by_test_id("empty").is_visible() and listed.get_by_test_id("row-dm-keisha").is_visible())
         page.goto(URL + "/new/teams/", wait_until="networkidle")
         tid("nearby-team").click()
         page.wait_for_url("**/new/teams/raleigh/")

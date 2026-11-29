@@ -109,9 +109,17 @@ function Heading({ children }: { children: ReactNode }) {
   )
 }
 
+/** Messages' title, in ink as every page's title on `main` (its components/ui.tsx, PageHead). */
+function Title() {
+  return (
+    <h1 className="text-[34px] leading-[1.05] font-black tracking-[-0.035em] text-ink">Messages</h1>
+  )
+}
+
 /**
  * The left pane on a laptop, Messages' first screen on a phone (Spec 8): Threads, then Teams,
- * Projects and Direct messages; an unread one bold, with its count.
+ * Projects and Direct messages; an unread one bold, with its count. `empty`: for a member in
+ * no team or project, what gets them a channel (Spec 19), above their DMs.
  */
 export function ConversationList({
   conversations,
@@ -120,6 +128,7 @@ export function ConversationList({
   seen,
   me,
   actions,
+  empty,
 }: {
   conversations: Conversation[]
   all: Conversation[]
@@ -127,6 +136,7 @@ export function ConversationList({
   seen: Record<string, string>
   me: PersonId
   actions: Actions
+  empty?: ReactNode
 }) {
   const threads = followedThreads(all, me)
   const unreadThreads = threads.filter(
@@ -170,9 +180,10 @@ export function ConversationList({
   ]
   return (
     <nav className="pb-6" aria-label="Conversations">
-      <h1 className="px-4 pt-5 pb-2 text-[28px] leading-none font-black tracking-[-0.03em] text-blue lg:px-5">
-        Messages
-      </h1>
+      <div className="px-4 pt-6 pb-2 lg:px-5">
+        <Title />
+      </div>
+      {empty}
       {threads.length > 0 && (
         <div className="mt-2">
           <Row
@@ -204,7 +215,10 @@ export function ConversationList({
   )
 }
 
-/** "Threads": the threads the member wrote in or was mentioned in, unread first (Spec 8). */
+/**
+ * "Threads": the threads the member wrote in or was mentioned in, unread first (Spec 8). A card
+ * names the thread by its task or its first message, and shows its newest reply: what is new.
+ */
 export function ThreadsPane({
   conversations,
   seen,
@@ -255,16 +269,17 @@ export function ThreadsPane({
                     <span className="min-w-0 flex-1 truncate font-bold">{conversation.name}</span>
                     <NewPill count={unread} />
                   </span>
-                  {task && (
-                    <span className="mt-1 block font-extrabold text-blue">{task.title}</span>
-                  )}
-                  <span className={`mt-1 line-clamp-2 ${unread > 0 ? 'font-semibold' : ''}`}>
-                    {preview(root, me)}
+                  <span className="mt-1 block truncate font-extrabold">
+                    {task ? task.title : preview(root, me)}
+                  </span>
+                  <span
+                    className={`mt-1 line-clamp-2 ${unread > 0 ? 'font-semibold' : 'text-muted'}`}
+                  >
+                    {preview(last, me)}
                   </span>
                   <span className="mt-2 flex items-center gap-2 text-sm text-muted">
                     <Icon name="threads" className="text-blue" />
-                    {replies.length} {replies.length === 1 ? 'reply' : 'replies'} · last{' '}
-                    {last.by === 'hub' ? 'from the hub' : firstNameOf(PEOPLE[last.by].name)},{' '}
+                    {replies.length} {replies.length === 1 ? 'reply' : 'replies'} ·{' '}
                     {whenLabel(last.at, NOW)}
                   </span>
                 </Go>
@@ -279,7 +294,8 @@ export function ThreadsPane({
 
 /**
  * Messages for a member in no team or project (Spec 19): what gets them a channel, and "Ask the
- * PFP team" (Spec 18). `wide`: in the middle of a laptop's Messages.
+ * PFP team" (Spec 18), in the list above their DMs. `wide`: Messages on a laptop for a member
+ * with no conversation at all, which has no list.
  */
 export function EmptyMessages({
   pfpTeam,
@@ -296,14 +312,11 @@ export function EmptyMessages({
     </PageLink>
   )
   return (
-    <div
-      className={wide ? 'mx-auto max-w-[560px] px-6 pt-16' : 'px-4 pt-5 pb-8'}
-      data-testid="empty"
-    >
-      {!wide && (
-        <h1 className="pb-5 text-[28px] leading-none font-black tracking-[-0.03em] text-blue">
-          Messages
-        </h1>
+    <div className={wide ? 'mx-auto max-w-[560px] px-6 pt-8' : 'px-4 pt-3'} data-testid="empty">
+      {wide && (
+        <div className="mb-7">
+          <Title />
+        </div>
       )}
       <div className="panel p-5 sm:p-6">
         <p className="text-[22px] leading-tight font-extrabold tracking-[-0.02em] text-blue">
@@ -312,7 +325,7 @@ export function EmptyMessages({
         <p className="mt-2">Every team and project has a channel. Join one and you’re in it.</p>
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
           {find('projects', 'Find a project', button.primary)}
-          {find('teams', 'Find a local team', 'text-[15px] font-bold underline')}
+          {find('teams', 'Find a local group', 'text-[15px] font-bold underline')}
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 panel p-5 sm:p-6">

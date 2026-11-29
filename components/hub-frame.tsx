@@ -23,7 +23,8 @@ export type Tab = keyof typeof TABS
  * (`tab`) in red, the person's initials, which open their profile, the red and blue ribbon;
  * the page's column, `wide` for card grids, narrow for reading; at the foot the privacy page.
  * `fill`: the page fills the window below the bar and scrolls within itself, without the foot
- * (Messages). A tab whose page the prototype does not have is no link (Resources).
+ * (Messages), up to 1280 px wide; the bar keeps its width there too, so that no tab moves when
+ * one goes from tab to tab. A tab whose page the prototype does not have is no link (Resources).
  */
 export function HubFrame({
   view,
@@ -40,13 +41,10 @@ export function HubFrame({
 }) {
   const pages = pagesOf(view.state)
   const column = fill ? 'max-w-[1280px]' : wide ? 'max-w-[1040px]' : 'max-w-[800px]'
-  const top = fill ? 'max-w-[1280px]' : 'max-w-[1040px]'
   return (
     <div className={fill ? 'flex min-h-0 flex-1 flex-col' : 'flex min-h-dvh flex-col'}>
       <header className="sticky top-0 z-10 bg-paper">
-        <div
-          className={`mx-auto flex min-h-14 w-full flex-wrap items-center gap-x-8 px-4 sm:min-h-16 sm:px-6 ${top}`}
-        >
+        <div className="mx-auto flex min-h-14 w-full max-w-[1040px] flex-wrap items-center gap-x-8 px-4 sm:min-h-16 sm:px-6">
           <Link
             href={at(view.state, PROJECTS)}
             className="flex flex-col py-2 sm:flex-row sm:items-baseline sm:gap-3"

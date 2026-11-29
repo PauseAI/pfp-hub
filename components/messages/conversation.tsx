@@ -28,8 +28,11 @@ import {
   QuestionCard,
 } from './parts'
 
-/** Keeps a pane scrolled to its newest message as it opens and as messages come. */
-function useBottom(count: number) {
+/**
+ * Keeps a pane scrolled to its newest message as it opens, as messages come, and once the "New"
+ * line stands, which comes a moment after the messages (`newSince`).
+ */
+function useBottom(count: number, newSince?: string) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const bottom = () => {
@@ -38,7 +41,7 @@ function useBottom(count: number) {
     bottom()
     // Again once the fonts are in, which makes the lines longer.
     document.fonts.ready.then(bottom)
-  }, [count])
+  }, [count, newSince])
   return ref
 }
 
@@ -173,7 +176,7 @@ export function Conversation({
   actions: Actions
 }) {
   const roots = conversation.messages.filter((message) => !message.thread)
-  const scroller = useBottom(roots.length)
+  const scroller = useBottom(roots.length, newSince)
   const group = conversation.group
   const other = conversation.other
   const canPost = !conversation.announcementsOnly || conversation.manages
@@ -192,7 +195,7 @@ export function Conversation({
             </PageLink>
           </h1>
           {group ? (
-            <p className="truncate text-[13px] text-muted" data-testid="channel-line">
+            <p className="text-[13px] leading-snug text-muted" data-testid="channel-line">
               {group.kind === 'team' ? 'Team' : 'Project'} ·{' '}
               {group.count ?? conversation.members.length} members
               {conversation.announcementsOnly && ' · Announcements only'}
@@ -298,7 +301,7 @@ export function ThreadPane({
 }) {
   const first = conversation.messages.find((message) => message.id === root)
   const replies = repliesTo(conversation, root)
-  const scroller = useBottom(replies.length)
+  const scroller = useBottom(replies.length, newSince)
   const back = messagesPage(conversation.page)
   if (!first) return null
   return (
@@ -329,10 +332,12 @@ export function ThreadPane({
             inThread
           />
         </div>
-        <p className="my-2 flex items-center gap-3 px-4 text-[13px] font-bold text-muted sm:px-5">
-          {replies.length} {replies.length === 1 ? 'reply' : 'replies'}
-          <span className="h-px flex-1 bg-line" />
-        </p>
+        {replies.length > 0 && (
+          <p className="my-2 flex items-center gap-3 px-4 text-[13px] font-bold text-muted sm:px-5">
+            {replies.length} {replies.length === 1 ? 'reply' : 'replies'}
+            <span className="h-px flex-1 bg-line" />
+          </p>
+        )}
         <MessageRun
           messages={replies}
           newSince={newSince}

@@ -746,7 +746,7 @@ export const MESSAGES: Message[] = [
     conv: dmId('dana', 'keisha'),
     by: 'keisha',
     at: day('11-26', '18:33'),
-    text: 'perfect, Owen is',
+    text: 'perfect, Owen can do Facebook',
   },
   {
     id: 'dp-1',
