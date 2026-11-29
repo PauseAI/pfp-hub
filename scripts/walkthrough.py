@@ -37,7 +37,8 @@ manager and taken back, "End project" and its way back; "Make team member" and R
 request to list a project, a forming group's application to become established and an application to lead one, each
 decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a forming group's lead
 named; a national team and a local group added, and someone added to the national team by name; a step's form, opened from the quest's page, a button only Get started's,
-and the reports; and a project, whose first task is added from its page, made a template, hidden, which Projects then
+and the reports; and a project, whose first task is added from its page, made a template, hidden, whose Manage then has
+no members and nothing for members, which Projects then
 lists no more, Resources lists as a card marked so, whose page has nobody in it, which the admin's form offers marked so
 and a volunteer has nowhere, and given its line and shown again from there, which the volunteer then has on Resources
 and in his form. And
@@ -1023,6 +1024,10 @@ def manage_checks(w, state, path):
         expect(w.page.locator("input[name=recommended]")).to_have_count(0)
         expect(w.tid("manage-task")).to_have_count(4)
         expect(w.tid("manage-end")).to_have_count(0)
+        # Nobody is in it, and it keeps nothing for members: no members, no "For members" (since 2026-11-29).
+        for absent in ("manage-members", "for-members", "applications", "manage-reports"):
+            expect(w.tid(absent)).to_have_count(0)
+        expect(w.page.locator("textarea[name=instructions]")).to_have_count(0)
     if state == "admin" and path == "/manage/get-started":
         # A quest nobody joins: its content and steps; never listed anew, a template, hidden, ended or removed.
         expect(w.tid("manage-step")).to_have_count(5)
@@ -2326,6 +2331,9 @@ def manage(browser, width, options, shots, errors, emails):
     # 2026-11-28).
     expect(admin.tid("admin").get_by_text("/projects/", exact=True)).to_be_visible()
     expect(admin.tid("share")).to_have_value("private")
+    # Its creator is in it until it is a template (since 2026-11-29).
+    expect(admin.tid("manage-member")).to_have_count(1)
+    expect(admin.tid("for-members")).to_be_visible()
     admin.tid("template").check()
     admin.tid("hide").check()
     admin.tid("save").click()
@@ -2337,6 +2345,11 @@ def manage(browser, width, options, shots, errors, emails):
     # A template has no listing: everyone finds it on Resources, and it stands in no list (since 2026-11-29).
     expect(admin.tid("share")).to_have_count(0)
     expect(admin.page.locator("input[name=recommended]")).to_have_count(0)
+    # Nobody is in it, its creator neither, who manages it still, and it keeps nothing for members (since
+    # 2026-11-29): beside Remove, no member goes with it.
+    for absent in ("manage-members", "for-members"):
+        expect(admin.tid(absent)).to_have_count(0)
+    expect(admin.tid("remove-what")).to_have_text("Letter-writing evening, with 1 task. It can’t be undone.")
     # Its task is nobody's and not done: its line in Manage has its number, and nothing of that.
     expect(admin.tid("manage-task").locator("span.grid")).to_have_text("1")
     expect(admin.tid("task-facts")).to_have_count(0)

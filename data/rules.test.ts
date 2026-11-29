@@ -1357,6 +1357,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       kind: 'quest',
       slug: 'questions',
       template: false,
+      left: [],
     })
     expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: lead.id } })
 
@@ -1364,6 +1365,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       kind: 'quest',
       slug: 'questions',
       template: false,
+      left: [],
     })
     expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: lead.id } })
   })
@@ -1407,6 +1409,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       kind: 'quest',
       slug: 'town-hall-questions',
       template: false,
+      left: [],
     })
     expect(await getGroup(stranger, 'town-halls')).toBeNull()
     expect(await getGroup(stranger, 'town-hall-questions')).toMatchObject({
@@ -1480,6 +1483,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       kind: 'quest',
       slug: 'start',
       template: false,
+      left: [],
     })
     expect(await getGroup(stranger, 'start')).toMatchObject({ hidden: false })
   })
@@ -1898,7 +1902,9 @@ describe('rule 17: an admin joins a stream or a national team at once, without a
     await createGroup({ ...VACANCY, slug: 'media' })
     await createGroup({ ...OPEN_QUEST, slug: 'share-the-video' })
     await createGroup({ ...GET_STARTED, slug: 'getting-started' })
-    for (const slug of ['media', 'share-the-video', 'getting-started', 'no-such-group']) {
+    // Nor a template, which nobody is in, also where it was joined by application (rule 30).
+    await createGroup({ kind: 'collab', byApplication: true, template: true, slug: 'rally' })
+    for (const slug of ['media', 'share-the-video', 'getting-started', 'rally', 'no-such-group']) {
       expect(await admitAdmin(admin, slug)).toBeNull()
     }
     expect((await getGroup(admin, 'share-the-video'))?.canJoin).toBe(false)

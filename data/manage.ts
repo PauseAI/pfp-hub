@@ -720,14 +720,18 @@ export async function setLead(person: Person, groupId: string, userId: string): 
  * joins). A quest nobody joins is never hidden (rule 11). Listing a project settles its request
  * to be listed, if one waits; making it a template takes that request away, as ending it does
  * (rule 35; since 2026-11-29), and leaves its listing and its place as they were, for when it
- * is no template again. Its lead is `setLead`'s. 'address-taken' if another group has the
- * address, null for anybody but an admin: each changes nothing.
+ * is no template again. Nobody is in a template (rule 30): making one also ends every
+ * membership of it, its creator's too, as Remove ends one (rule 38: an open task of theirs is
+ * open again), and its applications go (since 2026-11-29); no membership comes back when it is
+ * no template again. Returns where it now is, with whose membership ended (`left`), whose
+ * Discord roles the caller brings up to date. Its lead is `setLead`'s. 'address-taken' if
+ * another group has the address, null for anybody but an admin: each changes nothing.
  */
 export async function updateSettings(
   person: Person,
   groupId: string,
   { slug, hidden, listed, recommended, template, templateLine }: Partial<Settings>,
-): Promise<GroupPlace | 'address-taken' | null> {
+): Promise<(GroupPlace & { left: string[] }) | 'address-taken' | null> {
   if (!isAdmin(person)) return null
   const group = await prisma.group.findUnique({
     where: { id: groupId },
@@ -737,6 +741,13 @@ export async function updateSettings(
   const has = projectSettingsOf(group)
   const lists = has === 'all' ? listed : undefined
   const waiting = { kind: 'listing', groupId, status: 'pending' } as const
+  const makes = has !== null && template === true
+  const left = makes
+    ? await prisma.membership.findMany({
+        where: { groupId, status: 'member' },
+        select: { userId: true },
+      })
+    : []
   try {
     await prisma.$transaction([
       prisma.group.update({
@@ -758,7 +769,17 @@ export async function updateSettings(
             }),
           ]
         : []),
-      ...(has && template ? [prisma.request.deleteMany({ where: waiting })] : []),
+      ...(makes
+        ? [
+            prisma.request.deleteMany({ where: waiting }),
+            prisma.task.updateMany({
+              where: { groupId, done: false, assigneeId: { not: null } },
+              data: { assigneeId: null },
+            }),
+            // A manager goes with the membership (the cascade of `managers`).
+            prisma.membership.deleteMany({ where: { groupId } }),
+          ]
+        : []),
     ])
   } catch (error) {
     // P2002: the address is another group's. P2025: the group has just been removed.
@@ -770,6 +791,7 @@ export async function updateSettings(
     kind: group.kind,
     slug: slug ?? group.slug,
     template: (has ? template : undefined) ?? group.template,
+    left: left.map(({ userId }) => userId),
   }
 }
 

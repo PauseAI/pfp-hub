@@ -27,9 +27,11 @@ import {
 // `makeLocalGroup` of data/manage.ts (a community's lead, made in Manage or accepted with its
 // application: data/requests.ts); it ends in `undoDecision` (Undo of an acceptance: rejecting someone accepted
 // is Undo, then Reject), in `removeMember` (Remove, beside a member in Manage), in `leave`
-// (Leave, at the foot of the group's page) and with the group in `removeGroup`. After each the
-// actions bring the person's Discord roles up to date (lib/discord.ts). It also ends with the
-// person (data/deletion.ts), whose roles are taken away before. A quest nobody joins has no
+// (Leave, at the foot of the group's page), with the group in `removeGroup`, and every one of
+// a project that is made a template in `updateSettings` of data/manage.ts (rule 30: nobody is
+// in a template; since 2026-11-29). After each the actions bring the person's Discord roles up
+// to date (lib/discord.ts). It also ends with the person (data/deletion.ts), whose roles are
+// taken away before. A quest nobody joins has no
 // memberships: whom it enrolls is in it (rule 7); an accepted vacancy makes nobody a member of
 // anything and has no channel. With a membership end the person's open tasks, and with a
 // team's what they are in of the team's projects (rule 38: `ending`). Whoever is accepted into
@@ -420,8 +422,8 @@ function invite(userId: string, acceptedAs?: string, db: Db = prisma) {
 /**
  * Rule 17: an admin joins what is joined by application (a project, a national team) at once,
  * without one, whatever they were in it before. Returns the group; null, changing nothing,
- * for anybody else and for anything else. Their Discord role begins (the caller's
- * `syncRolesLogged`).
+ * for anybody else and for anything else, a template among it, which nobody is in (rule 30).
+ * Their Discord role begins (the caller's `syncRolesLogged`).
  */
 export async function admitAdmin(
   person: Person,
@@ -429,7 +431,7 @@ export async function admitAdmin(
 ): Promise<{ kind: GroupKind; slug: string } | null> {
   if (!isAdmin(person)) return null
   const group = await prisma.group.findFirst({
-    where: { slug, ...LEAVABLE, byApplication: true },
+    where: { slug, ...LEAVABLE, byApplication: true, template: false },
     select: { id: true, kind: true, slug: true },
   })
   if (!group) return null

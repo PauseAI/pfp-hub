@@ -316,7 +316,10 @@ export type ProjectPage = Omit<ProjectCard, 'steps'> &
      * for a template, which nobody is in (rule 30).
      */
     members: { id: string; name: string }[] | null
-    /** Null unless the person is a member or manages it (rule 31). */
+    /**
+     * Null unless the person is a member or manages it (rule 31), and of a template, which
+     * keeps nothing for members (since 2026-11-29).
+     */
     instructions: string | null
     /**
      * The Discord channel its members have: its own where it is listed for everyone, its
@@ -363,8 +366,9 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
   const { memberships, requests, steps, tasks, team, managers: _managers, ...rest } = row
   const { leadId, creatorId, teamId: _teamId, template, instructions, ...page } = rest
   const { discordChannelId: _channel, discordRoleId: _role, ...shownPage } = page
-  // Nobody is in a template (rule 30): whoever was in it before it was made one, its creator
-  // among them, has no part in it here, and its page is read, not joined.
+  // Nobody is in a template (rule 30): making one ends its memberships (since 2026-11-29;
+  // before, whoever was in it, its creator among them, kept a membership without part in it),
+  // and its page is read, not joined.
   const status = template ? null : statusIn(row, memberships, enrolled)
   const membership = status === 'rejected' ? null : status
   const isMember = membership === 'member'
@@ -414,7 +418,7 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
     mine: membership !== null || leadId === person.id || creatorId === person.id || own.length > 0,
     waiting: manages ? ((await countWaiting([row.id])).get(row.id) ?? 0) : null,
     members: members && members.map(({ user }) => user),
-    instructions: isMember || manages ? instructions : null,
+    instructions: !template && (isMember || manages) ? instructions : null,
     discord: !joined
       ? null
       : carriesDiscord(row)

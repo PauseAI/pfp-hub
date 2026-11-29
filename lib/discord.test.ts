@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { takeOut } from '@/data/hub'
+import { updateSettings } from '@/data/manage'
 import { applyTo, decide, joinOpen, leave } from '@/data/memberships'
 import { prisma } from '@/data/prisma'
 import { decideGroupRequest } from '@/data/requests'
@@ -387,15 +388,21 @@ describe('a project that is listed, and one that is listed no more (Spec 17)', (
     expect(members.get(USER)).toEqual([OTHER_ROLE, discordRoleId])
     expect(roles.size).toBe(2)
 
-    // Made a template, which nobody is in (since 2026-11-29): its listing stays as it was, and
-    // carries nothing until it is no template again; the channel stays.
-    await prisma.group.update({ where: { id: project.id }, data: { template: true } })
+    // Made a template in its Manage, which nobody is in (since 2026-11-29): its listing stays as
+    // it was, and carries nothing until it is no template again; the channel stays. Whoever was
+    // in it is no more, and loses the role (the action's `syncRolesLogged` of `left`).
+    const admin = await createPerson({ isAdmin: true })
+    const made = await updateSettings(admin, project.id, { template: true })
+    expect(made).toMatchObject({ left: [person.id] })
     await syncGroupLogged(project.id)
+    await syncRoles(person.id)
     expect(members.get(USER)).toEqual([OTHER_ROLE])
     expect(channels.has(discordChannelId!)).toBe(true)
-    await prisma.group.update({ where: { id: project.id }, data: { template: false } })
+    // No template again, it carries its role and channel again, with nobody in it to hold them.
+    await updateSettings(admin, project.id, { template: false })
     await syncGroupLogged(project.id)
-    expect(members.get(USER)).toEqual([OTHER_ROLE, discordRoleId])
+    expect(members.get(USER)).toEqual([OTHER_ROLE])
+    expect((await groupRow(project.id)).discordRoleId).toBe(discordRoleId)
     expect(roles.size).toBe(2)
   })
 })
