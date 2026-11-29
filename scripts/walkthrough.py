@@ -769,6 +769,8 @@ def teams_checks(w, state, path):
         expect(w.page.locator("input[name=town]")).to_have_value("Albuquerque")
         expect(w.tid("community-form")).to_contain_text("for a Pause")
         expect(w.tid("community-form")).not_to_contain_text("People for a Pause")
+        # Since 2026-11-29 its state too, the person's own: the group stands at its town's middle (lib/places.ts).
+        expect(w.tid("state")).to_have_value("NM")
     if state == "accepted" and path == "/teams/comms":
         # P 19: whoever is not in it reads what it does and who is in it, and has the way in; nothing of its members'.
         expect(w.tid("apply")).to_have_attribute("href", "/teams/comms/apply")

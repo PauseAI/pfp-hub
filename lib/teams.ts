@@ -1,5 +1,6 @@
 import type { NewCommunity } from '@/data/teams'
 import { lines, markdown, oneLine, refuse } from './text'
+import { isState } from './zip'
 
 // What the forms of the tab Teams may hold (P 18, 19). The forms tell the browser the same,
 // so only a request no form sent comes back.
@@ -15,13 +16,20 @@ export function communityName(town: string): string {
 }
 
 /**
- * "Create your local group": the town, and a description if they like. Null without a town;
- * `why` says why not.
+ * "Create your local group": the town, its state (a two-letter code; since 2026-11-29), and a
+ * description if they like. A form without the state, opened before it had one, gives none: the
+ * creator's own is taken. Null without a town, or with a state the hub does not know; `why`
+ * says why not.
  */
 export function readCommunity(form: FormData, why: string[] = []): NewCommunity | null {
   const town = oneLine(form.get('town'))
+  const state = form.has('state') ? oneLine(form.get('state')) : null
   const description = markdown(form.get('description'))
-  return refuse(why, [!town && 'The town is empty.']) ? null : { town, description }
+  const refused = refuse(why, [
+    !town && 'The town is empty.',
+    state !== null && !isState(state) && 'The state is not picked.',
+  ])
+  return refused ? null : { town, state, description }
 }
 
 /**

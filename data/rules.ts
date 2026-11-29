@@ -213,8 +213,9 @@ import type { Person } from './people'
  *     with one click (a community, a local group: 7), a lead who is named and an admin who
  *     joins (17) are team members at once.
  * 42. Anyone in the hub who is in no local team, a community or a group, creates a local
- *     community: named after its town, placed at their own ZIP code, joined with one click
- *     (7). They are its creator and a member.
+ *     community: named after its town, placed at its town in the state they name (since
+ *     2026-11-29), or at their own ZIP code where the Census knows no such town, joined with one
+ *     click (7). They are its creator and a member.
  * 43. A member of a local community asks that it become a local group, naming one of its
  *     members, who is in the hub, to lead it, and saying what it has done: the request waits
  *     for the admins, one at a time, and is sent again after a refusal.
