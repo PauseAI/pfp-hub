@@ -1,12 +1,12 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { FormActions, FormCard, NOT_BLANK, TextArea, TextField } from '@/components/form'
+import { FormActions, FormCard, NOT_BLANK, NotSaved, TextArea, TextField } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { button, Crumb, PageHead, quietAction } from '@/components/ui'
 import { listTeams } from '@/data/teams'
-import { TEXT_MAX } from '@/lib/manage'
+import { keptFor } from '@/lib/kept'
 import { requireInHub } from '@/lib/session'
-import { COMMUNITY_SUFFIX, TOWN_MAX } from '@/lib/teams'
+import { COMMUNITY_SUFFIX } from '@/lib/teams'
 import { placeOf, townOfZip } from '@/lib/zip'
 import { createLocalCommunity } from '../actions'
 
@@ -15,11 +15,18 @@ import { createLocalCommunity } from '../actions'
 // and a description if they like. The town is filled in
 // with the person's own, unless a local group of that town exists already. "Create local
 // group" makes it, a forming one (the data's local community), and opens its page. Whoever is
-// in a local group has no way here.
+// in a local group has no way here. A form that was not saved comes back as it was sent
+// (`?kept=`, lib/kept.ts), and to whoever has joined a local group meanwhile, to copy.
+const TEXTS = { town: 'Town', description: 'Description' }
+
 export default async function NewCommunityPage({ searchParams }: PageProps<'/teams/new'>) {
   const person = await requireInHub()
   const { local, inLocal } = await listTeams(person)
-  if (inLocal) redirect('/teams')
+  const kept = keptFor(person, (await searchParams).kept)
+  if (inLocal) {
+    if (kept) return <NotSaved person={person} kept={kept} fields={TEXTS} />
+    redirect('/teams')
+  }
   const town = person.zip ? townOfZip(person.zip) : null
   const taken = local.some((team) => team.place === placeOf(person))
 
@@ -27,27 +34,23 @@ export default async function NewCommunityPage({ searchParams }: PageProps<'/tea
     <HubFrame person={person} tab="teams">
       <Crumb href="/teams">Teams</Crumb>
       <PageHead title="Create your local group" />
-      <FormCard
-        action={createLocalCommunity}
-        notice={(await searchParams).error ? 'Name the town.' : undefined}
-        testId="community-form"
-      >
+      <FormCard action={createLocalCommunity} kept={kept} testId="community-form">
         <TextField
           name="town"
-          label="Town"
+          label={TEXTS.town}
           after={COMMUNITY_SUFFIX}
           defaultValue={town && !taken ? town : ''}
+          kept={kept}
           required
           pattern={NOT_BLANK}
-          maxLength={TOWN_MAX}
         />
         <TextArea
           name="description"
-          label="Description"
+          label={TEXTS.description}
           defaultValue=""
+          kept={kept}
           optional
           rows={3}
-          maxLength={TEXT_MAX}
           markdown
           testId="description"
         />

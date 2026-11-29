@@ -7,7 +7,7 @@ import { getManaged } from '@/data/manage'
 import { listAddable, listMembers } from '@/data/memberships'
 import { isTeam } from '@/lib/kinds'
 import { addMemberPath, managePath, profilePath } from '@/lib/links'
-import { NAME_MAX, readSought } from '@/lib/profile'
+import { readSought } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 import { placeOf } from '@/lib/zip'
 import { addToTeam } from '../actions'
@@ -42,14 +42,7 @@ export default async function AddMemberPage({
         data-testid="find-member"
       >
         <div className="min-w-0 flex-1 basis-[220px]">
-          <TextField
-            name="name"
-            label="Name"
-            defaultValue={name}
-            required
-            pattern={NOT_BLANK}
-            maxLength={NAME_MAX}
-          />
+          <TextField name="name" label="Name" defaultValue={name} required pattern={NOT_BLANK} />
         </div>
         <button className={button.ink} data-testid="find">
           Find

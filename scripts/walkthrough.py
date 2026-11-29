@@ -1899,6 +1899,45 @@ def manage(browser, width, options, shots, errors, emails):
     creator.tid("edit").click()
     expect(creator.tid("task-steps-field")).to_have_value("Pick the design\nOrder them from the cheaper shop")
     expect(creator.page.locator("input[name=due]")).to_have_value(due.isoformat())
+    # A save that the hub refuses gives back what was typed (the vault's item "keep what was typed when a hub form refuses
+    # a save"): here the project has ended while the form stood open, so the form cannot be shown again, and what was
+    # typed stands to copy. A step is as long as it is written (since 2026-11-29: before, 200 characters at most).
+    long_step = "Ask " + "the shop " * 30 + "for a quote, and the price of a second run"
+    how_to = "From the cheaper shop, once both have answered."
+    # What one Save cannot take (1 MB, Next's limit on a request) stays in the form, saying so, and nothing is sent.
+    creator.tid("task-body").evaluate("(field) => { field.value = 'word '.repeat(220000) }")
+    creator.tid("save-task").click()
+    expect(creator.tid("task-form").get_by_test_id("too-much")).to_contain_text("this form holds 1.1 MB")
+    expect(creator.page).to_have_url(re.compile(r"/manage/t-shirts-and-stickers/task\?id=[^&]+$"))
+    assert len(creator.tid("task-body").input_value()) == 1_100_000
+    creator.tid("task-body").fill(how_to)
+    creator.tid("task-steps-field").fill("Pick the design\n" + long_step)
+    other = creator.context.new_page()
+    other.goto(URL + "/manage/t-shirts-and-stickers")
+    other.get_by_test_id("end").locator("summary").click()
+    other.get_by_test_id("end-done").click()
+    expect(other.get_by_test_id("ended")).to_contain_text("Done")
+    creator.tid("save-task").click()
+    expect(creator.page).to_have_url(re.compile(r"/manage/t-shirts-and-stickers/task\?id=[^&]+&kept="))
+    expect(creator.tid("notice")).to_contain_text("Nothing was saved.")
+    expect(creator.tid("refused")).to_have_text("The project has ended.")
+    texts = creator.tid("kept-texts")
+    expect(texts.locator("textarea[name=body]")).to_have_value(how_to)
+    expect(texts.locator("textarea[name=steps]")).to_have_value("Pick the design\n" + long_step)
+    creator.shot("manage-task-not-saved")
+    other.get_by_test_id("reopen").click()
+    expect(other.get_by_test_id("end")).to_be_visible()
+    other.close()
+    # Open again, the same is saved, the long step whole.
+    creator.goto("/projects/t-shirts-and-stickers/4")
+    creator.tid("edit").click()
+    creator.tid("task-body").fill(how_to)
+    creator.tid("task-steps-field").fill("Pick the design\n" + long_step)
+    creator.tid("save-task").click()
+    expect(creator.page).to_have_url(URL + "/projects/t-shirts-and-stickers/4")
+    expect(creator.tid("how-to")).to_have_text(how_to)
+    expect(creator.tid("task-step")).to_have_text([long_step])
+    creator.tid("edit").click()
     creator.tid("task-steps-field").fill("Pick the design\nAsk Priya which shop\nOrder them from the cheaper shop")
     creator.tid("save-task").click()
     expect(creator.page).to_have_url(URL + "/projects/t-shirts-and-stickers/4")

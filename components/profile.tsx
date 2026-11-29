@@ -2,9 +2,9 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import type { Profile } from '@/data/profiles'
 import { firstNameOf } from '@/lib/format'
+import type { Kept } from '@/lib/kept'
 import { TEAM_ROLES } from '@/lib/kinds'
 import { groupPath } from '@/lib/links'
-import { NAME_MAX } from '@/lib/profile'
 import { TextField } from './form'
 import { kindLine } from './group-cards'
 import { Facts, Initials, Interests, StandingChip } from './person'
@@ -154,25 +154,39 @@ export function MoreAnswers({
   )
 }
 
-export function NameField({ defaultValue }: { defaultValue: string }) {
+/**
+ * The fields of name and ZIP code; as they were typed, of a form that came back (`kept`). A
+ * name is as long as it is, but a signup's (`maxLength`: lib/join.ts, `SIGNUP_NAME_MAX`).
+ */
+export function NameField({
+  defaultValue,
+  kept,
+  maxLength,
+}: {
+  defaultValue: string
+  kept?: Kept | null
+  maxLength?: number
+}) {
   return (
     <TextField
       name="name"
       label="Name"
       defaultValue={defaultValue}
+      kept={kept}
       required
       autoComplete="name"
-      maxLength={NAME_MAX}
+      maxLength={maxLength}
     />
   )
 }
 
-export function ZipField({ defaultValue }: { defaultValue: string }) {
+export function ZipField({ defaultValue, kept }: { defaultValue: string; kept?: Kept | null }) {
   return (
     <TextField
       name="zip"
       label="ZIP code"
       defaultValue={defaultValue}
+      kept={kept}
       required
       autoComplete="postal-code"
       inputMode="numeric"

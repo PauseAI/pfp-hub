@@ -16,14 +16,11 @@ import { firstNameOf } from './format'
 import { isProject } from './kinds'
 import { groupPath, managePath, START_A_GROUP_SLUG } from './links'
 import { mark } from './manage'
-import { lines } from './text'
+import { lines, refuse } from './text'
 
 // Applying and its review (Spec 14, 16, 18): what an apply form may hold, and the emails that
 // follow an application and a decision. The actions send them after the response (`after()`):
 // an email that fails is logged and changes nothing that was saved.
-
-/** What an application's text, and each answer of one, may be long: far above any real one. */
-export const APPLICATION_MAX = 5_000
 
 /**
  * What a group's apply page asks (Spec 14): the questions its lead or an admin set in Manage,
@@ -59,32 +56,35 @@ export function answerField(question: string): string {
   return `answer.${mark(question)}`
 }
 
-const fits = (text: string) => Array.from(text).length <= APPLICATION_MAX
-
 /**
  * The apply form: the one text, or where the group has questions an answer to each, plain
  * like everything people write about themselves; for a project also the ticked commitment.
  * Null unless all of it is there: only a question that says "(optional)" may be left
- * unanswered.
+ * unanswered. `why` says why not, a line for each.
  */
 export function readApplication(
   group: { kind: GroupKind; questions: string },
   form: FormData,
+  why: string[] = [],
 ): { text: string | null; answers: Answer[] } | null {
-  if (isProject(group.kind) && form.get('commit') !== 'on') return null
   const questions = questionsOf(group)
-  if (questions.length === 0) {
-    const text = lines(form.get('text'))
-    return text && fits(text) ? { text, answers: [] } : null
-  }
+  const text = lines(form.get('text'))
   const answers = questions.map((question) => ({
     question,
     answer: lines(form.get(answerField(question))),
   }))
-  const sound = answers.every(
-    ({ question, answer }) => fits(answer) && (answer !== '' || isOptional(question)),
-  )
-  return sound ? { text: null, answers } : null
+  const asked = questions.length > 0
+  const refused = refuse(why, [
+    ...(asked
+      ? answers.map(
+          ({ question, answer }) =>
+            answer === '' && !isOptional(question) && `“${question}” has no answer.`,
+        )
+      : [text === '' && 'Your answer is empty.']),
+    isProject(group.kind) && form.get('commit') !== 'on' && 'The box to commit is not ticked.',
+  ])
+  if (refused) return null
+  return asked ? { text: null, answers } : { text, answers: [] }
 }
 
 async function send(what: string, email: Parameters<typeof sendEmail>[0]): Promise<void> {

@@ -1,24 +1,28 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { FormActions, FormCard, Marks, NOT_BLANK, TextField } from '@/components/form'
+import { FormActions, FormCard, Marks, NOT_BLANK, NotSaved, TextField } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { button, Crumb, PageHead, quietAction } from '@/components/ui'
 import { getResources } from '@/data/resources'
-import { NAME_MAX } from '@/lib/manage'
+import { keptFor } from '@/lib/kept'
 import { requireInHub } from '@/lib/session'
 import { deleteSection, saveSection } from '../actions'
 
 // A section's form, for admins (rule 16), from the Resources page's Edit: its name. With `?id=` the
 // section of that id, to rename or to remove with its resources; without, a new one at the end
-// of the page. Anybody else finds nothing.
+// of the page. Anybody else finds nothing. A form that was not saved comes back as it was sent
+// (`?kept=`, lib/kept.ts), and where the section is gone, to copy.
 export default async function SectionFormPage({
   searchParams,
 }: PageProps<'/resources/edit/section'>) {
   const person = await requireInHub()
-  if (!person.isAdmin) notFound()
-  const [sections, { id, error }] = await Promise.all([getResources(person), searchParams])
+  const [sections, { id, kept: keptId }] = await Promise.all([getResources(person), searchParams])
+  const kept = keptFor(person, keptId)
   const section = sections?.find((one) => one.id === id)
-  if (id !== undefined && !section) notFound()
+  if (!person.isAdmin || (id !== undefined && !section)) {
+    if (kept) return <NotSaved person={person} kept={kept} fields={{ name: 'Name' }} />
+    notFound()
+  }
   const back = section ? `/resources/edit#section-${section.id}` : '/resources/edit'
   const count = section?.resources.length ?? 0
 
@@ -26,24 +30,20 @@ export default async function SectionFormPage({
     <HubFrame person={person}>
       <Crumb href={back}>Manage</Crumb>
       <PageHead title={section ? section.name : 'New section'} />
-      <FormCard
-        action={saveSection}
-        notice={error ? 'Give it a name.' : undefined}
-        testId="section-form"
-      >
+      <FormCard action={saveSection} kept={kept} testId="section-form">
         {section && (
           <>
             <input type="hidden" name="id" value={section.id} />
-            <Marks of={{ name: section.name }} />
+            <Marks of={{ name: section.name }} kept={kept} />
           </>
         )}
         <TextField
           name="name"
           label="Name"
           defaultValue={section?.name ?? ''}
+          kept={kept}
           required
           pattern={NOT_BLANK}
-          maxLength={NAME_MAX}
         />
         <FormActions>
           <button className={button.ink} data-testid="save">

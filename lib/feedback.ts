@@ -1,13 +1,14 @@
 import type { FeedbackKind } from '@/generated/prisma/client'
 import { lines, oneLine } from './text'
 
-// The feedback button (components/feedback.tsx): what its form may hold.
+// The feedback button (components/feedback.tsx): what its form may hold. Its text, as long as
+// it is (since 2026-11-29: before, 2,000 characters at most).
 
-export const FEEDBACK_MAX = 2000
 /** What one person sends in a day; more is refused (data/feedback.ts). */
 export const FEEDBACK_PER_DAY = 5
 /** Emails to the admins of feedback that came in, hub-wide, in a day: a flood is read in the hub. */
 export const FEEDBACK_MAILS_PER_DAY = 20
+/** The page it was sent from, which the form sends, not its writer. */
 const PAGE_MAX = 300
 // A path of the hub, and only that: no `//` or `\\` after the first slash, which a browser
 // would take for another site.
@@ -33,7 +34,7 @@ export function readFeedback(form: FormData): FeedbackContent | null {
   const kind = oneLine(form.get('kind'))
   const text = lines(form.get('text'))
   if (!Object.hasOwn(FEEDBACK_KINDS, kind)) return null
-  if (!text || Array.from(text).length > FEEDBACK_MAX) return null
+  if (!text) return null
   const page = oneLine(form.get('page'))
   return {
     kind: kind as FeedbackKind,

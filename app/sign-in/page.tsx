@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { keptFor } from '@/lib/kept'
 import { pageAfterSignIn, withNext } from '@/lib/links'
 import { signsInLocally } from '@/lib/local-sign-in'
 import { currentPerson } from '@/lib/session'
@@ -10,9 +11,10 @@ const notices: Record<string, string> = {
 }
 
 // `next` is the page the visitor asked for (`requirePerson` sends them here with it): the
-// emailed link leads on to it, and whoever is signed in already goes there at once.
+// emailed link leads on to it, and whoever is signed in already goes there at once. A request
+// that was refused comes back with the address as it was typed (`?kept=`, lib/kept.ts).
 export default async function SignInPage({ searchParams }: PageProps<'/sign-in'>) {
-  const { sent, deleted, error, next: asked } = await searchParams
+  const { sent, deleted, error, next: asked, kept } = await searchParams
   const next = pageAfterSignIn(asked)
   if (await currentPerson()) redirect(next)
   // `npm run local`: signed in at once as the seed's admin (lib/local-sign-in.ts).
@@ -35,7 +37,11 @@ export default async function SignInPage({ searchParams }: PageProps<'/sign-in'>
         typeof error === 'string' && Object.hasOwn(notices, error) ? notices[error] : undefined
       }
     >
-      <LinkRequestForm label="Email me a sign-in link" next={next} />
+      <LinkRequestForm
+        label="Email me a sign-in link"
+        next={next}
+        email={keptFor(null, kept)?.value('email')}
+      />
       <SignUpLine />
     </SignInFrame>
   )

@@ -6,6 +6,16 @@
 const sound = (value: unknown): string =>
   typeof value === 'string' || typeof value === 'number' ? String(value).toWellFormed() : ''
 
+/**
+ * A form's reader lists its checks, each a reason to refuse the form or `false` (`null`) where
+ * it holds: `refuse` says in `why` each that is one, and whether there was any.
+ */
+export function refuse(why: string[], reasons: (string | false | null)[]): boolean {
+  const said = reasons.filter((reason) => typeof reason === 'string')
+  why.push(...said)
+  return said.length > 0
+}
+
 /** One line: every run of white space and control characters becomes one space. */
 export function oneLine(value: unknown): string {
   return sound(value)
@@ -27,8 +37,7 @@ export function lines(value: unknown): string {
 /**
  * A text in markdown, as a lead or the core team writes it in Manage: but for the empty lines
  * before and after it, it stays as it was typed (a list within a list is indented, two spaces
- * end a line). Never longer than what was typed, so that a text the browser let through for
- * its length is not refused here.
+ * end a line).
  */
 export function markdown(value: unknown): string {
   const typed = sound(value)

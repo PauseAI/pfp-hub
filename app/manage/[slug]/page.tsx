@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import { Marks } from '@/components/form'
+import { Marks, NotSaved, Refused } from '@/components/form'
+import { SizeCheck } from '@/components/size-check'
 import { EventMark } from '@/components/group-cards'
 import { MoreAnswers } from '@/components/profile'
 import { HubFrame } from '@/components/hub-frame'
@@ -9,6 +10,7 @@ import { Icon } from '@/components/icon'
 import {
   AdminFields,
   ContentBlocks,
+  LABELS,
   Notice,
   noticeOf,
   ResourcesBlock,
@@ -36,6 +38,7 @@ import {
   minutesLabel,
   removalLabel,
 } from '@/lib/format'
+import { keptFor } from '@/lib/kept'
 import { hasLead, hasSteps, isProject, isTeam } from '@/lib/kinds'
 import { groupPath, profilePath } from '@/lib/links'
 import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
@@ -95,19 +98,28 @@ import {
 //
 // Discord: Admin names the channel the group has, and takes the link or id of one that exists
 // already to use in its place (lib/discord.ts). Why a form came back stands where its fields
-// are: at the top for the content, in Admin for what admins set, where the page then opens.
+// are: at the top for a form that was not saved, which shows again as it was typed (`?kept=`,
+// lib/kept.ts); in Admin for what admins set, where the page then opens, the content being
+// saved and what Admin had as it was typed. Whoever may no longer manage it finds what they
+// typed to copy (`NotSaved`).
 
 export default async function ManagePage({ params, searchParams }: PageProps<'/manage/[slug]'>) {
   const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
-  if (!group) notFound()
-  const { error } = await searchParams
-  // Why the form came back: the content's reason at the top, what admins set in Admin.
+  const { error, kept: keptId } = await searchParams
+  const kept = keptFor(person, keptId)
+  if (!group) {
+    if (kept) return <NotSaved person={person} kept={kept} fields={LABELS} />
+    notFound()
+  }
+  // Why a value of Admin was not taken.
   const notices = [error]
     .flat()
     .map((one) => noticeOf(one, group))
     .filter((notice) => notice !== null)
-  const atTop = error === 'content'
+  // A form that was not saved comes back whole; after a value of Admin was not taken, the
+  // content stands as it was saved, and Admin as it was typed.
+  const keptContent = kept && kept.said.length > 0 ? kept : null
   // A vacancy has applicants and no members; whom a quest nobody joins enrolls is in it (rule 7).
   // A community's member, who edits its texts alone, has none of the rest (rule 39).
   const members =
@@ -159,12 +171,12 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         {/* The first button of a form is what Enter in a field presses: Save, not a step's line. */}
         <button className="sr-only" tabIndex={-1} aria-hidden="true" />
         <Marks
-          of={{
-            ...Object.fromEntries(fields.map((field) => [field, group[field]])),
-            ...settings,
-          }}
+          kept={keptContent}
+          of={Object.fromEntries(fields.map((field) => [field, group[field]]))}
         />
-        {atTop && <Notice>{notices[0]}</Notice>}
+        <Marks kept={kept} of={settings} />
+        <Refused kept={keptContent} className="mb-5" />
+        <SizeCheck className="mb-5" />
 
         {applications && (
           <Applications
@@ -201,12 +213,13 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         <ContentBlocks
           group={group}
           fields={resourcesBelow ? fields.filter((field) => field !== 'resources') : fields}
+          kept={keptContent}
         />
 
         {hasSteps(group.kind) && <Steps group={group} />}
         {reports && reports.length > 0 && <Reports reports={reports} />}
         {tasks && <Tasks tasks={tasks} members={members ?? []} template={group.template} />}
-        {resourcesBelow && <ResourcesBlock group={group} />}
+        {resourcesBelow && <ResourcesBlock group={group} kept={keptContent} />}
 
         {ends && (
           <section id="end" className="mt-9 scroll-mt-24" data-testid="manage-end">
@@ -248,13 +261,16 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
 
         {person.isAdmin && (
           <Block title="Admin" id="admin" testId="admin">
-            {!atTop && notices.map((notice) => <Notice key={notice}>{notice}</Notice>)}
+            {notices.map((notice) => (
+              <Notice key={notice}>{notice}</Notice>
+            ))}
             <AdminFields
               group={group}
               slug={group.slug}
               discord={channel}
               project={project}
               hidden={group.hidden}
+              kept={kept}
             />
             {group.removal && (
               <details className="mt-5" data-testid="remove">

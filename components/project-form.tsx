@@ -1,11 +1,12 @@
 import Link from 'next/link'
 import { createProject } from '@/app/projects/actions'
 import type { Template } from '@/data/projects'
-import { NAME_MAX, TEXT_MAX } from '@/lib/manage'
+import type { Kept } from '@/lib/kept'
 import { SHARE } from '@/lib/projects'
-import { Choice, FormActions, NOT_BLANK, TextArea, TextField } from './form'
+import { Choice, FormActions, NOT_BLANK, Refused, TextArea, TextField } from './form'
 import { KIND } from './group-cards'
 import { Markdown } from './markdown'
+import { SizeCheck } from './size-check'
 import { TemplatePicker } from './template-picker'
 import { button, Chip, Folded, quietAction } from './ui'
 
@@ -13,6 +14,13 @@ const LABEL = 'text-[17px] font-bold'
 
 /** A team whose project it may be, as the form names it. */
 type TeamChoice = { slug: string; name: string }
+
+/** The form's texts, by name, with their labels; what stands to copy of one that came back. */
+export const PROJECT_TEXTS = {
+  name: 'Name',
+  description: 'Description',
+  questions: 'Questions for applicants, one per line',
+}
 
 /**
  * The form that creates a project (P 15.4; rule 33), on "Create a project" and wherever else
@@ -22,7 +30,7 @@ type TeamChoice = { slug: string; name: string }
  * resources it brings along; its kind is the template's. `picked` is picked from the start:
  * "Use this template" on its page. Whoever picks "By application" can set the questions an
  * applicant answers. Its last field says who it is shared with (`Share`). `back` is where
- * Cancel leads.
+ * Cancel leads. One that was not saved comes back as it was sent (`kept`, lib/kept.ts).
  */
 export function ProjectForm({
   templates,
@@ -30,7 +38,7 @@ export function ProjectForm({
   teams = [],
   team,
   back,
-  notice,
+  kept,
 }: {
   templates: Template[]
   /** The address of the template picked from the start. */
@@ -40,20 +48,17 @@ export function ProjectForm({
   /** The team it is a project of, picked and fixed: "Create team project" on its page. */
   team?: TeamChoice
   back: string
-  notice?: string
+  kept?: Kept | null
 }) {
-  const start = templates.find(({ slug }) => slug === picked)
+  const start = templates.find(({ slug }) => slug === (kept?.value('template') ?? picked))
   return (
     <form
       action={createProject}
       className="flex flex-col gap-5 panel p-[18px] sm:p-6"
       data-testid="create-project-form"
     >
-      {notice && (
-        <p role="status" className="border-l-4 border-red pl-3 font-bold" data-testid="notice">
-          {notice}
-        </p>
-      )}
+      <Refused kept={kept} />
+      <SizeCheck />
       {templates.length > 0 && (
         <TemplatePicker
           templates={templates.map((template) => ({
@@ -70,11 +75,11 @@ export function ProjectForm({
       )}
       <TextField
         name="name"
-        label="Name"
+        label={PROJECT_TEXTS.name}
         defaultValue={start?.name ?? ''}
+        kept={kept}
         required
         pattern={NOT_BLANK}
-        maxLength={NAME_MAX}
       />
       <Choice
         name="kind"
@@ -84,15 +89,16 @@ export function ProjectForm({
           collab: `${KIND.collab}: people work on one goal`,
         }}
         defaultValue={start?.kind ?? null}
+        kept={kept}
         hidden={start !== undefined}
         testId="kind"
       />
       <TextArea
         name="description"
-        label="Description"
+        label={PROJECT_TEXTS.description}
         defaultValue={start?.description ?? ''}
+        kept={kept}
         rows={3}
-        maxLength={TEXT_MAX}
         markdown
         testId="description"
       />
@@ -102,21 +108,22 @@ export function ProjectForm({
           legend="Joining"
           options={{ open: 'Anyone can join', application: 'By application' }}
           defaultValue="open"
+          kept={kept}
           testId="join"
         />
         <div className="hidden group-has-[[value=application]:checked]:block">
           <TextArea
             name="questions"
-            label="Questions for applicants, one per line"
+            label={PROJECT_TEXTS.questions}
             defaultValue=""
+            kept={kept}
             optional
             rows={3}
-            maxLength={TEXT_MAX}
             testId="questions"
           />
         </div>
       </div>
-      <Share teams={teams} team={team} />
+      <Share teams={teams} team={team} kept={kept} />
       <FormActions>
         <button className={button.primary} data-testid="create">
           Create project
@@ -136,8 +143,16 @@ export function ProjectForm({
  * teams, whose page it then stands on. From a team's page that team, picked and fixed: the list
  * shows it, and the form sends it.
  */
-function Share({ teams, team }: { teams: TeamChoice[]; team?: TeamChoice }) {
-  const value = team ? `${SHARE.team}${team.slug}` : SHARE.private
+function Share({
+  teams,
+  team,
+  kept,
+}: {
+  teams: TeamChoice[]
+  team?: TeamChoice
+  kept?: Kept | null
+}) {
+  const value = team ? `${SHARE.team}${team.slug}` : (kept?.value('share') ?? SHARE.private)
   return (
     <div className="flex flex-col gap-1.5" data-field="share">
       <label htmlFor="share" className={LABEL}>

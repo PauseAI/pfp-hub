@@ -1,10 +1,10 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { FormActions, FormCard, Marks, NOT_BLANK, TextField } from '@/components/form'
+import { FormActions, FormCard, Marks, NOT_BLANK, NotSaved, TextField } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { button, Crumb, PageHead, quietAction } from '@/components/ui'
 import { getResources } from '@/data/resources'
-import { LINE_MAX, NAME_MAX, URL_MAX } from '@/lib/manage'
+import { keptFor } from '@/lib/kept'
 import { requireInHub } from '@/lib/session'
 import { deleteResource, saveResource } from '../actions'
 
@@ -12,37 +12,43 @@ import { deleteResource, saveResource } from '../actions'
 // link (a page of the web or of the hub) and a line on it. With `?id=` the
 // resource of that id, to change, to move into another section or to remove; without, a new
 // one at the end of the section `?section=` names, or of the first. Anybody else finds nothing.
+// A form that was not saved comes back as it was sent (`?kept=`, lib/kept.ts), and where the
+// resource is gone, to copy.
+const TEXTS = { title: 'Title', url: 'Link', description: 'Description' }
+
 export default async function ResourceFormPage({
   searchParams,
 }: PageProps<'/resources/edit/resource'>) {
   const person = await requireInHub()
-  if (!person.isAdmin) notFound()
-  const [sections, { id, section: asked, error }] = await Promise.all([
+  const [sections, { id, section: asked, kept: keptId }] = await Promise.all([
     getResources(person),
     searchParams,
   ])
-  if (!sections?.length) notFound()
-  const resource = sections
+  const kept = keptFor(person, keptId)
+  const resource = (sections ?? [])
     .flatMap(({ id: sectionId, resources }) => resources.map((one) => ({ ...one, sectionId })))
     .find((one) => one.id === id)
-  if (id !== undefined && !resource) notFound()
+  if (!person.isAdmin || !sections?.length || (id !== undefined && !resource)) {
+    if (kept) return <NotSaved person={person} kept={kept} fields={TEXTS} />
+    notFound()
+  }
   const sectionId =
-    resource?.sectionId ?? sections.find((one) => one.id === asked)?.id ?? sections[0].id
+    kept?.value('sectionId') ??
+    resource?.sectionId ??
+    sections.find((one) => one.id === asked)?.id ??
+    sections[0].id
   const back = `/resources/edit#section-${sectionId}`
 
   return (
     <HubFrame person={person}>
       <Crumb href={back}>Manage</Crumb>
       <PageHead title={resource ? resource.title : 'New resource'} />
-      <FormCard
-        action={saveResource}
-        notice={error ? 'A title, and a link starting with https or /.' : undefined}
-        testId="resource-form"
-      >
+      <FormCard action={saveResource} kept={kept} testId="resource-form">
         {resource && (
           <>
             <input type="hidden" name="id" value={resource.id} />
             <Marks
+              kept={kept}
               of={{
                 sectionId: resource.sectionId,
                 title: resource.title,
@@ -72,26 +78,26 @@ export default async function ResourceFormPage({
         </div>
         <TextField
           name="title"
-          label="Title"
+          label={TEXTS.title}
           defaultValue={resource?.title ?? ''}
+          kept={kept}
           required
           pattern={NOT_BLANK}
-          maxLength={NAME_MAX}
         />
         <TextField
           name="url"
-          label="Link"
+          label={TEXTS.url}
           required
           pattern="(https?://.+|/.*)"
-          maxLength={URL_MAX}
           defaultValue={resource?.url ?? ''}
+          kept={kept}
         />
         <TextField
           name="description"
-          label="Description"
+          label={TEXTS.description}
           optional
-          maxLength={LINE_MAX}
           defaultValue={resource?.description ?? ''}
+          kept={kept}
         />
         <FormActions>
           <button className={button.ink} data-testid="save">

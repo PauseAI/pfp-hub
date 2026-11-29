@@ -39,6 +39,7 @@ import {
   tieTypedChannel,
 } from '@/lib/discord'
 import { tellOfAdding } from '@/lib/hub'
+import { NO_LONGER, sendBack } from '@/lib/kept'
 import { isTeam } from '@/lib/kinds'
 import {
   addMemberPath,
@@ -62,11 +63,11 @@ import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
 // The actions of Manage (the project ",create hub v2", Spec 14.1). Who may do what is the
-// data-access module's (rules 10, 11 and 44 to 48): here, whoever may not is sent to the main
-// page, and nothing has changed. A form that cannot be saved comes back with `?error=` and
-// says why; the browser has checked the same before (components/form.tsx), so that this only
-// meets requests no form of ours sent. Of a form that is saved, only what its user changed is
-// written (`changed`).
+// data-access module's (rules 10, 11 and 44 to 48). A form that is not saved, for what it
+// holds or because its user may no longer change what it changes, comes back as it was sent,
+// saying why (`sendBack` in lib/kept.ts), and nothing has changed; the browser has checked
+// what it can before (components/form.tsx). Of a form that is saved, only what its user
+// changed is written (`changed`).
 //
 // Manage is one form, and every button in it saves what was typed before it does its own
 // part (moving a step or a task, opening a step's or a task's form, deciding an application,
@@ -82,10 +83,13 @@ import { oneLine } from '@/lib/text'
 async function save(formData: FormData): Promise<GroupPlace> {
   const person = await requireInHub()
   const group = await getManaged(person, { id: oneLine(formData.get('group')) })
-  if (!group) redirect('/')
-  const content = readContent(group, formData, editedFieldsOf(group))
-  if (!content) redirect(`${managePath(group)}?error=content`)
-  if (!(await updateContent(person, group.id, changed(content, formData)))) redirect('/')
+  if (!group) return sendBack(person, formData, [NO_LONGER])
+  const why: string[] = []
+  const content = readContent(group, formData, editedFieldsOf(group), why)
+  if (!content) return sendBack(person, formData, why)
+  if (!(await updateContent(person, group.id, changed(content, formData)))) {
+    return sendBack(person, formData, [NO_LONGER])
+  }
   let place: GroupPlace = group
   if (person.isAdmin) {
     const settings = readSettings(group, formData)
@@ -103,7 +107,8 @@ async function save(formData: FormData): Promise<GroupPlace> {
     const errors = [refused, channel].filter((error) => error !== null)
     if (errors.length > 0) {
       revalidatePath('/', 'layout')
-      redirect(adminErrorsPath(place, errors))
+      // The content is saved; what admins set comes back as it was typed, and Admin says why.
+      return sendBack(person, formData, [], adminErrorsPath(place, errors))
     }
     // What carries a Discord role and channel gets what it lacks of them.
     after(() => ensureGroupDiscordLogged(group.id))
@@ -168,11 +173,6 @@ function listOf(group: ManagedGroup, fromPage: boolean, of: 'steps' | 'tasks'): 
   return `${fromPage ? groupPath(group) : managePath(group)}#${of}`
 }
 
-/** A form's address again, saying that it was not saved. */
-function withError(path: string): string {
-  return `${path}${path.includes('?') ? '&' : '?'}error=1`
-}
-
 /**
  * Save, of a step's form. A new step goes to the end of the list, and back to it, where the
  * next one is added; a step that was changed is shown on its page. A step of Get started has
@@ -181,13 +181,18 @@ function withError(path: string): string {
 export async function saveStep(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const group = await getManaged(person, { id: oneLine(formData.get('group')) })
-  if (!group) redirect('/')
+  if (!group) return sendBack(person, formData, [NO_LONGER])
   const stepId = oneLine(formData.get('step'))
   const fromPage = oneLine(formData.get('from')) === 'page'
-  const step = readStep(formData, group.enrolls === 'everyone')
-  if (!step) redirect(withError(stepFormPath(group, stepId, fromPage)))
+  const why: string[] = []
+  const step = readStep(formData, group.enrolls === 'everyone', why)
+  if (!step) return sendBack(person, formData, why)
   const saved = stepId ? await updateStep(person, stepId, changed(step, formData)) : null
-  if (!stepId) await addStep(person, group.id, step)
+  const added = !stepId && (await addStep(person, group.id, step))
+  if (!saved && !added) {
+    const gone = stepId && !group.steps.some(({ id }) => id === stepId)
+    return sendBack(person, formData, [gone ? 'This step has been removed.' : NO_LONGER])
+  }
   revalidatePath('/', 'layout')
   redirect(saved ? stepPath(saved, saved.number) : listOf(group, fromPage, 'steps'))
 }
@@ -213,16 +218,28 @@ export async function openTask(taskId: string, formData: FormData): Promise<void
 export async function saveTask(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const group = await getManaged(person, { id: oneLine(formData.get('group')) })
-  if (!group) redirect('/')
+  if (!group) return sendBack(person, formData, [NO_LONGER])
   const taskId = oneLine(formData.get('task'))
   const fromPage = oneLine(formData.get('from')) === 'page'
-  const task = readTask(formData)
-  if (!task) redirect(withError(taskFormPath(group, taskId, fromPage)))
-  // Whoever it was given to may have left meanwhile: then it stays as it was.
+  const why: string[] = []
+  const task = readTask(formData, why)
+  if (!task) return sendBack(person, formData, why)
   const saved = taskId ? await updateTask(person, taskId, changed(task, formData)) : null
-  if (!taskId) await addTask(person, group.id, task)
+  const added = !taskId && (await addTask(person, group.id, task))
+  if (!saved && !added) return sendBack(person, formData, [taskNotSaved(group, taskId)])
   revalidatePath('/', 'layout')
   redirect(saved ? stepPath(saved, saved.number) : listOf(group, fromPage, 'tasks'))
+}
+
+/**
+ * Why a task's form that is sound saved nothing (rule 45): the project has ended, the task is
+ * gone, or whoever it was given to has left the project meanwhile.
+ */
+function taskNotSaved(group: ManagedGroup, taskId: string): string {
+  if (group.ended) return 'The project has ended.'
+  if (taskId && !group.tasks.some(({ id }) => id === taskId)) return 'This task has been removed.'
+  if (!group.manages) return NO_LONGER
+  return 'Whoever you gave it to is no longer in the project: give it to somebody else, or leave it open.'
 }
 
 /** Remove, in a task's form. */
