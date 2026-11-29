@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   allTasksPath,
   applyPath,
+  groupOfPage,
   groupPath,
   pageAfterSignIn,
   stepFormPath,
@@ -148,5 +149,30 @@ describe('the address of a step’s or a task’s form', () => {
     expect(pageAfterSignIn(taskFormPath(group, undefined, true))).toBe(
       '/manage/town-halls/task?from=page',
     )
+  })
+})
+
+// Resources marks a resource that opens a project's page or a team's (app/resources/page.tsx).
+describe('whose page of the hub an address is', () => {
+  it('is a project’s or a team’s by its address', () => {
+    expect(groupOfPage('/projects/meet-with-congress')).toBe('project')
+    expect(groupOfPage('/projects/town-halls/2')).toBe('project')
+    expect(groupOfPage('/teams/new-york')).toBe('team')
+  })
+
+  it('is neither for the lists and the other pages', () => {
+    for (const page of [
+      '/',
+      '/projects',
+      '/projects/new',
+      '/projects/browse?kind=quest',
+      '/projects?kind=quest',
+      '/teams/local',
+      '/teams/lead',
+      '/templates/rally',
+      '/resources/comms-strategy',
+    ]) {
+      expect(groupOfPage(page)).toBeNull()
+    }
   })
 })
