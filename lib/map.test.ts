@@ -306,15 +306,15 @@ describe('the 50-mile ring', () => {
 describe('sizes', () => {
   it('gives a dot an area proportional to its count', () => {
     // Today: the largest place has 14.
-    expect(dotRadius(1, 14)).toBe(3)
-    expect(dotRadius(4, 14)).toBe(6)
-    expect(dotRadius(9, 14)).toBe(9)
+    expect(dotRadius(1, 14)).toBe(3.5)
+    expect(dotRadius(4, 14)).toBe(7)
+    expect(dotRadius(9, 14)).toBe(10.5)
     expect(dotRadius(4, 14) ** 2 / dotRadius(1, 14) ** 2).toBeCloseTo(4)
-    // Later: the largest dot stays 20, and the others shrink with it, down to what can be seen.
-    expect(dotRadius(400, 400)).toBe(20)
-    expect(dotRadius(100, 400)).toBe(10)
-    expect(dotRadius(1, 400)).toBe(1.5)
-    expect(dotRadius(1, 0)).toBe(3)
+    // Later: the largest dot stays 18, and the others shrink with it, down to what can be seen.
+    expect(dotRadius(400, 400)).toBe(18)
+    expect(dotRadius(100, 400)).toBe(9)
+    expect(dotRadius(1, 400)).toBe(1.75)
+    expect(dotRadius(1, 0)).toBe(3.5)
   })
 
   it('shades a count in six steps', () => {

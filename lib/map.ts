@@ -1,34 +1,20 @@
 // The map's geography (the vault's task "add a events and groups map", merged spec 1 and 2):
-// the states and districts that `npm run generate-map` drew ahead of time (lib/map/), the places
-// people are counted in, which place and district a ZIP code belongs to, what a path below
-// /map selects, the view each selection zooms to, the 50-mile ring, and how a dot, a shade and
-// a distance are sized. Server code only: it holds the table of every ZIP code. data/map.ts
-// counts with it; the page draws from it.
+// the places people are counted in, which place and district a ZIP code belongs to, what a
+// path below /map selects, the 50-mile ring and how a distance is said, and, handed on from
+// lib/map-shapes.ts, the states and districts that `npm run generate-map` drew ahead of time
+// (lib/map/), the view each selection zooms to and how a dot and a shade are sized. Server code
+// only: it holds the table of every ZIP code. data/map.ts counts with it; the page's panel
+// reads from it, and the map itself, which the browser draws too, from lib/map-shapes.ts.
 import { NEARBY_MILES } from './links'
 import placeData from './map/places.json'
-import stateData from './map/states.json'
 import zipData from './map/zips.json'
-import { FRAME, project, ringAround, type Point } from './projection'
+import { isState, round, STATES, type Box } from './map-shapes'
+import { project, ringAround } from './projection'
 import centroidData from './zip-centroids.json'
 import { milesApart, pointOfZip, stateOfZip } from './zip'
 
-/** The bounds of a shape, in the frame's units: left, top, right, bottom. */
-export type Box = [x0: number, y0: number, x1: number, y1: number]
+export * from './map-shapes'
 
-/** What a view of the map shows: an `<svg>`'s `viewBox`. */
-export type ViewBox = { x: number; y: number; width: number; height: number }
-
-/** A shape of the map: its path (`d`), its bounds, and the middle of its largest part. */
-export type Shape = { d: string; box: Box; at: Point }
-
-// The files of lib/map/, as scripts/generate-map.ts writes them.
-export type StateFile = Record<string, Shape & { name: string }>
-export type DistrictFile = {
-  /** The state's outline, of the same lines as its districts; none where it has one district. */
-  outline: string | null
-  box: Box
-  districts: Record<string, Shape>
-}
 export type PlaceRow = {
   id: string
   name: string
@@ -46,17 +32,6 @@ export type ZipFile = {
   zips: Record<string, number>
   /** A region of ZIP codes (their first three digits): its place, and its middle's district. */
   regions: Record<string, number[]>
-}
-
-/**
- * The 50 states and DC by their two letters, each with its name, its outline for the whole US
- * (to a tenth of a unit), its bounds and a spot for its label. The map has no territories.
- */
-export const STATES = stateData as unknown as StateFile
-
-/** Whether these two letters are a state of the map: "NY", not "PR". */
-export function isState(code: string): boolean {
-  return Object.hasOwn(STATES, code)
 }
 
 const zips = zipData as ZipFile
@@ -77,20 +52,6 @@ export function isDistrict(code: string): boolean {
  */
 export function districtName(code: string): string {
   return code.endsWith('-AL') ? `${STATES[code.slice(0, 2)].name} at large` : code
-}
-
-/**
- * A state's districts, each with its path (to a hundredth of a unit), and the state's own
- * outline made of the same lines: what the state's view and its districts' views draw. Read
- * when a state is in view, never all at once.
- */
-export async function districtsOf(
-  state: string,
-): Promise<{ outline: string; box: Box; districts: Record<string, Shape> }> {
-  if (!isState(state)) throw new Error(`No state ${state}`)
-  const file = (await import(`./map/districts/${state}.json`)).default as DistrictFile
-  // A state of one district is that district.
-  return { ...file, outline: file.outline ?? Object.values(file.districts)[0].d }
 }
 
 /**
@@ -156,8 +117,6 @@ export function timeZoneOf(state: string): string {
 
 /** A spot of the US: where it is on the globe, and on the map. */
 export type Spot = { lat: number; lon: number; x: number; y: number }
-
-const round = (value: number) => Math.round(value * 100) / 100
 
 /** A spot of the US by its latitude and longitude: an event's venue. */
 export function spotAt(lat: number, lon: number): Spot {
@@ -271,39 +230,6 @@ export function mapPath(selection: Selection): string {
   }
 }
 
-// --- Views (merged spec 2.3) ---
-
-/** The whole US: the frame. */
-export const US_VIEW: ViewBox = { x: 0, y: 0, width: FRAME.width, height: FRAME.height }
-
-/**
- * The view that shows a shape whole: its bounds with a margin around them (`margin` of the
- * longer side, on each side), widened or heightened to the frame's proportions, so that every
- * view fills the same rectangle and one glides into the next.
- */
-export function viewOf([x0, y0, x1, y1]: Box, margin = 0.08): ViewBox {
-  const pad = margin * Math.max(x1 - x0, y1 - y0)
-  const [width, height] = [x1 - x0 + 2 * pad, y1 - y0 + 2 * pad]
-  const scale = Math.max(width / FRAME.width, height / FRAME.height)
-  const [w, h] = [FRAME.width * scale, FRAME.height * scale]
-  return {
-    x: round((x0 + x1) / 2 - w / 2),
-    y: round((y0 + y1) / 2 - h / 2),
-    width: round(w),
-    height: round(h),
-  }
-}
-
-/** How much larger than in the whole US a view shows things: 1 for the US. */
-export function zoomOf(view: ViewBox): number {
-  return FRAME.width / view.width
-}
-
-/** Whether a shape's bounds reach into a view: what a zoomed view has to draw at all. */
-export function inView([x0, y0, x1, y1]: Box, view: ViewBox): boolean {
-  return x1 >= view.x && x0 <= view.x + view.width && y1 >= view.y && y0 <= view.y + view.height
-}
-
 /** The 50-mile ring around a spot, as the map draws it: its path, its bounds, its centre. */
 export type Ring = { d: string; box: Box; x: number; y: number }
 
@@ -323,29 +249,7 @@ export function ringOf(spot: Pick<Spot, 'lat' | 'lon'>, miles = NEARBY_MILES): R
   }
 }
 
-// --- Sizes (merged spec 2.2, 4.5, 7.1) ---
-
-/**
- * A dot's radius, in units of the whole US's view (divide by `zoomOf` in a zoomed one, so that
- * it stays as large on the screen): its area is proportional to its count. The largest dot of
- * the map (`largest`, the highest count of any place) is at most 20 across its radius, a dot
- * of one person at most 3; none is under 1.5, so that it can be seen and hit.
- */
-export function dotRadius(count: number, largest: number): number {
-  const one = Math.min(3, 20 / Math.sqrt(Math.max(1, largest)))
-  return round(Math.max(1.5, one * Math.sqrt(count)))
-}
-
-/**
- * PROTOTYPE: the steps of the shading that the page's switch shows in the dots' place (merged
- * spec 7.1): the lowest count of each, from "none" up.
- */
-export const SHADES = [0, 1, 3, 10, 30, 100] as const
-
-/** PROTOTYPE: the step a count is shaded in: 0 for none, up to 5 for 100 and more. */
-export function shadeOf(count: number): number {
-  return SHADES.findLastIndex((least) => count >= least)
-}
+// --- Distances (merged spec 4.5) ---
 
 /**
  * Someone's miles from a point that is not the viewer's own ZIP code, as the page says them

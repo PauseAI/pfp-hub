@@ -14,6 +14,7 @@ import {
   placeName,
   placeOfZip,
   PLACES,
+  placesWithin,
   ringOf,
   roundedMiles,
   spotAt,
@@ -119,7 +120,9 @@ export type MapPerson = Pick<PersonRow, 'id' | 'name' | 'standing' | 'isAdmin' |
  * The panel of an area (merged spec 3): its numbers, its events soonest first (for the US the
  * online ones too), its local groups and the people in the hub who live in it, both nearest
  * the viewer first, and the areas below it by count: the states of the US, the districts of a
- * state, none of a district.
+ * state, none of a district. `towns` are a state's places where somebody signed up, by count:
+ * a phone's way to its dots; none of the US, whose states say it, nor of a district, which a
+ * place is no part of.
  */
 export type AreaPanel = {
   kind: 'area'
@@ -128,6 +131,7 @@ export type AreaPanel = {
   events: MapEvent[]
   groups: MapGroup[]
   below: { title: 'States' | 'Districts'; rows: AreaRow[] } | null
+  towns: Dot[] | null
   people: MapPerson[]
 }
 
@@ -136,7 +140,8 @@ export type AreaPanel = {
  * for their card, with their miles from the viewer's own ZIP code), the numbers within 50 miles
  * of it (the places whose centre lies there), the other local groups within 50 miles nearest
  * first, the other events within 50 miles soonest first, or where there is none the nearest
- * one (`nearestEvent`), and everyone in the hub who has a ZIP code, nearest first.
+ * one (`nearestEvent`), and everyone in the hub who has a ZIP code, nearest first. `towns`
+ * are the places within 50 miles where somebody signed up, by count: what `near` sums.
  */
 export type PointPanel = {
   kind: 'point'
@@ -151,6 +156,7 @@ export type PointPanel = {
   groups: MapGroup[]
   events: MapEvent[]
   nearestEvent: MapEvent | null
+  towns: Dot[]
   people: MapPerson[]
 }
 
@@ -381,7 +387,7 @@ export async function getMap(
     path: mapPath({ kind: 'district', district: code }),
     ...areaCounts(counted.districts.get(code), groupsIn('district', code)),
   })
-  const byCount = (a: AreaRow, b: AreaRow) => b.signedUp - a.signedUp
+  const byCount = (a: Counts, b: Counts) => b.signedUp - a.signedUp
   const us = areaCounts(counted.us, placedGroups.length)
   const usCrumb = { name: 'United States', path: mapPath({ kind: 'us' }) }
   const stateCrumb = (code: string) => ({ name: STATES[code].name, path: stateRow(code).path })
@@ -412,6 +418,7 @@ export async function getMap(
     within: (where: { state: string | null; district: string | null }) => boolean,
     below: AreaPanel['below'],
     online: boolean,
+    towns: Dot[] | null = null,
   ): AreaPanel => ({
     kind: 'area',
     name,
@@ -421,6 +428,7 @@ export async function getMap(
       .map(eventFrom(own)),
     groups: placedGroups.filter(within).map(groupFrom(own)).sort(byMiles),
     below,
+    towns,
     people: people
       .filter(({ zip }) =>
         within({
@@ -457,6 +465,7 @@ export async function getMap(
           (where) => where.state === state,
           { title: 'Districts', rows: [...districts].sort(byCount) },
           false,
+          base.dots.filter((dot) => dot.state === state).sort(byCount),
         )
     return {
       ...base,
@@ -507,6 +516,7 @@ export async function getMap(
   // But the event itself, which the point's card is.
   const eventsFrom = inPerson.map(eventFrom(from)).filter(({ id }) => id !== point.event?.id)
   const eventsNear = near(eventsFrom)
+  const around = new Set(placesWithin(from).map(({ place }) => place.id))
   const panel: PointPanel = {
     kind: 'point',
     ...selected,
@@ -517,6 +527,7 @@ export async function getMap(
       .sort(byMiles),
     events: eventsNear,
     nearestEvent: eventsNear.length > 0 ? null : ([...eventsFrom].sort(byMiles)[0] ?? null),
+    towns: base.dots.filter(({ id }) => around.has(id)).sort(byCount),
     people: people
       .map(personFrom(from, point.of !== 'you'))
       .filter((one) => one.miles !== null)

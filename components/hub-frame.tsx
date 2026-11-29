@@ -33,7 +33,8 @@ export type Tab = keyof typeof TABS | 'people'
 
 /**
  * The frame of every page, signed in or not: the top bar and the page's column, `wide` for the
- * card grids, narrow for reading. The bar is sticky, so its red and blue ribbon is in every
+ * card grids, narrow for reading, and none at all for the map (`full`: the page lays out the
+ * window's whole width itself, down to the foot, which then spans it too). The bar is sticky, so its red and blue ribbon is in every
  * screenful. The name is navy and red in about equal parts (since 2026-11-28; Matilda: black
  * and red reads as radical), "People for" in blue and "a Pause." in red: "a Pause" is one
  * thing, and a red "Pause." alone leaves the name almost twice as blue. It holds the switch between light and dark at its right end (`ThemeSwitch`; Spec
@@ -53,18 +54,20 @@ export async function HubFrame({
   person,
   tab,
   wide = false,
+  full = false,
   children,
 }: {
   person: Person | null
   tab?: Tab
   wide?: boolean
+  full?: boolean
   children: ReactNode
 }) {
   const inside = person !== null && inHub(person)
   const announcement = inside ? await currentAnnouncement(person, hubToday()) : null
   const invite = inside ? await groupInvite() : null
   const invitation = invite ? await invitedTo(person!, invite) : null
-  const column = wide ? 'max-w-[1040px]' : 'max-w-[800px]'
+  const column = full ? '' : wide ? 'max-w-[1040px]' : 'max-w-[800px]'
   const current = tab === 'people' ? 'map' : tab
   return (
     <div className="flex min-h-dvh flex-col">
@@ -124,7 +127,11 @@ export async function HubFrame({
       {invitation && (
         <GroupInviteBar group={invitation} back={(await headers()).get(ASKED_FOR) ?? '/'} />
       )}
-      <main className={`mx-auto w-full grow px-4 pt-6 pb-12 sm:px-6 sm:pt-8 ${column}`}>
+      <main
+        className={
+          full ? 'w-full grow' : `mx-auto w-full grow px-4 pt-6 pb-12 sm:px-6 sm:pt-8 ${column}`
+        }
+      >
         {children}
       </main>
       <footer className={`mx-auto w-full px-4 pb-6 sm:px-6 sm:pb-8 ${column}`}>
