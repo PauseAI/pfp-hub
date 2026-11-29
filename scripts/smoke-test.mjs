@@ -162,10 +162,10 @@ async function main() {
   )
   const noScript = new URLSearchParams(signup)
   noScript.set('email', 'no-script@example.com')
-  const refused = await post('/api/join', noScript, { accept: 'text/html' })
+  const sentBack = await post('/api/join', noScript, { accept: 'text/html' })
   check(
     "a form the browser posts itself, without the website's script, is sent back to the form",
-    refused.status === 303 && refused.headers.get('location') === '/join',
+    sentBack.status === 303 && sentBack.headers.get('location') === '/join',
   )
   check('and recorded nowhere', sql('select count(*) from users') === '1')
   const badZip = await post(
