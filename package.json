@@ -1,8 +1,8 @@
 {
-  "name": "pfp-hub-v2-prototype",
+  "name": "pfp-hub-messaging-prototype",
   "version": "0.1.0",
   "private": true,
-  "description": "People for a Pause volunteer hub: click-through prototype of v2",
+  "description": "People for a Pause volunteer hub: click-through prototype of messaging",
   "engines": {
     "node": ">=24"
   },

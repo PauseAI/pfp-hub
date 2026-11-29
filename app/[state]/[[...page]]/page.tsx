@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { pagesOf, switchTo } from '@/app/pages'
+import { pagesByState, pagesOf } from '@/app/pages'
 import { PrototypeBar } from '@/components/prototype-bar'
 import { isState, STATE_IDS } from '@/world'
 
@@ -14,13 +14,14 @@ export function generateStaticParams() {
 
 export default async function StatePage({ params }: PageProps<'/[state]/[[...page]]'>) {
   const { state, page = [] } = await params
-  const path = page.join('/')
-  const render = isState(state) && pagesOf(state)[path]
+  const render = isState(state) && pagesOf(state)[page.join('/')]
   if (!render) notFound()
+  // Messages fills the window and scrolls within its panes (screens/messages.tsx).
+  const fill = page.length === 0 || page[0] === 'messages'
   return (
-    <>
-      <PrototypeBar current={state} hrefOf={(other) => switchTo(other, path)} />
+    <div className={fill ? 'flex h-dvh flex-col' : undefined}>
+      <PrototypeBar current={state} pages={pagesByState()} />
       {render()}
-    </>
+    </div>
   )
 }

@@ -15,7 +15,7 @@ const sourceSerif = localFont({
 })
 
 export const metadata: Metadata = {
-  title: 'Volunteer hub v2 (prototype) · People for a Pause',
+  title: 'Messages in the hub (prototype) · People for a Pause',
   // A prototype with invented people: no search engine lists it.
   robots: { index: false, follow: false },
 }

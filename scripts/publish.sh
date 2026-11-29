@@ -5,11 +5,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-BRANCH=v2-prototype
-PAGES_REPO=git@github.com:SimonSkade1/pfp-hub-v2-prototype.git
-SITE=https://simonskade1.github.io/pfp-hub-v2-prototype
+BRANCH=messaging-prototype
+PAGES_REPO=git@github.com:SimonSkade1/pfp-hub-messaging-prototype.git
+SITE=https://simonskade1.github.io/pfp-hub-messaging-prototype
 
-# The branch itself, or a worktree's own branch beside it (v2-prototype-people), whose head is
+# The branch itself, or a worktree's own branch beside it (messaging-prototype-people), whose head is
 # pushed to the branch: an item that runs beside another has a worktree of its own.
 case "$(git branch --show-current)" in
   "$BRANCH" | "$BRANCH"-*) ;;
@@ -23,7 +23,7 @@ if [ -n "$(git status --porcelain)" ]; then
   exit 1
 fi
 # Only ever this branch: nothing of the prototype goes to main. Never forced: a head that is
-# behind the branch is refused, and is rebased onto origin/v2-prototype first.
+# behind the branch is refused, and is rebased onto origin/messaging-prototype first.
 git push --quiet origin "HEAD:$BRANCH"
 
 build="$(git rev-parse --short HEAD)-$(date -u +%Y%m%d-%H%M%S)"

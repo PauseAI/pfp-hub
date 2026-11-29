@@ -3,58 +3,40 @@ import type { StateId } from '@/world'
 /** The website's privacy page: at the foot of every page, and wherever the hub asks for data. */
 export const PRIVACY_URL = 'https://peopleforapause.org/privacy/'
 
+/** Where the site is served: the public repository's name (next.config.ts). */
+export const BASE_PATH = '/pfp-hub-messaging-prototype'
+
 /**
- * The address of a page in a state (README, Addresses): `at('active', 'teams')` is
- * /active/teams/, `at('active')` the state's own address, where that stage begins.
+ * The address of a page in a state (README, Addresses): `at('member', 'messages')` is
+ * /member/messages/, `at('member')` the state's own address.
  */
 export function at(state: StateId, page = ''): string {
   return page ? `/${state}/${page}/` : `/${state}/`
 }
 
-// A page's address within a state, for `at`: `at(view.state, projectPage('newsletter'))`.
+// A page's address within a state, for `at`.
 
-export function projectPage(slug: string): string {
-  return `projects/${slug}`
+/**
+ * Messages: the list; a conversation by its `page` (a group's slug, `dm/<id>`); a thread by
+ * its conversation and the id of its first message; `threads`, the member's threads.
+ */
+export function messagesPage(conversation?: string, thread?: string): string {
+  if (!conversation) return 'messages'
+  return thread ? `messages/${conversation}/${thread}` : `messages/${conversation}`
 }
 
-/** "Create a project": the form, empty or filled in from a template. */
-export function newProjectPage(template?: string): string {
-  return template ? `projects/new/${template}` : 'projects/new'
+export const THREADS = 'threads'
+
+// Pages around Messages that a message links to where the prototype has them.
+
+export function personPage(id: string): string {
+  return `people/${id}`
 }
 
-/** The application to a project whose creator set questions for applicants. */
-export function projectApplyPage(slug: string): string {
-  return `projects/${slug}/apply`
+export function groupPage(group: { kind: 'team' | 'project'; slug: string }): string {
+  return `${group.kind === 'team' ? 'teams' : 'projects'}/${group.slug}`
 }
 
-/** A quest's step, by its number among the quest's steps, from 1. */
-export function stepPage(slug: string, number: number): string {
-  return `projects/${slug}/${number}`
-}
-
-export function teamPage(slug: string): string {
-  return `teams/${slug}`
-}
-
-/** The application to a team that is joined by application. */
-export function teamApplyPage(slug: string): string {
-  return `teams/${slug}/apply`
-}
-
-/** "Start a team project": the form, empty or filled in from a template. */
-export function teamProjectPage(slug: string, template?: string): string {
-  return template ? `teams/${slug}/new-project/${template}` : `teams/${slug}/new-project`
-}
-
-/** A community's application to become a local group. */
-export function becomeGroupPage(slug: string): string {
-  return `teams/${slug}/become-a-group`
-}
-
-/** Where the volunteer changes their own profile. */
-export const EDIT_PROFILE = 'me/edit'
-
-/** A person's profile; the volunteer's own is `me`, behind their initials. */
-export function personPage(id: string, me: string): string {
-  return id === me ? 'me' : `people/${id}`
+export function taskPage(project: string, task: string): string {
+  return `projects/${project}/tasks/${task}`
 }

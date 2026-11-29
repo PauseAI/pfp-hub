@@ -13,46 +13,42 @@ export function initialsOf(name: string): string {
   return (initials || '?').toUpperCase()
 }
 
-/** The time a step takes: "20 min", "1 hour", "1.5 hours". */
-export function minutesLabel(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`
-  const hours = Math.round(minutes / 30) / 2
-  return hours === 1 ? '1 hour' : `${hours} hours`
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+// Times are local and written as read ("2026-11-29T16:30", world/index.ts), so they are worded
+// here by hand: the same on the server and in the browser.
+
+/** "4:30 PM". */
+export function clockLabel(at: string): string {
+  const [hours, minutes] = at.slice(11, 16).split(':').map(Number)
+  return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`
 }
 
-/** A day (YYYY-MM-DD) as the pages name it: "Nov 12". */
+/** A day (YYYY-MM-DD, or a time on it) as the pages name it: "Nov 12". */
 export function dayLabel(day: string): string {
-  return new Date(day).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  })
+  return `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`
 }
 
-/** The day of an event, with its weekday: "Thu, Dec 3". */
-export function eventDayLabel(day: string): string {
-  return new Date(day).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  })
+function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / 86_400_000)
 }
 
-/** A distance in whole miles, never under one: "34 mi from you". */
-export function milesLabel(miles: number): string {
-  return `${Math.max(1, Math.round(miles)).toLocaleString('en-US')} mi from you`
+/** The line above a day's messages: "Today", "Yesterday", "Friday", "Nov 12". */
+export function dayLine(at: string, now: string): string {
+  const days = daysBetween(at, now)
+  if (days === 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  if (days < 7) return WEEKDAYS[new Date(at.slice(0, 10)).getUTCDay()]
+  return dayLabel(at)
 }
 
-/** When someone was last active in the hub, by the days since: "Active 3 days ago". */
-export function activeLabel(days: number): string {
-  if (days < 2) return days < 1 ? 'Active today' : 'Active yesterday'
-  return days < 14 ? `Active ${days} days ago` : `Active ${Math.round(days / 7)} weeks ago`
-}
-
-/** How many people a team has: "1 member", "4 members". */
-export function membersLabel(count: number): string {
-  return count === 1 ? '1 member' : `${count} members`
+/** When something was last said, in a list: "4:30 PM" today, else "Yesterday", "Fri", "Nov 12". */
+export function whenLabel(at: string, now: string): string {
+  const days = daysBetween(at, now)
+  if (days === 0) return clockLabel(at)
+  if (days < 7) return dayLine(at, now).slice(0, days === 1 ? undefined : 3)
+  return dayLabel(at)
 }
 
 /**

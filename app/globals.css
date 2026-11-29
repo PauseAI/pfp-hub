@@ -1,52 +1,94 @@
 @import 'tailwindcss';
 
-/* The look: the website's red, blue and ink and its two fonts, square corners, 2px ink borders.
-   Red and blue are in balance within every screenful, at desktop and phone width (the check:
-   scripts/color_balance.py). Who gets which:
-   - the sticky top bar carries both: in its ribbon, and in "Volunteer hub" (blue) and the
-     current tab (red);
+/* The look (Spec 27): the website's red and blue and its two fonts, with its ink softened
+   towards navy. Since 2026-11-28 less brash (Matilda; the vault's project ",create hub v3"):
+   round corners (the radii below) and grey hairlines where there were square corners and 2px
+   ink borders: a box is a `panel`, a field an `input-box` (below). Red and blue are in balance
+   within every screenful, at desktop and phone width (the check: scripts/color_balance.py).
+   Who gets which:
+   - the sticky top bar carries both, in its ribbon and in the name, "People for" in blue and
+     "a Pause." in red (components/hub-frame.tsx);
    - a page head pairs its blue title with the red chip above it and the red call to action
-     beside it;
-   - red marks what you can do (the main buttons, a card's arrow, the mark of a link that leaves
-     the hub, a task that is open), blue where you are and what things are (titles, badges, a
-     picked choice, done marks, icons, the second button);
-   - in a form a picked choice is blue and a picked tag ink, so that many picked tags tip no
-     screen; the box of the commitment has a red rule beside it, the line on who sees what a
-     blue one, and what a template brings to a form has a red chip;
-   - a project's stamp is blue on a quest and red on a collab, and what has ended is Done in
-     blue or Cancelled in red;
-   - a team's stamp, its kind, is red on a local team and blue on a national one, and what the
-     volunteer is in it is a blue badge. Teams itself has no chip above its title: its first
-     screen has the red button of a local team nearby, or of "Create your local community";
-   - a callout pairs its blue title with its red button, as a page's head does: what the hub
-     asks below a head, and a local team nearby with its kind as a red stamp and its way in.
-     The second team's button is blue;
-   - at the foot of a page the way to apply for more is a red link, as today's "Want to do
-     more?" has it;
-   - section titles, initials, the facts below a title, the small buttons in the rows of a list
-     and body text are ink; a link in a text is ink too, underlined in blue, so that a text full
-     of links tips no screen;
-   - a list of many rows (People, Resources) gives each row as much red as blue: a person's
-     standing is a small red stamp beside the blue icons of their facts, a doc's red mark stands
-     beside its blue icon, and its title has no blue line. On a profile the standing is the
-     head's red chip, beside the name and not above it, so that it scrolls with the title;
-   - the prototype's own bar is ink and white: it counts for neither color. */
+     beside it (on a team's page, for whoever is in the team, "Create team project");
+   - red marks what you can do (the main buttons, a card's arrow, the next step's Start, the
+     main page's quiet links, the mark of a link that leaves the hub), blue where you are and
+     what things are (titles, badges, tags, icons, the second button);
+   - section titles, initials, the progress bar, done marks and body text are ink: what is done
+     recedes (in blue, the checks of a finished quest had no red left to pair with); a link in
+     a text is ink too, underlined in blue, so that a text full of links tips no screen;
+   - a person's standing on People is a red label beside the blue icons of their facts,
+     unframed, so that a list of people tips no screen;
+   - what only leads and admins get (Manage and the buttons that lead there) is ink as well,
+     its page heads included: it holds names and texts of any length, and no call to action
+     stands beside them. Red there is only what removes something, and the bar beside what a
+     form says when it comes back.
+   Dark mode follows the device's setting (prefers-color-scheme) until someone presses the
+   switch in the top bar (components/theme-switch.tsx), which keeps the choice in that
+   browser: the same roles, with paper dark and ink light, and red and blue lighter so that
+   they read on it. So a page names
+   colors only by these roles, never white or black: what stands on a fill of red, blue or
+   ink is paper (white in the light), whatever is meant to stay one color in both (Discord's
+   blurple) excepted. */
 @theme inline {
   --font-sans: var(--font-grotesk), 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --font-serif: var(--font-source-serif), Georgia, 'Times New Roman', serif;
 }
 
 @theme {
-  --color-ink: #0e1116;
-  --color-muted: #545861;
+  /* Ink: 16:1 on paper, a dark navy grey (the website's, #0e1116, has 19:1). */
+  --color-ink: #1b2232;
+  --color-ink-hover: #3b4357;
+  --color-muted: #5a6172;
   --color-paper: #ffffff;
   --color-paper-2: #f3f3f1;
   --color-line: #d9d9d5;
+  /* The frame of a step's or a task's mark that is not done; the dashes of an empty list. */
+  --color-line-strong: #9a9b9f;
+  --color-line-dashed: #b9b9b3;
   --color-red: #d7263d;
   --color-red-deep: #b01d31;
   --color-blue: #173a8f;
-  --color-blue-deep: #0f2a6b;
   --color-blue-tint: #e9eef9;
+  /* Corners: a panel's (`rounded-box`), a button's or a field's (`rounded-control`), a tag's:
+     a badge, a stamp, a chip (`rounded-tag`). Initials and a step's mark are circles. */
+  --radius-box: 12px;
+  --radius-control: 8px;
+  --radius-tag: 5px;
+}
+
+/* Dark mode. Red and blue are as strong as the check counts them (scripts/color_balance.py: a
+   paler blue would not count, nor one bluer than 229 degrees), and each has 4.5:1 or more
+   against paper, paper-2 and blue-tint, and so has paper on it. Their hover shades are lighter
+   here, not deeper.
+   `dark:` is either: the device set to dark and no choice made, or the choice dark. */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme='light']), :root:not([data-theme='light']) *) {
+      @slot;
+    }
+  }
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+}
+
+:root {
+  color-scheme: light;
+  @variant dark {
+    color-scheme: dark;
+    --color-ink: #e6e7ea;
+    --color-ink-hover: #c3c6cc;
+    --color-muted: #a0a4ac;
+    --color-paper: #181a1f;
+    --color-paper-2: #0f1114;
+    --color-line: #34373e;
+    --color-line-strong: #6c7079;
+    --color-line-dashed: #4b4f57;
+    --color-red: #ef4459;
+    --color-red-deep: #ff6b7d;
+    --color-blue: #5b8cf0;
+    --color-blue-tint: #1a2440;
+  }
 }
 
 body {
@@ -54,6 +96,27 @@ body {
   color: var(--color-ink);
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+/* A box: a card, a form, a list, a callout, a popover. A list whose rows have a background of
+   their own adds `overflow-hidden`, so that its corners stay round. */
+@utility panel {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-box);
+  background-color: var(--color-paper);
+}
+
+/* A field to type into or pick from: a grey frame, blue with a soft ring while it has the
+   focus. */
+@utility input-box {
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background-color: var(--color-paper);
+  &:focus {
+    border-color: var(--color-blue);
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue) 25%, transparent);
+  }
 }
 
 :focus-visible {
@@ -118,7 +181,7 @@ body {
 
   .prose ul {
     padding-left: 22px;
-    list-style: square;
+    list-style: disc;
   }
 
   .prose ul > li::marker {
@@ -131,7 +194,7 @@ body {
     margin-top: 8px;
   }
 
-  /* A numbered list is a how-to: its numbers stand in ink squares. */
+  /* A numbered list is a how-to: its numbers stand in ink circles. */
   .prose ol {
     counter-reset: item;
   }
@@ -155,8 +218,9 @@ body {
     place-items: center;
     width: 26px;
     height: 26px;
+    border-radius: 50%;
     background: var(--color-ink);
-    color: #fff;
+    color: var(--color-paper);
     font-family: var(--font-sans);
     font-size: 14px;
     font-weight: 800;
@@ -168,7 +232,7 @@ body {
   }
 
   .prose hr {
-    border-top: 2px solid var(--color-ink);
+    border-top: 1px solid var(--color-line);
   }
 
   .prose code {

@@ -4,7 +4,7 @@ import type { NextConfig } from 'next'
 // GitHub Pages serves that folder below the name of the repository that holds it.
 const nextConfig: NextConfig = {
   output: 'export',
-  basePath: '/pfp-hub-v2-prototype',
+  basePath: '/pfp-hub-messaging-prototype',
   // An address is a folder with its index.html, which every static host serves.
   trailingSlash: true,
   // Next's badge in a corner of every page in development: it would be in every screenshot.

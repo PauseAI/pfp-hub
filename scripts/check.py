@@ -2,8 +2,8 @@
 """Walk the prototype in a browser, every page of every state, at desktop and phone width (Spec 9).
 
 Usage: scripts/check.py [url] [out_dir]
-  url      default: https://simonskade1.github.io/pfp-hub-v2-prototype, the published site
-  out_dir  default: /tmp/pfp-hub-v2-prototype-shots (screenshots desktop-NN-state-page.png, phone-NN-state-page.png)
+  url      default: https://simonskade1.github.io/pfp-hub-messaging-prototype, the published site
+  out_dir  default: /tmp/pfp-hub-messaging-prototype-shots (screenshots desktop-NN-state-page.png, phone-NN-state-page.png)
 
 The pages are those the site lists in pages.json (app/pages.tsx). Fails (exit 1) on a page that does not answer, a
 console error, a request that fails, a link into the site that leads to no page, a page without the prototype's bar
@@ -20,10 +20,10 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-URL = (sys.argv[1] if len(sys.argv) > 1 else "https://simonskade1.github.io/pfp-hub-v2-prototype").rstrip("/")
-OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "/tmp/pfp-hub-v2-prototype-shots")
+URL = (sys.argv[1] if len(sys.argv) > 1 else "https://simonskade1.github.io/pfp-hub-messaging-prototype").rstrip("/")
+OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "/tmp/pfp-hub-messaging-prototype-shots")
 VIEWPORTS = {
-    "desktop": dict(viewport={"width": 1440, "height": 900}),
+    "desktop": dict(viewport={"width": 1280, "height": 800}),
     "phone": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True),
 }
 
