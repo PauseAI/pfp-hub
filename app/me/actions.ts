@@ -6,18 +6,20 @@ import { deleteOwnAccount, ownAccount } from '@/data/deletion'
 import { updateOwnProfile } from '@/data/profiles'
 import { auth } from '@/lib/auth'
 import { deletionRecord, eraseTraces, tracesOf, type Traces } from '@/lib/deletion'
+import { sendBack } from '@/lib/kept'
 import { readProfile } from '@/lib/profile'
 import { requireInHub, requirePerson, sessionHeaders } from '@/lib/session'
 
 /**
  * The form of your profile (P 20): your name, ZIP code and answers. Without a tag picked, which
  * the browser cannot ask for, the rest is saved, the tags stay as they were, and the form
- * comes back saying so.
+ * comes back saying so; one that is not saved comes back as it was sent (lib/kept.ts).
  */
 export async function saveProfile(formData: FormData): Promise<void> {
   const person = await requireInHub()
-  const profile = readProfile(formData)
-  if (!profile) redirect('/me/edit?error=1')
+  const why: string[] = []
+  const profile = readProfile(formData, why)
+  if (!profile) return sendBack(person, formData, why)
   const { interests, ...rest } = profile
   await updateOwnProfile(person, interests.length > 0 ? profile : rest)
   revalidatePath('/', 'layout')

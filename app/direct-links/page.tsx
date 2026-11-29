@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { FormCard, TextField } from '@/components/form'
+import { FormCard, NotSaved, Refused, TextField } from '@/components/form'
 import { kindLine } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { Block, button, Crumb, Empty, PageHead, textLink } from '@/components/ui'
@@ -8,6 +8,7 @@ import { LINK_DAYS, listLinkPages, listLinks } from '@/data/direct-links'
 import { hubToday } from '@/lib/days'
 import { env } from '@/lib/env'
 import { eventDayLabel } from '@/lib/format'
+import { keptFor } from '@/lib/kept'
 import { isProject } from '@/lib/kinds'
 import { directLinkPath, profilePath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
@@ -43,24 +44,25 @@ const dayFrom = (days: number) =>
 // change it (`LINK_DAYS`). Below, every link: its address to copy, what it does with the page
 // it was made for (`pageLine`), its last day to change until it is ended (one whose last day
 // has passed lets in again with a later one), who came in through it, and End, which lets
-// nobody in from then.
+// nobody in from then. A form that was not saved comes back as it was sent (`?kept=`,
+// lib/kept.ts): the form that makes one, or a link's last day, which names its link.
 export default async function DirectLinksPage({ searchParams }: PageProps<'/direct-links'>) {
   const person = await requireInHub()
   const [links, pages] = await Promise.all([listLinks(person), listLinkPages(person)])
-  if (!links || !pages) notFound()
-  const { error } = await searchParams
+  const kept = keptFor(person, (await searchParams).kept)
+  if (!links || !pages) {
+    if (kept) return <NotSaved person={person} kept={kept} fields={{ label: 'Label' }} />
+    notFound()
+  }
+  const making = kept?.value('link') === undefined ? kept : null
   const today = hubToday()
 
   return (
     <HubFrame person={person}>
       <Crumb href="/manage">Add to the hub</Crumb>
       <PageHead title="Direct links" />
-      <FormCard
-        action={makeLink}
-        notice={error ? 'A label and a last day, today or later, are needed.' : undefined}
-        testId="link-form"
-      >
-        <TextField name="label" label="Label" defaultValue="" required maxLength={100} />
+      <FormCard action={makeLink} kept={making} testId="link-form">
+        <TextField name="label" label="Label" defaultValue="" kept={making} required />
         <div className="flex flex-col gap-1.5" data-field="page">
           <label htmlFor="link-page" className="text-[17px] font-bold">
             Leads to
@@ -69,7 +71,7 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
           <select
             id="link-page"
             name="page"
-            defaultValue=""
+            defaultValue={making?.value('page') ?? ''}
             className="input-box w-full px-3 py-2.5 leading-[1.45]"
             data-testid="link-page"
           >
@@ -86,6 +88,7 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
           label="Last day"
           type="date"
           defaultValue={dayFrom(LINK_DAYS)}
+          kept={making}
           required
           min={today}
         />
@@ -138,6 +141,9 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
                     data-testid="last-day-form"
                   >
                     <input type="hidden" name="link" value={link.id} />
+                    {kept && kept.value('link') === link.id && (
+                      <Refused kept={kept} className="w-full text-[15px]" />
+                    )}
                     <label htmlFor={`last-day-${link.id}`} className="text-[15px] font-bold">
                       Last day
                     </label>
@@ -145,7 +151,9 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
                       id={`last-day-${link.id}`}
                       name="lastDay"
                       type="date"
-                      defaultValue={link.lastDay}
+                      defaultValue={
+                        (kept?.value('link') === link.id && kept.value('lastDay')) || link.lastDay
+                      }
                       required
                       min={today}
                       className="input-box px-2 py-1 text-[15px]"

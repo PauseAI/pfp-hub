@@ -1,5 +1,5 @@
 import type { Hours } from '@/generated/prisma/client'
-import { lines, oneLine } from './text'
+import { lines, oneLine, refuse } from './text'
 import { isZip } from './zip'
 
 /**
@@ -72,67 +72,56 @@ export function hasAnswers(person: Omit<Answers, 'interests'> & { interests: str
   return Boolean(texts) && picked && person.beenToEvent !== null
 }
 
-export const NAME_MAX = 100
-/** The longest answer to each of the application's questions of text. */
-export const ABOUT_MAX = 2000
-
-const length = (text: string) => Array.from(text).length
-
 /**
- * The name "Add a member" looks for, or a part of one (data/rules.ts, rule 51): one line, no
- * longer than a name may be. A longer one, which its form does not send, looks for nothing.
+ * The name "Add a member" looks for, or a part of one (data/rules.ts, rule 51): one line, as
+ * long as it is (since 2026-11-29, as a name is).
  */
 export function readSought(value: unknown): string {
-  const name = oneLine(value)
-  return length(name) <= NAME_MAX ? name : ''
+  return oneLine(value)
 }
-
-/** An answer of text: null for none, or for one that is too long. */
-function answer(form: FormData, field: string): string | null {
-  const text = lines(form.get(field))
-  return text && length(text) <= ABOUT_MAX ? text : null
-}
-
-/** The longest name of an event (P 11.5). */
-export const EVENT_MAX = 200
 
 /**
  * The application's form (P 11), as far as it was filled in: what is missing or unsound is
- * null. `hasAnswers` says whether it is complete. "Something else" is one line, as long as
- * the answer it took over may be (the onboarding's question of work, Spec 11).
+ * null. `hasAnswers` says whether it is complete. "Something else" and which event are one line
+ * each. Every answer as long as it is (since 2026-11-29: before, one that was longer than
+ * 2,000 characters, or an event's name than 200, was dropped).
  */
 export function readAnswers(form: FormData): Answers {
   const hours = oneLine(form.get('hours'))
   const event = oneLine(form.get('event'))
   const picked = form.getAll('interests').map(oneLine)
-  const line = (field: string, max: number) => {
-    const text = oneLine(form.get(field))
-    return text && length(text) <= max ? text : null
-  }
+  const text = (field: string) => lines(form.get(field)) || null
+  const line = (field: string) => oneLine(form.get(field)) || null
   return {
-    about: answer(form, 'about'),
-    whyAiRisk: answer(form, 'why'),
+    about: text('about'),
+    whyAiRisk: text('why'),
     interests: (Object.keys(INTERESTS) as Interest[]).filter((key) => picked.includes(key)),
-    wantedWork: line('other', ABOUT_MAX),
-    experience: answer(form, 'experience'),
+    wantedWork: line('other'),
+    experience: text('experience'),
     hours: Object.hasOwn(HOURS, hours) ? (hours as Hours) : null,
     beenToEvent: event === 'yes' ? true : event === 'no' ? false : null,
-    whichEvent: event === 'yes' ? line('which-event', EVENT_MAX) : null,
+    whichEvent: event === 'yes' ? line('which-event') : null,
   }
 }
 
 /**
  * The form of one's profile (P 20): name, ZIP code and the application's answers but those on
  * events, which are for whoever reviews an application. Null unless all that the browser
- * checks is sound: name, ZIP code and every answer but "Something else" and the experience.
- * That a tag is picked the browser cannot check: `interests` is then empty, and the action
- * says so.
+ * checks is sound: name, ZIP code and every answer but "Something else" and the experience;
+ * `why` says why not. That a tag is picked the browser cannot check: `interests` is then
+ * empty, and the action says so.
  */
-export function readProfile(form: FormData) {
+export function readProfile(form: FormData, why: string[] = []) {
   const name = oneLine(form.get('name'))
   const zip = oneLine(form.get('zip'))
   const { about, whyAiRisk, interests, wantedWork, experience, hours } = readAnswers(form)
-  if (!name || length(name) > NAME_MAX || !isZip(zip)) return null
-  if (!about || !whyAiRisk || !hours) return null
+  const refused = refuse(why, [
+    !name && 'The name is empty.',
+    !isZip(zip) && 'A ZIP code has five digits.',
+    !about && 'What you tell us about yourself is empty.',
+    !whyAiRisk && 'Why you care about AI risk is empty.',
+    !hours && 'How many hours a week is not picked.',
+  ])
+  if (refused || !about || !whyAiRisk || !hours) return null
   return { name, zip, about, whyAiRisk, interests, wantedWork, experience, hours }
 }

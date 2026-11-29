@@ -10,12 +10,13 @@ import {
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectTask } from '@/data/projects'
 import { dueLabel } from '@/lib/format'
+import type { Kept } from '@/lib/kept'
 import { groupPath, profilePath, stepPath, taskFormPath } from '@/lib/links'
-import { TEXT_MAX } from '@/lib/manage'
-import { TextArea } from './form'
+import { KeptTexts, Refused, TextArea } from './form'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
 import { Markdown } from './markdown'
+import { SizeCheck } from './size-check'
 import { tabOf, TaskFacts } from './project-view'
 import {
   button,
@@ -44,16 +45,23 @@ import {
 // 36); nobody is in a template, so its tasks' pages offer nobody any of it (rule 30), and say
 // nothing of whose a task is, whether it is done, or of its steps' ticks (since 2026-11-28).
 // Whoever manages it gets Edit, the task's form in Manage, while it runs. The address is the
-// task's number among its project's tasks, from 1 (components/step-view.tsx).
+// task's number among its project's tasks, from 1 (components/step-view.tsx). Where the result
+// is, if it was not saved, comes back in its field, or, where the task can no longer be marked
+// done, to copy (`kept`, lib/kept.ts).
+
+/** The label of the field where whoever marks a task done says where its result is. */
+const WHERE = 'Where is the result?'
 
 export function TaskView({
   person,
   project,
   task,
+  kept,
 }: {
   person: Person
   project: ProjectPage
   task: ProjectTask
+  kept?: Kept | null
 }) {
   const runs = !project.ended
   const isMember = project.membership === 'member'
@@ -179,20 +187,29 @@ export function TaskView({
       {acts && !task.done ? (
         <form action={markTaskDone} className="mt-9">
           {taskId}
+          <Refused kept={kept} className="mb-5" />
+          <SizeCheck className="mb-5" />
           <TextArea
             name="result"
-            label="Where is the result?"
+            label={WHERE}
             defaultValue={task.result ?? ''}
+            kept={kept}
             rows={2}
             required
-            maxLength={TEXT_MAX}
             markdown
             testId="result"
           />
           {bar}
         </form>
       ) : (
-        bar
+        <>
+          {kept && (
+            <div className="mt-9">
+              <KeptTexts kept={kept} fields={{ result: WHERE }} />
+            </div>
+          )}
+          {bar}
+        </>
       )}
     </HubFrame>
   )

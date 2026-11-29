@@ -3,8 +3,9 @@
 import { usePathname } from 'next/navigation'
 import { useActionState, useState } from 'react'
 import { sendFeedback, type FeedbackState } from '@/app/feedback/actions'
-import { FEEDBACK_KINDS, FEEDBACK_MAX } from '@/lib/feedback'
+import { FEEDBACK_KINDS } from '@/lib/feedback'
 import { Icon } from './icon'
+import { SizeCheck } from './size-check'
 import { button, quietAction } from './ui'
 
 // The feedback button in the bottom right corner of every page for whoever is signed in, in
@@ -12,9 +13,10 @@ import { button, quietAction } from './ui'
 // feedback it is (the project ",create hub v2", Spec 21.1) and answers in place, so that the
 // page stays as it was. A client component: a form that answers with `redirect()` would
 // reload the page under it. The browser opens and closes the form (`popover`), with or without
-// JavaScript.
+// JavaScript. A feedback that is not sent stays in the form, its kind picked, to send later or
+// to copy.
 
-const NOTICE: Record<Exclude<FeedbackState, 'sent' | null>, string> = {
+const NOTICE: Record<Exclude<FeedbackState, 'sent' | null>['refused'], string> = {
   error: 'Pick what it is, and write a few words.',
   limit: 'That’s five today. Please try again tomorrow.',
 }
@@ -77,6 +79,7 @@ function FeedbackForm() {
 
   return (
     <form action={action} className="flex flex-col gap-3" data-testid="feedback-form">
+      <SizeCheck />
       <fieldset>
         <legend className="mb-2.5 text-[17px] font-bold">Feedback</legend>
         <div className="flex flex-wrap gap-2" data-testid="feedback-kinds">
@@ -89,6 +92,7 @@ function FeedbackForm() {
                 type="radio"
                 name="kind"
                 value={kind}
+                defaultChecked={state?.kind === kind}
                 required
                 className="size-4 accent-blue"
                 data-testid={`feedback-${kind}`}
@@ -100,14 +104,14 @@ function FeedbackForm() {
       </fieldset>
       {state && (
         <p role="status" className="border-l-4 border-red pl-3 font-bold" data-testid="notice">
-          {NOTICE[state]}
+          {NOTICE[state.refused]}
         </p>
       )}
       <textarea
         name="text"
         rows={4}
+        defaultValue={state?.text}
         required
-        maxLength={FEEDBACK_MAX}
         aria-label="Your feedback"
         className="input-box w-full resize-y px-3 py-2.5 leading-[1.45]"
         data-testid="feedback-text"

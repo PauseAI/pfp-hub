@@ -52,6 +52,7 @@ export function LinkRequestForm({
           type="email"
           autoComplete="email"
           required
+          maxLength={254}
           defaultValue={email}
           className="input-box mt-1.5 block w-full px-3 py-2.5 font-normal"
         />

@@ -22,16 +22,19 @@ describe('readResource', () => {
     )
   })
 
-  it('refuses no link, a link no page may link, no title, no section, and what is too long', () => {
+  it('refuses no link, a link no page may link, no title and no section, saying why', () => {
     for (const url of ['', ' ', 'javascript:alert(1)', '//example.org', 'docs.google.com/x']) {
       expect(readResource(form({ ...resource, url })), url).toBeNull()
     }
     expect(readResource(form({ ...resource, url: '/projects', title: ' ' }))).toBeNull()
     expect(readResource(form({ ...resource, url: '/projects', sectionId: '' }))).toBeNull()
-    expect(readResource(form({ ...resource, url: '/projects', title: 'x'.repeat(101) }))).toBeNull()
-    expect(
-      readResource(form({ ...resource, url: '/projects', description: 'x'.repeat(201) })),
-    ).toBeNull()
+    const why: string[] = []
+    expect(readResource(form({ ...resource, title: '', url: '' }), why)).toBeNull()
+    expect(why).toEqual(['The title is empty.', 'The link is empty.'])
+    // Its texts as long as they are (since 2026-11-29).
+    const long = { title: 't'.repeat(1_000), description: 'd'.repeat(1_000) }
+    const url = `https://example.org/${'p'.repeat(2_000)}`
+    expect(readResource(form({ ...resource, ...long, url }))).toMatchObject({ ...long, url })
   })
 })
 
@@ -39,6 +42,6 @@ describe('readSectionName', () => {
   it('takes a name, as one line', () => {
     expect(readSectionName(form({ name: ' Comms\n and press ' }))).toBe('Comms and press')
     expect(readSectionName(form({ name: ' ' }))).toBeNull()
-    expect(readSectionName(form({ name: 'x'.repeat(101) }))).toBeNull()
+    expect(readSectionName(form({ name: 'x'.repeat(1_000) }))).toHaveLength(1_000)
   })
 })

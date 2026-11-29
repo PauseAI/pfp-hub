@@ -1,0 +1,516 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '@/data/prisma'
+import type { Person } from '@/data/people'
+import { answerField } from '@/lib/applications'
+import { keptFor, type Kept } from '@/lib/kept'
+import { mark } from '@/lib/manage'
+import { createGroup, createMembership, createPerson } from '@/test/factories'
+
+// Every form whose action refuses what it was sent, or saves nothing where the data-access
+// module refuses it, gives back what was sent (lib/kept.ts): its action leads back to the form's
+// page with what it kept, which holds every field as it was sent and says why, and nothing is
+// stored. The actions run here as a request would run them: as `current.person`, sent from
+// `current.page`, which proxy.ts names; Next's redirect is caught.
+
+const current = vi.hoisted(() => ({ person: null as unknown, page: '/' }))
+vi.mock('@/lib/session', () => ({
+  requireInHub: async () => current.person,
+  requirePerson: async () => current.person,
+}))
+vi.mock('next/headers', () => ({
+  headers: async () =>
+    new Headers({ 'x-hub-asked-for': current.page, 'x-forwarded-for': '203.0.113.9' }),
+}))
+vi.mock('next/navigation', async (original) => ({
+  ...(await original<typeof import('next/navigation')>()),
+  redirect: (to: string) => {
+    throw new Error(`redirect ${to}`)
+  },
+}))
+vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
+vi.mock('next/server', async (original) => ({
+  ...(await original<typeof import('next/server')>()),
+  after: () => {},
+}))
+
+const manage = await import('@/app/manage/[slug]/actions')
+const adding = await import('@/app/manage/actions')
+const projects = await import('@/app/projects/actions')
+const teams = await import('@/app/teams/actions')
+const me = await import('@/app/me/actions')
+const resources = await import('@/app/resources/edit/actions')
+const announcement = await import('@/app/announcement/actions')
+const links = await import('@/app/direct-links/actions')
+const signIn = await import('@/app/sign-in/actions')
+const join = await import('@/app/join/actions')
+const feedback = await import('@/app/feedback/actions')
+
+function form(fields: Record<string, string | string[]>): FormData {
+  const data = new FormData()
+  for (const [name, value] of Object.entries(fields)) {
+    for (const one of [value].flat()) data.append(name, one)
+  }
+  return data
+}
+
+/**
+ * Sends `sent` to `action` as `person`, from the page `page`, and returns where it led and
+ * what it kept there for whoever reads it (the person; for a signed-out form, nobody).
+ */
+async function refused(
+  action: (formData: FormData) => Promise<void>,
+  sent: FormData,
+  person: Person | null,
+  page: string,
+): Promise<{ to: string; kept: Kept }> {
+  current.person = person
+  current.page = page
+  const led = await action(sent).then(
+    () => 'saved',
+    (error: Error) => error.message,
+  )
+  expect(led).toMatch(/^redirect /)
+  const to = led.replace(/^redirect /, '')
+  const kept = keptFor(person, new URL(to, 'http://hub').searchParams.get('kept'))
+  expect(kept).not.toBeNull()
+  return { to, kept: kept! }
+}
+
+/** Every field as it was sent, a box that was ticked and the tags picked included. */
+function expectGivenBack(kept: Kept, sent: FormData) {
+  for (const name of new Set(sent.keys())) expect(kept.values(name)).toEqual(sent.getAll(name))
+}
+
+/** A step longer than any before 2026-11-29 could be (200 characters), which is saved whole. */
+const LONG_STEP = `Check the ${'very '.repeat(196)}long steps`
+
+let admin: Person, creator: Person, member: Person, volunteer: Person
+let merch: { id: string; slug: string }
+let task: { id: string; title: string; body: string }
+
+beforeEach(async () => {
+  admin = await createPerson({ name: 'Admin', isAdmin: true })
+  creator = await createPerson({ name: 'Creator' })
+  member = await createPerson({ name: 'Member' })
+  volunteer = await createPerson({ name: 'Volunteer', zip: '28804' })
+  merch = await createGroup({
+    kind: 'collab',
+    byApplication: false,
+    listed: false,
+    slug: 'merch',
+    creatorId: creator.id,
+  })
+  await createMembership(creator.id, merch.id, 'member')
+  await createMembership(member.id, merch.id, 'member')
+  task = await prisma.task.create({
+    data: {
+      groupId: merch.id,
+      position: 1,
+      title: 'Order stickers',
+      body: 'The old how-to.',
+      steps: { create: [{ title: 'Pick the design', position: 1 }] },
+    },
+  })
+})
+
+describe('the task form', () => {
+  // What a task's form sends that was opened as the task stood: its marks with it.
+  const taskForm = (fields: Record<string, string>) =>
+    form({
+      group: merch.id,
+      task: task.id,
+      'was.title': mark(task.title),
+      'was.body': mark(task.body),
+      'was.steps': mark('Pick the design'),
+      'was.assigneeId': mark(null),
+      'was.done': mark(false),
+      'was.result': mark(''),
+      'was.due': mark(null),
+      title: task.title,
+      assigneeId: '',
+      due: '',
+      result: '',
+      body: 'A new how-to, seventeen minutes of it.',
+      steps: `Pick the design\n${LONG_STEP}`,
+      ...fields,
+    })
+
+  it('saves a step of 1,000 characters and a task of 50 steps, as they were written', async () => {
+    // Since 2026-11-29 nothing is refused for its length (before: 200 characters, 20 steps).
+    expect(LONG_STEP).toHaveLength(1_000)
+    const steps = [
+      'Pick the design',
+      LONG_STEP,
+      ...Array.from({ length: 48 }, (_, n) => `Call ${n}`),
+    ]
+    current.person = creator
+    const led = await manage
+      .saveTask(taskForm({ steps: steps.join('\n'), body: 'b'.repeat(100_000) }))
+      .catch((error: Error) => error.message)
+    expect(led).toBe('redirect /projects/merch/1')
+    const stored = await prisma.task.findUniqueOrThrow({
+      where: { id: task.id },
+      include: { steps: { orderBy: { position: 'asc' } } },
+    })
+    expect(stored.body).toHaveLength(100_000)
+    expect(stored.steps.map(({ title }) => title)).toEqual(steps)
+  })
+
+  it('gives back every field of a form it refuses, and stores nothing', async () => {
+    // A title the browser asks for (`required`): only a request no form sent lacks one.
+    const sent = taskForm({ title: ' ', done: 'on' })
+    const page = `/manage/merch/task?id=${task.id}`
+    const { to, kept } = await refused(manage.saveTask, sent, creator, page)
+    expect(to).toMatch(new RegExp(`^/manage/merch/task\\?id=${task.id}&kept=`))
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The title is empty.'])
+    const stored = await prisma.task.findUniqueOrThrow({
+      where: { id: task.id },
+      include: { steps: true },
+    })
+    expect(stored).toMatchObject({ title: 'Order stickers', body: 'The old how-to.', done: false })
+    expect(stored.steps.map(({ title }) => title)).toEqual(['Pick the design'])
+  })
+
+  it('says so where whoever it is given to has left the project, and keeps the text', async () => {
+    const left = await createPerson({ name: 'Left' })
+    const sent = taskForm({ assigneeId: left.id, steps: 'Pick the design' })
+    const { kept } = await refused(manage.saveTask, sent, creator, '/manage/merch/task')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual([expect.stringContaining('is no longer in the project')])
+    expect(await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({
+      body: 'The old how-to.',
+      assigneeId: null,
+    })
+  })
+
+  it('says so once the project has ended, and keeps the text', async () => {
+    await prisma.group.update({ where: { id: merch.id }, data: { ended: 'done' } })
+    const sent = taskForm({ steps: 'Pick the design' })
+    const { kept } = await refused(manage.saveTask, sent, creator, '/manage/merch/task')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The project has ended.'])
+  })
+
+  it('says so to whoever may no longer change it, and keeps the text', async () => {
+    const sent = taskForm({ steps: 'Pick the design' })
+    const { kept } = await refused(manage.saveTask, sent, member, '/manage/merch/task')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['You can no longer change this.'])
+  })
+
+  it('takes a form that is sound as before, opened before this was built', async () => {
+    current.person = creator
+    const led = await manage
+      .saveTask(taskForm({ steps: 'Pick the design\nOrder them' }))
+      .catch((error: Error) => error.message)
+    expect(led).toBe('redirect /projects/merch/1')
+    expect(await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({
+      body: 'A new how-to, seventeen minutes of it.',
+    })
+  })
+})
+
+describe('the forms of Manage', () => {
+  it('Manage’s own: gives back a project without a name', async () => {
+    const sent = form({
+      group: merch.id,
+      name: ' ',
+      commitment: 'An afternoon',
+      description: 'A long new description.',
+      resources: '- [Shop](https://example.com)',
+      instructions: 'Say hi.',
+    })
+    const { to, kept } = await refused(manage.saveManage, sent, creator, '/manage/merch?error=x')
+    expect(to).toMatch(/^\/manage\/merch\?kept=/)
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The name is empty.'])
+    expect(await prisma.group.findUniqueOrThrow({ where: { id: merch.id } })).toMatchObject({
+      description: '',
+    })
+  })
+
+  it('a step’s: gives back a step whose minutes are none', async () => {
+    const quest = await createGroup({ kind: 'quest', slug: 'town-halls', creatorId: creator.id })
+    const sent = form({
+      group: quest.id,
+      title: 'Call your representative',
+      minutes: '0',
+      body: 'What to say.',
+      isEvent: 'on',
+      day: '2026-12-05',
+    })
+    const page = '/manage/town-halls/step?from=page'
+    const { to, kept } = await refused(manage.saveStep, sent, creator, page)
+    expect(to).toMatch(/^\/manage\/town-halls\/step\?from=page&kept=/)
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The minutes are a whole number from 1 to 10,000.'])
+    expect(await prisma.step.count({ where: { groupId: quest.id } })).toBe(0)
+  })
+
+  it('a team’s that an admin adds: gives back one without a name', async () => {
+    const sent = form({
+      kind: 'national_team',
+      name: '',
+      description: 'We write.',
+      resources: '',
+      leadEmail: 'someone@example.com',
+      hidden: 'on',
+    })
+    const { kept } = await refused(adding.create, sent, admin, '/manage?kind=national_team')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The name is empty.'])
+    expect(await prisma.group.count({ where: { kind: 'national_team' } })).toBe(0)
+  })
+
+  it('Admin: saves the content, and gives back an address that is taken, in Admin', async () => {
+    const comms = await createGroup({ kind: 'national_team', slug: 'comms', leadId: admin.id })
+    await createGroup({ kind: 'national_team', slug: 'taken' })
+    const sent = form({
+      group: comms.id,
+      name: 'Comms team',
+      description: 'We write the newsletter.',
+      expectations: '',
+      questions: '',
+      resources: '',
+      slug: 'taken',
+      hidden: 'on',
+    })
+    const { to, kept } = await refused(manage.saveManage, sent, admin, '/manage/comms')
+    expect(to).toMatch(/^\/manage\/comms\?error=address-taken&kept=[0-9a-f-]+#admin$/)
+    expectGivenBack(kept, sent)
+    // Said in Admin, from the address: the content is saved.
+    expect(kept.said).toEqual([])
+    expect(await prisma.group.findUniqueOrThrow({ where: { id: comms.id } })).toMatchObject({
+      description: 'We write the newsletter.',
+      slug: 'comms',
+      hidden: false,
+    })
+  })
+})
+
+describe('the forms that create', () => {
+  it('a project: gives back one without a name', async () => {
+    const sent = form({
+      template: '',
+      name: '',
+      kind: 'collab',
+      description: 'Stickers for everyone.',
+      join: 'application',
+      questions: 'Why?',
+      share: 'private',
+    })
+    const { kept } = await refused(projects.createProject, sent, volunteer, '/projects/new')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The name is empty.'])
+  })
+
+  it('a team’s project: says so where the team is not theirs', async () => {
+    const team = await createGroup({ kind: 'national_team', slug: 'comms' })
+    const sent = form({
+      template: '',
+      name: 'Newsletter',
+      kind: 'collab',
+      description: '',
+      join: 'open',
+      share: `team:${team.slug}`,
+    })
+    const page = '/teams/comms/new-project'
+    const { kept } = await refused(projects.createProject, sent, volunteer, page)
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The template or the team you picked is not yours to use.'])
+  })
+
+  it('a local group: gives back one without a town', async () => {
+    const sent = form({ town: '', description: 'We meet on Thursdays.' })
+    const { kept } = await refused(teams.createLocalCommunity, sent, volunteer, '/teams/new')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The town is empty.'])
+    expect(await prisma.group.count({ where: { kind: 'local_community' } })).toBe(0)
+  })
+})
+
+describe('the forms of applying', () => {
+  it('to a project: gives back an answer that is missing, with the others', async () => {
+    const asks = await createGroup({
+      kind: 'collab',
+      slug: 'asks',
+      questions: 'Why?\nWhen?',
+      creatorId: creator.id,
+    })
+    const sent = form({
+      slug: asks.slug,
+      [answerField('Why?')]: 'Because it matters, at length.',
+      [answerField('When?')]: '',
+      commit: 'on',
+    })
+    const { kept } = await refused(
+      projects.sendApplication,
+      sent,
+      volunteer,
+      '/projects/asks/apply',
+    )
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['“When?” has no answer.'])
+    expect(await prisma.membership.count({ where: { groupId: asks.id } })).toBe(0)
+  })
+
+  it('to a project, sent twice: leads to its page, where the first waits, as before', async () => {
+    const open = await createGroup({ kind: 'collab', slug: 'open-asks', creatorId: creator.id })
+    const sent = form({ slug: open.slug, text: 'I would like to help.', commit: 'on' })
+    current.person = volunteer
+    current.page = '/projects/open-asks/apply'
+    const led = () => projects.sendApplication(sent).catch((error: Error) => error.message)
+    expect(await led()).toBe('redirect /projects/open-asks')
+    expect(await led()).toBe('redirect /projects/open-asks')
+    expect(await prisma.membership.count({ where: { groupId: open.id } })).toBe(1)
+  })
+
+  it('for a forming group to become established: gives back one without a lead', async () => {
+    const town = await createGroup({
+      kind: 'local_community',
+      byApplication: false,
+      listed: false,
+      slug: 'asheville',
+    })
+    await createMembership(volunteer.id, town.id, 'member')
+    const sent = form({ slug: town.slug, done: 'Two meetings and a stall at the market.' })
+    const page = '/teams/asheville/become-a-group'
+    const { kept } = await refused(teams.askLocalGroup, sent, volunteer, page)
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['Who would lead the group is not picked.'])
+    expect(await prisma.request.count()).toBe(0)
+  })
+})
+
+describe('the forms of one’s own', () => {
+  it('the profile: gives back one whose ZIP code is not one', async () => {
+    const sent = form({
+      name: 'Volunteer Renamed',
+      zip: '2880',
+      about: 'A long answer about me.',
+      why: 'Because.',
+      interests: ['writing', 'design'],
+      other: 'Podcasts',
+      experience: '',
+      hours: 'from_2_to_5',
+    })
+    const { kept } = await refused(me.saveProfile, sent, volunteer, '/me/edit')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['A ZIP code has five digits.'])
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: volunteer.id } })).toMatchObject({
+      name: 'Volunteer',
+    })
+  })
+
+  it('a step’s report: gives back one that marks nothing done', async () => {
+    const quest = await createGroup({ kind: 'quest', slug: 'reports' })
+    const step = await prisma.step.create({
+      data: { groupId: quest.id, position: 1, title: 'Tell us', reportQuestion: 'How was it?' },
+    })
+    // Not a member of the quest: the step is not theirs to mark.
+    const sent = form({ step: step.id, report: 'It went well, and here is how.' })
+    const { kept } = await refused(projects.markDone, sent, volunteer, '/projects/reports/1')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['You can no longer mark this step done.'])
+  })
+
+  it('a task’s result: gives back one where the task is no longer theirs', async () => {
+    const sent = form({ task: task.id, result: 'https://example.com/the-design' })
+    const { kept } = await refused(projects.markTaskDone, sent, member, '/projects/merch/1')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['You can no longer mark this task done.'])
+    expect(await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({
+      done: false,
+    })
+  })
+
+  it('feedback: gives back its kind and text beyond the day’s five', async () => {
+    current.person = volunteer
+    const sent = form({ kind: 'problem', text: 'The sixth one.', page: '/projects' })
+    for (let n = 0; n < 5; n++) expect(await feedback.sendFeedback(null, sent)).toBe('sent')
+    expect(await feedback.sendFeedback(null, sent)).toEqual({
+      refused: 'limit',
+      kind: 'problem',
+      text: 'The sixth one.',
+    })
+  })
+})
+
+describe('the admins’ forms', () => {
+  it('a section of Resources: gives back one without a name', async () => {
+    const sent = form({ name: ' ' })
+    const page = '/resources/edit/section'
+    const { kept } = await refused(resources.saveSection, sent, admin, page)
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The name is empty.'])
+  })
+
+  it('a resource: gives back one whose link no page may have', async () => {
+    const section = await prisma.resourceSection.create({ data: { position: 1, name: 'Guides' } })
+    const sent = form({
+      sectionId: section.id,
+      title: 'The templates',
+      url: '/resources#templates',
+      description: 'Where they are.',
+    })
+    const page = `/resources/edit/resource?section=${section.id}`
+    const { kept } = await refused(resources.saveResource, sent, admin, page)
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual([expect.stringMatching(/^The link starts with https:\/\//)])
+    expect(await prisma.resource.count()).toBe(0)
+  })
+
+  it('a resource that was removed meanwhile: says so, and keeps the text', async () => {
+    const section = await prisma.resourceSection.create({ data: { position: 1, name: 'Guides' } })
+    const sent = form({ id: crypto.randomUUID(), sectionId: section.id, title: 'T', url: '/teams' })
+    const { kept } = await refused(resources.saveResource, sent, admin, '/resources/edit/resource')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['You can no longer change this.'])
+  })
+
+  it('the announcement: gives back one whose last day has passed', async () => {
+    const sent = form({ text: 'Rally on Saturday', url: '', lastDay: '2020-01-01' })
+    const { kept } = await refused(announcement.save, sent, admin, '/announcement?saved=1')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The last day has passed.'])
+  })
+
+  it('a direct link: gives back one without a label', async () => {
+    const sent = form({ label: '', page: '', lastDay: '2099-12-31' })
+    const { kept } = await refused(links.makeLink, sent, admin, '/direct-links')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The label is empty.'])
+    expect(await prisma.directLink.count()).toBe(0)
+  })
+
+  it('a direct link’s last day: gives back one that has passed', async () => {
+    const link = await prisma.directLink.create({
+      data: { token: 'a-token', label: 'Workshop', lastDay: new Date('2099-12-31') },
+    })
+    const sent = form({ link: link.id, lastDay: '2020-01-01' })
+    const { kept } = await refused(links.saveLastDay, sent, admin, '/direct-links')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The last day has passed: it is today or later.'])
+  })
+})
+
+describe('the way in', () => {
+  it('the sign-in form: gives back an address that is none, once', async () => {
+    const sent = form({ email: 'not an address', next: '/' })
+    const { to, kept } = await refused(signIn.requestLink, sent, null, '/sign-in')
+    expect(to).toMatch(/^\/sign-in\?error=invalid&kept=/)
+    expectGivenBack(kept, sent)
+  })
+
+  it('a direct link’s form: gives back what was typed, once', async () => {
+    await prisma.directLink.create({
+      data: { token: 'open-token', label: 'Workshop', lastDay: new Date('2099-12-31') },
+    })
+    const sent = form({ token: 'open-token', name: 'Someone', email: 'nope', zip: '28804' })
+    const { to, kept } = await refused(join.signUpByDirectLink, sent, null, '/join/open-token')
+    expect(to).toMatch(/^\/join\/open-token\?error=invalid&kept=/)
+    expectGivenBack(kept, sent)
+    expect(await prisma.user.count({ where: { name: 'Someone' } })).toBe(0)
+  })
+})

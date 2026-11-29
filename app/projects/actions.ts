@@ -16,16 +16,12 @@ import {
   tickTaskStep as tick,
 } from '@/data/projects'
 import { listOwnCommunities } from '@/data/teams'
-import {
-  APPLICATION_MAX,
-  COMMUNITY_QUESTION,
-  notifyReviewers,
-  readApplication,
-} from '@/lib/applications'
+import { COMMUNITY_QUESTION, notifyReviewers, readApplication } from '@/lib/applications'
 import { syncRolesLogged } from '@/lib/discord'
 import { forgetGroupInvite, groupInvite } from '@/lib/group-invite'
 import { tellAdminsOfRequest } from '@/lib/hub'
-import { applyPath, groupPath, newProjectPath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
+import { sendBack } from '@/lib/kept'
+import { groupPath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
 import { readResult } from '@/lib/manage'
 import { readProject } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
@@ -36,7 +32,8 @@ import { lines, oneLine } from '@/lib/text'
 // tasks; and, for a project, creating it, asking to list it and ending it. What only a team
 // has (creating a community, its application to become a local group) is app/teams/actions.ts. Each changes what other pages
 // show too (the cards of Projects): `revalidatePath` makes the browser fetch every page
-// afresh, also on the way back.
+// afresh, also on the way back. A form with text that is not saved comes back as it was sent,
+// saying why (`sendBack` in lib/kept.ts).
 
 /**
  * The Join button of what anybody joins (rule 7): in at once. An invitation to it, below the
@@ -67,16 +64,18 @@ export async function joinAsAdmin(formData: FormData): Promise<void> {
 /**
  * "Send application", on an apply page (rule 12): the application waits, whoever reviews it is
  * told after the response, and the page of what was applied to says what follows. One that
- * cannot be sent (the person is in it or waits already, or leads it) goes to that page as it
- * is. One to lead a local group keeps, among its answers, the local community it names, if
- * it is one of the person's (Spec 15).
+ * cannot be sent because the person is in it or waits already (the same form sent twice), or
+ * leads it, goes to that page as it is; one that it no longer takes (it has ended, say) comes
+ * back as it was written. One to lead a local group keeps, among its answers, the local
+ * community it names, if it is one of the person's (Spec 15).
  */
 export async function sendApplication(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const group = await getGroup(person, oneLine(formData.get('slug')))
   if (!group) redirect('/')
-  const written = readApplication(group, formData)
-  if (!written) redirect(`${applyPath(group)}?error=1`)
+  const why: string[] = []
+  const written = readApplication(group, formData, why)
+  if (!written) return sendBack(person, formData, why)
   const named = oneLine(formData.get('community'))
   const community =
     group.slug === START_A_GROUP_SLUG && named
@@ -87,6 +86,11 @@ export async function sendApplication(formData: FormData): Promise<void> {
     : written.answers
   const application = await applyTo(person, group.id, written.text, answers)
   if (application) after(() => notifyReviewers(application))
+  if (!application) {
+    const now = await getGroup(person, group.slug)
+    const there = now?.membership === 'pending' || now?.membership === 'member'
+    if (!there) return sendBack(person, formData, ['It takes no applications now.'])
+  }
   revalidatePath('/', 'layout')
   redirect(groupPath(group))
 }
@@ -116,9 +120,13 @@ export async function withdrawApplication(formData: FormData): Promise<void> {
 
 async function mark(formData: FormData, done: boolean): Promise<never> {
   const person = await requireInHub()
-  // A step that asks for a report is done by sending one (Spec 14.2).
-  const report = lines(formData.get('report')).slice(0, APPLICATION_MAX) || null
+  // A step that asks for a report is done by sending one (Spec 14.2): one that marks nothing
+  // done comes back to the step's page, to copy.
+  const report = lines(formData.get('report')) || null
   const step = await setStepDone(person, oneLine(formData.get('step')), done, report)
+  if (!step && report) {
+    return sendBack(person, formData, ['You can no longer mark this step done.'])
+  }
   revalidatePath('/', 'layout')
   redirect(step ? stepPath(step, step.number) : '/')
 }
@@ -156,9 +164,13 @@ export async function giveTaskBack(formData: FormData): Promise<void> {
 async function markTask(formData: FormData, done: boolean): Promise<never> {
   const person = await requireInHub()
   // A task is done with where its result is (the vault's project ",get protest project
-  // template live on the hub", Spec 11).
+  // template live on the hub", Spec 11): one that is not saved comes back, to copy.
   const result = done ? readResult(formData.get('result')) : null
+  if (done && !result) return sendBack(person, formData, ['“Where is the result?” has no answer.'])
   const task = await setTaskDone(person, oneLine(formData.get('task')), done, result)
+  if (!task && done) {
+    return sendBack(person, formData, ['You can no longer mark this task done.'])
+  }
   revalidatePath('/', 'layout')
   redirect(task ? stepPath(task, task.number) : '/')
 }
@@ -191,9 +203,13 @@ export async function tickTaskStep(formData: FormData): Promise<void> {
  */
 export async function createProject(formData: FormData): Promise<void> {
   const person = await requireInHub()
-  const read = readProject(formData)
-  const project = read && (await create(person, read))
-  if (!project) redirect(`${newProjectPath()}?error=1`)
+  const why: string[] = []
+  const read = readProject(formData, why)
+  if (!read) return sendBack(person, formData, why)
+  const project = await create(person, read)
+  if (!project) {
+    return sendBack(person, formData, ['The template or the team you picked is not yours to use.'])
+  }
   if (read.list && !read.team) after(() => tellAdminsOfRequest('listing'))
   revalidatePath('/', 'layout')
   redirect(groupPath(project))

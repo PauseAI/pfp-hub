@@ -6,15 +6,17 @@ import {
   FormCard,
   Marks,
   NOT_BLANK,
+  NotSaved,
   TextArea,
   TextField,
 } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { button, Crumb, MarkdownLink, PageHead, quietAction } from '@/components/ui'
 import { getManaged } from '@/data/manage'
+import { keptFor } from '@/lib/kept'
 import { hasSteps } from '@/lib/kinds'
 import { groupPath, managePath } from '@/lib/links'
-import { LABEL_MAX, LINE_MAX, MINUTES_MAX, TEXT_MAX, URL_MAX } from '@/lib/manage'
+import { MINUTES_MAX } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { deleteStep, saveStep } from '../actions'
 
@@ -26,18 +28,26 @@ import { deleteStep, saveStep } from '../actions'
 // the web or of the hub, with what it says, or "Connect Discord" in the link's place; its
 // link is also an event's RSVP. With `?id=` the step of that id, to change or to remove;
 // without, a new one, which goes to the end of the list. With `?from=page` it was opened by
-// "Add a step" on the quest's page, and leads back there.
+// "Add a step" on the quest's page, and leads back there. A form that was not saved comes
+// back as it was sent (`?kept=`, lib/kept.ts), saying why; where it can no longer be shown
+// (the step is gone), what was typed stands to copy (`NotSaved`).
+const TEXTS = { title: 'Title', body: 'How-to', reportQuestion: 'Question to report back on' }
+
 export default async function StepFormPage({
   params,
   searchParams,
 }: PageProps<'/manage/[slug]/step'>) {
   const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
-  if (!group || !hasSteps(group.kind)) notFound()
-  const { id, error, from } = await searchParams
-  const index = group.steps.findIndex((step) => step.id === id)
-  const step = index < 0 ? null : group.steps[index]
-  if (id !== undefined && !step) notFound()
+  const { id, kept: keptId, from } = await searchParams
+  const kept = keptFor(person, keptId)
+  const steps = group?.steps ?? []
+  const index = steps.findIndex((step) => step.id === id)
+  const step = index < 0 ? null : steps[index]
+  if (!group || !hasSteps(group.kind) || (id !== undefined && !step)) {
+    if (kept) return <NotSaved person={person} kept={kept} fields={TEXTS} />
+    notFound()
+  }
   const fromPage = from === 'page'
   const back = `${fromPage ? groupPath(group) : managePath(group)}#steps`
   // Get started's steps alone have a button (Spec 14.2).
@@ -48,8 +58,8 @@ export default async function StepFormPage({
       label={label}
       optional
       pattern="(https?://.+|/.*)"
-      maxLength={URL_MAX}
       defaultValue={step?.actionUrl ?? ''}
+      kept={kept}
     />
   )
 
@@ -57,16 +67,13 @@ export default async function StepFormPage({
     <HubFrame person={person}>
       <Crumb href={back}>{fromPage ? group.name : 'Manage'}</Crumb>
       <PageHead title={step ? step.title : 'New step'} />
-      <FormCard
-        action={saveStep}
-        notice={error ? 'Check the title, the day, the minutes and the links.' : undefined}
-        testId="step-form"
-      >
+      <FormCard action={saveStep} kept={kept} testId="step-form">
         <input type="hidden" name="group" value={group.id} />
         {step && <input type="hidden" name="step" value={step.id} />}
         {fromPage && <input type="hidden" name="from" value="page" />}
         {step && (
           <Marks
+            kept={kept}
             of={{
               title: step.title,
               minutes: step.minutes,
@@ -85,17 +92,18 @@ export default async function StepFormPage({
         )}
         <TextField
           name="title"
-          label="Title"
+          label={TEXTS.title}
           defaultValue={step?.title ?? ''}
+          kept={kept}
           required
           pattern={NOT_BLANK}
-          maxLength={LINE_MAX}
         />
         <div className="group/event flex flex-col gap-5">
           <CheckBox
             name="isEvent"
             label="Event"
             defaultChecked={step?.isEvent ?? false}
+            kept={kept}
             testId="is-event"
           />
           <div className="hidden flex-col gap-5 group-has-[[name=isEvent]:checked]/event:flex">
@@ -104,6 +112,7 @@ export default async function StepFormPage({
               label="Day of the event"
               type="date"
               defaultValue={step?.day ?? ''}
+              kept={kept}
             />
             {!buttons && link('Link to RSVP')}
             <TextField
@@ -112,8 +121,8 @@ export default async function StepFormPage({
               type="url"
               optional
               pattern="https?://.+"
-              maxLength={URL_MAX}
               defaultValue={step?.recordingUrl ?? ''}
+              kept={kept}
             />
           </div>
         </div>
@@ -125,13 +134,14 @@ export default async function StepFormPage({
           min={1}
           max={MINUTES_MAX}
           defaultValue={step?.minutes?.toString() ?? ''}
+          kept={kept}
         />
         <TextArea
           name="body"
-          label="How-to"
+          label={TEXTS.body}
           rows={10}
-          maxLength={TEXT_MAX}
           defaultValue={step?.body ?? ''}
+          kept={kept}
           markdown
           testId="step-body"
         />
@@ -141,6 +151,7 @@ export default async function StepFormPage({
               name="connectsDiscord"
               label="Its button is “Connect Discord”"
               defaultChecked={step?.connectsDiscord ?? false}
+              kept={kept}
               testId="connects-discord"
             />
             <div className="flex flex-col gap-5 group-has-[[name=connectsDiscord]:checked]/discord:hidden">
@@ -149,18 +160,18 @@ export default async function StepFormPage({
                 name="actionLabel"
                 label="What its button says"
                 optional
-                maxLength={LABEL_MAX}
                 defaultValue={step?.actionLabel ?? ''}
+                kept={kept}
               />
             </div>
           </div>
         )}
         <TextField
           name="reportQuestion"
-          label="Question to report back on"
+          label={TEXTS.reportQuestion}
           optional
-          maxLength={LINE_MAX}
           defaultValue={step?.reportQuestion ?? ''}
+          kept={kept}
         />
         <FormActions>
           <button className={button.ink} data-testid="save-step">

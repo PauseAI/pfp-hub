@@ -5,12 +5,16 @@ import { normalizeEmail } from './email-address'
 import { webLink } from './format'
 import { isLocal, isProject, type Joining } from './kinds'
 import { isHubPage, RESERVED_SLUGS } from './links'
-import { lines, markdown, oneLine } from './text'
+import { lines, markdown, oneLine, refuse } from './text'
 import { isZip } from './zip'
 
 // What Manage saves: which fields a project, a team and the vacancy have (lib/kinds.ts), and
 // what each may hold. The forms of app/manage/ are built from this, and their actions read
-// them with it; a field a group does not have is never read.
+// them with it; a field a group does not have is never read. A reader given `why` says there
+// why it refuses a form, a line for each field it refuses, which the form that comes back
+// shows (lib/kept.ts). No text is refused or cut for its length or its number of lines (since
+// 2026-11-29, Simon's word in the vault's item "keep what was typed when a hub form refuses a
+// save"): only an address, a number's range and the forms of a day and a link are held.
 
 /** The texts: markdown, rendered by components/markdown.tsx. */
 const TEXTS = ['description', 'expectations', 'instructions', 'resources'] as const
@@ -65,21 +69,11 @@ export function editedFieldsOf(group: Shaped & { manages: boolean }): readonly C
 
 const isOfMembers = (field: string) => (OF_MEMBERS as readonly string[]).includes(field)
 
-export const NAME_MAX = 100
-export const LINE_MAX = 200
-// Far above any real text: the browser cuts what is pasted beyond it, without a word.
-export const TEXT_MAX = 20_000
-export const URL_MAX = 500
+/** A page's address: short enough for a link to be read, and a Discord channel to be named by it. */
 export const SLUG_MAX = 60
 export const MINUTES_MAX = 10_000
-/** What a step's button says. */
-export const LABEL_MAX = 40
 /** A project's place among the recommended ones. */
 export const PLACE_MAX = 99
-/** A task's steps, each a line (the vault's project ",get protest project template live on the hub", Spec 17). */
-export const TASK_STEPS_MAX = 20
-
-const length = (text: string) => Array.from(text).length
 
 /**
  * A link somebody typed into a form: null for none, undefined for one no page may link. Kept
@@ -89,7 +83,7 @@ const length = (text: string) => Array.from(text).length
 export function readLink(value: unknown): string | null | undefined {
   const typed = oneLine(value)
   if (!typed) return null
-  return typed.length <= URL_MAX && webLink(typed) ? typed : undefined
+  return webLink(typed) ? typed : undefined
 }
 
 export type GroupContent = { name: string } & Partial<Record<Exclude<ContentField, 'name'>, string>>
@@ -99,36 +93,42 @@ export type GroupContent = { name: string } & Partial<Record<Exclude<ContentFiel
  * them (`editedFieldsOf`). Null unless all of it is sound: a name where the form has one, and a
  * local team's ZIP code (its distances are measured from it).
  */
-export function readContent(group: Shaped, form: FormData): GroupContent | null
+export function readContent(
+  group: Shaped,
+  form: FormData,
+  fields?: undefined,
+  why?: string[],
+): GroupContent | null
 export function readContent(
   group: Shaped,
   form: FormData,
   fields: readonly ContentField[],
+  why?: string[],
 ): Partial<GroupContent> | null
 export function readContent(
   group: Shaped,
   form: FormData,
   fields: readonly ContentField[] = fieldsOf(group),
+  why: string[] = [],
 ): Partial<GroupContent> | null {
   const content: Partial<GroupContent> = {}
+  const refused: (string | false)[] = []
   for (const field of fields) {
     if (field === 'questions') {
       // A form that does not hold the field was opened before the hub had it: its Save must
       // not take back the questions set since, so they are not read, and stay as they are.
       if (!form.has(field)) continue
       // A question to a line: no line is empty.
-      const questions = lines(form.get(field)).replace(/\n+/g, '\n')
-      if (length(questions) > TEXT_MAX) return null
-      content.questions = questions
+      content.questions = lines(form.get(field)).replace(/\n+/g, '\n')
       continue
     }
     const isText = (TEXTS as readonly string[]).includes(field)
     const value = isText ? markdown(form.get(field)) : oneLine(form.get(field))
-    const max = isText ? TEXT_MAX : field === 'name' ? NAME_MAX : LINE_MAX
-    if (length(value) > max || (field === 'zip' && !isZip(value))) return null
+    refused.push(field === 'name' && !value && 'The name is empty.')
+    refused.push(field === 'zip' && !isZip(value) && 'A ZIP code has five digits.')
     content[field] = value
   }
-  return fields.includes('name') && !content.name ? null : content
+  return refuse(why, refused) ? null : content
 }
 
 export type StepContent = {
@@ -154,6 +154,11 @@ export type StepContent = {
 /** A step that is added: its title, and of the rest what is said; the database has the others' defaults. */
 export type NewStep = Pick<StepContent, 'title'> & Partial<StepContent>
 
+/** Why a link of a step's button or of a resource is refused (`readPageLink`), named as `what`. */
+export function notAPage(what: string): string {
+  return `${what} starts with https:// for a page of the web, or with / for a page of the hub, such as /teams, without # or a dot.`
+}
+
 /**
  * A link somebody typed for a step's button or a resource: a page of the web, or a page of the
  * hub (`/teams`). Null for none, undefined for one no page may link.
@@ -172,7 +177,7 @@ export function readPageLink(value: unknown): string | null | undefined {
  * event's RSVP: whatever else a request holds of one is written as none. Null unless all of it
  * is sound.
  */
-export function readStep(form: FormData, buttons: boolean): StepContent | null {
+export function readStep(form: FormData, buttons: boolean, why: string[] = []): StepContent | null {
   const title = oneLine(form.get('title'))
   const typed = oneLine(form.get('minutes'))
   // Whatever a number field sends for a whole number: 5, 05, 5.0.
@@ -182,15 +187,19 @@ export function readStep(form: FormData, buttons: boolean): StepContent | null {
   const actionLabel = oneLine(form.get('actionLabel'))
   const recordingUrl = readLink(form.get('recordingUrl'))
   const reportQuestion = oneLine(form.get('reportQuestion'))
-  if (!title || length(title) > LINE_MAX || length(body) > TEXT_MAX) return null
-  if (length(actionLabel) > LABEL_MAX || length(reportQuestion) > LINE_MAX) return null
-  if (actionUrl === undefined || recordingUrl === undefined) return null
-  if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= MINUTES_MAX)) {
-    return null
-  }
   const isEvent = form.get('isEvent') === 'on'
   const day = oneLine(form.get('day'))
-  if (day && !isDay(day)) return null
+  // In the order of the form.
+  const refused = refuse(why, [
+    !title && 'The title is empty.',
+    day !== '' && !isDay(day) && 'The day of the event is no day.',
+    actionUrl === undefined && notAPage(buttons ? 'The link of its button' : 'The link to RSVP'),
+    recordingUrl === undefined && 'The link to its recording starts with https://.',
+    minutes !== null &&
+      !(Number.isInteger(minutes) && minutes >= 1 && minutes <= MINUTES_MAX) &&
+      `The minutes are a whole number from 1 to ${MINUTES_MAX.toLocaleString('en-US')}.`,
+  ])
+  if (refused || actionUrl === undefined || recordingUrl === undefined) return null
   const connectsDiscord = buttons && form.get('connectsDiscord') === 'on'
   return {
     title,
@@ -266,10 +275,12 @@ export function projectSettingsOf({ kind, teamId, enrolls }: Set): 'all' | 'temp
  * address, none for no lead, and whether the group is hidden until it is ready (its
  * checkbox). Its address comes from its name. Null unless the email is sound.
  */
-export function readNewSettings(form: FormData): NewSettings | null {
+export function readNewSettings(form: FormData, why: string[] = []): NewSettings | null {
   const typed = oneLine(form.get('leadEmail'))
   const leadEmail = typed ? normalizeEmail(typed) : null
-  if (typed && !leadEmail) return null
+  if (refuse(why, [typed !== '' && !leadEmail && 'The lead’s email is no email address.'])) {
+    return null
+  }
   return { leadEmail, hidden: form.get('hidden') === 'on' }
 }
 
@@ -286,7 +297,6 @@ export function readSettings(group: Set, form: FormData): Settings | null {
   const has = projectSettingsOf(group)
   if (!has) return { slug, ...settings }
   const templateLine = oneLine(form.get('templateLine'))
-  if (length(templateLine) > LINE_MAX) return null
   const asTemplate = {
     template: form.get('template') === 'on',
     ...(form.has('templateLine') && { templateLine }),
@@ -319,23 +329,20 @@ export type TaskContent = {
 /**
  * A task's steps as its form has them, one to a line, which whoever has the task ticks on its
  * page (the vault's project ",get protest project template live on the hub", Spec 17): no
- * line is empty. Null for a step longer than a line, and for more steps than a task has.
+ * line is empty. As many as there are lines, each as long as it is (since 2026-11-29; before,
+ * 20 of 200 characters at most).
  */
-export function readTaskSteps(value: unknown): string | null {
-  const steps = lines(value).replace(/\n+/g, '\n')
-  const each = steps ? steps.split('\n') : []
-  const sound = each.length <= TASK_STEPS_MAX && each.every((step) => length(step) <= LINE_MAX)
-  return sound ? steps : null
+export function readTaskSteps(value: unknown): string {
+  return lines(value).replace(/\n+/g, '\n')
 }
 
 /**
  * Where a task's result is, as whoever marks it done writes it, or whoever manages its project
  * (the vault's project ",get protest project template live on the hub", Spec 11): a link or a
- * short note, markdown like its how-to. Null for a text longer than a text may be.
+ * short note, markdown like its how-to.
  */
-export function readResult(value: unknown): string | null {
-  const result = markdown(value)
-  return length(result) <= TEXT_MAX ? result : null
+export function readResult(value: unknown): string {
+  return markdown(value)
 }
 
 /**
@@ -344,19 +351,23 @@ export function readResult(value: unknown): string | null {
  * steps and its due date (a template's form has its title, how-to and steps alone: its task is
  * nobody's and not done, and a copy gets no due date). Whose it is, the data-access module
  * holds against the project's members. A form without the field of the result, the steps or
- * the due date, opened before the hub had them, leaves it as it is. Null unless the title, the
- * how-to, the result, the steps and the day are sound.
+ * the due date, opened before the hub had them, leaves it as it is. Null unless there is a
+ * title and the due date, if any, is a day; `why` says why not.
  */
 export function readTask(
   form: FormData,
+  why: string[] = [],
 ): (Omit<TaskContent, 'result' | 'steps' | 'due'> & Partial<TaskContent>) | null {
   const title = oneLine(form.get('title'))
+  const due = oneLine(form.get('due'))
+  const refused = refuse(why, [
+    !title && 'The title is empty.',
+    due !== '' && !isDay(due) && 'The due date is no day.',
+  ])
+  if (refused) return null
   const body = markdown(form.get('body'))
   const result = form.has('result') ? readResult(form.get('result')) : undefined
   const steps = form.has('steps') ? readTaskSteps(form.get('steps')) : undefined
-  const due = oneLine(form.get('due'))
-  if (!title || length(title) > LINE_MAX || length(body) > TEXT_MAX) return null
-  if (result === null || steps === null || (due && !isDay(due))) return null
   return {
     title,
     body,

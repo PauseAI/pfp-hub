@@ -1,12 +1,14 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ApplyForm } from '@/components/apply-view'
+import { applicationTexts, ApplyForm } from '@/components/apply-view'
+import { KeptTexts } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { Pending } from '@/components/joining'
 import { Markdown } from '@/components/markdown'
 import { Badge, button, Crumb, PageHead, WaitingCount } from '@/components/ui'
 import { getGroup } from '@/data/groups'
 import { listOwnCommunities } from '@/data/teams'
+import { keptFor } from '@/lib/kept'
 import { managePath, START_A_GROUP_SLUG } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 
@@ -15,7 +17,8 @@ import { requireInHub } from '@/lib/session'
 // title (the emails about it say the same, and its Manage changes it), what leading takes, and
 // its questions, and, for whoever is in a local community, which one it is for (optional:
 // Spec 15). Once it is sent, the page says so in the form's place, with Withdraw; the answer
-// comes by email, and an acceptance is a call, which changes nothing in the hub.
+// comes by email, and an acceptance is a call, which changes nothing in the hub. One that came
+// back unsaved shows as it was sent (lib/kept.ts), or, where it can no longer be sent, to copy.
 // Admins get its Manage beside the link back, where they decide the applications.
 export default async function LeadPage({ searchParams }: PageProps<'/teams/lead'>) {
   const person = await requireInHub()
@@ -23,6 +26,7 @@ export default async function LeadPage({ searchParams }: PageProps<'/teams/lead'
   if (!leading || leading.kind !== 'vacancy') notFound()
   const sent = leading.membership === 'pending'
   const open = leading.membership !== 'member' && !sent && !leading.hidden
+  const kept = keptFor(person, (await searchParams).kept)
 
   return (
     <HubFrame person={person} tab="teams">
@@ -62,12 +66,9 @@ export default async function LeadPage({ searchParams }: PageProps<'/teams/lead'
         </div>
       )}
       {open && (
-        <ApplyForm
-          group={leading}
-          error={Boolean((await searchParams).error)}
-          communities={await listOwnCommunities(person)}
-        />
+        <ApplyForm group={leading} kept={kept} communities={await listOwnCommunities(person)} />
       )}
+      {!open && kept && <KeptTexts kept={kept} fields={applicationTexts(leading)} />}
     </HubFrame>
   )
 }

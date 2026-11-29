@@ -2,14 +2,16 @@ import { HubFrame } from '@/components/hub-frame'
 import { ProjectForm } from '@/components/project-form'
 import { Crumb, PageHead } from '@/components/ui'
 import { listOwnTeams, listTemplates } from '@/data/projects'
+import { keptFor } from '@/lib/kept'
 import { requireInHub } from '@/lib/session'
 
 // "Create a project" (P 15.4), from Projects: the form, which a template picked in it fills
 // in, and from a template's "Use this template" with that template picked (`template`). Who it
-// is shared with offers the person's teams. "Create project" makes it and opens its page.
+// is shared with offers the person's teams. "Create project" makes it and opens its page; a
+// form that was not saved comes back as it was sent (`?kept=`, lib/kept.ts).
 export default async function NewProjectPage({ searchParams }: PageProps<'/projects/new'>) {
   const person = await requireInHub()
-  const { error, template } = await searchParams
+  const { kept, template } = await searchParams
   const [templates, teams] = await Promise.all([listTemplates(person), listOwnTeams(person)])
 
   return (
@@ -21,7 +23,7 @@ export default async function NewProjectPage({ searchParams }: PageProps<'/proje
         picked={typeof template === 'string' ? template : undefined}
         teams={teams}
         back="/projects"
-        notice={error ? 'Give it a name, and say what it is.' : undefined}
+        kept={keptFor(person, kept)}
       />
     </HubFrame>
   )

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ABOUT_MAX, EVENT_MAX, hasAnswers, NAME_MAX, readAnswers, readProfile } from './profile'
+import { hasAnswers, readAnswers, readProfile } from './profile'
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData()
@@ -71,24 +71,31 @@ describe('readAnswers', () => {
     expect(hasAnswers(readAnswers(applicationForm(application, [])))).toBe(false)
   })
 
-  it('takes no interest the hub has not, no hours outside the choice, no text too long', () => {
+  it('takes no interest the hub has not, no hours outside the choice, and every text whole', () => {
     const answers = readAnswers(
       applicationForm({ ...application, hours: 'constructor' }, ['toString', 'video', 'video']),
     )
     expect(answers).toMatchObject({ interests: ['video'], hours: null })
-    for (const field of ['about', 'why', 'experience', 'other']) {
-      const long = applicationForm({ ...application, [field]: 'a'.repeat(ABOUT_MAX + 1) })
-      const [taken] = Object.values(
-        readAnswers(applicationForm({ ...application, [field]: 'a'.repeat(ABOUT_MAX) })),
-      )
-      expect(taken).not.toBeNull()
-      const read = readAnswers(long)
-      expect([read.about, read.whyAiRisk, read.experience, read.wantedWork]).toContain(null)
-    }
-    const event = readAnswers(
-      applicationForm({ ...application, 'which-event': 'a'.repeat(EVENT_MAX + 1) }),
+    // As long as they are (since 2026-11-29: before, one longer than 2,000 characters, or an
+    // event's name than 200, was dropped).
+    const long = 'a'.repeat(20_000)
+    const read = readAnswers(
+      applicationForm({
+        ...application,
+        about: long,
+        why: long,
+        experience: long,
+        other: long,
+        'which-event': long,
+      }),
     )
-    expect(event.whichEvent).toBeNull()
+    expect(read).toMatchObject({
+      about: long,
+      whyAiRisk: long,
+      experience: long,
+      wantedWork: long,
+      whichEvent: long,
+    })
   })
 
   it('keeps which event only of whoever has been to one', () => {
@@ -124,7 +131,9 @@ describe('readProfile', () => {
 
   it('wants a name and a ZIP code of five digits', () => {
     expect(readProfile(applicationForm({ ...sound, name: '  ' }))).toBeNull()
-    expect(readProfile(applicationForm({ ...sound, name: 'a'.repeat(NAME_MAX + 1) }))).toBeNull()
+    // A name as long as it is (since 2026-11-29).
+    const name = 'a'.repeat(1_000)
+    expect(readProfile(applicationForm({ ...sound, name }))).toMatchObject({ name })
     for (const zip of ['', '4810', '48104-1234', 'abcde']) {
       expect(readProfile(applicationForm({ ...sound, zip }))).toBeNull()
     }

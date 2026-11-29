@@ -6,6 +6,7 @@ import {
   FormCard,
   Marks,
   NOT_BLANK,
+  NotSaved,
   TextArea,
   TextField,
 } from '@/components/form'
@@ -13,8 +14,8 @@ import { HubFrame } from '@/components/hub-frame'
 import { button, Crumb, MarkdownLink, PageHead, quietAction } from '@/components/ui'
 import { getManaged } from '@/data/manage'
 import { listMembers } from '@/data/memberships'
+import { keptFor } from '@/lib/kept'
 import { groupPath, managePath } from '@/lib/links'
-import { LINE_MAX, TASK_STEPS_MAX, TEXT_MAX } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { deleteTask, saveTask } from '../actions'
 
@@ -28,18 +29,26 @@ import { deleteTask, saveTask } from '../actions'
 // 2026-11-28), and saving it makes it nobody's and not done, as one of a project that was made
 // a template may not be. With `?id=` the task of that id, to change or to remove; without, a
 // new one, which goes to the end of the list and is not done. With `?from=page` it was opened
-// by "Add a task" on the project's page, and leads back there.
+// by "Add a task" on the project's page, and leads back there. A form that was not saved comes
+// back as it was sent (`?kept=`, lib/kept.ts), saying why; where it can no longer be shown (the
+// project has ended, the task is gone), what was typed stands to copy (`NotSaved`).
+const TEXTS = { title: 'Title', result: 'Result', body: 'How-to', steps: 'Steps' }
+
 export default async function TaskFormPage({
   params,
   searchParams,
 }: PageProps<'/manage/[slug]/task'>) {
   const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
-  if (!group || group.kind !== 'collab' || group.ended) notFound()
-  const { id, error, from } = await searchParams
-  const index = group.tasks.findIndex((task) => task.id === id)
-  const task = index < 0 ? null : group.tasks[index]
-  if (id !== undefined && !task) notFound()
+  const { id, kept: keptId, from } = await searchParams
+  const kept = keptFor(person, keptId)
+  const tasks = group?.tasks ?? []
+  const index = tasks.findIndex((task) => task.id === id)
+  const task = index < 0 ? null : tasks[index]
+  if (!group || group.kind !== 'collab' || group.ended || (id !== undefined && !task)) {
+    if (kept) return <NotSaved person={person} kept={kept} fields={TEXTS} />
+    notFound()
+  }
   // Whose it is, its due date, whether it is done and its result: a project's, not a template's.
   const status = !group.template
   const members = status ? ((await listMembers(person, group.id)) ?? []) : []
@@ -50,16 +59,13 @@ export default async function TaskFormPage({
     <HubFrame person={person}>
       <Crumb href={back}>{fromPage ? group.name : 'Manage'}</Crumb>
       <PageHead title={task ? task.title : 'New task'} />
-      <FormCard
-        action={saveTask}
-        notice={error ? 'Check the title, the due date and the steps.' : undefined}
-        testId="task-form"
-      >
+      <FormCard action={saveTask} kept={kept} testId="task-form">
         <input type="hidden" name="group" value={group.id} />
         {task && <input type="hidden" name="task" value={task.id} />}
         {fromPage && <input type="hidden" name="from" value="page" />}
         {task && (
           <Marks
+            kept={kept}
             of={{
               title: task.title,
               body: task.body,
@@ -75,11 +81,11 @@ export default async function TaskFormPage({
         )}
         <TextField
           name="title"
-          label="Title"
+          label={TEXTS.title}
           defaultValue={task?.title ?? ''}
+          kept={kept}
           required
           pattern={NOT_BLANK}
-          maxLength={LINE_MAX}
         />
         {status && (
           <>
@@ -90,7 +96,7 @@ export default async function TaskFormPage({
               <select
                 id="assignee"
                 name="assigneeId"
-                defaultValue={task?.assigneeId ?? ''}
+                defaultValue={kept?.value('assigneeId') ?? task?.assigneeId ?? ''}
                 className="input-box w-full cursor-pointer px-3 py-2.5 leading-[1.45]"
                 data-testid="task-assignee"
               >
@@ -108,19 +114,26 @@ export default async function TaskFormPage({
               type="date"
               optional
               defaultValue={task?.due ?? ''}
+              kept={kept}
             />
           </>
         )}
         {task && status && (
           <>
-            <CheckBox name="done" label="Done" defaultChecked={task.done} testId="task-done" />
+            <CheckBox
+              name="done"
+              label="Done"
+              defaultChecked={task.done}
+              kept={kept}
+              testId="task-done"
+            />
             <TextArea
               name="result"
-              label="Result"
+              label={TEXTS.result}
               optional
               rows={2}
-              maxLength={TEXT_MAX}
               defaultValue={task.result}
+              kept={kept}
               markdown
               testId="task-result-field"
             />
@@ -128,21 +141,21 @@ export default async function TaskFormPage({
         )}
         <TextArea
           name="body"
-          label="How-to"
+          label={TEXTS.body}
           rows={8}
-          maxLength={TEXT_MAX}
           defaultValue={task?.body ?? ''}
+          kept={kept}
           markdown
           testId="task-body"
         />
         <TextArea
           name="steps"
-          label="Steps"
+          label={TEXTS.steps}
           optional
           rows={3}
-          maxLength={TASK_STEPS_MAX * (LINE_MAX + 1)}
           note="One to a line."
           defaultValue={task?.steps ?? ''}
+          kept={kept}
           testId="task-steps-field"
         />
         <FormActions>

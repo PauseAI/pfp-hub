@@ -1,20 +1,16 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { KIND } from '@/components/group-cards'
+import { NotSaved, Refused } from '@/components/form'
+import { SizeCheck } from '@/components/size-check'
 import { HubFrame } from '@/components/hub-frame'
-import {
-  AdminFields,
-  blank,
-  ContentBlocks,
-  Notice,
-  noticeOf,
-  SaveBar,
-} from '@/components/manage-form'
+import { AdminFields, blank, ContentBlocks, LABELS, SaveBar } from '@/components/manage-form'
 import { GroupStatus } from '@/components/team-card'
 import { Block, button, Crumb, ManageRow, ManageRows, PageHead } from '@/components/ui'
 import type { Person } from '@/data/people'
 import { listEnrolling } from '@/data/projects'
 import { discordFor } from '@/lib/discord'
+import { keptFor, type Kept } from '@/lib/kept'
 import { added, KINDS, readKind, type Added } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { create } from './actions'
@@ -38,10 +34,14 @@ const ENROLLS = {
 
 export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
   const person = await requireInHub()
-  if (!person.isAdmin) notFound()
-  const { kind, error } = await searchParams
+  const { kind, kept: keptId } = await searchParams
+  const kept = keptFor(person, keptId)
+  if (!person.isAdmin) {
+    if (kept) return <NotSaved person={person} kept={kept} fields={LABELS} />
+    notFound()
+  }
   const adding = readKind(kind)
-  if (adding) return <NewForm person={person} group={added(adding)} error={error} />
+  if (adding) return <NewForm person={person} group={added(adding)} kept={kept} />
   const enrolling = await listEnrolling(person)
 
   return (
@@ -88,9 +88,9 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
  * The form of what is added: Manage's fields for it, empty, and what admins set of it. Its
  * lead is the admin who fills it in, unless they name another. The bot makes a national team's
  * Discord role and channel once it is created; a local group gets none, and its form has no
- * "Discord channel" (Spec 17).
+ * "Discord channel" (Spec 17). One that was not saved comes back as it was sent (`kept`).
  */
-function NewForm({ person, group, error }: { person: Person; group: Added; error: unknown }) {
+function NewForm({ person, group, kept }: { person: Person; group: Added; kept: Kept | null }) {
   const { kind } = group
   const word = KIND[kind].toLowerCase()
   const carries = { kind, listed: false, teamId: null, enrolls: null, discordRoleId: null }
@@ -109,10 +109,17 @@ function NewForm({ person, group, error }: { person: Person; group: Added; error
       />
       <form action={create} data-testid="new-form">
         <input type="hidden" name="kind" value={kind} />
-        <Notice>{noticeOf(error, group)}</Notice>
-        <ContentBlocks group={blank(group)} />
+        <Refused kept={kept} className="mb-5" />
+        <SizeCheck className="mb-5" />
+        <ContentBlocks group={blank(group)} kept={kept} />
         <Block title="Admin" testId="admin">
-          <AdminFields group={group} leadEmail={person.email} discord={discord} hidden={false} />
+          <AdminFields
+            group={group}
+            leadEmail={person.email}
+            discord={discord}
+            hidden={false}
+            kept={kept}
+          />
         </Block>
         <SaveBar>
           <button className={button.ink} data-testid="create">

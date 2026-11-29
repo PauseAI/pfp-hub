@@ -12,13 +12,15 @@ import {
   renameSection,
   updateResource,
 } from '@/data/resources'
+import { NO_LONGER, sendBack } from '@/lib/kept'
 import { changed } from '@/lib/manage'
 import { readResource, readSectionName } from '@/lib/resources'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
 // What admins do in the Resources page's Edit and its two forms (rule 16): each leads back to
-// Edit, at the section it acted on. For anybody else the data-access module does nothing.
+// Edit, at the section it acted on. For anybody else the data-access module does nothing. A
+// form that is not saved comes back as it was sent, saying why (`sendBack` in lib/kept.ts).
 
 const at = (sectionId: string | null) =>
   sectionId ? `/resources/edit#section-${encodeURIComponent(sectionId)}` : '/resources/edit'
@@ -33,13 +35,17 @@ function back(sectionId: string | null): never {
 export async function saveSection(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const id = oneLine(formData.get('id'))
-  const name = readSectionName(formData)
-  if (name === null) {
-    redirect(`/resources/edit/section?${id ? `id=${encodeURIComponent(id)}&` : ''}error=1`)
-  }
-  if (!id) back(await addSection(person, name))
-  const renamed = changed({ name }, formData).name
-  back(renamed === undefined ? id : await renameSection(person, id, renamed))
+  const why: string[] = []
+  const name = readSectionName(formData, why)
+  if (name === null) return sendBack(person, formData, why)
+  const renamed = id ? changed({ name }, formData).name : name
+  const saved = id
+    ? renamed === undefined
+      ? id
+      : await renameSection(person, id, renamed)
+    : await addSection(person, name)
+  if (!saved) return sendBack(person, formData, [NO_LONGER])
+  back(saved)
 }
 
 /** Remove, below a section's form: the section with its resources. */
@@ -65,18 +71,14 @@ export async function moveSectionDown(id: string): Promise<void> {
 export async function saveResource(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const id = oneLine(formData.get('id'))
-  const content = readResource(formData)
-  if (!content) {
-    const which = id
-      ? `id=${encodeURIComponent(id)}`
-      : `section=${encodeURIComponent(oneLine(formData.get('sectionId')))}`
-    redirect(`/resources/edit/resource?${which}&error=1`)
-  }
-  back(
-    id
-      ? await updateResource(person, id, changed(content, formData))
-      : await addResource(person, content),
-  )
+  const why: string[] = []
+  const content = readResource(formData, why)
+  if (!content) return sendBack(person, formData, why)
+  const saved = id
+    ? await updateResource(person, id, changed(content, formData))
+    : await addResource(person, content)
+  if (!saved) return sendBack(person, formData, [NO_LONGER])
+  back(saved)
 }
 
 /** Remove, below a resource's form. */
