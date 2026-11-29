@@ -32,6 +32,10 @@ export const env = {
   get JOIN_SIGNING_SECRET(): string | undefined {
     return process.env.JOIN_SIGNING_SECRET || undefined
   },
+  /** Cloudflare Turnstile on the website's signup form (lib/turnstile.ts): unset, it is off. */
+  get TURNSTILE_SECRET_KEY(): string | undefined {
+    return process.env.TURNSTILE_SECRET_KEY || undefined
+  },
   /** The hub's Discord application (Spec 23): all four, or Discord is off (lib/discord.ts). */
   get discord(): {
     clientId: string
@@ -71,6 +75,8 @@ export function validateEnv(): void {
     console.warn('[env] MAILERLITE_API_KEY is not set: no signup reaches the newsletter')
   if (!env.JOIN_SIGNING_SECRET)
     console.warn('[env] JOIN_SIGNING_SECRET is not set: no signup counts as the website’s')
+  if (!env.TURNSTILE_SECRET_KEY)
+    console.warn('[env] TURNSTILE_SECRET_KEY is not set: the signup form has no Turnstile')
   if (!env.discord) console.warn('[env] a DISCORD_* variable is not set: Discord is off')
   if (!process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) {
     console.warn(

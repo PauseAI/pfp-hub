@@ -1,3 +1,4 @@
+import { isIP } from 'node:net'
 import { after } from 'next/server'
 import { recordSignup } from '@/data/signups'
 import { SignatureAlarmEmail, signatureAlarmSubject } from '@/emails/signature'
@@ -11,11 +12,13 @@ import { mirrorSignup } from './newsletter'
 import { allow } from './rate-limit'
 import { deliverSignInLink } from './sign-in'
 import { oneLine } from './text'
+import { verifyTurnstile } from './turnstile'
 import { sendWelcome } from './welcome'
 import { isZip, stateOfZip } from './zip'
 
 // The website's signup form posts here through Netlify's proxy (Spec 4), by the page's script:
-// name, email, zip, _gotcha (a honeypot), optionally src; as form data or JSON. The answers are
+// name, email, zip, _gotcha (a honeypot), optionally src, and Turnstile's token once it is on
+// (cf-turnstile-response, lib/turnstile.ts); as form data or JSON. The answers are
 // the contract the website was built against: {"ok":true}, or {"ok":false,"error":…} with 400,
 // 429 or 500; a post the browser makes itself is sent back to the form (`handleJoin`).
 
@@ -36,7 +39,7 @@ const WITHOUT_NETLIFY = { limit: 5, windowMs: DAY }
 // (data/signups.ts), and sending it again mails a sign-in link, which `deliverSignInLink`
 // counts per inbox as it does the sign-in page's.
 
-const FIELDS = ['name', 'email', 'zip', 'src', '_gotcha'] as const
+const FIELDS = ['name', 'email', 'zip', 'src', '_gotcha', 'cf-turnstile-response'] as const
 type Fields = Record<(typeof FIELDS)[number], string>
 
 /**
@@ -127,6 +130,21 @@ export async function handleJoin(
   if (fields._gotcha) {
     console.warn('[join] honeypot filled in')
     return Response.json({ ok: true })
+  }
+
+  // Turnstile, while its secret is set (README, Who a limit counts, 7): a token the widget gave
+  // no person is refused, and the form asks to try again. Where Cloudflare cannot tell, the
+  // signup goes through: an outage of Cloudflare, or a wrong secret, loses nobody.
+  const secret = env.TURNSTILE_SECRET_KEY
+  if (secret) {
+    // Of an IPv6 visitor `visitorOf` gives the /48, which is no address to name.
+    const remoteip = visitor && isIP(visitor) ? visitor : null
+    const verdict = await verifyTurnstile(secret, fields['cf-turnstile-response'], remoteip)
+    if (verdict.outcome === 'refused') {
+      console.warn(`[join] refused: Turnstile ${verdict.codes.join(', ') || 'gave no reason'}`)
+      return Response.json({ ok: false, error: 'turnstile' }, { status: 400 })
+    }
+    if (verdict.outcome === 'unavailable') console.warn(`[turnstile] unavailable: ${verdict.why}`)
   }
 
   const email = normalizeEmail(fields.email)
