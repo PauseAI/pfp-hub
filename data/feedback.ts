@@ -4,7 +4,7 @@ import { prisma } from './prisma'
 import { isAdmin } from './rules'
 
 // The feedback button (rule 18): anyone signed in sends, in the hub or before it (the project
-// ",create hub v2", Spec 6), and admins alone read.
+// ",create hub v2", Spec 6), and admins alone read, and resolve (since 2026-11-29).
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -24,18 +24,50 @@ export async function sendFeedback(
   return 'sent'
 }
 
-/** Rule 18: every feedback, newest first, with who sent it; null for anybody but admins. */
+const SHOWN = {
+  id: true,
+  kind: true,
+  text: true,
+  page: true,
+  createdAt: true,
+  resolvedAt: true,
+  user: { select: { id: true, name: true, email: true } },
+} as const
+
+/**
+ * Rule 18: every feedback, with who sent it: what is open, newest first, and what an admin
+ * resolved, the last resolved first. Null for anybody but admins.
+ */
 export async function listFeedback(person: Person) {
   if (!isAdmin(person)) return null
-  return prisma.feedback.findMany({
-    orderBy: { createdAt: 'desc' },
-    select: {
-      id: true,
-      kind: true,
-      text: true,
-      page: true,
-      createdAt: true,
-      user: { select: { id: true, name: true, email: true } },
-    },
+  const [open, resolved] = await Promise.all([
+    prisma.feedback.findMany({
+      where: { resolvedAt: null },
+      orderBy: { createdAt: 'desc' },
+      select: SHOWN,
+    }),
+    prisma.feedback.findMany({
+      where: { resolvedAt: { not: null } },
+      orderBy: [{ resolvedAt: 'desc' }, { createdAt: 'desc' }],
+      select: SHOWN,
+    }),
+  ])
+  return { open, resolved }
+}
+
+/**
+ * Rule 18: an admin marks a feedback resolved, or open again. False where nothing changed: for
+ * anybody but admins, a feedback that is not there, or one that stood so already.
+ */
+export async function setFeedbackResolved(
+  person: Person,
+  id: string,
+  resolved: boolean,
+): Promise<boolean> {
+  if (!isAdmin(person)) return false
+  const { count } = await prisma.feedback.updateMany({
+    where: { id, resolvedAt: resolved ? null : { not: null } },
+    data: { resolvedAt: resolved ? new Date() : null },
   })
+  return count > 0
 }
