@@ -3,11 +3,11 @@ import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
 import { Tools } from '@/components/materials/tools'
 import { Templates } from '@/components/project-card'
-import { button, Empty, ExternalMark, Grid, PageHead } from '@/components/ui'
+import { button, Empty, ExternalMark, Grid, PageHead, Stamp } from '@/components/ui'
 import { listTemplates } from '@/data/projects'
 import { getResources, type ResourceSections } from '@/data/resources'
 import { webLink } from '@/lib/format'
-import { isHubPage } from '@/lib/links'
+import { groupOfPage, isHubPage } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 
 // Resources (the project ",create hub v2", Spec 14.5; P 21): for everyone in the hub, its
@@ -64,6 +64,13 @@ export default async function ResourcesPage() {
   )
 }
 
+// A resource that opens a project's page or a team's: its icon, and its stamp after its title
+// (Simon, 2026-11-29), so that it does not pass for a document.
+const GROUP_MARKS = {
+  project: { icon: 'flag', stamp: 'Project' },
+  team: { icon: 'users', stamp: 'Team' },
+} as const
+
 /**
  * A resource: a row that opens it, a page of the hub or, in a new tab, of the web; its line
  * below its title.
@@ -72,28 +79,46 @@ function Row({ resource }: { resource: ResourceSections[number]['resources'][num
   const { title, url, description } = resource
   const hub = isHubPage(url) ? url : null
   const web = hub ? null : webLink(url)
+  const group = hub ? groupOfPage(hub) : null
+  const mark = group ? GROUP_MARKS[group] : null
   const opens = 'font-semibold after:absolute after:inset-0'
-  // The mark that the link leaves the hub stays on the line of the title's last word.
+  // What stands after the title, on the line of its last word: the mark that the link leaves
+  // the hub, or the stamp of a project's or a team's page.
+  const after = web ? (
+    <ExternalMark />
+  ) : mark ? (
+    <>
+      {' '}
+      <Stamp tone="blue">{mark.stamp}</Stamp>
+    </>
+  ) : null
   const words = title.split(' ')
   const last = words.pop()
+  const label = after ? (
+    <>
+      {words.join(' ')}{' '}
+      <span className="whitespace-nowrap">
+        {last}
+        {after}
+      </span>
+    </>
+  ) : (
+    title
+  )
   return (
     <li
       className="relative flex items-start gap-2.5 border-t border-line px-5 py-3 has-[a:hover]:bg-paper-2"
       data-testid="resource"
     >
-      <Icon name="file" className="translate-y-1 text-blue" />
+      <Icon name={mark?.icon ?? 'file'} className="translate-y-1 text-blue" />
       <div className="min-w-0 flex-1">
         {hub ? (
           <Link href={hub} prefetch={false} className={opens}>
-            {title}
+            {label}
           </Link>
         ) : web ? (
           <a href={web.href} target="_blank" rel="noopener noreferrer" className={opens}>
-            {words.join(' ')}{' '}
-            <span className="whitespace-nowrap">
-              {last}
-              <ExternalMark />
-            </span>
+            {label}
           </a>
         ) : (
           <span className="font-semibold">{title}</span>

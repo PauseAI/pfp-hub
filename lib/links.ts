@@ -85,6 +85,16 @@ export const TEMPLATES_PATH = '/resources#templates'
 export const RESERVED_SLUGS: readonly string[] = ['browse', 'new', 'past', 'local', 'lead']
 
 /**
+ * Whose page of the hub `path` is, as a resource's row on Resources marks it: a project's
+ * (/projects/<slug>, or a page below it), a team's (/teams/<slug>…), or neither.
+ */
+export function groupOfPage(path: string): 'project' | 'team' | null {
+  const [, tab, slug] = path.split('?')[0].split('/')
+  if (!slug || RESERVED_SLUGS.includes(slug)) return null
+  return tab === 'projects' ? 'project' : tab === 'teams' ? 'team' : null
+}
+
+/**
  * "Create a project": its form, which a template fills in (P 15.4); with `template`, that one
  * picked: "Use this template" (the vault's project ",get protest project template live on the
  * hub", Spec 14.5).
