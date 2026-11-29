@@ -1,23 +1,37 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
+import type { Person } from '@/data/people'
+import type { Kept } from '@/lib/kept'
 import { mark } from '@/lib/manage'
+import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
+import { SizeCheck } from './size-check'
+import { PageHead } from './ui'
 
 // The pieces of the hub's forms: a card, labelled fields, a row of buttons. A form is a plain
 // `<form action={serverAction}>` and works without JavaScript; what a field may hold is told
-// to the browser here (required, maxLength, pattern, type) and checked again by the action.
+// to the browser here (required, pattern, type, and the length of an address or a signup's
+// name: no other text has a limit) and checked again by the action. A form that its action
+// did not save comes back as it was sent (lib/kept.ts): each field given `kept` shows what was
+// typed into it, and `Refused` says why nothing was saved; one that holds more than a Save
+// takes stays in place (`SizeCheck`).
 
 const LABEL = 'text-[17px] font-bold'
 const INPUT = 'input-box w-full px-3 py-2.5 leading-[1.45]'
 
-/** The frame of a form; `notice` says why it came back, marked in red. */
+/**
+ * The frame of a form; `notice` says why it came back, marked in red, and so does `kept` of a
+ * form that came back unsaved (`Refused`).
+ */
 export function FormCard({
   action,
   notice,
+  kept,
   testId,
   children,
 }: {
   action: (formData: FormData) => Promise<void>
   notice?: string
+  kept?: Kept | null
   testId: string
   children: ReactNode
 }) {
@@ -32,8 +46,65 @@ export function FormCard({
           {notice}
         </p>
       )}
+      <Refused kept={kept} />
+      <SizeCheck />
       {children}
     </form>
+  )
+}
+
+/**
+ * Why a form came back unsaved (lib/kept.ts): "Nothing was saved.", and each reason in plain
+ * words, which names the field ("The title is empty."). Marked in red, as a form's notice is.
+ */
+export function Refused({ kept, className = '' }: { kept?: Kept | null; className?: string }) {
+  if (!kept || kept.said.length === 0) return null
+  return (
+    <div role="status" className={`border-l-4 border-red pl-3 ${className}`} data-testid="notice">
+      <p className="font-bold">Nothing was saved.</p>
+      {kept.said.map((line) => (
+        <p key={line} data-testid="refused">
+          {line}
+        </p>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * What a form that came back unsaved held, where its page can no longer show the form (whoever
+ * sent it may no longer change it, or it is gone): why, and each of its texts (`fields`, by
+ * name, with their labels), to copy.
+ */
+export function KeptTexts({ kept, fields }: { kept: Kept; fields: Record<string, string> }) {
+  return (
+    <div className="flex flex-col gap-5 panel p-[18px] sm:p-6" data-testid="kept-texts">
+      <Refused kept={kept} />
+      {Object.entries(fields).map(([name, label]) => {
+        const text = kept.value(name)
+        return text ? (
+          <TextArea key={name} name={name} label={label} defaultValue={text} rows={3} readOnly />
+        ) : null
+      })}
+    </div>
+  )
+}
+
+/** A page that cannot show the form that came back to it: `KeptTexts` alone. */
+export function NotSaved({
+  person,
+  kept,
+  fields,
+}: {
+  person: Person
+  kept: Kept
+  fields: Record<string, string>
+}) {
+  return (
+    <HubFrame person={person}>
+      <PageHead title="Not saved" />
+      <KeptTexts kept={kept} fields={fields} />
+    </HubFrame>
   )
 }
 
@@ -45,16 +116,37 @@ export function FormActions({ children }: { children: ReactNode }) {
 /**
  * What a form shows when it is opened, as marks: its action then writes only the fields its
  * user changed (`changed` in lib/manage.ts), and takes back nothing that another has saved
- * while the form stood open.
+ * while the form stood open. A form that came back unsaved (`kept`) carries the marks it was
+ * opened with.
  */
-export function Marks({ of }: { of: Record<string, string | number | boolean | null> }) {
+export function Marks({
+  of,
+  kept,
+}: {
+  of: Record<string, string | number | boolean | null>
+  kept?: Kept | null
+}) {
   return Object.entries(of).map(([field, value]) => (
-    <input key={field} type="hidden" name={`was.${field}`} value={mark(value)} />
+    <input
+      key={field}
+      type="hidden"
+      name={`was.${field}`}
+      value={kept?.value(`was.${field}`) ?? mark(value)}
+    />
   ))
 }
 
-/** `optional` says so beside the label: a field that may stay empty. */
-type Field = { name: string; label: string; defaultValue: string; optional?: boolean }
+/**
+ * `optional` says so beside the label: a field that may stay empty. `kept`: the form came back
+ * unsaved, and the field shows what was typed into it.
+ */
+type Field = {
+  name: string
+  label: string
+  defaultValue: string
+  optional?: boolean
+  kept?: Kept | null
+}
 
 function Optional() {
   return <span className="font-normal text-muted"> (optional)</span>
@@ -86,6 +178,7 @@ export function TextField({
   label,
   defaultValue,
   optional,
+  kept,
   before,
   after,
   note,
@@ -104,7 +197,13 @@ export function TextField({
       {note && <Note of={name}>{note}</Note>}
       <div className="flex items-center gap-2">
         {before && <span className="flex-none text-muted">{before}</span>}
-        <input id={id} name={name} defaultValue={defaultValue} className={INPUT} {...input} />
+        <input
+          id={id}
+          name={name}
+          defaultValue={kept?.value(name) ?? defaultValue}
+          className={INPUT}
+          {...input}
+        />
         {after && <span className="flex-none text-muted">{after}</span>}
       </div>
     </div>
@@ -157,12 +256,13 @@ export function TextArea({
   rows = 5,
   note,
   optional,
+  kept,
   markdown,
   testId,
   ...textarea
 }: Field & { rows?: number; note?: ReactNode; markdown?: boolean; testId?: string } & Pick<
     ComponentProps<'textarea'>,
-    'required' | 'maxLength'
+    'required' | 'maxLength' | 'readOnly'
   >) {
   const id = useId()
   return (
@@ -179,7 +279,7 @@ export function TextArea({
         id={id}
         name={name}
         rows={rows}
-        defaultValue={defaultValue}
+        defaultValue={kept?.value(name) ?? defaultValue}
         className={`${INPUT} field-sizing-content resize-y`}
         // `rows` no longer counts where the field grows with its text: its height when empty.
         style={{ minHeight: `calc(${rows} * 1.45em + 24px)` }}
@@ -190,11 +290,15 @@ export function TextArea({
   )
 }
 
-/** A box to tick, its label beside it. `className` places it. */
+/**
+ * A box to tick, its label beside it. `className` places it. Of a form that came back unsaved
+ * (`kept`), ticked as it was sent: a box that is not ticked sends nothing.
+ */
 export function CheckBox({
   name,
   label,
   defaultChecked = false,
+  kept,
   required,
   testId,
   className = '',
@@ -202,6 +306,7 @@ export function CheckBox({
   name: string
   label: string
   defaultChecked?: boolean
+  kept?: Kept | null
   required?: boolean
   testId: string
   className?: string
@@ -211,7 +316,7 @@ export function CheckBox({
       <input
         type="checkbox"
         name={name}
-        defaultChecked={defaultChecked}
+        defaultChecked={kept ? kept.value(name) !== undefined : defaultChecked}
         required={required}
         className="size-5 flex-none accent-ink"
         data-testid={testId}
@@ -227,6 +332,7 @@ export function Choice({
   legend,
   options,
   defaultValue,
+  kept,
   hidden,
   testId,
 }: {
@@ -235,9 +341,11 @@ export function Choice({
   /** Value and label, in the order they stand. */
   options: Record<string, string>
   defaultValue: string | null
+  kept?: Kept | null
   hidden?: boolean
   testId: string
 }) {
+  const picked = kept?.value(name) ?? defaultValue
   return (
     <fieldset hidden={hidden}>
       <legend className={`${LABEL} mb-2`}>{legend}</legend>
@@ -252,7 +360,7 @@ export function Choice({
               name={name}
               value={value}
               required
-              defaultChecked={value === defaultValue}
+              defaultChecked={value === picked}
               className="size-5 accent-blue"
             />
             {label}
@@ -272,7 +380,8 @@ export function TagPicker({
   name,
   legend,
   tags,
-  picked = [],
+  picked: stored = [],
+  kept,
   testId,
 }: {
   name: string
@@ -280,8 +389,10 @@ export function TagPicker({
   /** Value and label, in the order they stand. */
   tags: Record<string, string>
   picked?: readonly string[]
+  kept?: Kept | null
   testId: string
 }) {
+  const picked = kept ? kept.values(name) : stored
   return (
     <fieldset>
       <legend className={`${LABEL} mb-2`}>{legend}</legend>

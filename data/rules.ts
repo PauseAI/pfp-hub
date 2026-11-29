@@ -28,7 +28,8 @@ import type { Person } from './people'
  *    name stands on public pages; by the members of a team, or of a project joined by
  *    application, that the person is a member of; by the lead of a group they are in or applied
  *    to. A profile shows the teams the person is in, of those the reader may see (14). The
- *    email address reaches admins alone; a Discord name, whoever has connected Discord.
+ *    email address reaches admins alone, and so does where somebody outside the hub stands
+ *    (since 2026-11-29); a Discord name, whoever has connected Discord.
  *
  * 7. Everyone signed in is a member of Get started (`enrolls`), without joining it and without
  *    a membership of their own, and nobody leaves it. Anyone signed in joins what is not
@@ -48,12 +49,14 @@ import type { Person } from './people'
  *     button, which admins alone set, as they alone manage Get started). Nobody else changes any
  *     of it, but a local community's members its description and resources (39), and a lead
  *     nothing of a group that is not theirs.
- * 11. Admins alone add a group to the hub, name or change its lead (who becomes a member with
- *     that), change its page's address, hide it and show it again, and take it out of the hub.
- *     What has a lead (a local group, a national team, a project joined by application:
- *     lib/kinds.ts, `hasLead`) is added with its lead: the admin who adds it, unless they name
- *     another. A quest nobody joins (7) is there for everyone it enrolls: nobody adds it,
- *     hides it or takes it out.
+ * 11. Admins alone add a group to the hub, name or change its lead, change its page's address,
+ *     hide it and show it again, and take it out of the hub. What has a lead (a local group, a
+ *     national team, a project joined by application: lib/kinds.ts, `hasLead`) is added with
+ *     its lead, who is a member with that: the admin who adds it, unless they name another.
+ *     Later they make one of its members its lead, and the one before stays a member (since
+ *     2026-11-29; before, they named whoever had signed up, by their email); not in a template,
+ *     which nobody is in (30). A quest nobody joins (7) is there for everyone it enrolls:
+ *     nobody adds it, hides it or takes it out.
  * 12. Anyone signed in applies to what is joined by application (a project, a national team, a
  *     vacancy), with a text or with their answers to its questions: not to one they lead, are
  *     in or wait on already, and not to a project that has ended, whose applications that wait
@@ -233,10 +236,10 @@ import type { Person } from './people'
  *     it, Decline leaves it as it is, to be asked again, and whoever asked is told. No decision
  *     of their one list is undone: a project that was listed is unlisted in its Manage.
  * 48. Admins alone make a local community a local group: by accepting its application (43)
- *     with the lead it names, while that lead is in it and in the hub, or by naming its lead
- *     in Manage. It is joined with one click as before, its members stay team members, and
- *     its lead manages it (39). Decline leaves it a community, to apply again; whoever sent it
- *     is told, and its new lead.
+ *     with the lead it names, while that lead is in it and in the hub, or by making one of its
+ *     members its lead in Manage (11). It is joined with one click as before, its members stay
+ *     team members, and its lead manages it (39). Decline leaves it a community, to apply
+ *     again; whoever sent it is told, and its new lead.
  *
  * A direct link into a project (data/direct-links.ts; Spec 8), tested in hub.test.ts:
  *
@@ -265,7 +268,8 @@ import type { Person } from './people'
  *     forming or established, or a national team), finding them by name among whoever is in
  *     the hub and not in the team: a team member at once, as a lead who is named is (41), also
  *     where others apply, where an application of theirs, waiting or rejected, is settled as
- *     accepted by the admin. Nobody is emailed.
+ *     accepted by the admin. They are emailed that they were added (since 2026-11-29), unless
+ *     they are the admin who added them.
  *
  * A local group's invite link (data/teams.ts, lib/group-invite.ts; since 2026-11-29), tested in
  * teams.test.ts:

@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { auth } from '@/lib/auth'
 import { peerOf } from '@/lib/client-ip'
+import { sendBack } from '@/lib/kept'
 import { pageAfterSignIn, withNext } from '@/lib/links'
 import { sessionHeaders } from '@/lib/session'
 import { admitSignInRequest, deliverSignInLink } from '@/lib/sign-in'
@@ -13,13 +14,19 @@ import { admitSignInRequest, deliverSignInLink } from '@/lib/sign-in'
 // link takes it along, and its button leads there (`pageAfterSignIn`: a page of the hub, or
 // the main page).
 
-/** The sign-in page's form: answers at once, and mails the link after the response. */
+/**
+ * The sign-in page's form: answers at once, and mails the link after the response. One that
+ * is refused comes back with the address as it was typed (lib/kept.ts).
+ */
 export async function requestLink(formData: FormData): Promise<void> {
   const peer = peerOf(await headers())
   const next = pageAfterSignIn(formData.get('next'))
   const { answer, deliverTo } = admitSignInRequest(String(formData.get('email') ?? ''), peer)
   if (deliverTo) after(() => deliverSignInLink(deliverTo, { next }))
-  redirect(answer === 'sent' ? '/sign-in?sent=1' : withNext(`/sign-in?error=${answer}`, next))
+  if (answer !== 'sent') {
+    return sendBack(null, formData, [], withNext(`/sign-in?error=${answer}`, next))
+  }
+  redirect('/sign-in?sent=1')
 }
 
 /** The button on a link's landing page: uses the link up and opens the session. */

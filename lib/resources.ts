@@ -1,5 +1,5 @@
-import { LINE_MAX, NAME_MAX, readPageLink } from './manage'
-import { oneLine } from './text'
+import { notAPage, readPageLink } from './manage'
+import { oneLine, refuse } from './text'
 
 // What the forms of the Resources page may hold (data/resources.ts): a section's name, and a
 // resource's section, title, link and line.
@@ -13,22 +13,25 @@ export type ResourceContent = {
   description: string
 }
 
-const length = (text: string) => Array.from(text).length
-
-/** A section's form: its name. Null for none, or one that is too long. */
-export function readSectionName(form: FormData): string | null {
+/** A section's form: its name. Null for none, which `why` says. */
+export function readSectionName(form: FormData, why: string[] = []): string | null {
   const name = oneLine(form.get('name'))
-  return name && length(name) <= NAME_MAX ? name : null
+  return refuse(why, [!name && 'The name is empty.']) ? null : name
 }
 
-/** A resource's form: its section, a title, a link, a line. Null unless all of it is sound. */
-export function readResource(form: FormData): ResourceContent | null {
+/**
+ * A resource's form: its section, a title, a link, a line. Null unless all of it is sound;
+ * `why` says why not.
+ */
+export function readResource(form: FormData, why: string[] = []): ResourceContent | null {
   const sectionId = oneLine(form.get('sectionId'))
   const title = oneLine(form.get('title'))
   const url = readPageLink(form.get('url'))
   const description = oneLine(form.get('description'))
-  if (!sectionId || !title || length(title) > NAME_MAX || length(description) > LINE_MAX) {
-    return null
-  }
-  return url ? { sectionId, title, url, description } : null
+  const refused = refuse(why, [
+    !sectionId && 'No section is picked.',
+    !title && 'The title is empty.',
+    !url && (url === null ? 'The link is empty.' : notAPage('The link')),
+  ])
+  return refused || !url ? null : { sectionId, title, url, description }
 }

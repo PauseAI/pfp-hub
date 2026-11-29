@@ -1025,12 +1025,23 @@ def manage_checks(w, state, path):
         expect(w.page.locator("input[name=slug]")).to_be_hidden()
         expect(w.page.locator("input[name=commitment]")).to_have_count(0)
     if state == "admin" and path == "/manage/boise":
-        # Spec 15: naming a forming group's lead makes it established.
-        expect(w.page.locator("input[name=leadEmail]")).to_have_value("")
-        expect(w.tid("leadEmail-note")).to_contain_text("Naming one makes it established")
+        # Spec 15: making a member of a forming group its lead makes it established, which the line beside the button
+        # says (since 2026-11-29: "Make lead" beside each member, in place of the lead's email in Admin).
+        expect(w.page.locator("input[name=leadEmail]")).to_have_count(0)
+        expect(w.tid("make-lead")).to_have_count(2)
+        mei = w.tid("manage-member").filter(has_text="Mei Zhao")
+        mei.get_by_test_id("make-lead").locator("summary").click()
+        expect(mei.get_by_test_id("make-lead-confirm")).to_have_text("Make Mei Zhao lead")
+        expect(mei.get_by_test_id("make-lead-what")).to_have_text(
+            "Boise for a Pause becomes an established local group."
+        )
     if state == "admin" and path == "/manage/comms":
         # Rule 51: admins add someone who is in the hub to a team, from below its members.
         expect(w.tid("add-member")).to_be_visible()
+        # Rule 11 (since 2026-11-29): "Make lead" beside each member but its lead, and no lead's email in Admin.
+        expect(w.tid("manage-member").filter(has_text="Diane").get_by_test_id("make-lead")).to_have_count(0)
+        expect(w.tid("manage-member").filter(has_text="Caleb").get_by_test_id("make-lead")).to_have_count(1)
+        expect(w.page.locator("input[name=leadEmail]")).to_have_count(0)
         # Rule 11: beside Remove, what goes with a team: how many of each, and its projects by name, which go with it.
         w.tid("remove").locator("summary").click()
         expect(w.tid("remove-what")).to_have_text(
@@ -1047,8 +1058,9 @@ def manage_checks(w, state, path):
         expect(w.tid("make-member")).to_have_count(1)
         expect(w.tid("accept")).to_have_count(2)
         expect(w.page.locator("input[name=place]")).to_have_count(0)
-        # Rule 51: a lead adds nobody; admins alone do.
+        # Rule 51: a lead adds nobody; admins alone do. Nor do they make another lead (rule 11).
         expect(w.tid("add-member")).to_have_count(0)
+        expect(w.tid("make-lead")).to_have_count(0)
     if state == "team-lead" and path == "/manage/welcome-calls":
         # A team's project is managed by its team's lead: its tasks, each with whose it is, each opening its form.
         expect(w.tid("manage-task")).to_have_count(3)
@@ -1239,7 +1251,13 @@ def story(browser, width, options, shots, errors, emails):
 
     # Answered the onboarding before the switch (Spec 11; rule 50): no application and no approval. He completes his
     # profile: without a tag the form comes back with what was typed; complete, its button lets him in, a trial member,
-    # and leads on to the page he asked for. Nothing waits for the admins.
+    # and leads on to the page he asked for. Nothing waits for the admins, whom his profile, opened from his group's
+    # page, tells so until he is in.
+    admin.goto("/teams/greenville")
+    admin.tid("members").get_by_role("link", name="Peter Novak").click()
+    expect(admin.tid("outside")).to_contain_text("without approval")
+    admin.shot("story-admin-profile-outside")
+    peter = admin.page.url[len(URL) :]
     before = walk("before-switch")
     before.goto("/people")
     expect(before.page).to_have_url(URL + "/join?next=%2Fpeople")
@@ -1261,6 +1279,9 @@ def story(browser, width, options, shots, errors, emails):
     expect(before.tid("answers-callout")).to_have_count(0)
     admin.goto("/applications")
     expect(admin.tid("hub-application").filter(has_text="Peter Novak")).to_have_count(0)
+    admin.goto(peter)
+    expect(admin.tid("standing")).to_have_text("Trial member")
+    expect(admin.tid("outside")).to_have_count(0)
     # A direct link, opened in the hub: it puts him into the project it leads to, and on to its page (rule 49). Signed
     # in outside the hub it has one button, which `journey` presses.
     before.goto("/join/seed-lobbying-workshop")
@@ -1887,6 +1908,45 @@ def manage(browser, width, options, shots, errors, emails):
     creator.tid("edit").click()
     expect(creator.tid("task-steps-field")).to_have_value("Pick the design\nOrder them from the cheaper shop")
     expect(creator.page.locator("input[name=due]")).to_have_value(due.isoformat())
+    # A save that the hub refuses gives back what was typed (the vault's item "keep what was typed when a hub form refuses
+    # a save"): here the project has ended while the form stood open, so the form cannot be shown again, and what was
+    # typed stands to copy. A step is as long as it is written (since 2026-11-29: before, 200 characters at most).
+    long_step = "Ask " + "the shop " * 30 + "for a quote, and the price of a second run"
+    how_to = "From the cheaper shop, once both have answered."
+    # What one Save cannot take (1 MB, Next's limit on a request) stays in the form, saying so, and nothing is sent.
+    creator.tid("task-body").evaluate("(field) => { field.value = 'word '.repeat(220000) }")
+    creator.tid("save-task").click()
+    expect(creator.tid("task-form").get_by_test_id("too-much")).to_contain_text("this form holds 1.1 MB")
+    expect(creator.page).to_have_url(re.compile(r"/manage/t-shirts-and-stickers/task\?id=[^&]+$"))
+    assert len(creator.tid("task-body").input_value()) == 1_100_000
+    creator.tid("task-body").fill(how_to)
+    creator.tid("task-steps-field").fill("Pick the design\n" + long_step)
+    other = creator.context.new_page()
+    other.goto(URL + "/manage/t-shirts-and-stickers")
+    other.get_by_test_id("end").locator("summary").click()
+    other.get_by_test_id("end-done").click()
+    expect(other.get_by_test_id("ended")).to_contain_text("Done")
+    creator.tid("save-task").click()
+    expect(creator.page).to_have_url(re.compile(r"/manage/t-shirts-and-stickers/task\?id=[^&]+&kept="))
+    expect(creator.tid("notice")).to_contain_text("Nothing was saved.")
+    expect(creator.tid("refused")).to_have_text("The project has ended.")
+    texts = creator.tid("kept-texts")
+    expect(texts.locator("textarea[name=body]")).to_have_value(how_to)
+    expect(texts.locator("textarea[name=steps]")).to_have_value("Pick the design\n" + long_step)
+    creator.shot("manage-task-not-saved")
+    other.get_by_test_id("reopen").click()
+    expect(other.get_by_test_id("end")).to_be_visible()
+    other.close()
+    # Open again, the same is saved, the long step whole.
+    creator.goto("/projects/t-shirts-and-stickers/4")
+    creator.tid("edit").click()
+    creator.tid("task-body").fill(how_to)
+    creator.tid("task-steps-field").fill("Pick the design\n" + long_step)
+    creator.tid("save-task").click()
+    expect(creator.page).to_have_url(URL + "/projects/t-shirts-and-stickers/4")
+    expect(creator.tid("how-to")).to_have_text(how_to)
+    expect(creator.tid("task-step")).to_have_text([long_step])
+    creator.tid("edit").click()
     creator.tid("task-steps-field").fill("Pick the design\nAsk Priya which shop\nOrder them from the cheaper shop")
     creator.tid("save-task").click()
     expect(creator.page).to_have_url(URL + "/projects/t-shirts-and-stickers/4")
@@ -2051,22 +2111,28 @@ def manage(browser, width, options, shots, errors, emails):
     admin.goto("/")
     expect(admin.tid("join").locator("h3").last).to_have_text("A talk for churches and civic clubs")
 
-    # Spec 15: an admin names a forming group's lead, and it is established; nobody has that address: it stays
-    # forming.
+    # Spec 15: an admin makes a member of a forming group its lead, and it is established (since 2026-11-29: "Make
+    # lead" beside the member, a button of Manage's form, which it saves first).
     admin.goto("/manage/asheville")
-    admin.page.locator("input[name=leadEmail]").fill("nobody@seed.example")
-    admin.tid("save").click()
-    expect(admin.tid("notice")).to_contain_text("Nobody has signed up with that email.")
-    admin.page.locator("input[name=leadEmail]").fill("curtis@seed.example")
-    admin.shot("manage-admin-name-lead")
-    admin.tid("save").click()
-    expect(admin.page).to_have_url(URL + "/teams/asheville")
+    admin.page.locator("textarea[name=description]").fill("For anyone in or near Asheville. Curtis leads us now.")
+    curtis = admin.tid("manage-member").filter(has_text="Curtis Odom")
+    curtis.get_by_test_id("make-lead").locator("summary").click()
+    expect(curtis.get_by_test_id("make-lead-what")).to_have_text(
+        "Asheville for a Pause becomes an established local group."
+    )
+    admin.shot("manage-admin-make-lead")
+    curtis.get_by_test_id("make-lead-confirm").click()
+    expect(admin.page).to_have_url(URL + "/manage/asheville#members")
+    expect(admin.tid("manage-member").filter(has_text="Curtis Odom")).to_contain_text("· lead")
+    expect(admin.tid("manage-member").filter(has_text="Curtis Odom").get_by_test_id("make-lead")).to_have_count(0)
+    expect(admin.tid("manage-member").filter(has_text="Laura").get_by_test_id("make-lead")).to_have_count(1)
+    # Established now: making somebody else lead says nothing more.
+    expect(admin.tid("make-lead-what")).to_have_count(0)
+    admin.goto("/teams/asheville")
     expect(admin.tid("page-head").get_by_test_id("status")).to_have_text("Established")
     expect(admin.tid("lead")).to_have_text("Curtis Odom")
     expect(admin.tid("become-group")).to_have_count(0)
-    admin.goto("/manage/asheville")
-    expect(admin.page.locator("input[name=leadEmail]")).to_have_value("curtis@seed.example")
-    expect(admin.tid("leadEmail-note")).to_have_count(0)
+    expect(admin.page.get_by_text("Curtis leads us now.")).to_be_visible()
 
     # Spec 18: "Add to the hub" adds a national team, and a local group for whoever will lead it.
     admin.goto("/manage")

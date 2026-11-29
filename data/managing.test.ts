@@ -7,6 +7,7 @@ import {
   listReports,
   moveTask,
   removeTask,
+  setLead,
   updateSettings,
   updateStep,
   updateTask,
@@ -636,22 +637,17 @@ describe('rule 48: admins alone make a local community a local group', () => {
     ])
   })
 
-  it('makes it one when an admin names its lead in Manage, whatever application waits', async () => {
+  it('makes it one when an admin makes one of its members its lead in Manage, whatever application waits (since 2026-11-29)', async () => {
     await asked()
-    expect(await updateSettings(founder, community.id, { leadEmail: third.email })).toBeNull()
-    expect(await updateSettings(admin, community.id, { leadEmail: 'nobody@example.com' })).toBe(
-      'unknown-lead',
-    )
-    expect(await row(community)).toMatchObject({ kind: 'local_community' })
-    // No lead named: a community has none to take away.
-    await updateSettings(admin, community.id, { leadEmail: null, hidden: false })
+    // Nobody but an admin, and nobody who is not in it.
+    expect(await setLead(founder, community.id, third.id)).toBe(false)
+    expect(await setLead(admin, community.id, stranger.id)).toBe(false)
+    expect(await row(community)).toMatchObject({ kind: 'local_community', leadId: null })
+    // Saving its Admin names no lead: there is none to take away, and none is named there.
+    await updateSettings(admin, community.id, { slug: 'asheville', hidden: false })
     expect(await row(community)).toMatchObject({ kind: 'local_community', leadId: null })
 
-    expect(await updateSettings(admin, community.id, { leadEmail: third.email })).toEqual({
-      kind: 'local_group',
-      slug: 'asheville',
-      template: false,
-    })
+    expect(await setLead(admin, community.id, third.id)).toBe(true)
     expect(await row(community)).toMatchObject({
       kind: 'local_group',
       byApplication: false,
@@ -659,16 +655,75 @@ describe('rule 48: admins alone make a local community a local group', () => {
     })
     expect(await requestOf('local_group', community)).toMatchObject({ status: 'accepted' })
     expect((await getTeam(founder, 'asheville'))?.becoming).toBeNull()
+    expect(await getTeam(third, 'asheville')).toMatchObject({ role: 'lead', canManage: true })
+    expect(await getTeam(founder, 'asheville')).toMatchObject({ role: 'member', canManage: false })
+    expect(await listMembers(admin, community.id)).toHaveLength(3)
   })
 
-  it('makes whoever is named its lead a member, and invites them if they are outside the hub', async () => {
+  it('invites a member who is outside the hub, whom an admin makes its lead', async () => {
     const outside = await createPerson({ name: 'Outside', standing: 'signed_up' })
-    await updateSettings(admin, community.id, { leadEmail: outside.email })
+    await createMembership(outside.id, community.id, 'member')
+    expect(await setLead(admin, community.id, outside.id)).toBe(true)
     expect(await row(community)).toMatchObject({ kind: 'local_group', leadId: outside.id })
     expect(await membership(outside, community)).toMatchObject({ status: 'member', trial: false })
     expect((await prisma.user.findUniqueOrThrow({ where: { id: outside.id } })).standing).toBe(
       'invited',
     )
+  })
+})
+
+describe('rules 11 and 48: admins make a member a group’s lead in its Manage (since 2026-11-29)', () => {
+  it('makes a team’s member its lead: a trial team member a team member, the lead before a member still', async () => {
+    expect(await setLead(admin, comms.id, trial.id)).toBe(true)
+    expect(await row(comms)).toMatchObject({ leadId: trial.id })
+    expect(await membership(trial, comms)).toMatchObject({ status: 'member', trial: false })
+    expect(await getTeam(lead, 'comms')).toMatchObject({ role: 'member', canManage: false })
+    expect(await getTeam(trial, 'comms')).toMatchObject({ role: 'lead', canManage: true })
+    // Whoever leads it already is its lead still.
+    expect(await setLead(admin, comms.id, trial.id)).toBe(false)
+    expect(await setLead(admin, comms.id, lead.id)).toBe(true)
+    expect(await row(comms)).toMatchObject({ leadId: lead.id })
+  })
+
+  it('makes a member of a project joined by application its lead, who then hears of its applications', async () => {
+    const asked = await createGroup({
+      kind: 'collab',
+      byApplication: true,
+      listed: false,
+      slug: 'canvassing',
+      creatorId: creator.id,
+    })
+    await createMembership(creator.id, asked.id, 'member')
+    await createMembership(helper.id, asked.id, 'member')
+    expect(await setLead(admin, asked.id, helper.id)).toBe(true)
+    expect(await row(asked)).toMatchObject({ leadId: helper.id, creatorId: creator.id })
+    expect(await applyTo(stranger, asked.id, 'Please')).toMatchObject({
+      reviewers: [helper.email],
+    })
+  })
+
+  it('makes nobody the lead of what has none, of a template, nor whoever is no member; and lets nobody else', async () => {
+    // A project anybody joins, a quest nobody joins: no lead.
+    expect(await setLead(admin, merch.id, helper.id)).toBe(false)
+    const template = await createGroup({
+      kind: 'collab',
+      byApplication: true,
+      listed: false,
+      template: true,
+      slug: 'template-canvassing',
+    })
+    await createMembership(helper.id, template.id, 'member')
+    expect(await setLead(admin, template.id, helper.id)).toBe(false)
+    // Whoever only applied, or is in nothing.
+    await applyTo(stranger, comms.id, 'Please')
+    expect(await setLead(admin, comms.id, stranger.id)).toBe(false)
+    expect(await setLead(admin, comms.id, creator.id)).toBe(false)
+    for (const person of [lead, teamMember, trial, creator, stranger]) {
+      expect(await setLead(person, comms.id, teamMember.id)).toBe(false)
+    }
+    expect(await row(comms)).toMatchObject({ leadId: lead.id })
+    expect(await row(merch)).toMatchObject({ leadId: null })
+    expect(await row(template)).toMatchObject({ leadId: null })
   })
 })
 
@@ -798,7 +853,11 @@ describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-
     expect(await names(admin, community, 'neigh')).toEqual([])
     expect(await names(admin, community, 'creat')).toEqual(['Creator'])
 
-    expect(await addMember(admin, comms.id, stranger.id)).toBe(true)
+    // What the email to them needs (lib/hub.ts, `tellOfAdding`).
+    expect(await addMember(admin, comms.id, stranger.id)).toEqual({
+      email: stranger.email,
+      group: { kind: 'national_team', name: expect.any(String), slug: 'comms' },
+    })
     expect(await membership(stranger, comms)).toMatchObject({
       status: 'member',
       trial: false,
@@ -807,9 +866,9 @@ describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-
     expect((await getTeam(stranger, 'comms'))?.role).toBe('member')
     expect(await names(admin, comms, 'strange')).toEqual([])
     // Once more: they are in it.
-    expect(await addMember(admin, comms.id, stranger.id)).toBe(false)
+    expect(await addMember(admin, comms.id, stranger.id)).toBeNull()
     // A forming local group, and an established one, the same.
-    expect(await addMember(admin, community.id, creator.id)).toBe(true)
+    expect(await addMember(admin, community.id, creator.id)).not.toBeNull()
     expect((await getTeam(creator, 'asheville'))?.role).toBe('member')
     const greenville = await createGroup({
       kind: 'local_group',
@@ -817,13 +876,13 @@ describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-
       slug: 'greenville',
       leadId: lead.id,
     })
-    expect(await addMember(admin, greenville.id, helper.id)).toBe(true)
+    expect(await addMember(admin, greenville.id, helper.id)).not.toBeNull()
     expect((await getTeam(helper, 'greenville'))?.role).toBe('member')
   })
 
   it('settles an application of theirs, waiting or rejected, as accepted by the admin', async () => {
     expect(await applyTo(stranger, comms.id, 'Please')).not.toBeNull()
-    expect(await addMember(admin, comms.id, stranger.id)).toBe(true)
+    expect(await addMember(admin, comms.id, stranger.id)).not.toBeNull()
     expect(await membership(stranger, comms)).toMatchObject({
       status: 'member',
       trial: false,
@@ -832,22 +891,22 @@ describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-
     })
     expect(await applyTo(helper, comms.id, 'Me too')).not.toBeNull()
     await decide(lead, (await membership(helper, comms))!.id, 'rejected')
-    expect(await addMember(admin, comms.id, helper.id)).toBe(true)
+    expect(await addMember(admin, comms.id, helper.id)).not.toBeNull()
     expect(await membership(helper, comms)).toMatchObject({ status: 'member', trial: false })
   })
 
   it('lets nobody else, and adds nobody outside the hub, to a hidden team or to a project', async () => {
     const before = await prisma.membership.count()
     for (const person of [lead, teamMember, founder, stranger]) {
-      expect(await addMember(person, comms.id, helper.id)).toBe(false)
+      expect(await addMember(person, comms.id, helper.id)).toBeNull()
       expect(await listAddable(person, comms.id, 'Helper')).toBeNull()
     }
     const outside = await createPerson({ name: 'Outside', standing: 'invited' })
-    expect(await addMember(admin, comms.id, outside.id)).toBe(false)
-    expect(await addMember(admin, merch.id, stranger.id)).toBe(false)
+    expect(await addMember(admin, comms.id, outside.id)).toBeNull()
+    expect(await addMember(admin, merch.id, stranger.id)).toBeNull()
     expect(await listAddable(admin, merch.id, 'Stranger')).toBeNull()
     await prisma.group.update({ where: { id: comms.id }, data: { hidden: true } })
-    expect(await addMember(admin, comms.id, stranger.id)).toBe(false)
+    expect(await addMember(admin, comms.id, stranger.id)).toBeNull()
     expect(await listAddable(admin, comms.id, 'Stranger')).toBeNull()
     expect(await prisma.membership.count()).toBe(before)
   })

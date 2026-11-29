@@ -7,16 +7,16 @@ import { getManaged } from '@/data/manage'
 import { listAddable, listMembers } from '@/data/memberships'
 import { isTeam } from '@/lib/kinds'
 import { addMemberPath, managePath, profilePath } from '@/lib/links'
-import { NAME_MAX, readSought } from '@/lib/profile'
+import { readSought } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 import { placeOf } from '@/lib/zip'
 import { addToTeam } from '../actions'
 
 // "Add a member" (rule 51; since 2026-11-29), from the members in a team's Manage, for admins:
 // a name, or a part of one, and Find; then whoever is in the hub by that name and not in the
-// team yet, by name, each with where they live and Add, which makes them a team member at once
-// and comes back here with the same name, saying whom it added. Nobody is emailed. Not for a
-// hidden team, which whoever was added could not open (rule 14).
+// team yet, by name, each with where they live and Add, which makes them a team member at once,
+// emails them (since 2026-11-29), and comes back here with the same name, saying whom it added.
+// Not for a hidden team, which whoever was added could not open (rule 14).
 export default async function AddMemberPage({
   params,
   searchParams,
@@ -42,14 +42,7 @@ export default async function AddMemberPage({
         data-testid="find-member"
       >
         <div className="min-w-0 flex-1 basis-[220px]">
-          <TextField
-            name="name"
-            label="Name"
-            defaultValue={name}
-            required
-            pattern={NOT_BLANK}
-            maxLength={NAME_MAX}
-          />
+          <TextField name="name" label="Name" defaultValue={name} required pattern={NOT_BLANK} />
         </div>
         <button className={button.ink} data-testid="find">
           Find

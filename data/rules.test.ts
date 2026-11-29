@@ -10,6 +10,7 @@ import {
   moveStep,
   removeGroup,
   removeStep,
+  setLead,
   updateContent,
   updateSettings,
   updateStep,
@@ -523,6 +524,16 @@ describe('rule 6: who reads a profile', () => {
     }
   })
 
+  it('tells admins alone where somebody outside the hub stands', async () => {
+    for (const standing of ['onboarded', 'invited', 'applied', 'signed_up'] as const) {
+      await prisma.user.update({ where: { id: applicant.id }, data: { standing } })
+      expect(await getProfile(admin, applicant.id)).toMatchObject({ outside: standing })
+      // Not the lead of the stream they applied to, who reads their profile.
+      expect(await getProfile(lead, applicant.id)).toMatchObject({ outside: null })
+    }
+    expect(await getProfile(admin, member.id)).toMatchObject({ outside: null })
+  })
+
   it('lists the teams someone is in, with what they are there, of those the reader may see', async () => {
     const community = await createGroup({
       kind: 'local_community',
@@ -892,18 +903,17 @@ const stepTitles = async (slug: string) =>
   (await getGroup(admin, slug))!.steps.map((step) => step.title)
 
 describe('rule 10: the lead of a group and admins change what its pages show', () => {
-  it('shows the lead what Manage edits, and the lead’s address to admins only', async () => {
+  it('shows the lead what Manage edits', async () => {
     expect(await getManaged(lead, { slug: 'town-halls' })).toMatchObject({
       id: stream.id,
       kind: 'quest',
       name: 'Town halls',
       instructions: 'Instructions for members',
       steps: [{ title: 'First step', minutes: 30, body: 'How to' }, { title: 'Second step' }],
-      leadEmail: null,
     })
     expect(await getManaged(admin, { id: stream.id })).toMatchObject({
       slug: 'town-halls',
-      leadEmail: lead.email,
+      leadId: lead.id,
     })
     expect(await getManaged(admin, { slug: 'no-such-group' })).toBeNull()
   })
@@ -1300,7 +1310,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     })
   })
 
-  it('sets of the address and the lead the one it is given, and leaves the other', async () => {
+  it('sets of the address the one it is given, and leaves the lead', async () => {
     expect(await updateSettings(admin, stream.id, { slug: 'questions' })).toEqual({
       kind: 'quest',
       slug: 'questions',
@@ -1308,100 +1318,69 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     })
     expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: lead.id } })
 
-    expect(await updateSettings(admin, stream.id, { leadEmail: member.email })).toEqual({
-      kind: 'quest',
-      slug: 'questions',
-      template: false,
-    })
-    expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: member.id } })
-
     expect(await updateSettings(admin, stream.id, {})).toEqual({
       kind: 'quest',
       slug: 'questions',
       template: false,
     })
-    expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: member.id } })
+    expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: lead.id } })
   })
 
-  it('lets an admin name a lead by their address, who becomes a member with that', async () => {
-    // Whatever they were in it before: nothing, an applicant, rejected, a member.
-    for (const person of [stranger, applicant, rejected]) {
-      expect(
-        await updateSettings(admin, stream.id, { slug: 'town-halls', leadEmail: person.email }),
-      ).toEqual({ kind: 'quest', slug: 'town-halls', template: false })
-
-      expect(await getGroup(person, 'town-halls')).toMatchObject({
-        lead: { id: person.id },
-        canManage: true,
-        membership: 'member',
-      })
-      expect(
-        await prisma.membership.findUnique({
-          where: { userId_groupId: { userId: person.id, groupId: stream.id } },
-        }),
-      ).toMatchObject({ status: 'member', decidedById: admin.id })
-    }
-    // What the applicant wrote stays; the lead who was replaced manages it no longer.
-    expect(await listOwnMemberships(applicant)).toMatchObject([
-      { status: 'member', applicationText: 'Please let me in' },
-    ])
-    expect((await getGroup(lead, 'town-halls'))?.canManage).toBe(false)
-    expect(await updateContent(lead, stream.id, { name: 'Still mine' })).toBe(false)
-
-    // A member who is named lead keeps the membership they had.
+  it('lets an admin make a member its lead, who keeps their membership; the lead before stays a member (since 2026-11-29)', async () => {
+    await createMembership(lead.id, stream.id, 'member')
     const before = await prisma.membership.findFirst({ where: { userId: member.id } })
-    await updateSettings(admin, stream.id, { slug: 'town-halls', leadEmail: member.email })
+    expect(await setLead(admin, stream.id, member.id)).toBe(true)
+    expect(await getGroup(member, 'town-halls')).toMatchObject({
+      lead: { id: member.id },
+      canManage: true,
+      membership: 'member',
+    })
     expect(await prisma.membership.findUnique({ where: { id: before!.id } })).toEqual(before)
+    // The lead who was replaced is a member still, and manages it no longer.
+    expect(await getGroup(lead, 'town-halls')).toMatchObject({
+      canManage: false,
+      membership: 'member',
+    })
+    expect(await updateContent(lead, stream.id, { name: 'Still mine' })).toBe(false)
     expect(await prisma.membership.count({ where: { groupId: stream.id } })).toBe(4)
   })
 
-  it('names no lead nobody has heard of, takes a lead away, and gives a vacancy none', async () => {
-    expect(
-      await updateSettings(admin, stream.id, {
-        slug: 'town-halls',
-        leadEmail: 'nobody@example.com',
-      }),
-    ).toBe('unknown-lead')
+  it('makes no lead of whoever is no member, takes no lead away, and gives a vacancy none', async () => {
+    // Nothing in it, an applicant, rejected.
+    for (const person of [stranger, applicant, rejected]) {
+      expect(await setLead(admin, stream.id, person.id)).toBe(false)
+    }
     expect(await getGroup(stranger, 'town-halls')).toMatchObject({ lead: { id: lead.id } })
-
-    await updateSettings(admin, stream.id, { slug: 'town-halls', leadEmail: null })
-    expect(await getGroup(stranger, 'town-halls')).toMatchObject({ lead: null })
     // Nobody became a member, and nobody stopped being one.
     expect(await prisma.membership.count({ where: { status: 'member' } })).toBe(2)
 
     const vacancy = await addGroup(admin, VACANCY, { name: 'Media outreach' })
-    await updateSettings(admin, vacancy!.id, {
-      slug: 'media-outreach',
-      leadEmail: stranger.email,
-    })
-    expect(await getGroup(stranger, 'media-outreach')).toMatchObject({
-      lead: null,
-      membership: null,
-    })
+    await createMembership(stranger.id, vacancy!.id, 'member')
+    expect(await setLead(admin, vacancy!.id, stranger.id)).toBe(false)
+    expect(await getGroup(stranger, 'media-outreach')).toMatchObject({ lead: null })
   })
 
   it('lets an admin change a page’s address, but not to one that is taken', async () => {
-    expect(
-      await updateSettings(admin, stream.id, {
-        slug: 'town-hall-questions',
-        leadEmail: lead.email,
-      }),
-    ).toEqual({ kind: 'quest', slug: 'town-hall-questions', template: false })
+    expect(await updateSettings(admin, stream.id, { slug: 'town-hall-questions' })).toEqual({
+      kind: 'quest',
+      slug: 'town-hall-questions',
+      template: false,
+    })
     expect(await getGroup(stranger, 'town-halls')).toBeNull()
     expect(await getGroup(stranger, 'town-hall-questions')).toMatchObject({
       name: 'Town halls',
       lead: { id: lead.id },
     })
 
-    expect(
-      await updateSettings(admin, stream.id, { slug: 'iowa-city', leadEmail: stranger.email }),
-    ).toBe('address-taken')
-    // Nothing of it happened: not the address, not the lead, not their membership.
-    expect(await getGroup(stranger, 'town-hall-questions')).toMatchObject({
-      lead: { id: lead.id },
-      membership: null,
+    expect(await updateSettings(admin, stream.id, { slug: 'iowa-city', hidden: true })).toBe(
+      'address-taken',
+    )
+    // Nothing of it happened: not the address, not the rest.
+    expect(await getGroup(stranger, 'town-hall-questions')).toMatchObject({ lead: { id: lead.id } })
+    expect(await prisma.group.findUnique({ where: { id: stream.id } })).toMatchObject({
+      hidden: false,
     })
-    expect(await updateSettings(admin, 'no-such-group', { slug: 'x', leadEmail: null })).toBeNull()
+    expect(await updateSettings(admin, 'no-such-group', { slug: 'x' })).toBeNull()
   })
 
   it('lets an admin take a group out of the hub, with all that hangs on it', async () => {
@@ -1466,16 +1445,9 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
   it('lets nobody else do any of it, a group’s own lead included', async () => {
     for (const person of [lead, otherLead, member, applicant, stranger]) {
       expect(await addGroup(person, QUEST, { name: 'Mine' })).toBeNull()
-      expect(
-        await updateSettings(person, stream.id, { slug: 'mine', leadEmail: person.email }),
-      ).toBeNull()
-      // Not even to learn whether somebody has signed up.
-      expect(
-        await updateSettings(person, stream.id, {
-          slug: 'town-halls',
-          leadEmail: 'nobody@example.com',
-        }),
-      ).toBeNull()
+      expect(await updateSettings(person, stream.id, { slug: 'mine', hidden: true })).toBeNull()
+      // A member of it, themselves too: none of them makes a lead.
+      expect(await setLead(person, stream.id, member.id)).toBe(false)
       expect(await removeGroup(person, stream.id)).toBeNull()
       expect(await removeGroup(person, localGroup.id)).toBeNull()
     }
@@ -1967,7 +1939,7 @@ describe('rule 20: a person deletes their own account, unless they are an admin 
     expect(await deleteOwnAccount(lead)).toBe(false)
     expect(await prisma.user.count({ where: { id: { in: [admin.id, lead.id] } } })).toBe(2)
 
-    await updateSettings(admin, stream.id, { leadEmail: otherLead.email })
+    expect(await setLead(admin, stream.id, member.id)).toBe(true)
     expect(await deleteOwnAccount(lead)).toBe(true)
   })
 })
@@ -2026,7 +1998,7 @@ describe('rule 21: a person withdraws their application that waits, and leaves w
     expect(await leave(lead, 'town-halls', 'member')).toBeNull()
     expect((await getGroup(lead, 'town-halls'))?.membership).toBe('member')
 
-    await updateSettings(admin, stream.id, { leadEmail: otherLead.email })
+    expect(await setLead(admin, stream.id, member.id)).toBe(true)
     expect(await leave(lead, 'town-halls', 'member')).not.toBeNull()
     expect((await getGroup(lead, 'town-halls'))?.membership).toBeNull()
   })

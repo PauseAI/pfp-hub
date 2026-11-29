@@ -9,6 +9,8 @@ import { AccountFoot, WhoSees } from '@/components/way-in'
 import { enterByLink, findOpenLink, isTurnedAway } from '@/data/direct-links'
 import { inHub } from '@/data/rules'
 import { syncRolesLogged } from '@/lib/discord'
+import { SIGNUP_NAME_MAX } from '@/lib/join'
+import { keptFor, type Kept } from '@/lib/kept'
 import { groupPath, JOIN_URL } from '@/lib/links'
 import { currentPerson } from '@/lib/session'
 import { joinByDirectLink, signUpByDirectLink } from '../actions'
@@ -36,7 +38,7 @@ const NOTICES: Record<string, string> = {
 // in, the website's signup for whoever is not (it mails a known address a sign-in link).
 export default async function DirectLinkPage({ params, searchParams }: PageProps<'/join/[token]'>) {
   const { token } = await params
-  const { sent, error } = await searchParams
+  const { sent, error, kept: keptId } = await searchParams
   const person = await currentPerson()
   if (person && inHub(person)) {
     const entered = await enterByLink(person, token)
@@ -100,17 +102,8 @@ export default async function DirectLinkPage({ params, searchParams }: PageProps
             testId="join"
           >
             <input type="hidden" name="token" value={token} />
-            <NameField defaultValue="" />
-            <TextField
-              name="email"
-              label="Email"
-              defaultValue=""
-              type="email"
-              required
-              autoComplete="email"
-              maxLength={254}
-            />
-            <ZipField defaultValue="" />
+            {/* A form that was refused comes back as it was typed (lib/kept.ts). */}
+            <SignupFields kept={keptFor(null, keptId)} />
             <WhoSees answers="what your profile says about you" />
             <Note of="newsletter">We’ll add you to our newsletter. Unsubscribe anytime.</Note>
             <FormActions>
@@ -124,5 +117,25 @@ export default async function DirectLinkPage({ params, searchParams }: PageProps
         {person && <AccountFoot />}
       </div>
     </HubFrame>
+  )
+}
+
+/** The signup's fields, as they were typed into a form that came back (`kept`). */
+function SignupFields({ kept }: { kept: Kept | null }) {
+  return (
+    <>
+      <NameField defaultValue="" kept={kept} maxLength={SIGNUP_NAME_MAX} />
+      <TextField
+        name="email"
+        label="Email"
+        defaultValue=""
+        kept={kept}
+        type="email"
+        required
+        autoComplete="email"
+        maxLength={254}
+      />
+      <ZipField defaultValue="" kept={kept} />
+    </>
   )
 }

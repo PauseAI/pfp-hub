@@ -3,23 +3,19 @@ import type { Person } from '@/data/people'
 import type { GroupKind } from '@/generated/prisma/client'
 import {
   answerField,
-  APPLICATION_MAX,
   COMMUNITY_QUESTION,
   isOptional,
   questionsOf,
   soleQuestion,
 } from '@/lib/applications'
 import { firstNameOf } from '@/lib/format'
+import type { Kept } from '@/lib/kept'
 import { isProject } from '@/lib/kinds'
 import { groupPath } from '@/lib/links'
 import { FormActions, FormCard, TextArea } from './form'
 import { HubFrame } from './hub-frame'
 import { Markdown } from './markdown'
 import { button, Crumb, PageHead, PrivacyLink } from './ui'
-
-// Why the form came back: the browser asks for the same before it sends (components/form.tsx).
-// A project's form also has its box to tick.
-const NOTICE = { text: 'Write a few lines', questions: 'Answer every question' }
 
 type Applied = {
   kind: GroupKind
@@ -33,18 +29,27 @@ type Applied = {
 }
 
 /**
+ * The texts of an application, by the names of their fields, with their questions: what
+ * stands to copy of one that came back where it can no longer be sent (lib/kept.ts).
+ */
+export function applicationTexts(group: Pick<Applied, 'kind' | 'questions'>) {
+  const asked = questionsOf(group).map((question) => [answerField(question), question])
+  return { text: soleQuestion(group.kind), ...Object.fromEntries(asked) }
+}
+
+/**
  * The apply page of what is joined by application (a project, a national team): what whoever
- * reviews expects, and its form. Its page has checked that the person may apply.
+ * reviews expects, and its form, as it was sent where it came back (`kept`). Its page has
+ * checked that the person may apply.
  */
 export function ApplyView({
   person,
   group,
-  error,
+  kept,
 }: {
   person: Person
   group: Applied
-  /** The form came back. */
-  error: boolean
+  kept: Kept | null
 }) {
   return (
     <HubFrame person={person} tab={isProject(group.kind) ? 'projects' : 'teams'}>
@@ -60,7 +65,7 @@ export function ApplyView({
           </div>
         </section>
       )}
-      <ApplyForm group={group} error={error} />
+      <ApplyForm group={group} kept={kept} />
     </HubFrame>
   )
 }
@@ -69,22 +74,21 @@ export function ApplyView({
  * The form of an application (a project's, a team's, the vacancy's): the questions that were
  * set for it or, where there are none, one text, and for a project the commitment ticked. The
  * application to lead a local group also asks, optionally, which of `communities`, the local
- * communities the applicant is in, it is for (Spec 15).
+ * communities the applicant is in, it is for (Spec 15). One that came back unsaved shows as
+ * it was sent (`kept`), but for the answer to a question that is asked no more.
  */
 export function ApplyForm({
   group,
-  error,
+  kept,
   communities = [],
 }: {
   group: Pick<Applied, 'kind' | 'slug' | 'questions' | 'commitment'>
-  error: boolean
+  kept: Kept | null
   communities?: { id: string; name: string }[]
 }) {
   const questions = questionsOf(group)
-  const missing = NOTICE[questions.length > 0 ? 'questions' : 'text']
-  const notice = isProject(group.kind) ? `${missing}, and tick the box.` : `${missing}.`
   return (
-    <FormCard action={sendApplication} notice={error ? notice : undefined} testId="apply-form">
+    <FormCard action={sendApplication} kept={kept} testId="apply-form">
       <input type="hidden" name="slug" value={group.slug} />
       {questions.map((question) => (
         <TextArea
@@ -92,9 +96,9 @@ export function ApplyForm({
           name={answerField(question)}
           label={question}
           defaultValue=""
+          kept={kept}
           rows={3}
           required={!isOptional(question)}
-          maxLength={APPLICATION_MAX}
           testId="answer"
         />
       ))}
@@ -103,9 +107,9 @@ export function ApplyForm({
           name="text"
           label={soleQuestion(group.kind)}
           defaultValue=""
+          kept={kept}
           rows={6}
           required
-          maxLength={APPLICATION_MAX}
           testId="application-text"
         />
       )}
@@ -118,7 +122,7 @@ export function ApplyForm({
           <select
             id="community"
             name="community"
-            defaultValue=""
+            defaultValue={kept?.value('community') ?? ''}
             className="input-box w-full cursor-pointer px-3 py-2.5 leading-[1.45]"
             data-testid="community"
           >
@@ -136,6 +140,7 @@ export function ApplyForm({
           <input
             type="checkbox"
             name="commit"
+            defaultChecked={kept?.value('commit') !== undefined}
             required
             className="mt-0.5 size-5 flex-none accent-blue"
             data-testid="commit"

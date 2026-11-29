@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import { Marks } from '@/components/form'
+import { Marks, NotSaved, Refused } from '@/components/form'
+import { SizeCheck } from '@/components/size-check'
 import { EventMark } from '@/components/group-cards'
 import { MoreAnswers } from '@/components/profile'
 import { HubFrame } from '@/components/hub-frame'
@@ -9,6 +10,7 @@ import { Icon } from '@/components/icon'
 import {
   AdminFields,
   ContentBlocks,
+  LABELS,
   Notice,
   noticeOf,
   ResourcesBlock,
@@ -36,7 +38,8 @@ import {
   minutesLabel,
   removalLabel,
 } from '@/lib/format'
-import { hasSteps, isProject, isTeam } from '@/lib/kinds'
+import { keptFor } from '@/lib/kept'
+import { hasLead, hasSteps, isProject, isTeam } from '@/lib/kinds'
 import { groupPath, profilePath } from '@/lib/links'
 import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
@@ -46,6 +49,7 @@ import {
   acceptApplication,
   deleteGroup,
   endManaged,
+  makeLead,
   makeManager,
   makeMember,
   moveStepDown,
@@ -69,22 +73,23 @@ import {
 // and nothing else (rule 39). Top to bottom: the applications; the members, each but the lead
 // with Remove, beside a team's trial team member "Make team member", and beside a project's
 // member "Make manager", or "Remove as manager" beside a manager (rule 29; since 2026-11-28),
-// and below a team's, for admins, "Add a member" (rule 51; since 2026-11-29); what the group's
+// and below a team's, for admins, "Add a member" (rule 51; since 2026-11-29), and beside each
+// but the lead, for admins, "Make lead" (rules 11, 48; since 2026-11-29); what the group's
 // pages show, first what everyone reads, then what is kept for members; a
 // quest's steps as a list, and the reports its members sent; a collab's tasks as a list, each
 // with whose it is, whether it is done or else its due date, and its way up and down (since
 // 2026-11-28); a project's resources, below its steps or tasks as on its page (since
 // 2026-11-28; the vault's project ",get protest project template live on the hub", Spec 21);
-// "End project", or the way back for one that has ended; and for admins alone the lead, the
-// page's address, of a project whether it is listed, its place among the recommended ones and
+// "End project", or the way back for one that has ended; and for admins alone the page's
+// address, of a project whether it is listed, its place among the recommended ones and
 // Template, and the way out of the hub. A quest nobody joins has no members to list, and stays
 // in the hub. Anybody else finds nothing here.
 //
 // The whole page is one form with one Save at its foot. Every other button in it (a step's or
 // a task's arrows, its line, "Add a step", "Add a task", "Make team member", "Make manager",
-// "End project") saves too before doing its part (./actions.ts), so that no button takes typed
-// text away. A step's and a task's own fields are in a form of their own, behind its line. Save
-// leads back to the page it manages, which shows what was saved.
+// "Make lead", "End project") saves too before doing its part (./actions.ts), so that no button
+// takes typed text away. A step's and a task's own fields are in a form of their own, behind its
+// line. Save leads back to the page it manages, which shows what was saved.
 //
 // First come the applications that wait, with Accept and Reject, and the decided ones with
 // Undo: buttons of this form like the arrows. Each shows what its applicant wrote: their
@@ -93,19 +98,28 @@ import {
 //
 // Discord: Admin names the channel the group has, and takes the link or id of one that exists
 // already to use in its place (lib/discord.ts). Why a form came back stands where its fields
-// are: at the top for the content, in Admin for what admins set, where the page then opens.
+// are: at the top for a form that was not saved, which shows again as it was typed (`?kept=`,
+// lib/kept.ts); in Admin for what admins set, where the page then opens, the content being
+// saved and what Admin had as it was typed. Whoever may no longer manage it finds what they
+// typed to copy (`NotSaved`).
 
 export default async function ManagePage({ params, searchParams }: PageProps<'/manage/[slug]'>) {
   const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
-  if (!group) notFound()
-  const { error } = await searchParams
-  // Why the form came back: the content's reason at the top, what admins set in Admin.
+  const { error, kept: keptId } = await searchParams
+  const kept = keptFor(person, keptId)
+  if (!group) {
+    if (kept) return <NotSaved person={person} kept={kept} fields={LABELS} />
+    notFound()
+  }
+  // Why a value of Admin was not taken.
   const notices = [error]
     .flat()
     .map((one) => noticeOf(one, group))
     .filter((notice) => notice !== null)
-  const atTop = error === 'content'
+  // A form that was not saved comes back whole; after a value of Admin was not taken, the
+  // content stands as it was saved, and Admin as it was typed.
+  const keptContent = kept && kept.said.length > 0 ? kept : null
   // A vacancy has applicants and no members; whom a quest nobody joins enrolls is in it (rule 7).
   // A community's member, who edits its texts alone, has none of the rest (rule 39).
   const members =
@@ -128,7 +142,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
       }
     : undefined
   const settings: Record<string, string | number | boolean | null> = person.isAdmin
-    ? { slug: group.slug, leadEmail: group.leadEmail, hidden: group.hidden, ...project }
+    ? { slug: group.slug, hidden: group.hidden, ...project }
     : {}
   // A collab's tasks change while it runs (rule 45).
   const tasks = group.kind === 'collab' && !group.ended ? group.tasks : null
@@ -143,6 +157,10 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
     : null
   // Admins add people to a team that is not hidden (rule 51).
   const adds = person.isAdmin && isTeam(group.kind) && !group.hidden
+  // Admins make a member the lead of what has one, and of a forming local group, which that
+  // establishes (rules 11, 48; since 2026-11-29); not in a template, which nobody is in.
+  const forming = group.kind === 'local_community'
+  const leads = person.isAdmin && !group.template && (hasLead(group) || forming)
 
   return (
     <HubFrame person={person}>
@@ -153,12 +171,12 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         {/* The first button of a form is what Enter in a field presses: Save, not a step's line. */}
         <button className="sr-only" tabIndex={-1} aria-hidden="true" />
         <Marks
-          of={{
-            ...Object.fromEntries(fields.map((field) => [field, group[field]])),
-            ...settings,
-          }}
+          kept={keptContent}
+          of={Object.fromEntries(fields.map((field) => [field, group[field]]))}
         />
-        {atTop && <Notice>{notices[0]}</Notice>}
+        <Marks kept={kept} of={settings} />
+        <Refused kept={keptContent} className="mb-5" />
+        <SizeCheck className="mb-5" />
 
         {applications && (
           <Applications
@@ -175,6 +193,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
                 isTeam={isTeam(group.kind)}
                 heads={heads}
                 makes={!group.template}
+                leads={leads && { established: forming ? group.name : null }}
               />
             ) : (
               <Empty testId="no-members">No members yet.</Empty>
@@ -194,12 +213,13 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         <ContentBlocks
           group={group}
           fields={resourcesBelow ? fields.filter((field) => field !== 'resources') : fields}
+          kept={keptContent}
         />
 
         {hasSteps(group.kind) && <Steps group={group} />}
         {reports && reports.length > 0 && <Reports reports={reports} />}
         {tasks && <Tasks tasks={tasks} members={members ?? []} template={group.template} />}
-        {resourcesBelow && <ResourcesBlock group={group} />}
+        {resourcesBelow && <ResourcesBlock group={group} kept={keptContent} />}
 
         {ends && (
           <section id="end" className="mt-9 scroll-mt-24" data-testid="manage-end">
@@ -241,14 +261,16 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
 
         {person.isAdmin && (
           <Block title="Admin" id="admin" testId="admin">
-            {!atTop && notices.map((notice) => <Notice key={notice}>{notice}</Notice>)}
+            {notices.map((notice) => (
+              <Notice key={notice}>{notice}</Notice>
+            ))}
             <AdminFields
               group={group}
-              leadEmail={group.leadEmail ?? ''}
               slug={group.slug}
               discord={channel}
               project={project}
               hidden={group.hidden}
+              kept={kept}
             />
             {group.removal && (
               <details className="mt-5" data-testid="remove">
@@ -543,11 +565,14 @@ function Reports({ reports }: { reports: ReportRows }) {
 /**
  * The members (Spec 14.1), each with what they are in it, and Remove (rule 19): it opens the
  * button that removes them, a button of Manage's form like Undo. Beside the lead there is none:
- * an admin names another lead first. A team's trial team member is named as one, with "Make
- * team member" (rule 44): a team's trial has no end of its own. A project's manager is named
+ * an admin makes another member lead first. A team's trial team member is named as one, with
+ * "Make team member" (rule 44): a team's trial has no end of its own. A project's manager is named
  * as one, with "Remove as manager", and its other members have "Make manager" where it `makes`
  * them (not in a template), but who manages it already (`heads`: its lead, its creator, its
- * team's lead); a team has none (`heads` null). Rule 29; since 2026-11-28.
+ * team's lead); a team has none (`heads` null). Rule 29; since 2026-11-28. Where an admin
+ * `leads` (rules 11, 48; since 2026-11-29), each member but the lead has "Make lead", which opens
+ * the button that makes them its lead: the one before stays a member, and a forming local group
+ * becomes established, which the line beside it says (`established`: the group's name).
  */
 function Members({
   members,
@@ -555,12 +580,14 @@ function Members({
   isTeam,
   heads,
   makes,
+  leads,
 }: {
   members: Member[]
   leadId: string | null
   isTeam: boolean
   heads: string[] | null
   makes: boolean
+  leads: false | { established: string | null }
 }) {
   return (
     <ul className="panel">
@@ -618,6 +645,23 @@ function Members({
                   Make manager
                 </button>
               )
+            )}
+            {leads && member.id !== leadId && (
+              <details className="text-right" data-testid="make-lead">
+                <summary className={quietAction}>Make lead</summary>
+                <button
+                  formAction={makeLead.bind(null, member.id)}
+                  className={`${button.tool} mt-2`}
+                  data-testid="make-lead-confirm"
+                >
+                  Make {member.name} lead
+                </button>
+                {leads.established && (
+                  <p className="mt-1 text-[15px] text-muted" data-testid="make-lead-what">
+                    {leads.established} becomes an established local group.
+                  </p>
+                )}
+              </details>
             )}
             {member.id !== leadId && (
               <details className="text-right" data-testid="remove-member">

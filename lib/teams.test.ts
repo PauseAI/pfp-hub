@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { communityName, readCommunity, readLocalGroupRequest, TOWN_MAX } from './teams'
+import { communityName, readCommunity, readLocalGroupRequest } from './teams'
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData()
@@ -20,11 +20,14 @@ describe('the form that creates a local community', () => {
     expect(communityName('DC')).toBe('DC for a Pause')
   })
 
-  it('takes none without a town, or with one no address could hold', () => {
+  it('takes none without a town, and a town and a description as long as they are', () => {
     expect(readCommunity(form({ town: '   ', description: 'Hello' }))).toBeNull()
     expect(readCommunity(form({ description: 'Hello' }))).toBeNull()
-    expect(readCommunity(form({ town: 'a'.repeat(TOWN_MAX + 1) }))).toBeNull()
-    expect(readCommunity(form({ town: 'a'.repeat(TOWN_MAX) }))).not.toBeNull()
+    // Since 2026-11-29 (before, a town had 60 characters at most): its address takes the
+    // first 60 of them (`slugOf`).
+    const town = 'a'.repeat(1_000)
+    const description = 'd'.repeat(100_000)
+    expect(readCommunity(form({ town, description }))).toEqual({ town, description })
   })
 })
 
@@ -36,6 +39,8 @@ describe('a community’s application to become a local group', () => {
     })
     expect(readLocalGroupRequest(form({ lead: 'abc', done: '  ' }))).toBeNull()
     expect(readLocalGroupRequest(form({ done: 'Two tables.' }))).toBeNull()
-    expect(readLocalGroupRequest(form({ lead: 'abc', done: 'a'.repeat(5001) }))).toBeNull()
+    expect(readLocalGroupRequest(form({ lead: 'abc', done: 'a'.repeat(50_000) }))).toMatchObject({
+      text: 'a'.repeat(50_000),
+    })
   })
 })

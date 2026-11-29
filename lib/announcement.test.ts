@@ -24,9 +24,13 @@ describe('readAnnouncement', () => {
   })
 
   it('refuses no text, a link no page may link, and a day that is past or no day', () => {
+    // A text as long as it is (since 2026-11-29: before, 160 characters at most).
+    const long = 'x'.repeat(1_000)
+    expect(readAnnouncement(form({ text: long, lastDay: '2026-11-14' }), today)).toMatchObject({
+      text: long,
+    })
     const refused: Record<string, string>[] = [
       { text: ' ', lastDay: '2026-11-14' },
-      { text: 'x'.repeat(161), lastDay: '2026-11-14' },
       { text: 'A', url: 'javascript:alert(1)', lastDay: '2026-11-14' },
       { text: 'A', lastDay: '2026-11-10' },
       { text: 'A', lastDay: '2026-13-40' },

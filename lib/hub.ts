@@ -1,9 +1,12 @@
 import type { RequestDecision } from '@/data/hub'
+import type { Adding } from '@/data/memberships'
 import { listReviewerEmails } from '@/data/people'
 import type { Person } from '@/data/people'
 import type { GroupDecision } from '@/data/requests'
 import type { NewGroup } from '@/data/teams'
 import {
+  AddedEmail,
+  addedSubject,
   HubAcceptedEmail,
   hubAcceptedSubject,
   HubRejectedEmail,
@@ -35,8 +38,9 @@ import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 // The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9,
 // 14.3, 15, 19): what follows an application to the hub, a request to become a member, a
 // request to list a project and a community's application to become a local group, and a
-// decision on any of them; and, to every admin, a new local group. The actions send them after the response (`after()`): an email that
-// fails is logged and changes nothing that was saved.
+// decision on any of them; to every admin, a new local group; and to whoever an admin adds to
+// a team, that they are in it (since 2026-11-29). The actions send them after the response
+// (`after()`): an email that fails is logged and changes nothing that was saved.
 
 /** Emails to the admins about one kind of request, hub-wide, in a day: a flood is read in the hub. */
 const REQUEST_MAILS_PER_DAY = 50
@@ -77,6 +81,24 @@ export async function tellAdminsOfNewGroup(creator: Person, group: NewGroup): Pr
     '[hub] the admins could not be told of a new local group',
     { limit: REQUEST_MAILS_PER_DAY, windowMs: 24 * 60 * 60 * 1000 },
   )
+}
+
+/**
+ * Tells whoever an admin added to a team that they are in it (rule 51; since 2026-11-29): who
+ * added them, by the first name alone (`greetingNameOf`), the way to the team's page, and that
+ * they leave it there. Nobody else hears of it.
+ */
+export async function tellOfAdding({ email, group }: Adding, admin: Person): Promise<void> {
+  const by = greetingNameOf(admin.name)
+  try {
+    await sendEmail({
+      to: email,
+      subject: addedSubject(group.name, by),
+      body: AddedEmail({ group: group.name, url: `${env.BETTER_AUTH_URL}${groupPath(group)}`, by }),
+    })
+  } catch (error) {
+    console.error('[hub] the email to whoever was added to a team could not be sent', error)
+  }
 }
 
 /**

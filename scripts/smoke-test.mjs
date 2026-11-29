@@ -569,11 +569,14 @@ async function main() {
   asAdmin(false)
   content.set('name', 'Taken over')
   const refused = await post('/manage/social-media', content, { cookie })
+  const back = refused.headers.get('location') ?? ''
   check(
-    'Manage is closed to a volunteer, and what they post changes nothing',
+    'Manage is closed to a volunteer: what they post changes nothing, and comes back, saying so',
     (await page('/manage/social-media')).status === 404 &&
-      refused.headers.get('location') === '/' &&
+      /^\/manage\/social-media\?kept=[0-9a-f-]{36}$/.test(back) &&
+      (await page(back)).html.includes('Nothing was saved.') &&
       group('name') === 'Social media',
+    back,
   )
 
   console.log('The pages')

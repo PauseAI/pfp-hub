@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { requestMember } from '@/app/apply/actions'
 import { signOut } from '@/app/sign-in/actions'
 import type { Person } from '@/data/people'
-import { ABOUT_MAX, EVENT_MAX, HOURS_OFFERED, INTERESTS } from '@/lib/profile'
+import type { Kept } from '@/lib/kept'
+import { HOURS_OFFERED, INTERESTS } from '@/lib/profile'
 import { CheckBox, Choice, Note, TagPicker, TextArea, TextField } from './form'
 import { button, Callout, quietAction } from './ui'
 
@@ -22,9 +23,17 @@ export const ANSWERS_NOTICE =
  * experience is one of them (Spec 7). That a tag is picked, the browser cannot ask for.
  * Whether someone has been to an event, and to which, is for whoever reviews the application,
  * and shows on no profile: the form of one's profile asks the others alone (`events` false;
- * P 20).
+ * P 20). Of a form that came back unsaved (`kept`), as it was sent.
  */
-export function ApplicationFields({ person, events = true }: { person: Person; events?: boolean }) {
+export function ApplicationFields({
+  person,
+  events = true,
+  kept,
+}: {
+  person: Person
+  events?: boolean
+  kept?: Kept | null
+}) {
   const event = person.beenToEvent === null ? null : person.beenToEvent ? 'yes' : 'no'
   return (
     <>
@@ -32,17 +41,17 @@ export function ApplicationFields({ person, events = true }: { person: Person; e
         name="about"
         label="Tell us about yourself"
         defaultValue={person.about ?? ''}
+        kept={kept}
         required
-        maxLength={ABOUT_MAX}
         testId="about"
       />
       <TextArea
         name="why"
         label="Why do you care about AI risk?"
         defaultValue={person.whyAiRisk ?? ''}
+        kept={kept}
         rows={3}
         required
-        maxLength={ABOUT_MAX}
         testId="why"
       />
       <TagPicker
@@ -50,22 +59,23 @@ export function ApplicationFields({ person, events = true }: { person: Person; e
         legend="What would you like to help with?"
         tags={INTERESTS}
         picked={person.interests}
+        kept={kept}
         testId="interests"
       />
       <TextField
         name="other"
         label="Something else"
         defaultValue={person.wantedWork ?? ''}
+        kept={kept}
         optional
-        maxLength={ABOUT_MAX}
       />
       <TextArea
         name="experience"
         label="What relevant experience do you have?"
         defaultValue={person.experience ?? ''}
+        kept={kept}
         rows={3}
         optional
-        maxLength={ABOUT_MAX}
         testId="experience"
       />
       <Choice
@@ -73,6 +83,7 @@ export function ApplicationFields({ person, events = true }: { person: Person; e
         legend="How many hours a week would you like to volunteer?"
         options={HOURS_OFFERED}
         defaultValue={person.hours}
+        kept={kept}
         testId="hours"
       />
       {/* The name of the event is asked of whoever says yes. */}
@@ -91,7 +102,6 @@ export function ApplicationFields({ person, events = true }: { person: Person; e
               label="Which one?"
               defaultValue={person.whichEvent ?? ''}
               optional
-              maxLength={EVENT_MAX}
             />
           </div>
         </div>

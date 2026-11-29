@@ -3,18 +3,20 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
-import { createCommunity, requestLocalGroup } from '@/data/teams'
+import { createCommunity, getTeam, requestLocalGroup } from '@/data/teams'
 import { forgetGroupInvite } from '@/lib/group-invite'
 import { tellAdminsOfNewGroup, tellAdminsOfRequest } from '@/lib/hub'
-import { becomeGroupPath, groupPath, pageAfterSignIn } from '@/lib/links'
+import { sendBack } from '@/lib/kept'
+import { groupPath, pageAfterSignIn } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { readCommunity, readLocalGroupRequest } from '@/lib/teams'
 import { oneLine } from '@/lib/text'
 
 // What only a team has (the project ",create hub v2", Spec 14.8, 15, 19; P 18, 19): creating a
 // local community, a community's application to become a local group, and saying no to a local
-// group's invitation (rule 52). Joining, applying,
-// leaving and withdrawing are app/projects/actions.ts, for projects and teams alike.
+// group's invitation (rule 52). Joining, applying, leaving and withdrawing are
+// app/projects/actions.ts, for projects and teams alike. A form that is not saved comes back
+// as it was sent, saying why (`sendBack` in lib/kept.ts).
 
 /**
  * "Create local group" (rule 42): a forming local group exists, its creator is in it, and its
@@ -23,9 +25,11 @@ import { oneLine } from '@/lib/text'
  */
 export async function createLocalCommunity(formData: FormData): Promise<void> {
   const person = await requireInHub()
-  const read = readCommunity(formData)
-  const community = read && (await createCommunity(person, read))
-  if (!community) redirect('/teams/new?error=1')
+  const why: string[] = []
+  const read = readCommunity(formData, why)
+  if (!read) return sendBack(person, formData, why)
+  const community = await createCommunity(person, read)
+  if (!community) return sendBack(person, formData, ['You are in a local group already.'])
   if (community.created) after(() => tellAdminsOfNewGroup(person, community))
   revalidatePath('/', 'layout')
   redirect(groupPath(community))
@@ -38,10 +42,15 @@ export async function createLocalCommunity(formData: FormData): Promise<void> {
 export async function askLocalGroup(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const community = { kind: 'local_community' as const, slug: oneLine(formData.get('slug')) }
-  const read = readLocalGroupRequest(formData)
-  if (!read) redirect(`${becomeGroupPath(community)}?error=1`)
+  const why: string[] = []
+  const read = readLocalGroupRequest(formData, why)
+  if (!read) return sendBack(person, formData, why)
   if (await requestLocalGroup(person, community.slug, read.leadId, read.text)) {
     after(() => tellAdminsOfRequest('local_group'))
+  } else if ((await getTeam(person, community.slug))?.becoming === 'open') {
+    // Not sent twice, nor another member's that waits, which the group's page says: whoever
+    // was named has left the group meanwhile.
+    return sendBack(person, formData, ['Whoever you named to lead it is no longer in the group.'])
   }
   revalidatePath('/', 'layout')
   redirect(groupPath(community))

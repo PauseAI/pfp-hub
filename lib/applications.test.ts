@@ -38,7 +38,12 @@ describe('readApplication', () => {
       answers: [],
     })
     expect(readApplication(asking('vacancy'), form({ text: '   ' }))).toBeNull()
-    expect(readApplication(asking('vacancy'), form({ text: 'x'.repeat(5001) }))).toBeNull()
+    // As long as it is (since 2026-11-29: before, 5,000 characters at most).
+    const long = 'x'.repeat(50_000)
+    expect(readApplication(asking('vacancy'), form({ text: long }))).toEqual({
+      text: long,
+      answers: [],
+    })
   })
 
   const where = 'Where would your group be?'
@@ -79,7 +84,9 @@ describe('readApplication', () => {
     expect(readApplication(vacancy, form({ [answerField(profile)]: 'x' }))).toBeNull()
     expect(readApplication(vacancy, form({ [answerField(where)]: '  ' }))).toBeNull()
     expect(readApplication(vacancy, form({ text: 'Detroit' }))).toBeNull()
-    expect(readApplication(vacancy, form({ [answerField(where)]: 'x'.repeat(5001) }))).toBeNull()
+    const why: string[] = []
+    expect(readApplication(vacancy, form({ [answerField(profile)]: 'x' }), why)).toBeNull()
+    expect(why).toEqual([`“${where}” has no answer.`])
     // A stream's commitment is ticked whatever it asks.
     const stream = asking('quest', where)
     expect(readApplication(stream, form({ [answerField(where)]: 'Detroit' }))).toBeNull()

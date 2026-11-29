@@ -7,9 +7,7 @@ import {
   fieldsOf,
   forMembers,
   isSlug,
-  LINE_MAX,
   mark,
-  NAME_MAX,
   projectSettingsOf,
   readContent,
   readKind,
@@ -20,8 +18,6 @@ import {
   readTask,
   readTaskSteps,
   slugOf,
-  TASK_STEPS_MAX,
-  TEXT_MAX,
 } from './manage'
 
 // What a form is of: a quest joined by application (what a stream was before v2), one that
@@ -175,12 +171,20 @@ describe('readContent', () => {
     expect(readStep(form(again), true)).toEqual(step)
   })
 
-  it('takes no more than a field holds', () => {
-    const fits = { ...typed, name: 'n'.repeat(NAME_MAX), commitment: 'p'.repeat(LINE_MAX) }
-    expect(readContent(QUEST, form({ ...fits, description: 'd'.repeat(TEXT_MAX) }))).not.toBeNull()
-    expect(readContent(QUEST, form({ ...typed, name: 'n'.repeat(NAME_MAX + 1) }))).toBeNull()
-    expect(readContent(QUEST, form({ ...typed, commitment: 'p'.repeat(LINE_MAX + 1) }))).toBeNull()
-    expect(readContent(QUEST, form({ ...typed, resources: 'r'.repeat(TEXT_MAX + 1) }))).toBeNull()
+  it('takes every text as long as it is (since 2026-11-29)', () => {
+    const long = {
+      ...typed,
+      name: 'n'.repeat(1_000),
+      commitment: 'p'.repeat(1_000),
+      description: 'd'.repeat(100_000),
+      resources: 'r'.repeat(100_000),
+    }
+    expect(readContent(QUEST, form(long))).toMatchObject({
+      name: long.name,
+      commitment: long.commitment,
+      description: long.description,
+      resources: long.resources,
+    })
   })
 })
 
@@ -305,14 +309,14 @@ describe('readStep', () => {
     expect(
       readStep(form({ title: 'Report back', reportQuestion: ' Who did you  meet? ' }), OTHER),
     ).toMatchObject({ reportQuestion: 'Who did you meet?' })
-    expect(
-      readStep(form({ title: 'Report back', reportQuestion: 'q'.repeat(LINE_MAX + 1) }), OTHER),
-    ).toBeNull()
+    const long = 'q'.repeat(1_000)
+    expect(readStep(form({ title: 'Report back', reportQuestion: long }), OTHER)).toMatchObject({
+      reportQuestion: long,
+    })
   })
 
   it('wants a title, whole minutes and a link that is one', () => {
     expect(readStep(form({ title: ' ' }), OTHER)).toBeNull()
-    expect(readStep(form({ title: 't'.repeat(LINE_MAX + 1) }), OTHER)).toBeNull()
     for (const minutes of ['0', '-5', '1.5', 'ten', '5 min', '100000', '10001', 'Infinity']) {
       expect(readStep(form({ title: 'Report back', minutes }), OTHER)).toBeNull()
     }
@@ -330,12 +334,15 @@ describe('readStep', () => {
     for (const actionUrl of ['act.controlai.org', 'javascript:alert(1)', 'mailto:a@example.org']) {
       expect(readStep(form({ title: 'Report back', actionUrl }), GET_STARTED)).toBeNull()
     }
-    expect(
-      readStep(form({ title: 'Report back', body: 'b'.repeat(TEXT_MAX + 1) }), OTHER),
-    ).toBeNull()
-    expect(
-      readStep(form({ title: 'Report back', actionLabel: 'l'.repeat(41) }), GET_STARTED),
-    ).toBeNull()
+    // Its texts as long as they are (since 2026-11-29).
+    const title = 't'.repeat(1_000)
+    const body = 'b'.repeat(100_000)
+    const actionLabel = 'l'.repeat(300)
+    expect(readStep(form({ title, body, actionLabel }), GET_STARTED)).toMatchObject({
+      title,
+      body,
+      actionLabel,
+    })
   })
 })
 
@@ -356,24 +363,27 @@ describe('slugOf', () => {
 })
 
 describe('readSettings', () => {
-  // A team: the address, the lead, Hide. A project of its own: its listing, place and Template too.
+  // A team: the address and Hide. A project of its own: its listing, place and Template too.
   const TEAM = { kind: 'local_group', teamId: null, enrolls: null } as const
   const PROJECT = { kind: 'collab', teamId: null, enrolls: null } as const
   const OF_TEAM = { kind: 'collab', teamId: 'a-team', enrolls: null } as const
   const FOR_EVERYONE = { kind: 'quest', teamId: null, enrolls: 'everyone' } as const
 
-  it('reads the address and the lead’s email address, none for no lead', () => {
+  it('reads the address, and no lead: an admin makes one beside a member (since 2026-11-29)', () => {
+    expect(readSettings(TEAM, form({ slug: 'town-halls' }))).toEqual({
+      slug: 'town-halls',
+      hidden: false,
+    })
+    // A form opened before 2026-11-29 still sends the lead's email, which names nobody.
     expect(
-      readSettings(TEAM, form({ slug: 'town-halls', leadEmail: ' Dana@Example.org ' })),
-    ).toEqual({ slug: 'town-halls', leadEmail: 'dana@example.org', hidden: false })
-    expect(readSettings(TEAM, form({ slug: 'town-halls-2', leadEmail: '' }))).toEqual({
-      slug: 'town-halls-2',
-      leadEmail: null,
+      readSettings(TEAM, form({ slug: 'town-halls-2', leadEmail: ' Dana@Example.org ' })),
+    ).toEqual({ slug: 'town-halls-2', hidden: false })
+    expect(readSettings(TEAM, form({ slug: 'town-halls', leadEmail: 'Dana Whitfield' }))).toEqual({
+      slug: 'town-halls',
       hidden: false,
     })
     expect(readSettings(FOR_EVERYONE, form({ slug: 'getting-started', listed: 'on' }))).toEqual({
       slug: 'getting-started',
-      leadEmail: null,
       hidden: false,
     })
   })
@@ -388,7 +398,7 @@ describe('readSettings', () => {
     expect(projectSettingsOf(OF_TEAM)).toBe('template')
     expect(projectSettingsOf(TEAM)).toBeNull()
     expect(projectSettingsOf(FOR_EVERYONE)).toBeNull()
-    const base = { slug: 'flyers', leadEmail: null, hidden: false }
+    const base = { slug: 'flyers', hidden: false }
     expect(readSettings(PROJECT, form({ slug: 'flyers' }))).toEqual({
       ...base,
       listed: false,
@@ -426,11 +436,14 @@ describe('readSettings', () => {
     expect(readSettings(TEAM, form({ slug: 'flyers', templateLine: line }))).not.toHaveProperty(
       'templateLine',
     )
-    const long = form({ slug: 'flyers', templateLine: 'x'.repeat(LINE_MAX + 1) })
-    expect(readSettings(PROJECT, long)).toBeNull()
+    // As long as it is (since 2026-11-29).
+    const long = 'x'.repeat(1_000)
+    expect(readSettings(PROJECT, form({ slug: 'flyers', templateLine: long }))).toMatchObject({
+      templateLine: long,
+    })
   })
 
-  it('wants an address of lower-case letters, digits and hyphens, and an email address', () => {
+  it('wants an address of lower-case letters, digits and hyphens', () => {
     for (const slug of [
       '',
       'Town-Halls',
@@ -445,7 +458,6 @@ describe('readSettings', () => {
     ]) {
       expect(readSettings(TEAM, form({ slug }))).toBeNull()
     }
-    expect(readSettings(TEAM, form({ slug: 'town-halls', leadEmail: 'Dana Whitfield' }))).toBeNull()
   })
 })
 
@@ -522,21 +534,63 @@ describe('readTask', () => {
     expect(readTask(form({ title: 'Book a room', due: 'tomorrow' }))).toBeNull()
   })
 
-  it('wants a title, and no text longer than a field holds', () => {
+  it('wants a title, and takes every text, a step and the steps as long and as many as they are', () => {
     expect(readTask(form({ title: ' ', assigneeId: 'laura' }))).toBeNull()
-    expect(readTask(form({ title: 't'.repeat(LINE_MAX + 1) }))).toBeNull()
-    expect(readTask(form({ title: 'Book a room', body: 'b'.repeat(TEXT_MAX + 1) }))).toBeNull()
-    expect(readTask(form({ title: 'Book a room', body: 'b'.repeat(TEXT_MAX) }))).not.toBeNull()
-    expect(readTask(form({ title: 'Book a room', result: 'r'.repeat(TEXT_MAX + 1) }))).toBeNull()
-    expect(readResult('r'.repeat(TEXT_MAX + 1))).toBeNull()
-    expect(readResult('r'.repeat(TEXT_MAX))).toHaveLength(TEXT_MAX)
-    // A step is a line, and a task has a few of them.
-    const many = (count: number, step = 'Call') => Array(count).fill(step).join('\n')
-    expect(readTaskSteps(many(TASK_STEPS_MAX))).toBe(many(TASK_STEPS_MAX))
-    expect(readTaskSteps(many(TASK_STEPS_MAX + 1))).toBeNull()
-    expect(readTaskSteps('s'.repeat(LINE_MAX))).toHaveLength(LINE_MAX)
-    expect(readTaskSteps('s'.repeat(LINE_MAX + 1))).toBeNull()
-    expect(readTask(form({ title: 'Book a room', steps: many(TASK_STEPS_MAX + 1) }))).toBeNull()
+    // Since 2026-11-29, Simon's word in the vault's item "keep what was typed when a hub form
+    // refuses a save": before, a title and a step had 200 characters at most, a text 20,000,
+    // and a task 20 steps.
+    const title = 't'.repeat(1_000)
+    const body = 'b'.repeat(100_000)
+    const result = 'r'.repeat(100_000)
+    const step = 's'.repeat(1_000)
+    const steps = Array.from({ length: 50 }, (_, n) => (n === 0 ? step : `Step ${n + 1}`)).join(
+      '\n',
+    )
+    expect(readTask(form({ title, body, result, steps }))).toMatchObject({
+      title,
+      body,
+      result,
+      steps,
+    })
+    expect(readTaskSteps(steps).split('\n')).toHaveLength(50)
+    expect(readResult(result)).toBe(result)
+  })
+
+  it('says why it refuses a form, a line for each field, in the order of the form', () => {
+    const why: string[] = []
+    expect(
+      readTask(form({ title: '', due: 'tomorrow', body: 'b'.repeat(100_000) }), why),
+    ).toBeNull()
+    expect(why).toEqual(['The title is empty.', 'The due date is no day.'])
+    // A form that is sound says nothing.
+    const none: string[] = []
+    expect(readTask(form({ title: 'Book a room', steps: 'Pick\nOrder' }), none)).not.toBeNull()
+    expect(none).toEqual([])
+  })
+})
+
+describe('why a form of Manage is refused', () => {
+  it('names each field of a group’s content, and of a step, in plain words', () => {
+    const content: string[] = []
+    const sent = form({ name: '', zip: '4806', description: 'd'.repeat(100_000) })
+    expect(readContent(LOCAL_GROUP, sent, fieldsOf(LOCAL_GROUP), content)).toBeNull()
+    expect(content).toEqual(['The name is empty.', 'A ZIP code has five digits.'])
+    const step: string[] = []
+    const fields = form({
+      title: 'Town hall',
+      isEvent: 'on',
+      day: '2026-13-01',
+      actionUrl: '/resources#templates',
+      recordingUrl: 'ftp://example.com',
+      minutes: '0',
+    })
+    expect(readStep(fields, false, step)).toBeNull()
+    expect(step).toEqual([
+      'The day of the event is no day.',
+      'The link to RSVP starts with https:// for a page of the web, or with / for a page of the hub, such as /teams, without # or a dot.',
+      'The link to its recording starts with https://.',
+      'The minutes are a whole number from 1 to 10,000.',
+    ])
   })
 })
 
@@ -620,9 +674,9 @@ describe('changed', () => {
   })
 
   it('takes a request without marks, or with wrong ones, as changing all it holds', () => {
-    const settings = { slug: 'town-halls', leadEmail: null }
+    const settings = { slug: 'town-halls', hidden: false }
     expect(changed(settings, form({ slug: 'town-halls' }))).toEqual(settings)
-    expect(changed(settings, form({ 'was.slug': 'x', 'was.leadEmail': '' }))).toEqual(settings)
+    expect(changed(settings, form({ 'was.slug': 'x', 'was.hidden': '' }))).toEqual(settings)
   })
 })
 
@@ -641,8 +695,5 @@ describe('editedFieldsOf', () => {
       resources: '- [Notes](https://example.com/notes)',
     })
     expect(readContent(COMMUNITY, form({}), fields)).toEqual({ description: '', resources: '' })
-    expect(
-      readContent(COMMUNITY, form({ ...typed, resources: 'r'.repeat(TEXT_MAX + 1) }), fields),
-    ).toBeNull()
   })
 })

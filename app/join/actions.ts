@@ -10,6 +10,7 @@ import { updateOwnProfile } from '@/data/profiles'
 import { peerOf } from '@/lib/client-ip'
 import { syncRolesLogged } from '@/lib/discord'
 import { admitLinkSignup, joinByLink, readLinkSignup } from '@/lib/join'
+import { sendBack } from '@/lib/kept'
 import { directLinkPath, groupPath, pageAfterSignIn, withNext } from '@/lib/links'
 import { hasAnswers, readAnswers } from '@/lib/profile'
 import { requirePerson } from '@/lib/session'
@@ -67,16 +68,19 @@ export async function joinByDirectLink(formData: FormData): Promise<void> {
 /**
  * The form of a direct link's page, signed out (Spec 8): name, email, ZIP code. The answer is
  * the same for every address, "Check your inbox."; the signup and the email, a sign-in link
- * that carries the invitation, follow after the response (lib/join.ts).
+ * that carries the invitation, follow after the response (lib/join.ts). One that is refused
+ * comes back as it was typed (lib/kept.ts).
  */
 export async function signUpByDirectLink(formData: FormData): Promise<void> {
   const token = oneLine(formData.get('token'))
   const page = directLinkPath(token)
   const link = await findOpenLink(token)
   if (!link) redirect(page)
-  if (!admitLinkSignup(peerOf(await headers()))) redirect(`${page}?error=rate-limited`)
+  if (!admitLinkSignup(peerOf(await headers()))) {
+    return sendBack(null, formData, [], `${page}?error=rate-limited`)
+  }
   const signup = readLinkSignup(formData)
-  if (!signup) redirect(`${page}?error=invalid`)
+  if (!signup) return sendBack(null, formData, [], `${page}?error=invalid`)
   after(() => joinByLink(link, page, signup))
   redirect(`${page}?sent=1`)
 }

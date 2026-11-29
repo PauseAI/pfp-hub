@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FEEDBACK_MAX, readFeedback } from './feedback'
+import { readFeedback } from './feedback'
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData()
@@ -24,11 +24,10 @@ describe('readFeedback', () => {
     })
   })
 
-  it('refuses an empty text and one that is too long', () => {
+  it('refuses an empty text, and takes one as long as it is (since 2026-11-29)', () => {
     const of = (text: string) => readFeedback(form({ kind: 'other', text, page: '/' }))
     expect(of('   ')).toBeNull()
-    expect(of('x'.repeat(FEEDBACK_MAX + 1))).toBeNull()
-    expect(of('x'.repeat(FEEDBACK_MAX))).not.toBeNull()
+    expect(of('x'.repeat(50_000))?.text).toHaveLength(50_000)
   })
 
   it('refuses it without a kind, or with one the form does not offer (Spec 21.1)', () => {

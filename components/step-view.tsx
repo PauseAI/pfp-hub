@@ -4,15 +4,16 @@ import { markDone, undoDone } from '@/app/projects/actions'
 import { progressOf } from '@/data/groups'
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectStep } from '@/data/projects'
-import { APPLICATION_MAX } from '@/lib/applications'
 import { discordOn } from '@/lib/discord'
 import { eventDayLabel, minutesLabel, webLink } from '@/lib/format'
+import type { Kept } from '@/lib/kept'
 import { groupPath, isHubPage, stepFormPath, stepPath } from '@/lib/links'
 import { ConnectDiscord, DiscordConsent, DiscordNotice } from './discord'
-import { TextArea } from './form'
+import { KeptTexts, Refused, TextArea } from './form'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
 import { Markdown } from './markdown'
+import { SizeCheck } from './size-check'
 import { tabOf } from './project-view'
 import { TaskView } from './task-view'
 import { button, Crumb, DoneLine, MetaItem, MetaList, PageHead, quietAction } from './ui'
@@ -29,22 +30,25 @@ import { button, Crumb, DoneLine, MetaItem, MetaList, PageHead, quietAction } fr
 // workshop is an event with its recording beside RSVP, and is done after its day too. A step
 // that asks for a report has its question with a field, and "Send report" marks it done. The
 // step whose action is "Connect Discord" is done by connecting (where Discord is off, by Mark
-// done, like any step).
+// done, like any step). A report that was not saved comes back in its field, or, where the
+// step can no longer be marked, to copy (`kept`, lib/kept.ts).
 export async function StepView({
   person,
   project,
   number,
   discord,
+  kept,
 }: {
   person: Person
   project: ProjectPage
   number: string
   /** How "Connect Discord" ended, from the query. */
   discord?: string | string[]
+  kept?: Kept | null
 }) {
   const index = /^[1-9]\d{0,3}$/.test(number) ? Number(number) - 1 : -1
   const task = project.kind === 'collab' ? project.tasks[index] : null
-  if (task) return <TaskView person={person} project={project} task={task} />
+  if (task) return <TaskView person={person} project={project} task={task} kept={kept} />
   const step = project.steps[index]
   if (!step) notFound()
 
@@ -163,21 +167,32 @@ export async function StepView({
       {asksReport && canMark ? (
         <form action={markDone}>
           {stepId}
-          <div className="mt-9 border-l-4 border-blue pl-4">
-            <TextArea
-              name="report"
-              label={step.reportQuestion}
-              defaultValue=""
-              rows={4}
-              required
-              maxLength={APPLICATION_MAX}
-              testId="report"
-            />
+          <div className="mt-9 flex flex-col gap-5">
+            <Refused kept={kept} />
+            <SizeCheck />
+            <div className="border-l-4 border-blue pl-4">
+              <TextArea
+                name="report"
+                label={step.reportQuestion}
+                defaultValue=""
+                kept={kept}
+                rows={4}
+                required
+                testId="report"
+              />
+            </div>
           </div>
           {actions}
         </form>
       ) : (
-        shows && actions
+        <>
+          {kept && (
+            <div className="mt-9">
+              <KeptTexts kept={kept} fields={{ report: step.reportQuestion }} />
+            </div>
+          )}
+          {shows && actions}
+        </>
       )}
     </HubFrame>
   )
