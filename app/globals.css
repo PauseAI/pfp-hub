@@ -476,6 +476,24 @@ body {
     stroke: var(--color-ink);
   }
 
+  /* The whole US on a phone is too small for eight days and forty squares: there a flag is
+     drawn without its day, and a local group's square smaller. The panel's lists say the rest. */
+  .map-flag .map-small {
+    display: none;
+  }
+
+  @media (max-width: 639px) {
+    .is-whole .map-flag .map-day {
+      display: none;
+    }
+    .is-whole .map-flag .map-small {
+      display: inline;
+    }
+    .is-whole .map-mark {
+      --m: 0.75;
+    }
+  }
+
   .map-mark:hover .map-group,
   .map-mark:hover path,
   .map-mark:focus-visible .map-group,
@@ -508,6 +526,7 @@ body {
   .map-gone {
     visibility: hidden;
     opacity: 0;
+    pointer-events: none;
   }
 
   /* What fades while the map zooms (merged spec 2.4): the districts of the state in view come,

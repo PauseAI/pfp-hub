@@ -95,6 +95,28 @@ describe('the states and the districts', () => {
     const alaska = await districtsOf('AK')
     expect(alaska.outline).toBe(alaska.districts['AK-AL'].d)
   })
+
+  it('has a large state’s districts again for its whole view: the same shapes in fewer bytes', async () => {
+    const wide = Object.keys(STATES).filter((state) => STATES[state].wide)
+    expect(wide).toEqual(expect.arrayContaining(['TX', 'CA', 'AK', 'FL', 'NY', 'PA']))
+    // A small state's own view is zoomed in too far for them.
+    for (const small of ['DC', 'RI', 'DE', 'CT', 'MA', 'MD', 'NJ'])
+      expect(wide).not.toContain(small)
+    const bytes = (shapes: Awaited<ReturnType<typeof districtsOf>>) => JSON.stringify(shapes).length
+    for (const state of wide) {
+      const [fine, coarse] = [await districtsOf(state), await districtsOf(state, true)]
+      expect(Object.keys(coarse.districts)).toEqual(Object.keys(fine.districts))
+      expect(bytes(coarse)).toBeLessThan(bytes(fine))
+      // The same bounds, but for an islet too small to see in that view (Michigan's
+      // northernmost, the last of Florida's Keys): to a unit and a half.
+      for (const side of [0, 1, 2, 3]) {
+        expect(Math.abs(coarse.box[side] - fine.box[side])).toBeLessThan(1.5)
+      }
+    }
+    expect(bytes(await districtsOf('TX', true))).toBeLessThan(bytes(await districtsOf('TX')) / 2)
+    // A state without them answers with the fine ones.
+    expect(await districtsOf('RI', true)).toBe(await districtsOf('RI'))
+  })
 })
 
 describe('the places', () => {

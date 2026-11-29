@@ -7,11 +7,22 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type FocusEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
 } from 'react'
 import type { AreaRow, Dot } from '@/data/map'
-import { districtsOf, dotRadius, shadeOf, STATES, zoomOf, type ViewBox } from '@/lib/map-shapes'
+import {
+  districtsOf,
+  dotRadius,
+  shadeOf,
+  STATES,
+  viewOf,
+  zoomOf,
+  type Box,
+  type ViewBox,
+} from '@/lib/map-shapes'
 import { FRAME, insetOfState, type Inset } from '@/lib/projection'
 
 // The map (the vault's task "add a events and groups map", merged spec 2): one `<svg>` of the
@@ -80,18 +91,6 @@ function numbers({ signedUp, inHub }: { signedUp: number; inHub: number }, group
 
 // --- The zoom (merged spec 2.4) ---
 
-/**
- * What the map showed last, in this browser: where the next view's zoom starts, and what it
- * fades in or out against. The page below /map is mounted anew for every selection, so this is
- * kept here, beside the component; it is forgotten once no map is on the page any more.
- */
-const last = {
-  view: null as ViewBox | null,
-  focus: null as string | null,
-  inset: null as Inset | null,
-  mounted: 0,
-}
-
 /** The longest a zoom takes, in milliseconds (merged spec 2.4). */
 const ZOOM_MS = 700
 
@@ -148,6 +147,116 @@ function show(svg: SVGSVGElement, view: ViewBox): void {
   for (const [name, value] of Object.entries(sizes(view))) svg.style.setProperty(name, `${value}`)
 }
 
+/** A zoom under way: its way, when it began and how long it takes, and where it ends. */
+type Zoom = {
+  way: ReturnType<typeof flight>
+  start: number
+  duration: number
+  to: ViewBox
+  /** How far `to` is from the way's own end, and from which part of the way on it bends there. */
+  bend: { x: number; y: number; width: number; from: number } | null
+}
+
+/**
+ * The map's camera, in this browser: what it shows now, on which svg, and the zoom under way.
+ * The page below /map is mounted anew for every selection, so this is kept here, beside the
+ * component: the next view's zoom starts where this one is, and goes on over the change of the
+ * page; what fades in or out is said against what was shown (`focus`, `inset`). It is forgotten
+ * once no map is on the page any more.
+ */
+const camera = {
+  view: null as ViewBox | null,
+  svg: null as SVGSVGElement | null,
+  zoom: null as Zoom | null,
+  frame: 0,
+  focus: null as string | null,
+  /** Whether that state's districts were the whole state's view's (`districtsOf`). */
+  wide: false,
+  inset: null as Inset | null,
+  mounted: 0,
+}
+
+/** Whether a zoom towards the one view can end at the other without starting anew. */
+function alike(a: ViewBox, b: ViewBox): boolean {
+  const apart = Math.hypot(
+    a.x + a.width / 2 - b.x - b.width / 2,
+    a.y + a.height / 2 - b.y - b.height / 2,
+  )
+  return apart < 0.2 * b.width && Math.abs(Math.log(a.width / b.width)) < 0.2
+}
+
+function step(now: number): void {
+  const { zoom } = camera
+  if (!zoom) return
+  const t = Math.min(1, (now - zoom.start) / zoom.duration)
+  let view = zoom.way.at(ease(t))
+  if (zoom.bend) {
+    const part = ease(Math.max(0, (t - zoom.bend.from) / (1 - zoom.bend.from || 1)))
+    const width = view.width + part * zoom.bend.width
+    view = {
+      x: view.x + part * zoom.bend.x,
+      y: view.y + part * zoom.bend.y,
+      width,
+      height: (width * FRAME.height) / FRAME.width,
+    }
+  }
+  camera.view = t < 1 ? view : zoom.to
+  if (camera.svg) show(camera.svg, camera.view)
+  if (t < 1) camera.frame = requestAnimationFrame(step)
+  else camera.zoom = null
+}
+
+/**
+ * Zooms the map from what it shows to a view, in at most 0.7 seconds (merged spec 2.4); at
+ * once where it showed nothing before, and for whoever asked for less motion. A zoom that is
+ * under way to about that view (the one a click began, before the page answered) goes on, and
+ * bends to end at it.
+ */
+function fly(to: ViewBox): void {
+  const { view: from, zoom } = camera
+  if (zoom && alike(zoom.to, to)) {
+    const end = zoom.way.at(1)
+    const from = Math.min(1, (performance.now() - zoom.start) / zoom.duration)
+    zoom.bend = { x: to.x - end.x, y: to.y - end.y, width: to.width - end.width, from }
+    zoom.to = to
+    return
+  }
+  cancelAnimationFrame(camera.frame)
+  camera.zoom = null
+  const still = !from || (from.x === to.x && from.y === to.y && from.width === to.width)
+  if (still || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    camera.view = to
+    if (camera.svg) show(camera.svg, to)
+    return
+  }
+  const way = flight(from, to)
+  const duration = Math.min(ZOOM_MS, Math.max(380, way.length * 300))
+  camera.zoom = { way, start: performance.now(), duration, to, bend: null }
+  camera.frame = requestAnimationFrame(step)
+}
+
+/** About how far 50 miles are on the map, in the frame's units; Alaska's inset is smaller. */
+const RING = { lower48: 16.4, hawaii: 16.4, alaska: 5.8 }
+
+/**
+ * A click on the map begins the zoom at once, towards about where the link's own view will
+ * be: its state's or district's bounds, or the 50 miles around its mark. The page that then
+ * comes says exactly where (`fly`).
+ */
+function zoomAhead(event: MouseEvent<SVGSVGElement>): void {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  const link = (event.target as Element).closest<SVGAElement>('a')
+  if (!link || !camera.view) return
+  if (link.dataset.box) {
+    fly(viewOf(link.dataset.box.split(' ').map(Number) as Box))
+  } else if (link.classList.contains('map-px')) {
+    const [x, y] = ['--x', '--y'].map((name) => Number(link.style.getPropertyValue(name)))
+    const inset = link.closest<SVGGElement>('[data-inset]')?.dataset.inset as Inset
+    const r = RING[inset]
+    fly(viewOf([x - r, y - r, x + r, y + r], 0.1))
+  }
+}
+
 // --- Labels: which of them have room ---
 
 type Rect = [x0: number, y0: number, x1: number, y1: number]
@@ -159,16 +268,19 @@ const widthOf = (text: string) => text.length * 6.5
 
 const FLAG = { height: 18, tip: 6 }
 
-/** An event's flag: a pill with its day, and a tip that ends at the venue, above it or below. */
-function flagPath(width: number, up: boolean): string {
+/**
+ * An event's flag: a pill for its day, and a tip that ends at the venue, above it or below.
+ * `small` is the flag without its day, for the whole US on a phone.
+ */
+function flagPath(width: number, up: boolean, small = false): string {
   const [half, side] = [width / 2, up ? -1 : 1]
-  const [near, far] = [side * FLAG.tip, side * (FLAG.tip + FLAG.height)]
-  const r = 5
+  const [tip, height, r, foot] = small ? [4, 9, 3, 2.5] : [FLAG.tip, FLAG.height, 5, 4]
+  const [near, far] = [side * tip, side * (tip + height)]
   return (
-    `M0 0L${-4} ${near}H${-half + r}Q${-half} ${near} ${-half} ${near + side * r}` +
+    `M0 0L${-foot} ${near}H${-half + r}Q${-half} ${near} ${-half} ${near + side * r}` +
     `V${far - side * r}Q${-half} ${far} ${-half + r} ${far}H${half - r}` +
     `Q${half} ${far} ${half} ${far - side * r}V${near + side * r}` +
-    `Q${half} ${near} ${half - r} ${near}H4Z`
+    `Q${half} ${near} ${half - r} ${near}H${foot}Z`
   )
 }
 
@@ -205,7 +317,7 @@ function Frame({ children }: { children: ReactNode }) {
     if (link === over.current) return
     outline(over.current)?.removeAttribute('d')
     over.current = link
-    const shape = link?.hasAttribute('data-area') ? link.querySelector('path') : null
+    const shape = link?.dataset.box ? link.querySelector('path') : null
     if (shape) outline(link)?.setAttribute('d', shape.getAttribute('d') ?? '')
     setTip(link ? { name: link.dataset.tip ?? '', facts: link.dataset.facts ?? '' } : null)
   }
@@ -218,12 +330,28 @@ function Frame({ children }: { children: ReactNode }) {
     place()
   }
 
+  // The keyboard's way: the box stands at the middle of what has the focus.
+  function focus(event: FocusEvent<HTMLDivElement>) {
+    const link = (event.target as Element).closest<SVGAElement>('a[data-tip]')
+    if (!link?.matches(':focus-visible') || !frame.current) return
+    const [here, within] = [link.getBoundingClientRect(), frame.current.getBoundingClientRect()]
+    pointer.current = {
+      x: here.left + here.width / 2 - within.left,
+      y: here.top + here.height / 2 - within.top,
+    }
+    point(link)
+    place()
+  }
+
   return (
     <div
       ref={frame}
       className="relative aspect-[975/610] w-full overflow-hidden lg:aspect-auto lg:min-h-0 lg:flex-1"
       onPointerMove={move}
       onPointerLeave={() => point(null)}
+      onClick={() => setTip(null)}
+      onFocus={focus}
+      onBlur={() => point(null)}
     >
       {children}
       <div
@@ -249,15 +377,18 @@ function Districts({
   scene,
   href,
   k,
+  roomAt,
   className,
 }: {
   scene: MapScene
   href: (path: string) => string
   /** How many pixels a unit of the frame is in this view. */
   k: number
+  /** Whether a district's number has room at a spot. */
+  roomAt: (spot: readonly [number, number]) => boolean
   className?: string
 }) {
-  const shapes = use(districtsOf(scene.focus!))
+  const shapes = use(districtsOf(scene.focus!, scene.kind === 'state'))
   const rows = scene.districts ?? []
   // The selected one last: its frame lies over its neighbours'.
   const ordered = [...rows].sort(
@@ -284,7 +415,7 @@ function Districts({
               aria-current={selected ? 'page' : undefined}
               data-tip={district.name}
               data-facts={numbers(district, district.groups)}
-              data-area=""
+              data-box={shapes.districts[district.code].box.join(' ')}
               data-testid={`district-${district.code}`}
             >
               <path
@@ -300,13 +431,31 @@ function Districts({
         rows.map(({ code }) => {
           const { box, at: spot } = shapes.districts[code]
           // Its number, where the district is large enough on the screen to hold it.
-          if ((box[2] - box[0]) * k < 38 || (box[3] - box[1]) * k < 24) return null
+          if ((box[2] - box[0]) * k < 38 || (box[3] - box[1]) * k < 24 || !roomAt(spot)) return null
           return (
             <text key={code} className="map-px map-code" style={at(spot[0], spot[1])} y={4}>
               {code.slice(3)}
             </text>
           )
         })}
+    </g>
+  )
+}
+
+/** A shape's bounds, unseen, as something to hit. */
+function HitBox({ box: [x0, y0, x1, y1] }: { box: Box }) {
+  return <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} className="map-hit" />
+}
+
+/** The districts of the state the map has just left: they fade as the zoom goes. */
+function Left({ state, wide }: { state: string; wide: boolean }) {
+  const shapes = use(districtsOf(state, wide))
+  return (
+    <g className="map-gone" aria-hidden="true">
+      {Object.entries(shapes.districts).map(([code, { d }]) => (
+        <path key={code} d={d} className="map-district" />
+      ))}
+      <path d={shapes.outline} className="map-outline" />
     </g>
   )
 }
@@ -321,7 +470,7 @@ function FineState({ state, href, faded }: { state: AreaRow; href: string; faded
       aria-label={`${state.name}: ${numbers(state, state.groups)}`}
       data-tip={state.name}
       data-facts={numbers(state, state.groups)}
-      data-area=""
+      data-box={STATES[state.code].box.join(' ')}
       data-testid={`state-${state.code}`}
     >
       <path d={outline} className={`map-land ${faded ? 'is-faded' : ''}`} />
@@ -333,7 +482,7 @@ function Scene({ scene }: { scene: MapScene }) {
   const svg = useRef<SVGSVGElement>(null)
   const { view, focus, shading } = scene
   // What the map showed before this view: what fades in or out is said against it.
-  const [before] = useState(() => ({ ...last }))
+  const [before] = useState(() => ({ ...camera }))
   // How many pixels a unit of the frame is while the whole US shows: what the marks' sizes
   // and the labels' room follow. The server takes a desktop's, and the stylesheet about what
   // the window's width gives (`--ppu` in globals.css), until the browser has measured.
@@ -353,37 +502,24 @@ function Scene({ scene }: { scene: MapScene }) {
     return () => observer.disconnect()
   }, [])
 
-  // The zoom: from what the map showed last to this view, at most 0.7 seconds; none where
-  // there was no map before, where the view is the same, and for whoever asked for less motion.
+  // The zoom: this svg starts where the map was, and goes to its own view from there.
   useLayoutEffect(() => {
-    const [element, from] = [svg.current!, last.view]
-    Object.assign(last, { focus, inset: scene.inset, mounted: last.mounted + 1 })
-    const leave = () => {
-      last.mounted--
-      // Forgotten once the map is gone: coming back to it later starts still.
-      setTimeout(() => last.mounted === 0 && Object.assign(last, { view: null, focus: null }))
-    }
-    const same = from && Math.abs(from.x - view.x) + Math.abs(from.width - view.width) < 0.01
-    if (!from || same || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      last.view = view
-      show(element, view)
-      return leave
-    }
-    const way = flight(from, view)
-    const duration = Math.min(ZOOM_MS, Math.max(380, way.length * 300))
-    const start = performance.now()
-    let frame = requestAnimationFrame(function step(now) {
-      const t = Math.min(1, (now - start) / duration)
-      last.view = t < 1 ? way.at(ease(t)) : view
-      show(element, last.view)
-      if (t < 1) frame = requestAnimationFrame(step)
-    })
-    show(element, from)
+    const element = svg.current!
+    const wide = scene.kind === 'state'
+    Object.assign(camera, { svg: element, focus, wide, inset: scene.inset })
+    camera.mounted++
+    if (camera.view) show(element, camera.view)
+    fly(view)
     return () => {
-      cancelAnimationFrame(frame)
-      leave()
+      camera.mounted--
+      // Forgotten once the map is gone: coming back to it later starts still.
+      setTimeout(() => {
+        if (camera.mounted > 0) return
+        cancelAnimationFrame(camera.frame)
+        Object.assign(camera, { view: null, svg: null, zoom: null, focus: null, inset: null })
+      })
     }
-  }, [view, focus, scene.inset])
+  }, [view, focus, scene.kind, scene.inset])
 
   const href = (path: string) => (shading ? `${path}?shade=1` : path)
   const k = ppu * zoomOf(view)
@@ -439,54 +575,65 @@ function Scene({ scene }: { scene: MapScene }) {
 
   // The towns' names, in a zoomed view: the largest first, beside their dot, below or above
   // it, where no flag, no other dot and no other name stands.
-  const named = scene.dots
-    .filter((dot) => scene.kind !== 'us' && dotted && seen(dot.x, dot.y))
-    .filter((dot) => scene.kind === 'point' || focus === dot.state)
+  const dots = dotted ? scene.dots.filter((dot) => seen(dot.x, dot.y)) : []
+  const dotRects = new Map(
+    dots.map((dot): [Dot, Rect] => {
+      const [[x, y], r] = [screen(dot.x, dot.y), radius(dot)]
+      return [dot, [x - r, y - r, x + r, y + r]]
+    }),
+  )
+  const offDots = (rect: Rect, own?: Dot) =>
+    !dots.some((dot) => dot !== own && meet(dotRects.get(dot)!, rect))
+  const labels = dots
+    .filter((dot) => scene.kind !== 'us' && (scene.kind === 'point' || focus === dot.state))
     .sort((a, b) => b.signedUp - a.signedUp)
-  const dotRects = named.map((dot): Rect => {
-    const [[x, y], r] = [screen(dot.x, dot.y), radius(dot)]
-    return [x - r, y - r, x + r, y + r]
-  })
-  const labels = named.flatMap((dot, index) => {
-    if (index >= 60) return []
-    const [[x, y], r] = [screen(dot.x, dot.y), radius(dot)]
-    const width = widthOf(`${dot.name} ${count(dot.signedUp)}`)
-    const sides: { rect: Rect; x: number; y: number; anchor: 'start' | 'middle' | 'end' }[] = [
-      { rect: [x + r + 5, y - 8, x + r + 5 + width, y + 8], x: r + 5, y: 4, anchor: 'start' },
-      { rect: [x - r - 5 - width, y - 8, x - r - 5, y + 8], x: -r - 5, y: 4, anchor: 'end' },
-      {
-        rect: [x - width / 2, y + r + 3, x + width / 2, y + r + 19],
-        x: 0,
-        y: r + 15,
-        anchor: 'middle',
-      },
-      {
-        rect: [x - width / 2, y - r - 19, x + width / 2, y - r - 3],
-        x: 0,
-        y: -r - 7,
-        anchor: 'middle',
-      },
-    ]
-    const side = sides.find(
-      ({ rect }) =>
-        rect[0] > 2 &&
-        rect[2] < view.width * k - 2 &&
-        free(rect) &&
-        !dotRects.some((other, at) => at !== index && meet(other, rect)),
-    )
-    if (!side) return []
-    taken.push(side.rect)
-    return [{ dot, ...side }]
-  })
+    .slice(0, scene.kind === 'point' ? 60 : 24)
+    .flatMap((dot) => {
+      const [[x, y], r] = [screen(dot.x, dot.y), radius(dot)]
+      const width = widthOf(`${dot.name} ${count(dot.signedUp)}`)
+      const sides: { rect: Rect; x: number; y: number; anchor: 'start' | 'middle' | 'end' }[] = [
+        { rect: [x + r + 5, y - 8, x + r + 5 + width, y + 8], x: r + 5, y: 4, anchor: 'start' },
+        { rect: [x - r - 5 - width, y - 8, x - r - 5, y + 8], x: -r - 5, y: 4, anchor: 'end' },
+        {
+          rect: [x - width / 2, y + r + 3, x + width / 2, y + r + 19],
+          x: 0,
+          y: r + 15,
+          anchor: 'middle',
+        },
+        {
+          rect: [x - width / 2, y - r - 19, x + width / 2, y - r - 3],
+          x: 0,
+          y: -r - 7,
+          anchor: 'middle',
+        },
+      ]
+      const side = sides.find(
+        ({ rect }) =>
+          rect[0] > 2 && rect[2] < view.width * k - 2 && free(rect) && offDots(rect, dot),
+      )
+      if (!side) return []
+      taken.push(side.rect)
+      return [{ dot, ...side }]
+    })
+
+  /** Whether a state's letters or a district's number have room at a spot of the map. */
+  const roomAt = ([x, y]: readonly [number, number]) => {
+    const [left, top] = screen(x, y)
+    const rect: Rect = [left - 12, top - 8, left + 12, top + 8]
+    return free(rect) && offDots(rect)
+  }
 
   return (
     <svg
       ref={svg}
       viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`}
-      className={`map-svg absolute inset-0 block size-full ${shading ? 'is-shaded' : ''}`}
+      className={`map-svg absolute inset-0 block size-full ${shading ? 'is-shaded' : ''} ${
+        scene.kind === 'us' ? 'is-whole' : ''
+      }`}
       style={sizes(view) as CSSProperties}
       role="group"
       aria-label={`Map: ${scene.name}`}
+      onClick={zoomAhead}
       data-testid="map"
     >
       {INSETS.map((inset) => {
@@ -535,9 +682,11 @@ function Scene({ scene }: { scene: MapScene }) {
                     aria-label={`${state.name}: ${numbers(state, state.groups)}`}
                     data-tip={state.name}
                     data-facts={numbers(state, state.groups)}
-                    data-area=""
+                    data-box={STATES[state.code].box.join(' ')}
                     data-testid={`state-${state.code}`}
                   >
+                    {/* Hawaii is islands: the water between them opens it too. */}
+                    {state.code === 'HI' && <HitBox box={STATES.HI.box} />}
                     <path
                       d={STATES[state.code].d}
                       className={`map-land ${shade} ${faded(state.code) ? 'is-faded' : ''} ${fade}`}
@@ -546,11 +695,19 @@ function Scene({ scene }: { scene: MapScene }) {
                 )
               })}
             </g>
+            {moved &&
+              !shading &&
+              before.focus &&
+              before.focus !== focus &&
+              insetOfState(before.focus) === inset && (
+                <Left state={before.focus} wide={before.wide} />
+              )}
             {focus && insetOfState(focus) === inset && (
               <Districts
                 scene={scene}
                 href={href}
                 k={k}
+                roomAt={roomAt}
                 className={moved && before.focus !== focus ? 'map-fade-in' : undefined}
               />
             )}
@@ -562,6 +719,7 @@ function Scene({ scene }: { scene: MapScene }) {
                 // None on a phone's whole US, where only a few would fit.
                 if (scene.kind === 'us' && ppu < 0.7) return null
                 if ((box[2] - box[0]) * k < 34 || (box[3] - box[1]) * k < 22) return null
+                if (!roomAt(spot)) return null
                 return (
                   <text key={code} className="map-px map-code" style={at(spot[0], spot[1])} y={4}>
                     {code}
@@ -689,10 +847,15 @@ function Scene({ scene }: { scene: MapScene }) {
                     data-facts={event.facts}
                     data-testid={`event-${event.id}`}
                   >
-                    <path d={flagPath(width, up)} />
-                    <text y={up ? -FLAG.tip - 5 : FLAG.tip + 13} textAnchor="middle">
+                    <path d={flagPath(width, up)} className="map-day" />
+                    <text
+                      y={up ? -FLAG.tip - 5 : FLAG.tip + 13}
+                      textAnchor="middle"
+                      className="map-day"
+                    >
                       {event.day}
                     </text>
+                    <path d={flagPath(15, up, true)} className="map-small" />
                   </Link>
                 ))}
             </g>

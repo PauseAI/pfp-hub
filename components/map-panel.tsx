@@ -252,9 +252,12 @@ function PersonRow({ person, fromYou }: { person: MapPerson; fromYou: boolean })
           </Link>
           <StandingStamp person={person} />
         </span>
-        <span className="text-sm text-muted">
-          {facts([person.town, miles(person.miles, fromYou)])}
-        </span>
+        {person.town && (
+          <span className="flex items-center gap-1.5 text-sm text-muted">
+            <Icon name="pin" className="flex-none text-blue" />
+            {facts([person.town, miles(person.miles, fromYou)])}
+          </span>
+        )}
       </div>
     </li>
   )
@@ -353,8 +356,8 @@ function Areas({
       ))}
     </ul>
   )
-  const empty = none.length > 0 && (
-    <p className="py-1.5 text-sm leading-relaxed text-muted" data-testid="map-areas-empty">
+  const nobody = none.length > 0 && (
+    <span data-testid="map-areas-empty">
       Nobody yet:{' '}
       {none.map((row, index) => (
         <span key={row.path}>
@@ -364,15 +367,15 @@ function Areas({
           </Link>
         </span>
       ))}
-    </p>
+    </span>
   )
-  if (some.length === 0) return <Quiet testId={testId}>{empty}</Quiet>
+  if (some.length === 0) return <Quiet testId={testId}>{nobody}</Quiet>
   return (
     <Part title={title} aside={HEADS} testId={testId}>
       {list(some.slice(0, TOP))}
       <More rest={rows.length - Math.min(TOP, some.length)}>
         {list(some.slice(TOP))}
-        {empty}
+        {nobody && <p className="py-1.5 text-sm leading-relaxed text-muted">{nobody}</p>}
       </More>
     </Part>
   )
@@ -392,10 +395,10 @@ function NearYou({ map, to }: { map: MapData; to: To }) {
   const { you } = map
   return (
     <section className="rounded-box border border-line bg-paper-2 p-4" data-testid="near-you">
-      <h2 className="text-[13px] font-extrabold tracking-[0.08em] uppercase">Near you</h2>
+      <h2 className="text-[13px] font-extrabold tracking-[0.08em] text-blue uppercase">Near you</h2>
       {you ? (
         <>
-          <p className="mt-1.5 text-xl leading-tight font-extrabold tracking-[-0.02em]">
+          <p className="mt-1.5 text-xl leading-tight font-extrabold tracking-[-0.02em] text-blue">
             <Link
               href={to(you.path)}
               className="inline-flex items-center gap-1.5 hover:underline"
@@ -586,7 +589,12 @@ export function MapPanel({
               className="flex flex-col items-start gap-3 rounded-box border border-line bg-paper-2 p-4"
               data-testid="map-groups-list"
             >
-              <p data-testid="none-nearby">No local group within {NEARBY_MILES} miles.</p>
+              <p
+                className="text-lg leading-tight font-extrabold tracking-[-0.01em] text-blue"
+                data-testid="none-nearby"
+              >
+                No local group within {NEARBY_MILES} miles.
+              </p>
               {CREATE}
             </section>
           ) : (

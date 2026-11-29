@@ -17,7 +17,7 @@ export type ViewBox = { x: number; y: number; width: number; height: number }
 export type Shape = { d: string; box: Box; at: Point }
 
 // The files of lib/map/, as scripts/generate-map.ts writes them.
-export type StateFile = Record<string, Shape & { name: string }>
+export type StateFile = Record<string, Shape & { name: string; wide?: true }>
 export type DistrictFile = {
   /** The state's outline, of the same lines as its districts; none where it has one district. */
   outline: string | null
@@ -30,7 +30,8 @@ export type DistrictShapes = { outline: string; box: Box; districts: Record<stri
 
 /**
  * The 50 states and DC by their two letters, each with its name, its outline for the whole US
- * (to a tenth of a unit), its bounds and a spot for its label. The map has no territories.
+ * (to a tenth of a unit), its bounds and a spot for its label, and whether it has districts
+ * drawn for its own whole view (`wide`). The map has no territories.
  */
 export const STATES = stateData as unknown as StateFile
 
@@ -43,20 +44,27 @@ const loaded = new Map<string, Promise<DistrictShapes>>()
 
 /**
  * A state's districts, each with its path (to a hundredth of a unit), and the state's own
- * outline made of the same lines: what the state's view and its districts' views draw. Read
- * when a state is in view, never all at once, and once: the same promise every time, so that
- * the map can wait for it while it renders (`use`).
+ * outline made of the same lines: what the state's view and its districts' views draw. `wide`
+ * asks for the lines of the whole state's view, simplified further and a third of the bytes,
+ * where the state has them (`STATES[state].wide`: a large one); a district's view takes the
+ * fine ones. Read when a state is in view, never all at once, and once: the same promise every
+ * time, so that the map can wait for it while it renders (`use`).
  */
-export function districtsOf(state: string): Promise<DistrictShapes> {
+export function districtsOf(state: string, wide = false): Promise<DistrictShapes> {
   if (!isState(state)) throw new Error(`No state ${state}`)
-  let shapes = loaded.get(state)
+  const coarse = wide && STATES[state].wide === true
+  const key = `${state} ${coarse}`
+  let shapes = loaded.get(key)
   if (!shapes) {
-    shapes = import(`./map/districts/${state}.json`).then((file) => {
-      const { outline, box, districts } = file.default as DistrictFile
+    const file = coarse
+      ? import(`./map/districts-wide/${state}.json`)
+      : import(`./map/districts/${state}.json`)
+    shapes = file.then((read) => {
+      const { outline, box, districts } = read.default as DistrictFile
       // A state of one district is that district.
       return { outline: outline ?? Object.values(districts)[0].d, box, districts }
     })
-    loaded.set(state, shapes)
+    loaded.set(key, shapes)
   }
   return shapes
 }

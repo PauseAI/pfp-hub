@@ -8,6 +8,10 @@
 //   2026, clipped to the shoreline of the 1:500,000 file and simplified to 150 m), and, where
 //   it has several, the state's own outline made of the same lines, so that they leave no
 //   slivers.
+// - `districts-wide/<state>.json`: the same, simplified to 400 m, for the view of the whole
+//   state, which is not zoomed far enough to show more: a third of the bytes. Only of the
+//   states that are large on the map (`wide` in `states.json`); a small state's view takes
+//   the fine file.
 // - `places.json`: the places people are counted in: the regions of ZIP codes that share their
 //   first three digits, merged where they are the same town's, each with a fixed centre.
 // - `zips.json`: for the server alone, each ZIP code's district (the one that holds its
@@ -60,6 +64,14 @@ const SAME_TOWN_MILES = 40
 
 /** How far the districts' lines are simplified, in metres: fine enough for a city's district. */
 const DETAIL_M = 150
+
+/**
+ * How far they are simplified for the view of a whole state, in metres, and how far such a
+ * view may be zoomed in for that to do: about half a pixel there. A smaller state's view takes
+ * the fine lines.
+ */
+const WIDE_M = 400
+const WIDE_ZOOM = 8
 
 const ALASKA = '02'
 
@@ -358,7 +370,13 @@ async function main() {
     console.log('Merging, clipping and simplifying the districts…')
     const written = (...files: string[]) => files.map((file) => join(work, file))
     mapshaper(
-      written('spots-districts.csv', 'districts.geojson', 'outlines.geojson'),
+      written(
+        'spots-districts.csv',
+        'districts.geojson',
+        'outlines.geojson',
+        'districts-wide.geojson',
+        'outlines-wide.geojson',
+      ),
       ...['-i', ...districtFiles, 'combine-files'],
       ...['-merge-layers', 'force', 'target=*', 'name=districts'],
       // "ZZ" is water that belongs to no district.
@@ -376,13 +394,19 @@ async function main() {
       ...['-clean', 'target=districts'],
       ...['-o', 'target=districts', join(work, 'districts.geojson'), 'precision=0.00001'],
       // A state's outline of the same lines as its districts.
-      ...['-dissolve', 'STATEFP', 'target=districts', 'name=outlines'],
+      ...['-dissolve', 'STATEFP', '+', 'target=districts', 'name=outlines'],
       ...['-o', 'target=outlines', join(work, 'outlines.geojson'), 'precision=0.00001'],
+      // The same again, simplified further, for the view of a whole state.
+      ...['-simplify', `interval=${WIDE_M}`, 'keep-shapes', 'target=districts'],
+      ...['-clean', 'target=districts'],
+      ...['-o', 'target=districts', join(work, 'districts-wide.geojson'), 'precision=0.00001'],
+      ...['-dissolve', 'STATEFP', 'target=districts', 'name=outlines-wide'],
+      ...['-o', 'target=outlines-wide', join(work, 'outlines-wide.geojson'), 'precision=0.00001'],
     )
     // Alaska is drawn at 0.35 of the scale and is a third of the country's coast: as fine on
     // the map as the others when simplified three times as far, and without its smallest islets.
     mapshaper(
-      written('alaska.geojson'),
+      written('alaska.geojson', 'alaska-wide.geojson'),
       ...['-i', districtsOf(ALASKA).replace(/.*\//, `${join(dir, 'districts')}/`)],
       ...['-i', land, 'name=land'],
       ...['-clip', 'land', `target=tl_2026_${ALASKA}_cd120`],
@@ -390,10 +414,14 @@ async function main() {
       ...['-filter-islands', 'min-area=2km2'],
       ...['-clean'],
       ...['-o', join(work, 'alaska.geojson'), 'precision=0.00001'],
+      ...['-simplify', `interval=${WIDE_M * 3}`, 'keep-shapes'],
+      ...['-clean'],
+      ...['-o', join(work, 'alaska-wide.geojson'), 'precision=0.00001'],
     )
 
     rmSync(OUT, { recursive: true, force: true })
     mkdirSync(join(OUT, 'districts'), { recursive: true })
+    mkdirSync(join(OUT, 'districts-wide'), { recursive: true })
 
     const stateFile: StateFile = {}
     for (const feature of featuresOf(join(work, 'states.geojson'))) {
@@ -401,10 +429,6 @@ async function main() {
       stateFile[state] = { name: stateName(state), ...shapeOf(ringsOf(feature), state, 1) }
     }
     if (Object.keys(stateFile).length !== 51) throw new Error('Not 51 states')
-    write(
-      'states.json',
-      Object.fromEntries(Object.entries(stateFile).sort(([a], [b]) => a.localeCompare(b))),
-    )
 
     // A district's code: "NY-12", and "AK-AL" for a state's one district at large (DC's delegate
     // too, which the Census numbers 98).
@@ -413,36 +437,57 @@ async function main() {
     const order = (a: string, b: string) =>
       a.slice(0, 2).localeCompare(b.slice(0, 2)) ||
       (Number(a.slice(3)) || 0) - (Number(b.slice(3)) || 0)
-    const outlines = new Map(
-      featuresOf(join(work, 'outlines.geojson')).map((feature) => [
-        FIPS[feature.properties.STATEFP],
-        feature,
-      ]),
-    )
-    const byState = new Map<string, [string, Shape][]>()
-    for (const feature of [
-      ...featuresOf(join(work, 'districts.geojson')),
-      ...featuresOf(join(work, 'alaska.geojson')),
-    ]) {
-      const { STATEFP, CD120FP } = feature.properties
-      const state = FIPS[STATEFP]
-      const shape = shapeOf(ringsOf(feature), state, 2)
-      byState.set(state, [...(byState.get(state) ?? []), [codeOf(STATEFP, CD120FP), shape]])
-    }
-    const codes = [...byState.values()].flatMap((list) => list.map(([code]) => code)).sort(order)
-    if (byState.size !== 51 || codes.length !== 436) {
-      throw new Error(`Not 436 districts in 51 states: ${codes.length} in ${byState.size}`)
-    }
-    for (const [state, list] of [...byState].sort(([a], [b]) => a.localeCompare(b))) {
-      // A state of one district is that district: its outline is not written twice.
-      const whole = list.length === 1 ? null : shapeOf(ringsOf(outlines.get(state)!), state, 2)
-      const file: DistrictFile = {
-        outline: whole?.d ?? null,
-        box: whole?.box ?? list[0][1].box,
-        districts: Object.fromEntries(list.sort(([a], [b]) => order(a, b))),
+    /** Every state's districts of one detail: the files of the districts, of the outlines. */
+    const districtFilesOf = (districts: string[], outlineFile: string) => {
+      const outlines = new Map(
+        featuresOf(join(work, outlineFile)).map((feature) => [
+          FIPS[feature.properties.STATEFP],
+          feature,
+        ]),
+      )
+      const byState = new Map<string, [string, Shape][]>()
+      for (const feature of districts.flatMap((file) => featuresOf(join(work, file)))) {
+        const { STATEFP, CD120FP } = feature.properties
+        const state = FIPS[STATEFP]
+        const shape = shapeOf(ringsOf(feature), state, 2)
+        byState.set(state, [...(byState.get(state) ?? []), [codeOf(STATEFP, CD120FP), shape]])
       }
-      write(`districts/${state}.json`, file)
+      const codes = [...byState.values()].flatMap((list) => list.map(([code]) => code)).sort(order)
+      if (byState.size !== 51 || codes.length !== 436) {
+        throw new Error(`Not 436 districts in 51 states: ${codes.length} in ${byState.size}`)
+      }
+      const files = [...byState]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([state, list]): [string, DistrictFile] => {
+          // A state of one district is that district: its outline is not written twice.
+          const whole = list.length === 1 ? null : shapeOf(ringsOf(outlines.get(state)!), state, 2)
+          const file = {
+            outline: whole?.d ?? null,
+            box: whole?.box ?? list[0][1].box,
+            districts: Object.fromEntries(list.sort(([a], [b]) => order(a, b))),
+          }
+          return [state, file]
+        })
+      return { codes, files }
     }
+    const fine = districtFilesOf(['districts.geojson', 'alaska.geojson'], 'outlines.geojson')
+    const { codes } = fine
+    for (const [state, file] of fine.files) write(`districts/${state}.json`, file)
+    const wide = districtFilesOf(
+      ['districts-wide.geojson', 'alaska-wide.geojson'],
+      'outlines-wide.geojson',
+    )
+    for (const [state, file] of wide.files) {
+      // Only where the state's own view is not zoomed in further than the wide lines bear.
+      const [x0, y0, x1, y1] = file.box
+      if (Math.min(975 / (x1 - x0), 610 / (y1 - y0)) / 1.16 >= WIDE_ZOOM) continue
+      write(`districts-wide/${state}.json`, file)
+      stateFile[state].wide = true
+    }
+    write(
+      'states.json',
+      Object.fromEntries(Object.entries(stateFile).sort(([a], [b]) => a.localeCompare(b))),
+    )
 
     const [head, ...lines] = readFileSync(join(work, 'spots-districts.csv'), 'utf8').split('\n')
     const [idAt, fipsAt, districtAt] = ['id', 'STATEFP', 'CD120FP'].map((name) =>

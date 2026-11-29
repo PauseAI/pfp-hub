@@ -44,18 +44,20 @@ export function MapKey({
     >
       <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-muted">
         {shading ? (
-          <li
-            className="inline-flex items-center gap-2 whitespace-nowrap"
-            data-testid="shade-steps"
-          >
-            <span className="flex overflow-hidden rounded-[4px] border border-line-strong">
-              {STEPS.map((label, step) => (
-                <svg key={label} viewBox="0 0 18 12" className="h-3 w-[18px]" aria-hidden="true">
-                  <rect width="18" height="12" className={`map-shade-${step}`} />
+          <li className="flex flex-wrap items-center gap-x-2.5 gap-y-1" data-testid="shade-steps">
+            {STEPS.map((label, step) => (
+              <span key={label} className="inline-flex items-center gap-1 whitespace-nowrap">
+                <svg
+                  viewBox="0 0 14 14"
+                  className="size-3.5 rounded-[3px] border border-line-strong"
+                  aria-hidden="true"
+                >
+                  <rect width="14" height="14" className={`map-shade-${step}`} />
                 </svg>
-              ))}
-            </span>
-            {STEPS.join(' · ')} signed up
+                {label}
+              </span>
+            ))}
+            <span className="whitespace-nowrap">signed up</span>
           </li>
         ) : (
           <Item
