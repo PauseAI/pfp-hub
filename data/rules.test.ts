@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createGroup, createMembership, createPerson } from '@/test/factories'
+import { createGroup, createMembership, createPerson, secondsAgo } from '@/test/factories'
 import { hubToday } from '@/lib/days'
 import { added } from '@/lib/manage'
 import { getGroup, listGroups } from './groups'
@@ -82,12 +82,22 @@ const dayOf = (offset: number) => dayFrom(offset).toISOString().slice(0, 10)
 
 describe('rule 18: anyone signed in sends feedback; admins alone read it', () => {
   const note = (text: string, page = '/') => ({ kind: 'other' as const, text, page })
+  /** Stamps the feedback of these texts a second apart, in this order (`secondsAgo`). */
+  const apart = async (...texts: string[]) => {
+    for (const [i, text] of texts.entries()) {
+      await prisma.feedback.updateMany({
+        where: { text },
+        data: { createdAt: secondsAgo(texts.length - i) },
+      })
+    }
+  }
 
   it('stores what was sent with its kind and who sent it, for admins alone to read, newest first', async () => {
     expect(await sendFeedback(member, note('First'))).toBe('sent')
     expect(
       await sendFeedback(stranger, { kind: 'problem', text: 'Second', page: '/s/town-halls' }),
     ).toBe('sent')
+    await apart('First', 'Second')
     for (const person of [lead, member, stranger]) expect(await listFeedback(person)).toBeNull()
     expect(await listFeedback(admin)).toMatchObject({
       open: [
@@ -106,6 +116,7 @@ describe('rule 18: anyone signed in sends feedback; admins alone read it', () =>
 
   it('is marked resolved, and open again, by admins alone; resolved, it stands apart, the last resolved first', async () => {
     for (const text of ['First', 'Second', 'Third']) await sendFeedback(member, note(text))
+    await apart('First', 'Second', 'Third')
     const texts = async () => {
       const { open, resolved } = (await listFeedback(admin))!
       return {
@@ -254,10 +265,11 @@ beforeEach(async () => {
     leadId: otherLead.id,
     resources: 'Next meeting: Thursday 7 pm, the library',
   })
-  await createMembership(member.id, stream.id, 'member', 'I would like to help')
-  await createMembership(applicant.id, stream.id, 'pending', 'Please let me in')
-  await createMembership(rejected.id, stream.id, 'rejected', 'Me too')
-  await createMembership(member.id, localGroup.id, 'member')
+  // A second apart, in this order, for the lists that show them oldest or newest first.
+  await createMembership(member.id, stream.id, 'member', 'I would like to help', secondsAgo(4))
+  await createMembership(applicant.id, stream.id, 'pending', 'Please let me in', secondsAgo(3))
+  await createMembership(rejected.id, stream.id, 'rejected', 'Me too', secondsAgo(2))
+  await createMembership(member.id, localGroup.id, 'member', null, secondsAgo(1))
 })
 
 describe('rule 1: anyone signed in reads the public content', () => {
@@ -541,7 +553,7 @@ describe('rule 5: admins read everything', () => {
 
   it('shows an admin every application that waits, hub-wide, oldest first, and nobody else', async () => {
     const vacancy = await createGroup({ ...VACANCY, name: 'Media', slug: 'media' })
-    await createMembership(stranger.id, vacancy.id, 'pending', 'I did PR')
+    await createMembership(stranger.id, vacancy.id, 'pending', 'I did PR', secondsAgo(1))
     await createMembership(stranger.id, localGroup.id, 'pending', 'I live nearby')
 
     expect(await listWaiting(admin)).toMatchObject([
