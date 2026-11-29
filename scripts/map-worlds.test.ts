@@ -82,7 +82,7 @@ describe('the world "today"', () => {
     expect(byState(people)).toMatchObject({ NY: 106, CA: 40, IL: 20, PA: 14, NE: 1 })
   })
 
-  it('has 9 in the hub: 6 with a ZIP code, the map’s members, in five states and six town areas; 3 without, one of those an admin', () => {
+  it('has 9 in the hub, the map’s members: 6 with a ZIP code, in five states and six town areas; 3 without, one of those an admin', () => {
     const hub = people.filter(inHub)
     expect(hub).toHaveLength(9)
     expect(byState(hub)).toEqual({ NY: 1, IL: 2, MA: 1, DC: 1, MI: 1, 'no ZIP code': 3 })

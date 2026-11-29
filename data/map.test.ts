@@ -98,12 +98,12 @@ const point = (map: MapData) => map.panel as PointPanel
 const names = (people: { name: string }[]) => people.map(({ name }) => name)
 
 describe('rule 53: anyone in the hub reads how many members there are, and how many signed up', () => {
-  it('counts as a member whoever is in the hub with a ZIP code in a state, and as signed up also who confirmed their address', async () => {
+  it('counts as a member whoever is in the hub, and as signed up also who confirmed their address and has a ZIP code in a state', async () => {
     const map = await us()
-    // Members: the viewer, Nell, Nat and Cy (in the hub, unconfirmed), not Zed, who has no ZIP
-    // code. Signed up: they, and Olga (confirmed, outside): not who did not confirm, or who
-    // lives in a territory.
-    expect(map.us).toEqual({ members: 4, signedUp: 5, groups: 1 })
+    // Members: the viewer, Nell, Nat, Cy (in the hub, unconfirmed) and Zed, who has no ZIP code.
+    // Signed up: they, and Olga (confirmed, outside): not who did not confirm, or who lives in
+    // a territory.
+    expect(map.us).toEqual({ members: 5, signedUp: 6, groups: 1 })
     const state = (code: string) => map.states.find((row) => row.code === code)!
     expect(state('NC')).toMatchObject({
       name: 'North Carolina',
@@ -114,10 +114,42 @@ describe('rule 53: anyone in the hub reads how many members there are, and how m
     expect(state('NY')).toMatchObject({ members: 1, signedUp: 1, groups: 0, path: '/map/ny' })
     expect(state('IL')).toMatchObject({ members: 1, signedUp: 1 })
     expect(state('CA')).toMatchObject({ members: 0, signedUp: 0, share: 0 })
-    // Every number counts people with a ZIP code, so the US's are the sum of the states'.
+    // A state counts by ZIP code: the US's numbers are the states' and Zed's.
     expect(map.states).toHaveLength(51)
-    expect(map.states.reduce((sum, row) => sum + row.signedUp, 0)).toBe(map.us.signedUp)
-    expect(map.states.reduce((sum, row) => sum + row.members, 0)).toBe(map.us.members)
+    expect(map.states.reduce((sum, row) => sum + row.signedUp, 0)).toBe(map.us.signedUp - 1)
+    expect(map.states.reduce((sum, row) => sum + row.members, 0)).toBe(map.us.members - 1)
+  })
+
+  it('counts a member without a ZIP code in a state in the US alone: on no dot, in no other area, last in the US’s list', async () => {
+    // In the hub with a ZIP code of Puerto Rico, and one of no region the Census knows.
+    await createPerson({ name: 'Pia Rico', zip: '00907', state: 'PR' })
+    await createPerson({ name: 'Al Nowhere', zip: '00001' })
+    const map = await us()
+    expect(map.us).toEqual({ members: 7, signedUp: 8, groups: 1 })
+    const states = (key: 'members' | 'signedUp') =>
+      map.states.reduce((sum, row) => sum + row[key], 0)
+    expect([states('members'), states('signedUp')]).toEqual([4, 5])
+    expect(map.dots.reduce((sum, dot) => sum + dot.members, 0)).toBe(4)
+    // Last in the US's list, as listPeople orders them, for a viewer without a ZIP code too.
+    const last = ['Al Nowhere', 'Pia Rico', 'Zed Nozip']
+    for (const person of [viewer, noZip]) {
+      const people = area(await us(person)).people
+      expect(names(people.slice(-3)), person.name!).toEqual(last)
+      expect(people.slice(-3).every(({ miles }) => miles === null)).toBe(true)
+      expect(people).toHaveLength(7)
+    }
+    expect(area(await us(noZip)).people.at(-1)).toMatchObject({ name: 'Zed Nozip', you: true })
+    // Where they live, as People said it; in no state's, district's or point's list.
+    expect(area(map).people.find(({ name }) => name === 'Pia Rico')!.town).toBe('San Juan, PR')
+    for (const selection of [
+      { kind: 'state', state: 'NC' },
+      { kind: 'district', district: 'NC-11' },
+      { kind: 'you' },
+      { kind: 'place', id: 'new-york-ny' },
+    ] as const) {
+      const people = names((await getMap(viewer, selection, NOW))!.panel.people)
+      for (const name of last) expect(people, selection.kind).not.toContain(name)
+    }
   })
 
   it('counts members per town area, as a dot at its fixed centre: whoever only signed up is on no map', async () => {
@@ -138,7 +170,7 @@ describe('rule 53: anyone in the hub reads how many members there are, and how m
     // A town where somebody signed up and nobody is a member has no dot.
     await createPerson({ zip: '90012', state: 'CA', standing: 'signed_up', emailVerified: true })
     const after = await us()
-    expect(after.us).toEqual({ members: 4, signedUp: 6, groups: 1 })
+    expect(after.us).toEqual({ members: 5, signedUp: 7, groups: 1 })
     expect(after.dots.map(({ id }) => id).sort()).toEqual(map.dots.map(({ id }) => id).sort())
     expect(JSON.stringify(after.dots)).not.toContain('signedUp')
   })
@@ -244,9 +276,10 @@ describe('within 50 miles of a point', () => {
 describe('the people of the map', () => {
   it('lists the members, the viewer among them and marked, nearest the viewer first', async () => {
     const people = area(await us()).people
-    // Not Zed, who has no ZIP code: a member has one.
-    expect(names(people)).toEqual(['Vera Viewer', 'Nell Near', 'Cy Cago', 'Nat York'])
-    expect(people.map(({ you }) => you)).toEqual([true, false, false, false])
+    // Zed, who has no ZIP code, last.
+    expect(names(people)).toEqual(['Vera Viewer', 'Nell Near', 'Cy Cago', 'Nat York', 'Zed Nozip'])
+    expect(people.map(({ you }) => you)).toEqual([true, false, false, false, false])
+    expect(people[4]).toMatchObject({ town: null, miles: null })
     expect(people[0]).toMatchObject({ id: viewer.id, town: 'Asheville, NC', miles: 0 })
     expect(people[1]).toEqual({
       id: near.id,
@@ -359,10 +392,11 @@ describe('the viewer’s own position', () => {
   it('has nothing of whoever has no ZIP code on the map: the page asks for one', async () => {
     expect((await us(noZip)).you).toBeNull()
     expect(await getMap(noZip, { kind: 'you' }, NOW)).toBeNull()
-    // Everything else is theirs all the same, without miles; they are no member, and in no list.
+    // Everything else is theirs all the same, without miles; they are last in the US's list.
     const people = area(await us(noZip)).people
     expect(people.every(({ miles }) => miles === null)).toBe(true)
-    expect(names(people)).toEqual(['Cy Cago', 'Nat York', 'Nell Near', 'Vera Viewer'])
+    expect(names(people)).toEqual(['Cy Cago', 'Nat York', 'Nell Near', 'Vera Viewer', 'Zed Nozip'])
+    expect(people.map(({ you }) => you)).toEqual([false, false, false, false, true])
     const abroad = await createPerson({ zip: '00907', state: 'PR' })
     expect((await us(abroad)).you).toBeNull()
   })

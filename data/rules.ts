@@ -290,8 +290,8 @@ import type { Person } from './people'
  * The map (data/map.ts, lib/map.ts; the vault's task "add a events and groups map"), tested in
  * map.test.ts:
  *
- * 53. Anyone in the hub reads how many members there are (whoever is in the hub and has a ZIP
- *     code in a state or DC): in all, per state, per congressional district, per town area
+ * 53. Anyone in the hub reads how many members there are (whoever is in the hub): in all, and
+ *     by their ZIP code in a state or DC per state, per congressional district, per town area
  *     (a town's, of several ZIP codes) and within 50 miles of a point (their own ZIP code, a
  *     town area's centre, a local group, an event); and how many signed up (the members, and
  *     whoever else has such a ZIP code and has confirmed their email address): in all, per

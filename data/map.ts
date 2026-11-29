@@ -44,9 +44,9 @@ import { listTeams, type TeamCard } from './teams'
 // local groups there are as Teams does (rule 40: `listTeams`).
 
 /**
- * Rule 53 (Spec, Terms, 1 and 2): how many members, who are in the hub with a ZIP code in a
- * state, and how many signed up: the members, and whoever else has such a ZIP code and has
- * confirmed their email address. Numbers, never who.
+ * Rule 53 (Spec, Terms, 1 and 2): how many members, who are in the hub, and how many signed
+ * up: the members, and whoever else has a ZIP code in a state or DC and has confirmed their
+ * email address. Numbers, never who. An area but the US counts by such a ZIP code.
  */
 export type Counts = { members: number; signedUp: number }
 
@@ -120,7 +120,8 @@ export type MapEvent = {
  * A member, as a compact row that opens their profile (rule 6): never their ZIP code. `miles`
  * from the viewer's own ZIP code are whole miles, as on People; from any other point they are
  * in steps of 5 (Spec, Access and privacy, 4: `roundedMiles`); null where the viewer has no
- * ZIP code. `interests` and `hours` are what the page's two filters ask (lib/people-filter.ts).
+ * ZIP code on the map, or they have none (who stand last in the US's list, and in no other).
+ * `interests` and `hours` are what the page's two filters ask (lib/people-filter.ts).
  * `you`: the viewer themself.
  */
 export type MapPerson = Pick<
@@ -135,7 +136,8 @@ export type MapPerson = Pick<
 
 /**
  * The panel of an area (Spec, The panel): its numbers, its local groups and its members, both
- * nearest the viewer first, its events soonest first (for the US the online ones too), and the
+ * nearest the viewer first (the US's members without a ZIP code on the map last), its events
+ * soonest first (for the US the online ones too), and the
  * areas below it by members: the states of the US, the districts of a state, none of a
  * district. `towns` are a state's town areas with a member, by members: a phone's way to its
  * dots; none of the US, whose states say it, nor of a district, which a town area is no part
@@ -226,29 +228,34 @@ function add(tally: Tally, key: string, count: number, member: boolean): void {
 
 /**
  * Rule 53: how many members there are, in all and per state, district and town area, and how
- * many signed up, in all and per state and district. Counted is whoever has a ZIP code on the
- * map and is in the hub or has confirmed their email address (Spec, Terms, 2: the website's
- * form takes anybody's address, so an unconfirmed one counts for nothing). `zips` are the same
- * per ZIP code, for what is within 50 miles of a point (`countsNear`): they stay in here.
+ * many signed up, in all and per state and district. Counted is whoever is in the hub, and
+ * whoever else has a ZIP code on the map and has confirmed their email address (Spec, Terms, 2:
+ * the website's form takes anybody's address, so an unconfirmed one counts for nothing). A
+ * member without a ZIP code on the map counts in the US's numbers alone (Spec, Terms, 1), so
+ * that the US's are the states' and theirs. `zips` are the numbers per ZIP code, for what is
+ * within 50 miles of a point (`countsNear`): they stay in here.
  */
 async function countPeople() {
   const rows = await prisma.user.groupBy({
     by: ['zip', 'standing'],
-    where: { zip: { not: null }, OR: [{ emailVerified: true }, IN_HUB] },
+    where: { OR: [IN_HUB, { zip: { not: null }, emailVerified: true }] },
     _count: { _all: true },
   })
   const [states, districts, zips]: Tally[] = [new Map(), new Map(), new Map()]
   const towns = new Map<string, number>()
   let us = NONE
   for (const { zip, standing, _count } of rows) {
-    const [place, state] = [placeOfZip(zip!), stateOfZip(zip!)]
-    if (!place || !state || !isState(state)) continue
     const [count, member] = [_count._all, inHub({ standing })]
+    const [place, state] = zip ? [placeOfZip(zip), stateOfZip(zip)] : [null, null]
+    if (!zip || !place || !state || !isState(state)) {
+      if (member) us = plus(us, count, member)
+      continue
+    }
     us = plus(us, count, member)
     add(states, state, count, member)
-    add(zips, zip!, count, member)
+    add(zips, zip, count, member)
     if (member) towns.set(place.id, (towns.get(place.id) ?? 0) + count)
-    const district = districtOfZip(zip!)
+    const district = districtOfZip(zip)
     if (district) add(districts, district, count, member)
   }
   return { us, states, districts, towns, zips }
@@ -377,19 +384,20 @@ export async function getMap(
     path: mapPath({ kind: 'you' }),
   }
 
-  // Rule 6: the members (Spec, Terms, 1: in the hub, with a ZIP code on the map), the viewer
-  // among them, each where they live, which stays in here.
-  const members = (everyone ?? []).flatMap((one) => {
+  // Rule 6: the members (Spec, Terms, 1: whoever is in the hub), the viewer among them, each
+  // where they live, which stays in here. Who has no ZIP code on the map has no spot, and is in
+  // no area but the US.
+  const members = (everyone ?? []).map((one) => {
     const spot = one.zip ? spotOfZip(one.zip) : null
-    if (!one.zip || !spot) return []
-    return [{ one, spot, state: stateOfZip(one.zip), district: districtOfZip(one.zip) }]
+    if (!one.zip || !spot) return { one, spot: null, state: null, district: null }
+    return { one, spot, state: stateOfZip(one.zip), district: districtOfZip(one.zip) }
   })
   type Member = (typeof members)[number]
   // Their miles from a spot: whole miles from the viewer's own ZIP code, steps of 5 from any
-  // other point.
+  // other point; none without a spot of their own.
   const personFrom = (from: Spot | null, rounded: boolean) =>
     function row({ one, spot }: Member): MapPerson {
-      const miles = milesTo(from, spot)
+      const miles = spot && milesTo(from, spot)
       const { id, name, standing, isAdmin, leads, interests, hours } = one
       return {
         ...{ id, name, standing, isAdmin, leads, interests, hours },
@@ -398,6 +406,14 @@ export async function getMap(
         you: id === person.id,
       }
     }
+  // Nearest first (by the miles the page says, then by name as `listPeople` gives them: the
+  // order tells no more than the steps of 5 do), and last whoever has no spot on the map, the
+  // viewer's own without one too (Spec, People, 1 and 2).
+  const peopleOf = (list: Member[], from: Spot | null, rounded: boolean): MapPerson[] => {
+    const row = personFrom(from, rounded)
+    const placed = list.filter(({ spot }) => spot !== null)
+    return [...placed.map(row).sort(byMiles), ...list.filter(({ spot }) => !spot).map(row)]
+  }
 
   const groupsIn = (key: 'state' | 'district', code: string) =>
     placedGroups.filter((group) => group[key] === code).length
@@ -458,7 +474,7 @@ export async function getMap(
     events: placedEvents
       .filter((event) => (event.spot ? within(event) : online))
       .map(eventFrom(own)),
-    people: members.filter(within).map(personFrom(own, false)).sort(byMiles),
+    people: peopleOf(members.filter(within), own, false),
     below,
     towns,
   })
@@ -550,12 +566,11 @@ export async function getMap(
       .sort(byMiles),
     events: eventsNear,
     nearestEvent: eventsNear.length > 0 ? null : ([...eventsFrom].sort(byMiles)[0] ?? null),
-    people: members
-      .filter(({ one }) => near(one.zip!, from))
-      .map(personFrom(from, point.of !== 'you'))
-      // By the miles the page says, then by name as `listPeople` gives them: the order tells no
-      // more than the steps of 5 do.
-      .sort(byMiles),
+    people: peopleOf(
+      members.filter(({ one, spot }) => spot && near(one.zip!, from)),
+      from,
+      point.of !== 'you',
+    ),
     towns: base.dots.filter(({ id }) => around.has(id)).sort(byMembers),
   }
   return {

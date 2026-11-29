@@ -23,18 +23,18 @@ npm run local                      # the standard seed, untouched
 | --- | --- | --- |
 | today | `new-york@world.example` | A trial member in Manhattan (10025), the one member within 50 miles (15 signed up there). Their own view: "No local group within 50 miles." with "Create your local group"; the rally at Union Square 4 miles off. |
 | today | `dc@world.example` | The member in DC, who leads "DC for a Pause", the one local group: it stands first in their own view, with "Lead". |
-| today | `admin@world.example` | An admin without a ZIP code: no mark "You", "Add your ZIP code" where "See what's near you" stands; `/map/you` leads to `/map`; they are in no list of people. |
+| today | `admin@world.example` | An admin without a ZIP code: no mark "You", "Add your ZIP code" where "See what's near you" stands; `/map/you` leads to `/map`; last in the US's list of people, marked "You", and in no other list. |
 | future | `nearby@world.example` | A trial member in Minneapolis, in no group: 7 members within 50 miles, "Minneapolis for a Pause", forming, 1 mile off, with Join, first in their own view. |
 | future | `far@world.example` | A member in Elko, Nevada, the one member (and the one signup) within 50 miles: "Create your local group", the nearest event 509 miles off. |
 | future | `admin@world.example` | An admin, in Chicago. |
 
-3. The worlds' numbers (tested in `scripts/map-worlds.test.ts`). **today**: 333 people; 99 signed up as the map counts (a confirmed address or a place in the hub, and a ZIP code in a state), per state as production's table; 1 more confirmed with a ZIP code in Puerto Rico, which the map does not have; 230 unconfirmed, 64 of them in the Manhattan ZIP code 10027; 9 in the hub, 6 of them with a ZIP code, who are the map's members (NY 1, IL 2, MA 1, DC 1, MI 1); 59 at the door; 1 established local group in DC, 2 national teams; the events of the fixture. So today's map says "6 members · 1 local group", below it "99 signed up", and has six dots: New York, Chicago, Evanston, Boston, Ann Arbor, Washington. That is the honest picture. **future**: 5,000 signed up, 70 to 80 in 100 of them within 25 miles of the middle of one of the 50 largest metropolitan areas; 400 of them members; 40 local groups in the town areas with most members (15 established, 25 forming), each in its town as a group created in the hub is (2.9); 12 upcoming events from the day of seeding on, 8 in person, whose "RSVP on Luma" links lead to pages Luma does not have.
+3. The worlds' numbers (tested in `scripts/map-worlds.test.ts`). **today**: 333 people; 99 signed up as the map counts (a confirmed address or a place in the hub, and a ZIP code in a state), per state as production's table; 1 more confirmed with a ZIP code in Puerto Rico, which the map does not have; 230 unconfirmed, 64 of them in the Manhattan ZIP code 10027; 9 in the hub, the map's members: 6 with a ZIP code (NY 1, IL 2, MA 1, DC 1, MI 1), 3 without; 59 at the door; 1 established local group in DC, 2 national teams; the events of the fixture. So today's map says "9 members · 1 local group", below it "102 signed up" (the 99 and the 3 members without a ZIP code), and has six dots: New York, Chicago, Evanston, Boston, Ann Arbor, Washington. That is the honest picture. **future**: 5,000 signed up, 70 to 80 in 100 of them within 25 miles of the middle of one of the 50 largest metropolitan areas; 400 of them members; 40 local groups in the town areas with most members (15 established, 25 forming), each in its town as a group created in the hub is (2.9); 12 upcoming events from the day of seeding on, 8 in person, whose "RSVP on Luma" links lead to pages Luma does not have.
 4. Today's events are the fixture's, and real: the last one is on 2026-12-09. From 2026-12-10 the world "today" has no event unless the fixture is made anew (6).
 5. **If the page reloads over and over** in `npm run local` (the console says "HMR hash mismatch"): stop it, `rm -rf .next/dev`, start it again. Turbopack's cache of an older state of the source does that, after the source changed while no server ran (a pull, a checkout, an edit, a build). The worktree was left without `.next`.
 
 ## 2. The page as it is now
 
-Terms as the Spec has them: a **member** is in the hub and has a ZIP code in a state or DC; **signed up** is a member, or whoever else has such a ZIP code and a confirmed address; a **town area** (in the code a place) is a town with a fixed centre, of the ZIP code regions around it; **within 50 miles** of a point is by the distance from a ZIP code's centre to the point.
+Terms as the Spec has them: a **member** is in the hub, and is shown by their ZIP code in a state or DC; one without such a ZIP code is in the US's numbers and last in its list of people, and in no other area, list or dot; **signed up** is a member, or whoever else has such a ZIP code and a confirmed address; a **town area** (in the code a place) is a town with a fixed centre, of the ZIP code regions around it; **within 50 miles** of a point is by the distance from a ZIP code's centre to the point.
 
 1. **Layout.** `HubFrame` has `full`: no column, the page lays out the window's whole width. From 1,024 px on the map fills what the 392 px panel leaves and stays in place (sticky, below the top bar) while the page scrolls the panel past it; the legend with the switch stands at the map's foot. Below 1,024 px one column: the map (in the frame's proportions, 390 by 244 on a phone), the legend, the panel. Nothing pans or pinches; a touch on the map scrolls the page.
 2. **The map is a client component** (`components/map-view.tsx`). The server draws the same svg for the first load, so the page works without scripts (every shape, dot and mark is a link); after that the browser draws each next view itself from `getMap`'s numbers and the shapes it has (`lib/map-shapes.ts`: the states in the page's script, a state's districts as a chunk of their own, fetched once). The page below `/map` is mounted anew for every selection (Next keys it by the path), so what must outlive that is kept beside the component, in `camera`.
@@ -53,7 +53,7 @@ Terms as the Spec has them: a **member** is in the hub and has a ZIP code in a s
     2. **A state or a district**: Local groups, Events, People, a state's Districts and its Towns by members.
     3. **A point**: its card (the viewer's own: "Near you" and the town; a town area: town and state; a local group: its name, which opens its page, Forming or Established, town, miles, members, the first line of its description, Join; an event: title, day and time, venue, "RSVP on Luma"); the members within 50 miles and, smaller, how many signed up there; the local groups within 50 miles first, nearest first, each with Join, and where there is none "No local group within 50 miles.", in the viewer's own view with "Create your local group", the only place that offers it (and only to whoever is in no local group: rule 42); the events within 50 miles, or the nearest one, marked; People; the Towns whose centre lies within 50 miles.
     4. A list shows its first rows (3 events or groups, 6 areas, 8 people) and folds the rest ("37 more"; people: "Show all N", `people=all`). Areas and towns have one number, under the head "Members"; areas without a member are names alone in the fold ("No members yet: …"). A list without rows is one quiet line.
-11. **People** (Spec, People): the members who live in the area, or within 50 miles of the point, the viewer among them, marked "You"; nearest first, from the viewer in an area's view and from the point in a point's. Two filters in the row of the title: Interests, a drop-down of ten boxes (whoever has every one picked), and hours a week, a select (at least so many). They are a form that sends itself on every change to the view's own address (`FilterForm`), so they apply at once and stay in the address (`interests`, `hours`), and every link of the page carries them, the map's too. The drop-down stays open while one picks; a click beside it or Escape closes it. Without scripts a button "Filter" sends them. "Nobody matches these filters." where they leave nobody.
+11. **People** (Spec, People): the members who live in the area, or within 50 miles of the point (in the US's view every member, those without a ZIP code on the map last), the viewer among them, marked "You"; nearest first, from the viewer in an area's view and from the point in a point's. Two filters in the row of the title: Interests, a drop-down of ten boxes (whoever has every one picked), and hours a week, a select (at least so many). They are a form that sends itself on every change to the view's own address (`FilterForm`), so they apply at once and stay in the address (`interests`, `hours`), and every link of the page carries them, the map's too. The drop-down stays open while one picks; a click beside it or Escape closes it. Without scripts a button "Filter" sends them. "Nobody matches these filters." where they leave nobody.
 12. **A phone.** Dots at 0.7 of their size; the whole US has no state letters, and where it has more than six marks its events' flags are drawn small, without their day, and the squares smaller; "You" keeps its word. What is too small to tap is in the panel: States, Districts, Towns, Events, Local groups.
 13. **`/people`** leads to `/map`, with whatever filters its address had (a redirect in `next.config.ts`); a profile stays at `/people/<id>`, under the tab Map, and its crumb says "Map". Nothing links to the People page any more.
 
@@ -102,7 +102,7 @@ Every part has a `data-testid`. Tests: `lib/projection.test.ts`, `lib/map.test.t
 `getMap(person, selection, now = new Date()): Promise<MapData | null>`. Null for whoever is not in the hub, and for a selection that there is not. The shapes are not in it: the page takes them from `lib/map.ts` (`STATES[code].d`, `districtsOf(state)`), which are nobody's secret.
 
 ```ts
-type Counts = { members: number; signedUp: number }   // signed up: the members among them
+type Counts = { members: number; signedUp: number }   // signed up: the members among them; the US's: also the members without a ZIP code on the map
 type AreaCounts = Counts & { groups: number }
 // A state or a district; `share`: its members per million residents.
 type AreaRow = AreaCounts & { code: string; name: string; path: string; share: number }
@@ -130,7 +130,7 @@ type AreaPanel = {
   kind: 'area'; name: string; counts: AreaCounts
   groups: MapGroup[]             // nearest the viewer first
   events: MapEvent[]             // soonest first; for the US the online ones too
-  people: MapPerson[]            // the members who live in it, nearest the viewer first; all of them, unfiltered
+  people: MapPerson[]            // the members who live in it, nearest the viewer first (the US's: those without a ZIP code on the map last); all of them, unfiltered
   below: { title: 'States' | 'Districts'; rows: AreaRow[] } | null   // by members; none of a district
   towns: Dot[] | null            // a state's town areas with a member, by members; null for the US and a district
 }
@@ -208,7 +208,7 @@ The Spec's own decisions are not repeated here. These are the page's, each the s
 
 1. **The projection is in the repository** (`lib/projection.ts`), not mapshaper's: the generator and the server project with the same function, so an event's coordinates and the ring are exact. A ZIP code's position is `spotOfZip` (its internal point from `lib/zip-centroids.json`, projected).
 2. **A town area's name** is the town that holds most of its region's people. Its centre is the middle, by people, of that town's ZIP code areas within 40 miles of the largest. Regions of the same town and state within 40 miles are one town area (New York is 10 regions). The 2 regions of one ZIP code area alone are counted with the nearest town area of their state, so that no count is one ZIP code's.
-3. **On the map** is a ZIP code of the 50 states and DC. Whoever has a ZIP code of a territory, or of no region the Census knows, is counted nowhere, so that the US's numbers are the sum of the states'.
+3. **On the map** is a ZIP code of the 50 states and DC. A member with a ZIP code of a territory, or of no region the Census knows, is one without a ZIP code (Spec, Terms, 1): in the US's numbers and last in its list, with the town People said ("San Juan, PR"), and without miles; whoever else has one counts nowhere. So the US's numbers are the states' and those members'.
 4. **A district for a ZIP code without an area of its own** is the one at its region's middle. A ZIP code area across a state line whose internal point lies in the next state is counted in its region's district, of its own state.
 5. **The shading's scale is one per view**: over all 51 states and the districts the view draws. So a state has the same fill in every view unless a district it draws lies outside the states' range (Texas's districts stretch the future's scale from 3.5 to 3.6). In a state's view the neighbours are faded all the same.
 6. **Around a point the districts of its state are drawn with the dots too**, not only with the shading: one map, whatever the switch. A click on that state's land then opens a district, as in the state's own view; a neighbour's opens the neighbour.
@@ -234,24 +234,23 @@ Each is marked `PROTOTYPE:` in the code (`grep -rn PROTOTYPE app components lib 
 
 ## 10. Known to be wrong, or unfinished
 
-1. **Whoever has no ZIP code is in no list.** The Spec's People are the members, who have one; the People page listed everyone in the hub. In today's world that drops 3 of the hub's 9 from the only list of people there is.
-2. **A shaded district can tell a member where they were counted.** In their own view, a viewer who is the only member around sees one district filled: theirs, as the page counted it, right or wrong (4). The page still never says it in words.
-3. **Small numbers make large shares.** One member in a district is 1.3 per million, the top of today's scale; today's darkest area is DC (1.4), a speck on the whole US. The scale follows the data and will settle as the numbers grow.
-4. **A district's count is wrong for some people** (6 to 9 in 100, by the Spec's own figure): a ZIP code belongs to the district that holds its centre.
-5. **A local group's miles** are from its town area's centre, where it is drawn; Teams measures from the group's ZIP code. The two can differ near 50 miles, less since main places a new group at the ZIP code nearest its town.
-6. **Town names** come from `lib/zip-towns.json` and are a census place's: in New Jersey and Pennsylvania some are a neighbourhood's ("Vista Center, NJ" for Jackson).
-7. **Dots cover dots** in the whole US of the future's world; a state's or a point's view, and the panel's Towns, part them. A flag's long tip crosses the dot it stands clear of, and "You" in a large dot of one's own town reads less clearly than beside it.
-8. **State lines run through water**: the states' shapes include rivers and bays, so Manhattan's districts show no water between them and New Jersey. A city's district at its own view is angular: its lines are simplified to 150 m.
-9. **Before the browser has run the script** (a slow phone, no JavaScript) the marks' sizes are the stylesheet's guess from the window's width, and names and flags are laid out for a desktop: on a phone some then overlap until the script measures.
-10. **A phone's whole US** is crowded in the future's world (216 dots, 40 squares, 8 flags on 390 by 244 pixels), and in today's its six dots are 5 pixels wide.
-11. **A tall state is small**: every view has the frame's proportions (975 by 610), whatever the window's.
-12. **Labels are measured by a rule of thumb** (6.5 pixels a letter), not by the browser.
-13. **The hover's box can cover marks** beside the pointer, and the open drop-down covers the people it filters.
-14. **The two filters do not look alike**: Interests is drawn by the page, the hours are the browser's own select.
-15. **While a click's page is on its way** nothing but the zoom says so.
-16. **The build warns** of dynamic file access in `lib/luma.ts`: `LUMA_FIXTURE`, which goes (11.2).
-17. **The dev server can reload in a loop** after the source changed while it was down (1.5).
-18. **Weight**: 7.3.
+1. **A shaded district can tell a member where they were counted.** In their own view, a viewer who is the only member around sees one district filled: theirs, as the page counted it, right or wrong (3). The page still never says it in words.
+2. **Small numbers make large shares.** One member in a district is 1.3 per million, the top of today's scale; today's darkest area is DC (1.4), a speck on the whole US. The scale follows the data and will settle as the numbers grow.
+3. **A district's count is wrong for some people** (6 to 9 in 100, by the Spec's own figure): a ZIP code belongs to the district that holds its centre.
+4. **A local group's miles** are from its town area's centre, where it is drawn; Teams measures from the group's ZIP code. The two can differ near 50 miles, less since main places a new group at the ZIP code nearest its town.
+5. **Town names** come from `lib/zip-towns.json` and are a census place's: in New Jersey and Pennsylvania some are a neighbourhood's ("Vista Center, NJ" for Jackson).
+6. **Dots cover dots** in the whole US of the future's world; a state's or a point's view, and the panel's Towns, part them. A flag's long tip crosses the dot it stands clear of, and "You" in a large dot of one's own town reads less clearly than beside it.
+7. **State lines run through water**: the states' shapes include rivers and bays, so Manhattan's districts show no water between them and New Jersey. A city's district at its own view is angular: its lines are simplified to 150 m.
+8. **Before the browser has run the script** (a slow phone, no JavaScript) the marks' sizes are the stylesheet's guess from the window's width, and names and flags are laid out for a desktop: on a phone some then overlap until the script measures.
+9. **A phone's whole US** is crowded in the future's world (216 dots, 40 squares, 8 flags on 390 by 244 pixels), and in today's its six dots are 5 pixels wide.
+10. **A tall state is small**: every view has the frame's proportions (975 by 610), whatever the window's.
+11. **Labels are measured by a rule of thumb** (6.5 pixels a letter), not by the browser.
+12. **The hover's box can cover marks** beside the pointer, and the open drop-down covers the people it filters.
+13. **The two filters do not look alike**: Interests is drawn by the page, the hours are the browser's own select.
+14. **While a click's page is on its way** nothing but the zoom says so.
+15. **The build warns** of dynamic file access in `lib/luma.ts`: `LUMA_FIXTURE`, which goes (11.2).
+16. **The dev server can reload in a loop** after the source changed while it was down (1.5).
+17. **Weight**: 7.3.
 
 ## 11. For whoever implements it for real
 
@@ -264,7 +263,7 @@ What has to go, change or be added before this can be merged. `npm run check` is
 5. **The People page goes.** Delete `app/people/page.tsx`; make the redirect permanent (or a page that redirects, as `app/p/[id]/page.tsx` does); `listPeople` then has one caller, the map, and loses its `own`; `lib/people-filter.ts` is the filters' one home (the People page has its own copy, which goes with it); `FilterForm` stays, the map uses it; `TagPicker` and `Choice` stay (the application uses them). A profile's `tab="people"` becomes `tab="map"` and the `Tab` type loses `'people'`. Texts that send people to People: the seed's and production's quest of a local community tells its members to look there; the redirect carries them, the words should say Map.
 6. **README and `CLAUDE.md`**: the routes below `/map` and the query; rule 53 as `data/rules.ts` now states it, and rule 6's "People"; the map's files in Layout (`components/`: two more client components, `map-view.tsx` and `FilterMenu`; `lib/`: `map.ts`, `map-shapes.ts`, `projection.ts`, `population.ts`, `people-filter.ts`, `luma.ts`); `npm run generate-map`; README's "People and Resources" rewritten for the map; the look check; the UI lines the page adds (rule 5's list of texts): "See what's near you", "Add your ZIP code", "No local group within 50 miles.", "members per million residents", the quiet lines of 8.15.
 7. **Tests to add**: the page's query (`filterOf` and `filterQuery` have none of their own; `passes` neither), the panel's order and lines, the map's component. Each access rule has its test (rule 53: `data/map.test.ts`).
-8. **Decide with Simon** what section 10 leaves open, first of all 10.1 (people without a ZIP code) and 10.2 (a shaded district in one's own view); and 8.11 (whether the core team needs signups per state in a list).
+8. **Decide with Simon** what section 10 leaves open, first of all 10.1 (a shaded district in one's own view); and 8.11 (whether the core team needs signups per state in a list).
 9. **The residents** (`lib/population.ts`) are the Census's estimates of July 2025, copied by hand from its file; a new vintage comes each December. If that is to be the generator's work, `scripts/generate-map.ts` can fetch the file as it fetches the others.
 10. **Cost.** `getMap` reads every person of the hub and every count on each request, and the browser gets every dot of the country. Fine at 400 members; at some thousands, count once a minute and send what is near the view (7.3).
 11. **No schema change**: the page needs no migration.
