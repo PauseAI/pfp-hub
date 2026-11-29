@@ -258,6 +258,7 @@ def checks(w, state, path):
         expect(open_.get_by_test_id("resolve")).to_have_count(4)
         resolved = w.tid("resolved-feedback").get_by_test_id("feedback-item")
         expect(resolved).to_have_count(1)
+        expect(resolved.get_by_test_id("resolved-on")).to_contain_text("by Renee Calloway")
         expect(resolved).to_be_hidden()
     if path == "/" and state in WAY_IN:
         expect(w.tid(WAY_IN[state])).to_be_visible()
@@ -913,6 +914,8 @@ def manage_checks(w, state, path):
     if state == "admin" and path == "/":
         # Spec 19: the count of all that waits: eight applications, and one request of each of the four kinds.
         expect(w.tid("applications-link").get_by_test_id("waiting")).to_have_text("12")
+        # Rule 18: the count of the feedback that is open.
+        expect(w.tid("feedback-link").get_by_test_id("waiting")).to_have_text("4")
     if state == "admin" and path == "/applications":
         # Spec 19: first what waits for the core team, each decided here; then the rest, by what was applied to.
         expect(w.page.locator("h2")).to_have_text(
@@ -1382,8 +1385,11 @@ def story(browser, width, options, shots, errors, emails):
     expect(past.get_by_test_id("past-decision")).to_contain_text("Rejected")
     admin.goto("/applications")
     expect(admin.tid("hub-application").filter(has_text="Marcus Ellery")).to_have_count(0)
-    # The feedback from the waiting page, first, with its kind.
-    admin.goto("/feedback")
+    # The feedback from the waiting page, first, with its kind, from "Feedback" on Projects, with what is open counted.
+    admin.goto("/")
+    expect(admin.tid("feedback-link").get_by_test_id("waiting")).to_have_text("5")
+    admin.tid("feedback-link").click()
+    expect(admin.page).to_have_url(URL + "/feedback")
     sent = "Can I come to an event before I'm accepted?"
     first = admin.tid("open-feedback").get_by_test_id("feedback-item").first
     expect(first).to_contain_text(sent)
@@ -1396,7 +1402,7 @@ def story(browser, width, options, shots, errors, emails):
     admin.tid("resolved-feedback").locator("summary").click()
     resolved = admin.tid("resolved-feedback").get_by_test_id("feedback-item").first
     expect(resolved).to_contain_text(sent)
-    expect(resolved.get_by_test_id("resolved-on")).to_be_visible()
+    expect(resolved.get_by_test_id("resolved-on")).to_contain_text("by Renee Calloway")
     admin.shot("story-feedback-resolved")
     resolved.get_by_test_id("reopen").click()
     expect(admin.tid("open-feedback").get_by_test_id("feedback-item").first).to_contain_text(sent)

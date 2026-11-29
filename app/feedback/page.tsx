@@ -23,9 +23,9 @@ type Feedback = NonNullable<Awaited<ReturnType<typeof listFeedback>>>['open'][nu
 
 // What came in through the feedback button (rule 18): what is open, newest first, each with
 // what kind it is (none on what was sent before the form asked), who, from which page, when,
-// and Resolve; below it, folded, what an admin resolved, the last resolved first, with when and
-// Reopen (since 2026-11-29). From the main page, where only admins have it; anybody else finds
-// nothing here.
+// and Resolve; below it, folded, what an admin resolved, the last resolved first, with when, by
+// whom, and Reopen (since 2026-11-29). From the main page, where only admins have it, with the
+// number of what is open; anybody else finds nothing here.
 export default async function FeedbackPage() {
   const person = await requireInHub()
   const feedback = await listFeedback(person)
@@ -63,7 +63,7 @@ export default async function FeedbackPage() {
 
 /** One feedback, with Resolve while it is open, and Reopen once it is resolved. */
 function Item({ feedback }: { feedback: Feedback }) {
-  const { id, kind, text, page, createdAt, resolvedAt, user } = feedback
+  const { id, kind, text, page, createdAt, resolvedAt, resolvedBy, user } = feedback
   return (
     <li className="panel px-4 py-3" data-testid="feedback-item">
       {kind && (
@@ -84,6 +84,7 @@ function Item({ feedback }: { feedback: Feedback }) {
             {' '}
             <span className="whitespace-nowrap" data-testid="resolved-on">
               · resolved {dayOf(resolvedAt)}
+              {resolvedBy && ` by ${resolvedBy.name || resolvedBy.email}`}
             </span>
           </>
         )}

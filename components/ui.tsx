@@ -510,7 +510,10 @@ export function ManageRow({
   )
 }
 
-/** How many applications wait, on Manage and on a lead's card (Spec 18); none when none. */
+/**
+ * How many applications wait, on Manage, a lead's card and the admins' "Applications" (Spec 18,
+ * 19), and how many feedbacks are open, on the admins' "Feedback"; none when none.
+ */
 export function WaitingCount({ count, label = false }: { count: number | null; label?: boolean }) {
   if (!count) return null
   return (

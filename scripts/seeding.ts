@@ -428,7 +428,7 @@ export async function seed(): Promise<void> {
   })
 
   // Feedback (/feedback, for admins): one of each kind, one of them from an applicant, one
-  // sent before the form asked its kind (Spec 21.1), and one an admin resolved (rule 18).
+  // sent before the form asked its kind (Spec 21.1), and one the admin resolved (rule 18).
   await prisma.feedback.createMany({
     data: [
       {
@@ -465,6 +465,7 @@ export async function seed(): Promise<void> {
         page: '/projects/movie-night',
         createdAt: ago(4),
         resolvedAt: ago(3),
+        resolvedById: admin,
       },
     ],
   })

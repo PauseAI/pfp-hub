@@ -49,12 +49,12 @@ export async function sendFeedback(_: FeedbackState, formData: FormData): Promis
 
 /**
  * Resolve and Reopen of a feedback on /feedback (rule 18), by its id: for anybody but admins
- * nothing changes.
+ * nothing changes. Every page is fetched afresh, as the number on Projects' "Feedback" changes.
  */
 async function mark(formData: FormData, resolved: boolean): Promise<never> {
   const person = await requireInHub()
   await setFeedbackResolved(person, oneLine(formData.get('feedback')), resolved)
-  revalidatePath('/feedback')
+  revalidatePath('/', 'layout')
   redirect('/feedback')
 }
 
