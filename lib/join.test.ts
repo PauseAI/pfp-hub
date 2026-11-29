@@ -8,6 +8,7 @@ import { setEmailTransport } from './email'
 import { handleJoin } from './join'
 import { NEWSLETTER_GROUP_ID, setNewsletterFetch } from './newsletter'
 import { deliverSignInLink } from './sign-in'
+import { setTurnstileFetch } from './turnstile'
 
 /** The work `join` leaves for after its response (`after()`), run by `runLater`. */
 const pending: (() => Promise<void>)[] = []
@@ -633,5 +634,85 @@ describe('what the admins hear of the website’s signature', () => {
     expect(outbox[0].text.replace(/\s+/g, ' ')).toContain(
       'a signature of Netlify that does not hold',
     )
+  })
+})
+
+describe('Turnstile on a signup', () => {
+  afterEach(() => {
+    delete process.env.TURNSTILE_SECRET_KEY
+    setTurnstileFetch(undefined)
+  })
+
+  /** Turns it on, with Cloudflare answering `answer`; gives what the hub asked it. */
+  function cloudflare(answer: () => Promise<Response>) {
+    process.env.TURNSTILE_SECRET_KEY = 'test-secret'
+    const asked: Record<string, string>[] = []
+    setTurnstileFetch(async (_url, init) => {
+      asked.push(Object.fromEntries(init?.body as URLSearchParams))
+      return answer()
+    })
+    return asked
+  }
+  const withToken = { ...jane, 'cf-turnstile-response': 'token-1' }
+
+  it('is off while its secret is unset: a signup without a token goes through', async () => {
+    const asked: unknown[] = []
+    setTurnstileFetch(async () => {
+      asked.push('asked')
+      return Response.json({ success: true })
+    })
+    const response = await join(jane)
+
+    expect(response.status).toBe(200)
+    expect(await prisma.user.count()).toBe(1)
+    expect(asked).toEqual([])
+  })
+
+  it('lets in a signup whose token holds, naming the visitor that Netlify names', async () => {
+    const asked = cloudflare(async () => Response.json({ success: true }))
+    const response = await join(withToken, throughNetlify('203.0.113.7'))
+
+    expect(response.status).toBe(200)
+    expect(await prisma.user.count()).toBe(1)
+    expect(asked).toEqual([{ secret: 'test-secret', response: 'token-1', remoteip: '203.0.113.7' }])
+  })
+
+  it('names no address for an IPv6 visitor, of whom the hub counts the /48', async () => {
+    const asked = cloudflare(async () => Response.json({ success: true }))
+    await join(withToken, throughNetlify('2001:db8:1:2::5'))
+
+    expect(asked).toEqual([{ secret: 'test-secret', response: 'token-1' }])
+  })
+
+  it('refuses a token that does not hold, or none, recording nobody, and says why', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const asked = cloudflare(async () =>
+      Response.json({ success: false, 'error-codes': ['invalid-input-response'] }),
+    )
+    const refused = await join(withToken)
+    const without = await join(jane)
+
+    for (const response of [refused, without]) {
+      expect(response.status).toBe(400)
+      expect(await response.json()).toEqual({ ok: false, error: 'turnstile' })
+    }
+    expect(await prisma.user.count()).toBe(0)
+    expect(asked).toHaveLength(1)
+    expect(warn.mock.calls.map(([line]) => line)).toEqual([
+      '[join] refused: Turnstile invalid-input-response',
+      '[join] refused: Turnstile missing-input-response',
+    ])
+  })
+
+  it('lets the signup through where Cloudflare cannot tell, and says so in the log', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    cloudflare(async () => {
+      throw new TypeError('fetch failed')
+    })
+    const response = await join(withToken)
+
+    expect(response.status).toBe(200)
+    expect(await prisma.user.count()).toBe(1)
+    expect(warn.mock.calls.map(([line]) => line)).toEqual(['[turnstile] unavailable: TypeError'])
   })
 })
