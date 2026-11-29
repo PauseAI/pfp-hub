@@ -72,7 +72,7 @@ export type Person = {
   name: string
   zip: string
   /** Where they stand with the hub, and for whoever is in it the days since they got in. */
-  standing: 'signed_up' | 'onboarded' | 'invited' | 'applied' | 'trial' | 'member'
+  standing: 'signed_up' | 'invited' | 'applied' | 'trial' | 'member'
   days?: number
   /** The application's answers: none for whoever has not applied. */
   hours?: Hours
@@ -367,10 +367,12 @@ export const PEOPLE = {
     why: 'I have six grandchildren.',
     other: 'Whatever the group needs. I’m good on the phone.',
   },
+  // Answered the onboarding before the switch, and was let in without applying, as everyone
+  // who had was on 2026-11-29: what that onboarding asked is his profile, not the interests.
   peter: {
     name: 'Peter Novak',
     zip: '29615',
-    standing: 'onboarded',
+    standing: 'trial',
     hours: 'from_2_to_5',
     about: 'Machine operator at the tire plant, on second shift.',
     why: 'I’ve watched robots take over half my line. This is the same thing for everybody at once.',
@@ -438,7 +440,8 @@ export const TEAMS: readonly Team[] = [
     zip: '29609',
     lead: 'walt',
     // Peter applied before the switch, from outside the hub; his application waited until local
-    // groups were joined with one click (2026-11-28), which made him a team member.
+    // groups were joined with one click (2026-11-28), which made him a team member, a day before
+    // he was let in.
     members: ['walt', 'tasha', 'peter'],
   },
   {

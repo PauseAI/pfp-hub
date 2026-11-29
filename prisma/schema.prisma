@@ -32,9 +32,6 @@ enum Hours {
 enum Standing {
   /// Signed up on the website, or was rejected, or was taken out: may apply.
   signed_up
-  /// Answered the onboarding of before v2: they complete their profile and are in, without
-  /// approval (Spec 11). Set by the switch alone.
-  onboarded
   /// Vetted before the hub asked: one button lets them in (Spec 11).
   invited
   /// Their application waits: a `hub` request that is `pending`.

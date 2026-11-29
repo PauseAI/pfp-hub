@@ -653,7 +653,7 @@ describe('rule 52: a local group’s invite link offers it once in the hub, and 
   it('offers nothing one applies to, nothing hidden, and nothing to whoever is outside the hub', async () => {
     expect(await invitedTo(neighbor, 'comms')).toBeNull()
     expect(await invitedTo(neighbor, 'no-such-group')).toBeNull()
-    for (const standing of ['signed_up', 'onboarded', 'invited', 'applied'] as const) {
+    for (const standing of ['signed_up', 'invited', 'applied'] as const) {
       expect(await invitedTo(await createPerson({ standing }), 'asheville')).toBeNull()
     }
     await prisma.group.update({ where: { id: group.id }, data: { hidden: true } })

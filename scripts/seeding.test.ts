@@ -88,11 +88,12 @@ describe('the seed', () => {
     expect(invited.memberships).toMatchObject([
       { status: 'member', group: { kind: 'local_group' } },
     ])
-    // Answered the onboarding before the switch, and not all the application asks: he completes
-    // his profile and is in (rule 50). He applied to a local group then, and is a team member of
-    // it since it is joined with one click (2026-11-28).
+    // Answered the onboarding before the switch, and was let in without applying (2026-11-29):
+    // his profile lacks the interests, which Projects asks for. He applied to a local group then,
+    // and is a team member of it since it is joined with one click (2026-11-28).
     const before = await person('peter')
-    expect(before.standing).toBe('onboarded')
+    expect(before.standing).toBe('trial')
+    expect(before.acceptedAt).not.toBeNull()
     expect(before).toMatchObject({ about: expect.any(String), interests: [], beenToEvent: null })
     expect(before.memberships).toMatchObject([
       { status: 'member', trial: false, group: { kind: 'local_group', byApplication: false } },
