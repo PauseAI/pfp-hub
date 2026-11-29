@@ -16,6 +16,7 @@ npm run dev            # http://localhost:3000/pfp-hub-messaging-prototype/
 npm run check          # types, lint, format
 npm run publish-site   # push the branch, build, publish, wait until the site serves the build
 python3 scripts/check.py   # walk the published site: every page of every state, both widths
+python3 scripts/interact.py # click through what responds on the published site, both widths
 python3 scripts/screens.py # the screenshots of the vault's note "messaging prototype, screens"
 ```
 
@@ -82,5 +83,7 @@ Weekdays are 2026's: Nov 29 is a Sunday, the rally's Dec 13 too.
 ## The check
 
 `python3 scripts/check.py [url] [out_dir]` opens every address of `pages.json` at laptop (1280×800) and phone width (390×844). It fails on a page that does not answer, a console error, a request that fails, a link into the site that leads to no page, and a page without the prototype's bar or without `noindex`. It writes a screenshot of each (`/tmp/pfp-hub-messaging-prototype-shots`) and runs `scripts/color_balance.py` on them: red and blue within 3 to 1 in every screenful of the hub's pages (not in the emails, which look as the hub's emails do on `main`, a red line on top and blue buttons, nor on the site's root). A page that the network drops while it loads, or of which the host answers a request with 5xx, is opened again, up to three times. It clicks nothing. Needs Python Playwright with Chromium, numpy and Pillow.
+
+`python3 scripts/interact.py [url]` clicks through what responds (Spec 3) at both widths, as all three people: it sends, mentions, edits and deletes, opens a thread, changes the email setting, follows what was written from Messages to a project's page, a task's discussion and the profile's list and back, then "Ask a question", "Message", Get started's step, an announcement and the emails' buttons. It names the world's people and counts its messages, so it changes when the world does.
 
 `python3 scripts/screens.py [url] [out_dir]` shoots the screens of the vault's note "messaging prototype, screens" at both widths, some after a click (a message's menu, the email setting, a task's discussion opened): its list `SCREENS` is the note's. Copy its output into the vault's `other-files/messaging prototype 2026-11-29/`.

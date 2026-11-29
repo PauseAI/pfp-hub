@@ -11,4 +11,4 @@ A static click-through prototype of messaging in the hub, not the hub. What to b
 5. Keep it small: one way to do each thing, delete unused code, build nothing the Spec doesn't ask for.
 6. Data comes from `world/` only, and a page gets it as arguments. A new page is an entry in `app/pages.tsx` (README, How a page is made).
 7. Before writing Next.js code, read the installed version's docs in `node_modules/next/dist/docs/`: v16 differs from what you remember.
-8. An item ends committed, published and checked: `npm run check`, `npm run publish-site`, `python3 scripts/check.py`, and the screenshots looked at. What changes a screen of the vault's note "messaging prototype, screens" ends with `python3 scripts/screens.py` and its images in the vault.
+8. An item ends committed, published and checked: `npm run check`, `npm run publish-site`, `python3 scripts/check.py`, `python3 scripts/interact.py`, and the screenshots looked at. What changes a screen of the vault's note "messaging prototype, screens" ends with `python3 scripts/screens.py` and its images in the vault.
