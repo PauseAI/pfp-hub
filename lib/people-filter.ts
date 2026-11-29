@@ -4,7 +4,7 @@ import { HOURS, INTERESTS, type Interest } from './profile'
 // The two filters of the map's people (the vault's task "add a events and groups map", Spec,
 // People, 3), as the People page had them: interests, of which whoever is shown has every one
 // picked, and hours a week, at least so many. They ride in the address: `interests` once per
-// interest, `hours`.
+// interest, `hours`. And how many of the people a list shows (Spec, People, 4): `people`.
 
 /** The filter of hours: whoever chose at least so many; "any" takes everyone. */
 export const AT_LEAST = {
@@ -51,4 +51,17 @@ export function filterQuery({ interests, least }: PeopleFilter): [string, string
     ...interests.map((key): [string, string] => ['interests', key]),
     ...(least === 'any' ? [] : [['hours', least] as [string, string]]),
   ]
+}
+
+/**
+ * How many people a list shows (Spec, People, 4): the first 8, with each "Show 50 more" 50
+ * more, and at most 508 at once, whatever the address asks for: never every member of the US
+ * (at some thousands of members their rows are megabytes).
+ */
+export const SHOWN = { first: 8, more: 50, most: 508 }
+
+/** How many people the address asks for (`people=58`): the first 8 where it names no number. */
+export function shownOf(query: Record<string, string | string[] | undefined>): number {
+  const asked = typeof query.people === 'string' && /^\d{1,6}$/.test(query.people)
+  return Math.min(SHOWN.most, Math.max(SHOWN.first, asked ? Number(query.people) : 0))
 }

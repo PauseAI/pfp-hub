@@ -8,7 +8,7 @@ import { getMap, type AreaRow, type MapData } from '@/data/map'
 import { membersLabel } from '@/lib/format'
 import { NEARBY_MILES } from '@/lib/links'
 import { inView, mapPath, scaleOf, selectionAt, STATES } from '@/lib/map'
-import { filterOf, filterQuery } from '@/lib/people-filter'
+import { filterOf, filterQuery, shownOf } from '@/lib/people-filter'
 import { insetOf, insetOfState } from '@/lib/projection'
 import { requireInHub } from '@/lib/session'
 
@@ -106,8 +106,9 @@ function sceneOf(map: MapData, shading: boolean, query: string): MapScene {
 // stays in place while the page scrolls the panel past it; on a phone the map comes first and
 // the panel below it. What is not the path's rides in the query: `shade=1`, the switch from
 // the dots to the shading; `interests` and `hours`, the filters of the panel's people
-// (lib/people-filter.ts), all three carried by every link of the page; and `people=all`,
-// every person of the panel's list, not the first 8.
+// (lib/people-filter.ts), all three carried by every link of the page; and `people=58`, how
+// many of the panel's people show, beyond the first 8 (Spec, People, 4), which no link carries
+// on: another view or another filter shows the first 8 again.
 export default async function MapPage({ params, searchParams }: PageProps<'/map/[[...at]]'>) {
   const person = await requireInHub()
   const [{ at }, query] = await Promise.all([params, searchParams])
@@ -149,8 +150,10 @@ export default async function MapPage({ params, searchParams }: PageProps<'/map/
           here={here}
           shading={shading}
           filter={filter}
-          all={query.people === 'all'}
-          showAll={address(here, ...shade, ...filterQuery(filter), ['people', 'all'])}
+          shown={shownOf(query)}
+          showMore={(people) =>
+            address(here, ...shade, ...filterQuery(filter), ['people', `${people}`])
+          }
         />
       </div>
     </HubFrame>

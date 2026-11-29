@@ -4,7 +4,7 @@ import type { Counts, Dot, MapData, MapEvent, MapGroup, MapPerson, PointPanel } 
 import { membersLabel, milesLabel } from '@/lib/format'
 import { LOCAL_STATUS } from '@/lib/kinds'
 import { groupPath, NEARBY_MILES, profilePath } from '@/lib/links'
-import { AT_LEAST, filters, passes, type PeopleFilter } from '@/lib/people-filter'
+import { AT_LEAST, filters, passes, SHOWN, type PeopleFilter } from '@/lib/people-filter'
 import { INTERESTS } from '@/lib/profile'
 import { FilterForm, FilterMenu } from './filter-form'
 import { Icon } from './icon'
@@ -19,11 +19,9 @@ import { button, ExternalMark, textLink } from './ui'
 // before them, "See what's near you", which opens the viewer's own view; "Create your local
 // group" stands in that view alone, where no local group lies within 50 miles. Right of the
 // map on a desktop, below it on a phone, where its lists are also the way to what is too small
-// to tap on the map. Each list shows its first few rows and folds the rest; a list without
-// rows is one quiet line.
+// to tap on the map. Each list shows its first few rows and folds the rest (the people: 50 more
+// at a time); a list without rows is one quiet line.
 
-/** How many people a list shows before "Show all N" (Spec, People, 4). */
-const FIRST = 8
 /** How many events or local groups a list shows before its fold. */
 const FEW = 3
 /** How many states, districts or towns a list shows before its fold. */
@@ -374,27 +372,27 @@ function Filters({
 
 /**
  * The people of a panel (Spec, People): the members of the area or the ring, the viewer among
- * them, of those the two filters leave; the first 8, then "Show all N" (the page's address
- * with `people=all`).
+ * them, of those the two filters leave; the first 8, then 50 more with each "Show 50 more"
+ * (`showMore`: the page's address with so many, `people=58`), never more than `SHOWN.most`.
  */
 function People({
   people,
   fromYou,
   filter,
   filterForm,
-  all,
-  showAll,
+  shown,
+  showMore,
 }: {
   people: MapPerson[]
   fromYou: boolean
   filter: PeopleFilter
   filterForm: ReactNode
-  all: boolean
-  showAll: string
+  shown: number
+  showMore: (people: number) => string
 }) {
   if (people.length === 0) return <Quiet testId="map-people">No members here yet.</Quiet>
   const passing = people.filter((person) => passes(person, filter))
-  const shown = all ? passing : passing.slice(0, FIRST)
+  const rest = passing.length - shown
   return (
     <Part title="People" aside={filterForm} testId="map-people">
       {passing.length === 0 && (
@@ -403,20 +401,25 @@ function People({
         </p>
       )}
       <ul className="flex flex-col">
-        {shown.map((person) => (
+        {passing.slice(0, shown).map((person) => (
           <PersonRow key={person.id} person={person} fromYou={fromYou} />
         ))}
       </ul>
-      {shown.length < passing.length && (
-        <Link
-          href={showAll}
-          scroll={false}
-          className={`${textLink} mt-2 inline-block text-sm`}
-          data-testid="show-all"
-        >
-          Show all {count(passing.length)}
-        </Link>
-      )}
+      {rest > 0 &&
+        (shown < SHOWN.most ? (
+          <Link
+            href={showMore(Math.min(SHOWN.most, shown + SHOWN.more))}
+            scroll={false}
+            className={`${textLink} mt-2 inline-block text-sm`}
+            data-testid="show-more"
+          >
+            Show {Math.min(SHOWN.more, SHOWN.most - shown, rest)} more
+          </Link>
+        ) : (
+          <p className="mt-2 text-sm text-muted" data-testid="shown-most">
+            The first {count(shown)} of {count(passing.length)}.
+          </p>
+        ))}
     </Part>
   )
 }
@@ -559,8 +562,8 @@ const withState = (dots: Dot[]): Row[] =>
 /**
  * `to` makes a view's path the address to link (the switch and the people's filters ride
  * along); `here` is this view's own path, which the filters' form sends itself to, with the
- * switch (`shading`); `filter`: the people's two filters; `all`: every person, not the first
- * 8; `showAll`: the address that shows them all.
+ * switch (`shading`); `filter`: the people's two filters; `shown`: how many of the people the
+ * list shows; `showMore`: this view's address with so many.
  */
 export function MapPanel({
   map,
@@ -568,16 +571,16 @@ export function MapPanel({
   here,
   shading,
   filter,
-  all,
-  showAll,
+  shown,
+  showMore,
 }: {
   map: MapData
   to: To
   here: string
   shading: boolean
   filter: PeopleFilter
-  all: boolean
-  showAll: string
+  shown: number
+  showMore: (people: number) => string
 }) {
   const { panel } = map
   // Miles are from the viewer's own ZIP code in an area's lists and in their own point's.
@@ -588,8 +591,8 @@ export function MapPanel({
       fromYou={fromYou}
       filter={filter}
       filterForm={<Filters here={here} shading={shading} filter={filter} />}
-      all={all}
-      showAll={showAll}
+      shown={shown}
+      showMore={showMore}
     />
   )
   const own = panel.kind === 'point' && panel.of === 'you'
