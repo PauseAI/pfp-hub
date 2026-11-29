@@ -75,12 +75,20 @@ describe('a signup', () => {
     expect(await prisma.user.count()).toBe(2)
   })
 
-  it('sends a form posted without JavaScript on to the confirmation', async () => {
-    const response = await join(jane, { accept: 'text/html,application/xhtml+xml' })
+  it('sends a form the browser posts itself, without the website’s script, back to the form', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    expect(response.status).toBe(303)
-    expect(response.headers.get('location')).toBe('https://peopleforapause.org/join#joined')
-    expect(await prisma.user.count()).toBe(1)
+    for (const fields of [jane, { ...jane, zip: 'abcde' }, bot]) {
+      const response = await join(fields, { accept: 'text/html,application/xhtml+xml' })
+
+      expect(response.status).toBe(303)
+      expect(response.headers.get('location')).toBe('/join')
+    }
+    expect(await prisma.user.count()).toBe(0)
+    expect(pending).toEqual([])
+    expect(warn.mock.calls.map(([line]) => line)).toEqual(
+      Array(3).fill("[join] refused: posted without the website's script"),
+    )
   })
 
   it('keeps a name on one line', async () => {
@@ -139,12 +147,14 @@ describe('a signup', () => {
     expect(person.source).toBe('🙂'.repeat(100))
   })
 
-  it('pretends to work when the honeypot is filled in', async () => {
+  it('pretends to work when the honeypot is filled in, and says so in the log', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const response = await join({ ...jane, _gotcha: 'I am a bot' })
 
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ ok: true })
     expect(await prisma.user.count()).toBe(0)
+    expect(warn.mock.calls.map(([line]) => line)).toEqual(['[join] honeypot filled in'])
   })
 })
 
@@ -165,13 +175,6 @@ describe('what a signup refuses', () => {
     expect(response.status).toBe(400)
     expect(await response.json()).toEqual({ ok: false, error })
     expect(await prisma.user.count()).toBe(0)
-  })
-
-  it('answers an error as JSON even to a form posted without JavaScript', async () => {
-    const response = await join({ ...jane, zip: 'abcde' }, { accept: 'text/html' })
-
-    expect(response.status).toBe(400)
-    expect(await response.json()).toEqual({ ok: false, error: 'invalid zip' })
   })
 
   it('answers a body that breaks off like any that cannot be read', async () => {
@@ -401,8 +404,11 @@ describe('the limits on signups', () => {
       '[join] created, through Netlify',
       '[join] created, not through Netlify',
     ])
+    const honeypot = '[join] honeypot filled in'
     expect(warn.mock.calls.map(([line]) => line)).toEqual([
+      ...Array(59).fill(honeypot),
       '[join] rate-limited by visitor',
+      ...Array(4).fill(honeypot),
       '[join] rate-limited by peer',
     ])
   })
