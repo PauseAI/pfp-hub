@@ -143,7 +143,7 @@ export function shownStep<Row extends StepRow>(
  * How far a person is in a quest (Spec 14.2): of its steps that are not optional, how many
  * they have done, and the first one they have not, whose day has not passed: their next step.
  * So Get started is done without its step that connects Discord: on its card ("Start here",
- * "Up next"), in its page's chip and list, and on a step's page ("Next").
+ * "Up next"), in its page's facts and list, and on a step's page ("Next").
  */
 export function progressOf<Step extends { done: boolean; past: boolean; optional: boolean }>(
   steps: Step[],

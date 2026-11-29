@@ -24,7 +24,7 @@ export function MaterialsMaker() {
   const [opened, setOpened] = useState<Mode[]>(['single'])
   const head = (action: ReactNode) => (
     <>
-      <PageHead eyebrow="Tool" title="Materials maker" action={action} />
+      <PageHead title="Materials maker" action={action} />
       <div className="mb-6">
         <Chips
           name="mode"

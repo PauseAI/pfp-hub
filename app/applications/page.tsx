@@ -51,8 +51,6 @@ export default async function ApplicationsPage() {
     <HubFrame person={person}>
       <Crumb href="/">Projects</Crumb>
       <PageHead
-        tool
-        eyebrow="Manage"
         title="Applications"
         action={
           <Link href="/applications/past" className={button.tool} data-testid="past-applications">

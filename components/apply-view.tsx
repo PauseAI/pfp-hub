@@ -49,7 +49,7 @@ export function ApplyView({
   return (
     <HubFrame person={person} tab={isProject(group.kind) ? 'projects' : 'teams'}>
       <Crumb href={groupPath(group)}>{group.name}</Crumb>
-      <PageHead eyebrow="Apply" title={group.name} />
+      <PageHead title="Apply to join" />
       {group.expectations && (
         <section className="mb-7" data-testid="expectations">
           <h2 className="mb-3 text-2xl leading-[1.2] font-extrabold tracking-[-0.02em]">

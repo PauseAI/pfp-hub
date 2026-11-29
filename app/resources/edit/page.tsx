@@ -22,9 +22,7 @@ export default async function EditResourcesPage() {
     <HubFrame person={person}>
       <Crumb href="/resources">Resources</Crumb>
       <PageHead
-        tool
-        eyebrow="Manage"
-        title="Resources"
+        title="Edit resources"
         action={
           <Link href="/resources/edit/section" className={button.tool} data-testid="add-section">
             Add section

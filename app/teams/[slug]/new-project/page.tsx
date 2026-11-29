@@ -21,7 +21,7 @@ export default async function TeamProjectPage({ params }: PageProps<'/teams/[slu
   return (
     <HubFrame person={person} tab="teams">
       <Crumb href={groupPath(team)}>{team.name}</Crumb>
-      <PageHead eyebrow={team.name} title="Create team project" />
+      <PageHead title="Create team project" />
       <ProjectForm
         templates={templates}
         team={{ slug: team.slug, name: team.name }}

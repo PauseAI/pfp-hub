@@ -15,7 +15,7 @@ import { Icon } from './icon'
 import { Markdown } from './markdown'
 import { tabOf } from './project-view'
 import { TaskView } from './task-view'
-import { button, Crumb, DoneLine, PageHead, quietAction } from './ui'
+import { button, Crumb, DoneLine, MetaItem, MetaList, PageHead, quietAction } from './ui'
 
 // The page at a project's or a template's n-th place, its address's last part (`number`, from
 // 1: app/projects/[slug]/[step], app/templates/[slug]/[step]): of a collab a task's page
@@ -24,7 +24,7 @@ import { button, Crumb, DoneLine, PageHead, quietAction } from './ui'
 // event's RSVP), and for a member Mark done; a step marked done says so on that line, with
 // Undo, and offers the next one below. Whoever manages the quest gets Edit, the step's form in
 // Manage.
-// An event says so above its title, with its day; its button is RSVP, and marking it done says
+// An event says so below its title, with its day; its button is RSVP, and marking it done says
 // that one has RSVPed; once its day has passed it says "Past event" and offers neither. A
 // workshop is an event with its recording beside RSVP, and is done after its day too. A step
 // that asks for a report has its question with a field, and "Send report" marks it done. The
@@ -132,29 +132,20 @@ export async function StepView({
       >
         {project.name}
       </Crumb>
-      <PageHead
-        eyebrow={
-          <>
+      <PageHead title={step.title}>
+        <MetaList>
+          <MetaItem>
             Step {number} of {project.steps.length}
             {step.optional && ' · Optional'}
-            {step.isEvent && (
-              <>
-                {' · '}
-                <Icon name="calendar" className="align-[-0.15em]" />{' '}
-                {isWorkshop ? 'Workshop' : step.past ? 'Past event' : 'Event'}
-                {step.day && step.upcoming && ` · ${eventDayLabel(step.day)}`}
-              </>
-            )}
-            {step.minutes !== null && (
-              <>
-                {' · '}
-                <Icon name="clock" className="align-[-0.15em]" /> {minutesLabel(step.minutes)}
-              </>
-            )}
-          </>
-        }
-        title={step.title}
-      >
+          </MetaItem>
+          {step.isEvent && (
+            <MetaItem icon="calendar">
+              {isWorkshop ? 'Workshop' : step.past ? 'Past event' : 'Event'}
+              {step.day && step.upcoming && ` · ${eventDayLabel(step.day)}`}
+            </MetaItem>
+          )}
+          {step.minutes !== null && <MetaItem icon="clock">{minutesLabel(step.minutes)}</MetaItem>}
+        </MetaList>
         {step.connectsDiscord && <DiscordNotice status={discord} />}
       </PageHead>
       {step.body && (

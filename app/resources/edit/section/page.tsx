@@ -25,7 +25,7 @@ export default async function SectionFormPage({
   return (
     <HubFrame person={person}>
       <Crumb href={back}>Manage</Crumb>
-      <PageHead tool eyebrow="Section" title={section ? section.name : 'New section'} />
+      <PageHead title={section ? section.name : 'New section'} />
       <FormCard
         action={saveSection}
         notice={error ? 'Give it a name.' : undefined}

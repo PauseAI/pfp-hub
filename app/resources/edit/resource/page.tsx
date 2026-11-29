@@ -33,7 +33,7 @@ export default async function ResourceFormPage({
   return (
     <HubFrame person={person}>
       <Crumb href={back}>Manage</Crumb>
-      <PageHead tool eyebrow="Resource" title={resource ? resource.title : 'New resource'} />
+      <PageHead title={resource ? resource.title : 'New resource'} />
       <FormCard
         action={saveResource}
         notice={error ? 'A title, and a link starting with https or /.' : undefined}

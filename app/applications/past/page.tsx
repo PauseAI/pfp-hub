@@ -20,7 +20,7 @@ export default async function PastApplicationsPage() {
   return (
     <HubFrame person={person}>
       <Crumb href="/applications">Applications</Crumb>
-      <PageHead tool eyebrow="Manage" title="Past applications to the hub" />
+      <PageHead title="Past applications to the hub" />
       {past.length > 0 ? (
         <ul className="panel">
           {past.map(({ id, status, createdAt, decidedAt, decidedBy, user }) => (

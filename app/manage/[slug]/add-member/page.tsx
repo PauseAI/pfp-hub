@@ -35,7 +35,7 @@ export default async function AddMemberPage({
   return (
     <HubFrame person={person}>
       <Crumb href={`${managePath(group)}#members`}>Manage</Crumb>
-      <PageHead tool eyebrow={group.name} title="Add a member" />
+      <PageHead title="Add a member" />
       <form
         action={addMemberPath(group)}
         className="flex flex-wrap items-end gap-3 panel p-[18px] sm:p-6"

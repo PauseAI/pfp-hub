@@ -147,12 +147,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   return (
     <HubFrame person={person}>
       <Crumb href={groupPath(group)}>{group.name}</Crumb>
-      <PageHead
-        tool
-        eyebrow="Manage"
-        title={group.name}
-        badge={<HiddenBadge hidden={group.hidden} />}
-      />
+      <PageHead title="Manage" badge={<HiddenBadge hidden={group.hidden} />} />
       <form action={saveManage} data-testid="manage-form">
         <input type="hidden" name="group" value={group.id} />
         {/* The first button of a form is what Enter in a field presses: Save, not a step's line. */}

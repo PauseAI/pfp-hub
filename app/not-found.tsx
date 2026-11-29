@@ -8,7 +8,7 @@ export default async function NotFound() {
   return (
     <HubFrame person={await currentPerson()}>
       <Crumb href="/">Projects</Crumb>
-      <PageHead eyebrow="404" title="Page not found" />
+      <PageHead title="Page not found" />
     </HubFrame>
   )
 }

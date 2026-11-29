@@ -25,7 +25,7 @@ export default async function InvitedPage({ searchParams }: PageProps<'/join'>) 
   if (person.standing === 'onboarded') {
     return (
       <HubFrame person={person}>
-        <PageHead title="Complete your profile" ink />
+        <PageHead title="Complete your profile" />
         <FormCard
           action={joinAsOnboarded}
           notice={error ? ANSWERS_NOTICE : undefined}
@@ -49,7 +49,7 @@ export default async function InvitedPage({ searchParams }: PageProps<'/join'>) 
 
   return (
     <HubFrame person={person}>
-      <PageHead eyebrow="You’re invited" title="Join the volunteer hub" />
+      <PageHead title="Join the volunteer hub" />
       <form action={joinAsInvited} className="flex flex-col items-start gap-5" data-testid="join">
         <input type="hidden" name="next" value={next} />
         <WhoSees answers="what your profile says about you" />

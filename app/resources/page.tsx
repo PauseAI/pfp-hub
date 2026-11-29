@@ -27,7 +27,6 @@ export default async function ResourcesPage() {
   return (
     <HubFrame person={person} tab="resources" wide>
       <PageHead
-        eyebrow="For everyone"
         title="Resources and tools"
         action={
           person.isAdmin && (

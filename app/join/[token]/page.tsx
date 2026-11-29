@@ -50,10 +50,7 @@ export default async function DirectLinkPage({ params, searchParams }: PageProps
   return (
     <HubFrame person={person}>
       <div className="mx-auto max-w-lg">
-        <PageHead
-          eyebrow={link ? 'You’re invited' : 'Volunteer hub'}
-          title="Join the volunteer hub"
-        />
+        <PageHead title="Join the volunteer hub" />
         {!link ? (
           <div role="status" className="flex flex-col gap-3 text-lg" data-testid="link-ended">
             <p>This link no longer works.</p>

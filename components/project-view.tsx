@@ -86,17 +86,6 @@ export function ProjectView({
         {project.template ? 'Templates' : project.team ? project.team.name : 'Projects'}
       </Crumb>
       <PageHead
-        // A member of a quest reads how far they are in the red chip: the head has no red
-        // button for them, and their next step is named in the list alone.
-        eyebrow={
-          isMember && progress.of > 0 ? (
-            <span data-testid="progress">
-              {KIND[project.kind]} · {progress.done} of {progress.of} done
-            </span>
-          ) : (
-            KIND[project.kind]
-          )
-        }
         title={project.name}
         badge={
           <>
@@ -107,6 +96,16 @@ export function ProjectView({
         action={<MainAction project={project} />}
       >
         <MetaList>
+          {/* A member of a quest reads how far they are here: their next step is named in the list alone. */}
+          <MetaItem>
+            {isMember && progress.of > 0 ? (
+              <span data-testid="progress">
+                {KIND[project.kind]} · {progress.done} of {progress.of} done
+              </span>
+            ) : (
+              KIND[project.kind]
+            )}
+          </MetaItem>
           {project.nextEvent && !project.ended && (
             <MetaItem icon="calendar">
               <span data-testid="next-event">
