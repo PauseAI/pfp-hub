@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetEvents, listEvents, parseCalendar, upcoming } from './luma'
 
-// Our events from the Luma calendar's iCalendar feed (merged spec 5), on the fixture: the feed
+// Our events from the Luma calendar's iCalendar feed (Spec, Events), on the fixture: the feed
 // as it was on 2026-11-29, without its hosts' names.
 
 const FIXTURE = readFileSync('lib/luma-fixture.ics', 'utf8')

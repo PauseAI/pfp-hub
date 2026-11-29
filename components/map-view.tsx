@@ -83,8 +83,8 @@ export type MapScene = {
   you: (MapMark & { inset: Inset }) | null
   /** The selected point's ring of 50 miles: the only ring there is. */
   ring: string | null
-  /** The selected point: a place's id, a local group's or an event's, or "you". */
-  selected: string | null
+  /** The selected point, by its kind: a place's id, a local group's or an event's, or "you". */
+  selected: { kind: 'place' | 'group' | 'event' | 'you'; id: string } | null
   /**
    * The switch (Spec, The map, 4): the areas filled by their members per million residents, in
    * the dots' place, on `scale`: the smallest and the largest share of what this view shades.
@@ -161,8 +161,15 @@ function flight(from: ViewBox, to: ViewBox): { at: (t: number) => ViewBox; lengt
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
+/**
+ * A size as the svg is given it, to a hundredth: what comes of a power or a root differs in its
+ * last digit between the server's engine and Firefox's or Safari's, which the page that the
+ * server drew must not.
+ */
+const px = (value: number) => Math.round(value * 100) / 100
+
 /** How much larger than their count says the dots are in a view: the further in, the larger. */
-const growth = (view: ViewBox) => Math.min(3, zoomOf(view) ** 0.3)
+const growth = (view: ViewBox) => px(Math.min(3, zoomOf(view) ** 0.3))
 
 /** What the marks' sizes follow (`map-px`, `map-spot` in app/globals.css). */
 const sizes = (view: ViewBox) => ({ '--u': view.width / FRAME.width, '--grow': growth(view) })
@@ -584,7 +591,9 @@ function Scene({ scene }: { scene: MapScene }) {
   const radius = (dot: Dot) => dotRadius(dot.members, scene.largest) * grow
   // The members as dots, or, with the shading, as the areas' fills: then the one dot that
   // stands is the selected town area's own, which marks the middle of its ring.
-  const drawn = shading ? scene.dots.filter(({ id }) => id === scene.selected) : scene.dots
+  const chosen = (kind: 'place' | 'group' | 'event' | 'you', id: string) =>
+    scene.selected?.kind === kind && scene.selected.id === id
+  const drawn = shading ? scene.dots.filter(({ id }) => chosen('place', id)) : scene.dots
   const dotAt = new Map(drawn.map((dot) => [`${dot.x} ${dot.y}`, dot]))
   const seen = (x: number, y: number) =>
     x >= view.x && x <= view.x + view.width && y >= view.y && y <= view.y + view.height
@@ -631,12 +640,13 @@ function Scene({ scene }: { scene: MapScene }) {
       const { spot, r } = bySize[larger]
       room = Math.min(room, Math.hypot(one.spot[0] - spot[0], one.spot[1] - spot[1]) - r)
     }
-    reach.set(one.dot, Math.max(one.r, room))
+    reach.set(one.dot, px(Math.max(one.r, room)))
   })
 
   // The flags, the viewer's own ("You") first, then the events': above the spot; below it where
-  // that would cover something. Where the spot lies in a town's dot, the pill stands clear of
-  // the dot, on a longer tip.
+  // that would cover something; and where both would, a pill's height further out, so that a
+  // rally in the viewer's own town stands over "You", not on it. Where the spot lies in a
+  // town's dot, the pill stands clear of the dot, on a longer tip.
   const pins = [
     ...(scene.you ? [{ ...scene.you, day: 'You', you: true }] : []),
     ...scene.events.map((event) => ({ ...event, inset: insetOfState(event.state), you: false })),
@@ -645,17 +655,22 @@ function Scene({ scene }: { scene: MapScene }) {
     const [x, y] = screen(event.x, event.y)
     const width = widthOf(event.day) + 16
     const under = bySize.find(({ spot, r }) => Math.hypot(spot[0] - x, spot[1] - y) < r)
-    const tipOf = (up: boolean) =>
-      under
+    const tipOf = (up: boolean, out: number) =>
+      (under
         ? Math.max(FLAG.tip, (up ? y - under.spot[1] : under.spot[1] - y) + under.r + 3)
-        : FLAG.tip
-    const rect = (up: boolean): Rect =>
+        : FLAG.tip) +
+      out * (FLAG.height + 2)
+    const rect = (up: boolean, out: number): Rect =>
       up
-        ? [x - width / 2, y - tipOf(up) - FLAG.height, x + width / 2, y - tipOf(up)]
-        : [x - width / 2, y + tipOf(up), x + width / 2, y + tipOf(up) + FLAG.height]
-    const up = free(rect(true)) || !free(rect(false))
-    taken.push(rect(up))
-    return { event, width, up, tip: tipOf(up) }
+        ? [x - width / 2, y - tipOf(up, out) - FLAG.height, x + width / 2, y - tipOf(up, out)]
+        : [x - width / 2, y + tipOf(up, out), x + width / 2, y + tipOf(up, out) + FLAG.height]
+    const sides = [0, 1, 2].flatMap((out) => [
+      { up: true, out },
+      { up: false, out },
+    ])
+    const { up, out } = sides.find((side) => free(rect(side.up, side.out))) ?? sides[0]
+    taken.push(rect(up, out))
+    return { event, width, up, tip: tipOf(up, out) }
   })
 
   // The towns' names, in a zoomed view: the largest first, beside their dot, below or above
@@ -834,16 +849,16 @@ function Scene({ scene }: { scene: MapScene }) {
                       style={at(dot.x, dot.y)}
                       tabIndex={tabStop(seen(dot.x, dot.y))}
                       aria-label={`${dot.name}, ${dot.state}: ${members(dot.members)}`}
-                      aria-current={scene.selected === dot.id ? 'page' : undefined}
+                      aria-current={chosen('place', dot.id) ? 'page' : undefined}
                       data-tip={`${dot.name}, ${dot.state}`}
                       data-facts={members(dot.members)}
                       data-testid={`dot-${dot.id}`}
                     >
                       {(reach.get(dot) ?? 0) > r * grow && (
-                        <circle r={reach.get(dot)! / grow} className="map-hit" />
+                        <circle r={px(reach.get(dot)! / grow)} className="map-hit" />
                       )}
                       <circle r={r} className="map-dot" />
-                      {scene.selected === dot.id && (
+                      {chosen('place', dot.id) && (
                         <circle r={r + 3.5 / grow} className="map-chosen" />
                       )}
                     </Link>
@@ -879,7 +894,7 @@ function Scene({ scene }: { scene: MapScene }) {
                     style={at(group.x, group.y)}
                     tabIndex={tabStop(seen(group.x, group.y))}
                     aria-label={`${group.name}: ${group.facts}`}
-                    aria-current={scene.selected === group.id ? 'page' : undefined}
+                    aria-current={chosen('group', group.id) ? 'page' : undefined}
                     data-tip={group.name}
                     data-facts={group.facts}
                     data-testid={`group-${group.id}`}
@@ -893,7 +908,7 @@ function Scene({ scene }: { scene: MapScene }) {
                       rx={2.5}
                       className={`map-group ${group.open ? 'is-open' : ''}`}
                     />
-                    {scene.selected === group.id && (
+                    {chosen('group', group.id) && (
                       <rect
                         x={x - 3.5}
                         y={y - 3.5}
@@ -909,16 +924,20 @@ function Scene({ scene }: { scene: MapScene }) {
             <g data-testid={inset === 'lower48' ? 'map-events' : undefined}>
               {flags
                 .filter(({ event }) => event.inset === inset)
+                // "You" last: over the tip of a flag that stands further out.
+                .sort((a, b) => Number(a.event.you) - Number(b.event.you))
                 .map(({ event, width, up, tip }) => (
                   <Link
                     key={event.id}
                     href={href(event.path)}
                     prefetch={false}
-                    className={`map-px map-mark map-flag ${event.you ? 'is-you' : ''} ${scene.selected === event.id ? 'is-selected' : ''}`}
+                    className={`map-px map-mark map-flag ${event.you ? 'is-you' : ''} ${chosen(event.you ? 'you' : 'event', event.id) ? 'is-selected' : ''}`}
                     style={at(event.x, event.y)}
                     tabIndex={tabStop(seen(event.x, event.y))}
                     aria-label={`${event.name}: ${event.facts}`}
-                    aria-current={scene.selected === event.id ? 'page' : undefined}
+                    aria-current={
+                      chosen(event.you ? 'you' : 'event', event.id) ? 'page' : undefined
+                    }
                     data-tip={event.name}
                     data-facts={event.facts}
                     data-testid={event.you ? 'you-mark' : `event-${event.id}`}

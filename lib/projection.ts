@@ -1,4 +1,4 @@
-// The map's projection (the vault's task "add a events and groups map", merged spec 2.1): Albers
+// The map's projection (the vault's task "add a events and groups map", Spec, The map, 1): Albers
 // USA, the lower 48 states with Alaska and Hawaii as insets below them, no territories. It is
 // d3's `geoAlbersUsa` at scale 1300 in a frame of 975 by 610, written out: three equal-area
 // conic projections of the sphere. `npm run generate-map` projects the boundaries with it ahead

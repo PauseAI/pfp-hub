@@ -306,7 +306,7 @@ function Filters({
   filter: PeopleFilter
 }) {
   return (
-    <FilterForm action={here} className="flex items-center gap-2" testId="people-filters">
+    <FilterForm action={here} className="relative flex items-center gap-2" testId="people-filters">
       {shading && <input type="hidden" name="shade" value="1" />}
       <FilterMenu
         className={FIELD}

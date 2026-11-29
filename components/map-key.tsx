@@ -19,22 +19,20 @@ function Item({ mark, children }: { mark: ReactNode; children: ReactNode }) {
 
 /**
  * `shading`: which of the two the map shows, and `scale` what its fills run between; `dots`
- * and `shades` are this view's address with each. `you`: the viewer has a ZIP code, so the map
- * has their mark; `ring`: a point's view, which has the ring.
+ * and `shades` are this view's address with each. `ring`: a point's view, which has the ring.
+ * The viewer's own mark says what it is itself: "You".
  */
 export function MapKey({
   shading,
   scale,
   dots,
   shades,
-  you,
   ring,
 }: {
   shading: boolean
   scale: Scale | null
   dots: string
   shades: string
-  you: boolean
   ring: boolean
 }) {
   const choice = (on: boolean) =>
@@ -109,17 +107,6 @@ export function MapKey({
         >
           event
         </Item>
-        {you && (
-          <Item
-            mark={
-              <span className="rounded-tag bg-ink px-1.5 text-[10px] leading-[1.5] font-extrabold text-paper">
-                You
-              </span>
-            }
-          >
-            where you are
-          </Item>
-        )}
         {ring && (
           <Item
             mark={

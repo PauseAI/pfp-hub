@@ -38,7 +38,8 @@ export function FilterForm({
 /**
  * A drop-down of such a form (the map's people, "Interests"): a `<details>`, so it opens
  * without a script; with one, a click beside it or Escape closes it. What it holds stays open
- * while the form sends itself: one picks several without opening it again.
+ * while the form sends itself: one picks several without opening it again. It drops below the
+ * form's row, at the row's right end: the form's `className` has `relative`.
  */
 export function FilterMenu({
   summary,
@@ -69,13 +70,14 @@ export function FilterMenu({
     }
   }, [])
   return (
-    <details ref={menu} className="relative" data-testid={testId}>
+    <details ref={menu} className="group/menu" data-testid={testId}>
       <summary
-        className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden ${className}`}
+        className={`cursor-pointer list-none group-open/menu:border-ink [&::-webkit-details-marker]:hidden ${className}`}
       >
         {summary}
       </summary>
-      <div className="absolute right-0 z-[2] mt-1.5 w-[280px] max-w-[calc(100vw-2rem)] panel p-2 shadow-lg">
+      {/* Below the form's row, at its right end: the form is what it is placed against. */}
+      <div className="absolute top-full right-0 z-[2] mt-1.5 w-[280px] panel p-2 shadow-lg">
         {children}
       </div>
     </details>

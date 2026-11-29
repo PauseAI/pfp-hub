@@ -82,11 +82,11 @@ function sceneOf(map: MapData, shading: boolean, query: string): MapScene {
       inset: insetOf(you.spot.lat, you.spot.lon),
     },
     ring: point ? point.ring.d : null,
-    selected: !point
-      ? null
-      : selection.kind === 'place'
-        ? selection.id
-        : (point.group?.slug ?? point.event?.id ?? 'you'),
+    selected: point && {
+      kind: point.of,
+      id:
+        selection.kind === 'place' ? selection.id : (point.group?.slug ?? point.event?.id ?? 'you'),
+    },
     shading,
     // One scale for all that a view shades: every state, and the districts it draws.
     scale: scaleOf([...map.states, ...(map.districts ?? [])].map(({ share }) => share)),
@@ -140,7 +140,6 @@ export default async function MapPage({ params, searchParams }: PageProps<'/map/
             scale={scene.scale}
             dots={address(here, ...filterQuery(filter))}
             shades={address(here, ['shade', '1'], ...filterQuery(filter))}
-            you={map.you !== null}
             ring={map.panel.kind === 'point'}
           />
         </div>

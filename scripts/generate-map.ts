@@ -1,5 +1,5 @@
 // `npm run generate-map`: rewrites lib/map/, what the map page draws and counts with (the
-// vault's task "add a events and groups map", merged spec 1 and 2), from the Census Bureau's
+// vault's task "add a events and groups map", Spec, Terms and The map), from the Census Bureau's
 // files, which are public domain:
 //
 // - `states.json`: every state's outline for the whole US (the cartographic file at
@@ -225,8 +225,8 @@ type Region = {
 }
 
 /**
- * The places (merged spec 1.4; design-fable 7.2): each region of ZIP codes that share their
- * first three digits is named after the town that holds most of its people (design-fable had
+ * The places (the Spec's town areas: Terms, 3): each region of ZIP codes that share their
+ * first three digits is named after the town that holds most of its people (an earlier design had
  * the town of its most populous ZIP code area, which names Ann Arbor's region after Taylor and
  * Boston's after Malden, each one large ZIP code area beside a city of several); regions of
  * the same town and state that lie close to each other are one place. Its centre is the middle

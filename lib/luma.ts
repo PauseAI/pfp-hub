@@ -1,5 +1,5 @@
 // Our events, from PFP's public Luma calendar (the vault's task "add a events and groups map",
-// merged spec 5): its iCalendar feed, the address a calendar app subscribes to, read at most
+// Spec, Events): its iCalendar feed, the address a calendar app subscribes to, read at most
 // every 15 minutes. Nothing is entered in the hub. Without `LUMA_CALENDAR_ICS` (local runs, the
 // tests) the events are those of a fixture in the repository, lib/luma-fixture.ics: the feed as
 // it was on 2026-11-29, without its hosts' names. Local work touches no service.
@@ -18,7 +18,7 @@ export type LumaEvent = {
   url: string
   /**
    * Where it is, in person: the venue as Luma words it, if it does, and where that lies. An
-   * event without coordinates is online (merged spec 5.3).
+   * event without coordinates is online (Spec, Events, 2).
    */
   venue: { name: string | null; lat: number; lon: number } | null
 }
@@ -111,7 +111,7 @@ function eventOf(fields: Record<string, string>): LumaEvent | null {
   }
 }
 
-/** The events that are not over at `now`, soonest first (merged spec 5.3). */
+/** The events that are not over at `now`, soonest first (Spec, Events, 2). */
 export function upcoming(events: LumaEvent[], now = new Date()): LumaEvent[] {
   return events
     .filter((event) => (event.end ?? event.start) >= now)
@@ -155,7 +155,7 @@ async function allEvents(fetchFeed: typeof fetch, now: number): Promise<LumaEven
   return kept.events
 }
 
-/** Our upcoming events, soonest first: what the map page shows (merged spec 5). */
+/** Our upcoming events, soonest first: what the map page shows (Spec, Events). */
 export async function listEvents(now = new Date(), fetchFeed = fetch): Promise<LumaEvent[]> {
   return upcoming(await allEvents(fetchFeed, now.getTime()), now)
 }
