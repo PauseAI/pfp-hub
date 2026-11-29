@@ -1,8 +1,10 @@
 # The map page: the prototype
 
-Branch `map-prototype`, worktree `pfp-hub-map`. Nothing here is merged or deployed; `README.md` and `CLAUDE.md` are not updated (that comes after Simon's feedback), so this file is the only description. It is for whoever takes the page on from Simon's feedback, and has read the merged spec (`/tmp/pfp-map/merged-spec.md`).
+Branch `map-prototype`, worktree `pfp-hub-map`. Nothing here is merged or deployed; `README.md` and `CLAUDE.md` are not updated (that comes after Simon's feedback), so this file is the only description. It is for whoever takes the page on from Simon's feedback, and has read the merged spec, which is in the shared vault beside the two designs it was merged from and the screenshots: `other-files/hub map prototype 2026-11-29/hub map prototype, merged spec.md` (where a section below names `/tmp/pfp-map/merged-spec.md`, it is that file). What Simon reads is the vault's task `add a events and groups map`.
 
 Two agents built it. The first laid the foundation: the boundary data and its generator, the geometry, the counts and their access rule, the events, two invented worlds, and a plain page. The second made the page: the layout, the map as it is drawn and moves, the panel, the phone, dark mode, the weight. Sections 2 and 8.11 to 8.27 are the second's; what the first wrote stands where it still holds.
+
+A third agent began a review and was stopped after half an hour, so the page is reviewed in part only, and its findings were never written down. What it fixed is in its four commits (`2196096` to `1741fd1`): a ZIP code area whose internal point lies across a state line is counted in a district of its own state; an event's flag and the box of its day say month and day alone, also in another year; the keyboard stops only at what a view shows; a town's name may stand at a corner of its dot. After it, `d7c942c`: the feedback button is its mark alone on this page, since the panel reaches the corner it floats in (it still lies over whatever of the panel is in that corner, as on a phone). Its script `xb.py`, run after that, goes the same way through the page in Chromium, Firefox and WebKit: hover, the zoom, a district, Back twice, a dot. Not reviewed: the code, the numbers beyond the first fix, the privacy rules, the page without JavaScript, a slow connection.
 
 ## 1. Run it
 
