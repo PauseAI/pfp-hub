@@ -1,11 +1,12 @@
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
 import { cache } from 'react'
-import { getPerson, markActive, type Person } from '@/data/people'
+import { getPerson, markActive, noteOpened, type Person } from '@/data/people'
 import { entersWithoutApplying, inHub } from '@/data/rules'
 import { auth } from './auth'
 import { dayOfDate, hubToday } from './days'
-import { ASKED_FOR, withNext } from './links'
+import { ASKED_FOR, OPENED, withNext } from './links'
 
 /** The request's cookies and nothing else: all Better Auth needs to find the session. */
 export async function sessionHeaders(): Promise<Headers> {
@@ -32,12 +33,24 @@ async function thenBack(path: string): Promise<string> {
 }
 
 /**
+ * Notes the page that this request reads as opened by the person (`noteOpened`): once a
+ * request, and after its response, so that no page waits for it. proxy.ts names the page, of a
+ * page that is read alone: nothing is noted of a form that is sent, nor of a page that the
+ * browser fetches ahead.
+ */
+const opens = cache(async (person: Person): Promise<void> => {
+  const path = (await headers()).get(OPENED)
+  if (path) after(() => noteOpened(person, path))
+})
+
+/**
  * The signed-in person; sends everyone else to the sign-in page, which leads back to the page
- * they asked for.
+ * they asked for. Notes the page they open (`opens`).
  */
 export async function requirePerson(): Promise<Person> {
   const person = await currentPerson()
   if (!person) redirect(await thenBack('/sign-in'))
+  await opens(person)
   return person
 }
 
