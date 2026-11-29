@@ -294,6 +294,40 @@ describe('the forms of Manage', () => {
   })
 })
 
+describe('Template in a project’s Manage (since 2026-11-29)', () => {
+  it('Admin: saves the content, and gives back Template of a project people are in, in Admin', async () => {
+    // Merch has its creator and a member: nobody is in a template (rule 47), and nothing ends.
+    const sent = form({
+      group: merch.id,
+      name: 'Merch',
+      commitment: '',
+      description: 'Shirts and stickers.',
+      resources: '',
+      instructions: '',
+      share: 'private',
+      slug: 'merch',
+      recommended: '',
+      template: 'on',
+      templateLine: 'Template for a merch table',
+      hidden: 'on',
+    })
+    const { to, kept } = await refused(manage.saveManage, sent, admin, '/manage/merch')
+    expect(to).toMatch(/^\/manage\/merch\?error=has-people&kept=[0-9a-f-]+#admin$/)
+    expectGivenBack(kept, sent)
+    // Said in Admin, from the address: the content is saved, and nothing of Admin.
+    expect(kept.said).toEqual([])
+    expect(await prisma.group.findUniqueOrThrow({ where: { id: merch.id } })).toMatchObject({
+      description: 'Shirts and stickers.',
+      template: false,
+      templateLine: '',
+      hidden: false,
+    })
+    expect(await prisma.membership.count({ where: { groupId: merch.id, status: 'member' } })).toBe(
+      2,
+    )
+  })
+})
+
 describe('“Share with” in a project’s Manage (since 2026-11-29)', () => {
   // Manage's form of merch, a collab anybody joins: its content, and who it is shared with.
   const manageForm = (fields: Record<string, string>) =>
@@ -372,6 +406,52 @@ describe('the forms that create', () => {
     const { kept } = await refused(projects.createProject, sent, volunteer, page)
     expectGivenBack(kept, sent)
     expect(kept.said).toEqual(['The template or the team you picked is not yours to use.'])
+  })
+
+  it('a template: gives back one without its kind, and stores nothing', async () => {
+    const sent = form({
+      name: 'Phone bank',
+      description: 'Call your senators.',
+      templateLine: 'Template for an evening of calls',
+      resources: 'The script',
+    })
+    const { to, kept } = await refused(projects.createTemplate, sent, admin, '/templates/new')
+    expect(to).toMatch(/^\/templates\/new\?kept=/)
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['Quest or Collab is not picked.'])
+    expect(await prisma.group.count({ where: { template: true } })).toBe(0)
+  })
+
+  it('a template, of whoever is no admin: says so, and keeps the text', async () => {
+    const sent = form({
+      name: 'Phone bank',
+      kind: 'quest',
+      description: 'Call your senators.',
+      templateLine: '',
+      resources: '',
+    })
+    const { kept } = await refused(projects.createTemplate, sent, volunteer, '/templates/new')
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['Only admins create templates.'])
+    expect(await prisma.group.count({ where: { template: true } })).toBe(0)
+  })
+
+  it('a template, made: hidden, and on to its Manage', async () => {
+    current.person = admin
+    const sent = form({
+      name: 'Phone bank',
+      kind: 'quest',
+      description: '',
+      templateLine: '',
+      resources: '',
+    })
+    expect(await projects.createTemplate(sent).catch((error: Error) => error.message)).toBe(
+      'redirect /manage/phone-bank',
+    )
+    expect(await prisma.group.findUniqueOrThrow({ where: { slug: 'phone-bank' } })).toMatchObject({
+      template: true,
+      hidden: true,
+    })
   })
 
   it('a local group: gives back one without a town', async () => {

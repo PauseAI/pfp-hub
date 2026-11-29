@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readProject } from './projects'
+import { readProject, readTemplate } from './projects'
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData()
@@ -32,5 +32,32 @@ describe('the form that creates a project', () => {
     for (const share of ['team:', 'asheville', 'everyone']) {
       expect(readProject(form({ ...FILLED, share }))).toBeNull()
     }
+  })
+})
+
+describe('the form that creates a template (since 2026-11-29)', () => {
+  it('takes its name, kind, description, line and resources, and nothing of joining or sharing', () => {
+    const sent = form({
+      name: 'Phone bank',
+      kind: 'quest',
+      description: 'Call your senators.',
+      templateLine: '  Template for an evening   of calls. ',
+      resources: '- [Script](https://example.org/script)',
+      join: 'application',
+      share: 'listed',
+    })
+    expect(readTemplate(sent)).toEqual({
+      name: 'Phone bank',
+      kind: 'quest',
+      description: 'Call your senators.',
+      templateLine: 'Template for an evening of calls.',
+      resources: '- [Script](https://example.org/script)',
+    })
+  })
+
+  it('takes none without a name or a kind, and says why', () => {
+    const why: string[] = []
+    expect(readTemplate(form({ name: ' ', kind: 'team' }), why)).toBeNull()
+    expect(why).toEqual(['The name is empty.', 'Quest or Collab is not picked.'])
   })
 })

@@ -9,6 +9,7 @@ import type { Person } from '@/data/people'
 import { setStepDone } from '@/data/progress'
 import {
   createProject as create,
+  createTemplate as makeTemplate,
   endProject as end,
   giveTaskBack as giveBack,
   setTaskDone,
@@ -21,16 +22,17 @@ import { syncRolesLogged } from '@/lib/discord'
 import { forgetGroupInviteTo } from '@/lib/group-invite'
 import { tellAdminsOfRequest } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
-import { groupPath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
+import { groupPath, managePath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
 import { readResult } from '@/lib/manage'
-import { readProject } from '@/lib/projects'
+import { readProject, readTemplate } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
 import { lines, oneLine } from '@/lib/text'
 
 // What a volunteer does in a project or a team from its page (the project ",create hub v2",
 // Spec 12, 14; P 15, 17): join, apply, leave and withdraw; a step's done mark; a collab's
 // tasks; and, for a project, creating it (with the request to list it) and ending it; a later
-// request to list it is sent from its Manage (since 2026-11-29). What only a team has
+// request to list it is sent from its Manage (since 2026-11-29); and an admin's creating a
+// template, which the same form's pieces ask (since 2026-11-29). What only a team has
 // (creating a community, its application to become a local group) is app/teams/actions.ts.
 // Each changes what other pages show too (the cards of Projects): `revalidatePath` makes the
 // browser fetch every page afresh, also on the way back. A form with text that is not saved
@@ -265,6 +267,22 @@ export async function createProject(formData: FormData): Promise<void> {
   if (read.list && !read.team) after(() => tellAdminsOfRequest('listing'))
   revalidatePath('/', 'layout')
   redirect(groupPath(project))
+}
+
+/**
+ * "Create template", on "Create a template" from Resources (rule 47; since 2026-11-29): the
+ * template exists, hidden, and its Manage opens, where its steps or tasks are added. Whoever is
+ * no admin (any more) finds what they typed to copy.
+ */
+export async function createTemplate(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const why: string[] = []
+  const read = readTemplate(formData, why)
+  if (!read) return sendBack(person, formData, why)
+  const template = await makeTemplate(person, read)
+  if (!template) return sendBack(person, formData, ['Only admins create templates.'])
+  revalidatePath('/', 'layout')
+  redirect(managePath(template))
 }
 
 /** "Set to Done" and "Set to Cancelled", below "End project" (rule 35): a past project. */

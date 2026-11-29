@@ -27,9 +27,10 @@ import {
 // `makeLocalGroup` of data/manage.ts (a community's lead, made in Manage or accepted with its
 // application: data/requests.ts); it ends in `undoDecision` (Undo of an acceptance: rejecting someone accepted
 // is Undo, then Reject), in `removeMember` (Remove, beside a member in Manage), in `leave`
-// (Leave, at the foot of the group's page), with the group in `removeGroup`, and every one of
-// a project that is made a template in `updateSettings` of data/manage.ts (rule 30: nobody is
-// in a template; since 2026-11-29). After each the actions bring the person's Discord roles up
+// (Leave, at the foot of the group's page), and with the group in `removeGroup`; that of a
+// project that is made a template no more (since 2026-11-29: `updateSettings` of
+// data/manage.ts makes no template of a project that somebody is in, rule 47, where that
+// morning it ended every membership). After each the actions bring the person's Discord roles up
 // to date (lib/discord.ts). It also ends with the person (data/deletion.ts), whose roles are
 // taken away before. A quest nobody joins has no
 // memberships: whom it enrolls is in it (rule 7); an accepted vacancy makes nobody a member of

@@ -1,6 +1,6 @@
 // How the pages word names, times, distances and links.
 
-import type { Removal } from '@/data/manage'
+import type { InIt, Removal } from '@/data/manage'
 
 /** The first word of a name: how the hub greets. */
 export function firstNameOf(name: string): string {
@@ -114,20 +114,40 @@ const AND = new Intl.ListFormat('en-US')
  */
 export function removalLabel(name: string, removal: Removal): string {
   const { steps, tasks, members, applications, projects } = removal
-  const counts = (
-    [
-      [steps, 'step'],
-      [tasks, 'task'],
-      [members, 'member'],
-      [applications, 'application'],
-      [projects.length, 'project'],
-    ] as const
-  )
-    .filter(([count]) => count > 0)
-    .map(([count, noun]) => `${count} ${noun}${count === 1 ? '' : 's'}`)
+  const counts = counted([
+    [steps, 'step'],
+    [tasks, 'task'],
+    [members, 'member'],
+    [applications, 'application'],
+    [projects.length, 'project'],
+  ])
   const named = projects.map((project) => `“${project}”`).join(', ')
   const lost = counts.length > 0 ? `, with ${AND.format(counts)}${named && `: ${named}`}` : ''
   return `${name}${lost}. It can’t be undone.`
+}
+
+/**
+ * Why Admin's Template was not taken (rule 47; since 2026-11-29): who has a part in the
+ * project, counted, and where a template is made instead: "Not made a template: it has 2
+ * members and 1 application. For a new template, use “Create a template” on Resources." Null
+ * where nobody has.
+ */
+export function notTemplateLabel({ members, applications, tasks }: InIt): string | null {
+  const counts = counted([
+    [members, 'member'],
+    [applications, 'application'],
+    [tasks, 'task', ' that somebody has'],
+  ])
+  if (counts.length === 0) return null
+  return `Not made a template: it has ${AND.format(counts)}. For a new template, use “Create a template” on Resources.`
+}
+
+// Each count that is not 0, with its noun, made plural where it is more than one, and what
+// follows the noun: "3 members", "1 task that somebody has".
+function counted(counts: [number, string, string?][]): string[] {
+  return counts
+    .filter(([count]) => count > 0)
+    .map(([count, noun, after = '']) => `${count} ${noun}${count === 1 ? '' : 's'}${after}`)
 }
 
 /**

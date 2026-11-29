@@ -388,14 +388,19 @@ describe('a project that is listed, and one that is listed no more (Spec 17)', (
     expect(members.get(USER)).toEqual([OTHER_ROLE, discordRoleId])
     expect(roles.size).toBe(2)
 
-    // Made a template in its Manage, which nobody is in (since 2026-11-29): its listing stays as
-    // it was, and carries nothing until it is no template again; the channel stays. Whoever was
-    // in it is no more, and loses the role (the action's `syncRolesLogged` of `left`).
+    // Made a template in its Manage, which nobody is in (since 2026-11-29): not while its member
+    // is in it, who keeps the role; once they have left, which takes the role away, its listing
+    // stays as it was, and carries nothing until it is no template again; the channel stays.
     const admin = await createPerson({ isAdmin: true })
-    const made = await updateSettings(admin, project.id, { template: true })
-    expect(made).toMatchObject({ left: [person.id] })
-    await syncGroupLogged(project.id)
+    expect(await updateSettings(admin, project.id, { template: true })).toBe('has-people')
+    expect(members.get(USER)).toEqual([OTHER_ROLE, discordRoleId])
+    expect(await leave(person, project.slug, 'member')).not.toBeNull()
     await syncRoles(person.id)
+    expect(members.get(USER)).toEqual([OTHER_ROLE])
+    expect(await updateSettings(admin, project.id, { template: true })).toMatchObject({
+      template: true,
+    })
+    await syncGroupLogged(project.id)
     expect(members.get(USER)).toEqual([OTHER_ROLE])
     expect(channels.has(discordChannelId!)).toBe(true)
     // No template again, it carries its role and channel again, with nobody in it to hold them.

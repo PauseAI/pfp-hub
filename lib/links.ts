@@ -79,8 +79,14 @@ export function groupPath(group: { kind: GroupKind; slug: string; template?: boo
 export const TEMPLATES_PATH = '/resources#templates'
 
 /**
- * What stands below /projects/ and /teams/ beside the pages of projects and teams: no
- * project or team gets one of these as its address (lib/manage.ts, `isSlug`).
+ * "Create a template", the admins' form, from Resources' "Templates" (since 2026-11-29): no
+ * template has the address `new` (`RESERVED_SLUGS`).
+ */
+export const NEW_TEMPLATE_PATH = '/templates/new'
+
+/**
+ * What stands below /projects/, /templates/ and /teams/ beside the pages of projects, templates
+ * and teams: no project or team gets one of these as its address (lib/manage.ts, `isSlug`).
  */
 export const RESERVED_SLUGS: readonly string[] = ['browse', 'new', 'past', 'local', 'lead']
 

@@ -10,6 +10,7 @@ import {
   type ProjectSettings,
 } from '@/lib/manage'
 import { soleQuestion } from '@/lib/applications'
+import { notTemplateLabel } from '@/lib/format'
 import type { Kept } from '@/lib/kept'
 import { groupPath } from '@/lib/links'
 import { CheckBox, NOT_BLANK, TextArea, TextField } from './form'
@@ -31,14 +32,21 @@ const NOTICES: Record<string, string> = {
   'unknown-channel': 'The server has no text channel with that link or ID.',
   discord: 'Discord did not answer. Try again.',
 }
-/** Why a value of Admin was not taken, from its address's `?error=`; null for no error it knows. */
-export function noticeOf(error: unknown, group: Joining): string | null {
+/**
+ * Why a value of Admin was not taken, from its address's `?error=`; null for no error it knows.
+ * Template of a project that somebody has a part in says who, counted as they are now (`inIt`).
+ */
+export function noticeOf(
+  error: unknown,
+  group: Joining & { inIt?: ManagedGroup['inIt'] },
+): string | null {
   // After "Create": the group is there, and its lead is not who was named.
   if (error === 'new-lead') {
     return hasLead(group)
       ? `Nobody has signed up with the lead’s email you gave: you lead the ${KIND[group.kind].toLowerCase()} until you make one of its members lead.`
       : null
   }
+  if (error === 'has-people') return group.inIt ? notTemplateLabel(group.inIt) : null
   if (error === 'invalid' && isProject(group.kind)) return NOTICES['invalid-project']
   return typeof error === 'string' && Object.hasOwn(NOTICES, error) ? NOTICES[error] : null
 }

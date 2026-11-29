@@ -37,11 +37,12 @@ manager and taken back, "End project" and its way back; "Make team member" and R
 request to list a project, a forming group's application to become established and an application to lead one, each
 decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a forming group's lead
 named; a national team and a local group added, and someone added to the national team by name; a step's form, opened from the quest's page, a button only Get started's,
-and the reports; and a project, whose first task is added from its page, made a template, hidden, whose Manage then has
-no members and nothing for members, which Projects then
-lists no more, Resources lists as a card marked so, whose page has nobody in it, which the admin's form offers marked so
-and a volunteer has nowhere, and given its line and shown again from there, which the volunteer then has on Resources
-and in his form. And
+and the reports; and a project, whose first task is added from its page, made no template while its creator is in it,
+which Admin says, then made one once she has left, hidden, whose Manage then has no members and nothing for members,
+which Projects then lists no more, Resources lists as a card marked so, whose page has nobody in it, which the admin's
+form offers marked so and a volunteer has nowhere, and given its line and shown again from there, which the volunteer
+then has on Resources and in his form; and a template made by "Create a template" on Resources, hidden, with its first
+step, which a volunteer neither sees nor makes. And
 `journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
 in its form. A local group's invite link is opened signed out, before acceptance (and offered once in) and in the
 hub, where it is declined and then joined from the bar below the top bar; a national team's leads from that bar to its
@@ -206,6 +207,7 @@ PAGES = {
         "/templates/template-flyering",
         "/templates/template-flyering/1",
         "/templates/template-flyering/tasks",
+        "/templates/new",
         "/teams",
         "/teams/greenville",
         "/teams/lead",
@@ -336,11 +338,30 @@ def checks(w, state, path):
             expect(cards.first.get_by_test_id("manage")).to_have_attribute("href", "/manage/template-flyering")
         else:
             expect(w.tid("templates").get_by_test_id("manage")).to_have_count(0)
+        # Below them, "Create a template" for admins alone (rule 47; since 2026-11-29).
+        expect(w.tid("create-template")).to_have_count(1 if state == "admin" else 0)
+        if state == "admin":
+            expect(w.tid("create-template")).to_have_attribute("href", "/templates/new")
         # README, Materials: below the templates the tools, written in code, a small card each that opens its page.
         tools = w.tid("tools").get_by_test_id("tool")
         expect(tools.locator("h3")).to_have_text(["Materials maker", "QR code generator"])
         expect(tools.first.locator("h3 a")).to_have_attribute("href", "/resources/materials")
         expect(tools.nth(1).locator("h3 a")).to_have_attribute("href", "/resources/qr")
+    if path == "/templates/new":
+        # "Create a template" (since 2026-11-29): what "Create a project" asks first, then the line on what it is a
+        # template for and its resources; nothing of a template to copy, joining, sharing or a team. Under the tab
+        # Resources, whose templates Cancel and the crumb lead back to.
+        expect(w.tid("create-template-form")).to_be_visible()
+        expect(w.page.locator("input[name=name]")).to_be_visible()
+        expect(w.tid("kind")).to_be_visible()
+        expect(w.tid("description")).to_be_visible()
+        expect(w.page.locator("input[name=templateLine]")).to_be_visible()
+        expect(w.tid("resources")).to_be_visible()
+        for absent in ("template", "join", "questions", "share"):
+            expect(w.tid(absent)).to_have_count(0)
+        expect(w.tid("create")).to_have_text("Create template")
+        expect(w.tid("cancel")).to_have_attribute("href", "/resources#templates")
+        expect(w.tid("back")).to_have_attribute("href", "/resources#templates")
     if path == "/resources/edit":
         expect(w.tid("manage-section").first).to_be_visible()
         expect(w.tid("add-section")).to_be_visible()
@@ -2323,9 +2344,29 @@ def manage(browser, width, options, shots, errors, emails):
     # 2026-11-28).
     expect(admin.tid("admin").get_by_text("/projects/", exact=True)).to_be_visible()
     expect(admin.tid("share")).to_have_value("private")
-    # Its creator is in it until it is a template (since 2026-11-29).
+    # Its creator is in it: nobody is in a template, so Template is not taken, and Admin says why, with what was typed
+    # there; nothing of Admin is saved, and nobody's part in it ends (rule 47; since 2026-11-29).
     expect(admin.tid("manage-member")).to_have_count(1)
     expect(admin.tid("for-members")).to_be_visible()
+    admin.tid("template").check()
+    admin.tid("hide").check()
+    admin.tid("save").click()
+    expect(admin.page).to_have_url(re.compile(r"/manage/letter-writing-evening\?error=has-people&kept=[0-9a-f-]+#admin$"))
+    expect(admin.tid("admin").get_by_test_id("notice")).to_have_text(
+        "Not made a template: it has 1 member. For a new template, use “Create a template” on Resources."
+    )
+    expect(admin.tid("template")).to_be_checked()
+    expect(admin.tid("hide")).to_be_checked()
+    expect(admin.tid("hidden")).to_have_count(0)
+    expect(admin.tid("manage-member")).to_have_count(1)
+    admin.shot("manage-template-refused")
+    # Once she has left it (Remove beside her, with Template unticked, since every button saves the form first), it is
+    # made one: a project nobody is in stays as it was.
+    admin.tid("template").uncheck()
+    admin.tid("remove-member").locator("summary").click()
+    admin.tid("remove-member-confirm").click()
+    expect(admin.page).to_have_url(URL + "/manage/letter-writing-evening#members")
+    expect(admin.tid("no-members")).to_be_visible()
     admin.tid("template").check()
     admin.tid("hide").check()
     admin.tid("save").click()
@@ -2415,17 +2456,55 @@ def manage(browser, width, options, shots, errors, emails):
     admin.goto("/projects/new")
     admin.tid("template").select_option("letter-writing-evening")
     expect(admin.tid("template-brings")).to_contain_text("Find a room and a date")
+    # "Create a template" below the templates on Resources, the admins' (rule 47; since 2026-11-29): a template at once,
+    # hidden until it is filled in, with nobody in it, which asks nothing of joining or sharing, and on to its Manage,
+    # where its steps are added.
+    admin.goto("/resources")
+    admin.tid("create-template").click()
+    expect(admin.page).to_have_url(URL + "/templates/new")
+    admin.page.locator("input[name=name]").fill("Phone bank")
+    admin.tid("kind").get_by_text("Quest").click()
+    admin.tid("description").fill("An evening of calls to your senators, together.")
+    admin.page.locator("input[name=templateLine]").fill("Template for an evening of calls to Congress.")
+    admin.tid("resources").fill("- [The call script](https://example.org/call-script)")
+    admin.tid("create").click()
+    expect(admin.page).to_have_url(URL + "/manage/phone-bank")
+    expect(admin.tid("hidden")).to_have_text("Hidden")
+    expect(admin.tid("template")).to_be_checked()
+    expect(admin.tid("hide")).to_be_checked()
+    expect(admin.page.locator("input[name=templateLine]")).to_have_value("Template for an evening of calls to Congress.")
+    expect(admin.page.locator("textarea[name=resources]")).to_have_value(
+        "- [The call script](https://example.org/call-script)"
+    )
+    for absent in ("manage-members", "for-members", "applications", "share", "manage-end"):
+        expect(admin.tid(absent)).to_have_count(0)
+    admin.shot("manage-template-created")
+    admin.tid("add-step").click()
+    expect(admin.page).to_have_url(URL + "/manage/phone-bank/step")
+    admin.page.locator("input[name=title]").fill("Find three friends to call with")
+    admin.tid("save-step").click()
+    expect(admin.page).to_have_url(URL + "/manage/phone-bank#steps")
+    expect(admin.tid("manage-step")).to_have_count(1)
+    admin.goto("/resources")
+    created = admin.tid("template").filter(has_text="Phone bank")
+    expect(created.get_by_test_id("hidden")).to_have_text("Hidden")
+    expect(created.get_by_test_id("template-line")).to_have_text("Template for an evening of calls to Congress.")
+    expect(created.locator("h3 a")).to_have_attribute("href", "/templates/phone-bank")
     admin.close()
     # What a volunteer has of it: Manage is not theirs, and the template, live now, stands on Resources, without
-    # Manage, and in their form.
+    # Manage, and in their form; nor do they create a template, or see one that is hidden (since 2026-11-29).
     other = walk("member")
     assert other.context.request.get(URL + "/manage/t-shirts-and-stickers").status == 404
     assert other.context.request.get(URL + "/applications").status == 404
     assert other.context.request.get(URL + "/manage").status == 404
+    assert other.context.request.get(URL + "/templates/new").status == 404
+    assert other.context.request.get(URL + "/templates/phone-bank").status == 404
     other.goto("/resources")
     live = other.tid("template").filter(has_text="Letter-writing evening")
     expect(live.get_by_test_id("template-line")).to_have_text("Template for an evening of letters to Congress.")
     expect(live.get_by_test_id("manage")).to_have_count(0)
+    expect(other.tid("create-template")).to_have_count(0)
+    expect(other.tid("templates")).not_to_contain_text("Phone bank")
     other.goto("/projects/new")
     expect(other.tid("template").locator("option")).to_contain_text(["Letter-writing evening"])
     # He leads Asheville now, an established local group: its Manage is his.

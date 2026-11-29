@@ -444,9 +444,9 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
       expect(slugs(all)).not.toContain('a-talk')
     }
     // Its page is read: whoever manages it has it all but what is kept for members, which a
-    // template keeps nothing of (rule 31; since 2026-11-29), and no part in it. Making one in
-    // its Manage ends whoever's membership it was (managing.test.ts); one that stands in the
-    // data all the same counts for nothing here.
+    // template keeps nothing of (rule 31; since 2026-11-29), and no part in it. Its Manage makes
+    // none of a project that somebody is in (managing.test.ts); a membership that stands in
+    // the data all the same counts for nothing here.
     const page = await getProject(creator, 'a-talk')
     expect(page).toMatchObject({
       membership: null,
@@ -460,6 +460,24 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
     })
     expect(await getProject(admin, 'a-talk')).toMatchObject({ instructions: null })
     expect(page?.tasks.map(({ mine }) => mine)).toEqual([false, false, false])
+    // Nobody applies to a template: one that was joined by application expects and asks nothing
+    // on its page, and keeps both stored, for when it is no template (since 2026-11-29).
+    await prisma.group.update({
+      where: { id: talk.id },
+      data: { byApplication: true, expectations: 'Two evenings', questions: 'Why?' },
+    })
+    expect(await getProject(stranger, 'a-talk')).toMatchObject({
+      expectations: '',
+      questions: '',
+      way: null,
+    })
+    await prisma.group.update({ where: { id: talk.id }, data: { template: false } })
+    expect(await getProject(stranger, 'a-talk')).toMatchObject({
+      expectations: 'Two evenings',
+      questions: 'Why?',
+      way: 'apply',
+    })
+    await prisma.group.update({ where: { id: talk.id }, data: { template: true } })
     // Nor does anybody take, give back or mark one of its tasks.
     expect(await takeTask(creator, open.id)).toBeNull()
     expect(await giveTaskBack(creator, mine.id)).toBeNull()
@@ -741,8 +759,9 @@ describe('rule 33: anyone in the hub creates a project', () => {
         reportQuestion: 'Well?',
       },
     })
+    // A copy is no template: admins alone make one (rule 47).
     const made = await createProject(stranger, { ...NEW, template: 'template-quest' })
-    expect(made).toMatchObject({ kind: 'quest' })
+    expect(made).toMatchObject({ kind: 'quest', template: false })
     expect(await getProject(stranger, made!.slug)).toMatchObject({
       kind: 'quest',
       commitment: 'A morning',
@@ -794,6 +813,7 @@ describe('rule 33: anyone in the hub creates a project', () => {
       team: { slug: 'comms' },
       listing: false,
       invites: false,
+      template: false,
     })
     expect(await prisma.request.count()).toBe(0)
   })

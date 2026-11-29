@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { createProject } from '@/app/projects/actions'
+import { createProject, createTemplate } from '@/app/projects/actions'
 import type { Template } from '@/data/projects'
 import type { Kept } from '@/lib/kept'
 import { SHARE } from '@/lib/projects'
@@ -74,35 +74,7 @@ export function ProjectForm({
           picked={start?.slug}
         />
       )}
-      <TextField
-        name="name"
-        label={PROJECT_TEXTS.name}
-        defaultValue={start?.name ?? ''}
-        kept={kept}
-        required
-        pattern={NOT_BLANK}
-      />
-      <Choice
-        name="kind"
-        legend="Quest or Collab"
-        options={{
-          quest: `${KIND.quest}: everyone goes through the same steps`,
-          collab: `${KIND.collab}: people work on one goal`,
-        }}
-        defaultValue={start?.kind ?? null}
-        kept={kept}
-        hidden={start !== undefined}
-        testId="kind"
-      />
-      <TextArea
-        name="description"
-        label={PROJECT_TEXTS.description}
-        defaultValue={start?.description ?? ''}
-        kept={kept}
-        rows={3}
-        markdown
-        testId="description"
-      />
+      <Start template={start} kept={kept} />
       <div className="group flex flex-col gap-5">
         <Choice
           name="join"
@@ -128,6 +100,103 @@ export function ProjectForm({
       <FormActions>
         <button className={button.primary} data-testid="create">
           Create project
+        </button>
+        <Link href={back} className={`${quietAction} px-1.5`} data-testid="cancel">
+          Cancel
+        </Link>
+      </FormActions>
+    </form>
+  )
+}
+
+/**
+ * What the forms that create a project and a template ask first (lib/projects.ts, `readStart`):
+ * a name, Quest or Collab, a description. A template that is picked (`template`) fills them in,
+ * and its kind is out of sight: a copy gets the template's.
+ */
+function Start({ template, kept }: { template?: Template; kept?: Kept | null }) {
+  return (
+    <>
+      <TextField
+        name="name"
+        label={PROJECT_TEXTS.name}
+        defaultValue={template?.name ?? ''}
+        kept={kept}
+        required
+        pattern={NOT_BLANK}
+      />
+      <Choice
+        name="kind"
+        legend="Quest or Collab"
+        options={{
+          quest: `${KIND.quest}: everyone goes through the same steps`,
+          collab: `${KIND.collab}: people work on one goal`,
+        }}
+        defaultValue={template?.kind ?? null}
+        kept={kept}
+        hidden={template !== undefined}
+        testId="kind"
+      />
+      <TextArea
+        name="description"
+        label={PROJECT_TEXTS.description}
+        defaultValue={template?.description ?? ''}
+        kept={kept}
+        rows={3}
+        markdown
+        testId="description"
+      />
+    </>
+  )
+}
+
+/** The texts of the form that creates a template, by name, with their labels (`NotSaved`). */
+export const TEMPLATE_TEXTS = {
+  name: PROJECT_TEXTS.name,
+  description: PROJECT_TEXTS.description,
+  templateLine: 'What it is a template for',
+  resources: 'Resources',
+}
+
+/**
+ * "Create a template", the admins' (rule 47; since 2026-11-29), from Resources' "Templates":
+ * what "Create a project" asks first (`Start`), then what only a template has, the line on what
+ * it is a template for, which its card on Resources shows, and its resources, which a copy
+ * gets. Nothing of who it is shared with, its team or how it is joined: nobody joins a
+ * template. "Create template" makes it hidden, and opens its Manage, where its steps or tasks
+ * are added. `back` is where Cancel leads. One that was not saved comes back as it was sent
+ * (`kept`, lib/kept.ts).
+ */
+export function TemplateForm({ back, kept }: { back: string; kept?: Kept | null }) {
+  return (
+    <form
+      action={createTemplate}
+      className="flex flex-col gap-5 panel p-[18px] sm:p-6"
+      data-testid="create-template-form"
+    >
+      <Refused kept={kept} />
+      <SizeCheck />
+      <Start kept={kept} />
+      <TextField
+        name="templateLine"
+        label={TEMPLATE_TEXTS.templateLine}
+        defaultValue=""
+        kept={kept}
+        optional
+      />
+      <TextArea
+        name="resources"
+        label={TEMPLATE_TEXTS.resources}
+        defaultValue=""
+        kept={kept}
+        optional
+        rows={4}
+        markdown
+        testId="resources"
+      />
+      <FormActions>
+        <button className={button.ink} data-testid="create">
+          Create template
         </button>
         <Link href={back} className={`${quietAction} px-1.5`} data-testid="cancel">
           Cancel
