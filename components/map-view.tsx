@@ -707,8 +707,8 @@ function Scene({ scene }: { scene: MapScene }) {
 
   // The towns' names, in a zoomed view: the largest first, beside their dot, below or above
   // it, or at one of its corners, where no flag, no other dot and no other name stands. (The
-  // corners are for a city whose sides its neighbours, its flag and the viewer's own spot take:
-  // the largest dot of a view around the viewer would otherwise stand without its name.)
+  // corners are for a city whose sides its neighbours and its flags take: the largest dot of a
+  // view around the viewer would otherwise stand without its name.)
   const labels = dots
     .filter((dot) => scene.kind !== 'us' && (scene.kind === 'point' || focus === dot.state))
     // With the shading, the viewer's own mark is no dot of so many: it has no name.

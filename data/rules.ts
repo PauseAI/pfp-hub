@@ -327,9 +327,9 @@ import type { Person } from './people'
  *     who, and never per ZIP code: who is where the map says of the members alone, as People
  *     did (6), with their town, and their miles in steps of 5, from the reader's own ZIP code
  *     as from any other point, on a profile too (`personMiles` of lib/zip.ts), a list of them
- *     in the order of those miles; a local group stands at the centre of its town's area, not at its ZIP
- *     code, which of an older one is its creator's; and nobody is told their district, which a
- *     ZIP code does not say.
+ *     in the order of those miles; a local group stands at the centre of its town's area, not
+ *     at its ZIP code, which of an older one is its creator's; and nobody is told their
+ *     district, which a ZIP code does not say.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
