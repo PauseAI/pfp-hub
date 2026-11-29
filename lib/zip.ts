@@ -75,16 +75,28 @@ const EARTH_RADIUS_MI = 3958.8
 const radians = (degrees: number) => (degrees * Math.PI) / 180
 
 /**
- * Miles between two ZIP codes as the crow flies, from the middle of one area to the middle of
- * the other (Spec 9); null if either is in no region the Census knows.
+ * Where a ZIP code lies, as latitude and longitude: the internal point of its area, or of one
+ * without an area of its own the middle of its region; null in no region the Census knows.
  */
-export function milesBetween(zipA: string, zipB: string): number | null {
-  const a = centroids[zipA] ?? regionOf(zipA.slice(0, 3))
-  const b = centroids[zipB] ?? regionOf(zipB.slice(0, 3))
-  if (!a || !b) return null
+export function pointOfZip(zip: string): [lat: number, lon: number] | null {
+  const point = centroids[zip] ?? regionOf(zip.slice(0, 3))
+  return point ? [point[0], point[1]] : null
+}
+
+/** Miles between two spots, each a latitude and a longitude, as the crow flies. */
+export function milesApart(a: readonly number[], b: readonly number[]): number {
   const [latA, latB] = [radians(a[0]), radians(b[0])]
   const half =
     Math.sin((latB - latA) / 2) ** 2 +
     Math.cos(latA) * Math.cos(latB) * Math.sin(radians(b[1] - a[1]) / 2) ** 2
   return 2 * EARTH_RADIUS_MI * Math.asin(Math.sqrt(half))
+}
+
+/**
+ * Miles between two ZIP codes as the crow flies, from the middle of one area to the middle of
+ * the other (Spec 9); null if either is in no region the Census knows.
+ */
+export function milesBetween(zipA: string, zipB: string): number | null {
+  const [a, b] = [pointOfZip(zipA), pointOfZip(zipB)]
+  return a && b ? milesApart(a, b) : null
 }

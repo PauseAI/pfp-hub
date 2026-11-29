@@ -74,6 +74,25 @@ export function eventDayLabel(day: string, today?: string): string {
 }
 
 /**
+ * When one of our events starts, by the clock where it is: its day as `eventDayLabel` says one,
+ * "Sat, Dec 5", and its hour with the zone, "12:00 PM EST".
+ */
+export function eventStartLabels(
+  start: Date,
+  timeZone: string,
+  today?: string,
+): { day: string; time: string } {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone }).format(start)
+  const time = start.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone,
+    timeZoneName: 'short',
+  })
+  return { day: eventDayLabel(day, today), time }
+}
+
+/**
  * When a task is due (the vault's project ",get protest project template live on the hub",
  * Spec 18), as an event's day is said: "Due Thu, Dec 3".
  */

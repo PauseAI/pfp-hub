@@ -66,6 +66,7 @@ import {
   setManager,
   undoDecision,
 } from './memberships'
+import { getMap } from './map'
 import { getPerson, markActive, type Person } from './people'
 import { prisma } from './prisma'
 import { getProfile, listPeople, updateOwnProfile } from './profiles'
@@ -202,6 +203,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     leave: (person) => leave(person, open.slug, 'member'),
     getProfile: (person) => getProfile(person, member.id),
     listPeople: (person) => listPeople(person),
+    // The map of the whole US (rule 53).
+    getMap: (person) => getMap(person, { kind: 'us' }),
     // The step asks for a report: with one, as a member would send it.
     setStepDone: (person) => setStepDone(person, stepId, true, 'My report'),
     listFeedback: (person) => listFeedback(person),

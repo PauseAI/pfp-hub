@@ -46,6 +46,13 @@ export const env = {
     if (!clientId || !clientSecret || !botToken || !guildId) return null
     return { clientId, clientSecret, botToken, guildId }
   },
+  /**
+   * The iCalendar feed of our public Luma calendar, whose events the map shows; without it,
+   * those of a fixture in the repository (lib/luma.ts).
+   */
+  get LUMA_CALENDAR_ICS(): string | undefined {
+    return process.env.LUMA_CALENDAR_ICS || undefined
+  },
   /** The hub is public: `join` welcomes each new signup (Spec 5). Set only by the launch. */
   get HUB_LIVE(): boolean {
     return process.env.HUB_LIVE === 'true'

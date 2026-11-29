@@ -277,6 +277,19 @@ import type { Person } from './people'
  *     not, as anyone does. Their browser keeps it for 30 days, one group at a time; joining
  *     the group, or saying no, forgets it.
  *
+ * The map (data/map.ts, lib/map.ts; the vault's task "add a events and groups map"), tested in
+ * map.test.ts:
+ *
+ * 53. Anyone in the hub reads how many people have signed up, and how many of them are in the
+ *     hub: in all, per state, per congressional district and per place (a town's area, of
+ *     several ZIP codes). Counted is whoever has a ZIP code in a state and has confirmed their
+ *     email address or is in the hub, those outside the hub among them. Numbers, never who, and
+ *     never per ZIP code: who is where the map says of whoever is in the hub alone, as People
+ *     does (6), with their town, and their miles from any point but the reader's own ZIP code
+ *     in steps of 5; a local group stands at its place's centre, not at its ZIP code, which of
+ *     a forming one is its creator's; and nobody is told their district, which a ZIP code does
+ *     not say.
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).

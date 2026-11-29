@@ -18,14 +18,18 @@ import { Act } from './joining'
 import { ThemeSwitch } from './theme-switch'
 import { button, ExternalMark, quietAction, textLink } from './ui'
 
-/** The tabs of the top bar, in their order, each at its address (P; Spec 21). */
+/**
+ * The tabs of the top bar, in their order, each at its address (P; Spec 21). Map stands where
+ * People stood (the vault's task "add a events and groups map", merged spec 6.1): People's
+ * pages, which the map's panel leads to, stand under it.
+ */
 export const TABS = {
   projects: 'Projects',
   teams: 'Teams',
-  people: 'People',
+  map: 'Map',
   resources: 'Resources',
 } as const
-export type Tab = keyof typeof TABS
+export type Tab = keyof typeof TABS | 'people'
 
 /**
  * The frame of every page, signed in or not: the top bar and the page's column, `wide` for the
@@ -61,6 +65,7 @@ export async function HubFrame({
   const invite = inside ? await groupInvite() : null
   const invitation = invite ? await invitedTo(person!, invite) : null
   const column = wide ? 'max-w-[1040px]' : 'max-w-[800px]'
+  const current = tab === 'people' ? 'map' : tab
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-10 bg-paper">
@@ -87,9 +92,9 @@ export async function HubFrame({
                 <Link
                   key={page}
                   href={`/${page}`}
-                  aria-current={page === tab ? 'page' : undefined}
+                  aria-current={page === current ? 'page' : undefined}
                   className={`flex items-center px-1 py-2.5 text-base font-bold ${
-                    page === tab ? 'text-red' : 'hover:text-red'
+                    page === current ? 'text-red' : 'hover:text-red'
                   }`}
                   data-testid={`tab-${page}`}
                 >
