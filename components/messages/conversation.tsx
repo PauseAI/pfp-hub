@@ -148,8 +148,12 @@ function NotifyChoice({
                   }}
                   className="size-4 accent-[var(--color-blue)]"
                 />
-                {NOTIFY[value].long}
-                {value === 'mentions' && <span className="font-normal text-muted">(default)</span>}
+                <span>
+                  {NOTIFY[value].long}
+                  {value === 'mentions' && (
+                    <span className="font-normal whitespace-nowrap text-muted"> (default)</span>
+                  )}
+                </span>
               </label>
             ))}
           </div>

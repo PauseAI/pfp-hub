@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { button, Stamp, textLink } from '@/components/ui'
 import { clockLabel, dayLabel, firstNameOf, initialsOf, webLink } from '@/lib/format'
 import { groupPage, personPage, taskPage } from '@/lib/links'
@@ -269,7 +269,8 @@ export function MessageItem({
   replies?: { count: number; unread: number; last: Message; who: PersonId[] }
   inThread?: boolean
 }) {
-  const [menu, setMenu] = useState(false)
+  // Where the menu opens: below its button, or above it in the window's lower half.
+  const [menu, setMenu] = useState<CSSProperties | null>(null)
   const [editing, setEditing] = useState(false)
   if (message.hub)
     return <HubLine message={message} conversation={conversation} actions={actions} />
@@ -398,7 +399,15 @@ export function MessageItem({
       </div>
       <button
         type="button"
-        onClick={() => setMenu(true)}
+        onClick={(event) => {
+          const box = event.currentTarget.getBoundingClientRect()
+          const right = window.innerWidth - box.right
+          setMenu(
+            box.bottom > window.innerHeight / 2
+              ? { right, bottom: window.innerHeight - box.top + 4 }
+              : { right, top: box.bottom + 4 },
+          )
+        }}
         className="absolute top-1.5 right-3 grid size-8 cursor-pointer place-items-center rounded-control border border-line bg-paper text-lg opacity-0 group-hover:opacity-100 focus:opacity-100 pointer-coarse:border-transparent pointer-coarse:bg-transparent pointer-coarse:text-muted pointer-coarse:opacity-100"
         aria-label="Message menu"
         data-testid="message-menu"
@@ -406,7 +415,7 @@ export function MessageItem({
         <Icon name="more" />
       </button>
       {menu && (
-        <Menu close={() => setMenu(false)}>
+        <Menu at={menu} close={() => setMenu(null)}>
           <div className="flex justify-between gap-1 border-b border-line px-2 pb-2">
             {REACTIONS.map((reaction) => (
               <button
@@ -414,7 +423,7 @@ export function MessageItem({
                 type="button"
                 onClick={() => {
                   actions.react(message, reaction)
-                  setMenu(false)
+                  setMenu(null)
                 }}
                 className="grid size-9 cursor-pointer place-items-center rounded-control text-xl hover:bg-paper-2"
                 aria-label={`React ${reaction}`}
@@ -449,12 +458,21 @@ export function MessageItem({
   )
 }
 
-function Menu({ close, children }: { close: () => void; children: ReactNode }) {
+function Menu({
+  at,
+  close,
+  children,
+}: {
+  at: CSSProperties
+  close: () => void
+  children: ReactNode
+}) {
   return (
     <>
       <div className="fixed inset-0 z-20" onClick={close} aria-hidden="true" />
       <div
-        className="absolute top-10 right-3 z-30 w-[300px] max-w-[calc(100vw-32px)] panel py-2 shadow-xl"
+        className="fixed z-30 w-[300px] max-w-[calc(100vw-32px)] panel py-2 shadow-xl"
+        style={at}
         onClick={close}
         role="menu"
         data-testid="menu"
