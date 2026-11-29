@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-// What the map's panel does when a selection changes it (the vault's task "add a events and
-// groups map"; the review of 2026-11-29, Not fixed, 3 and 10). The page below /map is mounted
-// anew for every selection (Next keys it by the path), so the link that was clicked or entered
-// is gone with the old page, and the keyboard's focus with it: the next Tab started at the top
-// bar again. And while the next page is on its way, the map has already zoomed there, but the
-// panel still says the old selection.
+// What the map's panel does when a selection changes it, or "Show 50 more" its people (the
+// vault's task "add a events and groups map"; the review of 2026-11-29, Not fixed, 3 and 10).
+// The page below /map is mounted anew for every selection (Next keys it by the path), so the
+// link that was clicked or entered is gone with the old page, and the keyboard's focus with
+// it: the next Tab started at the top bar again. And while the next page is on its way, the
+// map has already zoomed there, but the panel still says the old selection.
 
 /** Whether an address is a view of the map. */
 const isView = (path: string) => path === '/map' || path.startsWith('/map/')
@@ -99,5 +99,36 @@ export function PanelTitle({
     <h1 ref={title} id="map-title" tabIndex={-1} className={className}>
       {children}
     </h1>
+  )
+}
+
+/**
+ * The panel's people, as a list (Spec, People, 4). "Show 50 more" adds its rows where the link
+ * stood, and the focus goes to the first of them: the link itself is then below them, or gone
+ * with the last ones, and the keyboard's focus with it. The page does not scroll for it.
+ * `shown`: how many rows the address asks for.
+ */
+export function PeopleRows({
+  shown,
+  className,
+  children,
+}: {
+  shown: number
+  className: string
+  children: ReactNode
+}) {
+  const list = useRef<HTMLUListElement>(null)
+  const before = useRef(shown)
+  useEffect(() => {
+    if (shown > before.current) {
+      const first = list.current?.children[before.current]?.querySelector('a')
+      first?.focus({ preventScroll: true })
+    }
+    before.current = shown
+  }, [shown])
+  return (
+    <ul ref={list} className={className}>
+      {children}
+    </ul>
   )
 }

@@ -8,7 +8,7 @@ import { AT_LEAST, filters, passes, SHOWN, type PeopleFilter } from '@/lib/peopl
 import { INTERESTS } from '@/lib/profile'
 import { FilterForm, FilterMenu } from './filter-form'
 import { Icon } from './icon'
-import { PanelFrame, PanelTitle } from './map-arrival'
+import { PanelFrame, PanelTitle, PeopleRows } from './map-arrival'
 import { Initials, StandingStamp } from './person'
 import { AccessBadge, JoinTeam } from './team-card'
 import { button, ExternalMark, textLink } from './ui'
@@ -404,11 +404,11 @@ function People({
           {filters(filter) ? 'Nobody matches these filters.' : 'No members here yet.'}
         </p>
       )}
-      <ul className="flex flex-col">
+      <PeopleRows shown={shown} className="flex flex-col">
         {passing.slice(0, shown).map((person) => (
           <PersonRow key={person.id} person={person} fromYou={fromYou} />
         ))}
-      </ul>
+      </PeopleRows>
       {rest > 0 &&
         (shown < SHOWN.most ? (
           <Link
