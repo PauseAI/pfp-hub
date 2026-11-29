@@ -45,7 +45,8 @@ export type Tab = keyof typeof TABS | 'people'
  * their profile, right of the switch; and below the bar, while there is one, the announcement
  * an admin set (`/announcement`, which its Edit opens for admins), and below it the local group
  * whose invite link they opened, to join or not (rule 52; since 2026-11-29). Whoever is signed in, in
- * the hub or before it, has the feedback button in the bottom right corner. At the foot of
+ * the hub or before it, has the feedback button in the bottom right corner (on the map's `full`
+ * width its mark alone, as on a phone: the panel reaches that corner). At the foot of
  * every page, at the bottom of the window however short the page, the website's privacy page:
  * small and in grey, so that it draws no eye; it stands on the line of the feedback button, at
  * the other end, so that the button covers nothing.
@@ -148,7 +149,7 @@ export async function HubFrame({
           </a>
         </div>
       </footer>
-      {person && <FeedbackButton />}
+      {person && <FeedbackButton compact={full} />}
     </div>
   )
 }

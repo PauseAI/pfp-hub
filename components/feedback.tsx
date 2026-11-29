@@ -25,7 +25,11 @@ const NOTICE: Record<Exclude<FeedbackState, 'sent' | null>['refused'], string> =
 const FEEDBACK =
   'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-line-strong bg-paper py-2.5 leading-tight font-bold text-ink hover:bg-paper-2'
 
-export function FeedbackButton() {
+/**
+ * `compact`: its mark alone at every width, as on a phone. For the page that fills the window
+ * (the map), whose panel reaches the corner: the word would lie over the panel's buttons.
+ */
+export function FeedbackButton({ compact = false }: { compact?: boolean }) {
   // A new form each time it is closed: what was sent or said is gone when it opens again.
   const [round, setRound] = useState(0)
   return (
@@ -33,12 +37,12 @@ export function FeedbackButton() {
       <button
         type="button"
         popoverTarget="feedback"
-        className={`${FEEDBACK} fixed right-3 bottom-3 z-20 px-3 shadow-[0_2px_8px_rgba(14,17,22,0.18)] sm:right-5 sm:bottom-5 sm:px-[18px]`}
+        className={`${FEEDBACK} fixed right-3 bottom-3 z-20 px-3 shadow-[0_2px_8px_rgba(14,17,22,0.18)] sm:right-5 sm:bottom-5 ${compact ? '' : 'sm:px-[18px]'}`}
         aria-label="Feedback"
         data-testid="feedback-button"
       >
         <Icon name="message" />
-        <span className="hidden sm:inline">Feedback</span>
+        {!compact && <span className="hidden sm:inline">Feedback</span>}
       </button>
       <div
         id="feedback"
