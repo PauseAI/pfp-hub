@@ -6,7 +6,6 @@ import { flagDay, MapPanel } from '@/components/map-panel'
 import { MapView, type MapArea, type MapScene } from '@/components/map-view'
 import { getMap, type AreaRow, type MapData } from '@/data/map'
 import { membersLabel } from '@/lib/format'
-import { NEARBY_MILES } from '@/lib/links'
 import { inView, mapPath, selectionAt, STATES } from '@/lib/map'
 import { filterOf, filterQuery, shownOf } from '@/lib/people-filter'
 import { insetOf, insetOfState } from '@/lib/projection'
@@ -69,18 +68,7 @@ function sceneOf(map: MapData, shading: boolean, query: string): MapScene {
       y: event.y!,
       path: event.path!,
     })),
-    you: you && {
-      id: 'you',
-      name: 'You',
-      facts: [you.town, `${membersLabel(you.members)} within ${NEARBY_MILES} miles`]
-        .filter(Boolean)
-        .join(' · '),
-      state: '',
-      x: you.spot.x,
-      y: you.spot.y,
-      path: you.path,
-      inset: insetOf(you.spot.lat, you.spot.lon),
-    },
+    you: you && { place: you.place, path: you.path },
     ring: point ? point.ring.d : null,
     selected: point && {
       kind: point.of,

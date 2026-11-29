@@ -30,7 +30,7 @@ import { FRAME, insetOfState, type Inset } from '@/lib/projection'
 
 // The map (the vault's task "add a events and groups map", Spec, The map): one `<svg>` of the
 // states, the districts of the state in view, the members as a dot per town area or as the
-// areas' shading, the local groups, the events, the viewer's own spot ("You") and a point's
+// areas' shading, the local groups, the events, the viewer's own dot ("You") and a point's
 // 50-mile ring, in the view of the selection. Everything in it that can be clicked is
 // a link to that thing's own view, so the page works without this file's script: the server
 // draws the same svg. With it, the browser draws the next view itself from the page's numbers
@@ -78,8 +78,12 @@ export type MapScene = {
   groups: (MapMark & { open: boolean })[]
   /** `day` is the flag's: "Dec 5". */
   events: (MapMark & { day: string })[]
-  /** The viewer's own ZIP code: the mark "You", which opens their own view. */
-  you: (MapMark & { inset: Inset }) | null
+  /**
+   * The viewer's own dot (Spec, The map, 3): the town area's (`place`) that they are counted
+   * in, which is drawn differently, says "You" and opens their own view (`path`). Nothing
+   * stands at their ZIP code.
+   */
+  you: { place: string; path: string } | null
   /** The selected point's ring of 50 miles: the only ring there is. */
   ring: string | null
   /** The selected point, by its kind: a place's id, a local group's or an event's, or "you". */
@@ -302,8 +306,8 @@ const FLAG = { height: 18, tip: 6 }
 
 /**
  * A flag: a pill for an event's day, or for "You", and a tip of some length that ends at the
- * venue or at the viewer's own spot, above it or below. `small` is an event's flag without its
- * day, for the whole US on a phone.
+ * venue or at the edge of the viewer's own dot, above it or below. `small` is an event's flag
+ * without its day, for the whole US on a phone.
  */
 function flagPath(width: number, up: boolean, tip: number, small = false): string {
   const [half, side] = [width / 2, up ? -1 : 1]
@@ -585,15 +589,22 @@ function Scene({ scene }: { scene: MapScene }) {
   const moved = before.view !== null
   const faded = (code: string) => dim !== null && code !== dim
   const wasFaded = (code: string) => before.dim !== null && code !== before.dim
+  const chosen = (kind: 'place' | 'group' | 'event' | 'you', id: string) =>
+    scene.selected?.kind === kind && scene.selected.id === id
+  // The members as dots, or, with the shading, as the areas' fills: then the dots that stand
+  // are the selected town area's own, which marks the middle of its ring, and the viewer's
+  // own, "You" (Spec, The map, 3), which then is a mark at its town's centre, of one member's
+  // size, since the shading is what says how many there are.
+  const mine = (dot: Dot) => dot.id === scene.you?.place
+  const drawn = shading
+    ? scene.dots.filter((dot) => chosen('place', dot.id) || mine(dot))
+    : scene.dots
+  const sizeOf = (dot: Dot) =>
+    dotRadius(shading && !chosen('place', dot.id) ? 1 : dot.members, scene.largest)
   // A dot's radius on the screen in this view (`--m` of `map-spot` in globals.css says the same
   // to the browser): smaller on a small map, larger the further the view is zoomed in.
   const grow = Math.min(1, Math.max(0.7, ppu)) * growth(view)
-  const radius = (dot: Dot) => dotRadius(dot.members, scene.largest) * grow
-  // The members as dots, or, with the shading, as the areas' fills: then the one dot that
-  // stands is the selected town area's own, which marks the middle of its ring.
-  const chosen = (kind: 'place' | 'group' | 'event' | 'you', id: string) =>
-    scene.selected?.kind === kind && scene.selected.id === id
-  const drawn = shading ? scene.dots.filter(({ id }) => chosen('place', id)) : scene.dots
+  const radius = (dot: Dot) => sizeOf(dot) * grow
   const dotAt = new Map(drawn.map((dot) => [`${dot.x} ${dot.y}`, dot]))
   const seen = (x: number, y: number) =>
     x >= view.x && x <= view.x + view.width && y >= view.y && y <= view.y + view.height
@@ -645,25 +656,46 @@ function Scene({ scene }: { scene: MapScene }) {
 
   // The flags, the viewer's own ("You") first, then the events': above the spot; below it where
   // that would cover something; and where both would, a pill's height further out, so that a
-  // rally in the viewer's own town stands over "You", not on it. Where the spot lies in a
-  // town's dot, the pill stands clear of the dot, on a longer tip.
+  // rally in the viewer's own town stands over "You", not on it. Where an event's spot lies in
+  // a town's dot, the pill stands clear of the dot, on a longer tip. "You" stands on the
+  // viewer's own dot: its tip ends at the dot's edge (`lift`: how far that is from the middle).
+  const own = drawn.find(mine)
+  // No flag and no name stands on the viewer's own dot or its ring.
+  if (own && seen(own.x, own.y)) {
+    const [[x, y], r] = [screen(own.x, own.y), radius(own) + 4.5]
+    taken.push([x - r, y - r, x + r, y + r])
+  }
   const pins = [
-    ...(scene.you ? [{ ...scene.you, day: 'You', you: true }] : []),
-    ...scene.events.map((event) => ({ ...event, inset: insetOfState(event.state), you: false })),
+    ...(own && scene.you
+      ? [
+          {
+            ...{ id: 'you', name: '', facts: '', path: scene.you.path, x: own.x, y: own.y },
+            day: 'You',
+            inset: insetOfState(own.state),
+            lift: px(radius(own) + 5.5),
+          },
+        ]
+      : []),
+    ...scene.events.map((event) => ({ ...event, inset: insetOfState(event.state), lift: 0 })),
   ]
   const flags = pins.map((event) => {
     const [x, y] = screen(event.x, event.y)
     const width = widthOf(event.day) + 16
-    const under = bySize.find(({ spot, r }) => Math.hypot(spot[0] - x, spot[1] - y) < r)
+    const under =
+      event.lift === 0
+        ? bySize.find(({ spot, r }) => Math.hypot(spot[0] - x, spot[1] - y) < r)
+        : undefined
     const tipOf = (up: boolean, out: number) =>
       (under
         ? Math.max(FLAG.tip, (up ? y - under.spot[1] : under.spot[1] - y) + under.r + 3)
         : FLAG.tip) +
       out * (FLAG.height + 2)
-    const rect = (up: boolean, out: number): Rect =>
-      up
-        ? [x - width / 2, y - tipOf(up, out) - FLAG.height, x + width / 2, y - tipOf(up, out)]
-        : [x - width / 2, y + tipOf(up, out), x + width / 2, y + tipOf(up, out) + FLAG.height]
+    const rect = (up: boolean, out: number): Rect => {
+      const near = event.lift + tipOf(up, out)
+      return up
+        ? [x - width / 2, y - near - FLAG.height, x + width / 2, y - near]
+        : [x - width / 2, y + near, x + width / 2, y + near + FLAG.height]
+    }
     const sides = [0, 1, 2].flatMap((out) => [
       { up: true, out },
       { up: false, out },
@@ -679,6 +711,8 @@ function Scene({ scene }: { scene: MapScene }) {
   // the largest dot of a view around the viewer would otherwise stand without its name.)
   const labels = dots
     .filter((dot) => scene.kind !== 'us' && (scene.kind === 'point' || focus === dot.state))
+    // With the shading, the viewer's own mark is no dot of so many: it has no name.
+    .filter((dot) => !shading || chosen('place', dot.id))
     .sort((a, b) => b.members - a.members)
     .slice(0, scene.kind === 'point' ? 60 : 24)
     .flatMap((dot) => {
@@ -836,21 +870,27 @@ function Scene({ scene }: { scene: MapScene }) {
 
             <g data-testid={inset === 'lower48' ? 'map-dots' : undefined}>
               {within(drawn)
-                // The large ones first, so that a small one beside them can be hit.
-                .sort((a, b) => b.members - a.members)
+                // The large ones first, so that a small one beside them can be hit; the
+                // viewer's own last, over its neighbours.
+                .sort((a, b) => Number(mine(a)) - Number(mine(b)) || b.members - a.members)
                 .map((dot) => {
-                  const r = dotRadius(dot.members, scene.largest)
+                  const r = sizeOf(dot)
+                  // The viewer's own dot (Spec, The map, 3): it says "You" and opens their own
+                  // view, not the town area's.
+                  const you = mine(dot) ? scene.you : null
+                  const town = `${dot.name}, ${dot.state}`
+                  const selected = chosen('place', dot.id) || (you !== null && chosen('you', 'you'))
                   return (
                     <Link
                       key={dot.id}
-                      href={href(dot.path)}
+                      href={href(you ? you.path : dot.path)}
                       prefetch={false}
-                      className={`map-px map-spot ${faded(dot.state) ? 'is-far' : ''}`}
+                      className={`map-px map-spot ${you ? 'is-you' : ''} ${faded(dot.state) ? 'is-far' : ''}`}
                       style={at(dot.x, dot.y)}
                       tabIndex={tabStop(seen(dot.x, dot.y))}
-                      aria-label={`${dot.name}, ${dot.state}: ${members(dot.members)}`}
-                      aria-current={chosen('place', dot.id) ? 'page' : undefined}
-                      data-tip={`${dot.name}, ${dot.state}`}
+                      aria-label={`${you ? 'You: ' : ''}${town}: ${members(dot.members)}`}
+                      aria-current={selected ? 'page' : undefined}
+                      data-tip={you ? `You · ${town}` : town}
                       data-facts={members(dot.members)}
                       data-testid={`dot-${dot.id}`}
                     >
@@ -858,8 +898,8 @@ function Scene({ scene }: { scene: MapScene }) {
                         <circle r={px(reach.get(dot)! / grow)} className="map-hit" />
                       )}
                       <circle r={r} className="map-dot" />
-                      {chosen('place', dot.id) && (
-                        <circle r={r + 3.5 / grow} className="map-chosen" />
+                      {(you || chosen('place', dot.id)) && (
+                        <circle r={px(r + 3.5 / grow)} className="map-chosen" />
                       )}
                     </Link>
                   )
@@ -925,45 +965,70 @@ function Scene({ scene }: { scene: MapScene }) {
               {flags
                 .filter(({ event }) => event.inset === inset)
                 // "You" last: over the tip of a flag that stands further out.
-                .sort((a, b) => Number(a.event.you) - Number(b.event.you))
-                .map(({ event, width, up, tip }) => (
-                  <Link
-                    key={event.id}
-                    href={href(event.path)}
-                    prefetch={false}
-                    className={`map-px map-mark map-flag ${event.you ? 'is-you' : ''} ${chosen(event.you ? 'you' : 'event', event.id) ? 'is-selected' : ''}`}
-                    style={at(event.x, event.y)}
-                    tabIndex={tabStop(seen(event.x, event.y))}
-                    aria-label={`${event.name}: ${event.facts}`}
-                    aria-current={
-                      chosen(event.you ? 'you' : 'event', event.id) ? 'page' : undefined
-                    }
-                    data-tip={event.name}
-                    data-facts={event.facts}
-                    data-testid={event.you ? 'you-mark' : `event-${event.id}`}
-                  >
-                    {/* The pill is what is hit, not its tip: the dot below stays a dot's. */}
-                    <rect
-                      x={-width / 2}
-                      y={up ? -tip - FLAG.height : tip}
-                      width={width}
-                      height={FLAG.height}
-                      className="map-hit map-day"
-                    />
-                    <path d={flagPath(width, up, tip)} className="map-day" />
-                    <text y={up ? -tip - 5 : tip + 13} textAnchor="middle" className="map-day">
-                      {event.day}
-                    </text>
-                    <rect
-                      x={-10}
-                      y={up ? -15 : 4}
-                      width={20}
-                      height={11}
-                      className="map-hit map-small"
-                    />
-                    <path d={flagPath(20, up, 4, true)} className="map-small" />
-                  </Link>
-                ))}
+                .sort((a, b) => a.event.lift - b.event.lift)
+                .map(({ event, width, up, tip }) => {
+                  const you = event.lift > 0
+                  const selected = chosen(you ? 'you' : 'event', event.id)
+                  const pill = (
+                    <>
+                      {/* The pill is what is hit, not its tip: the dot below stays a dot's. */}
+                      <rect
+                        x={-width / 2}
+                        y={up ? -tip - FLAG.height : tip}
+                        width={width}
+                        height={FLAG.height}
+                        className="map-hit map-day"
+                      />
+                      <path d={flagPath(width, up, tip)} className="map-day" />
+                      <text y={up ? -tip - 5 : tip + 13} textAnchor="middle" className="map-day">
+                        {event.day}
+                      </text>
+                    </>
+                  )
+                  // The word on the viewer's own dot: the dot's link says it to the keyboard
+                  // and to a screen reader, so this one is the mouse's and the finger's alone.
+                  if (you) {
+                    return (
+                      <Link
+                        key="you"
+                        href={href(event.path)}
+                        prefetch={false}
+                        className={`map-px map-flag is-you ${selected ? 'is-selected' : ''}`}
+                        style={at(event.x, event.y)}
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        data-testid="you-mark"
+                      >
+                        <g transform={`translate(0 ${up ? -event.lift : event.lift})`}>{pill}</g>
+                      </Link>
+                    )
+                  }
+                  return (
+                    <Link
+                      key={event.id}
+                      href={href(event.path)}
+                      prefetch={false}
+                      className={`map-px map-mark map-flag ${selected ? 'is-selected' : ''}`}
+                      style={at(event.x, event.y)}
+                      tabIndex={tabStop(seen(event.x, event.y))}
+                      aria-label={`${event.name}: ${event.facts}`}
+                      aria-current={selected ? 'page' : undefined}
+                      data-tip={event.name}
+                      data-facts={event.facts}
+                      data-testid={`event-${event.id}`}
+                    >
+                      {pill}
+                      <rect
+                        x={-10}
+                        y={up ? -15 : 4}
+                        width={20}
+                        height={11}
+                        className="map-hit map-small"
+                      />
+                      <path d={flagPath(20, up, 4, true)} className="map-small" />
+                    </Link>
+                  )
+                })}
             </g>
           </g>
         )

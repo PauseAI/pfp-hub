@@ -201,12 +201,13 @@ export type MapData = {
   /** Every upcoming event in person, soonest first, as a mark with its day. */
   events: MapEvent[]
   /**
-   * The viewer's own ZIP code, for them alone: where it is (the map's mark "You"), their town,
-   * and how many members live within 50 miles of it, which the mark's hover says. Null without
-   * a ZIP code on the map: the page asks for one (/me/edit). Never their district: a ZIP code
-   * cannot know (Spec, Terms, 4).
+   * The viewer's own place on the map, for them alone (Spec, The map, 3): the town area they
+   * are counted in (`place`: its dot is theirs, and says "You"), their town as their profile
+   * says it, and their own view, around their ZIP code, which that dot opens. Nothing stands
+   * at the ZIP code itself. Null without a ZIP code on the map. Never their district: a ZIP
+   * code cannot know (Spec, Terms, 4).
    */
-  you: { town: string | null; spot: Spot; members: number; path: string } | null
+  you: { town: string | null; place: string; path: string } | null
   /** Whether "Create your local group" is theirs: whoever is in a local group creates none (rule 42). */
   canCreate: boolean
   panel: AreaPanel | PointPanel
@@ -374,12 +375,12 @@ export async function getMap(
       }
     }
 
-  // The viewer's own ZIP code: theirs alone.
+  // The viewer's own ZIP code, which their own view is around: theirs alone. On the map their
+  // town area's dot is theirs.
   const own = person.zip ? spotOfZip(person.zip) : null
   const you: MapData['you'] = own && {
     town: placeOf(person),
-    spot: own,
-    members: countsNear(own, counted.zips).members,
+    place: placeOfZip(person.zip!)!.id,
     path: mapPath({ kind: 'you' }),
   }
 
@@ -524,7 +525,7 @@ export async function getMap(
       const state = person.zip && stateOfZip(person.zip)
       if (!you || !state) return null
       const name = you.town ?? STATES[state].name
-      return { of: 'you', name, group: null, event: null, spot: you.spot, state }
+      return { of: 'you', name, group: null, event: null, spot: own!, state }
     }
     if (selection.kind === 'place') {
       const place = placeById(selection.id)

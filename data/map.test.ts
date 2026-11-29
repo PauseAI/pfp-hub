@@ -255,7 +255,6 @@ describe('within 50 miles of a point', () => {
     const after = (await getMap(viewer, { kind: 'you' }, NOW))!
     expect(point(after).near).toEqual({ members: 3, signedUp: 4 })
     expect(names(point(after).people)).toEqual(['Vera Viewer', 'Nell Near', 'Ruth Rutherfordton'])
-    expect(after.you!.members).toBe(3)
     // Her town area's dot stands at its centre, outside the ring: no town of the ring's list.
     expect(point(after).towns.map(({ id }) => id)).toEqual(['asheville-nc'])
     // From Boone, the others are the ones who are far.
@@ -376,17 +375,21 @@ describe('the people of the map', () => {
 })
 
 describe('the viewer’s own position', () => {
-  it('is where their ZIP code is, with their town and the members within 50 miles', async () => {
-    const { you, canCreate } = await us()
-    expect(you).toEqual({
-      town: 'Asheville, NC',
-      spot: spotOfZip('28801'),
-      members: 2,
-      path: '/map/you',
-    })
-    expect(canCreate).toBe(true)
-    // In New York nobody else is near.
-    expect((await us(inNewYork)).you).toMatchObject({ town: 'New York, NY', members: 1 })
+  it('is their town area’s dot, which is theirs, with their town and their own view; nothing stands at their ZIP code', async () => {
+    const map = await us()
+    expect(map.you).toEqual({ town: 'Asheville, NC', place: 'asheville-nc', path: '/map/you' })
+    expect(map.canCreate).toBe(true)
+    // The dot is the town area's, at its fixed centre, with all its members: not their spot.
+    const dot = map.dots.find(({ id }) => id === map.you!.place)!
+    expect(dot).toMatchObject({ members: 2, x: placeById('asheville-nc')!.x })
+    expect([dot.x, dot.y]).not.toEqual([spotOfZip('28801')!.x, spotOfZip('28801')!.y])
+    expect(JSON.stringify(map.you)).not.toContain('28801')
+    // By the ZIP code's town area, as the member is counted: Rutherfordton's is Salisbury's.
+    const ruth = await createPerson({ name: 'Ruth Rutherfordton', zip: '28139', state: 'NC' })
+    const hers = await us(ruth)
+    expect(hers.you).toMatchObject({ town: 'Rutherfordton, NC', place: 'salisbury-nc' })
+    expect(hers.dots.find(({ id }) => id === 'salisbury-nc')).toMatchObject({ members: 1 })
+    expect((await us(inNewYork)).you).toMatchObject({ town: 'New York, NY', place: 'new-york-ny' })
   })
 
   it('has a view of its own: its ring, its state’s districts, and never which district is theirs', async () => {

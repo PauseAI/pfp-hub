@@ -247,8 +247,8 @@ body {
 /* The map (components/map-view.tsx; the vault's task "add a events and groups map"). Its colors
    are the roles above: land is paper on the page's paper-2, members are ink (a dot, or an
    area's shading, whose fill the map sets itself: lib/map-shapes.ts, `shadeFill`), the viewer's
-   own mark ink too, a local group red, an event blue, and what the mouse is over a wash of
-   blue. */
+   own dot and its word "You" ink too, a local group red, an event blue, and what the mouse is
+   over a wash of blue. */
 @layer components {
   .map-svg {
     /* How many pixels a unit of the frame is while the whole US shows: the map measures it
@@ -398,13 +398,19 @@ body {
     fill-opacity: 0.32;
   }
 
+  /* The viewer's own dot (Spec, The map, 3): full ink, in a ring, wherever it is; the pill on
+     it says "You" (`map-flag is-you`, below). */
+  .map-spot.is-you .map-dot {
+    fill-opacity: 1;
+  }
+
   .map-spot:hover .map-dot,
   .map-spot:focus-visible .map-dot {
     fill: var(--color-blue);
     fill-opacity: 1;
   }
 
-  /* The frame around the selected point's own mark. */
+  /* The frame around the selected point's own mark, and around the viewer's own dot. */
   .map-chosen {
     fill: none;
     stroke: var(--color-ink);
@@ -444,7 +450,7 @@ body {
     stroke: var(--color-ink);
   }
 
-  /* The viewer's own spot, "You": a flag as an event's, in ink. */
+  /* "You", on the viewer's own dot: a flag as an event's, in ink, whose tip ends at the dot. */
   .map-flag.is-you path {
     fill: var(--color-ink);
   }
