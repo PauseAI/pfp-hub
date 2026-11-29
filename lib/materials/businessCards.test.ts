@@ -188,7 +188,7 @@ describe('cardMissing', () => {
   it('asks for an email address alone before download', () => {
     expect(cardMissing(EMPTY)).toBe('To download, add an email address.')
     expect(cardMissing({ ...FILLED, email: 'jordan' })).toBe(
-      'To download, add a full email address, like name@peopleforapause.org.',
+      'To download, add a full email address, like name@peopleforapause.net.',
     )
   })
 
@@ -347,6 +347,16 @@ describe('cards', () => {
     expect(qr?.kind === 'qr' && qr.size / box.pxPerMm).toBeGreaterThan(30)
   })
 
+  it('sets the heading over the QR code on the middle line of the wordmark beside it', () => {
+    const { items } = layout('connect', box, FILLED)
+    const logo = items.find((i) => i.kind === 'logo')
+    const heading = items.find((i) => i.kind === 'text' && i.text === 'Join us')
+    const e = heading && extent(heading)
+    if (logo?.kind !== 'logo' || !e) throw new Error('no wordmark or heading')
+    const offMm = Math.abs((e.y0 + e.y1) / 2 - (logo.y + logo.h / 2)) / box.pxPerMm
+    expect(offMm).toBeLessThan(0.1)
+  })
+
   it('prints the address the code opens under it, as the designs print one', () => {
     const under = (qr: string) => {
       const { items } = layout('connect', box, { ...FILLED, qr })
@@ -356,7 +366,7 @@ describe('cards', () => {
       expect(caption.y).toBeGreaterThan(code.y + code.size)
       return caption.text
     }
-    expect(under(JOIN_URL)).toBe('peopleforapause.org/join')
+    expect(under(JOIN_URL)).toBe('peopleforapause.net/join')
     expect(under('https://www.peopleforapause.org/events/')).toBe('peopleforapause.org/events')
   })
 
