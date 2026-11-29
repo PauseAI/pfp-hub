@@ -403,6 +403,46 @@ export function readTask(
   }
 }
 
+/**
+ * A team's role as Manage changes it (data/rules.ts, rule 53): its name, its text (markdown),
+ * where all else of it stands, and who holds it, by their ids, sorted, so that a form's mark of
+ * them tells whether they were changed.
+ */
+export type RoleContent = { name: string; description: string; holders: string[] }
+
+/**
+ * What a new role's text starts with (the vault's item "create a role feature within Teams in
+ * the hub", Spec 11): the four things Matilda asked a role to say, a heading each, to write
+ * below and to change.
+ */
+export const NEW_ROLE_TEXT = [
+  '## About the role',
+  '## Reports to',
+  '## Accountabilities and objectives',
+  '## Resources and people to know',
+].join('\n\n\n')
+
+/** The ids of the role's holders, as a form's boxes send them and as its mark has them. */
+export function holdersOf(ids: readonly string[]): string[] {
+  return [...new Set(ids)].sort()
+}
+
+/**
+ * A role's form in Manage: its name, its text, and "Held by", a box for each of the team's
+ * members, of which those ticked are sent. Who of them is a member, the data-access module
+ * holds against the team. Null unless there is a name; `why` says why not.
+ */
+export function readRole(form: FormData, why: string[] = []): RoleContent | null {
+  const name = oneLine(form.get('name'))
+  if (refuse(why, [!name && 'The name is empty.'])) return null
+  const holders = form.getAll('holder').map((id) => oneLine(id).slice(0, 100))
+  return {
+    name,
+    description: markdown(form.get('description')),
+    holders: holdersOf(holders.filter(Boolean)),
+  }
+}
+
 /** What a form shows of a value, to tell on Save whether its user changed it. */
 export function mark(value: string | number | boolean | null | undefined): string {
   return createHash('sha256')

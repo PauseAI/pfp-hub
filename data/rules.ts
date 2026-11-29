@@ -71,11 +71,11 @@ import type { Person } from './people'
  *     takes no applications; a hidden one that anybody could join nobody joins. A hidden
  *     team's projects are hidden with it.
  * 15. Everyone in the hub connects Discord (Spec 17): links a Discord account to themselves,
- *     one that no other person has linked. The bot then gives them on the server the roles of
- *     what they are a member of, of what carries one (lib/kinds.ts, `carriesDiscord`: a team,
- *     a listed project that is no template), and only those of the hub's roles
- *     (lib/discord.ts). Nobody else gets onto the server through the hub, nor a role there: of
- *     whoever connected before v2, the bot gives the roles of what they are a member of to
+ *     one that no other person has linked. The bot then gives them on the server the Discord
+ *     roles of what they are a member of, of what carries one (lib/kinds.ts, `carriesDiscord`:
+ *     a team, a listed project that is no template), and only those of the hub's Discord roles
+ *     (lib/discord.ts). Nobody else gets onto the server through the hub, nor a Discord role
+ *     there: of whoever connected before v2, the bot gives those of what they are a member of to
  *     whoever is invited (24), whom a lead let in, and none to whoever has only signed up or
  *     applied, whom nobody let in (a member of a project anybody joins since before v2:
  *     `vetted`).
@@ -206,7 +206,7 @@ import type { Person } from './people'
  *     after its day too.
  * 38. When a membership ends (19, 21), the open tasks of whoever left are open again, and the
  *     tasks they had done stay theirs, as they are (36); with a team's, also their memberships
- *     and applications in the team's projects (32).
+ *     and applications in the team's projects (32), and the roles they hold in it (53).
  *
  * Teams (data/teams.ts; Spec 12, 14 and 15, P 17 to 19), tested in teams.test.ts:
  *
@@ -215,9 +215,9 @@ import type { Person } from './people'
  *     resources while it is not hidden, and nothing else of it; admins alone manage it (they
  *     remove a member and set all the rest). Once it is a local group, its lead manages it.
  * 40. Anyone in the hub reads a team's page: its description, its lead and size, its projects
- *     (30), and who is in it, each by what they are there, of those who are in the hub; whoever
- *     is in the team or manages it also reads those who are not (6). Its resources and its
- *     Discord channel are its members' (3). A hidden team is as in 14.
+ *     (30), its roles (53), and who is in it, each by what they are there, of those who are in
+ *     the hub; whoever is in the team or manages it also reads those who are not (6). Its
+ *     resources and its Discord channel are its members' (3). A hidden team is as in 14.
  * 41. Whoever is accepted into a team from an application is a trial team member, until its
  *     lead makes them a team member; the two have the same rights. Whoever joins a local team
  *     with one click (a community, a local group: 7), a lead who is named and an admin who
@@ -298,6 +298,22 @@ import type { Person } from './people'
  *     that way: they join it with one click (7), apply (12), or as an admin join at once
  *     (17), or not. Their browser keeps it for 30 days, one team at a time; joining the team,
  *     applying to it, or saying no, forgets it.
+ *
+ * A team's roles (data/teams.ts, data/manage.ts; since 2026-11-29; the vault's item "create a
+ * role feature within Teams in the hub"), tested in teams.test.ts:
+ *
+ * 53. A team (a local group, forming or established, or a national team) has roles, and a
+ *     project none: a role is a responsibility by name, with a text that says all else of it,
+ *     and its holders, any number of the team's members, its lead and its trial team members
+ *     among them; one that nobody holds is open. Whoever reads a team's page (40) reads its
+ *     roles, on its page and each on a page of its own, with who holds it; of its holders,
+ *     those outside the hub show to the team's own people alone, as among its members.
+ *     Whoever manages the team (39: its lead and admins; of a local community admins alone,
+ *     whose members edit none of it) adds a role, changes its name, its text and who holds
+ *     it, and removes it, and gives it to members of the team alone. A role gives no rights,
+ *     in the hub or on Discord, and giving or taking one emails nobody. Whatever ends a
+ *     membership (13, 19, 20, 21, 27) ends that person's roles in the team (38): the role
+ *     stays, open if nobody else holds it. A team's roles go with it (11).
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

@@ -5,6 +5,8 @@ import {
   groupOfPage,
   groupPath,
   pageAfterSignIn,
+  roleFormPath,
+  rolePath,
   stepFormPath,
   stepPath,
   taskFormPath,
@@ -149,6 +151,22 @@ describe('the address of a step’s or a task’s form', () => {
     expect(pageAfterSignIn(taskFormPath(group, undefined, true))).toBe(
       '/manage/town-halls/task?from=page',
     )
+  })
+})
+
+// A team's role (rule 53): its page, below its team's, and its form in Manage, which Edit on
+// that page opens too.
+describe('the addresses of a team’s role', () => {
+  const team = { slug: 'comms' }
+  const id = '0b0e7c0a-6d0c-4d2e-9a53-2f5d7c1b9e11'
+
+  it('are its page below its team’s, a page of the hub, and its form in Manage', () => {
+    expect(rolePath(team, id)).toBe(`/teams/comms/roles/${id}`)
+    expect(pageAfterSignIn(rolePath(team, id))).toBe(rolePath(team, id))
+    expect(groupOfPage(rolePath(team, id))).toBe('team')
+    expect(roleFormPath(team)).toBe('/manage/comms/role')
+    expect(roleFormPath(team, id)).toBe(`/manage/comms/role?id=${id}`)
+    expect(roleFormPath(team, id, true)).toBe(`/manage/comms/role?id=${id}&from=page`)
   })
 })
 

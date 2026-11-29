@@ -60,6 +60,7 @@ import {
   moveTaskDown,
   moveTaskUp,
   openAddMember,
+  openRole,
   openStep,
   openTask,
   rejectApplication,
@@ -77,8 +78,9 @@ import {
 // with Remove, beside a team's trial team member "Make team member", and beside a project's
 // member "Make manager", or "Remove as manager" beside a manager (rule 29; since 2026-11-28),
 // and below a team's, for admins, "Add a member" (rule 51; since 2026-11-29), and beside each
-// but the lead, for admins, "Make lead" (rules 11, 48; since 2026-11-29); what the group's
-// pages show, first what everyone reads, then what is kept for members; a
+// but the lead, for admins, "Make lead" (rules 11, 48; since 2026-11-29); a team's roles as a
+// list, each with who holds it (rule 53; since 2026-11-29); what the group's pages show, first
+// what everyone reads, then what is kept for members; a
 // quest's steps as a list, and the reports its members sent; a collab's tasks as a list, each
 // with whose it is, whether it is done or else its due date, and its way up and down (since
 // 2026-11-28); a project's resources, below its steps or tasks as on its page (since
@@ -91,10 +93,11 @@ import {
 // finds nothing here.
 //
 // The whole page is one form with one Save at its foot. Every other button in it (a step's or
-// a task's arrows, its line, "Add a step", "Add a task", "Make team member", "Make manager",
-// "Make lead", "End project") saves too before doing its part (./actions.ts), so that no button
-// takes typed text away. A step's and a task's own fields are in a form of their own, behind its
-// line. Save leads back to the page it manages, which shows what was saved.
+// a task's arrows, its line, a role's line, "Add a step", "Add a task", "Add a role", "Make
+// team member", "Make manager", "Make lead", "End project") saves too before doing its part
+// (./actions.ts), so that no button takes typed text away. A step's, a task's and a role's own
+// fields are in a form of their own, behind its line. Save leads back to the page it manages,
+// which shows what was saved.
 //
 // First come the applications that wait, with Accept and Reject, and the decided ones with
 // Undo: buttons of this form like the arrows. Each shows what its applicant wrote: their
@@ -158,6 +161,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
     : {}
   // A collab's tasks change while it runs (rule 45).
   const tasks = group.kind === 'collab' && !group.ended ? group.tasks : null
+  // A team's roles are whoever manages it's to change: not a forming group's members' (rule 53).
+  const roles = group.manages && isTeam(group.kind) ? group.roles : null
   const hasDiscord = discordFor(group)
   const channel = hasDiscord && person.isAdmin ? <Channel group={group} /> : null
   // A project of its own is ended, and reopened (rule 35): not a quest nobody joins, nor a template.
@@ -220,6 +225,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
             )}
           </Block>
         )}
+
+        {roles && <Roles roles={roles} members={members ?? []} />}
 
         <ContentBlocks
           group={group}
@@ -391,7 +398,7 @@ function Channel({ group }: { group: ManagedGroup }) {
           .
         </>
       ) : (
-        <>None yet: the bot makes a role and a private channel when you save.</>
+        <>None yet: the bot makes a Discord role and a private channel when you save.</>
       )}{' '}
       Fill this in only to use a channel that exists already instead: its link or ID.
     </>
@@ -571,6 +578,46 @@ function Tasks({
       )}
       <button formAction={openTask.bind(null, '')} className={button.tool} data-testid="add-task">
         Add a task
+      </button>
+    </Block>
+  )
+}
+
+/**
+ * A team's roles as a list (rule 53; since 2026-11-29), by name, each with who holds it, by
+ * name, or "Open": each line opens the role's form; below, a new one. Buttons of Manage's form,
+ * which save it first.
+ */
+function Roles({ roles, members }: { roles: ManagedGroup['roles']; members: Member[] }) {
+  return (
+    <Block title="Roles" id="roles" testId="manage-roles">
+      {roles.length > 0 && (
+        <ul className="mb-4 panel">
+          {roles.map((role) => {
+            const holders = members.filter(({ id }) => role.holders.includes(id))
+            return (
+              <li
+                key={role.id}
+                className="relative border-line px-4 py-3 not-first:border-t"
+                data-testid="manage-role"
+              >
+                <button
+                  formAction={openRole.bind(null, role.id)}
+                  className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
+                  data-testid="open-role"
+                >
+                  {role.name}
+                </button>
+                <span className="block text-sm text-muted" data-testid="role-facts">
+                  {holders.map(({ name }) => name).join(', ') || 'Open'}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <button formAction={openRole.bind(null, '')} className={button.tool} data-testid="add-role">
+        Add a role
       </button>
     </Block>
   )

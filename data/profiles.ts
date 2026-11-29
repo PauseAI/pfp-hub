@@ -1,5 +1,5 @@
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
-import { TEAMS, type TeamKind, type TeamRole } from '@/lib/kinds'
+import { TEAMS, type TeamKind, type TeamAccess } from '@/lib/kinds'
 import type { Answers } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
 import type { Person } from './people'
@@ -38,7 +38,7 @@ function leadsOf(led: { kind: GroupKind }[]): TeamKind | null {
 }
 
 /** A team of the person's, with what they are in it. */
-export type TeamOf = { name: string; slug: string; kind: TeamKind; role: TeamRole }
+export type TeamOf = { name: string; slug: string; kind: TeamKind; access: TeamAccess }
 
 export type Profile = PersonRow & {
   about: string | null
@@ -133,11 +133,14 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
   if (!profile) return null
   const { ledGroups, memberships, email, discordName, ...rest } = profile
   // Of the kinds of a team alone, which the query asked for.
-  const teamOf = ({ name, slug, kind }: (typeof ledGroups)[number], role: TeamRole): TeamOf => ({
+  const teamOf = (
+    { name, slug, kind }: (typeof ledGroups)[number],
+    access: TeamAccess,
+  ): TeamOf => ({
     name,
     slug,
     kind: kind as TeamKind,
-    role,
+    access,
   })
   const teams = [
     ...ledGroups.map((group) => teamOf(group, 'lead')),

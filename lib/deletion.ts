@@ -3,7 +3,7 @@ import { env } from './env'
 import { findSubscriber, forgetSubscriber } from './newsletter'
 
 // What deleting a person reaches beyond the hub's database (README, Deleting a person): the
-// hub's roles on their Discord account, taken away (they stay on the server), and for
+// hub's Discord roles on their Discord account, taken away (they stay on the server), and for
 // `npm run delete-person` their subscriber at MailerLite, forgotten; whoever deletes their own
 // account stays on the newsletter, which has its own way out (the project ",create hub v2",
 // Spec 6). Both go before the person's row (data/deletion.ts): if one fails, the row stays,
@@ -15,7 +15,7 @@ type Deletable = { id: string; discordUserId: string | null }
 /**
  * What there is of the person outside the hub: their subscriber at MailerLite (asked only
  * where `newsletter`, the command's deletion: one's own leaves it), and the names of the hub's
- * roles they hold on Discord (null: not connected, or not on the server). A service that is
+ * Discord roles they hold (null: not connected, or not on the server). A service that is
  * not set up (MAILERLITE_API_KEY, DISCORD_*) is left out, as on the local stack. Throws if one
  * cannot be asked.
  */
@@ -34,7 +34,7 @@ export async function tracesOf(
 
 export type Traces = Awaited<ReturnType<typeof tracesOf>>
 
-/** Takes the roles away and forgets the subscriber. Throws if Discord or MailerLite fails. */
+/** Takes the Discord roles away, forgets the subscriber. Throws if Discord or MailerLite fails. */
 export async function eraseTraces(person: Deletable | null, { subscriber, roles }: Traces) {
   if (person && roles) await hubRolesOnDiscord(person.id, { remove: true })
   if (subscriber) await forgetSubscriber(subscriber.id)

@@ -182,6 +182,8 @@ describe('the switch to v2', () => {
       'resource_sections',
       'resources',
       'managers',
+      'roles',
+      'role_holders',
     ]
     for (const table of empty) {
       expect(after[table].size, table).toBe(0)
