@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
+import { historyNaming } from '@/test/history'
 import { added } from '@/lib/manage'
 import { hasAnswers, type Answers } from '@/lib/profile'
 import { currentAnnouncement, getAnnouncement, setAnnouncement } from './announcement'
@@ -1344,5 +1345,21 @@ describe('rule 28: what a rejected applicant wrote is deleted after 30 days', ()
     expect(await forgetRejected(new Date(Date.now() + 29 * DAY))).toBe(0)
     expect(await forgetRejected(new Date(Date.now() + 31 * DAY))).toBe(1)
     expect((await fresh(person)).about).toBeNull()
+  })
+
+  it('forgets them in history too (the migration `history`), and nobody else', async () => {
+    const person = await createPerson({ standing: 'trial' })
+    const other = await createPerson({ standing: 'trial' })
+    for (const { id } of [person, other]) await createMembership(id, group.id, 'member')
+    await takeOut(admin, person.id)
+    expect(await historyNaming(person.id)).toBeGreaterThan(0)
+    expect(await forgetRejected(new Date(Date.now() + 31 * DAY))).toBe(1)
+    // Also of what the forgetting itself deleted: the record of the rejection.
+    expect(await historyNaming(person.id)).toBe(0)
+    expect(await historyNaming(other.id)).toBeGreaterThan(0)
+    // They are a person still, and what they do from here is history again.
+    await prisma.user.update({ where: { id: person.id }, data: ANSWERS })
+    expect(await applyToHub(await fresh(person))).toBe(true)
+    expect(await historyNaming(person.id)).toBeGreaterThan(0)
   })
 })

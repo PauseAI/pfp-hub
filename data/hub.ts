@@ -319,9 +319,10 @@ export async function takeOut(person: Person, userId: string): Promise<boolean> 
 /**
  * Rule 28: deletes what whoever was rejected `KEPT_DAYS` days ago or longer wrote: the
  * application's answers on their row, their applications to projects and teams with what they
- * hold, and the record of the rejection. Not of whoever has applied again or got in since.
- * Returns how many people it was. Run once an hour (instrumentation.ts); no signed-in person
- * runs it, so no access rule applies.
+ * hold, and the record of the rejection; and, last, what history has of them (the migration
+ * `history`), which each line before it writes to. Not of whoever has applied again or got in
+ * since. Returns how many people it was. Run once an hour (instrumentation.ts); no signed-in
+ * person runs it, so no access rule applies.
  */
 export function forgetRejected(now = new Date()): Promise<number> {
   const old = {
@@ -339,7 +340,7 @@ export function forgetRejected(now = new Date()): Promise<number> {
       where: { user: rejected },
       data: { applicationText: null, applicationAnswers: [] },
     })
-    const { count } = await tx.user.updateMany({
+    const forgotten = await tx.user.updateManyAndReturn({
       where: rejected,
       data: {
         about: null,
@@ -351,8 +352,13 @@ export function forgetRejected(now = new Date()): Promise<number> {
         beenToEvent: null,
         whichEvent: null,
       },
+      select: { id: true },
     })
     await tx.request.deleteMany({ where: { ...old, user: { standing: 'signed_up' } } })
-    return count
+    if (forgotten.length > 0) {
+      const people = forgotten.map(({ id }) => id)
+      await tx.$executeRaw`SELECT history_forget(${people}::text[])`
+    }
+    return forgotten.length
   })
 }
