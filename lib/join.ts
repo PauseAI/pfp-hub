@@ -14,12 +14,11 @@ import { oneLine } from './text'
 import { sendWelcome } from './welcome'
 import { isZip, stateOfZip } from './zip'
 
-// The website's signup form posts here through Netlify's proxy (Spec 4): name, email, zip,
-// _gotcha (a honeypot), optionally src; as form data or JSON. The answers are the contract
-// the website was built against: {"ok":true}, or for a form sent without JavaScript a
-// redirect to the confirmation; {"ok":false,"error":…} with 400, 429 or 500 otherwise.
+// The website's signup form posts here through Netlify's proxy (Spec 4), by the page's script:
+// name, email, zip, _gotcha (a honeypot), optionally src; as form data or JSON. The answers are
+// the contract the website was built against: {"ok":true}, or {"ok":false,"error":…} with 400,
+// 429 or 500; a post the browser makes itself is sent back to the form (`handleJoin`).
 
-const CONFIRMATION_URL = 'https://peopleforapause.org/join#joined'
 const MAX_BODY_BYTES = 16 * 1024
 
 const DAY = 24 * 60 * 60 * 1000
@@ -36,14 +35,6 @@ const WITHOUT_NETLIFY = { limit: 5, windowMs: DAY }
 // Per email address there is nothing to count here: an address is recorded once
 // (data/signups.ts), and sending it again mails a sign-in link, which `deliverSignInLink`
 // counts per inbox as it does the sign-in page's.
-
-function answer(request: Request, status: number, body: { ok: boolean; error?: string }) {
-  const wantsPage = (request.headers.get('accept') ?? '').includes('text/html')
-  if (wantsPage && status < 400) {
-    return new Response(null, { status: 303, headers: { Location: CONFIRMATION_URL } })
-  }
-  return Response.json(body, { status })
-}
 
 const FIELDS = ['name', 'email', 'zip', 'src', '_gotcha'] as const
 type Fields = Record<(typeof FIELDS)[number], string>
@@ -115,23 +106,35 @@ export async function handleJoin(
   if (!allowed) {
     console.warn(`[join] rate-limited by ${visitor ? 'visitor' : 'peer'}`)
     if (!visitor) later(() => alarm('refused'))
-    return answer(request, 429, { ok: false, error: 'rate limited' })
+    return Response.json({ ok: false, error: 'rate limited' }, { status: 429 })
   }
   // A signature that is there and does not hold (lib/netlify.ts logs why).
   if (!visitor && request.headers.has('x-nf-sign')) later(() => alarm('signature'))
 
   const fields = await readFields(request)
-  if (!fields) return answer(request, 400, { ok: false, error: 'bad request' })
+  if (!fields) return Response.json({ ok: false, error: 'bad request' }, { status: 400 })
 
-  // Honeypot filled in: a bot. Pretend it worked.
-  if (fields._gotcha) return answer(request, 200, { ok: true })
+  // A post that asks for a page is the browser's own, not the page's script's, which asks for
+  // JSON. From 2026-11-21 to 11-29 all 72 such posts were a bot's that typed strangers'
+  // addresses into the form, and none of the 129 of people (README, Who a limit counts, 6).
+  // Recorded nowhere; back to the form, so that whoever's script failed sees it again.
+  if ((request.headers.get('accept') ?? '').includes('text/html')) {
+    console.warn("[join] refused: posted without the website's script")
+    return new Response(null, { status: 303, headers: { Location: '/join' } })
+  }
+
+  // Honeypot filled in: a bot, or perhaps a browser's autofill. Pretend it worked.
+  if (fields._gotcha) {
+    console.warn('[join] honeypot filled in')
+    return Response.json({ ok: true })
+  }
 
   const email = normalizeEmail(fields.email)
   const { name, zip, src } = fields
-  if (!email) return answer(request, 400, { ok: false, error: 'invalid email' })
-  if (!isZip(zip)) return answer(request, 400, { ok: false, error: 'invalid zip' })
+  if (!email) return Response.json({ ok: false, error: 'invalid email' }, { status: 400 })
+  if (!isZip(zip)) return Response.json({ ok: false, error: 'invalid zip' }, { status: 400 })
   if (name.length > SIGNUP_NAME_MAX) {
-    return answer(request, 400, { ok: false, error: 'invalid name' })
+    return Response.json({ ok: false, error: 'invalid name' }, { status: 400 })
   }
 
   try {
@@ -155,9 +158,9 @@ export async function handleJoin(
     }
   } catch (error) {
     console.error('[join] database', error)
-    return answer(request, 500, { ok: false, error: 'database' })
+    return Response.json({ ok: false, error: 'database' }, { status: 500 })
   }
-  return answer(request, 200, { ok: true })
+  return Response.json({ ok: true })
 }
 
 // A direct link's page (the project ",create hub v2", Spec 8): whoever opens it signed out
