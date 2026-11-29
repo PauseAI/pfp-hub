@@ -46,6 +46,16 @@ export async function MapView({
   const drawn = (state: string | null) =>
     inset === null || (state !== null && insetOfState(state) === inset)
   const yours = map.you && (inset === null || insetOf(map.you.spot.lat, map.you.spot.lon) === inset)
+  // A dot or a mark is drawn if it is of the view's inset and in the view or within one view's
+  // width or height of it: a zoomed view does not carry the whole country's.
+  const around = {
+    x: view.x - view.width,
+    y: view.y - view.height,
+    width: 3 * view.width,
+    height: 3 * view.height,
+  }
+  const marked = ({ state, x, y }: { state: string | null; x: number | null; y: number | null }) =>
+    drawn(state) && x !== null && y !== null && inView([x, y, x, y], around)
   const point = panel.kind === 'point'
   const selected = selection.kind === 'district' ? selection.district : null
   const shapes = map.state ? await districtsOf(map.state) : null
@@ -93,7 +103,14 @@ export async function MapView({
       )}
 
       {fine.length > 0 && (
-        <g className="fill-paper stroke-line-strong" strokeWidth={0.75} strokeLinejoin="round">
+        // Around a state or a district its neighbours are faded; around a point nothing is.
+        <g
+          className="fill-paper stroke-line-strong"
+          strokeWidth={0.75}
+          strokeLinejoin="round"
+          opacity={point ? undefined : 0.55}
+          data-testid="map-neighbours"
+        >
           {fine.map(({ state, outline }) => (
             <Link key={state.code} href={link(state.path)} data-testid={`near-${state.code}`}>
               <path d={outline} vectorEffect="non-scaling-stroke" />
@@ -162,7 +179,7 @@ export async function MapView({
       {(!shading || point) && (
         <g className="fill-ink stroke-paper" strokeWidth={0.75} data-testid="map-dots">
           {map.dots
-            .filter((dot) => drawn(dot.state))
+            .filter(marked)
             // The large ones first, so that a small one beside them can be hit.
             .sort((a, b) => b.signedUp - a.signedUp)
             .map((dot) => (
@@ -197,50 +214,46 @@ export async function MapView({
       )}
 
       <g className="fill-red stroke-paper" strokeWidth={1.5} data-testid="map-groups">
-        {map.groups
-          .filter((group) => drawn(group.state))
-          .map((group) => (
-            // A square, beside its place's dot rather than on it, so that both can be hit.
-            <Link key={group.slug} href={link(group.path)} data-testid={`group-${group.slug}`}>
-              <rect
-                x={group.x + px(3)}
-                y={group.y - px(13)}
-                width={px(10)}
-                height={px(10)}
-                rx={px(2)}
-                vectorEffect="non-scaling-stroke"
-              />
-              <title>{`${group.name}: ${group.size === 1 ? '1 member' : `${group.size} members`}`}</title>
-            </Link>
-          ))}
+        {map.groups.filter(marked).map((group) => (
+          // A square, beside its place's dot rather than on it, so that both can be hit.
+          <Link key={group.slug} href={link(group.path)} data-testid={`group-${group.slug}`}>
+            <rect
+              x={group.x + px(3)}
+              y={group.y - px(13)}
+              width={px(10)}
+              height={px(10)}
+              rx={px(2)}
+              vectorEffect="non-scaling-stroke"
+            />
+            <title>{`${group.name}: ${group.size === 1 ? '1 member' : `${group.size} members`}`}</title>
+          </Link>
+        ))}
       </g>
 
       <g className="fill-blue stroke-paper" strokeWidth={1.5} data-testid="map-events">
-        {map.events
-          .filter((event) => drawn(event.state))
-          .map((event) => (
-            // A diamond at its venue, with its day.
-            <Link key={event.id} href={link(event.path!)} data-testid={`event-${event.id}`}>
-              <rect
-                x={event.x! - px(5)}
-                y={event.y! - px(5)}
-                width={px(10)}
-                height={px(10)}
-                rx={px(1.5)}
-                transform={`rotate(45 ${event.x} ${event.y})`}
-                vectorEffect="non-scaling-stroke"
-              />
-              <text
-                x={event.x! + px(10)}
-                y={event.y! + px(4)}
-                fontSize={px(11)}
-                className="stroke-none font-bold"
-              >
-                {event.day}
-              </text>
-              <title>{`${event.title}: ${event.day}, ${event.time}`}</title>
-            </Link>
-          ))}
+        {map.events.filter(marked).map((event) => (
+          // A diamond at its venue, with its day.
+          <Link key={event.id} href={link(event.path!)} data-testid={`event-${event.id}`}>
+            <rect
+              x={event.x! - px(5)}
+              y={event.y! - px(5)}
+              width={px(10)}
+              height={px(10)}
+              rx={px(1.5)}
+              transform={`rotate(45 ${event.x} ${event.y})`}
+              vectorEffect="non-scaling-stroke"
+            />
+            <text
+              x={event.x! + px(10)}
+              y={event.y! + px(4)}
+              fontSize={px(11)}
+              className="stroke-none font-bold"
+            >
+              {event.day}
+            </text>
+            <title>{`${event.title}: ${event.day}, ${event.time}`}</title>
+          </Link>
+        ))}
       </g>
     </svg>
   )
