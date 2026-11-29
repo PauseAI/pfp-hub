@@ -421,8 +421,9 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
   it('lets an admin set them in Manage, and nobody else', async () => {
     expect(
       await updateSettings(admin, merch.id, { listed: true, recommended: 2, template: false }),
-    ).toEqual({ kind: 'collab', slug: 'merch', template: false })
+    ).toEqual({ kind: 'collab', slug: 'merch', template: false, left: [] })
     expect(await row(merch)).toMatchObject({ listed: true, recommended: 2, template: false })
+    expect(await prisma.membership.count({ where: { groupId: merch.id } })).toBe(2)
     expect((await listProjects(stranger)).recommended.map(({ slug }) => slug)).toEqual(['merch'])
     expect(await getManaged(admin, { slug: 'merch' })).toMatchObject({
       listed: true,
@@ -430,15 +431,21 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
     })
 
     // Where its page now is, which Save leads to: a template's is below /templates/ (since
-    // 2026-11-28), also where its Template was not changed.
-    expect(
-      await updateSettings(admin, merch.id, {
-        listed: false,
-        recommended: null,
-        template: true,
-        templateLine: 'Template for a merch table',
-      }),
-    ).toEqual({ kind: 'collab', slug: 'merch', template: true })
+    // 2026-11-28), also where its Template was not changed; and whose membership ended, which
+    // making it a template does (rule 30; since 2026-11-29).
+    const made = await updateSettings(admin, merch.id, {
+      listed: false,
+      recommended: null,
+      template: true,
+      templateLine: 'Template for a merch table',
+    })
+    expect(made).toEqual({
+      kind: 'collab',
+      slug: 'merch',
+      template: true,
+      left: expect.arrayContaining([creator.id, helper.id]),
+    })
+    expect(made && made !== 'address-taken' && made.left).toHaveLength(2)
     expect(await row(merch)).toMatchObject({
       listed: false,
       recommended: null,
@@ -449,6 +456,7 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
       kind: 'collab',
       slug: 'merch',
       template: true,
+      left: [],
     })
     // A template stands in no list, and its page opens for everyone in the hub, who joins it
     // not (rule 30; since 2026-11-28, before for whoever managed it alone).
@@ -566,6 +574,56 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
     expect(await listGroupRequests(admin)).toEqual([])
     expect(await countAllWaiting(admin)).toBe(0)
     expect(await getProject(creator, 'merch')).toMatchObject({ template: true, listing: false })
+  })
+
+  it('ends every membership of a project an admin makes a template, its applications too (since 2026-11-29)', async () => {
+    // Nobody is in a template (rule 30). Merch has its creator and a helper, who is a manager
+    // and has an open task and a done one, and joined by application one who waits.
+    await prisma.group.update({ where: { id: merch.id }, data: { byApplication: true } })
+    expect(await applyTo(stranger, merch.id, 'Please')).not.toBeNull()
+    await prisma.manager.create({ data: { userId: helper.id, groupId: merch.id } })
+    const [open, done] = await prisma.task.createManyAndReturn({
+      data: [
+        { groupId: merch.id, position: 1, title: 'Print', assigneeId: helper.id },
+        { groupId: merch.id, position: 2, title: 'Sell', assigneeId: helper.id, done: true },
+      ],
+    })
+    expect(await countAllWaiting(admin)).toBe(1)
+
+    const made = await updateSettings(admin, merch.id, { template: true })
+    expect(made && made !== 'address-taken' && [...made.left].sort()).toEqual(
+      [creator.id, helper.id].sort(),
+    )
+    expect(await prisma.membership.count({ where: { groupId: merch.id } })).toBe(0)
+    expect(await prisma.manager.count({ where: { groupId: merch.id } })).toBe(0)
+    // As when a membership ends (rule 38): an open task is open again, a done one stays theirs.
+    expect(await prisma.task.findUnique({ where: { id: open.id } })).toMatchObject({
+      assigneeId: null,
+    })
+    expect(await prisma.task.findUnique({ where: { id: done.id } })).toMatchObject({
+      assigneeId: helper.id,
+      done: true,
+    })
+    expect(await listMembers(admin, merch.id)).toEqual([])
+    expect(await countAllWaiting(admin)).toBe(0)
+    // Its creator manages it still, as its creator, with no part in it; nobody applies again.
+    expect(await getManaged(creator, { slug: 'merch' })).toMatchObject({ manages: true })
+    expect(await getProject(creator, 'merch')).toMatchObject({
+      template: true,
+      membership: null,
+      canManage: true,
+    })
+    expect(await getManaged(helper, { slug: 'merch' })).toBeNull()
+    expect(await applyTo(stranger, merch.id, 'Again')).toBeNull()
+
+    // No membership comes back once it is no template: its creator manages it, in it no more.
+    expect(await updateSettings(admin, merch.id, { template: false })).toMatchObject({ left: [] })
+    expect(await prisma.membership.count({ where: { groupId: merch.id } })).toBe(0)
+    expect(await getProject(creator, 'merch')).toMatchObject({
+      template: false,
+      membership: null,
+      canManage: true,
+    })
   })
 
   it('settles a request that waits when an admin lists the project in Manage', async () => {

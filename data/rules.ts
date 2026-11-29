@@ -161,18 +161,21 @@ import type { Person } from './people'
  *     hidden one, which shows to whoever manages it alone (14), as anything hidden does (since
  *     2026-11-28; before, every template showed to whoever managed it alone). Whoever it shows
  *     to finds it on Resources, and "Create from template" offers it and copies it for them,
- *     a hidden one for whoever manages it too (since 2026-11-28). It stands in no
- *     other list, its creator's own included, and nobody is in it: whoever was in it before it
- *     was made one, its creator among them, has no part in it, and takes, gives back or marks
- *     none of its tasks or steps (since 2026-11-28). The
- *     quest that comes with a local community shows to whoever is in one, once it has steps:
- *     they are in it as everyone is in Get started (7), and nobody else sees it.
+ *     a hidden one for whoever manages it too (since 2026-11-28). It stands in no other list,
+ *     its creator's own included, and nobody is in it, joins it or applies to it: making a
+ *     project a template ends every membership of it, its creator's too, and its applications
+ *     go (since 2026-11-29; from 2026-11-28 on, whoever was in it kept a membership without
+ *     part in it), and nobody takes, gives back or marks one of its tasks or steps (since
+ *     2026-11-28). Its creator manages it still (29). The quest that comes with a local
+ *     community shows to whoever is in one, once it has steps: they are in it as everyone is
+ *     in Get started (7), and nobody else sees it.
  * 31. Whoever opens a project reads all of it: its steps and its tasks, each with its how-to,
  *     whose each task is, its steps, ticked or not, and the day it is due (since 2026-11-28),
  *     a collab's members (whatever 7 says of a project anybody joins), its resources. Its
  *     instructions, where each task's result is (36), its Discord channel and, of a team's
  *     project, its team's channel are its members'; the instructions and the results also
- *     whoever manages it.
+ *     whoever manages it. A template keeps nothing for members, which nobody reads there (30;
+ *     since 2026-11-29): its instructions stay stored, and count again once it is no template.
  * 32. A team's project is joined, or applied to, by the members of its team alone (7, 12).
  * 33. Anyone in the hub creates a project: a quest or a collab, joined with one click or by
  *     application with their questions, on its own or as a project of a team they are a
@@ -238,10 +241,11 @@ import type { Person } from './people'
  *     recommended ones, and make it a template: never a team's project listed, and none of
  *     these for a quest nobody joins. A template they neither list nor recommend: what it had
  *     of both stays, and counts again once it is no template, and a request to list it that
- *     waits goes when it is made one (since 2026-11-29). They decide a request to list one
- *     (34): Accept lists it, Decline leaves it as it is, to be asked again, and whoever asked
- *     is told. No decision of their one list is undone: a project that was listed is unlisted
- *     in its Manage.
+ *     waits goes when it is made one (since 2026-11-29), with its memberships, applications
+ *     among them, which do not come back (30; since 2026-11-29). They decide a request to
+ *     list one (34): Accept lists it, Decline leaves it as it is, to be asked again, and
+ *     whoever asked is told. No decision of their one list is undone: a project that was
+ *     listed is unlisted in its Manage.
  * 48. Admins alone make a local community a local group: by accepting its application (43)
  *     with the lead it names, while that lead is in it and in the hub, or by making one of its
  *     members its lead in Manage (11). It is joined with one click as before, its members stay

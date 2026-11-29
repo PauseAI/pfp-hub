@@ -36,21 +36,28 @@ export function forMembers(kind: GroupKind): readonly ContentField[] {
   return isProject(kind) ? ['instructions'] : ['resources']
 }
 
-/** How a group is joined decides, with its kind, which fields it has. */
-type Shaped = Pick<Joining, 'kind' | 'byApplication'>
+/** Its kind, how it is joined and whether it is a template decide which fields a group has. */
+type Shaped = Pick<Joining, 'kind' | 'byApplication'> & { template?: boolean }
 
 /**
  * A group's fields, in the order of its form: first what everyone reads, then the members'.
  * Only what a page of v2 shows: a project has the time it takes (`commitment`), a local team
  * its town (`place`) and its ZIP code, from which its distances are measured. What is joined
  * by application says what it expects of applicants and what it asks them; the vacancy has
- * what its page says and asks, and keeps nothing for members.
+ * what its page says and asks, and keeps nothing for members. Nor does a template, which
+ * nobody is in and whose copies get no instructions (since 2026-11-29: what one has stays
+ * stored, and counts again once it is no template).
  */
-export function fieldsOf({ kind, byApplication }: Shaped): readonly ContentField[] {
+export function fieldsOf({
+  kind,
+  byApplication,
+  template = false,
+}: Shaped): readonly ContentField[] {
   if (kind === 'vacancy') return ['name', 'description', 'questions']
   const asked: ContentField[] = byApplication ? ['expectations', 'questions'] : []
   if (isProject(kind)) {
-    return ['name', 'commitment', 'description', ...asked, 'resources', 'instructions']
+    const ofMembers: ContentField[] = template ? [] : ['instructions']
+    return ['name', 'commitment', 'description', ...asked, 'resources', ...ofMembers]
   }
   const where: ContentField[] = isLocal(kind) ? ['place', 'zip'] : []
   return ['name', ...where, 'description', ...asked, 'resources']

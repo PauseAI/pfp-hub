@@ -443,7 +443,10 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
       const all = [...yours, ...yoursPast, ...recommended, ...national, ...(past ?? [])]
       expect(slugs(all)).not.toContain('a-talk')
     }
-    // Its page is read: whoever manages it has it all, and no part in it.
+    // Its page is read: whoever manages it has it all but what is kept for members, which a
+    // template keeps nothing of (rule 31; since 2026-11-29), and no part in it. Making one in
+    // its Manage ends whoever's membership it was (managing.test.ts); one that stands in the
+    // data all the same counts for nothing here.
     const page = await getProject(creator, 'a-talk')
     expect(page).toMatchObject({
       membership: null,
@@ -453,8 +456,9 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
       discord: null,
       task: null,
       canManage: true,
-      instructions: 'For members',
+      instructions: null,
     })
+    expect(await getProject(admin, 'a-talk')).toMatchObject({ instructions: null })
     expect(page?.tasks.map(({ mine }) => mine)).toEqual([false, false, false])
     // Nor does anybody take, give back or mark one of its tasks.
     expect(await takeTask(creator, open.id)).toBeNull()

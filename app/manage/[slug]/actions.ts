@@ -112,6 +112,9 @@ async function save(formData: FormData): Promise<GroupPlace> {
       if (set.listed !== undefined || set.template !== undefined) {
         after(() => syncGroupLogged(group.id))
       }
+      // Made a template, it has nobody in it any more (rule 30): whoever was loses its role.
+      const { left } = saved
+      if (left.length > 0) after(() => syncRolesLogged(...left))
     }
     // The channel that was named, if any: the bot ties it to the group (Spec 23).
     const channel = await tieTypedChannel(group.id, oneLine(formData.get('discordChannel')))
