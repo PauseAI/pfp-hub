@@ -12,14 +12,14 @@ import { inHub, vetted } from './rules'
 /**
  * What carries a Discord role and a private channel (the project ",create hub v2", Spec 17): a
  * national team, a local group that has its role from before 2026-11-24, and a project that is
- * listed for everyone. The one place that says so, as a filter; `carriesDiscord` in
- * lib/kinds.ts says the same of one group.
+ * listed for everyone and is no template (since 2026-11-29). The one place that says so, as a
+ * filter; `carriesDiscord` in lib/kinds.ts says the same of one group.
  */
 export const WITH_DISCORD = {
   OR: [
     { kind: 'national_team' },
     { kind: { in: ['local_community', 'local_group'] }, discordRoleId: { not: null } },
-    { kind: { in: [...PROJECTS] }, listed: true, teamId: null, enrolls: null },
+    { kind: { in: [...PROJECTS] }, listed: true, teamId: null, enrolls: null, template: false },
   ],
 } satisfies Prisma.GroupWhereInput
 
@@ -28,6 +28,7 @@ export const CARRIES = {
   listed: true,
   teamId: true,
   enrolls: true,
+  template: true,
   discordRoleId: true,
 } satisfies Prisma.GroupSelect
 
@@ -101,6 +102,7 @@ export function discordOfGroup(groupId: string) {
       listed: true,
       teamId: true,
       enrolls: true,
+      template: true,
       discordChannelId: true,
       discordRoleId: true,
     },

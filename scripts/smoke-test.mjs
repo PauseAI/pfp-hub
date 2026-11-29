@@ -522,7 +522,9 @@ async function main() {
   content.set('name', 'Social media')
   content.set('description', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)')
   content.set('instructions', 'Kept for members')
-  content.set('listed', 'on')
+  // "Share with", a list (since 2026-11-29, in place of the box "Listed for everyone"), which
+  // `formOf` does not read: an admin's "Everyone" lists it at once.
+  content.set('share', 'listed')
   content.set('recommended', '1')
   const filled = await post('/manage/social-media', content, { cookie })
   check(

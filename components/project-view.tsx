@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { askListing, endProject, join, joinAsAdmin, leaveGroup } from '@/app/projects/actions'
+import { endProject, join, joinAsAdmin, leaveGroup } from '@/app/projects/actions'
 import { progressOf } from '@/data/groups'
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectTask } from '@/data/projects'
@@ -43,11 +43,12 @@ import {
 // quest's steps or a collab's tasks, each opening its own page, its resources, and a collab's
 // members. What differs is what one can do, and all of it follows from the data
 // (`ProjectPage`): a member marks steps done, takes tasks and has the Discord channel; whoever
-// is not in it has the one way in (`way`); its creator invites people while it is unlisted,
-// asks to list it, and ends it at the foot; a template, which nobody is in, is read here by
-// everyone it shows to, who starts a project from it. The link back leads to its team, where
-// it has one, and a template's to the templates on Resources, the tab it stands under (since
-// 2026-11-28: its pages are below /templates/).
+// is not in it has the one way in (`way`); its creator invites people while it is unlisted
+// (and asks to list it in its Manage, "Share with": since 2026-11-29, in place of "List it for
+// everyone" at the foot), and whoever manages it ends it at the foot; a template, which nobody
+// is in, is read here by everyone it shows to, who starts a project from it. The link back
+// leads to its team, where it has one, and a template's to the templates on Resources, the tab
+// it stands under (since 2026-11-28: its pages are below /templates/).
 // Whoever manages it gets Manage beside it, with the number of applications that wait, and
 // while it runs "Add a step" or "Add a task" below the list (Spec 14.1). Nothing here asks who
 // the person is.
@@ -180,7 +181,7 @@ export function ProjectView({
         </Block>
       )}
 
-      {(project.leave || project.canList || project.canEnd) && (
+      {(project.leave || project.canEnd) && (
         <div className="mt-12 flex flex-col gap-4">
           {project.leave && (
             <Leave
@@ -191,17 +192,6 @@ export function ProjectView({
               lead={project.leave === 'lead'}
               admin={person.isAdmin}
             />
-          )}
-          {project.canList && (
-            <Foot summary="List it for everyone" testId="list">
-              <p>
-                Needs the core team’s approval. Until then only you and the people you invite see
-                it.
-              </p>
-              <Act action={askListing} slug={project.slug} testId="list-confirm">
-                Send request
-              </Act>
-            </Foot>
           )}
           {project.canEnd && (
             <Foot summary="End project" testId="end">

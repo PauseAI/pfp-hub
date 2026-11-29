@@ -5,6 +5,7 @@ import { normalizeEmail } from './email-address'
 import { webLink } from './format'
 import { isLocal, isProject, type Joining } from './kinds'
 import { isHubPage, RESERVED_SLUGS } from './links'
+import { SHARE } from './projects'
 import { lines, markdown, oneLine, refuse } from './text'
 import { isZip } from './zip'
 
@@ -242,10 +243,10 @@ export type NewSettings = { leadEmail: string | null; hidden: boolean }
 
 /**
  * What only admins set of a project (the project ",create hub v2", Spec 14.1): whether it is
- * listed for everyone (not a team's project), its place among the recommended ones (none: not
- * recommended), whether it is a template, and the line on what it is a template for, on its
- * card in Resources (the vault's project ",get protest project template live on the hub",
- * Spec 14.1).
+ * listed for everyone (not a team's project, nor a template), its place among the recommended
+ * ones (none: not recommended), whether it is a template, and the line on what it is a template
+ * for, on its card in Resources (the vault's project ",get protest project template live on the
+ * hub", Spec 14.1).
  */
 export type ProjectSettings = {
   listed: boolean
@@ -262,12 +263,22 @@ export type ProjectSettings = {
 export type Settings = { slug: string; hidden: boolean } & Partial<ProjectSettings>
 
 /** What says which settings a group has. */
-type Set = { kind: GroupKind; teamId: string | null; enrolls: Enrolls | null }
+type Set = { kind: GroupKind; teamId: string | null; enrolls: Enrolls | null; template: boolean }
 
-/** Whether admins set a project's Template, and with `listed` its listing and its place. */
-export function projectSettingsOf({ kind, teamId, enrolls }: Set): 'all' | 'template' | null {
+/**
+ * Whether admins set a project's Template, and with `all` its listing and its place: not of a
+ * team's project, which is never listed, nor of a template, which everyone in the hub finds on
+ * Resources and which stands in no list (since 2026-11-29). What a project had of them stays as
+ * it was while it is a template, and counts again once it is none.
+ */
+export function projectSettingsOf({
+  kind,
+  teamId,
+  enrolls,
+  template,
+}: Set): 'all' | 'template' | null {
   if (!isProject(kind) || enrolls !== null) return null
-  return teamId === null ? 'all' : 'template'
+  return teamId === null && !template ? 'all' : 'template'
 }
 
 /**
@@ -287,8 +298,10 @@ export function readNewSettings(form: FormData, why: string[] = []): NewSettings
 /**
  * And of one that exists (`Settings`): the page's address, whether it is hidden, and of a
  * project what `projectSettingsOf` says it has; no lead, whatever a form opened before
- * 2026-11-29 still sends of one. A form without the template's line, opened before the hub had
- * one, leaves the line as it is. Null unless the address, the line and the place are sound.
+ * 2026-11-29 still sends of one. It is listed where "Share with" says "Everyone" (since
+ * 2026-11-29), or, in a form opened before, where the box "Listed for everyone" is ticked. A
+ * form without the template's line, opened before the hub had one, leaves the line as it is.
+ * Null unless the address, the line and the place are sound.
  */
 export function readSettings(group: Set, form: FormData): Settings | null {
   const slug = oneLine(form.get('slug'))
@@ -308,7 +321,10 @@ export function readSettings(group: Set, form: FormData): Settings | null {
     recommended === null ||
     (Number.isInteger(recommended) && recommended >= 1 && recommended <= PLACE_MAX)
   if (!sound) return null
-  return { slug, ...settings, ...asTemplate, listed: form.get('listed') === 'on', recommended }
+  const listed = form.has('share')
+    ? oneLine(form.get('share')) === SHARE.listed
+    : form.get('listed') === 'on'
+  return { slug, ...settings, ...asTemplate, listed, recommended }
 }
 
 /**

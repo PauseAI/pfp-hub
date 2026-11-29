@@ -5,12 +5,12 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { getGroup } from '@/data/groups'
 import { admitAdmin, applyTo, joinOpen, leave } from '@/data/memberships'
+import type { Person } from '@/data/people'
 import { setStepDone } from '@/data/progress'
 import {
   createProject as create,
   endProject as end,
   giveTaskBack as giveBack,
-  requestListing,
   setTaskDone,
   takeTask as take,
   tickTaskStep as tick,
@@ -20,7 +20,7 @@ import { COMMUNITY_QUESTION, notifyReviewers, readApplication } from '@/lib/appl
 import { syncRolesLogged } from '@/lib/discord'
 import { forgetGroupInvite, groupInvite } from '@/lib/group-invite'
 import { tellAdminsOfRequest } from '@/lib/hub'
-import { sendBack } from '@/lib/kept'
+import { NO_LONGER, sendBack } from '@/lib/kept'
 import { groupPath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
 import { readResult } from '@/lib/manage'
 import { readProject } from '@/lib/projects'
@@ -29,11 +29,14 @@ import { lines, oneLine } from '@/lib/text'
 
 // What a volunteer does in a project or a team from its page (the project ",create hub v2",
 // Spec 12, 14; P 15, 17): join, apply, leave and withdraw; a step's done mark; a collab's
-// tasks; and, for a project, creating it, asking to list it and ending it. What only a team
-// has (creating a community, its application to become a local group) is app/teams/actions.ts. Each changes what other pages
-// show too (the cards of Projects): `revalidatePath` makes the browser fetch every page
-// afresh, also on the way back. A form with text that is not saved comes back as it was sent,
-// saying why (`sendBack` in lib/kept.ts).
+// tasks; and, for a project, creating it (with the request to list it) and ending it; a later
+// request to list it is sent from its Manage (since 2026-11-29). What only a team has
+// (creating a community, its application to become a local group) is app/teams/actions.ts.
+// Each changes what other pages show too (the cards of Projects): `revalidatePath` makes the
+// browser fetch every page afresh, also on the way back. A form with text that is not saved
+// comes back as it was sent, saying why (`sendBack` in lib/kept.ts), and so does what was
+// typed beside a button that is no Save: a task's result, below its steps and above "Give this
+// task back" (since 2026-11-29).
 
 /**
  * The Join button of what anybody joins (rule 7): in at once. An invitation to it, below the
@@ -150,15 +153,35 @@ export async function takeTask(formData: FormData): Promise<void> {
 }
 
 /**
+ * What was typed into "Where is the result?" and not yet sent, of a button of its form that is
+ * not Mark done: it comes back to the task's page with it (`to`), in its field, or, where the
+ * person no longer has the task, to copy (since 2026-11-29: no button beside a text takes it
+ * away). Where the button did nothing (`done` false), the page says so. Nothing comes back of a
+ * form without a result, as of a step's form of its own.
+ */
+async function keepResult(
+  person: Person,
+  formData: FormData,
+  done: boolean,
+  to: string,
+): Promise<void> {
+  if (!readResult(formData.get('result'))) return
+  await sendBack(person, formData, done ? [] : [NO_LONGER], done ? to : undefined)
+}
+
+/**
  * "Give this task back", beside Mark done on the page of the person's own task (rule 36; the
  * vault's project ",get protest project template live on the hub", Spec 11.1): open again, and
- * back to its page, where "Take this task" stands again.
+ * back to its page, where "Take this task" stands again, with what was typed of its result to
+ * copy (`keepResult`).
  */
 export async function giveTaskBack(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const task = await giveBack(person, oneLine(formData.get('task')))
   revalidatePath('/', 'layout')
-  redirect(task ? stepPath(task, task.number) : '/')
+  const page = task ? stepPath(task, task.number) : '/'
+  await keepResult(person, formData, task !== null, page)
+  redirect(page)
 }
 
 async function markTask(formData: FormData, done: boolean): Promise<never> {
@@ -186,15 +209,34 @@ export async function undoTaskDone(formData: FormData): Promise<void> {
 }
 
 /**
- * A step of a task, pressed on the task's page: ticked, or unticked again (rules 36 and 45; the
- * vault's project ",get protest project template live on the hub", Spec 17), and back to the
- * task's steps.
+ * A step of a task, pressed on the task's page: ticked, or unticked again (`done`; rules 36 and
+ * 45; the vault's project ",get protest project template live on the hub", Spec 17), and back
+ * to the task's steps, with what was typed of its result beside them (`keepResult`).
  */
-export async function tickTaskStep(formData: FormData): Promise<void> {
+async function tickStep(formData: FormData, stepId: string, done: boolean): Promise<never> {
   const person = await requireInHub()
-  const task = await tick(person, oneLine(formData.get('step')), formData.get('done') === 'on')
+  const task = await tick(person, oneLine(stepId), done)
   revalidatePath('/', 'layout')
-  redirect(task ? `${stepPath(task, task.number)}#steps` : '/')
+  const steps = task ? `${stepPath(task, task.number)}#steps` : '/'
+  await keepResult(person, formData, task !== null, steps)
+  redirect(steps)
+}
+
+/** A step pressed where it is a form of its own: whoever has no result to write there. */
+export async function tickTaskStep(formData: FormData): Promise<void> {
+  await tickStep(formData, oneLine(formData.get('step')), formData.get('done') === 'on')
+}
+
+/**
+ * A step pressed where it is a button of the form of the task's result, above that field,
+ * bound to the step and to whether it is ticked by it (since 2026-11-29).
+ */
+export async function tickTaskStepOf(
+  stepId: string,
+  done: boolean,
+  formData: FormData,
+): Promise<void> {
+  await tickStep(formData, stepId, done === true)
 }
 
 /**
@@ -213,15 +255,6 @@ export async function createProject(formData: FormData): Promise<void> {
   if (read.list && !read.team) after(() => tellAdminsOfRequest('listing'))
   revalidatePath('/', 'layout')
   redirect(groupPath(project))
-}
-
-/** "Send request", below "List it for everyone" at the foot of a creator's own project (rule 34). */
-export async function askListing(formData: FormData): Promise<void> {
-  const person = await requireInHub()
-  const slug = oneLine(formData.get('slug'))
-  if (await requestListing(person, slug)) after(() => tellAdminsOfRequest('listing'))
-  revalidatePath('/', 'layout')
-  redirect(groupPath({ kind: 'collab', slug }))
 }
 
 /** "Set to Done" and "Set to Cancelled", below "End project" (rule 35): a past project. */

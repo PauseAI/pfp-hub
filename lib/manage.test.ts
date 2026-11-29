@@ -364,10 +364,16 @@ describe('slugOf', () => {
 
 describe('readSettings', () => {
   // A team: the address and Hide. A project of its own: its listing, place and Template too.
-  const TEAM = { kind: 'local_group', teamId: null, enrolls: null } as const
-  const PROJECT = { kind: 'collab', teamId: null, enrolls: null } as const
-  const OF_TEAM = { kind: 'collab', teamId: 'a-team', enrolls: null } as const
-  const FOR_EVERYONE = { kind: 'quest', teamId: null, enrolls: 'everyone' } as const
+  const TEAM = { kind: 'local_group', teamId: null, enrolls: null, template: false } as const
+  const PROJECT = { kind: 'collab', teamId: null, enrolls: null, template: false } as const
+  const OF_TEAM = { kind: 'collab', teamId: 'a-team', enrolls: null, template: false } as const
+  const TEMPLATE = { ...PROJECT, template: true } as const
+  const FOR_EVERYONE = {
+    kind: 'quest',
+    teamId: null,
+    enrolls: 'everyone',
+    template: false,
+  } as const
 
   it('reads the address, and no lead: an admin makes one beside a member (since 2026-11-29)', () => {
     expect(readSettings(TEAM, form({ slug: 'town-halls' }))).toEqual({
@@ -399,28 +405,58 @@ describe('readSettings', () => {
     expect(projectSettingsOf(TEAM)).toBeNull()
     expect(projectSettingsOf(FOR_EVERYONE)).toBeNull()
     const base = { slug: 'flyers', hidden: false }
-    expect(readSettings(PROJECT, form({ slug: 'flyers' }))).toEqual({
+    expect(readSettings(PROJECT, form({ slug: 'flyers', share: 'private' }))).toEqual({
       ...base,
       listed: false,
       recommended: null,
       template: false,
     })
+    // "Share with" says "Everyone" (since 2026-11-29).
     expect(
       readSettings(
         PROJECT,
-        form({ slug: 'flyers', listed: 'on', recommended: '2', template: 'on' }),
+        form({ slug: 'flyers', share: 'listed', recommended: '2', template: 'on' }),
       ),
     ).toEqual({ ...base, listed: true, recommended: 2, template: true })
     // A team's project is never listed: only Template is read.
     expect(
       readSettings(
         OF_TEAM,
-        form({ slug: 'flyers', listed: 'on', recommended: '2', template: 'on' }),
+        form({ slug: 'flyers', share: 'listed', recommended: '2', template: 'on' }),
       ),
     ).toEqual({ ...base, template: true })
     for (const recommended of ['0', '-1', '1.5', 'first', '100']) {
       expect(readSettings(PROJECT, form({ slug: 'flyers', recommended }))).toBeNull()
     }
+  })
+
+  it('reads the box "Listed for everyone" of a form opened before "Share with" was there', () => {
+    const base = { slug: 'flyers', hidden: false, recommended: null, template: false }
+    expect(readSettings(PROJECT, form({ slug: 'flyers', listed: 'on' }))).toEqual({
+      ...base,
+      listed: true,
+    })
+    expect(readSettings(PROJECT, form({ slug: 'flyers' }))).toEqual({ ...base, listed: false })
+    // "Share with" stands for it where the form has both.
+    expect(readSettings(PROJECT, form({ slug: 'flyers', listed: 'on', share: 'private' }))).toEqual(
+      { ...base, listed: false },
+    )
+  })
+
+  it('reads no listing and no place of a template, which keeps what it had (since 2026-11-29)', () => {
+    expect(projectSettingsOf(TEMPLATE)).toBe('template')
+    expect(
+      readSettings(
+        TEMPLATE,
+        form({ slug: 'flyers', share: 'private', listed: 'on', recommended: '', template: 'on' }),
+      ),
+    ).toEqual({ slug: 'flyers', hidden: false, template: true })
+    // Unticked, it is a project again: the form of a template has no listing to read.
+    expect(readSettings(TEMPLATE, form({ slug: 'flyers' }))).toEqual({
+      slug: 'flyers',
+      hidden: false,
+      template: false,
+    })
   })
 
   it('reads of a project the line on what it is a template for, one line, where the form has it', () => {

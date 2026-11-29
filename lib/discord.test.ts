@@ -264,6 +264,8 @@ describe('a group’s role and channel', () => {
       { kind: 'quest', listed: false },
       { kind: 'quest', enrolls: 'everyone' },
       { kind: 'quest', enrolls: 'communities', listed: false },
+      // Nor a template, which nobody is in, listed as a project before or not (since 2026-11-29).
+      { kind: 'collab', template: true },
       { kind: 'vacancy' },
     ] as const
     for (const sort of without) {
@@ -381,6 +383,17 @@ describe('a project that is listed, and one that is listed no more (Spec 17)', (
     expect(channels.has(discordChannelId!)).toBe(true)
     // Listed once more, whoever joined in between gets the role it had.
     await prisma.group.update({ where: { id: project.id }, data: { listed: true } })
+    await syncGroupLogged(project.id)
+    expect(members.get(USER)).toEqual([OTHER_ROLE, discordRoleId])
+    expect(roles.size).toBe(2)
+
+    // Made a template, which nobody is in (since 2026-11-29): its listing stays as it was, and
+    // carries nothing until it is no template again; the channel stays.
+    await prisma.group.update({ where: { id: project.id }, data: { template: true } })
+    await syncGroupLogged(project.id)
+    expect(members.get(USER)).toEqual([OTHER_ROLE])
+    expect(channels.has(discordChannelId!)).toBe(true)
+    await prisma.group.update({ where: { id: project.id }, data: { template: false } })
     await syncGroupLogged(project.id)
     expect(members.get(USER)).toEqual([OTHER_ROLE, discordRoleId])
     expect(roles.size).toBe(2)

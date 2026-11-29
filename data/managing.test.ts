@@ -515,7 +515,7 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
     })
     expect(await row(merch)).toMatchObject({ listed: true })
     expect((await listProjects(stranger)).national.map(({ slug }) => slug)).toContain('merch')
-    expect(await getProject(creator, 'merch')).toMatchObject({ listing: false, canList: false })
+    expect(await getProject(creator, 'merch')).toMatchObject({ listing: false, listed: true })
     expect(await listGroupRequests(admin)).toEqual([])
     expect(await countAllWaiting(admin)).toBe(0)
     // Decided once: a second click decides nothing.
@@ -527,7 +527,7 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
     const { id } = await requestOf('listing', merch)
     expect(await decideGroupRequest(admin, id, 'rejected')).toMatchObject({ status: 'rejected' })
     expect(await row(merch)).toMatchObject({ listed: false })
-    expect(await getProject(creator, 'merch')).toMatchObject({ listing: false, canList: true })
+    expect(await getProject(creator, 'merch')).toMatchObject({ listing: false, listed: false })
     // Decided, it leaves the admins' list, and nothing undoes it there.
     expect(await listGroupRequests(admin)).toEqual([])
     expect(await requestListing(creator, 'merch')).toBe(true)
@@ -544,6 +544,28 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
     }
     expect(await requestOf('listing', merch)).toMatchObject({ status: 'pending' })
     expect((await row(merch)).listed).toBe(false)
+  })
+
+  it('lists no template and recommends none, and keeps what it had for when it is none again', async () => {
+    await updateSettings(admin, merch.id, { listed: true, recommended: 2 })
+    await updateSettings(admin, merch.id, { template: true })
+    // Since 2026-11-29: whatever a template's Manage sends of them is not written.
+    await updateSettings(admin, merch.id, { listed: false, recommended: null })
+    expect(await row(merch)).toMatchObject({ listed: true, recommended: 2, template: true })
+    const lists = await listProjects(stranger)
+    expect([...lists.recommended, ...lists.national].map(({ slug }) => slug)).not.toContain('merch')
+    await updateSettings(admin, merch.id, { template: false })
+    expect((await listProjects(stranger)).recommended.map(({ slug }) => slug)).toEqual(['merch'])
+  })
+
+  it('takes a request that waits away when an admin makes the project a template', async () => {
+    // As ending it does (rule 35): a template is listed nowhere (since 2026-11-29).
+    await requestListing(creator, 'merch')
+    await updateSettings(admin, merch.id, { template: true })
+    expect(await prisma.request.count({ where: { groupId: merch.id } })).toBe(0)
+    expect(await listGroupRequests(admin)).toEqual([])
+    expect(await countAllWaiting(admin)).toBe(0)
+    expect(await getProject(creator, 'merch')).toMatchObject({ template: true, listing: false })
   })
 
   it('settles a request that waits when an admin lists the project in Manage', async () => {

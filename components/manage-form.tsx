@@ -79,23 +79,27 @@ export function blank(joining: Joining): Shown {
 
 /**
  * A group's content (`fieldsOf`, or of them `fields`: what a community's member edits), first
- * what everyone reads, then what is kept for members; as it was typed, of a form that came
- * back unsaved (`kept`).
+ * what everyone reads, with a project's "Share with" last (`share`; since 2026-11-29), then
+ * what is kept for members; as it was typed, of a form that came back unsaved (`kept`).
  */
 export function ContentBlocks({
   group,
   fields = fieldsOf(group),
   kept,
+  share,
 }: {
   group: Shown
   fields?: readonly ContentField[]
   kept?: Kept | null
+  share?: ReactNode
 }) {
   const isForMembers = (field: ContentField) => forMembers(group.kind).includes(field)
   return (
     <>
       <Block title="Content" testId="content">
-        <Fields group={group} fields={fields.filter((field) => !isForMembers(field))} kept={kept} />
+        <Fields group={group} fields={fields.filter((field) => !isForMembers(field))} kept={kept}>
+          {share}
+        </Fields>
       </Block>
       {fields.some(isForMembers) && (
         <Block title="For members" testId="for-members">
@@ -119,21 +123,24 @@ export function ResourcesBlock({ group, kept }: { group: Shown; kept?: Kept | nu
   )
 }
 
-/** A line each, the texts as markdown, in a card. */
+/** A line each, the texts as markdown, in a card; what follows them in it (`children`). */
 function Fields({
   group,
   fields,
   kept,
+  children,
 }: {
   group: Shown
   fields: ContentField[]
   kept?: Kept | null
+  children?: ReactNode
 }) {
   return (
     <div className={CARD}>
       {fields.map((field) => (
         <Field key={field} group={group} field={field} kept={kept} />
       ))}
+      {children}
     </div>
   )
 }
@@ -168,8 +175,9 @@ function Field({ group, field, kept }: { group: Shown; field: ContentField; kept
  * comes from its name; a vacancy's stays), below /templates/ for a template; the Discord
  * channel, where `discord` says what the group has or gets: the field itself is only for a
  * channel that exists already (lib/discord.ts); of a project
- * (`project`: lib/manage.ts, `projectSettingsOf`) whether it is listed for everyone, its
- * place among the recommended ones, and whether it is a template (Spec 14.1), with the line on
+ * (`project`: lib/manage.ts, `projectSettingsOf`) its place among the recommended ones (where
+ * it may be listed, which "Share with" in its content says: since 2026-11-29, in place of the
+ * box "Listed for everyone" here), and whether it is a template (Spec 14.1), with the line on
  * its card in Resources that says what it is a template for (the vault's project ",get protest
  * project template live on the hub", Spec 14.1); and whether the group is hidden, which a
  * quest nobody joins never is (rule 11). Of a form that came back (`kept`), as it was typed.
@@ -229,27 +237,18 @@ export function AdminFields({
           kept={kept}
         />
       )}
-      {project?.listed !== undefined && (
-        <>
-          <CheckBox
-            name="listed"
-            label="Listed for everyone"
-            defaultChecked={project.listed}
-            kept={kept}
-            testId="listed"
-          />
-          <TextField
-            name="recommended"
-            label="Place among the recommended projects"
-            type="number"
-            inputMode="numeric"
-            optional
-            min={1}
-            max={PLACE_MAX}
-            defaultValue={project.recommended?.toString() ?? ''}
-            kept={kept}
-          />
-        </>
+      {project?.recommended !== undefined && (
+        <TextField
+          name="recommended"
+          label="Place among the recommended projects"
+          type="number"
+          inputMode="numeric"
+          optional
+          min={1}
+          max={PLACE_MAX}
+          defaultValue={project.recommended?.toString() ?? ''}
+          kept={kept}
+        />
       )}
       {project?.template !== undefined && (
         <>
