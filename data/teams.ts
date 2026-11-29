@@ -185,8 +185,15 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
   })
   if (!row) return null
   const { expectations, questions, resources, discordChannelId, requests, ...rest } = row
-  const { listed, teamId, enrolls, discordRoleId, ...cardRow } = rest
-  const carries = carriesDiscord({ kind: row.kind, listed, teamId, enrolls, discordRoleId })
+  const { listed, teamId, enrolls, template, discordRoleId, ...cardRow } = rest
+  const carries = carriesDiscord({
+    kind: row.kind,
+    listed,
+    teamId,
+    enrolls,
+    template,
+    discordRoleId,
+  })
   const manages = canManage(person, row)
   const card = cardOf(person, cardRow, manages ? await countWaiting([row.id]) : new Map())
   const { role } = card

@@ -53,6 +53,10 @@ const managedFields = {
   recommended: true,
   templateLine: true,
   teamId: true,
+  // Who manages it (`MANAGED`), and the name "Share with" shows of a team's project.
+  team: { select: { leadId: true, name: true } },
+  // Whether it waits to be listed (rule 34): "Share with" shows it.
+  requests: { where: { kind: 'listing', status: 'pending' }, select: { id: true } },
   ended: true,
   hidden: true,
   discordChannelId: true,
@@ -93,12 +97,14 @@ type ManagedRow = Prisma.GroupGetPayload<{ select: typeof managedFields }>
 type ManagedStep = ManagedRow['steps'][number]
 type ManagedTask = ManagedRow['tasks'][number]
 
-export type ManagedGroup = Omit<ManagedRow, 'steps' | 'tasks' | 'managers'> & {
+export type ManagedGroup = Omit<ManagedRow, 'steps' | 'tasks' | 'managers' | 'requests'> & {
   /**
    * Whether the person manages it (rules 10, 29 and 39); false for a local community's member,
    * who edits its description and resources alone (`editsAsMember`).
    */
   manages: boolean
+  /** Its creator's request to list it for everyone waits (rule 34). */
+  listing: boolean
   /** Each with an event's day as a day, and whether it has passed (lib/days.ts). */
   steps: (Omit<ManagedStep, 'day'> & { day: string | null; past: boolean })[]
   /** Each with its due date as a day, and its steps as its form has them, one to a line. */
@@ -138,12 +144,13 @@ export async function getManaged(
     select: managedFields,
   })
   if (!group) return null
-  const { steps, tasks, managers: _managers, ...managed } = group
+  const { steps, tasks, managers: _managers, requests, ...managed } = group
   const manages = canManage(person, group)
   const today = hubToday()
   return {
     ...managed,
     manages,
+    listing: requests.length > 0,
     zip: manages ? managed.zip : null,
     steps: steps.map((step) => {
       const shown = { ...step, day: dayOfDate(step.day) }
@@ -708,10 +715,12 @@ export async function setLead(person: Person, groupId: string, userId: string): 
 /**
  * Rules 11, 47: an admin sets, of these what it is given (lib/manage.ts, `changed`): a group's
  * address; whether it is hidden (rule 14); and of a project whether it is listed for everyone
- * (never a team's), its place among the recommended ones (null: none), whether it is a
- * template, and the line on what it is a template for (rule 47; not of a quest nobody joins).
- * A quest nobody joins is never hidden (rule 11). Listing a project settles its request to be
- * listed, if one waits. Its lead is `setLead`'s. 'address-taken' if another group has the
+ * (never a team's or a template), its place among the recommended ones (null: none), whether
+ * it is a template, and the line on what it is a template for (rule 47; not of a quest nobody
+ * joins). A quest nobody joins is never hidden (rule 11). Listing a project settles its request
+ * to be listed, if one waits; making it a template takes that request away, as ending it does
+ * (rule 35; since 2026-11-29), and leaves its listing and its place as they were, for when it
+ * is no template again. Its lead is `setLead`'s. 'address-taken' if another group has the
  * address, null for anybody but an admin: each changes nothing.
  */
 export async function updateSettings(
@@ -727,6 +736,7 @@ export async function updateSettings(
   if (!group) return null
   const has = projectSettingsOf(group)
   const lists = has === 'all' ? listed : undefined
+  const waiting = { kind: 'listing', groupId, status: 'pending' } as const
   try {
     await prisma.$transaction([
       prisma.group.update({
@@ -743,11 +753,12 @@ export async function updateSettings(
       ...(lists
         ? [
             prisma.request.updateMany({
-              where: { kind: 'listing', groupId, status: 'pending' },
+              where: waiting,
               data: { status: 'accepted', decidedAt: new Date(), decidedById: person.id },
             }),
           ]
         : []),
+      ...(has && template ? [prisma.request.deleteMany({ where: waiting })] : []),
     ])
   } catch (error) {
     // P2002: the address is another group's. P2025: the group has just been removed.

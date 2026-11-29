@@ -336,8 +336,6 @@ export type ProjectPage = Omit<ProjectCard, 'steps'> &
     leave: 'member' | 'lead' | null
     /** Its creator gives its address to whoever may see it: unlisted, and no team's (rule 30). */
     invites: boolean
-    /** Its creator may ask to list it for everyone (rule 34). */
-    canList: boolean
     /** The person may end it (rule 35). */
     canEnd: boolean
     /**
@@ -428,7 +426,6 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
     way,
     leave: !joined ? null : leadId === person.id ? 'lead' : 'member',
     invites: stands && creatorId === person.id,
-    canList: stands && creatorId === person.id && requests.length === 0,
     canEnd: manages && row.enrolls === null && !template && !row.ended,
     template,
   }

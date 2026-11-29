@@ -93,18 +93,22 @@ export function hasLead({ kind, byApplication }: Pick<Joining, 'kind' | 'byAppli
  * Whether it carries a Discord role and a private channel (Spec 17): a national team, and a
  * project that is listed for everyone. A team's project is talked about in its team's channel,
  * an unlisted one has none, and for a quest nobody joins the server's open channels are there.
- * A local group, forming or established, organizes where its people are and gets none (since
- * 2026-11-24): one that has a role from before keeps it, with its channel, and carries them
- * as before; the bot makes nothing for it (lib/discord.ts).
+ * Nor has a template, which nobody is in and which is listed nowhere, whatever it kept of its
+ * listing from before it was made one (since 2026-11-29). A local group, forming or
+ * established, organizes where its people are and gets none (since 2026-11-24): one that has a
+ * role from before keeps it, with its channel, and carries them as before; the bot makes
+ * nothing for it (lib/discord.ts).
  */
 export function carriesDiscord(group: {
   kind: GroupKind
   listed: boolean
   teamId: string | null
   enrolls: Enrolls | null
+  template: boolean
   discordRoleId: string | null
 }): boolean {
   if (group.kind === 'national_team') return true
   if (isLocal(group.kind)) return group.discordRoleId !== null
-  return isProject(group.kind) && group.listed && group.teamId === null && group.enrolls === null
+  const { listed, teamId, enrolls, template } = group
+  return isProject(group.kind) && listed && teamId === null && enrolls === null && !template
 }

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import type { ReactNode } from 'react'
 import { createProject } from '@/app/projects/actions'
 import type { Template } from '@/data/projects'
 import type { Kept } from '@/lib/kept'
@@ -152,7 +153,60 @@ function Share({
   team?: TeamChoice
   kept?: Kept | null
 }) {
-  const value = team ? `${SHARE.team}${team.slug}` : (kept?.value('share') ?? SHARE.private)
+  if (team) {
+    const value = `${SHARE.team}${team.slug}`
+    return (
+      <>
+        <ShareWith value={value} fixed>
+          <option value={value}>{team.name}</option>
+        </ShareWith>
+        <input type="hidden" name="share" value={value} />
+      </>
+    )
+  }
+  return (
+    <ShareWith value={SHARE.private} kept={kept}>
+      <option value={SHARE.private}>{SHARED.private}</option>
+      <option value={SHARE.listed}>{SHARED.asked}</option>
+      {teams.length > 0 && (
+        <optgroup label="Your teams">
+          {teams.map(({ slug, name }) => (
+            <option key={slug} value={`${SHARE.team}${slug}`}>
+              {name}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </ShareWith>
+  )
+}
+
+/** What "Share with" calls whom a project is shared with (`SHARE` in lib/projects.ts). */
+export const SHARED = {
+  private: 'Only the people you invite',
+  /** Asked for, of the core team (rule 34). */
+  asked: 'Everyone (needs approval)',
+  /** Listed: an admin's choice, which holds at once (rule 47), and what a listed one is. */
+  listed: 'Everyone',
+}
+
+/**
+ * The list "Share with" (`share`), in the form that creates a project and in a project's Manage
+ * (since 2026-11-29): its options, `value` picked, or of a form that came back what was sent
+ * (`kept`). `fixed`: it shows what is picked, and the person changes nothing of it: the list is
+ * disabled, and sends nothing.
+ */
+export function ShareWith({
+  value,
+  fixed = false,
+  kept,
+  children,
+}: {
+  value: string
+  fixed?: boolean
+  kept?: Kept | null
+  children: ReactNode
+}) {
   return (
     <div className="flex flex-col gap-1.5" data-field="share">
       <label htmlFor="share" className={LABEL}>
@@ -161,30 +215,13 @@ function Share({
       <select
         id="share"
         name="share"
-        defaultValue={value}
-        disabled={team !== undefined}
+        defaultValue={fixed ? value : (kept?.value('share') ?? value)}
+        disabled={fixed}
         className="input-box w-full cursor-pointer px-3 py-2.5 leading-[1.45] disabled:cursor-default disabled:text-muted"
         data-testid="share"
       >
-        {team ? (
-          <option value={value}>{team.name}</option>
-        ) : (
-          <>
-            <option value={SHARE.private}>Only the people you invite</option>
-            <option value={SHARE.listed}>Everyone (needs approval)</option>
-            {teams.length > 0 && (
-              <optgroup label="Your teams">
-                {teams.map(({ slug, name }) => (
-                  <option key={slug} value={`${SHARE.team}${slug}`}>
-                    {name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </>
-        )}
+        {children}
       </select>
-      {team && <input type="hidden" name="share" value={value} />}
     </div>
   )
 }

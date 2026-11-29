@@ -73,11 +73,12 @@ import type { Person } from './people'
  * 15. Everyone in the hub connects Discord (Spec 17): links a Discord account to themselves,
  *     one that no other person has linked. The bot then gives them on the server the roles of
  *     what they are a member of, of what carries one (lib/kinds.ts, `carriesDiscord`: a team,
- *     a listed project), and only those of the hub's roles (lib/discord.ts). Nobody else gets
- *     onto the server through the hub, nor a role there: of whoever connected before v2, the
- *     bot gives the roles of what they are a member of to whoever is invited (24), whom a lead
- *     let in, and none to whoever has only signed up or applied, whom nobody let in (a member
- *     of a project anybody joins since before v2: `vetted`).
+ *     a listed project that is no template), and only those of the hub's roles
+ *     (lib/discord.ts). Nobody else gets onto the server through the hub, nor a role there: of
+ *     whoever connected before v2, the bot gives the roles of what they are a member of to
+ *     whoever is invited (24), whom a lead let in, and none to whoever has only signed up or
+ *     applied, whom nobody let in (a member of a project anybody joins since before v2:
+ *     `vetted`).
  * 16. Anyone signed in reads the announcement until its last day has passed, and the Resources
  *     page (Spec 14.5); admins alone set the announcement, change it, and take it down
  *     (data/announcement.ts), and change the Resources page (data/resources.ts).
@@ -179,7 +180,8 @@ import type { Person } from './people'
  *     steps, none ticked, and no due date (since 2026-11-28). They are its creator and a
  *     member, and it is unlisted.
  * 34. The creator of a project outside a team asks to list it for everyone, when creating it
- *     or later, and again after a refusal: the request waits for the admins.
+ *     or later (in its Manage, since 2026-11-29), and again after a refusal: the request waits
+ *     for the admins.
  * 35. Whoever manages a project ends it, as done or cancelled: it is a past project, takes
  *     nobody, and nothing of it is deleted. Not a quest nobody joins, and not a template.
  *     They reopen one that has ended: it runs again, with all it had.
@@ -233,9 +235,12 @@ import type { Person } from './people'
  *     else reads another's report (37).
  * 47. Admins alone list a project for everyone and unlist it, give it its place among the
  *     recommended ones, and make it a template: never a team's project listed, and none of
- *     these for a quest nobody joins. They decide a request to list one (34): Accept lists
- *     it, Decline leaves it as it is, to be asked again, and whoever asked is told. No decision
- *     of their one list is undone: a project that was listed is unlisted in its Manage.
+ *     these for a quest nobody joins. A template they neither list nor recommend: what it had
+ *     of both stays, and counts again once it is no template, and a request to list it that
+ *     waits goes when it is made one (since 2026-11-29). They decide a request to list one
+ *     (34): Accept lists it, Decline leaves it as it is, to be asked again, and whoever asked
+ *     is told. No decision of their one list is undone: a project that was listed is unlisted
+ *     in its Manage.
  * 48. Admins alone make a local community a local group: by accepting its application (43)
  *     with the lead it names, while that lead is in it and in the hub, or by making one of its
  *     members its lead in Manage (11). It is joined with one click as before, its members stay

@@ -5,6 +5,7 @@ import {
   markTaskDone,
   takeTask,
   tickTaskStep,
+  tickTaskStepOf,
   undoTaskDone,
 } from '@/app/projects/actions'
 import type { Person } from '@/data/people'
@@ -47,7 +48,8 @@ import {
 // Whoever manages it gets Edit, the task's form in Manage, while it runs. The address is the
 // task's number among its project's tasks, from 1 (components/step-view.tsx). Where the result
 // is, if it was not saved, comes back in its field, or, where the task can no longer be marked
-// done, to copy (`kept`, lib/kept.ts).
+// done, to copy (`kept`, lib/kept.ts); so does what was typed there when a step above it is
+// ticked, or the task given back (since 2026-11-29).
 
 /** The label of the field where whoever marks a task done says where its result is. */
 const WHERE = 'Where is the result?'
@@ -74,6 +76,12 @@ export function TaskView({
     (isMember ? others.find((other) => !other.assignee) : undefined)
   const pathOf = (one: ProjectTask) => stepPath(project, project.tasks.indexOf(one) + 1)
   const taskId = <input type="hidden" name="task" value={task.id} />
+  // Whoever has it writes where its result is, in the form whose buttons are Mark done and
+  // "Give this task back", and, above the field, its steps.
+  const writes = acts && !task.done
+  const steps = task.steps.length > 0 && (
+    <TaskSteps steps={task.steps} ticks={ticks} inForm={writes} marks={!project.template} />
+  )
 
   let actions = null
   if (acts && task.done) {
@@ -180,29 +188,32 @@ export function TaskView({
           <Markdown>{task.body}</Markdown>
         </div>
       )}
-      {task.steps.length > 0 && (
-        <TaskSteps steps={task.steps} ticks={ticks} marks={!project.template} />
-      )}
-      {task.done && task.result && !project.template && <TaskResult result={task.result} />}
-      {acts && !task.done ? (
-        <form action={markTaskDone} className="mt-9">
+      {writes ? (
+        // The steps are buttons of the result's form, so that ticking one keeps what was typed
+        // there (since 2026-11-29).
+        <form action={markTaskDone}>
           {taskId}
-          <Refused kept={kept} className="mb-5" />
-          <SizeCheck className="mb-5" />
-          <TextArea
-            name="result"
-            label={WHERE}
-            defaultValue={task.result ?? ''}
-            kept={kept}
-            rows={2}
-            required
-            markdown
-            testId="result"
-          />
+          {steps}
+          <div className="mt-9">
+            <Refused kept={kept} className="mb-5" />
+            <SizeCheck className="mb-5" />
+            <TextArea
+              name="result"
+              label={WHERE}
+              defaultValue={task.result ?? ''}
+              kept={kept}
+              rows={2}
+              required
+              markdown
+              testId="result"
+            />
+          </div>
           {bar}
         </form>
       ) : (
         <>
+          {steps}
+          {task.done && task.result && !project.template && <TaskResult result={task.result} />}
           {kept && (
             <div className="mt-9">
               <KeptTexts kept={kept} fields={{ result: WHERE }} />
@@ -234,17 +245,21 @@ export function TaskResult({ result }: { result: string }) {
  * A task's steps, short lines with no pages of their own, each with its mark (the vault's
  * project ",get protest project template live on the hub", Spec 17), but a template's, which
  * nobody ticks (`marks`: since 2026-11-28). Where the person ticks them (`ticks`), each is a
- * button of a form of its own, which ticks it or unticks it and leads back here, to the steps
- * (`id`; none where several tasks stand on one page). Ticking them marks nothing done.
+ * button, which ticks it or unticks it and leads back here, to the steps (`id`; none where
+ * several tasks stand on one page): of a form of its own, or, above the field of the task's
+ * result (`inForm`), of that field's form, which sends what was typed there along to come back
+ * with the page (since 2026-11-29). Ticking them marks nothing done.
  */
 export function TaskSteps({
   steps,
   ticks,
+  inForm = false,
   marks = true,
   id = 'steps',
 }: {
   steps: ProjectTask['steps']
   ticks: boolean
+  inForm?: boolean
   marks?: boolean
   id?: string
 }) {
@@ -254,6 +269,12 @@ export function TaskSteps({
       <ul className="mt-2 panel overflow-hidden">
         {steps.map((step) => {
           const done = marks && step.done
+          const tick = {
+            'aria-pressed': step.done,
+            className:
+              'flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left hover:bg-paper-2',
+            'data-testid': 'tick',
+          }
           const line = (
             <>
               {marks && (
@@ -272,17 +293,21 @@ export function TaskSteps({
               className="border-line not-first:border-t"
               data-testid={done ? 'task-step-done' : 'task-step'}
             >
-              {ticks ? (
+              {ticks && inForm ? (
+                // Bound: React takes a button's own name for the action it names. The result
+                // may be empty for it.
+                <button
+                  formAction={tickTaskStepOf.bind(null, step.id, !step.done)}
+                  formNoValidate
+                  {...tick}
+                >
+                  {line}
+                </button>
+              ) : ticks ? (
                 <form action={tickTaskStep}>
                   <input type="hidden" name="step" value={step.id} />
                   {!step.done && <input type="hidden" name="done" value="on" />}
-                  <button
-                    aria-pressed={step.done}
-                    className="flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left hover:bg-paper-2"
-                    data-testid="tick"
-                  >
-                    {line}
-                  </button>
+                  <button {...tick}>{line}</button>
                 </form>
               ) : (
                 <div className="flex items-start gap-3 px-4 py-3">{line}</div>
