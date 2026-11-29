@@ -23,8 +23,8 @@ import {
 // `decide` (Accept), in `joinOpen` (Join, of what anybody joins), in `admitAdmin` (an admin's
 // Join of what others apply to), in `addMember` (an admin's "Add a member" in a team's Manage:
 // rule 51), in `enterByLink` of data/direct-links.ts (a direct link to a
-// project: rule 49) and, for a lead, in `addGroup`, `updateSettings` and
-// `makeLocalGroup` of data/manage.ts (a community's lead, named or accepted with its
+// project: rule 49) and, for a lead, in `addGroup`, `setLead` and
+// `makeLocalGroup` of data/manage.ts (a community's lead, made in Manage or accepted with its
 // application: data/requests.ts); it ends in `undoDecision` (Undo of an acceptance: rejecting someone accepted
 // is Undo, then Reject), in `removeMember` (Remove, beside a member in Manage), in `leave`
 // (Leave, at the foot of the group's page) and with the group in `removeGroup`. After each the
@@ -185,23 +185,40 @@ export async function listAddable(person: Person, groupId: string, name: string)
   })
 }
 
+/** Whom an admin added to a team, and the team, as the email to them names it (lib/hub.ts). */
+export type Adding = {
+  email: string
+  group: { kind: GroupKind; name: string; slug: string }
+}
+
 /**
  * Rule 51: an admin adds someone who is in the hub to a team that is not hidden: a team member
  * at once, as a lead who is named is (rule 41), also where others apply, where an application
  * of theirs, waiting or rejected, is settled as accepted by the admin (`admit`). Their Discord
- * role begins (the caller's `syncRolesLogged`); nobody is emailed. False, changing nothing, for
- * anybody else, for whoever is outside the hub, in the team already or its lead, and for
- * anything but such a team.
+ * role begins (the caller's `syncRolesLogged`), and they are emailed (since 2026-11-29: the
+ * caller's `tellOfAdding`). Returns what the email needs; null, changing nothing, for anybody
+ * else, for whoever is outside the hub, in the team already or its lead, and for anything but
+ * such a team.
  */
-export async function addMember(person: Person, groupId: string, userId: string): Promise<boolean> {
-  if (!isAdmin(person)) return false
-  const [team, addable] = await Promise.all([
-    prisma.group.count({ where: { id: groupId, ...ADDS_TO } }),
-    prisma.user.count({ where: { id: userId, ...addableTo(groupId) } }),
+export async function addMember(
+  person: Person,
+  groupId: string,
+  userId: string,
+): Promise<Adding | null> {
+  if (!isAdmin(person)) return null
+  const [group, added] = await Promise.all([
+    prisma.group.findFirst({
+      where: { id: groupId, ...ADDS_TO },
+      select: { kind: true, name: true, slug: true },
+    }),
+    prisma.user.findFirst({
+      where: { id: userId, ...addableTo(groupId) },
+      select: { email: true },
+    }),
   ])
-  if (team === 0 || addable === 0) return false
+  if (!group || !added) return null
   await prisma.$transaction(admit(userId, groupId, person.id))
-  return true
+  return { email: added.email, group }
 }
 
 /**
@@ -356,7 +373,7 @@ export async function joinOpen(
 
 /**
  * A membership that begins without an application: a lead's when they are named, an admin's
- * who joins what others apply to. Whatever the person was in the group before, they are a
+ * who joins what others apply to, whoever an admin adds to a team. Whatever the person was in the group before, they are a
  * member now; one who is a member already stays as they were, but a team's trial team member
  * is a team member with that (rule 41). Whoever is outside the hub is invited with that (rule
  * 24). For a transaction of the caller's: its statements, to run in their order (`db`: the

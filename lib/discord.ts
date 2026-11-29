@@ -17,7 +17,7 @@ import { carriesDiscord, isLocal } from './kinds'
 // for everyone, a local group that has its role from before 2026-11-24 (lib/kinds.ts,
 // `carriesDiscord`). Each of those has a role and a private channel only that role (and the
 // server's admins) sees; the bot makes them for all but a local group, which gets none. The roles follow the memberships:
-// `syncRoles` after an acceptance, an Undo, a newly named lead; a group that is removed takes
+// `syncRoles` after an acceptance, an Undo, a lead an admin made; a group that is removed takes
 // its role with it. The bot only ever adds or removes the roles the hub made; the others on
 // the server it leaves alone. Discord never signs anybody in, and the hub keeps no token.
 //
@@ -493,13 +493,6 @@ export async function syncEverything(): Promise<{
     })
   }
   return { groups: groups.length, people: people.length, failed }
-}
-
-/** After a lead was named: the lead, a member now, gets the group's role. */
-export async function syncLeadLogged(groupId: string): Promise<void> {
-  if (!discordOn()) return
-  const group = await discordOfGroup(groupId)
-  if (group?.leadId) await syncRolesLogged(group.leadId)
 }
 
 /**

@@ -9,6 +9,7 @@ import { outbox } from '@/test/outbox'
 import {
   tellAdminsOfNewGroup,
   tellAdminsOfRequest,
+  tellOfAdding,
   tellOfDecision,
   tellOfGroupDecision,
 } from './hub'
@@ -184,6 +185,31 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
     expect(outbox[0].text).toContain('apply again')
     await tellOfGroupDecision({ ...declined, sender: null })
     expect(outbox).toHaveLength(1)
+  })
+})
+
+describe('what whoever an admin adds to a team hears (since 2026-11-29)', () => {
+  const team = { kind: 'national_team', name: 'Comms team', slug: 'comms' } as const
+
+  it('is one email to them: who added them, by first name, the team, its page, and the way out', async () => {
+    const admin = await createPerson({ name: 'Felix Weber', isAdmin: true })
+    await tellOfAdding({ email: 'carmen@example.com', group: team }, admin)
+    expect(outbox.map(({ to, subject }) => [to, subject])).toEqual([
+      ['carmen@example.com', 'Felix added you to Comms team'],
+    ])
+    const [email] = outbox
+    expect(email.text).toContain('Felix added you to Comms team in the volunteer hub.')
+    expect(email.text).toContain('https://hub.test/teams/comms')
+    expect(email.text).toContain('If you’d rather not be in it, there’s “Leave team” at the foot')
+    // CLAUDE.md, rule 8: the first name alone.
+    expect(email.text + email.html).not.toContain('Weber')
+  })
+
+  it('says "We" for an admin whose name is no plain first name', async () => {
+    const admin = await createPerson({ name: 'https://spam.example', isAdmin: true })
+    await tellOfAdding({ email: 'carmen@example.com', group: team }, admin)
+    expect(outbox[0].subject).toBe('We added you to Comms team')
+    expect(outbox[0].text).toContain('We added you to Comms team in the volunteer hub.')
   })
 })
 

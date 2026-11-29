@@ -28,10 +28,11 @@ const NOTICES: Record<string, string> = {
   'content-name': 'Check the name.',
   // A collab's tasks stand in the same form.
   'content-tasks': 'Check the name and the tasks.',
-  invalid: 'Check the address and the lead’s email.',
+  invalid: 'Check the address.',
   // A project has its place among the recommended ones too.
-  'invalid-project': 'Check the address, the lead’s email and the place.',
-  'unknown-lead': 'Nobody has signed up with that email.',
+  'invalid-project': 'Check the address and the place.',
+  // The form that adds a group names its lead by their email.
+  lead: 'Check the lead’s email.',
   'address-taken': 'Another page has that address.',
   'channel-format':
     'That is no channel’s link or ID. In Discord, right-click the channel and choose Copy Link.',
@@ -43,7 +44,7 @@ export function noticeOf(error: unknown, group: Joining): string | null {
   // After "Create": the group is there, and its lead is not who was named.
   if (error === 'new-lead') {
     return hasLead(group)
-      ? `Nobody has signed up with the lead’s email you gave: you lead the ${KIND[group.kind].toLowerCase()} until you name somebody who has.`
+      ? `Nobody has signed up with the lead’s email you gave: you lead the ${KIND[group.kind].toLowerCase()} until you make one of its members lead.`
       : null
   }
   if (error === 'content' && group.kind === 'collab') return NOTICES['content-tasks']
@@ -161,10 +162,10 @@ function Field({ group, field }: { group: Shown; field: ContentField }) {
 }
 
 /**
- * What only admins set, in a card: the lead of what has one (lib/kinds.ts), by their email
- * address (required), and of a local community, which has none, the lead whose naming makes
- * it a local group (Spec 15); the page's address, of a project or a team that is there (a new
- * one's comes from its name; a vacancy's stays), below /templates/ for a template; the Discord
+ * What only admins set, in a card: of a group that is added (no `slug` yet) the lead of what has
+ * one (lib/kinds.ts), by their email address (required); of one that is there, whose lead an
+ * admin makes beside a member in Manage (since 2026-11-29), the page's address (a new one's
+ * comes from its name; a vacancy's stays), below /templates/ for a template; the Discord
  * channel, where `discord` says what the group has or gets: the field itself is only for a
  * channel that exists already (lib/discord.ts); of a project
  * (`project`: lib/manage.ts, `projectSettingsOf`) whether it is listed for everyone, its
@@ -182,7 +183,7 @@ export function AdminFields({
   hidden,
 }: {
   group: Joining
-  leadEmail: string
+  leadEmail?: string
   slug?: string
   discord?: ReactNode
   project?: Partial<ProjectSettings>
@@ -191,23 +192,13 @@ export function AdminFields({
   const { kind } = group
   return (
     <div className={CARD}>
-      {hasLead(group) && (
+      {hasLead(group) && slug === undefined && (
         <TextField
           name="leadEmail"
           label="Lead’s email"
           type="email"
-          defaultValue={leadEmail}
+          defaultValue={leadEmail ?? ''}
           required
-          maxLength={254}
-        />
-      )}
-      {kind === 'local_community' && slug !== undefined && (
-        <TextField
-          name="leadEmail"
-          label="Lead’s email"
-          type="email"
-          note="A forming local group has no lead. Naming one makes it established."
-          defaultValue=""
           maxLength={254}
         />
       )}

@@ -43,6 +43,7 @@ import {
   removeGroup,
   removeStep,
   removeTask,
+  setLead,
   updateContent,
   updateSettings,
   updateStep,
@@ -324,6 +325,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // Someone in the hub who is not in the group: the admin.
     listAddable: (person) => listAddable(person, group.id, 'Admin'),
     addMember: (person) => addMember(person, group.id, admin.id),
+    // A member of the group they lead: as an admin they would make them its lead.
+    setLead: (person) => setLead(person, group.id, member.id),
     // A member of the quest they are in, themselves: as an admin they would manage it.
     setManager: (person) => setManager(person, open.id, person.id, true),
     listLeadApplications: (person) => listLeadApplications(person),
@@ -701,7 +704,7 @@ describe('rule 50: whoever answered the onboarding of before v2 completes their 
     expect((await fresh(onboarded)).standing).toBe('onboarded')
   })
 
-  it('stays theirs when a lead accepts them and undoes it, or an admin names them lead', async () => {
+  it('stays theirs when a lead accepts them and undoes it, or an admin makes them lead', async () => {
     const onboarded = await createPerson({ standing: 'onboarded', ...ANSWERS })
     const waiting = await createMembership(onboarded.id, group.id, 'pending', 'Since before v2')
     expect(await decide(lead, waiting.id, 'member')).not.toBeNull()
@@ -710,7 +713,8 @@ describe('rule 50: whoever answered the onboarding of before v2 completes their 
     expect(await undoDecision(lead, waiting.id)).not.toBeNull()
     expect((await fresh(onboarded)).standing).toBe('onboarded')
     const team = await createGroup({ kind: 'national_team', slug: 'outreach', leadId: lead.id })
-    expect(await updateSettings(admin, team.id, { leadEmail: onboarded.email })).not.toBeNull()
+    await createMembership(onboarded.id, team.id, 'member', 'Since before v2')
+    expect(await setLead(admin, team.id, onboarded.id)).toBe(true)
     expect((await fresh(onboarded)).standing).toBe('onboarded')
     expect(await enterOnboarded(onboarded)).toBe(true)
   })
@@ -760,9 +764,11 @@ describe('rule 24: whoever is invited lets themselves in with one click', () => 
     expect((await fresh(person)).standing).toBe('signed_up')
   })
 
-  it('invites whoever an admin names lead from outside the hub', async () => {
+  it('invites a member from outside the hub whom an admin makes its lead', async () => {
+    // A member since before v2, whom nobody has let in.
     const person = await createPerson({ standing: 'signed_up' })
-    expect(await updateSettings(admin, group.id, { leadEmail: person.email })).not.toBeNull()
+    await createMembership(person.id, group.id, 'member')
+    expect(await setLead(admin, group.id, person.id)).toBe(true)
     expect((await fresh(person)).standing).toBe('invited')
   })
 

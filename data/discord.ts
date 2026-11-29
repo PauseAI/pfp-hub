@@ -98,7 +98,6 @@ export function discordOfGroup(groupId: string) {
       kind: true,
       name: true,
       slug: true,
-      leadId: true,
       listed: true,
       teamId: true,
       enrolls: true,

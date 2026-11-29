@@ -245,7 +245,12 @@ export type ProjectSettings = {
   templateLine: string
 }
 
-export type Settings = NewSettings & { slug: string } & Partial<ProjectSettings>
+/**
+ * What only admins set of a group that is there, in its Admin: the page's address, whether it is
+ * hidden, and of a project what `projectSettingsOf` says. Its lead an admin makes beside a member
+ * (`setLead` in data/manage.ts; since 2026-11-29).
+ */
+export type Settings = { slug: string; hidden: boolean } & Partial<ProjectSettings>
 
 /** What says which settings a group has. */
 type Set = { kind: GroupKind; teamId: string | null; enrolls: Enrolls | null }
@@ -269,14 +274,15 @@ export function readNewSettings(form: FormData): NewSettings | null {
 }
 
 /**
- * And of one that exists: the page's address too, and of a project what `projectSettingsOf`
- * says it has. A form without the template's line, opened before the hub had one, leaves the
- * line as it is. Null unless the address, the email, the line and the place are sound.
+ * And of one that exists (`Settings`): the page's address, whether it is hidden, and of a
+ * project what `projectSettingsOf` says it has; no lead, whatever a form opened before
+ * 2026-11-29 still sends of one. A form without the template's line, opened before the hub had
+ * one, leaves the line as it is. Null unless the address, the line and the place are sound.
  */
 export function readSettings(group: Set, form: FormData): Settings | null {
   const slug = oneLine(form.get('slug'))
-  const settings = readNewSettings(form)
-  if (!settings || !isSlug(slug)) return null
+  if (!isSlug(slug)) return null
+  const settings = { hidden: form.get('hidden') === 'on' }
   const has = projectSettingsOf(group)
   if (!has) return { slug, ...settings }
   const templateLine = oneLine(form.get('templateLine'))

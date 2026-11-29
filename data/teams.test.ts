@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
-import { getManaged, updateContent, updateSettings } from './manage'
+import { getManaged, setLead, updateContent, updateSettings } from './manage'
 import {
   admitAdmin,
   applyTo,
@@ -101,7 +101,6 @@ describe('rule 39: a team is managed by its lead; a local community, which has n
         slug: 'asheville',
         manages: false,
         zip: null,
-        leadEmail: null,
       })
       expect(await getTeam(person, 'asheville')).toMatchObject({ canEdit: true, canManage: false })
       expect(await updateContent(person, community.id, { description: 'Ours' })).toBe(true)
@@ -404,9 +403,9 @@ describe('rule 41: whoever is accepted into a team from an application is a tria
     expect(await admitAdmin(admin, 'greenville')).toBeNull()
     expect(await admitAdmin(admin, 'comms')).toMatchObject({ slug: 'comms' })
     expect(await getTeam(admin, 'comms')).toMatchObject({ role: 'member' })
-    // A trial team member who is named lead is one no more.
+    // A trial team member who is made lead is one no more.
     await accepted(far, comms, teamLead)
-    await updateSettings(admin, comms.id, { leadEmail: far.email })
+    expect(await setLead(admin, comms.id, far.id)).toBe(true)
     expect(await membership(far, comms)).toMatchObject({ status: 'member', trial: false })
     expect((await getTeam(far, 'comms'))?.role).toBe('lead')
     expect((await getTeam(teamLead, 'comms'))?.role).toBe('member')
