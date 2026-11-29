@@ -4,13 +4,13 @@ import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { at, BASE_PATH, messagesPage, THREADS } from '@/lib/links'
 import {
-  isUnread,
   NOW,
   PFP_TEAM,
   type Conversation,
   type Message,
   type Notify,
   type Reaction,
+  unreadTotal,
   type View,
 } from '@/world'
 import { Conversation as ConversationPane, Placeholder, ThreadPane } from './conversation'
@@ -104,7 +104,7 @@ export function MessagesApp({
     setSeen((before) => ({ ...before, ...Object.fromEntries(keys.map((key) => [key, NOW])) }))
   }, [open?.id, thread, seen])
 
-  const unread = conversations.filter((conversation) => isUnread(conversation, seen, me)).length
+  const unread = unreadTotal(conversations, seen, me)
   useEffect(() => setUnreadCount(unread), [unread])
 
   const actions: Actions = {
@@ -181,7 +181,7 @@ export function MessagesApp({
   return (
     <div className="flex min-h-0 w-full flex-1 border-line bg-paper lg:border-x">
       <aside
-        className={`${phoneShows === 'list' ? 'flex' : 'hidden'} ${nothing ? '' : 'lg:flex'} min-h-0 w-full flex-col overflow-y-auto border-line bg-paper-2 lg:w-[310px] lg:flex-none lg:border-r`}
+        className={`${phoneShows === 'list' ? 'flex' : 'hidden'} ${nothing ? 'lg:hidden' : 'lg:flex'} min-h-0 w-full flex-col overflow-y-auto border-line bg-paper-2 lg:w-[310px] lg:flex-none lg:border-r`}
         data-testid="conversation-list"
       >
         {nothing ? (

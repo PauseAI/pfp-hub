@@ -674,22 +674,24 @@ export function followedThreads(conversations: Conversation[], me: PersonId) {
   )
 }
 
-/** Whether a conversation counts as unread: a message in it, or a reply in a followed thread. */
-export function isUnread(
-  conversation: Conversation,
+/**
+ * The count beside the Messages tab: the conversations with an unread message outside threads,
+ * and the member's threads with an unread reply. A thread counts on its own, as it does under
+ * Threads, so that a channel's row stays plain once its own messages are read.
+ */
+export function unreadTotal(
+  conversations: Conversation[],
   seen: Record<string, string>,
   me: PersonId,
-): boolean {
+): number {
   return (
-    unreadIn(conversation, seen, me) > 0 ||
-    followedThreads([conversation], me).some(
-      ({ root }) => unreadReplies(conversation, root.id, seen, me) > 0,
-    )
+    conversations.filter((conversation) => unreadIn(conversation, seen, me) > 0).length +
+    followedThreads(conversations, me).filter(
+      ({ conversation, root }) => unreadReplies(conversation, root.id, seen, me) > 0,
+    ).length
   )
 }
 
-/** The count beside the Messages tab: how many conversations are unread. */
 export function unreadConversations(view: View): number {
-  return view.conversations.filter((conversation) => isUnread(conversation, view.seen, view.me.id))
-    .length
+  return unreadTotal(view.conversations, view.seen, view.me.id)
 }

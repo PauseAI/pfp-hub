@@ -5,6 +5,7 @@ import { dayLine } from '@/lib/format'
 import { groupPage, messagesPage, personPage } from '@/lib/links'
 import {
   NOW,
+  PFP_TEAM,
   repliesTo,
   unreadReplies,
   type Conversation as ConversationData,
@@ -211,7 +212,7 @@ export function Conversation({
           <div className="flex flex-col items-center gap-2 px-6 pt-14 text-center">
             <Avatar name={other.name} size={64} />
             <p className="text-xl font-extrabold">{other.name}</p>
-            <p className="text-muted">{other.town}</p>
+            <p className="text-muted">{other.id === PFP_TEAM ? 'PFP team' : other.town}</p>
             {conversation.card && <QuestionCard slug={conversation.card} actions={actions} />}
           </div>
         )}

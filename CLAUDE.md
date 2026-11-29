@@ -1,10 +1,10 @@
-# pfp-hub, branch `v2-prototype`
+# pfp-hub, branch `messaging-prototype`
 
-A static click-through prototype of hub v2, not the hub. What to build and why: the shared vault's project `,prototype hub v2` (its Spec is binding). How it is built, run, published and checked: README. `main`'s CLAUDE.md does not apply here, except its rules 4 to 6, repeated below.
+A static click-through prototype of messaging in the hub, not the hub. What to build and why: the shared vault's project `,create messaging prototype` (its Spec is binding). How it is built, run, published and checked: README. `main`'s CLAUDE.md does not apply here, except its rules 4 to 6, repeated below.
 
 ## Rules
 
-1. Never merge this branch, open no pull request against `main`, and push to no branch but `v2-prototype`. Publishing is `npm run publish-site` and nothing else.
+1. Never merge this branch, open no pull request against `main`, and push to no branch but `messaging-prototype`. Publishing is `npm run publish-site` and nothing else.
 2. No secret, no `.env`, no command against the hub's hosting, its database or a service that sends email or messages. Every person is invented.
 3. Dependencies: add one only when the code without it would be clearly worse. No UI component library.
 4. UI text: no explanatory text (no intros, leads or field hints) beyond what the Spec names: content, short calls to action, status lines. A field that may stay empty says "(optional)" beside its label. Red and blue in balance on every screen: who gets which color is in `app/globals.css`.

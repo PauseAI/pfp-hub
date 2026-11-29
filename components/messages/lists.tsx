@@ -6,7 +6,6 @@ import { firstNameOf, whenLabel } from '@/lib/format'
 import { messagesPage, THREADS } from '@/lib/links'
 import {
   followedThreads,
-  isUnread,
   NOW,
   PEOPLE,
   RALLY_TASKS,
@@ -152,7 +151,7 @@ export function ConversationList({
         line={message ? preview(message, me) : undefined}
         when={message ? whenLabel(message.at, NOW) : undefined}
         count={unreadIn(conversation, seen, me)}
-        bold={isUnread(conversation, seen, me)}
+        bold={unreadIn(conversation, seen, me) > 0}
         current={open === conversation.id}
         actions={actions}
         testId={`row-${conversation.page.replace('/', '-')}`}
