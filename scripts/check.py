@@ -12,6 +12,7 @@ screenshots as well. Needs Python Playwright with Chromium, numpy and Pillow.
 """
 
 import json
+import re
 import subprocess
 import sys
 import time
@@ -58,11 +59,12 @@ def main():
 
             for number, path in enumerate(pages, 1):
                 here[0] = path
-                # The network dropping for a moment is no problem of the page: it is opened again, up to 3 times.
+                # The network dropping for a moment, or the host answering 5xx, is no problem of the page: it is
+                # opened again, up to 3 times.
                 for attempt in range(3):
                     try:
                         answer = page.goto(URL + path, wait_until="networkidle")
-                        dropped = any(line.startswith(f"{width} {path}: failed:") for line in problems)
+                        dropped = any(re.match(rf"{width} {re.escape(path)}: (failed:|5\d\d for )", line) for line in problems)
                     except Error as error:
                         if attempt == 2 or "net::" not in str(error):
                             raise
