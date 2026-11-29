@@ -231,14 +231,16 @@ describe('the seed', () => {
 
   it('has feedback of every kind, one resolved, and the announcement of something still ahead', async () => {
     await seed()
-    const feedback = await prisma.feedback.findMany({ include: { user: true } })
+    const feedback = await prisma.feedback.findMany({ include: { user: true, resolvedBy: true } })
     expect(new Set(feedback.map(({ kind }) => kind))).toEqual(
       new Set(['question', 'problem', 'other', null]),
     )
     // Of every kind among what is open; and one an admin resolved (rule 18).
     const open = feedback.filter(({ resolvedAt }) => !resolvedAt)
     expect(new Set(open.map(({ kind }) => kind)).size).toBe(4)
-    expect(feedback.filter(({ resolvedAt }) => resolvedAt)).toHaveLength(1)
+    expect(feedback.filter(({ resolvedAt }) => resolvedAt)).toMatchObject([
+      { resolvedBy: { isAdmin: true } },
+    ])
     // From someone whose application waits: the button is theirs too (Spec 6).
     expect(feedback.find(({ kind }) => kind === 'question')?.user.standing).toBe('applied')
     const announcement = await prisma.announcement.findUniqueOrThrow({ where: { id: 1 } })

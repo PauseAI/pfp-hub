@@ -86,8 +86,9 @@ import type { Person } from './people'
  *     application: a member from then on, like one whose application was accepted. Nobody
  *     else does, but by a direct link to a project (49).
  * 18. Anyone signed in, in the hub or before it (22), sends feedback, with its kind, up to five
- *     in 24 hours; admins alone read it, with who sent it (data/feedback.ts), and mark it
- *     resolved, which sets it apart from what is open, or open again.
+ *     in 24 hours; admins alone read it, with who sent it (data/feedback.ts), count what is
+ *     open, and mark it resolved, which sets it apart from what is open, with who resolved it,
+ *     or open again.
  * 19. The lead of a group and admins remove a member of a project or a team (of a local
  *     community, admins alone: 39): the membership ends as if there had been none, and whoever
  *     was removed may apply, or join, again. An admin removes anyone, themselves included;

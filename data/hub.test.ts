@@ -16,7 +16,7 @@ import {
   listLinks,
 } from './direct-links'
 import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
-import { listFeedback, setFeedbackResolved } from './feedback'
+import { countOpenFeedback, listFeedback, setFeedbackResolved } from './feedback'
 import { getGroup, inCommunity, listGroups } from './groups'
 import {
   acceptInvitation,
@@ -205,6 +205,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // The step asks for a report: with one, as a member would send it.
     setStepDone: (person) => setStepDone(person, stepId, true, 'My report'),
     listFeedback: (person) => listFeedback(person),
+    countOpenFeedback: (person) => countOpenFeedback(person),
     // The feedback the applicant sent: one to resolve.
     setFeedbackResolved: async (person) => {
       const sent = await prisma.feedback.findFirstOrThrow()

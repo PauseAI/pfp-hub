@@ -33,7 +33,7 @@ import { prisma } from './prisma'
 import { currentAnnouncement, getAnnouncement, setAnnouncement } from './announcement'
 import { deleteOwnAccount, ownAccount } from './deletion'
 import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
-import { listFeedback, sendFeedback, setFeedbackResolved } from './feedback'
+import { countOpenFeedback, listFeedback, sendFeedback, setFeedbackResolved } from './feedback'
 import { getProfile, listPeople, updateOwnProfile } from './profiles'
 import { setStepDone } from './progress'
 import { listProjects } from './projects'
@@ -131,6 +131,13 @@ describe('rule 18: anyone signed in sends feedback; admins alone read it', () =>
     expect(await texts()).toEqual({ open: ['Second'], resolved: ['Third', 'First'] })
     const [resolved] = (await listFeedback(admin))!.resolved
     expect(resolved.resolvedAt).toBeInstanceOf(Date)
+    // With who resolved it, whom another admin's Resolve of it leaves named.
+    const other = await createPerson({ name: 'Other Admin', isAdmin: true })
+    expect(await setFeedbackResolved(other, third.id, true)).toBe(false)
+    expect((await listFeedback(admin))!.resolved[0]).toMatchObject({
+      text: 'Third',
+      resolvedBy: { name: 'Admin' },
+    })
 
     // Reopened, it stands among the open again, in its place by when it was sent.
     for (const person of [lead, member, stranger]) {
@@ -140,6 +147,39 @@ describe('rule 18: anyone signed in sends feedback; admins alone read it', () =>
     expect(await setFeedbackResolved(admin, await idOf('Third'), false)).toBe(false)
     expect(await setFeedbackResolved(admin, 'no-such-feedback', true)).toBe(false)
     expect(await texts()).toEqual({ open: ['Third', 'Second'], resolved: ['First'] })
+    // Open again, it names nobody; resolved anew, whoever resolved it then.
+    expect(
+      (await prisma.feedback.findFirstOrThrow({ where: { text: 'Third' } })).resolvedById,
+    ).toBeNull()
+    expect(await setFeedbackResolved(other, await idOf('Third'), true)).toBe(true)
+    expect((await listFeedback(admin))!.resolved[0]).toMatchObject({
+      text: 'Third',
+      resolvedBy: { name: 'Other Admin' },
+    })
+  })
+
+  it('stays resolved, by nobody, once the account of whoever resolved it is deleted', async () => {
+    await sendFeedback(member, note('First'))
+    const other = await createPerson({ name: 'Other Admin', isAdmin: true })
+    const { id } = await prisma.feedback.findFirstOrThrow()
+    expect(await setFeedbackResolved(other, id, true)).toBe(true)
+    await prisma.user.delete({ where: { id: other.id } })
+    expect((await listFeedback(admin))!.resolved).toMatchObject([
+      { text: 'First', resolvedAt: expect.any(Date), resolvedBy: null },
+    ])
+  })
+
+  it('counts what is open, for admins alone', async () => {
+    expect(await countOpenFeedback(admin)).toBe(0)
+    for (const text of ['First', 'Second', 'Third']) await sendFeedback(member, note(text))
+    for (const person of [lead, member, stranger])
+      expect(await countOpenFeedback(person)).toBeNull()
+    expect(await countOpenFeedback(admin)).toBe(3)
+    const { id } = await prisma.feedback.findFirstOrThrow({ where: { text: 'Second' } })
+    await setFeedbackResolved(admin, id, true)
+    expect(await countOpenFeedback(admin)).toBe(2)
+    await setFeedbackResolved(admin, id, false)
+    expect(await countOpenFeedback(admin)).toBe(3)
   })
 
   it('takes five from a person in 24 hours, and no more', async () => {
