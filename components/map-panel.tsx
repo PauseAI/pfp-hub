@@ -91,12 +91,15 @@ function More({ rest, children }: { rest: number; children: ReactNode }) {
   )
 }
 
-/** A number of the dashboard with what it counts below it. */
+/**
+ * A number of the dashboard with what it counts below it: in a list of terms, the term (what it
+ * counts) comes first, so it is drawn in reverse.
+ */
 function Stat({ value, label }: { value: number; label: string }) {
   return (
-    <div className="flex flex-col">
-      <dd className="text-[26px] leading-none font-black tracking-[-0.02em]">{count(value)}</dd>
+    <div className="flex flex-col-reverse">
       <dt className="mt-1 text-[13px] leading-tight text-muted">{label}</dt>
+      <dd className="text-[26px] leading-none font-black tracking-[-0.02em]">{count(value)}</dd>
     </div>
   )
 }

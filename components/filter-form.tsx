@@ -37,9 +37,11 @@ export function FilterForm({
 
 /**
  * A drop-down of such a form (the map's people, "Interests"): a `<details>`, so it opens
- * without a script; with one, a click beside it or Escape closes it. What it holds stays open
- * while the form sends itself: one picks several without opening it again. It drops below the
- * form's row, at the row's right end: the form's `className` has `relative`.
+ * without a script; with one, a click or the keyboard's focus beside it, or Escape, closes it,
+ * and Escape gives the focus back to its summary (else it would be on nothing: what had it is
+ * hidden). What it holds stays open while the form sends itself: one picks several without
+ * opening it again. It drops below the form's row, at the row's right end: the form's
+ * `className` has `relative`.
  */
 export function FilterMenu({
   summary,
@@ -56,16 +58,20 @@ export function FilterMenu({
   const menu = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     const close = (event: Event) => {
-      const away =
-        event instanceof KeyboardEvent
-          ? event.key === 'Escape'
-          : !menu.current?.contains(event.target as Node)
-      if (away) menu.current?.removeAttribute('open')
+      const details = menu.current
+      if (!details?.open) return
+      const escape = event instanceof KeyboardEvent
+      if (escape ? event.key !== 'Escape' : details.contains(event.target as Node)) return
+      const focused = details.contains(document.activeElement)
+      details.open = false
+      if (escape && focused) details.querySelector('summary')?.focus()
     }
     document.addEventListener('pointerdown', close)
+    document.addEventListener('focusin', close)
     document.addEventListener('keydown', close)
     return () => {
       document.removeEventListener('pointerdown', close)
+      document.removeEventListener('focusin', close)
       document.removeEventListener('keydown', close)
     }
   }, [])
