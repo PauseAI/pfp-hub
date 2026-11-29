@@ -1,6 +1,6 @@
 # The map page: the prototype
 
-Branch `map-prototype`, worktree `pfp-hub-map`. Nothing here is merged or deployed; `README.md` and `CLAUDE.md` are not updated, so this file is the only description. It is built to the Spec of the shared vault's task `projects-tasks-notes/improve pfp hub/add a events and groups map.md` ("the Spec" below; its sections are cited by their titles), which Simon decided on 2026-11-29 after he saw the first version. The older merged spec (`other-files/hub map prototype 2026-11-29/hub map prototype, merged spec.md`, once `/tmp/pfp-map/merged-spec.md`) is superseded: nothing here follows it where the two differ.
+Branch `map-prototype`, worktree `pfp-hub-map`. Nothing here is merged or deployed; `README.md` and `CLAUDE.md` are not updated, so this file is the only description. It is built to the Spec of the shared vault's task `projects-tasks-notes/improve pfp hub/add a events and groups map.md` ("the Spec" below; its sections are cited by their titles), which Simon decided on 2026-11-29 after he saw the first version, but for the four points of 11.13, where the Spec has moved on since. The older merged spec (`other-files/hub map prototype 2026-11-29/hub map prototype, merged spec.md`, once `/tmp/pfp-map/merged-spec.md`) is superseded: nothing here follows it where the two differ.
 
 Whoever implements the page for real reads the Spec, then section 11 here, which says what has to go, change or be added before a merge.
 
@@ -270,6 +270,11 @@ What has to go, change or be added before this can be merged. `npm run check` is
 10. **Cost.** `getMap` reads every person of the hub and every count on each request, and the browser gets every dot of the country. Fine at 400 members; at some thousands, count once a minute and send what is near the view (7.3).
 11. **No schema change**: the page needs no migration.
 12. **The review's open findings** (the vault's `hub map prototype, review.md`, beside the screenshots): what it did not fix, each with what to do, and the design points it put to Simon (first of all whether "miles from you" are rounded too, and 10.1).
+13. **Where the Spec has moved on since this code** (Simon's second look on 2026-11-29, and two recommendations that hold unless he says otherwise; the task note, Notes, "To put it on the hub", 2). The code does not follow yet in four points:
+    1. "You" is the viewer's own dot, drawn differently and saying "You", not a flag at their ZIP code beside it (Spec, The map, 3). With shading on, "You" stands at the town's centre.
+    2. The shading's scale is fixed in the code, set so that a state with one member is already clearly shaded and for about 35 members in all, and raised by hand as the hub grows (Spec, The map, 4.2). Here it runs from the smallest share on the map to the largest (8.5).
+    3. People show the first 8, then "Show 50 more", never everyone at once (Spec, People, 4). Here "Show all N" lists them all.
+    4. A person's miles are in steps of 5 from the viewer's own ZIP code too, on the map and on the profile, and lists are ordered by the rounded miles (Spec, Access and privacy, 4). Here only miles from another point are rounded.
 
 ## 12. Proof
 
