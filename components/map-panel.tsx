@@ -96,8 +96,12 @@ function Stat({ value, label }: { value: number; label: string }) {
   )
 }
 
-/** An event's day as its flag on the map says it: "Dec 5". */
-export const flagDay = (day: string) => day.slice(day.indexOf(', ') + 2)
+/**
+ * An event's day as its flag on the map says it: "Dec 5", without the weekday, and without the
+ * year that the day of one in another year has ("Sat, Jan 9, 2027"): the flag and the panel's
+ * box of the day are as wide as a month and a day.
+ */
+export const flagDay = (day: string) => day.split(', ')[1] ?? day
 
 /** A venue's first words: "Union Square Park" of its whole address. */
 const venueName = (venue: string) => venue.split(', ')[0]
