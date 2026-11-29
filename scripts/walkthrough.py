@@ -780,7 +780,7 @@ def teams_checks(w, state, path):
         expect(w.tid("members").locator("li")).to_have_text(
             [re.compile("Diane Kowalski · lead"), re.compile("Caleb Pike"), re.compile("trial team member")]
         )
-        for members_only in ("resources", "create-project", "leave", "manage", "invite"):
+        for members_only in ("resources", "create-project", "leave", "manage"):
             expect(w.tid(members_only)).to_have_count(0)
     if state == "accepted" and path == "/teams/comms/apply":
         # P 17.4: a team's application asks one question.
@@ -891,22 +891,11 @@ def teams_checks(w, state, path):
             ["Greenville for a Pause on Discord", "Local organizing on Discord"]
         )
     if state == "admin" and path == "/teams/greenville":
-        # An admin joins a local group as anyone does, with one click, and has its invite link beside Join without being
-        # in it (rule 52).
+        # An admin joins a local group as anyone does, with one click. No page shows its invite link (rule 52; since
+        # 2026-11-29).
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("apply")).to_have_count(0)
-        w.tid("invite").locator("summary").click()
-        expect(w.tid("invite-link")).to_have_value(URL + "/teams/greenville/invite")
-    if state == "group-lead" and path == "/teams/greenville":
-        # Rule 52: a team's members have its invite link beside its title, as a project's creator has its own.
-        w.tid("invite").locator("summary").click()
-        expect(w.tid("invite-link")).to_have_value(URL + "/teams/greenville/invite")
-        expect(w.tid("invite")).to_contain_text("Link to this group")
-    if state == "active" and path == "/teams/comms":
-        # A national team's too, for a trial team member as well (since 2026-11-29: before, a local group's alone).
-        w.tid("invite").locator("summary").click()
-        expect(w.tid("invite-link")).to_have_value(URL + "/teams/comms/invite")
-        expect(w.tid("invite")).to_contain_text("Link to this team")
+        expect(w.tid("invite")).to_have_count(0)
 
 
 def manage_checks(w, state, path):
@@ -1770,8 +1759,8 @@ def teams(browser, width, options, shots, errors, emails):
     near.tid("leave-confirm").click()
     expect(near.tid("join")).to_be_visible()
     expect(near.tid("size")).to_have_text("4 members")
-    # A local group's invite link (rule 52, since 2026-11-29), which its members copy from "Invite people": whoever
-    # opens it in the hub is offered the group below the top bar, on every page, until they join it or say no.
+    # A local group's invite link (rule 52, since 2026-11-29), which no page shows: whoever opens it in the hub is
+    # offered the group below the top bar, on every page, until they join it or say no.
     near.goto("/teams/asheville/invite")
     expect(near.page).to_have_url(URL + "/teams/asheville")
     expect(near.tid("group-invite")).to_have_text(re.compile("You’re invited to join Asheville for a Pause."))
@@ -1785,8 +1774,7 @@ def teams(browser, width, options, shots, errors, emails):
     expect(near.page).to_have_url(URL + "/teams/asheville")
     expect(near.tid("page-head")).to_contain_text("Team member")
     expect(near.tid("group-invite")).to_have_count(0)
-    near.tid("invite").locator("summary").click()
-    expect(near.tid("invite-link")).to_have_value(URL + "/teams/asheville/invite")
+    expect(near.tid("invite")).to_have_count(0)
     near.tid("leave").locator("summary").click()
     near.tid("leave-confirm").click()
     expect(near.tid("size")).to_have_text("4 members")

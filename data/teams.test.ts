@@ -621,26 +621,6 @@ describe('rule 12: an application to lead a local group may name a local communi
 })
 
 describe('rule 52: a team’s invite link offers it once in the hub, as its page does, and lets nobody in (since 2026-11-29)', () => {
-  it('is for whoever is in a team that is not hidden, and for every admin', async () => {
-    expect((await getTeam(creator, 'asheville'))?.invites).toBe(true)
-    expect((await getTeam(groupLead, 'greenville'))?.invites).toBe(true)
-    // A national team's too, a trial team member's as well (41).
-    expect((await getTeam(teamLead, 'comms'))?.invites).toBe(true)
-    await accepted(member, comms, teamLead)
-    expect(await getTeam(member, 'comms')).toMatchObject({ role: 'trial', invites: true })
-    // Every admin's, in it or not.
-    expect((await getTeam(admin, 'greenville'))?.invites).toBe(true)
-    expect((await getTeam(admin, 'comms'))?.invites).toBe(true)
-    // Not for whoever is not in it, nor for whoever waits on their application.
-    expect((await getTeam(neighbor, 'asheville'))?.invites).toBe(false)
-    await applyTo(far, comms.id, 'Please')
-    expect((await getTeam(far, 'comms'))?.invites).toBe(false)
-    // A hidden one nobody gets into: none, also for its lead and an admin, who still see it.
-    await prisma.group.update({ where: { id: group.id }, data: { hidden: true } })
-    expect((await getTeam(groupLead, 'greenville'))?.invites).toBe(false)
-    expect((await getTeam(admin, 'greenville'))?.invites).toBe(false)
-  })
-
   it('offers the team, with the way in its page offers, to whoever is in the hub and has no part in it', async () => {
     expect(await invitedTo(neighbor, 'asheville')).toEqual({
       kind: 'local_community',

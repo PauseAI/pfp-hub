@@ -39,44 +39,6 @@ export function Act({
   )
 }
 
-/**
- * "Invite people", the main action beside the title of whoever brings people in, which opens
- * the address to copy and send: a project's creator its page's (Spec 14.3), a team's members
- * its invite link (rule 52). Beside another main action (an admin's Join) it is the second
- * one (`main` false).
- */
-export function InvitePeople({
-  link,
-  label,
-  main = true,
-}: {
-  link: string
-  label: string
-  main?: boolean
-}) {
-  return (
-    <details className="relative" data-testid="invite">
-      <summary
-        className={`${main ? button.primary : button.secondary} min-w-[150px] list-none [&::-webkit-details-marker]:hidden`}
-      >
-        Invite people
-      </summary>
-      <div className="panel mt-3 p-4 shadow-lg sm:absolute sm:right-0 sm:z-[5] sm:w-[420px]">
-        <label htmlFor="invite-link" className="text-[15px] font-bold">
-          {label}
-        </label>
-        <input
-          id="invite-link"
-          readOnly
-          value={link}
-          className="input-box mt-1.5 w-full px-3 py-2.5"
-          data-testid="invite-link"
-        />
-      </div>
-    </details>
-  )
-}
-
 /** At the foot of the page: a quiet line that opens what it does, so that no click does it alone. */
 export function Foot({
   summary,

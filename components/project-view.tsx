@@ -22,7 +22,7 @@ import { DiscordNotice } from './discord'
 import { EventMark, KIND } from './group-cards'
 import { HubFrame, type Tab } from './hub-frame'
 import { Icon } from './icon'
-import { Act, DiscordBar, Foot, InvitePeople, Leave, Pending } from './joining'
+import { Act, DiscordBar, Foot, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
 import { ProjectBadge } from './project-card'
 import {
@@ -239,10 +239,23 @@ function MainAction({ project }: { project: ProjectPage }) {
   }
   if (project.invites) {
     return (
-      <InvitePeople
-        link={`${env.BETTER_AUTH_URL}${groupPath(project)}`}
-        label="Link to this project"
-      />
+      <details className="relative" data-testid="invite">
+        <summary className={`${wide} list-none [&::-webkit-details-marker]:hidden`}>
+          Invite people
+        </summary>
+        <div className="panel mt-3 p-4 shadow-lg sm:absolute sm:right-0 sm:z-[5] sm:w-[420px]">
+          <label htmlFor="invite-link" className="text-[15px] font-bold">
+            Link to this project
+          </label>
+          <input
+            id="invite-link"
+            readOnly
+            value={`${env.BETTER_AUTH_URL}${groupPath(project)}`}
+            className="input-box mt-1.5 w-full px-3 py-2.5"
+            data-testid="invite-link"
+          />
+        </div>
+      </details>
     )
   }
   if (project.way === 'team' && project.team) {
