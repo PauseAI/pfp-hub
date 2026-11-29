@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
 import {
   districtsOf,
@@ -10,6 +10,7 @@ import {
   US_VIEW,
   viewOf,
 } from '@/lib/map'
+import { forgetEvents } from '@/lib/luma'
 import { milesBetween } from '@/lib/zip'
 import { getMap, type AreaPanel, type MapData, type PointPanel } from './map'
 import type { Person } from './people'
@@ -413,8 +414,14 @@ describe('the viewer’s own position', () => {
     expect(people.every(({ miles }) => miles === null)).toBe(true)
     expect(names(people)).toEqual(['Cy Cago', 'Nat York', 'Nell Near', 'Vera Viewer', 'Zed Nozip'])
     expect(people.map(({ you }) => you)).toEqual([false, false, false, false, true])
+    // The page asks for a ZIP code of whoever has none, or one of no region; not of whoever
+    // has one that is on no map (Puerto Rico's): they have told us.
+    expect((await us(noZip)).needsZip).toBe(true)
+    expect((await us()).needsZip).toBe(false)
     const abroad = await createPerson({ zip: '00907', state: 'PR' })
-    expect((await us(abroad)).you).toBeNull()
+    expect(await us(abroad)).toMatchObject({ you: null, needsZip: false })
+    const unknown = await createPerson({ zip: '00000' })
+    expect(await us(unknown)).toMatchObject({ you: null, needsZip: true })
   })
 
   it('says whether "Create your local group" is theirs: not of whoever is in one', async () => {
@@ -583,6 +590,91 @@ describe('the events of the map', () => {
     }
     const after = new Date('2026-12-06T00:00:00Z')
     expect(await getMap(viewer, { kind: 'event', id: RALLY }, after)).toBeNull()
+  })
+})
+
+describe('an event whose venue is off the map, or beside a state line', () => {
+  // A calendar of our own, as the hub reads the real one: from its address.
+  const event = (id: string, title: string, location: string, geo: string) =>
+    [
+      'BEGIN:VEVENT',
+      'DTSTART:20261212T180000Z',
+      'DTEND:20261212T200000Z',
+      `UID:${id}@events.lu.ma`,
+      `SUMMARY:${title}`,
+      `LOCATION:${location}`,
+      `GEO:${geo}`,
+      'END:VEVENT',
+    ].join('\r\n')
+  const calendar = [
+    'BEGIN:VCALENDAR',
+    event(
+      'evt-london',
+      'Vigil in London',
+      'Parliament Square\\, London SW1P 3JX\\, UK',
+      '51.5007;-0.1246',
+    ),
+    event(
+      'evt-line',
+      'Rally on the state line',
+      '100 State Line Ave\\, Texarkana\\, AR 71854\\, USA',
+      '33.4012;-94.042',
+    ),
+    'END:VCALENDAR',
+  ].join('\r\n')
+
+  beforeEach(() => {
+    forgetEvents()
+    process.env.LUMA_CALENDAR_ICS = 'https://calendar.test/feed.ics'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, status: 200, text: async () => calendar }) as Response),
+    )
+  })
+  afterEach(() => {
+    delete process.env.LUMA_CALENDAR_ICS
+    vi.unstubAllGlobals()
+    forgetEvents()
+  })
+
+  it('lists one abroad for the US alone, in person at its venue, on no map and without a view', async () => {
+    const map = await us()
+    const london = area(map).events.find(({ id }) => id === 'evt-london')!
+    expect(london).toEqual({
+      id: 'evt-london',
+      title: 'Vigil in London',
+      // By Eastern time, as an online one.
+      day: 'Sat, Dec 12',
+      time: '1:00 PM EST',
+      url: 'https://luma.com/event/evt-london',
+      online: false,
+      venue: 'Parliament Square, London SW1P 3JX, UK',
+      state: null,
+      x: null,
+      y: null,
+      miles: null,
+      path: null,
+    })
+    expect(map.events.map(({ id }) => id)).toEqual(['evt-line'])
+    expect(await getMap(viewer, { kind: 'event', id: 'evt-london' }, NOW)).toBeNull()
+    for (const state of ['NY', 'AR', 'ME']) {
+      const inState = area((await getMap(viewer, { kind: 'state', state }, NOW))!).events
+      expect(inState.map(({ id }) => id)).not.toContain('evt-london')
+    }
+    // Around a point it is no event's nearest either.
+    const own = point((await getMap(viewer, { kind: 'you' }, NOW))!)
+    expect(own.nearestEvent).toMatchObject({ id: 'evt-line' })
+  })
+
+  it('is in the state its address names, where the nearest ZIP code area is the next state’s', async () => {
+    const map = await us()
+    expect(map.events[0]).toMatchObject({ id: 'evt-line', state: 'AR', time: '12:00 PM CST' })
+    const inState = async (state: string) =>
+      area((await getMap(viewer, { kind: 'state', state }, NOW))!).events.map(({ id }) => id)
+    expect(await inState('AR')).toEqual(['evt-line'])
+    expect(await inState('TX')).toEqual([])
+    const view = (await getMap(viewer, { kind: 'event', id: 'evt-line' }, NOW))!
+    expect(view.crumbs.map(({ name }) => name)).toEqual(['United States', 'Arkansas'])
   })
 })
 

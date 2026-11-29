@@ -8,6 +8,7 @@ import { AT_LEAST, filters, passes, SHOWN, type PeopleFilter } from '@/lib/peopl
 import { INTERESTS } from '@/lib/profile'
 import { FilterForm, FilterMenu } from './filter-form'
 import { Icon } from './icon'
+import { PanelFrame, PanelTitle } from './map-arrival'
 import { Initials, StandingStamp } from './person'
 import { AccessBadge, JoinTeam } from './team-card'
 import { button, ExternalMark, textLink } from './ui'
@@ -165,7 +166,10 @@ function EventRow({ event, fromYou, to }: { event: MapEvent; fromYou: boolean; t
         <span className="text-sm text-muted">
           {facts([
             `${event.day}, ${event.time}`,
-            event.online ? 'Online' : event.venue && venueName(event.venue),
+            // One off the map (abroad) has no view of its own to say where it is: all of it.
+            event.online
+              ? 'Online'
+              : event.venue && (event.path ? venueName(event.venue) : event.venue),
             miles(event.miles, fromYou),
           ])}
         </span>
@@ -494,14 +498,16 @@ function Areas({
 
 /**
  * The one row the whole US has of the viewer's surroundings (Spec, The panel): "See what's
- * near you", which opens their own view; without a ZIP code, "Add your ZIP code" in its place.
+ * near you", which opens their own view; without a ZIP code, "Add your ZIP code" in its place;
+ * and nothing for whoever has a ZIP code that is on no map (a territory's): they have one.
  */
 function NearYou({ map, to }: { map: MapData; to: To }) {
   const { you } = map
+  if (!you && !map.needsZip) return null
   return (
     <Link
       href={you ? to(you.path) : '/me/edit'}
-      className="flex items-center justify-between gap-3 rounded-box border border-line bg-paper-2 px-4 py-2.5 font-bold text-blue hover:border-blue"
+      className="flex items-center justify-between gap-3 panel bg-paper-2 px-4 py-2.5 font-bold text-blue hover:border-blue"
       data-testid={you ? 'near-you' : 'add-zip'}
     >
       {you ? 'See what’s near you' : 'Add your ZIP code'}
@@ -597,9 +603,9 @@ export function MapPanel({
   )
   const own = panel.kind === 'point' && panel.of === 'you'
   return (
-    <aside
+    <PanelFrame
+      path={here}
       className="flex w-full flex-none flex-col gap-5 border-line bg-paper px-4 pt-5 pb-8 sm:px-6 lg:w-[392px] lg:border-l"
-      data-testid="map-panel"
     >
       <header>
         {map.crumbs.length > 0 && (
@@ -614,7 +620,10 @@ export function MapPanel({
             ))}
           </p>
         )}
-        <h1 className="text-[28px] leading-[1.1] font-black tracking-[-0.03em]">
+        <PanelTitle
+          path={here}
+          className="scroll-mt-24 rounded-control text-[28px] leading-[1.1] font-black tracking-[-0.03em]"
+        >
           {own ? (
             'Near you'
           ) : panel.kind === 'point' && panel.group ? (
@@ -629,7 +638,7 @@ export function MapPanel({
           ) : (
             panel.name
           )}
-        </h1>
+        </PanelTitle>
         {own && (
           <p className="mt-1 text-[15px] text-muted" data-testid="your-town">
             {panel.name}
@@ -687,7 +696,7 @@ export function MapPanel({
             // The one place that offers it (Spec, The panel): the viewer's own view, where no
             // local group lies within 50 miles.
             <section
-              className="flex flex-col items-start gap-3 rounded-box border border-line bg-paper-2 p-4"
+              className="flex flex-col items-start gap-3 panel bg-paper-2 p-4"
               data-testid="map-groups-list"
             >
               <p
@@ -729,6 +738,6 @@ export function MapPanel({
           )}
         </>
       )}
-    </aside>
+    </PanelFrame>
   )
 }

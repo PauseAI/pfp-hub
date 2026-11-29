@@ -64,7 +64,8 @@ function venueName(location: string, description: string): string | null {
 
 /**
  * The events of an iCalendar feed, as Luma writes one, in its order: each `VEVENT` that has an
- * id, a title and a start. What is not an event, or lacks one of them, is left out.
+ * id, a title and a start. What is not an event, or lacks one of them, is left out, and so is
+ * a cancelled one.
  */
 export function parseCalendar(text: string): LumaEvent[] {
   // A long line is folded: its next line begins with a space or a tab.
@@ -94,6 +95,9 @@ function eventOf(fields: Record<string, string>): LumaEvent | null {
   const title = plain(fields.SUMMARY ?? '').trim()
   const start = timeOf(fields.DTSTART)
   if (!ID.test(id) || !title || !start) return null
+  // A cancelled event is none of ours any more (iCalendar's `STATUS:CANCELLED`; Luma writes
+  // `TENTATIVE` on every event of the feed of 2026-11-29, which had no cancelled one).
+  if ((fields.STATUS ?? '').trim().toUpperCase() === 'CANCELLED') return null
   const description = plain(fields.DESCRIPTION ?? '')
   const location = plain(fields.LOCATION ?? '').trim()
   // The page the description names, or the event's own by its id: of Luma, nothing else.

@@ -88,6 +88,25 @@ describe('the feed, read', () => {
     expect(parseCalendar(event([...whole, 'GEO:north;west']))[0].venue).toBeNull()
   })
 
+  it('leaves out a cancelled event', () => {
+    const event = (id: string, ...more: string[]) =>
+      ['BEGIN:VEVENT', 'DTSTART:20270104T180000Z', `UID:${id}@events.lu.ma`, 'SUMMARY:A talk']
+        .concat(more, 'END:VEVENT')
+        .join('\n')
+    const feed = [
+      'BEGIN:VCALENDAR',
+      event('evt-1', 'STATUS:TENTATIVE'),
+      event('evt-2', 'STATUS:CANCELLED'),
+      event('evt-3', 'STATUS:CONFIRMED'),
+      event('evt-4', 'STATUS:cancelled '),
+      event('evt-5'),
+      'END:VCALENDAR',
+    ].join('\n')
+    expect(parseCalendar(feed).map(({ id }) => id)).toEqual(['evt-1', 'evt-3', 'evt-5'])
+    // Luma writes TENTATIVE on every event of the feed of 2026-11-29.
+    expect(FIXTURE.match(/^STATUS:.*$/gm)).toEqual(Array(16).fill('STATUS:TENTATIVE'))
+  })
+
   it('has nobody’s name: the fixture is the feed without its hosts', () => {
     expect(FIXTURE).not.toMatch(/ORGANIZER|Hosted by|MAILTO/i)
   })

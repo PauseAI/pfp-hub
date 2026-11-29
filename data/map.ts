@@ -22,7 +22,7 @@ import {
   timeZoneOf,
   US_VIEW,
   viewOf,
-  zipAt,
+  zipOfVenue,
   type Ring,
   type Selection,
   type Spot,
@@ -92,12 +92,14 @@ export type MapGroup = TeamCard & {
 
 /**
  * One of our upcoming events (lib/luma.ts). In person, it has a venue and a place on the map;
- * online, neither, and no view of its own: it is listed for the whole US alone.
+ * online, neither, and no view of its own: it is listed for the whole US alone. So is one in
+ * person whose venue is off the map (abroad, or in a territory): with its venue, without a
+ * place.
  */
 export type MapEvent = {
   id: string
   title: string
-  /** "Sat, Dec 5" and "12:00 PM EST", by the clock at its venue; online, in Eastern time. */
+  /** "Sat, Dec 5" and "12:00 PM EST", by the clock at its venue; online and off the map, in Eastern time. */
   day: string
   time: string
   /** Its page at Luma: "RSVP on Luma". */
@@ -105,13 +107,13 @@ export type MapEvent = {
   online: boolean
   /** As Luma words it, "Union Square Park, 201 Park Ave S, New York, NY 10003"; else its town. */
   venue: string | null
-  /** The state it is in; null online. */
+  /** The state it is in; null online and off the map. */
   state: string | null
   x: number | null
   y: number | null
-  /** As a group's: from the viewer's own ZIP code, or from the point. Null online. */
+  /** As a group's: from the viewer's own ZIP code, or from the point. Null online and off the map. */
   miles: number | null
-  /** Its own view, /map/events/<id>; none online. */
+  /** Its own view, /map/events/<id>; none online or off the map. */
   path: string | null
 }
 
@@ -208,6 +210,11 @@ export type MapData = {
    * code cannot know (Spec, Terms, 4).
    */
   you: { town: string | null; place: string; path: string } | null
+  /**
+   * Whether the page asks them for a ZIP code: they have none, or one of no region the Census
+   * knows. Not of whoever has one that is on no map (a territory's): they have told us.
+   */
+  needsZip: boolean
   /** Whether "Create your local group" is theirs: whoever is in a local group creates none (rule 42). */
   canCreate: boolean
   panel: AreaPanel | PointPanel
@@ -342,11 +349,13 @@ export async function getMap(
       }
     }
 
-  // The events: one in person lies where the nearest ZIP code area does, by state and district.
+  // The events: one in person lies in the state and district of its venue's ZIP code area
+  // (`zipOfVenue`). One without coordinates is online, and one whose venue is off the map
+  // (abroad, a territory) has no place either: both are the whole US's list's alone.
   const today = hubToday(now)
   const placedEvents: (Placed<LumaEvent> | { item: LumaEvent; spot: null })[] = calendar.map(
     (item) => {
-      const zip = item.venue && zipAt(item.venue.lat, item.venue.lon)
+      const zip = item.venue && zipOfVenue(item.venue)
       const state = zip ? stateOfZip(zip) : null
       if (!item.venue || !zip || !state) return { item, spot: null }
       const spot = spotAt(item.venue.lat, item.venue.lon)
@@ -357,7 +366,7 @@ export async function getMap(
   const eventFrom = (from: Spot | null) =>
     function event(placed: (typeof placedEvents)[number]): MapEvent {
       const { item, spot } = placed
-      const zip = item.venue && zipAt(item.venue.lat, item.venue.lon)
+      const zip = item.venue && zipOfVenue(item.venue)
       const zone = placed.spot ? timeZoneOf(placed.state) : 'America/New_York'
       const town = zip ? placeOf({ zip, state: stateOfZip(zip) }) : null
       return {
@@ -365,8 +374,8 @@ export async function getMap(
         title: item.title,
         ...eventStartLabels(item.start, zone, today),
         url: item.url,
-        online: spot === null,
-        venue: spot ? (item.venue?.name ?? town) : null,
+        online: item.venue === null,
+        venue: item.venue ? (item.venue.name ?? town) : null,
         state: placed.spot ? placed.state : null,
         x: spot?.x ?? null,
         y: spot?.y ?? null,
@@ -456,6 +465,7 @@ export async function getMap(
     groups: placedGroups.map(groupFrom(own)),
     events: inPerson.map(eventFrom(own)),
     you,
+    needsZip: !person.zip || stateOfZip(person.zip) === null,
     canCreate: !teams.inLocal,
   }
 

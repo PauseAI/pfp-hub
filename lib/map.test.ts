@@ -28,6 +28,7 @@ import {
   US_VIEW,
   viewOf,
   zipAt,
+  zipOfVenue,
   zoomOf,
   type Selection,
 } from './map'
@@ -161,6 +162,22 @@ describe('the places', () => {
     }
   })
 
+  it('gives a ZIP code a place of its own state, also where its region’s town lies in the next', () => {
+    // Texhoma, Texas, is in the region of Guymon, Oklahoma; Alta, Wyoming, in Idaho Falls's;
+    // Fishers Island, New York, in Norwich, Connecticut's: each has the nearest place of its
+    // own state, so that a state's towns hold its own members alone.
+    expect(placeOfZip('73960')?.id).toBe('amarillo-tx')
+    expect(placeOfZip('73942')?.id).toBe('guymon-ok')
+    expect(placeOfZip('83414')?.id).toBe('jackson-wy')
+    expect(placeOfZip('06390')?.id).toBe('riverhead-ny')
+    // And so has every ZIP code area of the map.
+    const elsewhere = Object.keys(centroids).filter((zip) => {
+      const place = placeOfZip(zip)
+      return place !== null && place.state !== stateOfZip(zip)
+    })
+    expect(elsewhere).toEqual([])
+  })
+
   it('has no place off the map: a territory, a ZIP code of no region', () => {
     expect(placeOfZip('00907')).toBeNull()
     expect(placeOfZip('96799')).toBeNull()
@@ -215,6 +232,32 @@ describe('a ZIP code’s district and spot', () => {
     expect(zipAt(21.3069, -157.8583)).toMatch(/^968/)
     // Abroad: no ZIP code area within 100 miles.
     expect(zipAt(51.5, -0.12)).toBeNull()
+  })
+
+  it('finds an event’s venue in the ZIP code area its address names, else in the nearest', () => {
+    // Union Square: the address's own ZIP code, which is also the nearest.
+    const park = 'Union Square Park, 201 Park Ave S, New York, NY 10003'
+    expect(zipOfVenue({ name: park, lat: 40.7358, lon: -73.9905 })).toBe('10003')
+    // The Capitol's address names 20004; the nearest area's middle is the Capitol's own, 20515.
+    const capitol = { lat: 38.8899, lon: -77.009 }
+    expect(zipAt(capitol.lat, capitol.lon)).toBe('20515')
+    expect(zipOfVenue({ name: 'United States Capitol, Washington, DC 20004', ...capitol })).toBe(
+      '20004',
+    )
+    expect(zipOfVenue({ name: null, ...capitol })).toBe('20515')
+    // Near a state line the nearest area can be the next state's: on State Line Avenue in
+    // Texarkana, Arkansas, it is one of Texas. The address says which state it is.
+    const line = { lat: 33.4012, lon: -94.042 }
+    expect(stateOfZip(zipAt(line.lat, line.lon)!)).toBe('TX')
+    const named = zipOfVenue({ name: '100 State Line Ave, Texarkana, AR 71854', ...line })
+    expect([named, stateOfZip(named!)]).toEqual(['71854', 'AR'])
+    // An address's ZIP code that lies elsewhere (a typo, another town's) counts for nothing.
+    expect(zipOfVenue({ name: 'Somewhere, CA 94103', lat: 40.7358, lon: -73.9905 })).toBe('10003')
+    // Off the map: abroad, and a territory, whatever its address names.
+    const london = { name: 'Parliament Square, London SW1P 3JX, UK', lat: 51.5007, lon: -0.1246 }
+    expect(zipOfVenue(london)).toBeNull()
+    const sanJuan = { name: 'Plaza Colón, San Juan, PR 00901', lat: 18.4655, lon: -66.1057 }
+    expect(zipOfVenue(sanJuan)).toBeNull()
   })
 
   it('says a state’s time zone', () => {

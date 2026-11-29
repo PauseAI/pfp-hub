@@ -88,15 +88,34 @@ export function placeName(place: Pick<Place, 'name' | 'state'>): string {
   return `${place.name}, ${place.state}`
 }
 
+const elsewhere = new Map<string, Place>()
+
 /**
- * The place a ZIP code belongs to: its region's. Null for a ZIP code that is not on the map:
- * one of a territory, or of no region the Census knows.
+ * The place a ZIP code belongs to: its region's. Three ZIP codes lie in another state than
+ * their region's town (73960, Texhoma, Texas, in the region of Guymon, Oklahoma; 83414, Alta,
+ * Wyoming, in Idaho Falls's; 06390, Fishers Island, New York, in Norwich, Connecticut's): theirs
+ * is the nearest place of their own state, so that a state's towns hold its own members alone.
+ * Null for a ZIP code that is not on the map: one of a territory, or of no region the Census
+ * knows.
  */
 export function placeOfZip(zip: string): Place | null {
   const region = zips.regions[zip.slice(0, 3)]
+  const state = stateOfZip(zip)
   // A territory's ZIP code may share its first three digits with a state's (American Samoa's
   // with Hawaii's).
-  return region && isState(stateOfZip(zip) ?? '') ? PLACES[region[0]] : null
+  if (!region || !state || !isState(state)) return null
+  const place = PLACES[region[0]]
+  if (place.state === state) return place
+  let own = elsewhere.get(zip)
+  if (!own) {
+    const point = pointOfZip(zip)!
+    const miles = (other: Place) => milesApart(point, [other.lat, other.lon])
+    own = PLACES.filter((other) => other.state === state).reduce((a, b) =>
+      miles(b) < miles(a) ? b : a,
+    )
+    elsewhere.set(zip, own)
+  }
+  return own
 }
 
 /**
@@ -172,6 +191,24 @@ export function zipAt(lat: number, lon: number): string | null {
   const found = best && milesApart([lat, lon], centroids[best]) <= 100 ? best : null
   nearest.set(key, found)
   return found
+}
+
+/**
+ * The ZIP code area an event's venue lies in, which says its state, its district and its town:
+ * the one its address names ("Union Square Park, 201 Park Ave S, New York, NY 10003"), where
+ * that is one of the map within 25 miles of the venue's coordinates; else the nearest one
+ * (`zipAt`), which near a state line can be the next state's. Null for a venue off the map: one
+ * abroad, or in a territory.
+ */
+export function zipOfVenue(venue: {
+  name: string | null
+  lat: number
+  lon: number
+}): string | null {
+  const named = [...(venue.name ?? '').matchAll(/\b[A-Z]{2} (\d{5})(?:-\d{4})?\b/g)].at(-1)?.[1]
+  const point = named && placeOfZip(named) ? pointOfZip(named) : null
+  if (named && point && milesApart([venue.lat, venue.lon], point) <= 25) return named
+  return zipAt(venue.lat, venue.lon)
 }
 
 /** The places whose centre lies within `miles` of a spot, each with its miles, nearest first. */

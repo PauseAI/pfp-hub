@@ -86,7 +86,8 @@ function sceneOf(map: MapData, shading: boolean, query: string): MapScene {
 // (/map/places/asheville-nc), a local group (/map/groups/<slug>) or an in-person event
 // (/map/events/<id>). The map zooms to it and the panel says what is there, both from one
 // call of `getMap` (rule 54). Anything else is not found; /map/you without a ZIP code leads to
-// /map, which asks for one.
+// /map, which asks for one, and a state, a district or "you" in capitals to its address in
+// lower case, both with the query they came with.
 //
 // The page is the window's whole width: on a desktop the map fills what the panel leaves and
 // stays in place while the page scrolls the panel past it; on a phone the map comes first and
@@ -98,11 +99,23 @@ function sceneOf(map: MapData, shading: boolean, query: string): MapScene {
 export default async function MapPage({ params, searchParams }: PageProps<'/map/[[...at]]'>) {
   const person = await requireInHub()
   const [{ at }, query] = await Promise.all([params, searchParams])
+  // Where the page leads on to another address, the query goes along.
+  const asked = new URLSearchParams(
+    Object.entries(query).flatMap(([name, value]) =>
+      [value ?? []].flat().map((one): [string, string] => [name, one]),
+    ),
+  ).toString()
+  const onTo = (path: string) => redirect(asked ? `${path}?${asked}` : path)
   const selection = selectionAt(at)
-  if (!selection) notFound()
+  if (!selection) {
+    // A state, a district or "you" in capitals (/map/NY) leads to its one address.
+    const lower = at?.length === 1 ? selectionAt([at[0].toLowerCase()]) : null
+    if (lower) onTo(mapPath(lower))
+    notFound()
+  }
   const map = await getMap(person, selection)
   if (!map) {
-    if (selection.kind === 'you') redirect(mapPath({ kind: 'us' }))
+    if (selection.kind === 'you') onTo(mapPath({ kind: 'us' }))
     notFound()
   }
   const shading = query.shade === '1'
@@ -120,7 +133,16 @@ export default async function MapPage({ params, searchParams }: PageProps<'/map/
     <HubFrame person={person} tab="map" full>
       <div className="lg:flex">
         {/* 69px is the top bar with its ribbon. */}
-        <div className="flex min-w-0 flex-col lg:sticky lg:top-[69px] lg:h-[calc(100dvh-69px)] lg:min-h-[420px] lg:flex-1">
+        <div className="relative flex min-w-0 flex-col lg:sticky lg:top-[69px] lg:h-[calc(100dvh-69px)] lg:min-h-[420px] lg:flex-1">
+          {/* The keyboard's way past the map's links, of which the whole US can have hundreds:
+              the panel's lists lead to the same views. Seen only while it has the focus. */}
+          <a
+            href="#map-title"
+            className="pointer-events-none absolute top-3 left-3 z-[2] panel px-3 py-2 text-sm font-bold opacity-0 focus:pointer-events-auto focus:opacity-100"
+            data-testid="skip-map"
+          >
+            Skip the map
+          </a>
           <MapView scene={scene} />
           <MapKey
             shading={shading}
