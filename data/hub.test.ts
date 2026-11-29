@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
+import { historyNaming } from '@/test/history'
 import { added } from '@/lib/manage'
 import { hasAnswers, type Answers } from '@/lib/profile'
 import { currentAnnouncement, getAnnouncement, setAnnouncement } from './announcement'
@@ -70,7 +71,7 @@ import {
   undoDecision,
 } from './memberships'
 import { getMap } from './map'
-import { getPerson, markActive, type Person } from './people'
+import { getPerson, markActive, noteOpened, type Person } from './people'
 import { prisma } from './prisma'
 import { getProfile, listPeople, updateOwnProfile } from './profiles'
 import { setStepDone } from './progress'
@@ -375,9 +376,10 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     },
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
-  // answers until they are sent (9), the feedback button (18), and the way in (23 to 25),
-  // each with a test of its own.
+  // answers until they are sent (9), the feedback button (18), the way in (23 to 25), and the
+  // note of a page they open, each with a test of its own.
   const theirs = [
+    'noteOpened',
     'ownAccount',
     'deleteOwnAccount',
     'updateOwnProfile',
@@ -546,6 +548,34 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
   it('notes the day of a visit of whoever is in the hub', async () => {
     await markActive(member, '2026-11-19')
     expect((await fresh(member)).lastActiveOn?.toISOString().slice(0, 10)).toBe('2026-11-19')
+  })
+
+  it('notes the pages somebody opens, in the hub or on the way in, and no secret address', async () => {
+    const applicant = await createPerson({ standing: 'applied' })
+    await noteOpened(member, '/projects/town-halls/2')
+    await noteOpened(applicant, '/apply')
+    await noteOpened(member, '/join/uLq3mTn0c4Jx7yPz2aBd9eWf')
+    await noteOpened(member, '/projects?browse=1')
+    const noted = await prisma.pageView.findMany({ orderBy: { id: 'asc' } })
+    expect(noted.map(({ userId, path }) => [userId, path])).toEqual([
+      [member.id, '/projects/town-halls/2'],
+      [applicant.id, '/apply'],
+    ])
+    expect(Date.now() - noted[0].at.getTime()).toBeLessThan(60_000)
+    // A log itself: history has nothing of it.
+    expect(await prisma.history.count({ where: { table: 'page_views' } })).toBe(0)
+  })
+
+  it('never fails a page for a note it cannot write, and deletes the notes with their person', async () => {
+    const gone = await createPerson({ standing: 'trial' })
+    await noteOpened(gone, '/projects')
+    expect(await deleteOwnAccount(gone)).toBe(true)
+    expect(await prisma.pageView.count()).toBe(0)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(noteOpened(gone, '/projects')).resolves.toBeUndefined()
+    expect(logged).toHaveBeenCalledWith('[page view] not noted', expect.anything())
+    logged.mockRestore()
+    expect(await prisma.pageView.count()).toBe(0)
   })
 
   it('leaves whoever is not in the hub their own account, to delete', async () => {
@@ -1347,5 +1377,24 @@ describe('rule 28: what a rejected applicant wrote is deleted after 30 days', ()
     expect(await forgetRejected(new Date(Date.now() + 29 * DAY))).toBe(0)
     expect(await forgetRejected(new Date(Date.now() + 31 * DAY))).toBe(1)
     expect((await fresh(person)).about).toBeNull()
+  })
+
+  it('forgets them in history too (the migration `history`), and the pages they opened, and nobody else’s', async () => {
+    const person = await createPerson({ standing: 'trial' })
+    const other = await createPerson({ standing: 'trial' })
+    for (const { id } of [person, other]) await createMembership(id, group.id, 'member')
+    for (const one of [person, other]) await noteOpened(one, '/projects')
+    await takeOut(admin, person.id)
+    expect(await historyNaming(person.id)).toBeGreaterThan(0)
+    expect(await forgetRejected(new Date(Date.now() + 31 * DAY))).toBe(1)
+    // Also of what the forgetting itself deleted: the record of the rejection.
+    expect(await historyNaming(person.id)).toBe(0)
+    expect(await historyNaming(other.id)).toBeGreaterThan(0)
+    // And the pages they opened, nobody else's.
+    expect(await prisma.pageView.findMany()).toMatchObject([{ userId: other.id }])
+    // They are a person still, and what they do from here is history again.
+    await prisma.user.update({ where: { id: person.id }, data: ANSWERS })
+    expect(await applyToHub(await fresh(person))).toBe(true)
+    expect(await historyNaming(person.id)).toBeGreaterThan(0)
   })
 })

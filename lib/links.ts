@@ -39,6 +39,30 @@ export function isHubPage(path: string): boolean {
 export const ASKED_FOR = 'x-hub-asked-for'
 
 /**
+ * The request header in which proxy.ts names the page that is read: its path, without its
+ * query, where the request is a GET (lib/session.ts notes it as opened: `opens`).
+ */
+export const OPENED = 'x-hub-opened'
+
+// A page's path as the hub writes it, without a query: /, /teams, /projects/town-halls/2.
+const PAGE_PATH = /^\/$|^(?:\/[A-Za-z0-9_-]+)+$/
+
+/**
+ * Whether the opening of the page at `path` is noted (data/people.ts, `noteOpened`): a page's
+ * path as the hub writes it, but not a direct link's page, whose address is its secret
+ * (`directLinkPath`; /join alone, the invitation's page, is noted), and nothing of signing in
+ * or below /api, which no signed-in person opens as a page. The one address that carries a
+ * secret is a direct link's: a sign-in link has its token in the query, which no note keeps.
+ */
+export function isNoted(path: string): boolean {
+  return (
+    path.length <= 200 &&
+    PAGE_PATH.test(path) &&
+    !/^\/(?:join\/|sign-in(?:\/|$)|api(?:\/|$))/.test(path)
+  )
+}
+
+/**
  * Where signing in leads, and the onboarding after it: `next`, the page somebody asked for
  * before they were signed in, carried there by the sign-in page, its email's link and their
  * forms. Anybody can write a link with a `next` of their own, so it counts only as a page of

@@ -69,9 +69,14 @@ export const FILE_PAGE_POLICY = [
   `report-uri ${REPORT_PATH}`,
 ].join('; ')
 
+/** Whether `path` is a file page's: a file that a page of the hub frames, no page of its own. */
+export function isFilePage(path: string): boolean {
+  return FILE_PAGES.includes(path)
+}
+
 /** The policy of the page at `path`: a file page's, else the hub's with this request's nonce. */
 export function policyOf(path: string, nonce: string): string {
-  return FILE_PAGES.includes(path) ? FILE_PAGE_POLICY : contentSecurityPolicy(nonce)
+  return isFilePage(path) ? FILE_PAGE_POLICY : contentSecurityPolicy(nonce)
 }
 
 /** A report is a few hundred bytes plus the policy it quotes. */
