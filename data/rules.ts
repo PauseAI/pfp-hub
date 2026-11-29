@@ -325,8 +325,9 @@ import type { Person } from './people'
  *     whoever else has such a ZIP code and has confirmed their email address): in all, per
  *     state, per district and within 50 miles of a point, never per town area. Numbers, never
  *     who, and never per ZIP code: who is where the map says of the members alone, as People
- *     did (6), with their town, and their miles from any point but the reader's own ZIP code
- *     in steps of 5; a local group stands at the centre of its town's area, not at its ZIP
+ *     did (6), with their town, and their miles in steps of 5, from the reader's own ZIP code
+ *     as from any other point, on a profile too (`personMiles` of lib/zip.ts), a list of them
+ *     in the order of those miles; a local group stands at the centre of its town's area, not at its ZIP
  *     code, which of an older one is its creator's; and nobody is told their district, which a
  *     ZIP code does not say.
  *

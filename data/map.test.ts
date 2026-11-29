@@ -290,8 +290,8 @@ describe('the people of the map', () => {
       interests: [],
       hours: null,
       town: 'Asheville, NC',
-      // Whole miles from the viewer's own ZIP code, as on People.
-      miles: milesBetween('28801', '28806'),
+      // In steps of 5 from the viewer's own ZIP code too: 28806 is 3 miles from 28801.
+      miles: 5,
       you: false,
     })
     // As many as the area's members.
@@ -340,7 +340,7 @@ describe('the people of the map', () => {
     expect(point(map).people).toHaveLength(point(map).near.members)
   })
 
-  it('rounds their miles from any point but the viewer’s own to steps of 5', async () => {
+  it('says their miles in steps of 5, from the viewer’s own ZIP code as from any other point, and lists them in that order', async () => {
     const from = async (selection: Parameters<typeof getMap>[1], person = viewer) =>
       point((await getMap(person, selection, NOW))!).people
     // From a place, a group, an event: nobody's miles tell their ZIP code, the viewer's neither.
@@ -353,11 +353,24 @@ describe('the people of the map', () => {
       name: 'Nat York',
       miles: 5,
     })
-    // From the viewer's own ZIP code they are whole miles.
+    // From the viewer's own ZIP code too: the viewer first, whose own row says no miles.
     const ofOwn = await from({ kind: 'you' })
     expect(ofOwn.map(({ name, miles }) => [name, miles])).toEqual([
       ['Vera Viewer', 0],
-      ['Nell Near', milesBetween('28801', '28806')],
+      ['Nell Near', 5],
+    ])
+    // Of an area's people as well: Chicago's and New York's are whole steps of 5 away.
+    const all = area(await us()).people
+    expect(all.map(({ miles }) => miles)).toEqual([0, 5, 515, 590, null])
+    expect(Math.round(milesBetween('28801', '60614')! / 5) * 5).toBe(515)
+    // Within a step the order is by name, not by the miles behind it: Abe is 4.8 miles off,
+    // Nell 3.7.
+    await createPerson({ name: 'Abe Also', zip: '28803', state: 'NC' })
+    expect(milesBetween('28801', '28803')).toBeGreaterThan(milesBetween('28801', '28806')!)
+    expect(names(area(await us()).people).slice(0, 3)).toEqual([
+      'Vera Viewer',
+      'Abe Also',
+      'Nell Near',
     ])
   })
 })

@@ -16,7 +16,6 @@ import {
   placesWithin,
   residentsOf,
   ringOf,
-  roundedMiles,
   spotAt,
   spotOfZip,
   STATES,
@@ -29,7 +28,7 @@ import {
   type Spot,
   type ViewBox,
 } from '@/lib/map'
-import { milesApart, placeOf, pointOfZip, stateOfZip } from '@/lib/zip'
+import { milesApart, personMiles, placeOf, pointOfZip, stateOfZip } from '@/lib/zip'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { listPeople, type PersonRow } from './profiles'
@@ -118,11 +117,11 @@ export type MapEvent = {
 
 /**
  * A member, as a compact row that opens their profile (rule 6): never their ZIP code. `miles`
- * from the viewer's own ZIP code are whole miles, as on People; from any other point they are
- * in steps of 5 (Spec, Access and privacy, 4: `roundedMiles`); null where the viewer has no
- * ZIP code on the map, or they have none (who stand last in the US's list, and in no other).
- * `interests` and `hours` are what the page's two filters ask (lib/people-filter.ts).
- * `you`: the viewer themself.
+ * are in steps of 5, from the viewer's own ZIP code as from any other point (Spec, Access and
+ * privacy, 4: `personMiles` of lib/zip.ts); null where the viewer has no ZIP code on the map,
+ * or they have none (who stand last in the US's list, and in no other); 0 for the viewer from
+ * their own ZIP code, which the page does not say. `interests` and `hours` are what the page's
+ * two filters ask (lib/people-filter.ts). `you`: the viewer themself.
  */
 export type MapPerson = Pick<
   PersonRow,
@@ -393,24 +392,25 @@ export async function getMap(
     return { one, spot, state: stateOfZip(one.zip), district: districtOfZip(one.zip) }
   })
   type Member = (typeof members)[number]
-  // Their miles from a spot: whole miles from the viewer's own ZIP code, steps of 5 from any
-  // other point; none without a spot of their own.
-  const personFrom = (from: Spot | null, rounded: boolean) =>
+  // Their miles from a spot, in steps of 5 (Spec, Access and privacy, 4), the viewer's own
+  // ZIP code too; none without a spot of their own. The viewer is 0 miles from their own.
+  const personFrom = (from: Spot | null) =>
     function row({ one, spot }: Member): MapPerson {
-      const miles = spot && milesTo(from, spot)
       const { id, name, standing, isAdmin, leads, interests, hours } = one
+      const you = id === person.id
+      const miles = spot && from ? personMiles([from.lat, from.lon], one.zip) : null
       return {
         ...{ id, name, standing, isAdmin, leads, interests, hours },
         town: placeOf(one),
-        miles: miles === null ? null : rounded ? roundedMiles(miles) : miles,
-        you: id === person.id,
+        miles: you && from === own && spot ? 0 : miles,
+        you,
       }
     }
   // Nearest first (by the miles the page says, then by name as `listPeople` gives them: the
   // order tells no more than the steps of 5 do), and last whoever has no spot on the map, the
   // viewer's own without one too (Spec, People, 1 and 2).
-  const peopleOf = (list: Member[], from: Spot | null, rounded: boolean): MapPerson[] => {
-    const row = personFrom(from, rounded)
+  const peopleOf = (list: Member[], from: Spot | null): MapPerson[] => {
+    const row = personFrom(from)
     const placed = list.filter(({ spot }) => spot !== null)
     return [...placed.map(row).sort(byMiles), ...list.filter(({ spot }) => !spot).map(row)]
   }
@@ -474,7 +474,7 @@ export async function getMap(
     events: placedEvents
       .filter((event) => (event.spot ? within(event) : online))
       .map(eventFrom(own)),
-    people: peopleOf(members.filter(within), own, false),
+    people: peopleOf(members.filter(within), own),
     below,
     towns,
   })
@@ -569,7 +569,6 @@ export async function getMap(
     people: peopleOf(
       members.filter(({ one, spot }) => spot && near(one.zip!, from)),
       from,
-      point.of !== 'you',
     ),
     towns: base.dots.filter(({ id }) => around.has(id)).sort(byMembers),
   }

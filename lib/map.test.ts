@@ -16,7 +16,6 @@ import {
   placesWithin,
   residentsOf,
   ringOf,
-  roundedMiles,
   scaleOf,
   selectionAt,
   shadeFill,
@@ -393,12 +392,6 @@ describe('sizes', () => {
       '1.4',
       '38',
       '1,200',
-    ])
-  })
-
-  it('rounds someone’s miles from a point to steps of 5, never under 5', () => {
-    expect([0, 0.4, 2.4, 2.6, 7.4, 7.5, 12.6, 47, 50, 1234].map(roundedMiles)).toEqual([
-      5, 5, 5, 5, 5, 10, 15, 45, 50, 1235,
     ])
   })
 })

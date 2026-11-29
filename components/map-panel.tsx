@@ -32,8 +32,9 @@ const TOP = 6
 const count = (value: number) => value.toLocaleString('en-US')
 
 /**
- * Miles as a row says them: from the viewer's own ZIP code "34 mi from you", as on People; from
- * another point "35 mi".
+ * Miles as a row says them: from the viewer's own ZIP code "35 mi from you", from another point
+ * "35 mi". A person's are in steps of 5 either way (data/map.ts); a local group's and an
+ * event's are whole miles, their spots being public.
  */
 function miles(value: number | null, fromYou: boolean): string | null {
   if (value === null) return null

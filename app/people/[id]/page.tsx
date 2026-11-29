@@ -9,7 +9,7 @@ import { canTakeOut } from '@/data/hub'
 import { getProfile, type Outside } from '@/data/profiles'
 import { hubToday } from '@/lib/days'
 import { requireInHub } from '@/lib/session'
-import { milesBetween } from '@/lib/zip'
+import { personMiles, pointOfZip } from '@/lib/zip'
 import { takeOutOfHub } from './actions'
 
 // Somebody's profile (the project ",create hub v2", Spec 16; P 20), from People or their name
@@ -25,7 +25,8 @@ export default async function ProfilePage({ params, searchParams }: PageProps<'/
   const profile = await getProfile(person, id)
   if (!profile) notFound()
   const { out } = await searchParams
-  const miles = person.zip && profile.zip ? milesBetween(person.zip, profile.zip) : null
+  // In steps of 5, as on the map (the map's Spec, Access and privacy, 4).
+  const miles = personMiles(person.zip ? pointOfZip(person.zip) : null, profile.zip)
 
   return (
     <HubFrame person={person} tab="people">

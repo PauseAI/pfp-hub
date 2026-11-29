@@ -10,7 +10,7 @@ import { listPeople, type PersonRow } from '@/data/profiles'
 import { hubToday } from '@/lib/days'
 import { HOURS, INTERESTS, type Interest } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
-import { milesBetween } from '@/lib/zip'
+import { personMiles, pointOfZip } from '@/lib/zip'
 
 /** The filter of hours: whoever chose at least so many; "Any" takes everyone. */
 const AT_LEAST = {
@@ -60,11 +60,9 @@ export default async function PeoplePage({ searchParams }: PageProps<'/people'>)
   const unfolded =
     query.filters !== undefined || query.hours !== undefined || filter.interests.length > 0
   const today = hubToday()
+  const from = person.zip ? pointOfZip(person.zip) : null
   const rows = (people ?? [])
-    .map((one) => ({
-      person: one,
-      miles: person.zip && one.zip ? milesBetween(person.zip, one.zip) : null,
-    }))
+    .map((one) => ({ person: one, miles: personMiles(from, one.zip) }))
     // Nearest first; whoever's miles are not known last, by name as listPeople gives them.
     .sort((a, b) => (a.miles ?? Infinity) - (b.miles ?? Infinity))
   const shown = rows.filter((row) => passes(row.person, filter))

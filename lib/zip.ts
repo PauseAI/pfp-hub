@@ -128,3 +128,16 @@ export function milesBetween(zipA: string, zipB: string): number | null {
   const [a, b] = [pointOfZip(zipA), pointOfZip(zipB)]
   return a && b ? milesApart(a, b) : null
 }
+
+/**
+ * How far a person lives from a point (a latitude and a longitude), as every page says it (the
+ * vault's task "add a events and groups map", Spec, Access and privacy, 4): from the middle of
+ * their ZIP code area, in steps of 5 miles and never under 5, from the reader's own ZIP code as
+ * from any other point. To the mile, three changes of one's own ZIP code would pin another
+ * member's. A list of people is ordered by these miles, so that its order tells no more. Null
+ * where either is not known.
+ */
+export function personMiles(from: readonly number[] | null, zip: string | null): number | null {
+  const point = zip ? pointOfZip(zip) : null
+  return from && point ? Math.max(5, Math.round(milesApart(from, point) / 5) * 5) : null
+}

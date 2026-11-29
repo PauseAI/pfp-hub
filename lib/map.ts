@@ -1,7 +1,7 @@
 // The map's geography (the vault's task "add a events and groups map", Spec, Terms and The
 // map): the town areas (`Place`) members are counted in, which town area and district a ZIP
 // code belongs to, how many people live in a state or a district, what a path below /map
-// selects, the 50-mile ring and how a distance is said, and, handed on from lib/map-shapes.ts,
+// selects, the 50-mile ring, and, handed on from lib/map-shapes.ts,
 // the states and districts that `npm run generate-map` drew ahead of time (lib/map/), the view
 // each selection zooms to, how a dot is sized and how an area is shaded. Server code only: it
 // holds the table of every ZIP code. data/map.ts counts with it; the page's panel reads from
@@ -266,15 +266,4 @@ export function ringOf(spot: Pick<Spot, 'lat' | 'lon'>, miles = NEARBY_MILES): R
     x: round(x),
     y: round(y),
   }
-}
-
-// --- Distances (Spec, Access and privacy, 4) ---
-
-/**
- * Someone's miles from a point that is not the viewer's own ZIP code, as the page says them:
- * in steps of 5, never under 5, so that nobody reads another's ZIP code off the distances to a
- * few points.
- */
-export function roundedMiles(miles: number): number {
-  return Math.max(5, Math.round(miles / 5) * 5)
 }
