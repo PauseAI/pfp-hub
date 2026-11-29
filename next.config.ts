@@ -48,9 +48,8 @@ const nextConfig: NextConfig = {
       { source: '/welcome', destination: '/apply', permanent: true },
       // The map stands where People stood (the vault's task "add a events and groups map", Spec,
       // Tabs and pages, 1): its panel lists the people, with People's two filters, which the
-      // query carries over. PROTOTYPE: temporary, and app/people/page.tsx still lies behind it,
-      // unreachable; the real page removes that and makes this permanent.
-      { source: '/people', destination: '/map', permanent: false },
+      // query carries over. A profile stays at /people/<id>.
+      { source: '/people', destination: '/map', permanent: true },
     ]
   },
 }

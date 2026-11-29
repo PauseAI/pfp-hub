@@ -588,8 +588,6 @@ describe('the events of the map', () => {
     for (const id of ['evt-PfLeA15ioPkoBdl', 'evt-CKTXf2u1oB1GJxl', 'evt-nope']) {
       expect(await getMap(viewer, { kind: 'event', id }, NOW), id).toBeNull()
     }
-    const after = new Date('2026-12-06T00:00:00Z')
-    expect(await getMap(viewer, { kind: 'event', id: RALLY }, after)).toBeNull()
   })
 })
 
@@ -675,6 +673,11 @@ describe('an event whose venue is off the map, or beside a state line', () => {
     expect(await inState('TX')).toEqual([])
     const view = (await getMap(viewer, { kind: 'event', id: 'evt-line' }, NOW))!
     expect(view.crumbs.map(({ name }) => name)).toEqual(['United States', 'Arkansas'])
+    // Once it is over it has no view, and is in no list. (The fixture's events never are: they
+    // move with the day, lib/luma.ts.)
+    const after = new Date('2026-12-13T00:00:00Z')
+    expect(await getMap(viewer, { kind: 'event', id: 'evt-line' }, after)).toBeNull()
+    expect(area((await getMap(viewer, { kind: 'us' }, after))!).events).toEqual([])
   })
 })
 

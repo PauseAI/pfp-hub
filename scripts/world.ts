@@ -728,7 +728,7 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Start your group chat',
         minutes: 20,
-        body: '1. Start a group chat where your people already are: WhatsApp, Signal, or email.\n2. Invite your friends, and the people near you on [People](/people).\n3. Put the chat’s link into your group’s resources, so that whoever joins finds it.',
+        body: '1. Start a group chat where your people already are: WhatsApp, Signal, or email.\n2. Invite your friends, and the people near you on the [Map](/map).\n3. Put the chat’s link into your group’s resources, so that whoever joins finds it.',
       },
       {
         title: 'Create your first team project',
@@ -805,7 +805,7 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Go to the meeting',
         minutes: 60,
-        body: '1. Go with one or two other constituents if you can. [People](/people) shows who lives near you.\n2. Say who you are and why you care, then make the ask from the meeting guide.\n3. Leave the handout, and ask who in the office handles AI policy.',
+        body: '1. Go with one or two other constituents if you can. The [Map](/map) shows who lives near you.\n2. Say who you are and why you care, then make the ask from the meeting guide.\n3. Leave the handout, and ask who in the office handles AI policy.',
       },
       {
         title: 'Report back',

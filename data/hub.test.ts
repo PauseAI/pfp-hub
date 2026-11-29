@@ -538,7 +538,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     const trial = await createPerson({ standing: 'trial', isAdmin: true })
     expect((await listGroups(trial)).length).toBe(2)
     expect(await getProfile(trial, member.id)).not.toBeNull()
-    expect(await listPeople(trial)).toHaveLength(3)
+    expect(await listPeople(trial)).toHaveLength(4)
     expect(await getResources(trial)).toEqual([])
     expect(await listWaiting(trial)).toEqual([])
     expect(await listRequests(trial)).toEqual([])

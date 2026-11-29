@@ -59,9 +59,9 @@ export const TEAM_ACCESS = {
 export type TeamAccess = keyof typeof TEAM_ACCESS
 
 /**
- * Whoever leads a team, as People and a profile say it after where they stand in the hub
- * (Spec 16): of a local group "Group lead", of a national team "Team lead". A forming group
- * has no lead.
+ * Whoever leads a team, as a list of people and a profile say it after where they stand in
+ * the hub (Spec 16): of a local group "Group lead", of a national team "Team lead". A forming
+ * group has no lead.
  */
 export const LEADS = {
   local_community: 'Group lead',

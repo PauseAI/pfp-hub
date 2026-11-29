@@ -12,12 +12,13 @@ import { requireInHub } from '@/lib/session'
 import { personMiles, pointOfZip } from '@/lib/zip'
 import { takeOutOfHub } from './actions'
 
-// Somebody's profile (the project ",create hub v2", Spec 16; P 20), from People or their name
-// on a page: view only, with the miles from you, under the tab People. Whose profile a person
-// may open is the data-access module's rule 6; any other is not found. For admins it shows the
-// email address, where somebody outside the hub stands (on no list but the admins' of what
-// waits, they are found nowhere else), and has "Take out of the hub" at its foot (Spec 10;
-// rule 27), which opens the button that does it: not on an admin's or a lead's profile.
+// Somebody's profile (the project ",create hub v2", Spec 16; P 20), from the map's list of
+// people or their name on a page: view only, with the miles from you, under the tab Map, which
+// stands where People stood. Whose profile a person may open is the data-access module's rule
+// 6; any other is not found. For admins it shows the email address, where somebody outside the
+// hub stands (on no list but the admins' of what waits, they are found nowhere else), and has
+// "Take out of the hub" at its foot (Spec 10; rule 27), which opens the button that does it:
+// not on an admin's or a lead's profile.
 export default async function ProfilePage({ params, searchParams }: PageProps<'/people/[id]'>) {
   const person = await requireInHub()
   const { id } = await params
@@ -29,7 +30,7 @@ export default async function ProfilePage({ params, searchParams }: PageProps<'/
   const miles = personMiles(person.zip ? pointOfZip(person.zip) : null, profile.zip)
 
   return (
-    <HubFrame person={person} tab="people">
+    <HubFrame person={person} tab="map">
       <Crumb href="/map">Map</Crumb>
       <ProfileView
         profile={profile}

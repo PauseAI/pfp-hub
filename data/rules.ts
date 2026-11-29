@@ -23,7 +23,8 @@ import type { Person } from './people'
  * 5. Admins read and manage everything; they alone have the one list of every application
  *    that waits, hub-wide.
  * 6. A profile is read by its owner, and of whoever is in the hub by everyone in the hub, who
- *    finds them on People (the project ",create hub v2", Spec 16). Of whoever is not (someone
+ *    finds them in the map's lists of people, which stand where the People page stood (the
+ *    project ",create hub v2", Spec 16; 54). Of whoever is not (someone
  *    invited, an application of before v2), as before v2: by anyone if it is a lead's, whose
  *    name stands on public pages; by the members of a team, or of a project joined by
  *    application, that the person is a member of; by the lead of a group they are in or applied
@@ -324,12 +325,12 @@ import type { Person } from './people'
  *     town area's centre, a local group, an event); and how many signed up (the members, and
  *     whoever else has such a ZIP code and has confirmed their email address): in all, per
  *     state, per district and within 50 miles of a point, never per town area. Numbers, never
- *     who, and never per ZIP code: who is where the map says of the members alone, as People
- *     did (6), with their town, and their miles in steps of 5, from the reader's own ZIP code
- *     as from any other point, on a profile too (`personMiles` of lib/zip.ts), a list of them
- *     in the order of those miles; a local group stands at the centre of its town's area, not
- *     at its ZIP code, which of an older one is its creator's; and nobody is told their
- *     district, which a ZIP code does not say.
+ *     who, and never per ZIP code: who is where the map says of the members alone, as the
+ *     People page did (6), with their town, and their miles in steps of 5, from the reader's
+ *     own ZIP code as from any other point, on a profile too (`personMiles` of lib/zip.ts), a
+ *     list of them in the order of those miles; a local group stands at the centre of its
+ *     town's area, not at its ZIP code, which of an older one is its creator's; and nobody is
+ *     told their district, which a ZIP code does not say.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

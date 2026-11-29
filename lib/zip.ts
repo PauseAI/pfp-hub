@@ -53,7 +53,7 @@ export function townOfZip(zip: string): string | null {
 }
 
 /**
- * Where someone lives, as People and a profile say it (Spec 16): the town of their ZIP code and
+ * Where someone lives, as the map and a profile say it (Spec 16): the town of their ZIP code and
  * its state, "Asheville, NC"; the state alone where the ZIP code has no town (the country
  * between towns, a post office's boxes); null without either.
  */

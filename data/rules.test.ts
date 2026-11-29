@@ -561,11 +561,11 @@ describe('rule 5: admins read everything', () => {
 })
 
 describe('rule 6: who reads a profile', () => {
-  it('shows everyone in the hub to everyone in the hub: on People, and by their profile', async () => {
+  it('shows everyone in the hub to everyone in the hub: in a list of people, the reader among them, and by their profile', async () => {
     const outside = await createPerson({ name: 'Outside', standing: 'invited' })
     const people = await listPeople(stranger)
-    expect(people?.map((person) => person.name).sort()).toEqual(
-      ['Admin', 'Applicant', 'Lead', 'Member', 'Other Lead', 'Rejected'].sort(),
+    expect(people?.map((person) => person.name)).toEqual(
+      ['Admin', 'Applicant', 'Lead', 'Member', 'Other Lead', 'Rejected', 'Stranger'].sort(),
     )
     expect(people?.map((person) => person.id)).not.toContain(outside.id)
     for (const person of [member, applicant, rejected, otherLead]) {
@@ -596,7 +596,7 @@ describe('rule 6: who reads a profile', () => {
     expect(await getProfile(stranger, 'no-such-id')).toBeNull()
   })
 
-  it('gives the email address to admins alone, and never on People', async () => {
+  it('gives the email address to admins alone, and never in a list of people', async () => {
     expect((await getProfile(admin, member.id))?.email).toBe(member.email)
     for (const person of [stranger, lead, member]) {
       expect((await getProfile(person, member.id))?.email).toBeNull()

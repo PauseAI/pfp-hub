@@ -6,9 +6,10 @@ import type { Person } from './people'
 import { prisma } from './prisma'
 import { IN_HUB, inHub, isAdmin, SHARED, visibleTo } from './rules'
 
-// People and profiles (rule 6; the project ",create hub v2", Spec 16; P 20).
+// The people of the hub and their profiles (rule 6; the project ",create hub v2", Spec 16; P 20).
+// The list of them is the map's (data/map.ts), which stands where the People page stood.
 
-/** What People shows of a person, and a profile above its answers. Never the email address. */
+/** What a list shows of a person, and a profile above its answers. Never the email address. */
 const shown = {
   id: true,
   name: true,
@@ -32,7 +33,7 @@ function teamsFor(viewer: Person) {
   return { kind: { in: [...TEAMS] }, ...visibleTo(viewer) } satisfies Prisma.GroupWhereInput
 }
 
-/** Of the teams someone leads, the kind People and a profile name: a local group first. */
+/** Of the teams someone leads, the kind a list and a profile name: a local group first. */
 function leadsOf(led: { kind: GroupKind }[]): TeamKind | null {
   return TEAMS.find((kind) => led.some((team) => team.kind === kind)) ?? null
 }
@@ -64,14 +65,14 @@ function seesDiscord(viewer: Person): boolean {
 }
 
 /**
- * Rule 6: everyone in the hub but the person, for People (Spec 16): what a row shows of each,
- * the Discord name as on a profile. `own`: the person too, for the map, whose lists mark them
- * "You" (data/map.ts). Null for whoever is not in the hub.
+ * Rule 6: everyone in the hub, the person among them, by name, for the map's lists of people
+ * (data/map.ts), which mark the person "You": what a row shows of each, the Discord name as on
+ * a profile. Null for whoever is not in the hub.
  */
-export async function listPeople(viewer: Person, own = false): Promise<PersonRow[] | null> {
+export async function listPeople(viewer: Person): Promise<PersonRow[] | null> {
   if (!inHub(viewer)) return null
   const people = await prisma.user.findMany({
-    where: own ? IN_HUB : { ...IN_HUB, id: { not: viewer.id } },
+    where: IN_HUB,
     select: { ...shown, ledGroups: { where: teamsFor(viewer), select: { kind: true } } },
     orderBy: { name: 'asc' },
   })

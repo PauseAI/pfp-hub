@@ -310,7 +310,7 @@ export async function getMap(
   const [counted, teams, everyone, calendar] = await Promise.all([
     countPeople(),
     listTeams(person),
-    listPeople(person, true),
+    listPeople(person),
     listEvents(now),
   ])
   const areaCounts = (counts: Counts | undefined, groups: number): AreaCounts => ({
