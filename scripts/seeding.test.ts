@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { prisma } from '@/data/prisma'
-import { CAST, emailOf, seed } from './seeding'
+import { CAST, emailOf, roleId, seed } from './seeding'
 import { PEOPLE, type PersonKey } from './world'
 
 // The seed (the project ",create hub v2", Spec 22) has someone to sign in as for every state:
@@ -88,11 +88,12 @@ describe('the seed', () => {
     expect(invited.memberships).toMatchObject([
       { status: 'member', group: { kind: 'local_group' } },
     ])
-    // Answered the onboarding before the switch, and not all the application asks: he completes
-    // his profile and is in (rule 50). He applied to a local group then, and is a team member of
-    // it since it is joined with one click (2026-11-28).
+    // Answered the onboarding before the switch, and was let in without applying (2026-11-29):
+    // his profile lacks the interests, which Projects asks for. He applied to a local group then,
+    // and is a team member of it since it is joined with one click (2026-11-28).
     const before = await person('peter')
-    expect(before.standing).toBe('onboarded')
+    expect(before.standing).toBe('trial')
+    expect(before.acceptedAt).not.toBeNull()
     expect(before).toMatchObject({ about: expect.any(String), interests: [], beenToEvent: null })
     expect(before.memberships).toMatchObject([
       { status: 'member', trial: false, group: { kind: 'local_group', byApplication: false } },
@@ -228,12 +229,58 @@ describe('the seed', () => {
     expect(await prisma.resourceSection.count()).toBe(3)
   })
 
-  it('has feedback of every kind and the announcement of something still ahead', async () => {
+  it('has roles in two teams, in every state a page shows one in (rule 53)', async () => {
     await seed()
-    const feedback = await prisma.feedback.findMany({ include: { user: true } })
+    const roles = await prisma.role.findMany({
+      orderBy: [{ group: { slug: 'asc' } }, { name: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        group: { select: { slug: true } },
+        holders: {
+          orderBy: { membership: { user: { name: 'asc' } } },
+          select: { membership: { select: { trial: true, user: true } } },
+        },
+      },
+    })
+    const held = roles.map(({ name, group, holders }) => [
+      group.slug,
+      name,
+      ...holders.map(({ membership }) => membership.user.email),
+    ])
+    // One that one person holds, who holds a second; one that two hold, the team's lead and a
+    // trial team member; two that are open; and in an established group one whose holder is
+    // outside the hub. The other four teams have none.
+    expect(held).toEqual([
+      ['comms', 'Designer'],
+      ['comms', 'Newsletter editor', emailOf('diane'), emailOf('laura')],
+      ['comms', 'Press officer', emailOf('caleb')],
+      ['comms', 'Social media manager'],
+      ['comms', 'Video editor', emailOf('caleb')],
+      ['madison', 'Meeting host', emailOf('ruth')],
+      ['madison', 'Treasurer', emailOf('gloria')],
+    ])
+    const [, editor, press, , , , treasurer] = roles
+    expect(editor.holders.map(({ membership }) => membership.trial)).toEqual([false, true])
+    expect(treasurer.holders[0].membership.user.standing).toBe('invited')
+    // Each at an address the walkthrough names.
+    expect(press.id).toBe(roleId('comms', 'Press officer'))
+    expect(press.id).toBe('comms-press-officer')
+    expect(await prisma.group.count({ where: { roles: { some: {} } } })).toBe(2)
+  })
+
+  it('has feedback of every kind, one resolved, and the announcement of something still ahead', async () => {
+    await seed()
+    const feedback = await prisma.feedback.findMany({ include: { user: true, resolvedBy: true } })
     expect(new Set(feedback.map(({ kind }) => kind))).toEqual(
       new Set(['question', 'problem', 'other', null]),
     )
+    // Of every kind among what is open; and one an admin resolved (rule 18).
+    const open = feedback.filter(({ resolvedAt }) => !resolvedAt)
+    expect(new Set(open.map(({ kind }) => kind)).size).toBe(4)
+    expect(feedback.filter(({ resolvedAt }) => resolvedAt)).toMatchObject([
+      { resolvedBy: { isAdmin: true } },
+    ])
     // From someone whose application waits: the button is theirs too (Spec 6).
     expect(feedback.find(({ kind }) => kind === 'question')?.user.standing).toBe('applied')
     const announcement = await prisma.announcement.findUniqueOrThrow({ where: { id: 1 } })

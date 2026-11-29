@@ -16,14 +16,13 @@ import {
   listLinks,
 } from './direct-links'
 import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
-import { listFeedback } from './feedback'
+import { countOpenFeedback, listFeedback, setFeedbackResolved } from './feedback'
 import { getGroup, inCommunity, listGroups } from './groups'
 import {
   acceptInvitation,
   applyToHub,
   canTakeOut,
   decideRequest,
-  enterOnboarded,
   forgetRejected,
   listPastApplications,
   listRequests,
@@ -34,6 +33,7 @@ import {
 } from './hub'
 import {
   addGroup,
+  addRole,
   addStep,
   addTask,
   getManaged,
@@ -41,10 +41,12 @@ import {
   moveStep,
   moveTask,
   removeGroup,
+  removeRole,
   removeStep,
   removeTask,
   setLead,
   updateContent,
+  updateRole,
   updateSettings,
   updateStep,
   updateTask,
@@ -85,6 +87,7 @@ import {
 } from './resources'
 import {
   createProject,
+  createTemplate,
   endProject,
   getProject,
   giveTaskBack,
@@ -103,6 +106,7 @@ import { countAllWaiting, decideGroupRequest, listGroupRequests } from './reques
 import { createSignInToken, redeemSignInToken } from './sign-in-links'
 import {
   createCommunity,
+  getRole,
   getTeam,
   invitedTo,
   listOwnCommunities,
@@ -209,6 +213,12 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // The step asks for a report: with one, as a member would send it.
     setStepDone: (person) => setStepDone(person, stepId, true, 'My report'),
     listFeedback: (person) => listFeedback(person),
+    countOpenFeedback: (person) => countOpenFeedback(person),
+    // The feedback the applicant sent: one to resolve.
+    setFeedbackResolved: async (person) => {
+      const sent = await prisma.feedback.findFirstOrThrow()
+      return setFeedbackResolved(person, sent.id, true)
+    },
     currentAnnouncement: (person) => currentAnnouncement(person, '2026-01-01'),
     getAnnouncement: (person) => getAnnouncement(person),
     setAnnouncement: (person) =>
@@ -302,6 +312,14 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
         template: null,
         team: null,
       }),
+    createTemplate: (person) =>
+      createTemplate(person, {
+        name: 'Mine',
+        kind: 'collab',
+        description: '',
+        templateLine: '',
+        resources: '',
+      }),
     requestListing: (person) => requestListing(person, 'theirs'),
     endProject: (person) => endProject(person, 'theirs', 'done'),
     takeTask: (person) => takeTask(person, taskId),
@@ -323,6 +341,12 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     listOwnCommunities: (person) => listOwnCommunities(person),
     // A local group they are not in (rule 52).
     invitedTo: (person) => invitedTo(person, 'another-group'),
+    // A role of the group they lead (rule 53), which they hold.
+    getRole: (person) => getRole(person, group.slug, 'a-role'),
+    addRole: (person) =>
+      addRole(person, group.id, { name: 'Mine', description: '', holders: [person.id] }),
+    updateRole: (person) => updateRole(person, 'a-role', { name: 'Mine', holders: [] }),
+    removeRole: (person) => removeRole(person, 'a-role'),
     // Manage and the admins' one list (rules 44 to 48, 51).
     makeTeamMember: (person) => makeTeamMember(person, group.id, member.id),
     // Someone in the hub who is not in the group: the admin.
@@ -360,7 +384,6 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     'sendFeedback',
     'applyToHub',
     'acceptInvitation',
-    'enterOnboarded',
     'enterByLink',
     'isTurnedAway',
   ]
@@ -368,7 +391,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
   const CONTENT = { name: '', description: '' }
   const NOTHING = [null, false, undefined, 'taken']
 
-  it.each(['signed_up', 'onboarded', 'invited', 'applied'] as const)(
+  it.each(['signed_up', 'invited', 'applied'] as const)(
     'gives nothing to, and changes nothing for, whoever is %s: a lead, a member, an admin or not',
     async (standing) => {
       const outsider = await createPerson({
@@ -392,8 +415,19 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       await createGroup({ kind: 'quest', byApplication: true, slug: 'by-application' })
       await createMembership(outsider.id, group.id, 'member')
       await createMembership(outsider.id, open.id, 'member')
+      await prisma.role.create({
+        data: {
+          id: 'a-role',
+          groupId: group.id,
+          name: 'Host',
+          holders: { create: { userId: outsider.id } },
+        },
+      })
       await prisma.announcement.create({
         data: { id: 1, text: 'For the hub', lastDay: new Date('2030-01-01') },
+      })
+      await prisma.feedback.create({
+        data: { userId: other.id, kind: 'problem', text: 'It broke', page: '/apply' },
       })
       // Two sections of the Resources page, the first with two resources: something to move.
       await prisma.resourceSection.create({
@@ -659,70 +693,6 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
   })
 })
 
-describe('rule 50: whoever answered the onboarding of before v2 completes their profile and is in', () => {
-  it('lets them in once the application’s answers are there, a trial member, without approval', async () => {
-    const onboarded = await createPerson({
-      standing: 'onboarded',
-      about: 'About me',
-      hours: 'from_2_to_5',
-    })
-    // What the onboarding asked is not all the application asks: not yet.
-    expect(await enterOnboarded(onboarded)).toBe(false)
-    expect((await fresh(onboarded)).standing).toBe('onboarded')
-    // Each answer the application requires holds them back while it is missing.
-    for (const missing of ['about', 'whyAiRisk', 'hours', 'beenToEvent'] as const) {
-      await prisma.user.update({
-        where: { id: onboarded.id },
-        data: { ...ANSWERS, [missing]: null },
-      })
-      expect(await enterOnboarded(onboarded), missing).toBe(false)
-    }
-    await prisma.user.update({ where: { id: onboarded.id }, data: { ...ANSWERS, interests: [] } })
-    expect(await enterOnboarded(onboarded)).toBe(false)
-    await prisma.user.update({ where: { id: onboarded.id }, data: { ...ANSWERS } })
-    expect(await enterOnboarded(onboarded)).toBe(true)
-    const inside = await fresh(onboarded)
-    expect(inside.standing).toBe('trial')
-    expect(Date.now() - inside.acceptedAt!.getTime()).toBeLessThan(5000)
-    // Nobody reviewed it: no application of theirs is on record, waiting or decided.
-    expect(await prisma.request.count()).toBe(0)
-    expect(await listRequests(admin)).toEqual([])
-  })
-
-  it('lets in nobody else, whatever their answers', async () => {
-    for (const standing of ['signed_up', 'invited', 'applied'] as const) {
-      const other = await createPerson({ standing, ...ANSWERS })
-      expect(await enterOnboarded(other)).toBe(false)
-      expect((await fresh(other)).standing).toBe(standing)
-    }
-    // A member stays a member with the day they got in.
-    expect(await enterOnboarded(member)).toBe(false)
-    expect((await fresh(member)).standing).toBe('member')
-  })
-
-  it('does not apply: the application is for whoever has signed up', async () => {
-    const onboarded = await createPerson({ standing: 'onboarded', ...ANSWERS })
-    expect(await applyToHub(onboarded)).toBe(false)
-    expect(await acceptInvitation(onboarded)).toBe(false)
-    expect((await fresh(onboarded)).standing).toBe('onboarded')
-  })
-
-  it('stays theirs when a lead accepts them and undoes it, or an admin makes them lead', async () => {
-    const onboarded = await createPerson({ standing: 'onboarded', ...ANSWERS })
-    const waiting = await createMembership(onboarded.id, group.id, 'pending', 'Since before v2')
-    expect(await decide(lead, waiting.id, 'member')).not.toBeNull()
-    expect((await fresh(onboarded)).standing).toBe('onboarded')
-    // An Undo takes back an invitation that stood on that acceptance (rule 24), and nothing of theirs.
-    expect(await undoDecision(lead, waiting.id)).not.toBeNull()
-    expect((await fresh(onboarded)).standing).toBe('onboarded')
-    const team = await createGroup({ kind: 'national_team', slug: 'outreach', leadId: lead.id })
-    await createMembership(onboarded.id, team.id, 'member', 'Since before v2')
-    expect(await setLead(admin, team.id, onboarded.id)).toBe(true)
-    expect((await fresh(onboarded)).standing).toBe('onboarded')
-    expect(await enterOnboarded(onboarded)).toBe(true)
-  })
-})
-
 describe('rule 24: whoever is invited lets themselves in with one click', () => {
   it('makes whoever is invited a trial member, and nobody else', async () => {
     const invited = await createPerson({ standing: 'invited' })
@@ -859,7 +829,7 @@ describe('rule 25: a direct link lets in whoever opens it signed in, until it en
   it('lets in whoever opens it signed in, a trial member who came in through it', async () => {
     const { id } = await link({ token: 'open-link', groupId: group.id })
     expect(await findOpenLink('open-link')).toEqual({ id })
-    for (const standing of ['signed_up', 'onboarded', 'invited', 'applied'] as const) {
+    for (const standing of ['signed_up', 'invited', 'applied'] as const) {
       const person = await createPerson({ standing })
       await prisma.request.create({ data: { kind: 'hub', userId: person.id } })
       expect(await enterByLink(person, 'open-link')).toEqual({
@@ -869,7 +839,7 @@ describe('rule 25: a direct link lets in whoever opens it signed in, until it en
       // An application of theirs to the hub is settled with that.
       expect(await request('hub', person)).toBeNull()
     }
-    expect((await listLinks(admin))![0].people).toHaveLength(4)
+    expect((await listLinks(admin))![0].people).toHaveLength(3)
     // Whoever is in the hub is told where it leads, and stays as they are.
     expect(await enterByLink(member, 'open-link')).toEqual({
       to: { kind: 'local_group', slug: group.slug },
@@ -1033,7 +1003,7 @@ describe('rule 49: a direct link that leads to a project enrolls in it', () => {
     const to = { to: { kind: 'quest', slug: 'lobbying' } }
     const { id } = await link('workshop', project.id)
     // Signed in, outside the hub: one click lets in, and into the project.
-    for (const standing of ['signed_up', 'onboarded', 'invited', 'applied'] as const) {
+    for (const standing of ['signed_up', 'invited', 'applied'] as const) {
       const person = await createPerson({ standing, discordUserId: `discord-${standing}` })
       expect(await enterByLink(person, 'workshop')).toEqual(to)
       expect(await fresh(person)).toMatchObject({ standing: 'trial', directLinkId: id })

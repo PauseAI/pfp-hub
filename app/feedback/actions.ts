@@ -1,12 +1,15 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { FeedbackEmail, feedbackSubject } from '@/emails/feedback'
-import { sendFeedback as store } from '@/data/feedback'
+import { setFeedbackResolved, sendFeedback as store } from '@/data/feedback'
 import { tellAdmins } from '@/lib/admin-alarm'
 import { env } from '@/lib/env'
 import { FEEDBACK_MAILS_PER_DAY, readFeedback } from '@/lib/feedback'
-import { requirePerson } from '@/lib/session'
+import { requireInHub, requirePerson } from '@/lib/session'
+import { oneLine } from '@/lib/text'
 
 /**
  * What the form says after Send: thanks, or why it was not sent (`refused`: no kind or no
@@ -42,4 +45,25 @@ export async function sendFeedback(_: FeedbackState, formData: FormData): Promis
     ),
   )
   return 'sent'
+}
+
+/**
+ * Resolve and Reopen of a feedback on /feedback (rule 18), by its id: for anybody but admins
+ * nothing changes. Every page is fetched afresh, as the number on Projects' "Feedback" changes.
+ */
+async function mark(formData: FormData, resolved: boolean): Promise<never> {
+  const person = await requireInHub()
+  await setFeedbackResolved(person, oneLine(formData.get('feedback')), resolved)
+  revalidatePath('/', 'layout')
+  redirect('/feedback')
+}
+
+/** Resolve: it leaves what is open, for "Resolved" below it. */
+export async function resolveFeedback(formData: FormData): Promise<void> {
+  await mark(formData, true)
+}
+
+/** Reopen: it stands among what is open again, in its place by when it was sent. */
+export async function reopenFeedback(formData: FormData): Promise<void> {
+  await mark(formData, false)
 }

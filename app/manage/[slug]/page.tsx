@@ -60,6 +60,7 @@ import {
   moveTaskDown,
   moveTaskUp,
   openAddMember,
+  openRole,
   openStep,
   openTask,
   rejectApplication,
@@ -77,8 +78,9 @@ import {
 // with Remove, beside a team's trial team member "Make team member", and beside a project's
 // member "Make manager", or "Remove as manager" beside a manager (rule 29; since 2026-11-28),
 // and below a team's, for admins, "Add a member" (rule 51; since 2026-11-29), and beside each
-// but the lead, for admins, "Make lead" (rules 11, 48; since 2026-11-29); what the group's
-// pages show, first what everyone reads, then what is kept for members; a
+// but the lead, for admins, "Make lead" (rules 11, 48; since 2026-11-29); a team's roles as a
+// list, each with who holds it (rule 53; since 2026-11-29); what the group's pages show, first
+// what everyone reads, then what is kept for members; a
 // quest's steps as a list, and the reports its members sent; a collab's tasks as a list, each
 // with whose it is, whether it is done or else its due date, and its way up and down (since
 // 2026-11-28); a project's resources, below its steps or tasks as on its page (since
@@ -86,13 +88,16 @@ import {
 // "End project", or the way back for one that has ended; and for admins alone the page's
 // address, of a project whether it is listed, its place among the recommended ones and
 // Template, and the way out of the hub. A quest nobody joins has no members to list, and stays
-// in the hub. Anybody else finds nothing here.
+// in the hub. A template, which nobody is in (rule 30), has no applications, members or reports,
+// keeps nothing for members and asks nothing of applicants (since 2026-11-29). Anybody else
+// finds nothing here.
 //
 // The whole page is one form with one Save at its foot. Every other button in it (a step's or
-// a task's arrows, its line, "Add a step", "Add a task", "Make team member", "Make manager",
-// "Make lead", "End project") saves too before doing its part (./actions.ts), so that no button
-// takes typed text away. A step's and a task's own fields are in a form of their own, behind its
-// line. Save leads back to the page it manages, which shows what was saved.
+// a task's arrows, its line, a role's line, "Add a step", "Add a task", "Add a role", "Make
+// team member", "Make manager", "Make lead", "End project") saves too before doing its part
+// (./actions.ts), so that no button takes typed text away. A step's, a task's and a role's own
+// fields are in a form of their own, behind its line. Save leads back to the page it manages,
+// which shows what was saved.
 //
 // First come the applications that wait, with Accept and Reject, and the decided ones with
 // Undo: buttons of this form like the arrows. Each shows what its applicant wrote: their
@@ -103,8 +108,9 @@ import {
 // already to use in its place (lib/discord.ts). Why a form came back stands where its fields
 // are: at the top for a form that was not saved, which shows again as it was typed (`?kept=`,
 // lib/kept.ts); in Admin for what admins set, where the page then opens, the content being
-// saved and what Admin had as it was typed. Whoever may no longer manage it finds what they
-// typed to copy (`NotSaved`).
+// saved and what Admin had as it was typed: an address that is taken, a Discord channel, and
+// Template of a project that somebody has a part in, counted as they are now (`inIt`; since
+// 2026-11-29). Whoever may no longer manage it finds what they typed to copy (`NotSaved`).
 
 export default async function ManagePage({ params, searchParams }: PageProps<'/manage/[slug]'>) {
   const person = await requireInHub()
@@ -123,14 +129,17 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   // A form that was not saved comes back whole; after a value of Admin was not taken, the
   // content stands as it was saved, and Admin as it was typed.
   const keptContent = kept && kept.said.length > 0 ? kept : null
-  // A vacancy has applicants and no members; whom a quest nobody joins enrolls is in it (rule 7).
-  // A community's member, who edits its texts alone, has none of the rest (rule 39).
+  // A vacancy has applicants and no members; whom a quest nobody joins enrolls is in it (rule 7);
+  // nobody is in a template, nor applies to it or reports back in it (rule 30; since
+  // 2026-11-29). A community's member, who edits its texts alone, has none of the rest (rule 39).
   const members =
-    !group.manages || group.kind === 'vacancy' || group.enrolls !== null
+    !group.manages || group.kind === 'vacancy' || group.enrolls !== null || group.template
       ? null
       : await listMembers(person, group.id)
-  const applications = group.byApplication ? await listApplications(person, group.id) : null
-  const reports = hasSteps(group.kind) ? await listReports(person, group.id) : null
+  const applications =
+    group.byApplication && !group.template ? await listApplications(person, group.id) : null
+  const reports =
+    hasSteps(group.kind) && !group.template ? await listReports(person, group.id) : null
   const fields = editedFieldsOf(group)
   // A project's resources stand below its steps or tasks, as on its page (Spec 21 there).
   const resourcesBelow = isProject(group.kind) && fields.includes('resources')
@@ -152,21 +161,23 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
     : {}
   // A collab's tasks change while it runs (rule 45).
   const tasks = group.kind === 'collab' && !group.ended ? group.tasks : null
+  // A team's roles are whoever manages it's to change: not a forming group's members' (rule 53).
+  const roles = group.manages && isTeam(group.kind) ? group.roles : null
   const hasDiscord = discordFor(group)
   const channel = hasDiscord && person.isAdmin ? <Channel group={group} /> : null
   // A project of its own is ended, and reopened (rule 35): not a quest nobody joins, nor a template.
   const ends = isProject(group.kind) && group.enrolls === null && !group.template
-  // A project's member is made a manager, but in a template, which nobody is in (rules 29, 30);
-  // not who manages it already as its lead, its creator or its team's lead.
+  // A project's member is made a manager (rule 29), but not who manages it already as its lead,
+  // its creator or its team's lead.
   const heads = isProject(group.kind)
     ? [group.leadId, group.creatorId, group.team?.leadId].filter((id) => typeof id === 'string')
     : null
   // Admins add people to a team that is not hidden (rule 51).
   const adds = person.isAdmin && isTeam(group.kind) && !group.hidden
   // Admins make a member the lead of what has one, and of a forming local group, which that
-  // establishes (rules 11, 48; since 2026-11-29); not in a template, which nobody is in.
+  // establishes (rules 11, 48; since 2026-11-29).
   const forming = group.kind === 'local_community'
-  const leads = person.isAdmin && !group.template && (hasLead(group) || forming)
+  const leads = person.isAdmin && (hasLead(group) || forming)
 
   return (
     <HubFrame person={person}>
@@ -198,7 +209,6 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
                 leadId={group.leadId}
                 isTeam={isTeam(group.kind)}
                 heads={heads}
-                makes={!group.template}
                 leads={leads && { established: forming ? group.name : null }}
               />
             ) : (
@@ -215,6 +225,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
             )}
           </Block>
         )}
+
+        {roles && <Roles roles={roles} members={members ?? []} />}
 
         <ContentBlocks
           group={group}
@@ -386,7 +398,7 @@ function Channel({ group }: { group: ManagedGroup }) {
           .
         </>
       ) : (
-        <>None yet: the bot makes a role and a private channel when you save.</>
+        <>None yet: the bot makes a Discord role and a private channel when you save.</>
       )}{' '}
       Fill this in only to use a channel that exists already instead: its link or ID.
     </>
@@ -571,6 +583,46 @@ function Tasks({
   )
 }
 
+/**
+ * A team's roles as a list (rule 53; since 2026-11-29), by name, each with who holds it, by
+ * name, or "Open": each line opens the role's form; below, a new one. Buttons of Manage's form,
+ * which save it first.
+ */
+function Roles({ roles, members }: { roles: ManagedGroup['roles']; members: Member[] }) {
+  return (
+    <Block title="Roles" id="roles" testId="manage-roles">
+      {roles.length > 0 && (
+        <ul className="mb-4 panel">
+          {roles.map((role) => {
+            const holders = members.filter(({ id }) => role.holders.includes(id))
+            return (
+              <li
+                key={role.id}
+                className="relative border-line px-4 py-3 not-first:border-t"
+                data-testid="manage-role"
+              >
+                <button
+                  formAction={openRole.bind(null, role.id)}
+                  className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
+                  data-testid="open-role"
+                >
+                  {role.name}
+                </button>
+                <span className="block text-sm text-muted" data-testid="role-facts">
+                  {holders.map(({ name }) => name).join(', ') || 'Open'}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <button formAction={openRole.bind(null, '')} className={button.tool} data-testid="add-role">
+        Add a role
+      </button>
+    </Block>
+  )
+}
+
 type ReportRows = NonNullable<Awaited<ReturnType<typeof listReports>>>
 
 /**
@@ -624,9 +676,9 @@ function Reports({ reports }: { reports: ReportRows }) {
  * button that removes them, a button of Manage's form like Undo. Beside the lead there is none:
  * an admin makes another member lead first. A team's trial team member is named as one, with
  * "Make team member" (rule 44): a team's trial has no end of its own. A project's manager is named
- * as one, with "Remove as manager", and its other members have "Make manager" where it `makes`
- * them (not in a template), but who manages it already (`heads`: its lead, its creator, its
- * team's lead); a team has none (`heads` null). Rule 29; since 2026-11-28. Where an admin
+ * as one, with "Remove as manager", and its other members have "Make manager", but who manages
+ * it already (`heads`: its lead, its creator, its team's lead); a team has none (`heads` null).
+ * Rule 29; since 2026-11-28. A template has no members to list (rule 30). Where an admin
  * `leads` (rules 11, 48; since 2026-11-29), each member but the lead has "Make lead", which opens
  * the button that makes them its lead: the one before stays a member, and a forming local group
  * becomes established, which the line beside it says (`established`: the group's name).
@@ -636,14 +688,12 @@ function Members({
   leadId,
   isTeam,
   heads,
-  makes,
   leads,
 }: {
   members: Member[]
   leadId: string | null
   isTeam: boolean
   heads: string[] | null
-  makes: boolean
   leads: false | { established: string | null }
 }) {
   return (
@@ -692,7 +742,6 @@ function Members({
               </button>
             ) : (
               heads &&
-              makes &&
               !heads.includes(member.id) && (
                 <button
                   formAction={makeManager.bind(null, member.id)}

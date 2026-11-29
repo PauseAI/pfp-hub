@@ -517,8 +517,34 @@ async function main() {
       ) === 'national_team|t|smoke@example.com|member',
     added.headers.get('location'),
   )
-  // Out of the hub again, with its lead's membership: the checks below count on one project.
+  // A role of the team (rule 53), added in its form and given to its lead: on the team's page,
+  // and on a page of its own.
+  const roleForm = formOf((await page('/manage/comms-team/role')).html, 'role-form')
+  roleForm.set('name', 'Press officer')
+  roleForm.set('description', '## About the role\n\nAnswers reporters.')
+  roleForm.set('holder', sql("select id from users where email = 'smoke@example.com'"))
+  const roled = await post('/manage/comms-team/role', roleForm, { cookie })
+  const roleId = sql(
+    "select r.id from roles r join role_holders h on h.role_id = r.id join users u on u.id = h.user_id where r.name = 'Press officer' and u.email = 'smoke@example.com'",
+  )
+  const rolePage = await page(`/teams/comms-team/roles/${roleId}`)
+  check(
+    'a role is added to a team in its form, with who holds it, and stands on the team’s page and on its own',
+    roled.status === 303 &&
+      roled.headers.get('location') === '/manage/comms-team#roles' &&
+      (await page('/teams/comms-team')).html.includes(`href="/teams/comms-team/roles/${roleId}"`) &&
+      rolePage.status === 200 &&
+      rolePage.html.includes('Press officer') &&
+      rolePage.html.includes('Answers reporters.'),
+    `${roled.status} ${roled.headers.get('location')} ${roleId}`,
+  )
+  // Out of the hub again, with its lead's membership and its role: the checks below count on
+  // one project.
   sql("delete from groups where slug = 'comms-team'")
+  check(
+    'a team that goes takes its roles with it',
+    sql('select (select count(*) from roles), (select count(*) from role_holders)') === '0|0',
+  )
   const contentForm = await page('/manage/social-media')
   const content = formOf(contentForm.html, 'manage-form')
   content.set('name', 'Social media')
@@ -859,57 +885,6 @@ async function main() {
       refusedNext.headers.get('location') === '/' &&
       cookieOf(refusedNext).includes('session_token='),
     refusedNext.headers.get('location'),
-  )
-
-  console.log('Whoever answered the onboarding of before v2')
-  const onboarded = await signIn('fifth@example.com', '--create', '--name', 'Fifth Person')
-  sql(
-    "update users set standing = 'onboarded', about = 'I answered the onboarding.', hours = 'from_2_to_5' where email = 'fifth@example.com'",
-  )
-  const sentOn = await get('/people', { cookie: onboarded })
-  const profile = await pageAs('/join?next=%2Fpeople', onboarded)
-  check(
-    'is asked to complete their profile, filled in with those answers, and sees nothing of the hub before',
-    sentOn.status === 307 &&
-      sentOn.headers.get('location') === '/join?next=%2Fpeople' &&
-      profile.status === 200 &&
-      profile.html.includes('Complete your profile') &&
-      profile.html.includes('I answered the onboarding.') &&
-      profile.html.includes('Members of the hub see your name') &&
-      !profile.html.includes('name="commitment"') &&
-      !profile.html.includes('data-testid="tabs"') &&
-      (await get('/apply', { cookie: onboarded })).headers.get('location') === '/join',
-    sentOn.headers.get('location'),
-  )
-  // As the browser sends the form: the texts it shows, and what is picked below.
-  const answers = formOf(profile.html, 'complete-profile')
-  answers.set('about', 'I answered the onboarding.')
-  answers.set('why', 'So that the switch works.')
-  answers.set('hours', 'from_2_to_5')
-  answers.set('event', 'no')
-  const incomplete = await post('/join', answers, { cookie: onboarded })
-  check(
-    'without a tag the form comes back, what was typed is kept, and they are not in',
-    incomplete.status === 303 &&
-      incomplete.headers.get('location') === '/join?error=1&next=%2Fpeople' &&
-      sql("select standing, why_ai_risk from users where email = 'fifth@example.com'") ===
-        'onboarded|So that the switch works.',
-    incomplete.headers.get('location'),
-  )
-  answers.set('interests', 'flyering')
-  const completed = await post('/join', answers, { cookie: onboarded })
-  check(
-    'complete, they are in at once, a trial member, on the page they asked for: nobody reviews it',
-    completed.status === 303 &&
-      completed.headers.get('location') === '/people' &&
-      sql(
-        "select standing, accepted_at is not null, interests, been_to_event from users where email = 'fifth@example.com'",
-      ) === 'trial|t|{flyering}|f' &&
-      sql(
-        "select count(*) from requests where user_id = (select id from users where email = 'fifth@example.com')",
-      ) === '0' &&
-      (await get('/people', { cookie: onboarded })).status === 200,
-    completed.headers.get('location'),
   )
 
   // The checks below count on one person and one session.

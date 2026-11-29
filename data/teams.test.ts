@@ -1,6 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
-import { getManaged, setLead, updateContent, updateSettings } from './manage'
+import { deleteOwnAccount } from './deletion'
+import { takeOut } from './hub'
+import {
+  addRole,
+  getManaged,
+  removeGroup,
+  removeRole,
+  setLead,
+  updateContent,
+  updateRole,
+  updateSettings,
+} from './manage'
 import {
   admitAdmin,
   applyTo,
@@ -17,6 +28,7 @@ import { createProject, getProject } from './projects'
 import { editsAsMember } from './rules'
 import {
   createCommunity,
+  getRole,
   getTeam,
   invitedTo,
   listOwnCommunities,
@@ -24,7 +36,7 @@ import {
   requestLocalGroup,
 } from './teams'
 
-// One test per rule of teams (data/rules.ts, 39 to 43, and 52; the project ",create hub v2",
+// One test per rule of teams (data/rules.ts, 39 to 43, 52 and 53; the project ",create hub v2",
 // Spec 12, 14 and 15, P 17 to 19), on a small world: a local community in Asheville that its creator
 // made and one other is in; a local group in Greenville, which anyone joins with one click as
 // a community (since 2026-11-28), and a national team, which one applies to, each with its
@@ -197,18 +209,18 @@ describe('rule 39: a team is managed by its lead; a local community, which has n
     })
     expect(await getManaged(creator, { slug: 'asheville' })).toBeNull()
     expect(await getManaged(member, { slug: 'asheville' })).not.toBeNull()
-    expect((await getTeam(member, 'asheville'))?.role).toBe('lead')
+    expect((await getTeam(member, 'asheville'))?.access).toBe('lead')
   })
 
   it('makes a community’s creator no lead: they leave like any member, and no project of it is theirs', async () => {
-    expect(await getTeam(creator, 'asheville')).toMatchObject({ role: 'member', leave: 'member' })
+    expect(await getTeam(creator, 'asheville')).toMatchObject({ access: 'member', leave: 'member' })
     const project = await createGroup({ kind: 'collab', listed: false, teamId: community.id })
     await prisma.group.update({ where: { id: project.id }, data: { creatorId: member.id } })
     expect((await getProject(creator, project.slug))?.canManage).toBe(false)
     expect(await leave(creator, 'asheville', 'member')).toMatchObject({ slug: 'asheville' })
-    expect((await getTeam(creator, 'asheville'))?.role).toBeNull()
+    expect((await getTeam(creator, 'asheville'))?.access).toBeNull()
     // A group's lead hands it over first (rule 21).
-    expect(await getTeam(groupLead, 'greenville')).toMatchObject({ role: 'lead', leave: 'lead' })
+    expect(await getTeam(groupLead, 'greenville')).toMatchObject({ access: 'lead', leave: 'lead' })
     expect(await leave(groupLead, 'greenville', 'member')).toBeNull()
   })
 })
@@ -223,15 +235,15 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
       place: 'Greenville, SC',
       lead: { id: groupLead.id, name: 'Group Lead' },
       size: 3,
-      role: null,
+      access: null,
       way: 'join',
       leave: null,
       canManage: false,
       waiting: null,
       members: [
-        { id: groupLead.id, name: 'Group Lead', role: 'lead' },
-        { id: member.id, name: 'Member', role: 'member' },
-        { id: neighbor.id, name: 'Neighbor', role: 'member' },
+        { id: groupLead.id, name: 'Group Lead', access: 'lead' },
+        { id: member.id, name: 'Member', access: 'member' },
+        { id: neighbor.id, name: 'Neighbor', access: 'member' },
       ],
     })
     // A national team is applied to; whoever it accepts stands among its trial team members.
@@ -240,8 +252,8 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
       kind: 'national_team',
       way: 'apply',
       members: [
-        { id: teamLead.id, name: 'Team Lead', role: 'lead' },
-        { id: member.id, name: 'Member', role: 'trial' },
+        { id: teamLead.id, name: 'Team Lead', access: 'lead' },
+        { id: member.id, name: 'Member', access: 'trial' },
       ],
     })
     expect(await getTeam(far, 'asheville')).toMatchObject({
@@ -271,7 +283,7 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
     // An application that waits opens nothing; an admin reads the resources, as in Manage.
     await applyTo(neighbor, comms.id, 'Please')
     expect(await getTeam(neighbor, 'comms')).toMatchObject({
-      role: 'applied',
+      access: 'applied',
       resources: null,
       discord: null,
       leave: null,
@@ -298,8 +310,8 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
     await applyTo(creator, comms.id, 'Please')
     expect(await listTeams(creator)).toMatchObject({
       yours: [
-        { slug: 'asheville', role: 'member' },
-        { slug: 'comms', role: 'applied' },
+        { slug: 'asheville', access: 'member' },
+        { slug: 'comms', access: 'applied' },
       ],
       // Greenville is 50 miles and more from North Asheville.
       nearby: [],
@@ -325,7 +337,7 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
     expect(await listTeams(far)).toMatchObject({ nearby: [], inLocal: false })
     expect(slugs((await listTeams(groupLead)).local)).toEqual(['greenville', 'asheville'])
     expect(await listTeams(groupLead)).toMatchObject({
-      yours: [{ slug: 'greenville', role: 'lead', waiting: 0 }],
+      yours: [{ slug: 'greenville', access: 'lead', waiting: 0 }],
       inLocal: true,
     })
   })
@@ -367,7 +379,7 @@ describe('rule 41: whoever is accepted into a team from an application is a tria
     expect(await accepted(neighbor, comms, teamLead)).toMatchObject({ status: 'member' })
     expect(await membership(neighbor, comms)).toMatchObject({ status: 'member', trial: true })
     expect(await getTeam(neighbor, 'comms')).toMatchObject({
-      role: 'trial',
+      access: 'trial',
       leave: 'member',
       resources: 'Style guide',
     })
@@ -388,13 +400,13 @@ describe('rule 41: whoever is accepted into a team from an application is a tria
 
   it('makes a team member at once of whoever joins a local group, is named lead, or joins as an admin', async () => {
     expect(await joinOpen(neighbor, 'asheville')).toMatchObject({ slug: 'asheville' })
-    expect(await getTeam(neighbor, 'asheville')).toMatchObject({ role: 'member' })
+    expect(await getTeam(neighbor, 'asheville')).toMatchObject({ access: 'member' })
     // An established one too, since 2026-11-28: with what is its members', and nobody applies.
     expect(await applyTo(far, group.id, 'Please')).toBeNull()
     expect(await joinOpen(far, 'greenville')).toMatchObject({ slug: 'greenville' })
     expect(await membership(far, group)).toMatchObject({ status: 'member', trial: false })
     expect(await getTeam(far, 'greenville')).toMatchObject({
-      role: 'member',
+      access: 'member',
       leave: 'member',
       discord: { channelId: '222' },
     })
@@ -402,13 +414,13 @@ describe('rule 41: whoever is accepted into a team from an application is a tria
     // An admin joins it as anyone does; a national team at once, without an application.
     expect(await admitAdmin(admin, 'greenville')).toBeNull()
     expect(await admitAdmin(admin, 'comms')).toMatchObject({ slug: 'comms' })
-    expect(await getTeam(admin, 'comms')).toMatchObject({ role: 'member' })
+    expect(await getTeam(admin, 'comms')).toMatchObject({ access: 'member' })
     // A trial team member who is made lead is one no more.
     await accepted(far, comms, teamLead)
     expect(await setLead(admin, comms.id, far.id)).toBe(true)
     expect(await membership(far, comms)).toMatchObject({ status: 'member', trial: false })
-    expect((await getTeam(far, 'comms'))?.role).toBe('lead')
-    expect((await getTeam(teamLead, 'comms'))?.role).toBe('member')
+    expect((await getTeam(far, 'comms'))?.access).toBe('lead')
+    expect((await getTeam(teamLead, 'comms'))?.access).toBe('member')
   })
 
   it('ends the trial with the membership: an Undo makes the application wait again', async () => {
@@ -416,7 +428,7 @@ describe('rule 41: whoever is accepted into a team from an application is a tria
     const application = await membership(neighbor, comms)
     expect(await undoDecision(teamLead, application!.id)).toMatchObject({ slug: 'comms' })
     expect(await membership(neighbor, comms)).toMatchObject({ status: 'pending', trial: false })
-    expect((await getTeam(neighbor, 'comms'))?.role).toBe('applied')
+    expect((await getTeam(neighbor, 'comms'))?.access).toBe('applied')
   })
 
   it('has no trial in a project: whoever is accepted into one is a member', async () => {
@@ -444,7 +456,7 @@ describe('rule 42: whoever is in no local team creates a local community', () =>
       hidden: false,
     })
     expect(await getTeam(far, 'albuquerque')).toMatchObject({
-      role: 'member',
+      access: 'member',
       canManage: false,
       canEdit: true,
       size: 1,
@@ -620,44 +632,323 @@ describe('rule 12: an application to lead a local group may name a local communi
   })
 })
 
-describe('rule 52: a local group’s invite link offers it once in the hub, and lets nobody in (since 2026-11-29)', () => {
-  it('is for whoever is in a local group, forming or established, that is not hidden', async () => {
-    expect((await getTeam(creator, 'asheville'))?.invites).toBe(true)
-    expect((await getTeam(groupLead, 'greenville'))?.invites).toBe(true)
-    // Not for whoever is not in it, an admin too, nor in a national team, which takes applications.
-    expect((await getTeam(neighbor, 'asheville'))?.invites).toBe(false)
-    expect((await getTeam(admin, 'greenville'))?.invites).toBe(false)
-    expect((await getTeam(teamLead, 'comms'))?.invites).toBe(false)
-    // A hidden one nobody joins: none, also for its lead, who still sees it.
-    await prisma.group.update({ where: { id: group.id }, data: { hidden: true } })
-    expect((await getTeam(groupLead, 'greenville'))?.invites).toBe(false)
-  })
-
-  it('offers the group to whoever is in the hub and in it neither as a member nor as its lead', async () => {
+describe('rule 52: a team’s invite link offers it once in the hub, as its page does, and lets nobody in (since 2026-11-29)', () => {
+  it('offers the team, with the way in its page offers, to whoever is in the hub and has no part in it', async () => {
     expect(await invitedTo(neighbor, 'asheville')).toEqual({
       kind: 'local_community',
       name: 'Asheville for a Pause',
       slug: 'asheville',
+      way: 'join',
     })
-    expect(await invitedTo(far, 'greenville')).toMatchObject({ kind: 'local_group' })
-    expect(await invitedTo(admin, 'greenville')).not.toBeNull()
-    // Joined, it is offered no more.
+    expect(await invitedTo(far, 'greenville')).toMatchObject({ kind: 'local_group', way: 'join' })
+    expect(await invitedTo(admin, 'greenville')).toMatchObject({ way: 'join' })
+    // A national team with its application, and to an admin with their Join (17).
+    expect(await invitedTo(neighbor, 'comms')).toEqual({
+      kind: 'national_team',
+      name: 'Comms team',
+      slug: 'comms',
+      way: 'apply',
+    })
+    expect(await invitedTo(admin, 'comms')).toMatchObject({ way: 'admin' })
+    // Joined, it is offered no more, nor to its members and its lead, nor while an application waits.
     expect(await joinOpen(neighbor, 'asheville')).not.toBeNull()
     expect(await invitedTo(neighbor, 'asheville')).toBeNull()
     expect(await invitedTo(member, 'asheville')).toBeNull()
     expect(await invitedTo(groupLead, 'greenville')).toBeNull()
     await prisma.membership.deleteMany({ where: { userId: groupLead.id } })
     expect(await invitedTo(groupLead, 'greenville')).toBeNull()
+    expect(await invitedTo(teamLead, 'comms')).toBeNull()
+    await applyTo(neighbor, comms.id, 'Please')
+    expect(await invitedTo(neighbor, 'comms')).toBeNull()
+    // Rejected, they may apply again on its page, and so from the link.
+    const application = await membership(neighbor, comms)
+    expect(await decide(teamLead, application!.id, 'rejected')).not.toBeNull()
+    expect(await invitedTo(neighbor, 'comms')).toMatchObject({ way: 'apply' })
   })
 
-  it('offers nothing one applies to, nothing hidden, and nothing to whoever is outside the hub', async () => {
-    expect(await invitedTo(neighbor, 'comms')).toBeNull()
+  it('offers nothing hidden, no project, and nothing to whoever is outside the hub', async () => {
     expect(await invitedTo(neighbor, 'no-such-group')).toBeNull()
-    for (const standing of ['signed_up', 'onboarded', 'invited', 'applied'] as const) {
+    // A project's "Invite people" is its page's address (Spec 14.3).
+    await createGroup({ kind: 'collab', byApplication: false, slug: 'flyers' })
+    expect(await invitedTo(neighbor, 'flyers')).toBeNull()
+    for (const standing of ['signed_up', 'invited', 'applied'] as const) {
       expect(await invitedTo(await createPerson({ standing }), 'asheville')).toBeNull()
+      expect(await invitedTo(await createPerson({ standing }), 'comms')).toBeNull()
     }
     await prisma.group.update({ where: { id: group.id }, data: { hidden: true } })
     expect(await invitedTo(neighbor, 'greenville')).toBeNull()
     expect(await invitedTo(admin, 'greenville')).toBeNull()
+  })
+})
+
+describe('rule 53: a team has roles, which whoever manages it gives to its members, and whoever reads its page reads (since 2026-11-29)', () => {
+  const ROLE = { name: 'Press officer', description: '## About the role', holders: [] }
+  /** A role of a team, held by these, as the database has it. */
+  const give = (team: { id: string }, name: string, ...people: Person[]) =>
+    prisma.role.create({
+      data: {
+        groupId: team.id,
+        name,
+        description: `What the ${name} does.`,
+        holders: { create: people.map(({ id }) => ({ userId: id })) },
+      },
+    })
+  /** Who holds a role, by their ids, sorted. */
+  const holders = async (roleId: string) =>
+    (await prisma.roleHolder.findMany({ where: { roleId }, orderBy: { userId: 'asc' } })).map(
+      ({ userId }) => userId,
+    )
+  const sorted = (...people: Person[]) => people.map(({ id }) => id).sort()
+  const names = (roles: { name: string }[]) => roles.map(({ name }) => name)
+
+  it('lets whoever manages a team add a role, change it and who holds it, and remove it', async () => {
+    // A trial team member of the national team, beside its lead.
+    await accepted(member, comms, teamLead)
+    expect(await addRole(teamLead, comms.id, { ...ROLE, holders: [teamLead.id] })).toBe(true)
+    const press = await prisma.role.findFirstOrThrow({ where: { groupId: comms.id } })
+    expect(press).toMatchObject({ name: 'Press officer', description: '## About the role' })
+    expect(await holders(press.id)).toEqual([teamLead.id])
+    // Any number of its members, its lead and a trial team member among them.
+    const both = sorted(teamLead, member)
+    expect(await updateRole(teamLead, press.id, { name: 'Press', holders: both })).toMatchObject({
+      kind: 'national_team',
+      slug: 'comms',
+    })
+    expect(await holders(press.id)).toEqual(both)
+    // Only what it is given: its text alone leaves its name and its holders. An admin too.
+    expect(await updateRole(admin, press.id, { description: 'Answers reporters.' })).not.toBeNull()
+    expect(await prisma.role.findUniqueOrThrow({ where: { id: press.id } })).toMatchObject({
+      name: 'Press',
+      description: 'Answers reporters.',
+    })
+    expect(await holders(press.id)).toEqual(both)
+    // Given to nobody, it is open.
+    expect(await updateRole(teamLead, press.id, { holders: [] })).not.toBeNull()
+    expect(await holders(press.id)).toEqual([])
+    expect(await removeRole(teamLead, press.id)).toMatchObject({ slug: 'comms' })
+    expect(await prisma.role.count()).toBe(0)
+    // A local group's lead in theirs; a forming one has no lead, and admins alone manage it.
+    expect(await addRole(groupLead, group.id, ROLE)).toBe(true)
+    expect(await addRole(admin, community.id, { ...ROLE, holders: [creator.id] })).toBe(true)
+    expect(await prisma.role.count()).toBe(2)
+  })
+
+  it('lets nobody else: no member, no member or creator of a forming group, no lead of another team', async () => {
+    await accepted(member, comms, teamLead)
+    const press = await give(comms, 'Press officer', teamLead)
+    const host = await give(community, 'Host', creator)
+    const tries: [Person, { id: string }, { id: string }][] = [
+      [member, comms, press],
+      [groupLead, comms, press],
+      [neighbor, comms, press],
+      // Who edit a forming group's description and resources (rule 39), and none of its roles.
+      [creator, community, host],
+      [member, community, host],
+    ]
+    for (const [person, team, role] of tries) {
+      expect(await addRole(person, team.id, { ...ROLE, holders: [person.id] })).toBe(false)
+      expect(await updateRole(person, role.id, { name: 'Mine', holders: [person.id] })).toBeNull()
+      expect(await removeRole(person, role.id)).toBeNull()
+    }
+    expect(names(await prisma.role.findMany({ orderBy: { name: 'asc' } }))).toEqual([
+      'Host',
+      'Press officer',
+    ])
+    expect(await holders(press.id)).toEqual([teamLead.id])
+    expect(await holders(host.id)).toEqual([creator.id])
+    // A forming group's member has its Manage, without its roles.
+    expect((await getManaged(creator, { slug: 'asheville' }))?.roles).toEqual([])
+    expect((await getManaged(admin, { slug: 'asheville' }))?.roles).toMatchObject([
+      { id: host.id, name: 'Host', holders: [creator.id] },
+    ])
+  })
+
+  it('gives a role to members of the team alone', async () => {
+    const press = await give(comms, 'Press officer', teamLead)
+    await applyTo(neighbor, comms.id, 'Please')
+    // Whoever is in another team, in none, or waits on an application to this one.
+    for (const other of [creator, far, neighbor]) {
+      expect(await addRole(teamLead, comms.id, { ...ROLE, name: 'New', holders: [other.id] })).toBe(
+        false,
+      )
+      expect(await updateRole(teamLead, press.id, { holders: sorted(teamLead, other) })).toBeNull()
+      expect(await updateRole(admin, press.id, { name: 'Theirs', holders: [other.id] })).toBeNull()
+    }
+    expect(names(await prisma.role.findMany())).toEqual(['Press officer'])
+    expect(await holders(press.id)).toEqual([teamLead.id])
+  })
+
+  it('has none in a project, a team’s neither', async () => {
+    const project = await createGroup({
+      kind: 'collab',
+      byApplication: false,
+      listed: false,
+      teamId: comms.id,
+      creatorId: teamLead.id,
+    })
+    await createMembership(teamLead.id, project.id, 'member')
+    for (const person of [teamLead, admin]) {
+      expect(await addRole(person, project.id, { ...ROLE, holders: [teamLead.id] })).toBe(false)
+    }
+    expect(await prisma.role.count()).toBe(0)
+  })
+
+  it('adds one of a form that is sent twice', async () => {
+    expect(await addRole(teamLead, comms.id, ROLE)).toBe(true)
+    expect(await addRole(teamLead, comms.id, ROLE)).toBe(true)
+    expect(await prisma.role.count()).toBe(1)
+  })
+
+  it('shows on a team’s page each member’s roles and those nobody holds, by name, to anyone in the hub', async () => {
+    await accepted(member, comms, teamLead)
+    await give(comms, 'Video editor')
+    await give(comms, 'Press officer', teamLead)
+    await give(comms, 'Designer', member, teamLead)
+    await give(comms, 'Social media')
+    for (const person of [far, member, teamLead, admin]) {
+      const team = await getTeam(person, 'comms')
+      expect(team?.members).toMatchObject([
+        { name: 'Team Lead', access: 'lead' },
+        { name: 'Member', access: 'trial' },
+      ])
+      // One who holds several, one that several hold.
+      expect(team?.members.map(({ roles }) => names(roles))).toEqual([
+        ['Designer', 'Press officer'],
+        ['Designer'],
+      ])
+      expect(names(team!.openRoles)).toEqual(['Social media', 'Video editor'])
+    }
+    // A team without roles.
+    expect(await getTeam(far, 'greenville')).toMatchObject({
+      members: [{ name: 'Group Lead', roles: [] }],
+      openRoles: [],
+    })
+  })
+
+  it('opens a role’s page for whoever reads its team’s page, and for nobody else', async () => {
+    const press = await give(comms, 'Press officer', teamLead)
+    const video = await give(comms, 'Video editor')
+    expect(await getRole(far, 'comms', press.id)).toEqual({
+      id: press.id,
+      name: 'Press officer',
+      description: 'What the Press officer does.',
+      team: { kind: 'national_team', name: 'Comms team', slug: 'comms' },
+      holders: [{ id: teamLead.id, name: 'Team Lead' }],
+      open: false,
+      canManage: false,
+    })
+    expect(await getRole(far, 'comms', video.id)).toMatchObject({ holders: [], open: true })
+    // Whoever manages the team changes it from there.
+    expect((await getRole(teamLead, 'comms', press.id))?.canManage).toBe(true)
+    expect((await getRole(admin, 'comms', press.id))?.canManage).toBe(true)
+    // Not at another team's address, nor one that is not there.
+    expect(await getRole(far, 'greenville', press.id)).toBeNull()
+    expect(await getRole(far, 'comms', 'none')).toBeNull()
+    // Nobody outside the hub.
+    const outside = await createPerson({ standing: 'signed_up', isAdmin: true })
+    expect(await getRole(outside, 'comms', press.id)).toBeNull()
+    // A hidden team's: whoever manages it (rule 14).
+    await accepted(member, comms, teamLead)
+    await updateSettings(admin, comms.id, { hidden: true })
+    expect(await getRole(far, 'comms', press.id)).toBeNull()
+    expect(await getRole(member, 'comms', press.id)).toBeNull()
+    expect(await getRole(teamLead, 'comms', press.id)).not.toBeNull()
+  })
+
+  it('shows a holder who is outside the hub to the team’s own people alone, as among its members', async () => {
+    const outside = await createPerson({ name: 'Outside', standing: 'invited' })
+    await createMembership(outside.id, group.id, 'member')
+    await joinOpen(neighbor, 'greenville')
+    const treasurer = await give(group, 'Treasurer', outside)
+    const host = await give(group, 'Host', outside, groupLead)
+    // To whoever is not of the team, a role that only they hold stands nowhere: it is not open.
+    const page = await getTeam(far, 'greenville')
+    expect(page?.members.map(({ name, roles }) => [name, names(roles)])).toEqual([
+      ['Group Lead', ['Host']],
+      ['Neighbor', []],
+    ])
+    expect(page?.openRoles).toEqual([])
+    expect(await getRole(far, 'greenville', treasurer.id)).toMatchObject({
+      holders: [],
+      open: false,
+    })
+    expect((await getRole(far, 'greenville', host.id))?.holders).toEqual([
+      { id: groupLead.id, name: 'Group Lead' },
+    ])
+    for (const own of [groupLead, neighbor, admin]) {
+      expect((await getTeam(own, 'greenville'))?.members).toMatchObject([
+        { name: 'Group Lead', roles: [{ name: 'Host' }] },
+        { name: 'Neighbor', roles: [] },
+        { name: 'Outside', roles: [{ name: 'Host' }, { name: 'Treasurer' }] },
+      ])
+      expect((await getRole(own, 'greenville', treasurer.id))?.holders).toEqual([
+        { id: outside.id, name: 'Outside' },
+      ])
+      expect(names((await getRole(own, 'greenville', host.id))!.holders)).toEqual([
+        'Group Lead',
+        'Outside',
+      ])
+    }
+  })
+
+  it('ends a person’s roles with their membership, and the role stays, open if nobody else holds it', async () => {
+    // Leave.
+    await joinOpen(neighbor, 'greenville')
+    const host = await give(group, 'Host', neighbor, groupLead)
+    await leave(neighbor, 'greenville', 'member')
+    expect(await holders(host.id)).toEqual([groupLead.id])
+    // Remove.
+    await accepted(member, comms, teamLead)
+    const press = await give(comms, 'Press officer', member)
+    expect(await removeMember(teamLead, comms.id, member.id)).toBe(true)
+    expect(await holders(press.id)).toEqual([])
+    expect(names((await getTeam(far, 'comms'))!.openRoles)).toEqual(['Press officer'])
+    // An Undo of an acceptance, whose row stays, waiting: accepted again, they hold nothing.
+    await accepted(far, comms, teamLead)
+    await updateRole(teamLead, press.id, { holders: [far.id] })
+    expect(await holders(press.id)).toEqual([far.id])
+    const application = await membership(far, comms)
+    expect(await undoDecision(teamLead, application!.id)).not.toBeNull()
+    expect(await holders(press.id)).toEqual([])
+    await decide(teamLead, application!.id, 'member')
+    expect(await holders(press.id)).toEqual([])
+    expect(names((await getTeam(far, 'comms'))!.openRoles)).toEqual(['Press officer'])
+    // Taken out of the hub, and an account deleted.
+    const notes = await give(community, 'Note taker', creator, member)
+    expect(await takeOut(admin, creator.id)).toBe(true)
+    expect(await holders(notes.id)).toEqual([member.id])
+    expect(await deleteOwnAccount(member)).toBe(true)
+    expect(await holders(notes.id)).toEqual([])
+    expect(names(await prisma.role.findMany({ orderBy: { name: 'asc' } }))).toEqual([
+      'Host',
+      'Note taker',
+      'Press officer',
+    ])
+  })
+
+  it('keeps a lead’s roles when another leads the team: they stay a member', async () => {
+    await accepted(member, comms, teamLead)
+    const press = await give(comms, 'Press officer', teamLead)
+    expect(await setLead(admin, comms.id, member.id)).toBe(true)
+    expect(await holders(press.id)).toEqual([teamLead.id])
+  })
+
+  it('gives no rights: whoever holds one manages nothing with it', async () => {
+    await accepted(member, comms, teamLead)
+    await give(comms, 'Co-lead', member)
+    expect(await getTeam(member, 'comms')).toMatchObject({ access: 'trial', canManage: false })
+    expect(await getManaged(member, { slug: 'comms' })).toBeNull()
+    expect(await updateContent(member, comms.id, { description: 'Mine' })).toBe(false)
+    expect(await addRole(member, comms.id, ROLE)).toBe(false)
+  })
+
+  it('removes a team’s roles with it, which the line beside an admin’s Remove counts', async () => {
+    await give(comms, 'Press officer', teamLead)
+    await give(comms, 'Video editor')
+    await give(group, 'Host', groupLead)
+    expect((await getManaged(admin, { slug: 'comms' }))?.removal).toMatchObject({ roles: 2 })
+    expect(await removeGroup(admin, comms.id)).toBe('national_team')
+    expect(names(await prisma.role.findMany())).toEqual(['Host'])
+    expect(await prisma.roleHolder.count()).toBe(1)
   })
 })

@@ -17,8 +17,8 @@ import { drawMark, QR_INK, qrShape, type QrShape } from './qrShape'
 import { coverRect, fitText, type FitResult, type Measure } from './text'
 import { PAPER, type Band, type Theme } from './themes'
 
-/** The website's address, which the designs point to unless the volunteer gives another. */
-export const SITE = 'peopleforapause.org'
+/** The address PFP gives out, which forwards to the website: the designs point to it unless the volunteer gives another. */
+export const SITE = 'peopleforapause.net'
 /** Its signup form, where a design's button sends people. */
 export const JOIN_URL = `${SITE}/join`
 

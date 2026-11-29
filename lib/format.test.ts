@@ -8,6 +8,7 @@ import {
   lineOf,
   milesLabel,
   minutesLabel,
+  notTemplateLabel,
   removalLabel,
   webLink,
 } from './format'
@@ -102,7 +103,7 @@ describe('milesLabel', () => {
 })
 
 describe('removalLabel', () => {
-  const none = { members: 0, applications: 0, steps: 0, tasks: 0, projects: [] }
+  const none = { members: 0, applications: 0, steps: 0, tasks: 0, roles: 0, projects: [] }
 
   it('names a team’s projects, which go with it, with how many of each', () => {
     expect(
@@ -133,6 +134,30 @@ describe('removalLabel', () => {
       'Media outreach, with 3 applications. It can’t be undone.',
     )
     expect(removalLabel('Flyering', none)).toBe('Flyering. It can’t be undone.')
+  })
+
+  it('counts a team’s roles, which go with it, before its projects (rule 53)', () => {
+    expect(
+      removalLabel('Comms team', { ...none, members: 3, roles: 5, projects: ['Newsletter'] }),
+    ).toBe('Comms team, with 3 members, 5 roles, and 1 project: “Newsletter”. It can’t be undone.')
+    expect(removalLabel('Comms team', { ...none, members: 3, roles: 1 })).toBe(
+      'Comms team, with 3 members and 1 role. It can’t be undone.',
+    )
+  })
+})
+
+describe('notTemplateLabel (since 2026-11-29)', () => {
+  it('counts who has a part in a project that an admin would make a template', () => {
+    expect(notTemplateLabel({ members: 2, applications: 1, tasks: 3 })).toBe(
+      'Not made a template: it has 2 members, 1 application, and 3 tasks that somebody has. For a new template, use “Create a template” on Resources.',
+    )
+    expect(notTemplateLabel({ members: 1, applications: 0, tasks: 0 })).toBe(
+      'Not made a template: it has 1 member. For a new template, use “Create a template” on Resources.',
+    )
+    expect(notTemplateLabel({ members: 0, applications: 0, tasks: 1 })).toBe(
+      'Not made a template: it has 1 task that somebody has. For a new template, use “Create a template” on Resources.',
+    )
+    expect(notTemplateLabel({ members: 0, applications: 0, tasks: 0 })).toBeNull()
   })
 })
 

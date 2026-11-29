@@ -316,13 +316,16 @@ export type ProjectPage = Omit<ProjectCard, 'steps'> &
      * for a template, which nobody is in (rule 30).
      */
     members: { id: string; name: string }[] | null
-    /** Null unless the person is a member or manages it (rule 31). */
+    /**
+     * Null unless the person is a member or manages it (rule 31), and of a template, which
+     * keeps nothing for members (since 2026-11-29).
+     */
     instructions: string | null
     /**
      * The Discord channel its members have: its own where it is listed for everyone, its
      * team's where it is a team's and the team carries one (Spec 17: not a local group without
-     * its role from before 2026-11-24). Null where it has none, and for whoever is no member
-     * of it, or of its team.
+     * its Discord role from before 2026-11-24). Null where it has none, and for whoever is no
+     * member of it, or of its team.
      */
     discord: { name: string; channelId: string | null } | null
     canManage: boolean
@@ -363,8 +366,13 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
   const { memberships, requests, steps, tasks, team, managers: _managers, ...rest } = row
   const { leadId, creatorId, teamId: _teamId, template, instructions, ...page } = rest
   const { discordChannelId: _channel, discordRoleId: _role, ...shownPage } = page
-  // Nobody is in a template (rule 30): whoever was in it before it was made one, its creator
-  // among them, has no part in it here, and its page is read, not joined.
+  // Nobody joins a template, nor applies to it: it expects and asks nothing (since 2026-11-29),
+  // and what it has of both stays stored, for when it is no template again.
+  const { expectations, questions } = template ? { expectations: '', questions: '' } : shownPage
+  // Nobody is in a template (rule 30): a project that somebody is in is made none (rule 47;
+  // since 2026-11-29; that morning making one ended its memberships, and before, whoever was in
+  // it, its creator among them, kept a membership without part in it), and its page is read,
+  // not joined.
   const status = template ? null : statusIn(row, memberships, enrolled)
   const membership = status === 'rejected' ? null : status
   const isMember = membership === 'member'
@@ -399,6 +407,8 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
   }
   return {
     ...shownPage,
+    expectations,
+    questions,
     team: team && { name: team.name, slug: team.slug, kind: team.kind as Team['kind'] },
     membership,
     listing: requests.length > 0,
@@ -414,7 +424,7 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
     mine: membership !== null || leadId === person.id || creatorId === person.id || own.length > 0,
     waiting: manages ? ((await countWaiting([row.id])).get(row.id) ?? 0) : null,
     members: members && members.map(({ user }) => user),
-    instructions: isMember || manages ? instructions : null,
+    instructions: !template && (isMember || manages) ? instructions : null,
     discord: !joined
       ? null
       : carriesDiscord(row)
@@ -550,10 +560,11 @@ export async function listOwnTeams(person: Person): Promise<{ slug: string; name
  * template that shows to them it takes the kind, the time, the resources and the steps or
  * tasks, a task with its steps, none ticked, and no due date (since 2026-11-28); as a team's
  * project it is created by a member of that team. With `list`, the request to list it waits
- * (rule 34). One of the same name by the same person within the last minute is the same form
- * sent twice: that one is returned. Null, creating nothing, for whoever is not in the hub, for
- * a template that is none or does not show to them, and for a team that is not one of theirs
- * (`listOwnTeams`).
+ * (rule 34). It is never a template, from a template neither: admins alone make one (rule 47:
+ * `createTemplate`, and Template in Manage). One of the same name by the same person within
+ * the last minute is the same form sent twice: that one is returned. Null, creating nothing,
+ * for whoever is not in the hub, for a template that is none or does not show to them, and for
+ * a team that is not one of theirs (`listOwnTeams`).
  */
 export async function createProject(
   person: Person,
@@ -593,10 +604,7 @@ export async function createProject(
     : null
   if ((project.template && !template) || (project.team && !team)) return null
   const { name } = project
-  const twin = await prisma.group.findFirst({
-    where: { creatorId: person.id, name, createdAt: { gte: new Date(Date.now() - 60_000) } },
-    select: PLACE,
-  })
+  const twin = await twinOf(person, name, false)
   if (twin) return twin
   const kind = template?.kind ?? project.kind
   return createAtFreeAddress(kind, name, (slug) =>
@@ -622,6 +630,69 @@ export async function createProject(
         },
         requests:
           project.list && !team ? { create: { kind: 'listing', senderId: person.id } } : undefined,
+      },
+      select: PLACE,
+    }),
+  )
+}
+
+/**
+ * One of the same name that the person created within the last minute, a project or a
+ * template: the same form sent twice.
+ */
+function twinOf(person: Person, name: string, template: boolean) {
+  return prisma.group.findFirst({
+    where: {
+      creatorId: person.id,
+      name,
+      template,
+      createdAt: { gte: new Date(Date.now() - 60_000) },
+    },
+    select: PLACE,
+  })
+}
+
+/**
+ * "Create a template", on Resources (since 2026-11-29): what its form holds of one; the rest
+ * its Manage sets, where its steps or tasks are added (lib/projects.ts, `readTemplate`).
+ */
+export type NewTemplate = {
+  name: string
+  kind: (typeof PROJECTS)[number]
+  description: string
+  /** The line on what it is a template for, on its card in Resources. */
+  templateLine: string
+  resources: string
+}
+
+/**
+ * Rule 47: an admin creates a template, with what its form held (the caller has checked the
+ * values: lib/projects.ts): hidden, so that it is filled in before anybody else sees it (14),
+ * and nobody is in it (30): the admin is its creator, and no member. It is listed nowhere and
+ * asks nothing of applicants, as every template. One of the same name by the same admin within
+ * the last minute is the same form sent twice: that one is returned. Null, creating nothing,
+ * for anybody but an admin.
+ */
+export async function createTemplate(
+  person: Person,
+  template: NewTemplate,
+): Promise<GroupPlace | null> {
+  if (!isAdmin(person)) return null
+  const { name, kind } = template
+  const twin = await twinOf(person, name, true)
+  if (twin) return twin
+  return createAtFreeAddress(kind, name, (slug) =>
+    prisma.group.create({
+      data: {
+        kind,
+        name,
+        slug,
+        description: template.description,
+        templateLine: template.templateLine,
+        resources: template.resources,
+        template: true,
+        hidden: true,
+        creatorId: person.id,
       },
       select: PLACE,
     }),

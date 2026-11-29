@@ -36,21 +36,29 @@ export function forMembers(kind: GroupKind): readonly ContentField[] {
   return isProject(kind) ? ['instructions'] : ['resources']
 }
 
-/** How a group is joined decides, with its kind, which fields it has. */
-type Shaped = Pick<Joining, 'kind' | 'byApplication'>
+/** Its kind, how it is joined and whether it is a template decide which fields a group has. */
+type Shaped = Pick<Joining, 'kind' | 'byApplication'> & { template?: boolean }
 
 /**
  * A group's fields, in the order of its form: first what everyone reads, then the members'.
  * Only what a page of v2 shows: a project has the time it takes (`commitment`), a local team
  * its town (`place`) and its ZIP code, from which its distances are measured. What is joined
  * by application says what it expects of applicants and what it asks them; the vacancy has
- * what its page says and asks, and keeps nothing for members.
+ * what its page says and asks, and keeps nothing for members. Nor does a template, which
+ * nobody is in, joins or applies to, and whose copies get no instructions, expectations or
+ * questions (since 2026-11-29: what one has stays stored, and counts again once it is no
+ * template).
  */
-export function fieldsOf({ kind, byApplication }: Shaped): readonly ContentField[] {
+export function fieldsOf({
+  kind,
+  byApplication,
+  template = false,
+}: Shaped): readonly ContentField[] {
   if (kind === 'vacancy') return ['name', 'description', 'questions']
-  const asked: ContentField[] = byApplication ? ['expectations', 'questions'] : []
+  const asked: ContentField[] = byApplication && !template ? ['expectations', 'questions'] : []
   if (isProject(kind)) {
-    return ['name', 'commitment', 'description', ...asked, 'resources', 'instructions']
+    const ofMembers: ContentField[] = template ? [] : ['instructions']
+    return ['name', 'commitment', 'description', ...asked, 'resources', ...ofMembers]
   }
   const where: ContentField[] = isLocal(kind) ? ['place', 'zip'] : []
   return ['name', ...where, 'description', ...asked, 'resources']
@@ -392,6 +400,46 @@ export function readTask(
     ...(result !== undefined && { result }),
     ...(steps !== undefined && { steps }),
     ...(form.has('due') && { due: due || null }),
+  }
+}
+
+/**
+ * A team's role as Manage changes it (data/rules.ts, rule 53): its name, its text (markdown),
+ * where all else of it stands, and who holds it, by their ids, sorted, so that a form's mark of
+ * them tells whether they were changed.
+ */
+export type RoleContent = { name: string; description: string; holders: string[] }
+
+/**
+ * What a new role's text starts with (the vault's item "create a role feature within Teams in
+ * the hub", Spec 11): the four things Matilda asked a role to say, a heading each, to write
+ * below and to change.
+ */
+export const NEW_ROLE_TEXT = [
+  '## About the role',
+  '## Reports to',
+  '## Accountabilities and objectives',
+  '## Resources and people to know',
+].join('\n\n\n')
+
+/** The ids of the role's holders, as a form's boxes send them and as its mark has them. */
+export function holdersOf(ids: readonly string[]): string[] {
+  return [...new Set(ids)].sort()
+}
+
+/**
+ * A role's form in Manage: its name, its text, and "Held by", a box for each of the team's
+ * members, of which those ticked are sent. Who of them is a member, the data-access module
+ * holds against the team. Null unless there is a name; `why` says why not.
+ */
+export function readRole(form: FormData, why: string[] = []): RoleContent | null {
+  const name = oneLine(form.get('name'))
+  if (refuse(why, [!name && 'The name is empty.'])) return null
+  const holders = form.getAll('holder').map((id) => oneLine(id).slice(0, 100))
+  return {
+    name,
+    description: markdown(form.get('description')),
+    holders: holdersOf(holders.filter(Boolean)),
   }
 }
 

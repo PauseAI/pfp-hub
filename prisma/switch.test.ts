@@ -125,6 +125,16 @@ describe('the switch to v2', () => {
     ).not.toThrow()
   })
 
+  // Whoever answered the onboarding of before v2, of the fixture's people.
+  const ONBOARDED = [
+    'applicant@seed.example', // every answer of it; applications that wait, and one rejected
+    'lee.park@fixture.example', // joined a stream without application; an application waits
+    'far@seed.example', // answered while it asked two things; accepted for a vacancy, which makes nobody a member
+    'kevin.doyle@seed.example', // rejected by a lead
+    'maria.gonzalez@seed.example',
+    'nadia.haddad@seed.example',
+  ]
+
   // What the switch changes of a row that was there: everything else of it stays as it was,
   // to the letter. A later migration that changes more names it here, with its reason.
   const CHANGED: Record<string, string[]> = {
@@ -172,6 +182,8 @@ describe('the switch to v2', () => {
       'resource_sections',
       'resources',
       'managers',
+      'roles',
+      'role_holders',
     ]
     for (const table of empty) {
       expect(after[table].size, table).toBe(0)
@@ -203,17 +215,14 @@ describe('the switch to v2', () => {
     }
   })
 
-  it('counts whoever answered the onboarding as onboarded: they complete their profile, without approval', async () => {
-    const onboarded = [
-      'applicant@seed.example', // every answer of it; applications that wait, and one rejected
-      'lee.park@fixture.example', // joined a stream without application; an application waits
-      'far@seed.example', // answered while it asked two things; accepted for a vacancy, which makes nobody a member
-      'kevin.doyle@seed.example', // rejected by a lead
-      'maria.gonzalez@seed.example',
-      'nadia.haddad@seed.example',
-    ]
-    for (const email of onboarded) {
-      expect(await person(email), email).toEqual({ standing: 'onboarded', acceptedAt: null })
+  // The switch made them `onboarded`, to complete their profile and be in without approval;
+  // since `nobody_onboarded` (2026-11-29, Simon) they are in at once, and the standing is gone.
+  it('lets in whoever answered the onboarding, without approval: a trial member', async () => {
+    for (const email of ONBOARDED) {
+      expect(await person(email), email).toEqual({
+        standing: 'trial',
+        acceptedAt: expect.any(Date),
+      })
     }
   })
 
@@ -230,7 +239,7 @@ describe('the switch to v2', () => {
     expect(Object.fromEntries(standings.map((one) => [one.standing, one._count]))).toEqual({
       member: 1,
       invited: 11,
-      onboarded: 6,
+      trial: 6,
       signed_up: 3,
     })
   })
@@ -431,9 +440,13 @@ describe('the switch to v2', () => {
       // A team member, as whoever joins now; nobody decided it, and what they wrote stays.
       expect(one).toMatchObject({ status: 'member', trial: false, decidedAt: null })
       expect(one.applicationText).toBe(before.memberships.get(one.id)!.application_text)
-      // Being in a group lets nobody into the hub: each stands where the switch put them.
-      expect(one.user.standing).not.toBe('trial')
-      expect(one.user.standing).not.toBe('member')
+      // Being in a group lets nobody into the hub: each stands where the switch put them, but
+      // whoever answered the onboarding, whom `nobody_onboarded` let in (2026-11-29).
+      if (ONBOARDED.includes(one.user.email)) {
+        expect(one.user.standing, one.user.email).toBe('trial')
+      } else {
+        expect(['trial', 'member'], one.user.email).not.toContain(one.user.standing)
+      }
     }
     // Nothing else changed status: the applications to the streams and the vacancies wait.
     const moved = [...after.memberships].filter(

@@ -1,7 +1,8 @@
 import { Prisma, type GroupKind } from '@/generated/prisma/client'
 import { dateOfDay, dayOfDate, hasPassed, hubToday } from '@/lib/days'
-import { hasLead, hasSteps, isProject } from '@/lib/kinds'
+import { hasLead, hasSteps, isProject, TEAMS } from '@/lib/kinds'
 import {
+  holdersOf,
   isSlug,
   OF_MEMBERS,
   projectSettingsOf,
@@ -10,11 +11,12 @@ import {
   type GroupContent,
   type NewSettings,
   type NewStep,
+  type RoleContent,
   type Settings,
   type StepContent,
   type TaskContent,
 } from '@/lib/manage'
-import { moved, stepOrder, taskOrder, taskStepOrder } from './groups'
+import { HOLDS, moved, roleOrder, stepOrder, taskOrder, taskStepOrder } from './groups'
 import { admit } from './memberships'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -22,10 +24,11 @@ import { canManage, editedBy, isAdmin, MANAGED, managedBy } from './rules'
 
 // What Manage reads and writes (the project ",create hub v2", Spec 14.1): rule 10 for whoever
 // manages a group (its content, a quest's steps), 45 and 46 for a collab's tasks and a quest's
-// reports, and rules 11, 47 and 48 for admins alone (its lead and address, hiding it, taking
-// it out; listing a project, its place among the recommended, Template; making a community a
-// local group). Each write carries its rule in its own statement, so that it changes nothing
-// for anybody else; the caller has checked the values (lib/manage.ts).
+// reports, 53 for a team's roles, and rules 11, 47 and 48 for admins alone (its lead and
+// address, hiding it, taking it out; listing a project, its place among the recommended,
+// Template; making a community a local group). Each write carries its rule in its own
+// statement, so that it changes nothing for anybody else; the caller has checked the values
+// (lib/manage.ts).
 
 /** The database, or a transaction on it. */
 type Db = Prisma.TransactionClient
@@ -91,13 +94,26 @@ const managedFields = {
       steps: { orderBy: taskStepOrder, select: { title: true } },
     },
   },
+  roles: {
+    orderBy: roleOrder,
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      holders: { where: HOLDS, select: { userId: true } },
+    },
+  },
 } satisfies Prisma.GroupSelect
 
 type ManagedRow = Prisma.GroupGetPayload<{ select: typeof managedFields }>
 type ManagedStep = ManagedRow['steps'][number]
 type ManagedTask = ManagedRow['tasks'][number]
+type ManagedRole = ManagedRow['roles'][number]
 
-export type ManagedGroup = Omit<ManagedRow, 'steps' | 'tasks' | 'managers' | 'requests'> & {
+export type ManagedGroup = Omit<
+  ManagedRow,
+  'steps' | 'tasks' | 'roles' | 'managers' | 'requests'
+> & {
   /**
    * Whether the person manages it (rules 10, 29 and 39); false for a local community's member,
    * who edits its description and resources alone (`editsAsMember`).
@@ -110,22 +126,41 @@ export type ManagedGroup = Omit<ManagedRow, 'steps' | 'tasks' | 'managers' | 're
   /** Each with its due date as a day, and its steps as its form has them, one to a line. */
   tasks: (Omit<ManagedTask, 'due' | 'steps'> & { due: string | null; steps: string })[]
   /**
+   * A team's roles, by name, each with who holds it, as its form has them (`holdersOf`); none
+   * for a local community's member, who does not manage it (rule 53).
+   */
+  roles: (Omit<ManagedRole, 'holders'> & { holders: string[] })[]
+  /**
    * What goes with it if an admin removes it (rule 11), for the line beside Remove; null for
    * everybody else, and for a quest nobody joins, which stays.
    */
   removal: Removal | null
+  /**
+   * Who has a part in it, which keeps a project from being made a template (rule 47; since
+   * 2026-11-29), for the line in Admin that says so; null for everybody but an admin.
+   */
+  inIt: InIt | null
 }
 
 /**
+ * Who has a part in a group (rule 47; since 2026-11-29): its members, the applications that
+ * wait, and its tasks that somebody has, open or done. A project with any is made no template.
+ */
+export type InIt = { members: number; applications: number; tasks: number }
+
+const hasPeople = ({ members, applications, tasks }: InIt) => members + applications + tasks > 0
+
+/**
  * What goes with a group that is removed (`removeGroup`), counted: its members, the
- * applications that wait, a quest's steps or a collab's tasks; and a team's projects by name,
- * ended and hidden ones too, which go with all of theirs.
+ * applications that wait, a quest's steps or a collab's tasks, a team's roles (rule 53); and a
+ * team's projects by name, ended and hidden ones too, which go with all of theirs.
  */
 export type Removal = {
   members: number
   applications: number
   steps: number
   tasks: number
+  roles: number
   projects: string[]
 }
 
@@ -144,9 +179,10 @@ export async function getManaged(
     select: managedFields,
   })
   if (!group) return null
-  const { steps, tasks, managers: _managers, requests, ...managed } = group
+  const { steps, tasks, roles, managers: _managers, requests, ...managed } = group
   const manages = canManage(person, group)
   const today = hubToday()
+  const inIt = isAdmin(person) ? await inGroup(managed.id) : null
   return {
     ...managed,
     manages,
@@ -161,31 +197,49 @@ export async function getManaged(
       due: dayOfDate(task.due),
       steps: task.steps.map(({ title }) => title).join('\n'),
     })),
+    roles: manages
+      ? roles.map(({ holders, ...role }) => ({
+          ...role,
+          holders: holdersOf(holders.map(({ userId }) => userId)),
+        }))
+      : [],
     removal:
-      isAdmin(person) && managed.enrolls === null
-        ? await removalOf(managed.id, steps.length, tasks.length)
+      inIt && managed.enrolls === null
+        ? await removalOf(managed.id, inIt, steps.length, tasks.length, roles.length)
         : null,
+    inIt,
   }
 }
 
-// Rule 11: what an admin's Remove takes with a group, as the database's cascades take it.
-async function removalOf(groupId: string, steps: number, tasks: number): Promise<Removal> {
-  const [memberships, projects] = await Promise.all([
-    prisma.membership.groupBy({ by: ['status'], where: { groupId }, _count: true }),
-    prisma.group.findMany({
-      where: { teamId: groupId },
-      orderBy: { name: 'asc' },
-      select: { name: true },
+// Rule 47: who has a part in a group (`InIt`).
+async function inGroup(groupId: string): Promise<InIt> {
+  const [memberships, tasks] = await Promise.all([
+    prisma.membership.groupBy({
+      by: ['status'],
+      where: { groupId, status: { in: ['member', 'pending'] } },
+      _count: true,
     }),
+    prisma.task.count({ where: { groupId, assigneeId: { not: null } } }),
   ])
   const counted = (status: string) => memberships.find((row) => row.status === status)?._count ?? 0
-  return {
-    members: counted('member'),
-    applications: counted('pending'),
-    steps,
-    tasks,
-    projects: projects.map(({ name }) => name),
-  }
+  return { members: counted('member'), applications: counted('pending'), tasks }
+}
+
+// Rule 11: what an admin's Remove takes with a group, as the database's cascades take it: its
+// members and the applications that wait among it.
+async function removalOf(
+  groupId: string,
+  { members, applications }: InIt,
+  steps: number,
+  tasks: number,
+  roles: number,
+): Promise<Removal> {
+  const projects = await prisma.group.findMany({
+    where: { teamId: groupId },
+    orderBy: { name: 'asc' },
+    select: { name: true },
+  })
+  return { members, applications, steps, tasks, roles, projects: projects.map(({ name }) => name) }
 }
 
 // A day of a form as its column takes it; undefined, a day that is not given, stays unwritten.
@@ -528,6 +582,105 @@ export async function removeTask(person: Person, taskId: string): Promise<GroupP
   return count > 0 ? found.group : null
 }
 
+// Rule 53: a team that the person manages, and a role of one.
+const managedTeam = (person: Person) =>
+  ({ kind: { in: [...TEAMS] }, AND: [managedBy(person)] }) satisfies Prisma.GroupWhereInput
+const managedRole = (person: Person, roleId: string) =>
+  ({ id: roleId, group: managedTeam(person) }) satisfies Prisma.RoleWhereInput
+
+/** Whether each of these, no one twice, is a member of the group. */
+async function areMembersOf(groupId: string, userIds: readonly string[]): Promise<boolean> {
+  const count = await prisma.membership.count({
+    where: { groupId, userId: { in: [...userIds] }, status: 'member' },
+  })
+  return count === userIds.length
+}
+
+// A holder's row as a role is given it: the role's team is the membership's.
+const holding = (userId: string) => ({ userId })
+
+/**
+ * Rule 53: whoever manages a team adds a role to it: its name and its text, open or given to
+ * members of the team, any number of them. One of the same name added within the last minute
+ * is the same Save sent twice and adds nothing. False, changing nothing, for anybody else (a
+ * local community's member too), for a project, and for a holder who is no member of the team.
+ */
+export async function addRole(
+  person: Person,
+  groupId: string,
+  { name, description, holders }: RoleContent,
+): Promise<boolean> {
+  const group = await prisma.group.findFirst({
+    where: { id: groupId, ...managedTeam(person) },
+    select: {
+      roles: {
+        where: { name, createdAt: { gte: new Date(Date.now() - 60_000) } },
+        select: { id: true },
+        take: 1,
+      },
+    },
+  })
+  if (!group || !(await areMembersOf(groupId, holders))) return false
+  if (group.roles.length > 0) return true
+  try {
+    await prisma.role.create({
+      data: { groupId, name, description, holders: { create: holders.map(holding) } },
+    })
+  } catch (error) {
+    // P2003: the team, or a holder's membership, has gone in the meantime.
+    if (isCode(error, 'P2003')) return false
+    throw error
+  }
+  return true
+}
+
+/**
+ * Rule 53: whoever manages a team changes a role of it: its name, its text and who holds it
+ * (members of the team; none: it is open), of them what it is given. Returns its team; null,
+ * changing nothing, for anybody else and for a holder who is no member of the team.
+ */
+export async function updateRole(
+  person: Person,
+  roleId: string,
+  { name, description, holders }: Partial<RoleContent>,
+): Promise<GroupPlace | null> {
+  const role = await prisma.role.findFirst({
+    where: managedRole(person, roleId),
+    select: { groupId: true, group: { select: PLACE } },
+  })
+  if (!role || (holders && !(await areMembersOf(role.groupId, holders)))) return null
+  try {
+    await prisma.role.update({
+      where: managedRole(person, roleId),
+      data: {
+        name,
+        description,
+        holders: holders && {
+          deleteMany: { userId: { notIn: holders } },
+          createMany: { data: holders.map(holding), skipDuplicates: true },
+        },
+      },
+    })
+  } catch (error) {
+    // P2025: the role, or the person's right to change it, has gone in the meantime; P2003: a
+    // holder's membership.
+    if (isCode(error, 'P2025') || isCode(error, 'P2003')) return null
+    throw error
+  }
+  return role.group
+}
+
+/** Rule 53: and removes one, with who held it. Returns its team; null, changing nothing. */
+export async function removeRole(person: Person, roleId: string): Promise<GroupPlace | null> {
+  const role = await prisma.role.findFirst({
+    where: managedRole(person, roleId),
+    select: { group: { select: PLACE } },
+  })
+  if (!role) return null
+  const { count } = await prisma.role.deleteMany({ where: managedRole(person, roleId) })
+  return count > 0 ? role.group : null
+}
+
 /**
  * Rule 46: the reports of a quest, for whoever manages it: each step that asks for one or has
  * got one, in the quest's order, with what was sent, newest first, and by whom. Null for
@@ -720,14 +873,19 @@ export async function setLead(person: Person, groupId: string, userId: string): 
  * joins). A quest nobody joins is never hidden (rule 11). Listing a project settles its request
  * to be listed, if one waits; making it a template takes that request away, as ending it does
  * (rule 35; since 2026-11-29), and leaves its listing and its place as they were, for when it
- * is no template again. Its lead is `setLead`'s. 'address-taken' if another group has the
- * address, null for anybody but an admin: each changes nothing.
+ * is no template again. Nobody is in a template (rule 30): a project that somebody has a part
+ * in (`InIt`) is made none, and nothing it was given is set (since 2026-11-29; before, from
+ * that morning on, making one ended every membership of it, its creator's too, and its
+ * applications, without a word). Of one that nobody is in, the applications it rejected go,
+ * so that a template has no memberships. Returns where it now is. Its lead is `setLead`'s.
+ * 'has-people' for a project that somebody has a part in, 'address-taken' if another group
+ * has the address, null for anybody but an admin: each changes nothing.
  */
 export async function updateSettings(
   person: Person,
   groupId: string,
   { slug, hidden, listed, recommended, template, templateLine }: Partial<Settings>,
-): Promise<GroupPlace | 'address-taken' | null> {
+): Promise<GroupPlace | 'has-people' | 'address-taken' | null> {
   if (!isAdmin(person)) return null
   const group = await prisma.group.findUnique({
     where: { id: groupId },
@@ -737,6 +895,8 @@ export async function updateSettings(
   const has = projectSettingsOf(group)
   const lists = has === 'all' ? listed : undefined
   const waiting = { kind: 'listing', groupId, status: 'pending' } as const
+  const makes = has !== null && template === true && !group.template
+  if (makes && hasPeople(await inGroup(groupId))) return 'has-people'
   try {
     await prisma.$transaction([
       prisma.group.update({
@@ -758,7 +918,12 @@ export async function updateSettings(
             }),
           ]
         : []),
-      ...(has && template ? [prisma.request.deleteMany({ where: waiting })] : []),
+      ...(makes
+        ? [
+            prisma.request.deleteMany({ where: waiting }),
+            prisma.membership.deleteMany({ where: { groupId, status: 'rejected' } }),
+          ]
+        : []),
     ])
   } catch (error) {
     // P2002: the address is another group's. P2025: the group has just been removed.

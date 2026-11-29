@@ -1,21 +1,21 @@
 import type { Prisma } from '@/generated/prisma/client'
-import { carriesDiscord, isLocal, TEAMS, type TeamKind, type TeamRole } from '@/lib/kinds'
+import { carriesDiscord, isLocal, TEAMS, type TeamKind, type TeamAccess } from '@/lib/kinds'
 import { NEARBY_MILES } from '@/lib/links'
 import { pointOfTown } from '@/lib/places'
 import { communityName } from '@/lib/teams'
 import { milesBetween, nearestZip } from '@/lib/zip'
 import { CARRIES } from './discord'
-import { countWaiting } from './groups'
+import { countWaiting, HOLDS, roleOrder } from './groups'
 import { createAtFreeAddress } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { canManage, editsAsMember, IN_HUB, inHub, MANAGED, visibleTo } from './rules'
 
 // Teams (the project ",create hub v2", Spec 12, 14 and 15; P 17 to 19; rules 39 to 43 of
-// data/rules.ts): what the tab Teams lists, a team's page, creating a local community, and a
-// community's application to become a local group. Joining, applying and leaving are
-// data/memberships.ts, a team's projects data/projects.ts (`listTeamProjects`), and what
-// Manage changes data/manage.ts.
+// data/rules.ts): what the tab Teams lists, a team's page, with its roles (rule 53), a role's
+// page, creating a local community, and a community's application to become a local group.
+// Joining, applying and leaving are data/memberships.ts, a team's projects data/projects.ts
+// (`listTeamProjects`), and what Manage changes, a team's roles among it, data/manage.ts.
 
 const ONLY_TEAMS = { kind: { in: [...TEAMS] } } satisfies Prisma.GroupWhereInput
 const LOCAL = { kind: { in: TEAMS.filter(isLocal) } } satisfies Prisma.GroupWhereInput
@@ -52,7 +52,7 @@ export type TeamCard = Pick<
   /** Miles from where the person lives to a local team; null for a national one, or without a ZIP code. */
   miles: number | null
   /** What the person is in it (rule 41); null: nothing, also after a rejection. */
-  role: TeamRole | null
+  access: TeamAccess | null
   /**
    * How the person gets in, where they have no part in it: with one click (`join`: a local
    * group, forming or established), by application (`apply`: a national team), or as an admin
@@ -65,20 +65,20 @@ export type TeamCard = Pick<
 }
 
 /** Rule 41: what the person is in a team, from its lead and their own membership. */
-function roleOf(person: Person, { leadId, memberships }: CardRow): TeamRole | null {
+function accessOf(person: Person, { leadId, memberships }: CardRow): TeamAccess | null {
   if (leadId === person.id) return 'lead'
   const own = memberships.at(0)
   if (!own || own.status === 'rejected') return null
   return own.status === 'pending' ? 'applied' : own.trial ? 'trial' : 'member'
 }
 
-/** Whether a role is one of being in the team: its lead, a team member, a trial team member. */
-const isIn = (role: TeamRole | null) => role !== null && role !== 'applied'
+/** Whether it is one of being in the team: its lead, a team member, a trial team member. */
+const isIn = (access: TeamAccess | null) => access !== null && access !== 'applied'
 
 function cardOf(person: Person, row: CardRow, waiting: Map<string, number>): TeamCard {
   const { id, name, slug, description, place, lead, hidden, zip } = row
-  const role = roleOf(person, row)
-  const takes = role === null && !hidden
+  const access = accessOf(person, row)
+  const takes = access === null && !hidden
   const way = !row.byApplication ? 'join' : person.isAdmin ? 'admin' : 'apply'
   return {
     ...{ id, name, slug, description, place, lead, hidden },
@@ -86,7 +86,7 @@ function cardOf(person: Person, row: CardRow, waiting: Map<string, number>): Tea
     kind: row.kind as TeamKind,
     size: row._count.memberships,
     miles: isLocal(row.kind) && person.zip && zip ? milesBetween(person.zip, zip) : null,
-    role,
+    access,
     way: takes ? way : null,
     waiting: canManage(person, row) ? (waiting.get(id) ?? 0) : null,
   }
@@ -120,16 +120,25 @@ export async function listTeams(person: Person): Promise<TeamLists> {
   const local = cards.filter((card) => isLocal(card.kind)).sort((a, b) => far(a) - far(b))
   return {
     yours: cards
-      .filter((card) => card.role !== null)
+      .filter((card) => card.access !== null)
       .sort((a, b) => TEAMS.indexOf(a.kind) - TEAMS.indexOf(b.kind)),
     nearby: local.filter((card) => card.way !== null && far(card) <= NEARBY_MILES),
     local,
-    national: cards.filter((card) => card.kind === 'national_team' && card.role === null),
-    inLocal: local.some((card) => isIn(card.role)),
+    national: cards.filter((card) => card.kind === 'national_team' && card.access === null),
+    inLocal: local.some((card) => isIn(card.access)),
   }
 }
 
-export type TeamMember = { id: string; name: string; role: Exclude<TeamRole, 'applied'> }
+/** A role as a team's page lists it (rule 53): its name, which opens its page. */
+export type RoleName = { id: string; name: string }
+
+export type TeamMember = {
+  id: string
+  name: string
+  access: Exclude<TeamAccess, 'applied'>
+  /** The roles they hold in the team, by name (rule 53). */
+  roles: RoleName[]
+}
 
 export type TeamPage = TeamCard & {
   /** What its lead expects of applicants, and what its apply page asks (lib/applications.ts). */
@@ -137,11 +146,13 @@ export type TeamPage = TeamCard & {
   questions: string
   /** Who is in it: its lead, then the team members, then the trial team members, each by name. */
   members: TeamMember[]
+  /** Its roles that nobody holds, by name (rule 53). */
+  openRoles: RoleName[]
   /** Its members' (rule 3); null for everybody else but whoever manages it. */
   resources: string | null
   /**
    * Its members' Discord channel (Spec 17); null for whoever is not in it, and where it carries
-   * none: a local group that has no role from before 2026-11-24.
+   * none: a local group that has no Discord role from before 2026-11-24.
    */
   discord: { channelId: string | null } | null
   canManage: boolean
@@ -153,11 +164,6 @@ export type TeamPage = TeamCard & {
   /** Whether Leave is theirs (rule 21): `lead` for its lead, who hands it over first. */
   leave: 'member' | 'lead' | null
   /**
-   * Whether "Invite people" is theirs, with the group's invite link (rule 52): they are in a
-   * local group, forming or established, that is not hidden.
-   */
-  invites: boolean
-  /**
    * For a member of a local community (rule 43): whether they may send its application to
    * become a local group (`open`), or it waits for the admins (`waiting`). Null otherwise.
    */
@@ -166,8 +172,9 @@ export type TeamPage = TeamCard & {
 
 /**
  * Rule 40: one team's page, for whoever is in the hub: its description, lead and size, who is
- * in it, and of what is its members' what the person is one for. Null for anything else, and
- * for a hidden team but to whoever manages it.
+ * in it, each with the roles they hold, its roles that nobody holds (rule 53), and of what is
+ * its members' what the person is one for. Null for anything else, and for a hidden team but
+ * to whoever manages it.
  */
 export async function getTeam(person: Person, slug: string): Promise<TeamPage | null> {
   if (!inHub(person)) return null
@@ -196,8 +203,8 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
   })
   const manages = canManage(person, row)
   const card = cardOf(person, cardRow, manages ? await countWaiting([row.id]) : new Map())
-  const { role } = card
-  const inside = isIn(role)
+  const { access } = card
+  const inside = isIn(access)
   // Whoever is outside the hub (invited at the switch) shows as before v2: to the team's own
   // people alone (rules 6 and 40).
   const rows = await prisma.membership.findMany({
@@ -205,54 +212,116 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     orderBy: [{ user: { name: 'asc' } }, { userId: 'asc' }],
     select: { trial: true, user: { select: { id: true, name: true } } },
   })
+  // Rule 53: a role stands beside each of its holders who shows here; one that nobody holds
+  // is open, and one whose holders are all outside the hub stands nowhere for whoever is not
+  // of the team, as they do.
+  const roles = await prisma.role.findMany({
+    where: { groupId: row.id },
+    orderBy: roleOrder,
+    select: { id: true, name: true, holders: { where: HOLDS, select: { userId: true } } },
+  })
+  const named = (held: typeof roles) => held.map(({ id, name }): RoleName => ({ id, name }))
   const order = ['lead', 'member', 'trial']
   const members = rows
     .map(({ trial, user }): TeamMember => {
       const lead = user.id === row.leadId
-      return { ...user, role: lead ? 'lead' : trial ? 'trial' : 'member' }
+      const held = roles.filter(({ holders }) => holders.some(({ userId }) => userId === user.id))
+      return { ...user, access: lead ? 'lead' : trial ? 'trial' : 'member', roles: named(held) }
     })
-    .sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))
+    .sort((a, b) => order.indexOf(a.access) - order.indexOf(b.access))
   return {
     ...card,
     expectations,
     questions,
     members,
+    openRoles: named(roles.filter(({ holders }) => holders.length === 0)),
     resources: inside || manages ? resources : null,
     discord: inside && carries ? { channelId: discordChannelId } : null,
     canManage: manages,
     canEdit: manages || editsAsMember(person, row, row.memberships[0]?.status ?? null),
-    leave: !inside ? null : role === 'lead' ? 'lead' : 'member',
-    invites: inside && isLocal(row.kind) && !row.hidden,
+    leave: !inside ? null : access === 'lead' ? 'lead' : 'member',
     becoming:
       row.kind !== 'local_community' || !inside ? null : requests.length > 0 ? 'waiting' : 'open',
   }
 }
 
+/** A role's page (rule 53). */
+export type RolePage = RoleName & {
+  /** What it is, whom it reports to, and all else of it: markdown. */
+  description: string
+  team: Pick<TeamCard, 'kind' | 'name' | 'slug'>
+  /** Who holds it, by name: of its holders, those who show on the team's page (rule 40). */
+  holders: { id: string; name: string }[]
+  /** Nobody holds it. */
+  open: boolean
+  /** Whether the person manages its team, and so changes it (Edit). */
+  canManage: boolean
+}
+
 /**
- * Rule 52: the local group whose invite link the person opened (lib/group-invite.ts), as the
- * bar below the top bar offers it: one that is joined with one click (rule 7: a local group,
- * forming or established, that is not hidden), which they are neither in nor lead. Null for
- * anything else, and for whoever is not in the hub.
+ * Rule 53: a role's page, for whoever reads its team's page (rule 40): its name, its text and
+ * who holds it, of whom those outside the hub show to the team's own people alone, as among its
+ * members. Null for anything else: a role of another team than the one at `slug`, and a hidden
+ * team's but to whoever manages it.
  */
-export async function invitedTo(
+export async function getRole(
   person: Person,
   slug: string,
-): Promise<{ kind: TeamKind; name: string; slug: string } | null> {
+  roleId: string,
+): Promise<RolePage | null> {
   if (!inHub(person)) return null
-  const group = await prisma.group.findFirst({
-    where: {
-      slug,
-      ...LOCAL,
-      byApplication: false,
-      hidden: false,
-      memberships: { none: { userId: person.id, status: 'member' } },
-      OR: [{ leadId: null }, { leadId: { not: person.id } }],
-      AND: [visibleTo(person)],
+  const role = await prisma.role.findFirst({
+    where: { id: roleId, group: { slug, ...ONLY_TEAMS, AND: [visibleTo(person)] } },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      group: { select: cardFields(person) },
+      holders: {
+        where: HOLDS,
+        orderBy: [{ membership: { user: { name: 'asc' } } }, { userId: 'asc' }],
+        select: {
+          membership: { select: { user: { select: { id: true, name: true, standing: true } } } },
+        },
+      },
     },
-    select: { kind: true, name: true, slug: true },
   })
-  // Of the kinds of a local team alone, which the query asked for.
-  return group && { ...group, kind: group.kind as TeamKind }
+  if (!role) return null
+  const { group, holders, ...page } = role
+  const manages = canManage(person, group)
+  const own = manages || isIn(accessOf(person, group))
+  return {
+    ...page,
+    // Of the kinds of a team alone, which the query asked for.
+    team: { kind: group.kind as TeamKind, name: group.name, slug: group.slug },
+    holders: holders
+      .map(({ membership }) => membership.user)
+      .filter((user) => own || inHub(user))
+      .map(({ id, name }) => ({ id, name })),
+    open: holders.length === 0,
+    canManage: manages,
+  }
+}
+
+/** A team the bar below the top bar offers (rule 52), with the way in its page offers. */
+export type Invitation = Pick<TeamCard, 'kind' | 'name' | 'slug'> & {
+  way: NonNullable<TeamCard['way']>
+}
+
+/**
+ * Rule 52: the team whose invite link the person opened (lib/group-invite.ts), as the bar below
+ * the top bar offers it: one whose page offers them a way in (`way`: they have no part in it,
+ * and it is not hidden), with that way, so that the link grants nothing its page does not. Null
+ * for anything else, and for whoever is not in the hub.
+ */
+export async function invitedTo(person: Person, slug: string): Promise<Invitation | null> {
+  if (!inHub(person)) return null
+  const row = await prisma.group.findFirst({
+    where: { slug, ...ONLY_TEAMS, AND: [visibleTo(person)] },
+    select: cardFields(person),
+  })
+  const card = row && cardOf(person, row, new Map())
+  return card?.way ? { kind: card.kind, name: card.name, slug: card.slug, way: card.way } : null
 }
 
 /**

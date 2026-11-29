@@ -27,12 +27,16 @@ import {
 // `makeLocalGroup` of data/manage.ts (a community's lead, made in Manage or accepted with its
 // application: data/requests.ts); it ends in `undoDecision` (Undo of an acceptance: rejecting someone accepted
 // is Undo, then Reject), in `removeMember` (Remove, beside a member in Manage), in `leave`
-// (Leave, at the foot of the group's page) and with the group in `removeGroup`. After each the
-// actions bring the person's Discord roles up to date (lib/discord.ts). It also ends with the
-// person (data/deletion.ts), whose roles are taken away before. A quest nobody joins has no
+// (Leave, at the foot of the group's page), and with the group in `removeGroup`; that of a
+// project that is made a template no more (since 2026-11-29: `updateSettings` of
+// data/manage.ts makes no template of a project that somebody is in, rule 47, where that
+// morning it ended every membership). After each the actions bring the person's Discord roles up
+// to date (lib/discord.ts). It also ends with the person (data/deletion.ts), whose Discord
+// roles are taken away before. A quest nobody joins has no
 // memberships: whom it enrolls is in it (rule 7); an accepted vacancy makes nobody a member of
 // anything and has no channel. With a membership end the person's open tasks, and with a
-// team's what they are in of the team's projects (rule 38: `ending`). Whoever is accepted into
+// team's the roles they hold in it (rule 53) and what they are in of the team's projects (rule
+// 38: `ending`). Whoever is accepted into
 // a team from an application is a trial team member (rule 41: `trial`, set in `decide` alone);
 // every other way in makes a team member.
 
@@ -58,8 +62,9 @@ async function standing(person: Person, groupId: string) {
 /**
  * Rule 38: what ends with a person's membership of a group, for the transaction that ends
  * it: their open tasks there are open again, a project's manager is one no more (rule 29;
- * a membership that is deleted takes it with it, one that waits again by this), and with a
- * team's membership go their memberships and applications in the team's projects, which only
+ * a membership that is deleted takes it with it, one that waits again by this), and so are a
+ * team's roles theirs no more (rule 53: the role stays, open if nobody else holds it), and with
+ * a team's membership go their memberships and applications in the team's projects, which only
  * its members are in (32), with their open tasks there.
  */
 export function ending(tx: Prisma.TransactionClient, userId: string, groupId: string) {
@@ -70,6 +75,7 @@ export function ending(tx: Prisma.TransactionClient, userId: string, groupId: st
       data: { assigneeId: null },
     }),
     tx.manager.deleteMany({ where: { userId, groupId } }),
+    tx.roleHolder.deleteMany({ where: { userId, groupId } }),
     tx.membership.deleteMany({ where: { userId, group: { teamId: groupId } } }),
   ])
 }
@@ -420,8 +426,8 @@ function invite(userId: string, acceptedAs?: string, db: Db = prisma) {
 /**
  * Rule 17: an admin joins what is joined by application (a project, a national team) at once,
  * without one, whatever they were in it before. Returns the group; null, changing nothing,
- * for anybody else and for anything else. Their Discord role begins (the caller's
- * `syncRolesLogged`).
+ * for anybody else and for anything else, a template among it, which nobody is in (rule 30).
+ * Their Discord role begins (the caller's `syncRolesLogged`).
  */
 export async function admitAdmin(
   person: Person,
@@ -429,7 +435,7 @@ export async function admitAdmin(
 ): Promise<{ kind: GroupKind; slug: string } | null> {
   if (!isAdmin(person)) return null
   const group = await prisma.group.findFirst({
-    where: { slug, ...LEAVABLE, byApplication: true },
+    where: { slug, ...LEAVABLE, byApplication: true, template: false },
     select: { id: true, kind: true, slug: true },
   })
   if (!group) return null

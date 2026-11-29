@@ -79,10 +79,26 @@ export function groupPath(group: { kind: GroupKind; slug: string; template?: boo
 export const TEMPLATES_PATH = '/resources#templates'
 
 /**
- * What stands below /projects/ and /teams/ beside the pages of projects and teams: no
- * project or team gets one of these as its address (lib/manage.ts, `isSlug`).
+ * "Create a template", the admins' form, from Resources' "Templates" (since 2026-11-29): no
+ * template has the address `new` (`RESERVED_SLUGS`).
+ */
+export const NEW_TEMPLATE_PATH = '/templates/new'
+
+/**
+ * What stands below /projects/, /templates/ and /teams/ beside the pages of projects, templates
+ * and teams: no project or team gets one of these as its address (lib/manage.ts, `isSlug`).
  */
 export const RESERVED_SLUGS: readonly string[] = ['browse', 'new', 'past', 'local', 'lead']
+
+/**
+ * Whose page of the hub `path` is, as a resource's row on Resources marks it: a project's
+ * (/projects/<slug>, or a page below it), a team's (/teams/<slug>…), or neither.
+ */
+export function groupOfPage(path: string): 'project' | 'team' | null {
+  const [, tab, slug] = path.split('?')[0].split('/')
+  if (!slug || RESERVED_SLUGS.includes(slug)) return null
+  return tab === 'projects' ? 'project' : tab === 'teams' ? 'team' : null
+}
 
 /**
  * "Create a project": its form, which a template fills in (P 15.4); with `template`, that one
@@ -99,11 +115,19 @@ export function teamProjectPath(team: { slug: string }): string {
 }
 
 /**
- * A local group's invite link (data/rules.ts, rule 52; since 2026-11-29), which its members
- * send: no direct link (`directLinkPath`), it lets nobody into the hub (app/teams/[slug]/invite).
+ * A team's invite link (data/rules.ts, rule 52; since 2026-11-29), which no page shows: no
+ * direct link (`directLinkPath`), it lets nobody into the hub (app/teams/[slug]/invite).
  */
 export function groupInvitePath(team: { slug: string }): string {
   return `/teams/${encodeURIComponent(team.slug)}/invite`
+}
+
+/**
+ * A team's role's page (data/rules.ts, rule 53; since 2026-11-29), below its team's: its id,
+ * since two roles of a team may have one name.
+ */
+export function rolePath(team: { slug: string }, roleId: string): string {
+  return `/teams/${encodeURIComponent(team.slug)}/roles/${encodeURIComponent(roleId)}`
 }
 
 /** A community's application to become a local group (P 19; Spec 15). */
@@ -159,6 +183,14 @@ export function stepFormPath(group: { slug: string }, stepId?: string, fromPage 
  */
 export function taskFormPath(group: { slug: string }, taskId?: string, fromPage = false): string {
   return formPath(group, 'task', taskId, fromPage)
+}
+
+/**
+ * The form of a team's role in Manage (rule 53): of the role with this id, or of a new one.
+ * `fromPage`: opened by Edit on the role's page, which it leads back to.
+ */
+export function roleFormPath(group: { slug: string }, roleId?: string, fromPage = false): string {
+  return formPath(group, 'role', roleId, fromPage)
 }
 
 /**

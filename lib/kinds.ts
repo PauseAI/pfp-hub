@@ -47,14 +47,16 @@ export const LOCAL_STATUS = {
  * What someone is in a team, as the pages name it (P 17.4): its lead; where one applies, a
  * trial team member, then a team member, with the same rights; `applied` an application that
  * waits. Apart from the hub's own words, "Trial member", "Member" and "Admin" (`STANDINGS`).
+ * The code calls it their access: a role is a responsibility in a team alone (`Role`; rule 53
+ * of data/rules.ts), which gives no rights, and none of these is ever called one on a page.
  */
-export const TEAM_ROLES = {
+export const TEAM_ACCESS = {
   lead: 'Lead',
   member: 'Team member',
   trial: 'Trial team member',
   applied: 'Application sent',
 } as const
-export type TeamRole = keyof typeof TEAM_ROLES
+export type TeamAccess = keyof typeof TEAM_ACCESS
 
 /**
  * Whoever leads a team, as People and a profile say it after where they stand in the hub

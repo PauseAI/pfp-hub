@@ -25,7 +25,7 @@ import { create } from './actions'
 // the quests nobody joins (Spec 12), Get started and the quest that comes with a local
 // community, which no list of Projects has for an admin, each with the way to its Manage. The
 // templates stand on Resources since 2026-11-28 (the project ",get protest project template
-// live on the hub", Spec 14).
+// live on the hub", Spec 14), and "Create a template" below them since 2026-11-29.
 
 const ENROLLS = {
   everyone: 'everyone in the hub',
@@ -103,8 +103,8 @@ function NewForm({ person, group, kept }: { person: Person; group: Added; kept: 
   }
   const discord = discordFor(carries) && (
     <>
-      The bot makes a role and a private channel named after the {word} when you create it. Fill
-      this in only to use a channel that exists already instead: its link or ID.
+      The bot makes a Discord role and a private channel named after the {word} when you create it.
+      Fill this in only to use a channel that exists already instead: its link or ID.
     </>
   )
   return (

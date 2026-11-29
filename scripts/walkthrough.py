@@ -33,17 +33,22 @@ national team, withdrawn and sent again; the application to lead a local group; 
 one click too; and a local group's old address; a forming group's member editing its texts in its Manage. Last, `manage` goes through Manage and the admins'
 screens (Spec 14.1, 15, 18, 19) as a project's creator, a team's lead and an admin: a collab's tasks in their form, with
 steps and a due date, a step ticked by whoever manages it, tasks moved up and down, an application accepted, a member made a
-manager and taken back, "End project" and its way back; "Make team member" and Remove; the admins' one list with a
+manager and taken back, "End project" and its way back; "Make team member" and Remove; a team's role added in its form and
+given to two members, found beside them on the team's page and on its own, taken back from there, which makes it open,
+and removed; the admins' one list with a
 request to list a project, a forming group's application to become established and an application to lead one, each
 decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a forming group's lead
 named; a national team and a local group added, and someone added to the national team by name; a step's form, opened from the quest's page, a button only Get started's,
-and the reports; and a project, whose first task is added from its page, made a template, hidden, which Projects then
-lists no more, Resources lists as a card marked so, whose page has nobody in it, which the admin's form offers marked so
-and a volunteer has nowhere, and given its line and shown again from there, which the volunteer then has on Resources
-and in his form. And
+and the reports; and a project, whose first task is added from its page, made no template while its creator is in it,
+which Admin says, then made one once she has left, hidden, whose Manage then has no members and nothing for members,
+which Projects then lists no more, Resources lists as a card marked so, whose page has nobody in it, which the admin's
+form offers marked so and a volunteer has nowhere, and given its line and shown again from there, which the volunteer
+then has on Resources and in his form; and a template made by "Create a template" on Resources, hidden, with its first
+step, which a volunteer neither sees nor makes. And
 `journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
 in its form. A local group's invite link is opened signed out, before acceptance (and offered once in) and in the
-hub, where it is declined and then joined from the bar below the top bar. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
+hub, where it is declined and then joined from the bar below the top bar; a national team's leads from that bar to its
+application. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
 the device's light or dark mode until someone presses its switch: run it once with --dark as well.
 """
@@ -76,13 +81,13 @@ VIEWPORTS = {
 }
 
 # Who is in the hub, of the states in `CAST`: they have the tabs. Everybody else has their way in, and nothing else.
-OUTSIDE = {"new", "waiting", "invited", "before-switch", "rejected"}
+OUTSIDE = {"new", "waiting", "invited", "rejected"}
 # Who has signed up and not applied, of the states in `CAST`: a sign-in link's button says "Apply now" (Spec 6).
 APPLY_NOW = {"new", "rejected"}
 
 # The pages each of the seed's people opens, by their state in `CAST`; "*" is everyone's: `/` opens Projects for
 # whoever is in the hub, and leads everybody else to their way in (the application, the waiting page, the page with
-# the one button, which asks whoever answered the onboarding of before v2 to complete their profile first). Projects, Teams, People and Resources are v2's (P 14 to 21), and so are Manage and the admins' pages
+# the one button). Projects, Teams, People and Resources are v2's (P 14 to 21), and so are Manage and the admins' pages
 # (Spec 14.1, 18, 19).
 PAGES = {
     "*": ["/"],
@@ -99,7 +104,10 @@ PAGES = {
         "/teams/new",
         "/teams/local",
         "/teams/comms",
+        "/teams/comms/roles/comms-press-officer",
+        "/teams/comms/roles/comms-designer",
         "/teams/comms/apply",
+        "/teams/madison",
         "/teams/lead",
     ],
     "accepted-nearby": [
@@ -145,6 +153,7 @@ PAGES = {
         "/teams/asheville/new-project",
         "/teams/asheville/become-a-group",
         "/teams/comms",
+        "/teams/comms/roles/comms-newsletter-editor",
         "/teams/community-engagement",
     ],
     "month-end": [
@@ -195,6 +204,8 @@ PAGES = {
         "/manage/template-flyering",
         "/manage/boise",
         "/manage/comms",
+        "/manage/comms/role",
+        "/manage/comms/role?id=comms-newsletter-editor",
         "/manage/comms/add-member",
         "/manage/comms/add-member?name=a",
         "/manage/start-a-local-group",
@@ -204,8 +215,11 @@ PAGES = {
         "/templates/template-flyering",
         "/templates/template-flyering/1",
         "/templates/template-flyering/tasks",
+        "/templates/new",
         "/teams",
         "/teams/greenville",
+        "/teams/madison",
+        "/teams/madison/roles/madison-treasurer",
         "/teams/lead",
         "/feedback",
     ],
@@ -215,11 +229,11 @@ PAGES = {
 # What `/` shows to each state that the way in has something for: the test id that has to be there.
 WAY_IN = {
     "new": "application",
-    "before-switch": "complete-profile",
     "rejected": "application",
     "waiting": "waiting-status",
     "invited": "join-hub",
     "direct-link": "answers-callout",
+    "let-in": "answers-callout",
     "month-end": "month-end",
     "requested": "month-requested",
 }
@@ -247,24 +261,21 @@ def checks(w, state, path):
         # Spec 6: deleting one's account keeps one on the newsletter, which has its own way out.
         expect(w.tid("delete-newsletter")).to_contain_text("You stay on our newsletter")
     if state == "admin" and path == "/feedback":
-        # Spec 21.1: what kind each is, but on what was sent before the form asked; an applicant's among them.
-        expect(w.tid("feedback-item")).to_have_count(4)
-        expect(w.tid("feedback-kind")).to_have_text(["Question", "Bug or problem", "Other feedback"])
-        expect(w.tid("feedback-item").first).to_contain_text("Theo Lindgren")
+        # Spec 21.1: what kind each is, but on what was sent before the form asked; an applicant's among them. What an
+        # admin resolved stands below, folded (rule 18).
+        open_ = w.tid("open-feedback").get_by_test_id("feedback-item")
+        expect(open_).to_have_count(4)
+        expect(open_.get_by_test_id("feedback-kind")).to_have_text(["Question", "Bug or problem", "Other feedback"])
+        expect(open_.first).to_contain_text("Theo Lindgren")
+        expect(open_.get_by_test_id("resolve")).to_have_count(4)
+        resolved = w.tid("resolved-feedback").get_by_test_id("feedback-item")
+        expect(resolved).to_have_count(1)
+        expect(resolved.get_by_test_id("resolved-on")).to_contain_text("by Renee Calloway")
+        expect(resolved).to_be_hidden()
     if path == "/" and state in WAY_IN:
         expect(w.tid(WAY_IN[state])).to_be_visible()
-    if path == "/" and state not in ("direct-link", "invited", *OUTSIDE):
+    if path == "/" and state not in ("direct-link", "let-in", "invited", *OUTSIDE):
         expect(w.tid("answers-callout")).to_have_count(0)
-    if state == "before-switch" and path == "/":
-        # Spec 11: whoever answered the onboarding of before v2 completes their profile, filled in from those answers,
-        # and is in with the page's button: no application, so no box to commit.
-        expect(w.page).to_have_url(URL + "/join")
-        expect(w.tid("page-head")).to_contain_text("Complete your profile")
-        expect(w.tid("about")).not_to_be_empty()
-        expect(w.page.locator("input[name=other]")).to_have_value("Handing out flyers at the plant gate.")
-        expect(w.tid("join-hub")).to_have_text("Join the volunteer hub")
-        expect(w.tid("visibility-note")).to_be_visible()
-        expect(w.tid("commitment")).to_have_count(0)
     if state == "active" and path == "/":
         expect(w.tid("month-end")).to_have_count(0)
     projects_checks(w, state, path)
@@ -337,11 +348,30 @@ def checks(w, state, path):
             expect(cards.first.get_by_test_id("manage")).to_have_attribute("href", "/manage/template-flyering")
         else:
             expect(w.tid("templates").get_by_test_id("manage")).to_have_count(0)
+        # Below them, "Create a template" for admins alone (rule 47; since 2026-11-29).
+        expect(w.tid("create-template")).to_have_count(1 if state == "admin" else 0)
+        if state == "admin":
+            expect(w.tid("create-template")).to_have_attribute("href", "/templates/new")
         # README, Materials: below the templates the tools, written in code, a small card each that opens its page.
         tools = w.tid("tools").get_by_test_id("tool")
         expect(tools.locator("h3")).to_have_text(["Materials maker", "QR code generator"])
         expect(tools.first.locator("h3 a")).to_have_attribute("href", "/resources/materials")
         expect(tools.nth(1).locator("h3 a")).to_have_attribute("href", "/resources/qr")
+    if path == "/templates/new":
+        # "Create a template" (since 2026-11-29): what "Create a project" asks first, then the line on what it is a
+        # template for and its resources; nothing of a template to copy, joining, sharing or a team. Under the tab
+        # Resources, whose templates Cancel and the crumb lead back to.
+        expect(w.tid("create-template-form")).to_be_visible()
+        expect(w.page.locator("input[name=name]")).to_be_visible()
+        expect(w.tid("kind")).to_be_visible()
+        expect(w.tid("description")).to_be_visible()
+        expect(w.page.locator("input[name=templateLine]")).to_be_visible()
+        expect(w.tid("resources")).to_be_visible()
+        for absent in ("template", "join", "questions", "share"):
+            expect(w.tid(absent)).to_have_count(0)
+        expect(w.tid("create")).to_have_text("Create template")
+        expect(w.tid("cancel")).to_have_attribute("href", "/resources#templates")
+        expect(w.tid("back")).to_have_attribute("href", "/resources#templates")
     if path == "/resources/edit":
         expect(w.tid("manage-section").first).to_be_visible()
         expect(w.tid("add-section")).to_be_visible()
@@ -778,11 +808,70 @@ def teams_checks(w, state, path):
         expect(w.tid("apply")).to_have_attribute("href", "/teams/comms/apply")
         expect(w.tid("about")).to_contain_text("Who should apply")
         expect(w.tid("projects").locator("article")).to_have_count(4)
-        expect(w.tid("members").locator("li")).to_have_text(
-            [re.compile("Diane Kowalski · lead"), re.compile("Caleb Pike"), re.compile("trial team member")]
+        # Rule 53: each member's roles follow their name and what they are there, by name, each a link to its page; in
+        # one line below, the roles nobody holds. Roles have no section of their own.
+        members = w.tid("members").locator("li")
+        expect(members).to_have_text(
+            [
+                re.compile("Diane Kowalski · lead · Newsletter editor$"),
+                re.compile("Caleb Pike · Press officer, Video editor$"),
+                re.compile("Laura Whitfield · trial team member · Newsletter editor$"),
+            ]
         )
+        expect(members.get_by_test_id("role").nth(1)).to_have_attribute(
+            "href", "/teams/comms/roles/comms-press-officer"
+        )
+        expect(w.tid("open-roles")).to_have_text("Open roles: Designer, Social media manager")
+        expect(w.tid("open-roles").get_by_test_id("role").first).to_have_attribute(
+            "href", "/teams/comms/roles/comms-designer"
+        )
+        expect(w.page.locator("h2")).to_have_text(["Projects", "Members"])
         for members_only in ("resources", "create-project", "leave", "manage"):
             expect(w.tid(members_only)).to_have_count(0)
+    if state == "accepted" and path == "/teams/comms/roles/comms-press-officer":
+        # Rule 53: a role's page, under Teams, its crumb its team: its name, "Role" as its first fact, who holds it,
+        # each opening their profile, and its text. Whoever does not manage the team has nothing to do there.
+        expect(w.tid("back")).to_have_attribute("href", "/teams/comms")
+        expect(w.tid("back")).to_have_text("Comms team")
+        expect(w.tid("page-head").locator("h1")).to_have_text("Press officer")
+        expect(w.tid("page-head").locator("li").first).to_have_text("Role")
+        expect(w.tid("holders")).to_have_text("Caleb Pike")
+        expect(w.tid("holders").locator("a")).to_have_attribute("href", re.compile(r"^/people/[0-9a-f-]+$"))
+        expect(w.tid("role-text").locator("h3")).to_have_text(
+            ["About the role", "Reports to", "Accountabilities and objectives", "Resources and people to know"]
+        )
+        expect(w.tid("edit")).to_have_count(0)
+    if state == "accepted" and path == "/teams/comms/roles/comms-designer":
+        # One that nobody holds.
+        expect(w.tid("holders")).to_have_text("Open")
+        expect(w.tid("holders").locator("a")).to_have_count(0)
+    if state == "active" and path == "/teams/comms/roles/comms-newsletter-editor":
+        # One that several hold, by name; a holder has no more on its page than anyone: a role gives no rights.
+        expect(w.tid("holders").locator("a")).to_have_text(["Diane Kowalski", "Laura Whitfield"])
+        expect(w.tid("edit")).to_have_count(0)
+    if path == "/teams/madison":
+        # Rules 40 and 53: whoever is outside the hub (Gloria, invited) shows to the group's own people and to
+        # whoever manages it alone, and so does the role she holds: to anyone else it stands nowhere, not among the
+        # open ones either.
+        members = w.tid("members").locator("li")
+        if state == "accepted":
+            expect(members).to_have_text(
+                [re.compile("Greg Sandoval · lead$"), re.compile("Ruth Lindqvist · Meeting host$")]
+            )
+            expect(w.tid("open-roles")).to_have_count(0)
+            expect(w.page.get_by_text("Treasurer")).to_have_count(0)
+        if state == "admin":
+            expect(members).to_have_text(
+                [
+                    re.compile("Greg Sandoval · lead$"),
+                    re.compile("Gloria Simmons · Treasurer$"),
+                    re.compile("Ruth Lindqvist · Meeting host$"),
+                ]
+            )
+    if state == "admin" and path == "/teams/madison/roles/madison-treasurer":
+        # Whoever manages the team has Edit, the role's form in Manage, which leads back here.
+        expect(w.tid("holders")).to_have_text("Gloria Simmons")
+        expect(w.tid("edit")).to_have_attribute("href", "/manage/madison/role?id=madison-treasurer&from=page")
     if state == "accepted" and path == "/teams/comms/apply":
         # P 17.4: a team's application asks one question.
         expect(w.tid("application-text")).to_be_visible()
@@ -859,6 +948,9 @@ def teams_checks(w, state, path):
         expect(w.tid("apply")).to_have_count(0)
         expect(w.tid("resources")).to_have_count(0)
     if state == "member" and path == "/teams/greenville":
+        # A team without roles: nothing of them on its page.
+        expect(w.tid("role")).to_have_count(0)
+        expect(w.tid("open-roles")).to_have_count(0)
         expect(w.tid("page-head").get_by_test_id("status")).to_have_text("Established")
         expect(w.tid("lead")).to_have_text("Walt Hensley")
         expect(w.tid("join")).to_be_visible()
@@ -880,7 +972,8 @@ def teams_checks(w, state, path):
         expect(w.page.locator("textarea[name=resources]")).to_be_visible()
         for absent in ("input[name=name]", "input[name=place]", "input[name=zip]"):
             expect(w.page.locator(absent)).to_have_count(0)
-        for absent in ("manage-members", "remove-member", "admin"):
+        # Nor its roles (rule 53), which admins alone change of a forming group.
+        for absent in ("manage-members", "remove-member", "manage-roles", "admin"):
             expect(w.tid(absent)).to_have_count(0)
     if state == "month-end" and path == "/teams/asheville":
         expect(w.tid("manage")).to_be_visible()
@@ -892,17 +985,10 @@ def teams_checks(w, state, path):
             ["Greenville for a Pause on Discord", "Local organizing on Discord"]
         )
     if state == "admin" and path == "/teams/greenville":
-        # An admin joins a local group as anyone does, with one click.
+        # An admin joins a local group as anyone does, with one click. No page shows its invite link (rule 52; since
+        # 2026-11-29).
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("apply")).to_have_count(0)
-        expect(w.tid("invite")).to_have_count(0)
-    if state == "group-lead" and path == "/teams/greenville":
-        # Rule 52: a local group's members have its invite link beside its title, as a project's creator has its own.
-        w.tid("invite").locator("summary").click()
-        expect(w.tid("invite-link")).to_have_value(URL + "/teams/greenville/invite")
-        expect(w.tid("invite")).to_contain_text("Link to this group")
-    if state == "active" and path == "/teams/comms":
-        # A national team takes applications: no invite link, also for its members.
         expect(w.tid("invite")).to_have_count(0)
 
 
@@ -911,6 +997,8 @@ def manage_checks(w, state, path):
     if state == "admin" and path == "/":
         # Spec 19: the count of all that waits: eight applications, and one request of each of the four kinds.
         expect(w.tid("applications-link").get_by_test_id("waiting")).to_have_text("12")
+        # Rule 18: the count of the feedback that is open.
+        expect(w.tid("feedback-link").get_by_test_id("waiting")).to_have_text("4")
     if state == "admin" and path == "/applications":
         # Spec 19: first what waits for the core team, each decided here; then the rest, by what was applied to.
         expect(w.page.locator("h2")).to_have_text(
@@ -1017,6 +1105,10 @@ def manage_checks(w, state, path):
         expect(w.page.locator("input[name=recommended]")).to_have_count(0)
         expect(w.tid("manage-task")).to_have_count(4)
         expect(w.tid("manage-end")).to_have_count(0)
+        # Nobody is in it, and it keeps nothing for members: no members, no "For members" (since 2026-11-29).
+        for absent in ("manage-members", "for-members", "applications", "manage-reports"):
+            expect(w.tid(absent)).to_have_count(0)
+        expect(w.page.locator("textarea[name=instructions]")).to_have_count(0)
     if state == "admin" and path == "/manage/get-started":
         # A quest nobody joins: its content and steps; never listed anew, a template, hidden, ended or removed.
         expect(w.tid("manage-step")).to_have_count(5)
@@ -1031,7 +1123,7 @@ def manage_checks(w, state, path):
         # and nobody outside the hub.
         expect(w.tid("find-member").locator("input[name=name]")).to_have_value("a")
         expect(w.tid("addable-person").filter(has_text="Carmen Ortiz")).to_have_count(1)
-        for absent in ("Diane", "Caleb", "Laura", "Olivia", "Gloria", "Victor", "Peter"):
+        for absent in ("Diane", "Caleb", "Laura", "Olivia", "Gloria", "Victor"):
             expect(w.tid("addable-person").filter(has_text=absent)).to_have_count(0)
     if state == "admin" and path == "/manage/start-a-local-group":
         # The vacancy behind "Apply to lead a local group": what its page says and asks; its address stays.
@@ -1057,11 +1149,48 @@ def manage_checks(w, state, path):
         expect(w.tid("manage-member").filter(has_text="Caleb").get_by_test_id("make-lead")).to_have_count(1)
         expect(w.page.locator("input[name=leadEmail]")).to_have_count(0)
         # Rule 11: beside Remove, what goes with a team: how many of each, and its projects by name, which go with it.
+        # Its roles among it (rule 53).
         w.tid("remove").locator("summary").click()
         expect(w.tid("remove-what")).to_have_text(
-            "Comms team, with 3 members, 1 application, and 4 projects: “Blog posts”, “Media outreach”, “Newsletter”,"
-            " “Social media”. It can’t be undone."
+            "Comms team, with 3 members, 1 application, 5 roles, and 4 projects: “Blog posts”, “Media outreach”,"
+            " “Newsletter”, “Social media”. It can’t be undone."
         )
+        # Rule 53: its roles below its members, by name, each with who holds it, or "Open"; each line opens the role's
+        # form, and "Add a role" a new one's.
+        order = w.page.locator("form > section").evaluate_all("parts => parts.map((part) => part.dataset.testid)")
+        assert order[:4] == ["applications", "manage-members", "manage-roles", "content"], order
+        roles = w.tid("manage-roles").get_by_test_id("manage-role")
+        expect(roles.get_by_test_id("open-role")).to_have_text(
+            ["Designer", "Newsletter editor", "Press officer", "Social media manager", "Video editor"]
+        )
+        expect(roles.get_by_test_id("role-facts")).to_have_text(
+            ["Open", "Diane Kowalski, Laura Whitfield", "Caleb Pike", "Open", "Caleb Pike"]
+        )
+        expect(w.tid("add-role")).to_have_text("Add a role")
+    if state == "admin" and path == "/manage/comms/role":
+        # A new role's form: its text starts with the four things a role says, a heading each; a box for each of the
+        # team's members, its lead first, then by name, a trial team member marked. Nothing to remove yet.
+        expect(w.tid("page-head")).to_contain_text("New role")
+        expect(w.page.locator("input[name=name]")).to_have_value("")
+        expect(w.tid("role-description")).to_have_value(
+            "## About the role\n\n\n## Reports to\n\n\n## Accountabilities and objectives\n\n\n"
+            "## Resources and people to know"
+        )
+        expect(w.tid("role-form").locator("legend")).to_have_text("Held by")
+        expect(w.tid("role-holders").locator("label")).to_have_text(
+            ["Diane Kowalski · lead", "Caleb Pike", "Laura Whitfield · trial team member"]
+        )
+        expect(w.tid("role-holders").locator("input:checked")).to_have_count(0)
+        expect(w.tid("remove")).to_have_count(0)
+    if state == "admin" and path == "/manage/comms/role?id=comms-newsletter-editor":
+        # One that exists: its holders ticked, and Remove, which can't be undone.
+        expect(w.tid("page-head")).to_contain_text("Newsletter editor")
+        expect(w.tid("back")).to_have_attribute("href", "/manage/comms#roles")
+        expect(w.tid("role-holders").locator("label").filter(has=w.page.locator("input:checked"))).to_have_text(
+            ["Diane Kowalski · lead", "Laura Whitfield · trial team member"]
+        )
+        w.tid("remove").locator("summary").click()
+        expect(w.tid("remove-what")).to_have_text("“Newsletter editor”. It can’t be undone.")
     if state == "creator" and path == "/manage/boise":
         expect(w.tid("admin")).to_have_count(0)
     if state == "team-lead" and path == "/manage/community-engagement":
@@ -1075,6 +1204,9 @@ def manage_checks(w, state, path):
         # Rule 51: a lead adds nobody; admins alone do. Nor do they make another lead (rule 11).
         expect(w.tid("add-member")).to_have_count(0)
         expect(w.tid("make-lead")).to_have_count(0)
+        # Rule 53: a team's lead has its roles; this team has none yet.
+        expect(w.tid("manage-roles").get_by_test_id("add-role")).to_be_visible()
+        expect(w.tid("manage-role")).to_have_count(0)
     if state == "team-lead" and path == "/manage/welcome-calls":
         # A team's project is managed by its team's lead: its tasks, each with whose it is, each opening its form. It is
         # shared with its team, which stands fixed (since 2026-11-29).
@@ -1108,6 +1240,7 @@ def manage_checks(w, state, path):
         expect(w.tid("share").locator("option")).to_have_text(["Everyone (needs approval)"])
         expect(w.tid("admin")).to_have_count(0)
     if state == "group-lead" and path == "/manage/greenville":
+        expect(w.tid("add-role")).to_be_visible()
         expect(w.page.locator("input[name=place]")).to_have_value("Greenville, SC")
         expect(w.page.locator("input[name=zip]")).to_have_value("29609")
     if state == "manager" and path == "/manage/movie-night":
@@ -1139,6 +1272,21 @@ def npm(*args):
     return subprocess.run(["npm", "run", "-s", *args], capture_output=True, text=True, check=True).stdout.strip()
 
 
+# A page that is loaded shows before React has hydrated it: in development up to half a second after `goto` returns.
+# Hydrating a <textarea>, React sets its text again (`initTextarea` in React 19's stable build, which Next 16 ships):
+# what was typed into it before is lost, and a selection made in it before collapses to its start, so that what is
+# typed next goes in front of the old text. Playwright's `fill` selects, then types: Manage's description stood twice
+# in its field, and was saved so. A browser acts on a loaded page once React has each of its fields, buttons and links
+# (not the hidden fields React adds to a form of a server action, which it never takes over).
+HYDRATED = """() => [...document.querySelectorAll('input:not([type=hidden]), textarea, select, button, a')]
+    .every((element) => Object.keys(element).some((key) => key.startsWith('__reactFiber')))"""
+
+
+def hydrated(page):
+    """Waits until React has hydrated the page `page` loaded (`HYDRATED`)."""
+    page.wait_for_function(HYDRATED)
+
+
 class Walk:
     """One person's browser at one width."""
 
@@ -1159,6 +1307,7 @@ class Walk:
     def goto(self, path):
         response = self.page.goto(URL + path)
         assert response and response.ok, f"{path} answered {response.status if response else 'nothing'}"
+        hydrated(self.page)
 
     def sign_in(self, email, state=None):
         """Signs in with a fresh link. `state`, one of the seed's as it stands: its landing page's button says where it
@@ -1262,7 +1411,13 @@ def story(browser, width, options, shots, errors, emails):
     expect(new.tid("group-invite")).to_have_count(0)
     new.close()
 
-    # Invited at the switch: one button, and on to the page that was asked for; then the callout.
+    # Invited at the switch: her profile tells the admins she gets in without approval, which she does with one button,
+    # and on to the page that was asked for; then the callout.
+    admin.goto("/teams/madison")
+    admin.tid("members").get_by_role("link", name="Gloria Simmons").click()
+    expect(admin.tid("outside")).to_contain_text("without approval")
+    admin.shot("story-admin-profile-outside")
+    gloria = admin.page.url[len(URL) :]
     invited = walk("invited")
     invited.goto("/teams/madison")
     expect(invited.page).to_have_url(URL + "/join?next=%2Fteams%2Fmadison")
@@ -1274,51 +1429,25 @@ def story(browser, width, options, shots, errors, emails):
     invited.tid("answer").click()
     expect(invited.page).to_have_url(URL + "/apply")
     expect(invited.tid("commitment")).to_have_count(0)
+    # Whoever is in the hub is not asked about our events, which is for whoever reviews an application (2026-11-29).
+    expect(invited.tid("event")).to_have_count(0)
     invited.shot("story-invited-answers")
     invited.close()
-
-    # Answered the onboarding before the switch (Spec 11; rule 50): no application and no approval. He completes his
-    # profile: without a tag the form comes back with what was typed; complete, its button lets him in, a trial member,
-    # and leads on to the page he asked for. Nothing waits for the admins, whom his profile, opened from his group's
-    # page, tells so until he is in.
-    admin.goto("/teams/greenville")
-    admin.tid("members").get_by_role("link", name="Peter Novak").click()
-    expect(admin.tid("outside")).to_contain_text("without approval")
-    admin.shot("story-admin-profile-outside")
-    peter = admin.page.url[len(URL) :]
-    before = walk("before-switch")
-    before.goto("/people")
-    expect(before.page).to_have_url(URL + "/join?next=%2Fpeople")
-    expect(before.tid("tabs")).to_have_count(0)
-    before.tid("why").fill("The same thing for everybody at once.")
-    before.tid("event").get_by_text("No").click()
-    before.tid("join-hub").click()
-    expect(before.tid("notice")).to_be_visible()
-    expect(before.page).to_have_url(URL + "/join?error=1&next=%2Fpeople")
-    expect(before.tid("why")).to_have_value("The same thing for everybody at once.")
-    before.shot("story-onboarded-without-a-tag")
-    before.tid("interests").get_by_text("Flyering and tabling").click()
-    before.tid("join-hub").click()
-    expect(before.page).to_have_url(URL + "/people")
-    expect(before.tid("tabs")).to_be_visible()
-    before.goto("/me")
-    expect(before.tid("standing")).to_have_text("Trial member")
-    before.goto("/")
-    expect(before.tid("answers-callout")).to_have_count(0)
-    admin.goto("/applications")
-    expect(admin.tid("hub-application").filter(has_text="Peter Novak")).to_have_count(0)
-    admin.goto(peter)
+    admin.goto(gloria)
     expect(admin.tid("standing")).to_have_text("Trial member")
     expect(admin.tid("outside")).to_have_count(0)
-    # A direct link, opened in the hub: it puts him into the project it leads to, and on to its page (rule 49). Signed
-    # in outside the hub it has one button, which `journey` presses.
-    before.goto("/join/seed-lobbying-workshop")
-    expect(before.page).to_have_url(URL + "/projects/meet-your-representative")
-    expect(before.tid("tabs")).to_be_visible()
-    expect(before.tid("progress")).to_have_text("Quest · 0 of 4 done")
-    expect(before.tid("join")).to_have_count(0)
-    before.shot("story-direct-link-enrolled")
-    before.close()
+
+    # A direct link, opened in the hub by someone who answered the onboarding before the switch and was let in without
+    # applying: it puts him into the project it leads to, and on to its page (rule 49). Signed in outside the hub it has
+    # one button, which `journey` presses.
+    peter = walk("let-in")
+    peter.goto("/join/seed-lobbying-workshop")
+    expect(peter.page).to_have_url(URL + "/projects/meet-your-representative")
+    expect(peter.tid("tabs")).to_be_visible()
+    expect(peter.tid("progress")).to_have_text("Quest · 0 of 4 done")
+    expect(peter.tid("join")).to_have_count(0)
+    peter.shot("story-direct-link-enrolled")
+    peter.close()
     # Signed out: name, email, ZIP code, and the same answer for every address. One that has ended lets nobody in.
     visitor = Walk(browser, width, options, shots, errors)
     visitor.goto("/join/seed-lobbying-workshop")
@@ -1380,11 +1509,28 @@ def story(browser, width, options, shots, errors, emails):
     expect(past.get_by_test_id("past-decision")).to_contain_text("Rejected")
     admin.goto("/applications")
     expect(admin.tid("hub-application").filter(has_text="Marcus Ellery")).to_have_count(0)
-    # The feedback from the waiting page, first, with its kind.
-    admin.goto("/feedback")
-    expect(admin.tid("feedback-item").first).to_contain_text("Can I come to an event before I'm accepted?")
-    expect(admin.tid("feedback-item").first.get_by_test_id("feedback-kind")).to_have_text("Question")
-    expect(admin.tid("feedback-item").first).to_contain_text("/apply")
+    # The feedback from the waiting page, first, with its kind, from "Feedback" on Projects, with what is open counted.
+    admin.goto("/")
+    expect(admin.tid("feedback-link").get_by_test_id("waiting")).to_have_text("5")
+    admin.tid("feedback-link").click()
+    expect(admin.page).to_have_url(URL + "/feedback")
+    sent = "Can I come to an event before I'm accepted?"
+    first = admin.tid("open-feedback").get_by_test_id("feedback-item").first
+    expect(first).to_contain_text(sent)
+    expect(first.get_by_test_id("feedback-kind")).to_have_text("Question")
+    expect(first).to_contain_text("/apply")
+    # Resolved, it leaves what is open for "Resolved", folded, first there; Reopen puts it back (rule 18).
+    first.get_by_test_id("resolve").click()
+    expect(admin.tid("open-feedback")).not_to_contain_text(sent)
+    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (2)")
+    admin.tid("resolved-feedback").locator("summary").click()
+    resolved = admin.tid("resolved-feedback").get_by_test_id("feedback-item").first
+    expect(resolved).to_contain_text(sent)
+    expect(resolved.get_by_test_id("resolved-on")).to_contain_text("by Renee Calloway")
+    admin.shot("story-feedback-resolved")
+    resolved.get_by_test_id("reopen").click()
+    expect(admin.tid("open-feedback").get_by_test_id("feedback-item").first).to_contain_text(sent)
+    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (1)")
     admin.close()
 
 
@@ -1748,8 +1894,8 @@ def teams(browser, width, options, shots, errors, emails):
     near.tid("leave-confirm").click()
     expect(near.tid("join")).to_be_visible()
     expect(near.tid("size")).to_have_text("4 members")
-    # A local group's invite link (rule 52, since 2026-11-29), which its members copy from "Invite people": whoever
-    # opens it in the hub is offered the group below the top bar, on every page, until they join it or say no.
+    # A local group's invite link (rule 52, since 2026-11-29), which no page shows: whoever opens it in the hub is
+    # offered the group below the top bar, on every page, until they join it or say no.
     near.goto("/teams/asheville/invite")
     expect(near.page).to_have_url(URL + "/teams/asheville")
     expect(near.tid("group-invite")).to_have_text(re.compile("You’re invited to join Asheville for a Pause."))
@@ -1763,8 +1909,7 @@ def teams(browser, width, options, shots, errors, emails):
     expect(near.page).to_have_url(URL + "/teams/asheville")
     expect(near.tid("page-head")).to_contain_text("Team member")
     expect(near.tid("group-invite")).to_have_count(0)
-    near.tid("invite").locator("summary").click()
-    expect(near.tid("invite-link")).to_have_value(URL + "/teams/asheville/invite")
+    expect(near.tid("invite")).to_have_count(0)
     near.tid("leave").locator("summary").click()
     near.tid("leave-confirm").click()
     expect(near.tid("size")).to_have_text("4 members")
@@ -1834,16 +1979,24 @@ def teams(browser, width, options, shots, errors, emails):
     expect(new.tid("becoming")).to_be_visible()
     expect(new.tid("become-group")).to_have_count(0)
 
-    # An application to a team: sent, withdrawn, sent again.
-    new.goto("/teams/comms")
-    new.tid("apply").click()
+    # An application to a team: from its invite link (rule 52), which offers a national team with the way to its
+    # application, and is done with once that is sent; withdrawn, and sent again from the team's page.
+    new.goto("/teams/comms/invite")
+    expect(new.page).to_have_url(URL + "/teams/comms")
+    expect(new.tid("group-invite")).to_have_text(re.compile("You’re invited to join Comms team."))
+    expect(new.tid("group-invite-join")).to_have_count(0)
+    new.shot("teams-team-invite")
+    new.tid("group-invite-apply").click()
+    expect(new.page).to_have_url(URL + "/teams/comms/apply")
     new.tid("application-text").fill("I write for a living.")
     new.tid("send-application").click()
     expect(new.page).to_have_url(URL + "/teams/comms")
     expect(new.tid("page-head")).to_contain_text("Application sent")
+    expect(new.tid("group-invite")).to_have_count(0)
     new.tid("withdraw").locator("summary").click()
     new.tid("withdraw-confirm").click()
     expect(new.tid("apply")).to_be_visible()
+    expect(new.tid("group-invite")).to_have_count(0)
     new.tid("apply").click()
     new.tid("application-text").fill("I write for a living, and I’d like to edit.")
     new.tid("send-application").click()
@@ -1976,6 +2129,7 @@ def manage(browser, width, options, shots, errors, emails):
     creator.tid("task-steps-field").fill("Pick the design\n" + long_step)
     other = creator.context.new_page()
     other.goto(URL + "/manage/t-shirts-and-stickers")
+    hydrated(other)
     other.get_by_test_id("end").locator("summary").click()
     other.get_by_test_id("end-done").click()
     expect(other.get_by_test_id("ended")).to_contain_text("Done")
@@ -2118,6 +2272,69 @@ def manage(browser, width, options, shots, errors, emails):
     expect(lead.tid("members").locator("li")).to_have_text(
         [re.compile("Alicia Moreno · lead"), re.compile("Nadia Haddad$"), re.compile("Laura Whitfield · trial team member")]
     )
+    # A team's roles (rule 53; the vault's item "create a role feature within Teams in the hub"): its lead adds one in
+    # its Manage, in a form of its own, as a collab's task has one, and gives it to two of the team's members.
+    lead.tid("manage").click()
+    lead.tid("add-role").click()
+    expect(lead.page).to_have_url(URL + "/manage/community-engagement/role")
+    expect(lead.tid("role-holders").locator("label")).to_have_text(
+        ["Alicia Moreno · lead", "Laura Whitfield · trial team member", "Nadia Haddad"]
+    )
+    lead.page.locator("input[name=name]").fill("Welcome call host")
+    lead.tid("role-description").fill(
+        "## About the role\n\nHosts the weekly welcome call.\n\n## Reports to\n\nAlicia Moreno."
+    )
+    lead.tid("role-holders").get_by_label("Laura Whitfield").check()
+    lead.tid("role-holders").get_by_label("Nadia Haddad").check()
+    lead.shot("manage-role-form")
+    lead.tid("save-role").click()
+    expect(lead.page).to_have_url(URL + "/manage/community-engagement#roles")
+    expect(lead.tid("manage-role").get_by_test_id("open-role")).to_have_text(["Welcome call host"])
+    expect(lead.tid("role-facts")).to_have_text(["Laura Whitfield, Nadia Haddad"])
+    lead.shot("manage-roles")
+    # The team's page has it beside each of its holders, and its own page is one click from there.
+    lead.goto("/teams/community-engagement")
+    expect(lead.tid("members").locator("li")).to_have_text(
+        [
+            re.compile("Alicia Moreno · lead$"),
+            re.compile("Nadia Haddad · Welcome call host$"),
+            re.compile("Laura Whitfield · trial team member · Welcome call host$"),
+        ]
+    )
+    expect(lead.tid("open-roles")).to_have_count(0)
+    lead.shot("team-roles")
+    lead.tid("members").get_by_test_id("role").first.click()
+    expect(lead.page).to_have_url(re.compile(r"/teams/community-engagement/roles/[0-9a-f-]{36}$"))
+    role_page = lead.page.url
+    expect(lead.tid("page-head").locator("h1")).to_have_text("Welcome call host")
+    expect(lead.tid("holders").locator("a")).to_have_text(["Laura Whitfield", "Nadia Haddad"])
+    expect(lead.tid("role-text").locator("h3")).to_have_text(["About the role", "Reports to"])
+    # Edit, on its page, opens its form, whose crumb, Cancel and Save lead back there. Taken from both, it is open: on
+    # its page, and in the line below the team's members.
+    lead.tid("edit").click()
+    expect(lead.tid("page-head")).to_contain_text("Edit role")
+    expect(lead.tid("back")).to_have_text("Welcome call host")
+    lead.page.get_by_role("link", name="Cancel").click()
+    expect(lead.page).to_have_url(role_page)
+    lead.tid("edit").click()
+    lead.tid("role-holders").get_by_label("Laura Whitfield").uncheck()
+    lead.tid("role-holders").get_by_label("Nadia Haddad").uncheck()
+    lead.tid("save-role").click()
+    expect(lead.page).to_have_url(role_page)
+    expect(lead.tid("holders")).to_have_text("Open")
+    lead.shot("role-open")
+    lead.tid("back").click()
+    expect(lead.page).to_have_url(URL + "/teams/community-engagement")
+    expect(lead.tid("open-roles")).to_have_text("Open roles: Welcome call host")
+    expect(lead.tid("members").locator("li").get_by_test_id("role")).to_have_count(0)
+    # Remove, in its form: back to Manage's roles, and the role is gone.
+    lead.tid("open-roles").get_by_test_id("role").click()
+    lead.tid("edit").click()
+    lead.tid("remove").locator("summary").click()
+    expect(lead.tid("remove-what")).to_have_text("“Welcome call host”. It can’t be undone.")
+    lead.tid("remove-confirm").click()
+    expect(lead.page).to_have_url(URL + "/manage/community-engagement#roles")
+    expect(lead.tid("manage-role")).to_have_count(0)
     lead.goto("/manage/welcome-calls")
     lead.tid("manage-task").last.get_by_test_id("open-task").click()
     expect(lead.tid("task-assignee").locator("option")).to_have_text(["Open", "Alicia Moreno", "Nadia Haddad"])
@@ -2304,6 +2521,29 @@ def manage(browser, width, options, shots, errors, emails):
     # 2026-11-28).
     expect(admin.tid("admin").get_by_text("/projects/", exact=True)).to_be_visible()
     expect(admin.tid("share")).to_have_value("private")
+    # Its creator is in it: nobody is in a template, so Template is not taken, and Admin says why, with what was typed
+    # there; nothing of Admin is saved, and nobody's part in it ends (rule 47; since 2026-11-29).
+    expect(admin.tid("manage-member")).to_have_count(1)
+    expect(admin.tid("for-members")).to_be_visible()
+    admin.tid("template").check()
+    admin.tid("hide").check()
+    admin.tid("save").click()
+    expect(admin.page).to_have_url(re.compile(r"/manage/letter-writing-evening\?error=has-people&kept=[0-9a-f-]+#admin$"))
+    expect(admin.tid("admin").get_by_test_id("notice")).to_have_text(
+        "Not made a template: it has 1 member. For a new template, use “Create a template” on Resources."
+    )
+    expect(admin.tid("template")).to_be_checked()
+    expect(admin.tid("hide")).to_be_checked()
+    expect(admin.tid("hidden")).to_have_count(0)
+    expect(admin.tid("manage-member")).to_have_count(1)
+    admin.shot("manage-template-refused")
+    # Once she has left it (Remove beside her, with Template unticked, since every button saves the form first), it is
+    # made one: a project nobody is in stays as it was.
+    admin.tid("template").uncheck()
+    admin.tid("remove-member").locator("summary").click()
+    admin.tid("remove-member-confirm").click()
+    expect(admin.page).to_have_url(URL + "/manage/letter-writing-evening#members")
+    expect(admin.tid("no-members")).to_be_visible()
     admin.tid("template").check()
     admin.tid("hide").check()
     admin.tid("save").click()
@@ -2315,6 +2555,11 @@ def manage(browser, width, options, shots, errors, emails):
     # A template has no listing: everyone finds it on Resources, and it stands in no list (since 2026-11-29).
     expect(admin.tid("share")).to_have_count(0)
     expect(admin.page.locator("input[name=recommended]")).to_have_count(0)
+    # Nobody is in it, its creator neither, who manages it still, and it keeps nothing for members (since
+    # 2026-11-29): beside Remove, no member goes with it.
+    for absent in ("manage-members", "for-members"):
+        expect(admin.tid(absent)).to_have_count(0)
+    expect(admin.tid("remove-what")).to_have_text("Letter-writing evening, with 1 task. It can’t be undone.")
     # Its task is nobody's and not done: its line in Manage has its number, and nothing of that.
     expect(admin.tid("manage-task").locator("span.grid")).to_have_text("1")
     expect(admin.tid("task-facts")).to_have_count(0)
@@ -2388,17 +2633,55 @@ def manage(browser, width, options, shots, errors, emails):
     admin.goto("/projects/new")
     admin.tid("template").select_option("letter-writing-evening")
     expect(admin.tid("template-brings")).to_contain_text("Find a room and a date")
+    # "Create a template" below the templates on Resources, the admins' (rule 47; since 2026-11-29): a template at once,
+    # hidden until it is filled in, with nobody in it, which asks nothing of joining or sharing, and on to its Manage,
+    # where its steps are added.
+    admin.goto("/resources")
+    admin.tid("create-template").click()
+    expect(admin.page).to_have_url(URL + "/templates/new")
+    admin.page.locator("input[name=name]").fill("Phone bank")
+    admin.tid("kind").get_by_text("Quest").click()
+    admin.tid("description").fill("An evening of calls to your senators, together.")
+    admin.page.locator("input[name=templateLine]").fill("Template for an evening of calls to Congress.")
+    admin.tid("resources").fill("- [The call script](https://example.org/call-script)")
+    admin.tid("create").click()
+    expect(admin.page).to_have_url(URL + "/manage/phone-bank")
+    expect(admin.tid("hidden")).to_have_text("Hidden")
+    expect(admin.tid("template")).to_be_checked()
+    expect(admin.tid("hide")).to_be_checked()
+    expect(admin.page.locator("input[name=templateLine]")).to_have_value("Template for an evening of calls to Congress.")
+    expect(admin.page.locator("textarea[name=resources]")).to_have_value(
+        "- [The call script](https://example.org/call-script)"
+    )
+    for absent in ("manage-members", "for-members", "applications", "share", "manage-end"):
+        expect(admin.tid(absent)).to_have_count(0)
+    admin.shot("manage-template-created")
+    admin.tid("add-step").click()
+    expect(admin.page).to_have_url(URL + "/manage/phone-bank/step")
+    admin.page.locator("input[name=title]").fill("Find three friends to call with")
+    admin.tid("save-step").click()
+    expect(admin.page).to_have_url(URL + "/manage/phone-bank#steps")
+    expect(admin.tid("manage-step")).to_have_count(1)
+    admin.goto("/resources")
+    created = admin.tid("template").filter(has_text="Phone bank")
+    expect(created.get_by_test_id("hidden")).to_have_text("Hidden")
+    expect(created.get_by_test_id("template-line")).to_have_text("Template for an evening of calls to Congress.")
+    expect(created.locator("h3 a")).to_have_attribute("href", "/templates/phone-bank")
     admin.close()
     # What a volunteer has of it: Manage is not theirs, and the template, live now, stands on Resources, without
-    # Manage, and in their form.
+    # Manage, and in their form; nor do they create a template, or see one that is hidden (since 2026-11-29).
     other = walk("member")
     assert other.context.request.get(URL + "/manage/t-shirts-and-stickers").status == 404
     assert other.context.request.get(URL + "/applications").status == 404
     assert other.context.request.get(URL + "/manage").status == 404
+    assert other.context.request.get(URL + "/templates/new").status == 404
+    assert other.context.request.get(URL + "/templates/phone-bank").status == 404
     other.goto("/resources")
     live = other.tid("template").filter(has_text="Letter-writing evening")
     expect(live.get_by_test_id("template-line")).to_have_text("Template for an evening of letters to Congress.")
     expect(live.get_by_test_id("manage")).to_have_count(0)
+    expect(other.tid("create-template")).to_have_count(0)
+    expect(other.tid("templates")).not_to_contain_text("Phone bank")
     other.goto("/projects/new")
     expect(other.tid("template").locator("option")).to_contain_text(["Letter-writing evening"])
     # He leads Asheville now, an established local group: its Manage is his.
@@ -2503,6 +2786,7 @@ def journey(browser, width, options, shots, errors, emails):
     # Theo, whose application waits: the link lets him in without it.
     newcomer = walk("waiting")
     newcomer.page.goto(address)
+    hydrated(newcomer.page)
     newcomer.tid("join-hub").click()
     expect(newcomer.page).to_have_url(URL + "/teams/tulsa")
     expect(newcomer.tid("join")).to_be_visible()

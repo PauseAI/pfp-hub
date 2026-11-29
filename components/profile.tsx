@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { Profile } from '@/data/profiles'
 import { firstNameOf } from '@/lib/format'
 import type { Kept } from '@/lib/kept'
-import { TEAM_ROLES } from '@/lib/kinds'
+import { TEAM_ACCESS } from '@/lib/kinds'
 import { groupPath } from '@/lib/links'
 import { TextField } from './form'
 import { kindLine } from './group-cards'
@@ -107,7 +107,7 @@ export function ProfileView({
                   {team.name}
                 </Link>
                 <span className="text-[15px] text-muted">
-                  {kindLine(team.kind)} · {TEAM_ROLES[team.role]}
+                  {kindLine(team.kind)} · {TEAM_ACCESS[team.access]}
                 </span>
               </li>
             ))}

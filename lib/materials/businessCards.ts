@@ -129,7 +129,7 @@ export function cardMissing(values: Values): string | null {
   const email = values.email?.trim() ?? ''
   if (!email) return 'To download, add an email address.'
   if (!isEmail(email))
-    return 'To download, add a full email address, like name@peopleforapause.org.'
+    return 'To download, add a full email address, like name@peopleforapause.net.'
   return null
 }
 
@@ -362,7 +362,11 @@ function layoutConnect(f: Frame, values: Values): CardItem[] {
     const line: Segment[] = [{ text: heading, font: 'display', fill: PAPER }]
     const size = Math.min(fitLines(f, [line], panelRoom, 24 * s), (headerBottom - safe.top) / 1.05)
     if (overflows(f, line, size, panelRoom)) tooLong(f, 'heading above the QR code')
-    const mid = (safe.top + headerBottom) / 2
+    // On the bar's middle line, as the wordmark beside it, but inside the safe area.
+    const mid = Math.max(
+      (f.top + headerBottom) / 2,
+      safe.top + (size * (TEXT_ASCENT + TEXT_DESCENT)) / 2,
+    )
     const baseline = mid + (size * (TEXT_ASCENT - TEXT_DESCENT)) / 2
     emitCentred(f, items, line, panelCentre, baseline, size, panelRoom)
   }

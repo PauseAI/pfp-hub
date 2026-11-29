@@ -71,11 +71,11 @@ import type { Person } from './people'
  *     takes no applications; a hidden one that anybody could join nobody joins. A hidden
  *     team's projects are hidden with it.
  * 15. Everyone in the hub connects Discord (Spec 17): links a Discord account to themselves,
- *     one that no other person has linked. The bot then gives them on the server the roles of
- *     what they are a member of, of what carries one (lib/kinds.ts, `carriesDiscord`: a team,
- *     a listed project that is no template), and only those of the hub's roles
- *     (lib/discord.ts). Nobody else gets onto the server through the hub, nor a role there: of
- *     whoever connected before v2, the bot gives the roles of what they are a member of to
+ *     one that no other person has linked. The bot then gives them on the server the Discord
+ *     roles of what they are a member of, of what carries one (lib/kinds.ts, `carriesDiscord`:
+ *     a team, a listed project that is no template), and only those of the hub's Discord roles
+ *     (lib/discord.ts). Nobody else gets onto the server through the hub, nor a Discord role
+ *     there: of whoever connected before v2, the bot gives those of what they are a member of to
  *     whoever is invited (24), whom a lead let in, and none to whoever has only signed up or
  *     applied, whom nobody let in (a member of a project anybody joins since before v2:
  *     `vetted`).
@@ -86,7 +86,9 @@ import type { Person } from './people'
  *     application: a member from then on, like one whose application was accepted. Nobody
  *     else does, but by a direct link to a project (49).
  * 18. Anyone signed in, in the hub or before it (22), sends feedback, with its kind, up to five
- *     in 24 hours; admins alone read it, with who sent it (data/feedback.ts).
+ *     in 24 hours; admins alone read it, with who sent it (data/feedback.ts), count what is
+ *     open, and mark it resolved, which sets it apart from what is open, with who resolved it,
+ *     or open again.
  * 19. The lead of a group and admins remove a member of a project or a team (of a local
  *     community, admins alone: 39): the membership ends as if there had been none, and whoever
  *     was removed may apply, or join, again. An admin removes anyone, themselves included;
@@ -105,11 +107,11 @@ import type { Person } from './people'
  *
  * 22. In the hub is whoever a human let in: a trial member or a member (`users.standing`), the
  *     two with the same rights. Rules 1 to 17, 19 and 21 hold for them alone. To everybody else,
- *     whoever has signed up, answered the onboarding of before v2, is invited, has applied, was
- *     rejected or was taken out, every function here that takes a `Person` gives nothing of
- *     any person, team or project and changes nothing, whatever else they are: a member of a
- *     group since before v2, its lead, an admin. Theirs are their own account (20), their own
- *     answers until they are sent (9), the feedback button (18), and the way in (23 to 25, 50).
+ *     whoever has signed up, is invited, has applied, was rejected or was taken out, every
+ *     function here that takes a `Person` gives nothing of any person, team or project and
+ *     changes nothing, whatever else they are: a member of a group since before v2, its lead,
+ *     an admin. Theirs are their own account (20), their own answers until they are sent (9),
+ *     the feedback button (18), and the way in (23 to 25).
  * 23. Whoever has signed up applies to the hub, once the application's answers are on their
  *     row: it waits, and they are `applied` until it is decided. Admins alone read the
  *     applications, with all they say and the applicant's address, and decide them: Accept
@@ -160,25 +162,31 @@ import type { Person } from './people'
  *     hidden one, which shows to whoever manages it alone (14), as anything hidden does (since
  *     2026-11-28; before, every template showed to whoever managed it alone). Whoever it shows
  *     to finds it on Resources, and "Create from template" offers it and copies it for them,
- *     a hidden one for whoever manages it too (since 2026-11-28). It stands in no
- *     other list, its creator's own included, and nobody is in it: whoever was in it before it
- *     was made one, its creator among them, has no part in it, and takes, gives back or marks
- *     none of its tasks or steps (since 2026-11-28). The
- *     quest that comes with a local community shows to whoever is in one, once it has steps:
- *     they are in it as everyone is in Get started (7), and nobody else sees it.
+ *     a hidden one for whoever manages it too (since 2026-11-28). It stands in no other list,
+ *     its creator's own included, and nobody is in it, joins it or applies to it: a project
+ *     that somebody has a part in is made no template (47; since 2026-11-29; that morning,
+ *     making one ended every membership of it, its creator's too, and its applications; from
+ *     2026-11-28 on, whoever was in it kept a membership without part in it), and nobody
+ *     takes, gives back or marks one of its tasks or steps (since 2026-11-28). Its creator
+ *     manages it still (29). The quest that comes with a local
+ *     community shows to whoever is in one, once it has steps: they are in it as everyone is
+ *     in Get started (7), and nobody else sees it.
  * 31. Whoever opens a project reads all of it: its steps and its tasks, each with its how-to,
  *     whose each task is, its steps, ticked or not, and the day it is due (since 2026-11-28),
  *     a collab's members (whatever 7 says of a project anybody joins), its resources. Its
  *     instructions, where each task's result is (36), its Discord channel and, of a team's
  *     project, its team's channel are its members'; the instructions and the results also
- *     whoever manages it.
+ *     whoever manages it. A template keeps nothing for members, which nobody reads there (30;
+ *     since 2026-11-29), and expects and asks nothing of applicants, as nobody applies to it
+ *     (since 2026-11-29): its instructions, expectations and questions stay stored, and count
+ *     again once it is no template.
  * 32. A team's project is joined, or applied to, by the members of its team alone (7, 12).
  * 33. Anyone in the hub creates a project: a quest or a collab, joined with one click or by
  *     application with their questions, on its own or as a project of a team they are a
  *     member of and may see, from nothing or from a template that shows to them (30), whose
  *     kind, time, resources and steps or tasks, with their how-tos, it copies, a task with its
  *     steps, none ticked, and no due date (since 2026-11-28). They are its creator and a
- *     member, and it is unlisted.
+ *     member, and it is unlisted. It is no template, from a template neither (47).
  * 34. The creator of a project outside a team asks to list it for everyone, when creating it
  *     or later (in its Manage, since 2026-11-29), and again after a refusal: the request waits
  *     for the admins.
@@ -198,7 +206,7 @@ import type { Person } from './people'
  *     after its day too.
  * 38. When a membership ends (19, 21), the open tasks of whoever left are open again, and the
  *     tasks they had done stay theirs, as they are (36); with a team's, also their memberships
- *     and applications in the team's projects (32).
+ *     and applications in the team's projects (32), and the roles they hold in it (53).
  *
  * Teams (data/teams.ts; Spec 12, 14 and 15, P 17 to 19), tested in teams.test.ts:
  *
@@ -207,9 +215,9 @@ import type { Person } from './people'
  *     resources while it is not hidden, and nothing else of it; admins alone manage it (they
  *     remove a member and set all the rest). Once it is a local group, its lead manages it.
  * 40. Anyone in the hub reads a team's page: its description, its lead and size, its projects
- *     (30), and who is in it, each by what they are there, of those who are in the hub; whoever
- *     is in the team or manages it also reads those who are not (6). Its resources and its
- *     Discord channel are its members' (3). A hidden team is as in 14.
+ *     (30), its roles (53), and who is in it, each by what they are there, of those who are in
+ *     the hub; whoever is in the team or manages it also reads those who are not (6). Its
+ *     resources and its Discord channel are its members' (3). A hidden team is as in 14.
  * 41. Whoever is accepted into a team from an application is a trial team member, until its
  *     lead makes them a team member; the two have the same rights. Whoever joins a local team
  *     with one click (a community, a local group: 7), a lead who is named and an admin who
@@ -234,13 +242,18 @@ import type { Person } from './people'
  * 46. Whoever manages a quest reads the reports its steps got, each with who sent it. Nobody
  *     else reads another's report (37).
  * 47. Admins alone list a project for everyone and unlist it, give it its place among the
- *     recommended ones, and make it a template: never a team's project listed, and none of
- *     these for a quest nobody joins. A template they neither list nor recommend: what it had
- *     of both stays, and counts again once it is no template, and a request to list it that
- *     waits goes when it is made one (since 2026-11-29). They decide a request to list one
- *     (34): Accept lists it, Decline leaves it as it is, to be asked again, and whoever asked
- *     is told. No decision of their one list is undone: a project that was listed is unlisted
- *     in its Manage.
+ *     recommended ones, and make it a template: never a team's project listed, none of these
+ *     for a quest nobody joins, and no template of a project that somebody has a part in: a
+ *     member, an application that waits, a task that somebody has, open or done (30; since
+ *     2026-11-29, when, that morning, making one ended its memberships and applications). Its
+ *     Manage then says so, with how many, and nothing of what an admin set there is taken.
+ *     A template they neither list nor recommend: what it had of both stays, and counts again
+ *     once it is no template, and a request to list it that waits goes when it is made one
+ *     (since 2026-11-29), and so do the applications it rejected. Admins alone also create a
+ *     template, on Resources (since 2026-11-29): hidden, until they show it, and with nobody
+ *     in it, its creator no member. They decide a request to list one (34): Accept lists it,
+ *     Decline leaves it as it is, to be asked again, and whoever asked is told. No decision of
+ *     their one list is undone: a project that was listed is unlisted in its Manage.
  * 48. Admins alone make a local community a local group: by accepting its application (43)
  *     with the lead it names, while that lead is in it and in the hub, or by making one of its
  *     members its lead in Manage (11). It is joined with one click as before, its members stay
@@ -259,13 +272,9 @@ import type { Person } from './people'
  *     rejected stays rejected: they apply again, as anyone. A link to a team enrolls nobody:
  *     a team is joined on its page.
  *
- * Who answered the onboarding of before v2 (data/hub.ts; Spec 11), tested in hub.test.ts:
- *
- * 50. Whoever answered the onboarding of before v2 (`onboarded`, which the switch alone sets)
- *     needs no approval: they let themselves in, a trial member at once, once the
- *     application's answers are on their row, and not before. They do not apply. A lead's
- *     acceptance, its Undo and being named a lead leave them as they are (24), and a direct
- *     link lets them in like anyone outside the hub (25).
+ * 50. Gone since 2026-11-29 (Simon): it let in whoever answered the onboarding of before v2
+ *     (`onboarded`) once their answers were complete. Nobody stood there any more, and the
+ *     migration `nobody_onboarded` took the standing away.
  *
  * An admin adds a member to a team (data/memberships.ts; since 2026-11-29), tested in
  * managing.test.ts:
@@ -277,15 +286,34 @@ import type { Person } from './people'
  *     accepted by the admin. They are emailed that they were added (since 2026-11-29), unless
  *     they are the admin who added them.
  *
- * A local group's invite link (data/teams.ts, lib/group-invite.ts; since 2026-11-29), tested in
+ * A team's invite link (data/teams.ts, lib/group-invite.ts; since 2026-11-29), tested in
  * teams.test.ts:
  *
- * 52. Whoever is in a local group, forming or established, that is not hidden has its invite
- *     link: its address, with nothing secret in it, to send to anybody. It lets nobody into
- *     the hub. Whoever opens it is offered the group once they are in the hub, if it is one
- *     they join with one click (7) and they are neither in it nor its lead, and joins it, or
- *     not, as anyone does. Their browser keeps it for 30 days, one group at a time; joining
- *     the group, or saying no, forgets it.
+ * 52. A team that is not hidden (a local group, forming or established, or a national team)
+ *     has its invite link: its address, with nothing secret in it, to send to anybody, which
+ *     no page shows (since 2026-11-29: the hub's messaging is to send it; before, whoever was
+ *     in the team, and every admin, had it beside its title). It lets nobody into the hub,
+ *     and gives nothing the team's page does not. Whoever opens it is offered the team once
+ *     they are in the hub, if its page offers them a way in (they have no part in it), with
+ *     that way: they join it with one click (7), apply (12), or as an admin join at once
+ *     (17), or not. Their browser keeps it for 30 days, one team at a time; joining the team,
+ *     applying to it, or saying no, forgets it.
+ *
+ * A team's roles (data/teams.ts, data/manage.ts; since 2026-11-29; the vault's item "create a
+ * role feature within Teams in the hub"), tested in teams.test.ts:
+ *
+ * 53. A team (a local group, forming or established, or a national team) has roles, and a
+ *     project none: a role is a responsibility by name, with a text that says all else of it,
+ *     and its holders, any number of the team's members, its lead and its trial team members
+ *     among them; one that nobody holds is open. Whoever reads a team's page (40) reads its
+ *     roles, on its page and each on a page of its own, with who holds it; of its holders,
+ *     those outside the hub show to the team's own people alone, as among its members.
+ *     Whoever manages the team (39: its lead and admins; of a local community admins alone,
+ *     whose members edit none of it) adds a role, changes its name, its text and who holds
+ *     it, and removes it, and gives it to members of the team alone. A role gives no rights,
+ *     in the hub or on Discord, and giving or taking one emails nobody. Whatever ends a
+ *     membership (13, 19, 20, 21, 27) ends that person's roles in the team (38): the role
+ *     stays, open if nobody else holds it. A team's roles go with it (11).
  *
  * The map (data/map.ts, lib/map.ts; the vault's task "add a events and groups map"), tested in
  * map.test.ts:
@@ -341,11 +369,11 @@ export function inHub(person: Pick<Person, 'standing'>): boolean {
 export const IN_HUB = { standing: { in: ['trial', 'member'] } } satisfies Prisma.UserWhereInput
 
 /**
- * Rules 24 and 50: whether the person's way in is the page that lets them in without an
- * application (`/join`): they are invited, or answered the onboarding of before v2.
+ * Rule 24: whether the person's way in is the page that lets them in without an application
+ * (`/join`): they are invited.
  */
 export function entersWithoutApplying(person: Pick<Person, 'standing'>): boolean {
-  return person.standing === 'invited' || person.standing === 'onboarded'
+  return person.standing === 'invited'
 }
 
 /**

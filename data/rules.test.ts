@@ -33,7 +33,7 @@ import { prisma } from './prisma'
 import { currentAnnouncement, getAnnouncement, setAnnouncement } from './announcement'
 import { deleteOwnAccount, ownAccount } from './deletion'
 import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
-import { listFeedback, sendFeedback } from './feedback'
+import { countOpenFeedback, listFeedback, sendFeedback, setFeedbackResolved } from './feedback'
 import { getProfile, listPeople, updateOwnProfile } from './profiles'
 import { setStepDone } from './progress'
 import { listProjects } from './projects'
@@ -89,15 +89,97 @@ describe('rule 18: anyone signed in sends feedback; admins alone read it', () =>
       await sendFeedback(stranger, { kind: 'problem', text: 'Second', page: '/s/town-halls' }),
     ).toBe('sent')
     for (const person of [lead, member, stranger]) expect(await listFeedback(person)).toBeNull()
-    expect(await listFeedback(admin)).toMatchObject([
-      {
-        kind: 'problem',
-        text: 'Second',
-        page: '/s/town-halls',
-        user: { id: stranger.id, name: 'Stranger' },
-      },
-      { kind: 'other', text: 'First', page: '/', user: { id: member.id } },
+    expect(await listFeedback(admin)).toMatchObject({
+      open: [
+        {
+          kind: 'problem',
+          text: 'Second',
+          page: '/s/town-halls',
+          resolvedAt: null,
+          user: { id: stranger.id, name: 'Stranger' },
+        },
+        { kind: 'other', text: 'First', page: '/', user: { id: member.id } },
+      ],
+      resolved: [],
+    })
+  })
+
+  it('is marked resolved, and open again, by admins alone; resolved, it stands apart, the last resolved first', async () => {
+    for (const text of ['First', 'Second', 'Third']) await sendFeedback(member, note(text))
+    const texts = async () => {
+      const { open, resolved } = (await listFeedback(admin))!
+      return {
+        open: open.map(({ text }) => text),
+        resolved: resolved.map(({ text }) => text),
+      }
+    }
+    const idOf = async (text: string) =>
+      (await prisma.feedback.findFirstOrThrow({ where: { text } })).id
+    for (const person of [lead, member, stranger]) {
+      expect(await setFeedbackResolved(person, await idOf('First'), true)).toBe(false)
+    }
+    expect(await texts()).toEqual({ open: ['Third', 'Second', 'First'], resolved: [] })
+
+    expect(await setFeedbackResolved(admin, await idOf('First'), true)).toBe(true)
+    expect(await setFeedbackResolved(admin, await idOf('Third'), true)).toBe(true)
+    // Once is enough: resolving it again keeps the day it was resolved.
+    const third = await prisma.feedback.findFirstOrThrow({ where: { text: 'Third' } })
+    expect(await setFeedbackResolved(admin, third.id, true)).toBe(false)
+    expect(
+      (await prisma.feedback.findFirstOrThrow({ where: { text: 'Third' } })).resolvedAt,
+    ).toEqual(third.resolvedAt)
+    expect(await texts()).toEqual({ open: ['Second'], resolved: ['Third', 'First'] })
+    const [resolved] = (await listFeedback(admin))!.resolved
+    expect(resolved.resolvedAt).toBeInstanceOf(Date)
+    // With who resolved it, whom another admin's Resolve of it leaves named.
+    const other = await createPerson({ name: 'Other Admin', isAdmin: true })
+    expect(await setFeedbackResolved(other, third.id, true)).toBe(false)
+    expect((await listFeedback(admin))!.resolved[0]).toMatchObject({
+      text: 'Third',
+      resolvedBy: { name: 'Admin' },
+    })
+
+    // Reopened, it stands among the open again, in its place by when it was sent.
+    for (const person of [lead, member, stranger]) {
+      expect(await setFeedbackResolved(person, await idOf('Third'), false)).toBe(false)
+    }
+    expect(await setFeedbackResolved(admin, await idOf('Third'), false)).toBe(true)
+    expect(await setFeedbackResolved(admin, await idOf('Third'), false)).toBe(false)
+    expect(await setFeedbackResolved(admin, 'no-such-feedback', true)).toBe(false)
+    expect(await texts()).toEqual({ open: ['Third', 'Second'], resolved: ['First'] })
+    // Open again, it names nobody; resolved anew, whoever resolved it then.
+    expect(
+      (await prisma.feedback.findFirstOrThrow({ where: { text: 'Third' } })).resolvedById,
+    ).toBeNull()
+    expect(await setFeedbackResolved(other, await idOf('Third'), true)).toBe(true)
+    expect((await listFeedback(admin))!.resolved[0]).toMatchObject({
+      text: 'Third',
+      resolvedBy: { name: 'Other Admin' },
+    })
+  })
+
+  it('stays resolved, by nobody, once the account of whoever resolved it is deleted', async () => {
+    await sendFeedback(member, note('First'))
+    const other = await createPerson({ name: 'Other Admin', isAdmin: true })
+    const { id } = await prisma.feedback.findFirstOrThrow()
+    expect(await setFeedbackResolved(other, id, true)).toBe(true)
+    await prisma.user.delete({ where: { id: other.id } })
+    expect((await listFeedback(admin))!.resolved).toMatchObject([
+      { text: 'First', resolvedAt: expect.any(Date), resolvedBy: null },
     ])
+  })
+
+  it('counts what is open, for admins alone', async () => {
+    expect(await countOpenFeedback(admin)).toBe(0)
+    for (const text of ['First', 'Second', 'Third']) await sendFeedback(member, note(text))
+    for (const person of [lead, member, stranger])
+      expect(await countOpenFeedback(person)).toBeNull()
+    expect(await countOpenFeedback(admin)).toBe(3)
+    const { id } = await prisma.feedback.findFirstOrThrow({ where: { text: 'Second' } })
+    await setFeedbackResolved(admin, id, true)
+    expect(await countOpenFeedback(admin)).toBe(2)
+    await setFeedbackResolved(admin, id, false)
+    expect(await countOpenFeedback(admin)).toBe(3)
   })
 
   it('takes five from a person in 24 hours, and no more', async () => {
@@ -252,7 +334,7 @@ describe('rule 2: a person reads their own rows', () => {
     await setStepDone(member, first.id, true)
 
     expect(await ownOf(member)).toMatchObject([
-      { slug: 'iowa-city', role: 'member' },
+      { slug: 'iowa-city', access: 'member' },
       {
         slug: 'town-halls',
         membership: 'member',
@@ -525,7 +607,7 @@ describe('rule 6: who reads a profile', () => {
   })
 
   it('tells admins alone where somebody outside the hub stands', async () => {
-    for (const standing of ['onboarded', 'invited', 'applied', 'signed_up'] as const) {
+    for (const standing of ['invited', 'applied', 'signed_up'] as const) {
       await prisma.user.update({ where: { id: applicant.id }, data: { standing } })
       expect(await getProfile(admin, applicant.id)).toMatchObject({ outside: standing })
       // Not the lead of the stream they applied to, who reads their profile.
@@ -554,21 +636,21 @@ describe('rule 6: who reads a profile', () => {
 
     // Not the stream, a project; Iowa City led by another; the hidden team for admins alone.
     expect((await getProfile(stranger, member.id))?.teams).toEqual([
-      { name: 'Ames', slug: community.slug, kind: 'local_community', role: 'member' },
-      { name: 'Iowa City', slug: 'iowa-city', kind: 'local_group', role: 'member' },
-      { name: 'Comms', slug: national.slug, kind: 'national_team', role: 'trial' },
+      { name: 'Ames', slug: community.slug, kind: 'local_community', access: 'member' },
+      { name: 'Iowa City', slug: 'iowa-city', kind: 'local_group', access: 'member' },
+      { name: 'Comms', slug: national.slug, kind: 'national_team', access: 'trial' },
     ])
     expect((await getProfile(admin, member.id))?.teams.map((team) => team.name)).toContain('Secret')
     expect((await getProfile(stranger, otherLead.id))?.teams).toMatchObject([
-      { name: 'Iowa City', role: 'lead' },
-      { name: 'Comms', role: 'member' },
+      { name: 'Iowa City', access: 'lead' },
+      { name: 'Comms', access: 'member' },
     ])
     // One's own also has the applications that wait.
     expect((await getProfile(member, member.id))?.teams).toContainEqual({
       name: 'Events',
       slug: applied.slug,
       kind: 'national_team',
-      role: 'applied',
+      access: 'applied',
     })
   })
 
@@ -1405,9 +1487,10 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       applications: 1,
       steps: 2,
       tasks: 0,
+      roles: 0,
       projects: [],
     })
-    // A team's projects go with it, by name, ended and hidden ones too.
+    // A team's projects go with it, by name, ended and hidden ones too, and its roles (rule 53).
     await createGroup({ kind: 'collab', name: 'Flyering', teamId: localGroup.id, hidden: true })
     await createGroup({
       kind: 'collab',
@@ -1415,11 +1498,13 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       teamId: localGroup.id,
       ended: 'done',
     })
+    await prisma.role.create({ data: { groupId: localGroup.id, name: 'Host' } })
     expect((await getManaged(admin, { slug: 'iowa-city' }))?.removal).toEqual({
       members: 1,
       applications: 0,
       steps: 0,
       tasks: 0,
+      roles: 1,
       projects: ['Door knocking', 'Flyering'],
     })
     // Its own lead manages it, and is told nothing: only admins remove.
@@ -1697,9 +1782,9 @@ describe('rule 15: everyone in the hub connects their own Discord, and nobody el
     expect(await prisma.user.count({ where: { discordUserId: { not: null } } })).toBe(0)
   })
 
-  it('gives roles on the server to whom a human let in alone, whatever else they are in', async () => {
-    // A stream without application of before v2 is a listed quest: it carries a role from
-    // its first Save (Spec 17), and kept the members who joined it, whom nobody vetted.
+  it('gives Discord roles on the server to whom a human let in alone, whatever else they are in', async () => {
+    // A stream without application of before v2 is a listed quest: it carries a Discord role
+    // from its first Save (Spec 17), and kept the members who joined it, whom nobody vetted.
     const open = await createGroup({ ...OPEN_QUEST, discordRoleId: 'role-open' })
     await prisma.group.update({ where: { id: localGroup.id }, data: { discordRoleId: 'role-g' } })
     const roles = async (standing: Person['standing'], n: number) => {
@@ -1856,7 +1941,9 @@ describe('rule 17: an admin joins a stream or a national team at once, without a
     await createGroup({ ...VACANCY, slug: 'media' })
     await createGroup({ ...OPEN_QUEST, slug: 'share-the-video' })
     await createGroup({ ...GET_STARTED, slug: 'getting-started' })
-    for (const slug of ['media', 'share-the-video', 'getting-started', 'no-such-group']) {
+    // Nor a template, which nobody is in, also where it was joined by application (rule 30).
+    await createGroup({ kind: 'collab', byApplication: true, template: true, slug: 'rally' })
+    for (const slug of ['media', 'share-the-video', 'getting-started', 'rally', 'no-such-group']) {
       expect(await admitAdmin(admin, slug)).toBeNull()
     }
     expect((await getGroup(admin, 'share-the-video'))?.canJoin).toBe(false)

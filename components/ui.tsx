@@ -438,12 +438,12 @@ export function Folded({
 
 /**
  * People by name, each opening their profile: a project's or a team's members. `note` says
- * what one of them is there: "lead".
+ * what one of them is there: "lead"; `more` follows it: a team member's roles.
  */
 export function PersonList({
   people,
 }: {
-  people: { id: string; name: string; href: string; note?: string }[]
+  people: { id: string; name: string; href: string; note?: string; more?: ReactNode }[]
 }) {
   return (
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-4 gap-y-2.5 text-[15px]">
@@ -460,6 +460,7 @@ export function PersonList({
               {person.name}
             </Link>
             {person.note && <span className="text-muted"> · {person.note}</span>}
+            {person.more && <span className="text-muted"> · {person.more}</span>}
           </span>
         </li>
       ))}
@@ -510,7 +511,10 @@ export function ManageRow({
   )
 }
 
-/** How many applications wait, on Manage and on a lead's card (Spec 18); none when none. */
+/**
+ * How many applications wait, on Manage, a lead's card and the admins' "Applications" (Spec 18,
+ * 19), and how many feedbacks are open, on the admins' "Feedback"; none when none.
+ */
 export function WaitingCount({ count, label = false }: { count: number | null; label?: boolean }) {
   if (!count) return null
   return (

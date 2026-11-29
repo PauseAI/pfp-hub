@@ -11,6 +11,7 @@ import { prisma } from '@/data/prisma'
 import { COMMUNITY_QUESTION } from '@/lib/applications'
 import { dayOfDate, hubToday } from '@/lib/days'
 import { eventDayLabel } from '@/lib/format'
+import { slugOf } from '@/lib/manage'
 import { INTERESTS } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
 import {
@@ -30,6 +31,12 @@ export const DOMAIN = 'seed.example'
 export const emailOf = (key: PersonKey) => `${key}@${DOMAIN}`
 
 /**
+ * The id of one of the seed's roles, from its team's address and its name ("comms-press-officer"),
+ * so that its page has an address the walkthrough can name; a role made in the hub has a uuid.
+ */
+export const roleId = (team: string, name: string) => `${team}-${slugOf(name)}`
+
+/**
  * Whom to sign in as, and what their hub shows: the prototype's six states first, then what
  * it does not show (Spec 22). An item that adds a state adds its person here.
  */
@@ -40,7 +47,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'active',
     'laura',
-    'some weeks in: created the Asheville group (forming), trial team member of Comms, waits on Community engagement, a project of her own that waits to be listed',
+    'some weeks in: created the Asheville group (forming), trial team member of Comms, where she is Newsletter editor with Diane, waits on Community engagement, a project of her own that waits to be listed',
   ],
   ['month-end', 'hannah', 'as active, and her trial month is over'],
   ['accepted-nearby', 'marcus', 'just accepted; the Asheville group (forming) is 4 miles away'],
@@ -51,9 +58,9 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   ],
   ['invited', 'gloria', 'was in the Madison group before the switch: one button lets her in'],
   [
-    'before-switch',
+    'let-in',
     'peter',
-    'answered the onboarding before the switch: he completes his profile and is in; a team member of the Greenville group, which he applied to then (a local group is joined with one click since 2026-11-28)',
+    'answered the onboarding before the switch, and was let in without applying, as everyone who had was on 2026-11-29: his profile lacks the interests, which "Tell us about yourself" asks for; a team member of the Greenville group, which he applied to then',
   ],
   [
     'rejected',
@@ -69,12 +76,12 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'team-lead',
     'alicia',
-    'leads the Community engagement team: two applications wait, and Nadia is a trial team member',
+    'leads the Community engagement team: two applications wait, Nadia is a trial team member, and it has no roles yet',
   ],
   [
     'group-lead',
     'walt',
-    'leads the Greenville group, which Peter is in from outside the hub; his flyer for county fairs has ended',
+    'leads the Greenville group, which Peter is in; his flyer for county fairs has ended',
   ],
   [
     'creator',
@@ -89,7 +96,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'admin',
     'renee',
-    'an admin: in Applications waits one of every kind (to the hub, to become a member, to list a project, to become an established group, to lead one); three direct links; Add to the hub',
+    'an admin: in Applications waits one of every kind (to the hub, to become a member, to list a project, to become an established group, to lead one); three direct links; Add to the hub; the roles of the Comms team and of the Madison group in their Manage',
   ],
 ]
 
@@ -231,6 +238,18 @@ export async function seed(): Promise<void> {
       },
     })
     teams[team.slug] = id
+    // Its roles (rule 53), each held by members of it, or open.
+    for (const role of team.roles ?? []) {
+      await prisma.role.create({
+        data: {
+          id: roleId(team.slug, role.name),
+          groupId: id,
+          name: role.name,
+          description: role.text,
+          holders: { create: (role.holders ?? []).map((key) => ({ userId: people[key] })) },
+        },
+      })
+    }
   }
 
   const projects: Record<string, string> = {}
@@ -427,8 +446,8 @@ export async function seed(): Promise<void> {
     ],
   })
 
-  // Feedback (/feedback, for admins): one of each kind, one of them from an applicant, and one
-  // sent before the form asked its kind (Spec 21.1).
+  // Feedback (/feedback, for admins): one of each kind, one of them from an applicant, one
+  // sent before the form asked its kind (Spec 21.1), and one the admin resolved (rule 18).
   await prisma.feedback.createMany({
     data: [
       {
@@ -457,6 +476,15 @@ export async function seed(): Promise<void> {
         text: 'Where do I find the sign-up sheet for the county fair?',
         page: '/g/greenville',
         createdAt: ago(20),
+      },
+      {
+        userId: people.laura,
+        kind: 'problem',
+        text: 'Mark done did nothing the first time I pressed it; the second time it worked.',
+        page: '/projects/movie-night',
+        createdAt: ago(4),
+        resolvedAt: ago(3),
+        resolvedById: admin,
       },
     ],
   })

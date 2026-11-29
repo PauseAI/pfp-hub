@@ -44,10 +44,9 @@ export async function requirePerson(): Promise<Person> {
 /**
  * The signed-in person, who is in the hub, a trial member or a member (the project ",create
  * hub v2", Spec 6): what every page behind acceptance starts with. Everybody else is sent to
- * their way in: whoever is invited to the page with its one button, and whoever answered the
- * onboarding of before v2 to the same page, which asks them to complete their profile, each
- * leading on to the page they asked for; whoever has signed up or applied to the application,
- * which is the waiting page once it is sent. Notes the day of the visit, once a day (Spec 16).
+ * their way in: whoever is invited to the page with its one button, which leads on to the page
+ * they asked for; whoever has signed up or applied to the application, which is the waiting
+ * page once it is sent. Notes the day of the visit, once a day (Spec 16).
  */
 export async function requireInHub(): Promise<Person> {
   const person = await requirePerson()

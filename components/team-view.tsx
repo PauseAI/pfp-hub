@@ -1,26 +1,26 @@
 import Link from 'next/link'
+import { Fragment } from 'react'
 import { leaveGroup } from '@/app/projects/actions'
 import type { Person } from '@/data/people'
 import type { ProjectCard as Project } from '@/data/projects'
-import type { TeamPage } from '@/data/teams'
+import type { RoleName, TeamPage } from '@/data/teams'
 import { discordOn, LOCAL_ORGANIZING } from '@/lib/discord'
-import { env } from '@/lib/env'
 import { firstNameOf, membersLabel, milesLabel } from '@/lib/format'
 import { isLocal, TEAM_KINDS } from '@/lib/kinds'
 import {
   becomeGroupPath,
-  groupInvitePath,
   groupPath,
   managePath,
   profilePath,
+  rolePath,
   teamProjectPath,
 } from '@/lib/links'
 import { DiscordNotice } from './discord'
 import { HubFrame } from './hub-frame'
-import { DiscordBar, InvitePeople, Leave, Pending } from './joining'
+import { DiscordBar, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
 import { ProjectCard } from './project-card'
-import { GroupStatus, JoinTeam, RoleBadge } from './team-card'
+import { GroupStatus, JoinTeam, AccessBadge } from './team-card'
 import {
   Block,
   button,
@@ -46,15 +46,28 @@ import {
 // group, to whoever has connected Discord, the channel of everyone who organizes locally
 // (`LOCAL_ORGANIZING`), and the team's resources; its projects, all of them, for the members
 // of a forming group first the quest that comes with one, and for whoever is in the team
-// "Create team project" below them (Spec 21.4); who is in it, by what they are there. At the
-// foot, for a forming group's member its application to become established (Spec 15), and
-// Leave (rule 21). Beside the title, for whoever is in a local group, "Invite people", with its
-// invite link (rule 52; since 2026-11-29), as a project's creator has it. Whoever manages it gets Manage beside the link back, with the number of
-// applications that wait, and so does a forming group's member, who edits its description and
-// resources there (rule 39). What differs follows from the data (`TeamPage`): nothing here
-// asks who the person is.
+// "Create team project" below them (Spec 21.4); who is in it, by what they are there, each
+// with the roles they hold, and below them the roles nobody holds, each role opening its page
+// (rule 53; since 2026-11-29). At the foot, for a forming group's member its application to
+// become established (Spec 15), and Leave (rule 21). Whoever manages it gets Manage beside the
+// link back, with the number of applications that wait, and so does a forming group's member,
+// who edits its description and resources there (rule 39). What differs follows from the data
+// (`TeamPage`): nothing here asks who the person is. No page shows its invite link (rule 52;
+// since 2026-11-29).
 
 const NOTES = { lead: 'lead', member: undefined, trial: 'trial team member' }
+
+/** Roles by name, each a link to its page (rule 53), in the color of the line they stand in. */
+function RoleLinks({ team, roles }: { team: TeamPage; roles: RoleName[] }) {
+  return roles.map((role, index) => (
+    <Fragment key={role.id}>
+      {index > 0 && ', '}
+      <Link href={rolePath(team, role.id)} className="hover:underline" data-testid="role">
+        {role.name}
+      </Link>
+    </Fragment>
+  ))
+}
 
 export function TeamView({
   person,
@@ -104,22 +117,11 @@ export function TeamView({
         badge={
           <>
             <GroupStatus kind={team.kind} />
-            <RoleBadge role={team.role} />
+            <AccessBadge access={team.access} />
             <HiddenBadge hidden={team.hidden} />
           </>
         }
-        action={
-          !inside ? (
-            <JoinTeam team={team} />
-          ) : (
-            team.invites && (
-              <InvitePeople
-                link={`${env.BETTER_AUTH_URL}${groupInvitePath(team)}`}
-                label="Link to this group"
-              />
-            )
-          )
-        }
+        action={!inside && <JoinTeam team={team} />}
       >
         <MetaList>
           <MetaItem>{TEAM_KINDS[team.kind]}</MetaItem>
@@ -144,7 +146,7 @@ export function TeamView({
             <span data-testid="size">{membersLabel(team.size)}</span>
           </MetaItem>
         </MetaList>
-        {team.role === 'applied' && <Pending slug={team.slug} reviewer={team.lead?.name} />}
+        {team.access === 'applied' && <Pending slug={team.slug} reviewer={team.lead?.name} />}
         <DiscordNotice status={discord} />
       </PageHead>
 
@@ -193,13 +195,19 @@ export function TeamView({
 
       <Block title="Members" testId="members">
         <PersonList
-          people={team.members.map(({ id, name, role }) => ({
+          people={team.members.map(({ id, name, access, roles }) => ({
             id,
             name,
             href: profilePath(id),
-            note: NOTES[role],
+            note: NOTES[access],
+            more: roles.length > 0 && <RoleLinks team={team} roles={roles} />,
           }))}
         />
+        {team.openRoles.length > 0 && (
+          <p className="mt-4 text-[15px] text-muted" data-testid="open-roles">
+            Open roles: <RoleLinks team={team} roles={team.openRoles} />
+          </p>
+        )}
       </Block>
 
       {team.becoming === 'open' && (

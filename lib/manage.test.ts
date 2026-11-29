@@ -8,11 +8,13 @@ import {
   forMembers,
   isSlug,
   mark,
+  NEW_ROLE_TEXT,
   projectSettingsOf,
   readContent,
   readKind,
   readNewSettings,
   readResult,
+  readRole,
   readSettings,
   readStep,
   readTask,
@@ -98,6 +100,18 @@ describe('readContent', () => {
     expect(all.filter((group) => fieldsOf(group).includes('zip'))).toEqual([LOCAL_GROUP, COMMUNITY])
     expect(fieldsOf(NATIONAL_TEAM)).not.toContain('instructions')
     expect(fieldsOf(QUEST)).toContain('instructions')
+    // A template keeps nothing for members, which nobody is in (rule 30), and asks nothing of
+    // applicants, as nobody applies to it, also where it was joined by application (both since
+    // 2026-11-29); its form reads none of it: what it has stays as it is.
+    const notOfTemplates = ['instructions', 'expectations', 'questions']
+    for (const project of [QUEST, added('collab', true)]) {
+      const template = { ...project, template: true }
+      expect(fieldsOf(template)).toEqual(['name', 'commitment', 'description', 'resources'])
+      for (const field of notOfTemplates) {
+        expect(editedFieldsOf({ ...template, manages: true })).not.toContain(field)
+        expect(readContent(template, form(typed))).not.toHaveProperty(field)
+      }
+    }
     // Of those, Manage sets apart what is the members' alone: a project's resources everyone
     // who opens it reads (rule 31), a team's its members (rule 40).
     expect(forMembers('quest')).toEqual(['instructions'])
@@ -602,6 +616,51 @@ describe('readTask', () => {
     const none: string[] = []
     expect(readTask(form({ title: 'Book a room', steps: 'Pick\nOrder' }), none)).not.toBeNull()
     expect(none).toEqual([])
+  })
+})
+
+describe('readRole (rule 53; since 2026-11-29)', () => {
+  it('reads a role’s form: its name, its text, and whose box is ticked', () => {
+    const sent = form({
+      name: ' Press  officer ',
+      description: '\r\n## Reports to\r\n\r\nDiane\r\n',
+    })
+    for (const holder of ['walt', 'diane', 'walt', ' ']) sent.append('holder', holder)
+    // Its holders once each, sorted, as the form's mark has them.
+    expect(readRole(sent)).toEqual({
+      name: 'Press officer',
+      description: '## Reports to\n\nDiane',
+      holders: ['diane', 'walt'],
+    })
+    // No box ticked: it is open.
+    expect(readRole(form({ name: 'Press officer' }))).toEqual({
+      name: 'Press officer',
+      description: '',
+      holders: [],
+    })
+  })
+
+  it('tells from its mark whether its holders were changed', () => {
+    const sent = form({ name: 'Press officer', 'was.holders': mark('diane,walt') })
+    for (const holder of ['walt', 'diane']) sent.append('holder', holder)
+    expect(changed(readRole(sent)!, sent)).toEqual({ name: 'Press officer', description: '' })
+    sent.append('holder', 'caleb')
+    expect(changed(readRole(sent)!, sent)).toMatchObject({ holders: ['caleb', 'diane', 'walt'] })
+  })
+
+  it('refuses one without a name, saying so', () => {
+    const why: string[] = []
+    expect(readRole(form({ name: ' ', description: 'Answers reporters.' }), why)).toBeNull()
+    expect(why).toEqual(['The name is empty.'])
+  })
+
+  it('starts a new role’s text with the four things a role says, a heading each', () => {
+    expect(NEW_ROLE_TEXT.split(/\n+/)).toEqual([
+      '## About the role',
+      '## Reports to',
+      '## Accountabilities and objectives',
+      '## Resources and people to know',
+    ])
   })
 })
 

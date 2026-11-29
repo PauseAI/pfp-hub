@@ -109,7 +109,7 @@ function enterBy(
       select: { id: true, groupId: true, createdById: true },
     })
     if (!link) return null
-    const outside = ['signed_up', 'onboarded', 'invited', 'applied'] as const
+    const outside = ['signed_up', 'invited', 'applied'] as const
     const entered = await enterHub(tx, userId, [...outside], link.id)
     const inside = entered || (await tx.user.count({ where: { id: userId, ...IN_HUB } })) > 0
     if (!inside || !link.groupId) return { to: null }

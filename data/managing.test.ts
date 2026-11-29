@@ -27,6 +27,7 @@ import type { Person } from './people'
 import { prisma } from './prisma'
 import { setStepDone } from './progress'
 import {
+  createTemplate,
   endProject,
   getProject,
   listEnrolling,
@@ -144,12 +145,12 @@ beforeEach(async () => {
 
 describe('rule 44: whoever manages a team makes a trial team member a team member', () => {
   it('lets its lead, and an admin: the same rights, and the word changes', async () => {
-    expect((await getTeam(trial, 'comms'))?.role).toBe('trial')
+    expect((await getTeam(trial, 'comms'))?.access).toBe('trial')
     const listed = await listMembers(lead, comms.id)
     expect(listed?.find(({ id }) => id === trial.id)?.trial).toBe(true)
     expect(listed?.find(({ id }) => id === teamMember.id)?.trial).toBe(false)
     expect(await makeTeamMember(lead, comms.id, trial.id)).toBe(true)
-    expect((await getTeam(trial, 'comms'))?.role).toBe('member')
+    expect((await getTeam(trial, 'comms'))?.access).toBe('member')
     expect((await membership(trial, comms))?.status).toBe('member')
     // Once more: there is no trial team member to make one of.
     expect(await makeTeamMember(lead, comms.id, trial.id)).toBe(false)
@@ -423,6 +424,7 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
       await updateSettings(admin, merch.id, { listed: true, recommended: 2, template: false }),
     ).toEqual({ kind: 'collab', slug: 'merch', template: false })
     expect(await row(merch)).toMatchObject({ listed: true, recommended: 2, template: false })
+    expect(await prisma.membership.count({ where: { groupId: merch.id } })).toBe(2)
     expect((await listProjects(stranger)).recommended.map(({ slug }) => slug)).toEqual(['merch'])
     expect(await getManaged(admin, { slug: 'merch' })).toMatchObject({
       listed: true,
@@ -430,15 +432,17 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
     })
 
     // Where its page now is, which Save leads to: a template's is below /templates/ (since
-    // 2026-11-28), also where its Template was not changed.
-    expect(
-      await updateSettings(admin, merch.id, {
-        listed: false,
-        recommended: null,
-        template: true,
-        templateLine: 'Template for a merch table',
-      }),
-    ).toEqual({ kind: 'collab', slug: 'merch', template: true })
+    // 2026-11-28), also where its Template was not changed. Nobody is in a template (rule 30):
+    // its creator and its helper have left it first (since 2026-11-29).
+    for (const person of [creator, helper])
+      expect(await leave(person, 'merch', 'member')).not.toBeNull()
+    const made = await updateSettings(admin, merch.id, {
+      listed: false,
+      recommended: null,
+      template: true,
+      templateLine: 'Template for a merch table',
+    })
+    expect(made).toEqual({ kind: 'collab', slug: 'merch', template: true })
     expect(await row(merch)).toMatchObject({
       listed: false,
       recommended: null,
@@ -467,6 +471,7 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
   })
 
   it('never lists a team’s project, and sets none of them for a quest nobody joins', async () => {
+    await leave(teamMember, 'newsletter', 'member')
     await updateSettings(admin, teamProject.id, {
       listed: true,
       recommended: 1,
@@ -548,6 +553,7 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
 
   it('lists no template and recommends none, and keeps what it had for when it is none again', async () => {
     await updateSettings(admin, merch.id, { listed: true, recommended: 2 })
+    await prisma.membership.deleteMany({ where: { groupId: merch.id } })
     await updateSettings(admin, merch.id, { template: true })
     // Since 2026-11-29: whatever a template's Manage sends of them is not written.
     await updateSettings(admin, merch.id, { listed: false, recommended: null })
@@ -561,11 +567,138 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
   it('takes a request that waits away when an admin makes the project a template', async () => {
     // As ending it does (rule 35): a template is listed nowhere (since 2026-11-29).
     await requestListing(creator, 'merch')
+    await prisma.membership.deleteMany({ where: { groupId: merch.id } })
     await updateSettings(admin, merch.id, { template: true })
     expect(await prisma.request.count({ where: { groupId: merch.id } })).toBe(0)
     expect(await listGroupRequests(admin)).toEqual([])
     expect(await countAllWaiting(admin)).toBe(0)
     expect(await getProject(creator, 'merch')).toMatchObject({ template: true, listing: false })
+  })
+
+  it('makes no template of a project that somebody has a part in, and ends nothing (since 2026-11-29)', async () => {
+    // Nobody is in a template (rule 30). Merch has its creator and a helper, who is a manager
+    // and has an open task and a done one, and, joined by application, one who waits and one
+    // it rejected.
+    await prisma.group.update({ where: { id: merch.id }, data: { byApplication: true } })
+    expect(await applyTo(stranger, merch.id, 'Please')).not.toBeNull()
+    const rejected = await createMembership(third.id, merch.id, 'rejected', 'Me too')
+    await prisma.manager.create({ data: { userId: helper.id, groupId: merch.id } })
+    const [open, done] = await prisma.task.createManyAndReturn({
+      data: [
+        { groupId: merch.id, position: 1, title: 'Print', assigneeId: helper.id },
+        { groupId: merch.id, position: 2, title: 'Sell', assigneeId: helper.id, done: true },
+      ],
+    })
+    const memberships = () =>
+      prisma.membership.findMany({
+        where: { groupId: merch.id },
+        orderBy: { userId: 'asc' },
+        select: { userId: true, status: true },
+      })
+    const before = await memberships()
+    const inIt = async () => (await getManaged(admin, { slug: 'merch' }))?.inIt
+
+    // Refused whole: Admin's other values are not taken either, and everybody keeps their part.
+    expect(await inIt()).toEqual({ members: 2, applications: 1, tasks: 2 })
+    expect(
+      await updateSettings(admin, merch.id, {
+        slug: 'merch-template',
+        hidden: true,
+        template: true,
+        templateLine: 'Template for a merch table',
+      }),
+    ).toBe('has-people')
+    expect(await row(merch)).toMatchObject({
+      slug: 'merch',
+      hidden: false,
+      template: false,
+      templateLine: '',
+    })
+    expect(await memberships()).toEqual(before)
+    expect(await prisma.manager.count({ where: { groupId: merch.id } })).toBe(1)
+    expect(await prisma.task.findMany({ where: { groupId: merch.id } })).toMatchObject([
+      { id: open.id, assigneeId: helper.id, done: false },
+      { id: done.id, assigneeId: helper.id, done: true },
+    ])
+    expect(await countAllWaiting(admin)).toBe(1)
+
+    // Each counts alone: once its members have left, the application that waits; once it is
+    // decided, the task the helper did, which stays theirs (rule 38).
+    for (const person of [creator, helper]) await leave(person, 'merch', 'member')
+    expect(await inIt()).toEqual({ members: 0, applications: 1, tasks: 1 })
+    expect(await updateSettings(admin, merch.id, { template: true })).toBe('has-people')
+    const waiting = await membership(stranger, merch)
+    expect(await decide(admin, waiting!.id, 'rejected')).not.toBeNull()
+    expect(await inIt()).toEqual({ members: 0, applications: 0, tasks: 1 })
+    expect(await updateSettings(admin, merch.id, { template: true })).toBe('has-people')
+
+    // Nobody's: it is made a template, and the applications it rejected go with it, so that a
+    // template has no memberships (since 2026-11-29). Its creator manages it still.
+    await prisma.task.update({ where: { id: done.id }, data: { assigneeId: null, done: false } })
+    expect(await updateSettings(admin, merch.id, { template: true })).toEqual({
+      kind: 'collab',
+      slug: 'merch',
+      template: true,
+    })
+    expect(await prisma.membership.findUnique({ where: { id: rejected.id } })).toBeNull()
+    expect(await prisma.membership.count({ where: { groupId: merch.id } })).toBe(0)
+    expect(await getProject(creator, 'merch')).toMatchObject({
+      template: true,
+      membership: null,
+      canManage: true,
+    })
+    expect(await applyTo(stranger, merch.id, 'Again')).toBeNull()
+  })
+
+  it('lets an admin alone create a template, hidden, with nobody in it (since 2026-11-29)', async () => {
+    const PHONE_BANK = {
+      name: 'Phone bank',
+      kind: 'quest',
+      description: 'Call your senators.',
+      templateLine: 'Template for an evening of calls',
+      resources: 'The script',
+    } as const
+    const made = await createTemplate(admin, PHONE_BANK)
+    expect(made).toEqual({ kind: 'quest', slug: 'phone-bank', template: true })
+    expect(
+      await row({
+        id: (await prisma.group.findUniqueOrThrow({ where: { slug: 'phone-bank' } })).id,
+      }),
+    ).toMatchObject({
+      name: 'Phone bank',
+      description: 'Call your senators.',
+      templateLine: 'Template for an evening of calls',
+      resources: 'The script',
+      template: true,
+      hidden: true,
+      listed: false,
+      byApplication: false,
+      creatorId: admin.id,
+    })
+    // The same form sent twice makes one; a project of the same name is another.
+    expect(await createTemplate(admin, PHONE_BANK)).toEqual(made)
+    expect(await prisma.group.count({ where: { name: 'Phone bank' } })).toBe(1)
+    // Nobody is in it, its creator no member; its Manage is the admins', where its steps are
+    // added, and it shows to them alone until they show it (rule 14).
+    expect(await prisma.membership.count({ where: { group: { slug: 'phone-bank' } } })).toBe(0)
+    expect(await getManaged(admin, { slug: 'phone-bank' })).toMatchObject({
+      template: true,
+      hidden: true,
+      inIt: { members: 0, applications: 0, tasks: 0 },
+    })
+    expect((await listTemplates(admin)).find(({ slug }) => slug === 'phone-bank')).toMatchObject({
+      hidden: true,
+      manages: true,
+    })
+    expect(await getProject(admin, 'phone-bank')).toMatchObject({ template: true, way: null })
+    expect((await listTemplates(stranger)).map(({ slug }) => slug)).not.toContain('phone-bank')
+    expect(await getProject(stranger, 'phone-bank')).toBeNull()
+
+    // Nobody else creates one: a project's creator, a team's lead, a member of the hub.
+    for (const person of [creator, lead, stranger]) {
+      expect(await createTemplate(person, { ...PHONE_BANK, name: 'Mine' })).toBeNull()
+    }
+    expect(await prisma.group.count({ where: { name: 'Mine' } })).toBe(0)
   })
 
   it('settles a request that waits when an admin lists the project in Manage', async () => {
@@ -612,9 +745,12 @@ describe('rule 48: admins alone make a local community a local group', () => {
       byApplication: false,
       leadId: neighbor.id,
     })
-    expect(await getTeam(neighbor, 'asheville')).toMatchObject({ role: 'lead', canManage: true })
+    expect(await getTeam(neighbor, 'asheville')).toMatchObject({ access: 'lead', canManage: true })
     // Its members stay team members, and its creator manages it no more (rule 39).
-    expect(await getTeam(founder, 'asheville')).toMatchObject({ role: 'member', canManage: false })
+    expect(await getTeam(founder, 'asheville')).toMatchObject({
+      access: 'member',
+      canManage: false,
+    })
     expect(await getManaged(founder, { slug: 'asheville' })).toBeNull()
     expect((await getTeam(stranger, 'asheville'))?.members).toHaveLength(3)
     // Anyone still joins it with one click, a team member at once (since 2026-11-28), and
@@ -625,7 +761,7 @@ describe('rule 48: admins alone make a local community a local group', () => {
       kind: 'local_group',
       slug: 'asheville',
     })
-    expect((await getTeam(stranger, 'asheville'))?.role).toBe('member')
+    expect((await getTeam(stranger, 'asheville'))?.access).toBe('member')
   })
 
   it('does not accept one whose lead has left the community, or the hub', async () => {
@@ -677,8 +813,11 @@ describe('rule 48: admins alone make a local community a local group', () => {
     })
     expect(await requestOf('local_group', community)).toMatchObject({ status: 'accepted' })
     expect((await getTeam(founder, 'asheville'))?.becoming).toBeNull()
-    expect(await getTeam(third, 'asheville')).toMatchObject({ role: 'lead', canManage: true })
-    expect(await getTeam(founder, 'asheville')).toMatchObject({ role: 'member', canManage: false })
+    expect(await getTeam(third, 'asheville')).toMatchObject({ access: 'lead', canManage: true })
+    expect(await getTeam(founder, 'asheville')).toMatchObject({
+      access: 'member',
+      canManage: false,
+    })
     expect(await listMembers(admin, community.id)).toHaveLength(3)
   })
 
@@ -699,8 +838,8 @@ describe('rules 11 and 48: admins make a member a group’s lead in its Manage (
     expect(await setLead(admin, comms.id, trial.id)).toBe(true)
     expect(await row(comms)).toMatchObject({ leadId: trial.id })
     expect(await membership(trial, comms)).toMatchObject({ status: 'member', trial: false })
-    expect(await getTeam(lead, 'comms')).toMatchObject({ role: 'member', canManage: false })
-    expect(await getTeam(trial, 'comms')).toMatchObject({ role: 'lead', canManage: true })
+    expect(await getTeam(lead, 'comms')).toMatchObject({ access: 'member', canManage: false })
+    expect(await getTeam(trial, 'comms')).toMatchObject({ access: 'lead', canManage: true })
     // Whoever leads it already is its lead still.
     expect(await setLead(admin, comms.id, trial.id)).toBe(false)
     expect(await setLead(admin, comms.id, lead.id)).toBe(true)
@@ -885,13 +1024,13 @@ describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-
       trial: false,
       decidedById: admin.id,
     })
-    expect((await getTeam(stranger, 'comms'))?.role).toBe('member')
+    expect((await getTeam(stranger, 'comms'))?.access).toBe('member')
     expect(await names(admin, comms, 'strange')).toEqual([])
     // Once more: they are in it.
     expect(await addMember(admin, comms.id, stranger.id)).toBeNull()
     // A forming local group, and an established one, the same.
     expect(await addMember(admin, community.id, creator.id)).not.toBeNull()
-    expect((await getTeam(creator, 'asheville'))?.role).toBe('member')
+    expect((await getTeam(creator, 'asheville'))?.access).toBe('member')
     const greenville = await createGroup({
       kind: 'local_group',
       byApplication: false,
@@ -899,7 +1038,7 @@ describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-
       leadId: lead.id,
     })
     expect(await addMember(admin, greenville.id, helper.id)).not.toBeNull()
-    expect((await getTeam(helper, 'greenville'))?.role).toBe('member')
+    expect((await getTeam(helper, 'greenville'))?.access).toBe('member')
   })
 
   it('settles an application of theirs, waiting or rejected, as accepted by the admin', async () => {

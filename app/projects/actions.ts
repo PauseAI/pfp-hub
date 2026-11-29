@@ -9,6 +9,7 @@ import type { Person } from '@/data/people'
 import { setStepDone } from '@/data/progress'
 import {
   createProject as create,
+  createTemplate as makeTemplate,
   endProject as end,
   giveTaskBack as giveBack,
   setTaskDone,
@@ -18,19 +19,20 @@ import {
 import { listOwnCommunities } from '@/data/teams'
 import { COMMUNITY_QUESTION, notifyReviewers, readApplication } from '@/lib/applications'
 import { syncRolesLogged } from '@/lib/discord'
-import { forgetGroupInvite, groupInvite } from '@/lib/group-invite'
+import { forgetGroupInviteTo } from '@/lib/group-invite'
 import { tellAdminsOfRequest } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
-import { groupPath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
+import { groupPath, managePath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
 import { readResult } from '@/lib/manage'
-import { readProject } from '@/lib/projects'
+import { readProject, readTemplate } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
 import { lines, oneLine } from '@/lib/text'
 
 // What a volunteer does in a project or a team from its page (the project ",create hub v2",
 // Spec 12, 14; P 15, 17): join, apply, leave and withdraw; a step's done mark; a collab's
 // tasks; and, for a project, creating it (with the request to list it) and ending it; a later
-// request to list it is sent from its Manage (since 2026-11-29). What only a team has
+// request to list it is sent from its Manage (since 2026-11-29); and an admin's creating a
+// template, which the same form's pieces ask (since 2026-11-29). What only a team has
 // (creating a community, its application to become a local group) is app/teams/actions.ts.
 // Each changes what other pages show too (the cards of Projects): `revalidatePath` makes the
 // browser fetch every page afresh, also on the way back. A form with text that is not saved
@@ -48,18 +50,24 @@ export async function join(formData: FormData): Promise<void> {
   if (group) {
     // A member from here on: their Discord role begins, where the group carries one.
     after(() => syncRolesLogged(person.id))
-    if ((await groupInvite()) === group.slug) await forgetGroupInvite()
+    await forgetGroupInviteTo(group.slug)
   }
   revalidatePath('/', 'layout')
   redirect(group ? groupPath(group) : '/')
 }
 
-/** Join, which an admin has on what others apply to and they are no member of (rule 17). */
+/**
+ * Join, which an admin has on what others apply to and they are no member of (rule 17), below
+ * the top bar too, where it is done with an invitation to it (rule 52).
+ */
 export async function joinAsAdmin(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const group = await admitAdmin(person, oneLine(formData.get('slug')))
-  // A member from here on: their Discord role begins.
-  if (group) after(() => syncRolesLogged(person.id))
+  if (group) {
+    // A member from here on: their Discord role begins.
+    after(() => syncRolesLogged(person.id))
+    await forgetGroupInviteTo(group.slug)
+  }
   revalidatePath('/', 'layout')
   redirect(group ? groupPath(group) : '/')
 }
@@ -70,7 +78,8 @@ export async function joinAsAdmin(formData: FormData): Promise<void> {
  * cannot be sent because the person is in it or waits already (the same form sent twice), or
  * leads it, goes to that page as it is; one that it no longer takes (it has ended, say) comes
  * back as it was written. One to lead a local group keeps, among its answers, the local
- * community it names, if it is one of the person's (Spec 15).
+ * community it names, if it is one of the person's (Spec 15). One to a team whose invite link
+ * the person opened is done with that invitation, as Join is (rule 52).
  */
 export async function sendApplication(formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -88,7 +97,10 @@ export async function sendApplication(formData: FormData): Promise<void> {
     ? [...written.answers, { question: COMMUNITY_QUESTION, answer: community.name }]
     : written.answers
   const application = await applyTo(person, group.id, written.text, answers)
-  if (application) after(() => notifyReviewers(application))
+  if (application) {
+    after(() => notifyReviewers(application))
+    await forgetGroupInviteTo(group.slug)
+  }
   if (!application) {
     const now = await getGroup(person, group.slug)
     const there = now?.membership === 'pending' || now?.membership === 'member'
@@ -255,6 +267,22 @@ export async function createProject(formData: FormData): Promise<void> {
   if (read.list && !read.team) after(() => tellAdminsOfRequest('listing'))
   revalidatePath('/', 'layout')
   redirect(groupPath(project))
+}
+
+/**
+ * "Create template", on "Create a template" from Resources (rule 47; since 2026-11-29): the
+ * template exists, hidden, and its Manage opens, where its steps or tasks are added. Whoever is
+ * no admin (any more) finds what they typed to copy.
+ */
+export async function createTemplate(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const why: string[] = []
+  const read = readTemplate(formData, why)
+  if (!read) return sendBack(person, formData, why)
+  const template = await makeTemplate(person, read)
+  if (!template) return sendBack(person, formData, ['Only admins create templates.'])
+  revalidatePath('/', 'layout')
+  redirect(managePath(template))
 }
 
 /** "Set to Done" and "Set to Cancelled", below "End project" (rule 35): a past project. */

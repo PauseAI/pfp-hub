@@ -4,16 +4,19 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import {
+  addRole,
   addStep,
   addTask,
   getManaged,
   moveStep,
   moveTask,
   removeGroup,
+  removeRole,
   removeStep,
   removeTask,
   setLead,
   updateContent,
+  updateRole,
   updateSettings,
   updateStep,
   updateTask,
@@ -46,6 +49,8 @@ import {
   adminErrorsPath,
   groupPath,
   managePath,
+  roleFormPath,
+  rolePath,
   stepFormPath,
   stepPath,
   taskFormPath,
@@ -54,6 +59,7 @@ import {
   changed,
   editedFieldsOf,
   readContent,
+  readRole,
   readSettings,
   readStep,
   readTask,
@@ -64,15 +70,15 @@ import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
 // The actions of Manage (the project ",create hub v2", Spec 14.1). Who may do what is the
-// data-access module's (rules 10, 11 and 44 to 48). A form that is not saved, for what it
+// data-access module's (rules 10, 11, 44 to 48 and 53). A form that is not saved, for what it
 // holds or because its user may no longer change what it changes, comes back as it was sent,
 // saying why (`sendBack` in lib/kept.ts), and nothing has changed; the browser has checked
 // what it can before (components/form.tsx). Of a form that is saved, only what its user
 // changed is written (`changed`).
 //
 // Manage is one form, and every button in it saves what was typed before it does its own
-// part (moving a step or a task, opening a step's or a task's form, deciding an application,
-// ending the project): no button takes typed text away.
+// part (moving a step or a task, opening a step's, a task's or a role's form, deciding an
+// application, ending the project): no button takes typed text away.
 
 /**
  * Saves Manage's form: the content (of a local community, for its member who does not manage
@@ -81,7 +87,9 @@ import { oneLine } from '@/lib/text'
  * picks "Everyone (needs approval)" there to ask that it be listed (rule 34; since 2026-11-29,
  * in place of "List it for everyone" at the foot of its page). Returns where the group now is;
  * a form that cannot be saved goes back to Manage, saying why: of what admins set, each value
- * that was not taken, in Admin.
+ * that was not taken, in Admin (an address that is taken, a Discord channel, and since
+ * 2026-11-29 Template of a project that somebody has a part in, which leaves all of Admin as
+ * it was: rule 47).
  */
 async function save(formData: FormData): Promise<GroupPlace> {
   const person = await requireInHub()
@@ -260,6 +268,52 @@ export async function deleteTask(formData: FormData): Promise<void> {
   const group = await removeTask(person, oneLine(formData.get('task')))
   revalidatePath('/', 'layout')
   redirect(group ? `${managePath(group)}#tasks` : '/')
+}
+
+/** A role's line in the list, or "Add a role" (rule 53): on to that role's form, or a new one's. */
+export async function openRole(roleId: string, formData: FormData): Promise<void> {
+  const group = await save(formData)
+  redirect(roleFormPath(group, oneLine(roleId) || undefined))
+}
+
+/**
+ * Save, of a role's form (rule 53): back to Manage's roles, where the next one is added, or,
+ * of a role whose form Edit on its page opened (`from`), to that page. Giving a role emails
+ * nobody, and changes no Discord role.
+ */
+export async function saveRole(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const group = await getManaged(person, { id: oneLine(formData.get('group')) })
+  if (!group) return sendBack(person, formData, [NO_LONGER])
+  const roleId = oneLine(formData.get('role'))
+  const fromPage = oneLine(formData.get('from')) === 'page'
+  const why: string[] = []
+  const role = readRole(formData, why)
+  if (!role) return sendBack(person, formData, why)
+  const saved = roleId ? await updateRole(person, roleId, changed(role, formData)) : null
+  const added = !roleId && (await addRole(person, group.id, role))
+  if (!saved && !added) return sendBack(person, formData, [roleNotSaved(group, roleId)])
+  revalidatePath('/', 'layout')
+  redirect(saved && fromPage ? rolePath(saved, roleId) : `${managePath(saved ?? group)}#roles`)
+}
+
+/**
+ * Why a role's form that is sound saved nothing (rule 53): its user manages the team no more,
+ * the role is gone, or somebody it was given to has left the team meanwhile, whose box the form
+ * that comes back no longer has.
+ */
+function roleNotSaved(group: ManagedGroup, roleId: string): string {
+  if (!group.manages) return NO_LONGER
+  if (roleId && !group.roles.some(({ id }) => id === roleId)) return 'This role has been removed.'
+  return 'Somebody you gave it to is no longer in the team.'
+}
+
+/** Remove, in a role's form: back to Manage's roles. */
+export async function deleteRole(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const group = await removeRole(person, oneLine(formData.get('role')))
+  revalidatePath('/', 'layout')
+  redirect(group ? `${managePath(group)}#roles` : '/')
 }
 
 /** "Add a member", below a team's members, for admins (rule 51): on to its page. */

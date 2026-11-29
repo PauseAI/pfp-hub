@@ -7,7 +7,7 @@ import { AccountFoot, ANSWERS_NOTICE, ApplicationFields, WhoSees } from '@/compo
 import type { Person } from '@/data/people'
 import { entersWithoutApplying, inHub } from '@/data/rules'
 import { EVENTS_URL } from '@/lib/links'
-import { hasAnswers } from '@/lib/profile'
+import { hasProfile } from '@/lib/profile'
 import { requirePerson } from '@/lib/session'
 import { sendAnswers } from './actions'
 
@@ -16,11 +16,11 @@ import { sendAnswers } from './actions'
 // page, each with Sign out and Delete account at its foot and nothing of the hub around it.
 // Name and ZIP code came with the signup, so they are not asked again. Whoever was rejected
 // finds the form filled in with what they sent. What was sent can be neither read nor changed
-// while it waits. Whoever answered the onboarding of before v2 does not apply: `/join` asks
-// them to complete their profile (Spec 11).
+// while it waits. Whoever is invited does not apply: `/join` lets them in (Spec 11).
 //
-// For whoever is in the hub without the application's answers (Spec 8), the same questions
-// are behind the callout on Projects, as "Tell us about yourself", until they are answered.
+// For whoever is in the hub without the answers their profile shows (Spec 8; `hasProfile`),
+// the same questions but the one on events are behind the callout on Projects, as "Tell us
+// about yourself", until they are answered (since 2026-11-29: before, the one on events too).
 //
 // A form that comes back keeps the box to commit as it was sent (`committed`).
 export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
@@ -29,7 +29,7 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
   if (entersWithoutApplying(person)) redirect('/join')
   if (person.standing === 'applied') return <Waiting person={person} />
   const inside = inHub(person)
-  if (inside && hasAnswers(person)) redirect('/')
+  if (inside && hasProfile(person)) redirect('/')
 
   return (
     <HubFrame person={person} tab={inside ? 'projects' : undefined}>
@@ -40,7 +40,7 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
         notice={error ? ANSWERS_NOTICE : undefined}
         testId="application"
       >
-        <ApplicationFields person={person} />
+        <ApplicationFields person={person} events={!inside} />
         {!inside && (
           <div className="flex flex-col gap-1.5 border-l-4 border-red pl-3">
             <CheckBox
@@ -56,7 +56,9 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
             </Note>
           </div>
         )}
-        <WhoSees answers="what you answer here, except on our events" />
+        <WhoSees
+          answers={inside ? 'what you answer here' : 'what you answer here, except on our events'}
+        />
         <FormActions>
           <button className={button.primary} data-testid="apply">
             {inside ? 'Save' : 'Apply'}

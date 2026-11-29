@@ -76,6 +76,19 @@ export const taskStepOrder = [
   { id: 'asc' },
 ] satisfies Prisma.TaskStepOrderByWithRelationInput[]
 
+/** A team's roles by name, wherever they are listed (rule 53): nothing reorders them. */
+export const roleOrder = [
+  { name: 'asc' },
+  { id: 'asc' },
+] satisfies Prisma.RoleOrderByWithRelationInput[]
+
+/**
+ * Rule 53: who holds a role is a member of its team. `ending` (data/memberships.ts) takes a
+ * role from whoever is one no more, and a read asks it all the same, as `MANAGED` does of a
+ * project's managers.
+ */
+export const HOLDS = { membership: { status: 'member' } } satisfies Prisma.RoleHolderWhereInput
+
 /**
  * The places of a list of ids, in order, once `id` has moved one place up (`by` -1) or down
  * (1); null where it is at that end already, or not in the list. They come sorted by id, so
