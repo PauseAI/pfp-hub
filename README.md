@@ -9,6 +9,7 @@ People for a Pause volunteer hub, version 2: a Next.js app with Prisma on Postgr
 1. `main` is the live hub: every merge deploys (Deploy). Nothing is pushed to it: work reaches it by `CLAUDE.md`, rule 7. The branch `v2`, on which version 2 was built, is merged and gets nothing more.
 2. Local work needs no secret and touches no service: without `RESEND_API_KEY` emails are printed to the server's log, without the `DISCORD_*` values Discord is off, and the tests run Discord against a fake. A command reaches production (Railway, its database, B2, Resend, MailerLite, the volunteers' Discord server) only with values of `~/.config/pfp-hub/.env`: give a command the ones this file names for it and no others, and start no local server with any of them, which would mail people, change Discord roles and write to MailerLite and the backup bucket.
 3. Every person in the seed and in the tests is invented.
+4. No command overwrites what somebody changed in the hub: whatever writes a text into production (a template's, a project's, a team's, Resources'; through the database or a form) first reads what stands there, and where that is not the text it means to replace, it writes nothing there and asks (since 2026-11-29; the vault's item "stop Claude runs from overwriting people's edits in the hub").
 
 ## Run it locally
 
