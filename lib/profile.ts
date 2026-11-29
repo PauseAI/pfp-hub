@@ -15,15 +15,15 @@ export const HOURS: Record<Hours, string> = {
 }
 
 /**
- * Where someone in the hub stands, as People and a profile say it beside their name (P 20): an
- * admin, whose rights are a member's and more, is "Admin" in place of it (Spec 16).
+ * Where someone in the hub stands, as a list of people and a profile say it beside their name
+ * (P 20): an admin, whose rights are a member's and more, is "Admin" in place of it (Spec 16).
  */
 export const STANDINGS = { trial: 'Trial member', member: 'Member', admin: 'Admin' } as const
 
 /**
  * What someone would like to help with (P 11.2), in the application's order: picked there,
- * changed on the profile, shown on People. `users.interests` holds the keys; a key that is no
- * longer here shows nowhere.
+ * changed and shown on the profile, and what the map's people are filtered by. `users.interests`
+ * holds the keys; a key that is no longer here shows nowhere.
  */
 export const INTERESTS = {
   local_group: 'Starting or joining a local group',

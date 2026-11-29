@@ -13,15 +13,17 @@ scripts/seeding.ts) with a link from `npm run sign-in-link`.
 
 This is what holds for any page (the project ",create hub v2", Spec 22): everyone can sign in; each of their pages
 answers, has the hub's frame and the link to the privacy page, and raises no console error; and each is
-screenshotted. An item that builds a page adds it to PAGES, for whoever has it, and what the page has to show to
+screenshotted, a page of the map on a desktop screenful by screenful, as someone scrolling sees it: its map stays in
+place. An item that builds a page adds it to PAGES, for whoever has it, and what the page has to show to
 `checks`. Whoever is in the hub has the frame's tabs on every page, and nobody else has (Spec 6); whoever is signed in
 has the feedback button; every page has the switch between light and dark in its top bar, which is pressed once; a
 sign-in link's button says "Apply now" where the application follows. Then `story` goes the way into the hub, saved
 for real: applying, feedback from the waiting page, an admin's Accept, the invitation's one button, a direct link
 signed in and signed out, and one that turns away whoever was rejected or taken out, the request at the end of the
 trial month, the past applications, taking a person out. `people`
-goes People and profiles and Resources (Spec 14.5, 16): the filters, a profile from People and an admin's, Edit, an
-admin's view of a profile, and an admin's Edit of Resources: a section, a resource, moved. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
+goes the map's people, profiles and Resources (Spec 14.5, 16; the map's Spec, People): the two filters, a profile from
+the map's list and an admin's, Edit, an admin's view of a profile, and an admin's Edit of Resources: a section, a
+resource, moved. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
 done, a report, a task taken, its steps ticked, which keeps what was typed of its result, and done on its page with where
 its result is, and given back, with that to copy, an application with its creator's questions and its Withdraw,
 Leave, a template's old addresses below /projects/, which lead below /templates/, a project created from a template by
@@ -48,7 +50,11 @@ step, which a volunteer neither sees nor makes. And
 `journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
 in its form. A local group's invite link is opened signed out, before acceptance (and offered once in) and in the
 hub, where it is declined and then joined from the bar below the top bar; a national team's leads from that bar to its
-application. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
+application. Last, `the_map` goes over the map (the vault's task "add a events and groups map", Spec) with the mouse,
+the finger and the keyboard: what the mouse says over a shape, a click that zooms and Back, "Skip the map" and where
+the focus goes after a selection, the switch to the shading and back, a row of the panel and its crumbs, "Show more",
+the old address of People, a member without a ZIP code who adds one and joins the local group nearby from the map, and
+the page without scripts. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
 the device's light or dark mode until someone presses its switch: run it once with --dark as well.
 """
@@ -85,15 +91,23 @@ OUTSIDE = {"new", "waiting", "invited", "rejected"}
 # Who has signed up and not applied, of the states in `CAST`: a sign-in link's button says "Apply now" (Spec 6).
 APPLY_NOW = {"new", "rejected"}
 
+# The rally at the Capitol, one of the two events in person of the calendar's fixture (lib/luma-fixture.ics), which a
+# local run has on whatever day it runs (lib/luma.ts): its view of the map is at its id.
+RALLY_DC = "evt-jWZWY9w5JPHRVBe"
+
 # The pages each of the seed's people opens, by their state in `CAST`; "*" is everyone's: `/` opens Projects for
 # whoever is in the hub, and leads everybody else to their way in (the application, the waiting page, the page with
-# the one button). Projects, Teams, People and Resources are v2's (P 14 to 21), and so are Manage and the admins' pages
-# (Spec 14.1, 18, 19).
+# the one button). Projects, Teams and Resources are v2's (P 14 to 21), and so are Manage and the admins' pages
+# (Spec 14.1, 18, 19); the map stands where v2's People stood (the vault's task "add a events and groups map", Spec):
+# the US in dots and shaded, a state, a district, and each kind of point (one's own with a local group nearby, without
+# one and with an event nearby, a town area, a local group, an event), the people's filters and all of the people.
 PAGES = {
     "*": ["/"],
     "new": ["/me/delete"],
     "accepted": [
-        "/people",
+        "/map",
+        "/map/you",
+        "/map/nm",
         "/me",
         "/projects/browse",
         "/projects/get-started",
@@ -118,12 +132,20 @@ PAGES = {
         "/projects/movie-night/tasks",
         "/teams",
         "/teams/asheville",
+        "/map/you",
+        "/map/groups/asheville",
+        "/map/nc-11",
     ],
     "active": [
         "/me",
         "/me/edit",
         "/teams",
-        "/people",
+        "/map",
+        "/map?people=58",
+        "/map?shade=1",
+        "/map/nc?shade=1",
+        "/map/nc?interests=local_group&hours=from_2_to_5",
+        "/map/places/asheville-nc",
         "/resources",
         "/resources/comms-strategy",
         "/resources/materials",
@@ -186,8 +208,11 @@ PAGES = {
     ],
     "group-lead": ["/me", "/teams/greenville", "/manage/greenville"],
     "manager": ["/projects/movie-night", "/manage/movie-night", "/projects/movie-night/tasks"],
+    "no-zip": ["/map"],
     "admin": [
-        "/people",
+        "/map",
+        "/map/you",
+        f"/map/events/{RALLY_DC}",
         "/resources",
         "/resources/edit",
         "/resources/edit/resource",
@@ -291,25 +316,7 @@ def checks(w, state, path):
         expect(w.tid("link-does")).to_have_text(
             [re.compile(r"^enrolls in Meet your representative · through "), "Ended", "Its last day has passed"]
         )
-    if path == "/people":
-        # Spec 16: everyone in the hub, nearest first, never an email address; Discord names to whoever has connected.
-        expect(w.tid("person").first).to_be_visible()
-        expect(w.page.get_by_text("@seed.example")).to_have_count(0)
-        if state == "accepted":
-            expect(w.tid("discord-name")).to_have_count(0)
-        else:
-            expect(w.tid("discord-name").first).to_be_visible()
-        if state == "active":
-            expect(w.tid("person").first.get_by_test_id("place")).to_contain_text("Asheville, NC")
-        # Spec 16: an admin is "Admin" in place of "Member", and a team's lead says what kind of team they lead.
-        def stamp(name):
-            return w.tid("person").filter(has_text=name).get_by_test_id("standing")
-
-        if state != "admin":
-            expect(stamp("Renee Calloway")).to_have_text("Admin")
-        expect(stamp("Walt Hensley")).to_have_text("Member · Group lead")
-        expect(stamp("Diane Kowalski")).to_have_text("Member · Team lead")
-        expect(stamp("Curtis Odom")).to_have_text("Member")
+    map_checks(w, state, path)
     if path == "/me":
         expect(w.tid("email")).to_have_count(0)
         if state == "group-lead":
@@ -414,6 +421,260 @@ def checks(w, state, path):
         frame.wait_for_function(
             "Math.abs(innerHeight - Math.ceil(document.body.getBoundingClientRect().height)) <= 1"
         )
+
+
+# So many miles, as the map's panel says them: "1,650 mi".
+MILES = re.compile(r"([\d,]+) mi\b")
+
+# The parts of the map's panel that are there, by their test ids, in the order they stand in.
+PANEL_PARTS = """(panel) => {
+    const parts = ['crumbs', 'your-town', 'point-card', 'counts', 'signed-up', 'near-you', 'add-zip', 'map-groups-list',
+        'map-nothing', 'map-events-list', 'map-people', 'map-below', 'map-towns-list']
+    return [...panel.querySelectorAll('[data-testid]')].map((part) => part.dataset.testid)
+        .filter((id) => parts.includes(id))
+}"""
+
+
+def map_checks(w, state, path):
+    """The map (the vault's task "add a events and groups map", Spec), as the seed's people meet it: what stands on the
+    map and in its panel, in the panel's order, for each kind of view. The seed has 22 members, Joy without a ZIP code
+    among them, in 14 town areas, four people who signed up and are not in the hub, four local groups, and the
+    fixture's three events, two of them in person."""
+    if not path.startswith("/map"):
+        return
+    view, shaded = path.split("?")[0], "shade=1" in path
+    chart, panel, title = w.tid("map"), w.tid("map-panel"), w.page.locator("#map-title")
+
+    def marks(kind):
+        return chart.locator(f"[data-testid^={kind}-]")
+
+    def numbers(*pairs):
+        """The panel's large numbers, each with what it counts below it."""
+        expect(w.tid("counts").locator("dd")).to_have_text([str(number) for number, _ in pairs])
+        expect(w.tid("counts").locator("dt")).to_have_text([counted for _, counted in pairs])
+
+    def parts(*expected):
+        found = panel.evaluate(PANEL_PARTS)
+        assert found == list(expected), f"{path}: the panel has {found}"
+
+    # Tabs and pages: under the tab Map, where People stood, and the feedback button is its mark alone.
+    expect(w.tid("tab-map")).to_have_attribute("aria-current", "page")
+    expect(w.tid("feedback-button")).to_have_text("")
+    # People by name, never an email address.
+    expect(w.page.get_by_text("@seed.example")).to_have_count(0)
+    # The map, 3 and 4: every local group and every event in person, in every view; a dot for each town area with a
+    # member, and with the shading the viewer's own alone.
+    expect(marks("group")).to_have_count(4)
+    expect(marks("event")).to_have_count(2)
+    expect(marks("dot")).to_have_count((0 if state == "no-zip" else 1) if shaded else 14)
+    # "You" is the viewer's own dot, which opens their own view; whoever has no ZIP code has none.
+    own = chart.locator("[data-testid^=dot-].is-you")
+    if state == "no-zip":
+        expect(own).to_have_count(0)
+        expect(w.tid("you-mark")).to_have_count(0)
+    else:
+        expect(own).to_have_attribute("href", re.compile(r"^/map/you(\?|$)"))
+        expect(own).to_have_attribute("aria-label", re.compile(r"^You: .+: \d+ members?$"))
+        expect(w.tid("you-mark")).to_have_count(1)
+    # The map, 6: the ring of 50 miles in a point's view alone.
+    point = view.startswith(("/map/you", "/map/places/", "/map/groups/", "/map/events/"))
+    expect(w.tid("ring")).to_have_count(1 if point else 0)
+    # The map, 4: the switch, and with the shading the legend's scale with the value at each end.
+    expect(w.tid("shade-toggle" if shaded else "show-dots")).to_have_attribute("aria-current", "true")
+    expect(w.tid("shade-scale")).to_have_count(1 if shaded else 0)
+    if shaded:
+        expect(w.tid("shade-scale")).to_have_text("0.0210+members per million residents")
+    # Access and privacy, 4: a person's miles in steps of 5, and never under 5.
+    rows = w.tid("map-person")
+    for row in rows.all_inner_texts():
+        for miles in MILES.findall(row):
+            assert int(miles.replace(",", "")) % 5 == 0 and miles != "0", f"{path}: {row!r}"
+
+    if view == "/map":
+        # The panel, the US: its numbers, with how many signed up below, smaller (the members and the four who are
+        # not in the hub); one row to the viewer's own view, or to their ZIP code; the local groups, each with Join
+        # or what the viewer is in it; the events, the online one too; the people; the states by members.
+        expect(title).to_have_text("United States")
+        parts("counts", "signed-up", "add-zip" if state == "no-zip" else "near-you", "map-groups-list",
+              "map-events-list", "map-people", "map-below")  # fmt: skip
+        numbers((22, "members"), (4, "local groups"))
+        expect(w.tid("signed-up")).to_have_text("26 signed up")
+        expect(marks("state")).to_have_count(51)
+        expect(marks("district")).to_have_count(0)
+        groups, events = w.tid("map-group"), w.tid("map-event")
+        expect(groups).to_have_count(4)
+        expect(events).to_have_count(3)
+        expect(events.first).to_contain_text("Online")
+        expect(events.first.get_by_test_id("rsvp")).to_have_text("RSVP on Luma")
+        expect(events.first.get_by_test_id("rsvp")).to_have_attribute("href", re.compile(r"^https://luma\.com/"))
+        expect(w.tid("create-community")).to_have_count(0)
+        states = w.tid("map-below").get_by_test_id("map-area")
+        expect(w.tid("map-below").locator("h2")).to_have_text("States")
+        expect(states.first).to_have_text("North CarolinaMembers: 6")
+        carried = "?shade=1" if shaded else ""
+        if state == "no-zip":
+            # Without a ZIP code: asked for one, nothing is so many miles from her, and every group has Join.
+            expect(w.tid("add-zip")).to_have_attribute("href", "/me/edit")
+            expect(panel).not_to_have_text(MILES)
+            expect(groups.get_by_test_id("join")).to_have_count(4)
+        else:
+            expect(w.tid("near-you")).to_have_text("See what’s near you")
+            expect(w.tid("near-you")).to_have_attribute("href", "/map/you" + carried)
+            expect(rows.first).to_contain_text("You")
+        if "people=" in path:
+            # People, 1, 2 and 4: every member, nearest first, whoever has no ZIP code last; an admin is "Admin" in
+            # place of "Member", and a team's lead says what kind of team they lead (Spec 16).
+            expect(rows).to_have_count(22)
+            expect(w.tid("show-more")).to_have_count(0)
+            expect(rows.first).to_contain_text("Laura Whitfield")
+            expect(rows.last).to_contain_text("Joy Pruitt")
+            expect(rows.last).not_to_have_text(MILES)
+            far = [int(miles.replace(",", "")) for row in rows.all_inner_texts() for miles in MILES.findall(row)]
+            assert len(far) == 20 and far == sorted(far), far
+
+            def stamp(name):
+                return rows.filter(has_text=name).get_by_test_id("standing")
+
+            expect(stamp("Renee Calloway")).to_have_text("Admin")
+            expect(stamp("Walt Hensley")).to_have_text("Member · Group lead")
+            expect(stamp("Diane Kowalski")).to_have_text("Member · Team lead")
+            expect(stamp("Curtis Odom")).to_have_text("Member")
+        else:
+            expect(rows).to_have_count(8)
+            expect(w.tid("show-more")).to_have_text("Show 14 more")
+            expect(w.tid("show-more")).to_have_attribute("href", "/map?" + ("shade=1&" if shaded else "") + "people=58")
+        if state == "active":
+            # Nearest her first: the group she is in says so, in place of Join.
+            expect(groups.first).to_contain_text("Asheville for a Pause")
+            expect(groups.first).to_contain_text("Forming · Asheville, NC · 4 mi from you · 4 members")
+            expect(groups.first.get_by_test_id("badge")).to_have_text("Team member")
+            expect(groups.get_by_test_id("join")).to_have_count(3)
+        if state == "admin":
+            expect(events.last).to_contain_text("United States Capitol · 2 mi from you")
+        if shaded:
+            # A state with members is filled, by its members per million residents, which its link says too; one
+            # without stays plain land.
+            expect(chart.get_by_test_id("state-NC").locator("path")).to_have_attribute("style", re.compile("color-mix"))
+            expect(chart.get_by_test_id("state-NC")).to_have_attribute("aria-label", "North Carolina: 6 members · 0.54 per million")
+            expect(chart.get_by_test_id("state-TX").locator("path")).not_to_have_attribute("style", re.compile("."))
+            expect(chart.get_by_test_id("state-NC")).to_have_attribute("href", "/map/nc?shade=1")
+    if view == "/map/nm":
+        # The panel, a state: its name under the crumb, the same numbers, then what is there: here one member.
+        expect(title).to_have_text("New Mexico")
+        parts("crumbs", "counts", "signed-up", "map-nothing", "map-people", "map-below", "map-towns-list")
+        expect(w.tid("crumbs").locator("a")).to_have_text(["United States"])
+        numbers((1, "member"), (0, "local groups"))
+        expect(w.tid("signed-up")).to_have_text("1 signed up")
+        expect(w.tid("map-nothing")).to_have_text("No local groups or events here yet.")
+        expect(marks("district")).to_have_count(3)
+        expect(w.tid("map-below").locator("h2")).to_have_text("Districts")
+        expect(w.tid("map-below").get_by_test_id("map-area").first).to_have_text("NM-1Members: 1")
+        expect(w.tid("map-areas-empty")).to_have_text("No members yet: NM-2, NM-3")
+        expect(w.tid("map-towns-list").get_by_test_id("map-area")).to_have_text(["AlbuquerqueMembers: 1"])
+    if view == "/map/nc":
+        expect(title).to_have_text("North Carolina")
+        parts("crumbs", "counts", "signed-up", "map-groups-list", "map-nothing", "map-people", "map-below",
+              "map-towns-list")  # fmt: skip
+        numbers((6, "members"), (1, "local group"))
+        expect(w.tid("map-nothing")).to_have_text("No events here yet.")
+        expect(marks("district")).to_have_count(14)
+        if shaded:
+            # The state's districts are shaded too, and every link of the page keeps the shading.
+            expect(rows).to_have_count(6)
+            expect(chart.get_by_test_id("district-NC-11").locator("path")).to_have_attribute("style", re.compile("color-mix"))
+            expect(chart.get_by_test_id("district-NC-1").locator("path")).not_to_have_attribute("style", re.compile("."))
+            expect(w.tid("crumbs").locator("a")).to_have_attribute("href", "/map?shade=1")
+        else:
+            # People, 3: whoever has every interest picked, and at least the hours; both stay in the address, in
+            # the form and on every link of the page.
+            expect(rows.locator("a")).to_have_text(["Laura Whitfield", "Marcus Ellery", "Priya Raman"])
+            expect(w.tid("filter-hours")).to_have_value("from_2_to_5")
+            expect(w.tid("filter-interests").locator("input:checked")).to_have_value("local_group")
+            expect(w.tid("crumbs").locator("a")).to_have_attribute("href", "/map?interests=local_group&hours=from_2_to_5")
+    if view == "/map/nc-11":
+        # A district: no areas below it, and no towns.
+        expect(title).to_have_text("NC-11")
+        parts("crumbs", "counts", "signed-up", "map-groups-list", "map-nothing", "map-people")
+        expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "North Carolina"])
+        numbers((5, "members"), (1, "local group"))
+        expect(w.tid("map-group").get_by_test_id("join")).to_have_count(1)
+        expect(chart.get_by_test_id("district-NC-11")).to_have_attribute("aria-current", "page")
+    if view == "/map/you":
+        # The panel, a point, the viewer's own: "Near you" and the town, the members within 50 miles, the local
+        # groups there first, and where there is none "Create your local group", here alone; the events within 50
+        # miles, or the nearest one, marked.
+        expect(title).to_have_text("Near you")
+        parts("crumbs", "your-town", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people",
+              "map-towns-list")  # fmt: skip
+        expect(rows.first).to_contain_text("You")
+        expect(rows.first).not_to_have_text(MILES)
+        if state == "accepted":
+            expect(w.tid("your-town")).to_have_text("Albuquerque, NM")
+            numbers((1, "member within 50 miles"))
+            expect(w.tid("none-nearby")).to_have_text("No local group within 50 miles.")
+            expect(w.tid("create-community")).to_have_text("Create your local group")
+            expect(w.tid("create-community")).to_have_attribute("href", "/teams/new")
+            expect(w.tid("nearest-event")).to_have_text("None within 50 miles. Nearest:")
+            expect(w.tid("map-event")).to_have_count(1)
+        if state == "accepted-nearby":
+            expect(w.tid("your-town")).to_have_text("Asheville, NC")
+            numbers((6, "members within 50 miles"))
+            expect(w.tid("signed-up")).to_have_text("6 signed up")
+            expect(w.tid("map-group")).to_have_count(1)
+            expect(w.tid("map-group")).to_contain_text("Asheville for a Pause")
+            expect(w.tid("map-group")).to_contain_text("Forming · Asheville, NC")
+            expect(w.tid("map-group").get_by_test_id("join")).to_have_count(1)
+            expect(w.tid("create-community")).to_have_count(0)
+            expect(rows).to_have_count(6)
+            expect(w.tid("map-towns-list").get_by_test_id("map-area").first).to_have_text("Hendersonville, NCMembers: 3")
+        if state == "admin":
+            # The rally at the Capitol is within 50 miles of her: listed, not as the nearest one.
+            expect(w.tid("nearest-event")).to_have_count(0)
+            expect(w.tid("map-event")).to_have_count(1)
+            expect(w.tid("map-event")).to_contain_text("United States Capitol · 2 mi from you")
+            expect(w.tid("create-community")).to_be_visible()
+    if view == "/map/places/asheville-nc":
+        # A town area: its town and state; miles are from its centre here, the viewer's own too.
+        expect(title).to_have_text("Asheville, NC")
+        parts("crumbs", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people", "map-towns-list")
+        expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "North Carolina"])
+        numbers((6, "members within 50 miles"))
+        expect(chart.get_by_test_id("dot-asheville-nc")).to_have_attribute("aria-current", "page")
+        expect(w.tid("map-group").get_by_test_id("badge")).to_have_text("Team member")
+        expect(rows.first).to_contain_text("Asheville, NC · 5 mi")
+        expect(panel).not_to_contain_text("from you")
+        expect(w.tid("create-community")).to_have_count(0)
+    if view == "/map/groups/asheville":
+        # A local group: its name, which opens its page, Forming or Established, town, members, the first line of
+        # its description, Join; then the other groups within 50 miles.
+        expect(w.tid("group-page")).to_have_text("Asheville for a Pause")
+        expect(w.tid("group-page")).to_have_attribute("href", "/teams/asheville")
+        parts("crumbs", "point-card", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people",
+              "map-towns-list")  # fmt: skip
+        card = w.tid("point-card")
+        expect(card).to_contain_text("Forming · Asheville, NC")
+        expect(card).to_contain_text("4 members")
+        expect(card).to_contain_text("For anyone in or near Asheville.")
+        expect(card.get_by_test_id("join")).to_have_text("Join")
+        expect(w.tid("none-nearby")).to_have_text("No other local group within 50 miles.")
+        expect(chart.get_by_test_id("group-asheville")).to_have_attribute("aria-current", "page")
+    if view.startswith("/map/events/"):
+        # An event: title, day and time, venue, "RSVP on Luma"; then the other events within 50 miles, or the
+        # nearest one.
+        expect(title).to_have_text("Rally to Ban Recursive Self-Improvement")
+        parts("crumbs", "point-card", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people",
+              "map-towns-list")  # fmt: skip
+        expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "Washington, DC"])
+        card = w.tid("point-card")
+        expect(card).to_contain_text("United States Capitol, Washington, DC 20004 · 2 mi from you")
+        expect(card.get_by_test_id("rsvp")).to_have_text("RSVP on Luma")
+        expect(card.get_by_test_id("rsvp")).to_have_attribute("href", re.compile(r"^https://luma\.com/"))
+        expect(card.get_by_test_id("rsvp")).to_have_attribute("target", "_blank")
+        numbers((2, "members within 50 miles"))
+        expect(w.tid("none-nearby")).to_have_text("No local group within 50 miles.")
+        expect(w.tid("nearest-event")).to_be_visible()
+        expect(w.tid("map-event")).to_contain_text("Rally to ban RSI - New York")
+        expect(chart.get_by_test_id(f"event-{RALLY_DC}")).to_have_attribute("aria-current", "page")
 
 
 def projects_checks(w, state, path):
@@ -1337,7 +1598,23 @@ class Walk:
         # No field keeps the focus: its blue frame is no part of the page's colors.
         self.page.evaluate("document.activeElement?.blur(); window.scrollTo(0, 0)")
         self.page.wait_for_timeout(200)
-        self.page.screenshot(path=OUT / f"{self.width}-{self.shots[0]:03d}-{label}.png", full_page=True)
+        name = f"{self.width}-{self.shots[0]:03d}-{label}"
+        if self.width == "desktop" and self.tid("map").count():
+            # The map stays in place on a desktop while the page scrolls its panel past it, which a picture of the
+            # whole page does not show: a screenful each, every half screen down, as someone scrolling sees it, and as
+            # scripts/color_balance.py cuts a whole page.
+            screen = self.page.viewport_size["height"]
+            last = max(self.page.evaluate("document.documentElement.scrollHeight") - screen, 0)
+            tops = list(range(0, last + 1, screen // 2))
+            if tops[-1] < last:
+                tops.append(last)
+            for part, top in enumerate(tops, 1):
+                self.page.evaluate(f"window.scrollTo(0, {top})")
+                self.page.wait_for_timeout(100)
+                self.page.screenshot(path=OUT / f"{name}-{part}.png")
+            self.page.evaluate("window.scrollTo(0, 0)")
+            return
+        self.page.screenshot(path=OUT / f"{name}.png", full_page=True)
 
     def close(self):
         self.context.close()
@@ -1357,7 +1634,7 @@ def story(browser, width, options, shots, errors, emails):
     # A local group's invite link, opened before she is in, lets her into nothing (rule 52): she applies.
     new.goto("/teams/greenville/invite")
     expect(new.page).to_have_url(URL + "/apply")
-    new.goto("/people")
+    new.goto("/map")
     expect(new.page).to_have_url(URL + "/apply")
     new.tid("about").fill("I teach music in Tulsa.")
     new.tid("why").fill("My students.")
@@ -1496,7 +1773,7 @@ def story(browser, width, options, shots, errors, emails):
     expect(admin.tid("taken-out")).to_be_visible()
     expect(admin.tid("take-out")).to_have_count(0)
     out = walk("accepted-nearby")
-    out.goto("/people")
+    out.goto("/map")
     expect(out.page).to_have_url(URL + "/apply")
     expect(out.tid("tabs")).to_have_count(0)
     # Nor does a direct link let him in again for 30 days (rule 25).
@@ -1535,52 +1812,68 @@ def story(browser, width, options, shots, errors, emails):
 
 
 def people(browser, width, options, shots, errors, emails):
-    """People, profiles and Resources, saved for real (Spec 14.5, 16), on the seed as the pages above left it."""
+    """The map's people, profiles and Resources, saved for real (Spec 14.5, 16; the map's Spec, People), on the seed as
+    the pages above left it."""
 
     def walk(state):
         w = Walk(browser, width, options, shots, errors)
         w.sign_in(emails[state])
         return w
 
-    # The filters, a form that sends itself on every change (no Filter button), folded on a phone: whoever has every
-    # one of the interests picked, with at least the hours (Simon, 2026-11-29).
+    # The two filters of the map's people (the map's Spec, People, 3), drop-downs in the row of the list's title: a form
+    # that sends itself on every change (no Filter button), and they stay in the address: whoever has every one of the
+    # interests picked, with at least the hours (Simon, 2026-11-29).
     active = walk("active")
-    active.goto("/people")
-    if width == "phone":
-        expect(active.tid("filters")).to_be_hidden()
-        active.tid("filters-toggle").click()
+    active.goto("/map")
     expect(active.tid("filter")).to_have_count(0)
-    active.tid("filter-interests").get_by_text("Graphic design").click()
-    expect(active.page).to_have_url(URL + "/people?interests=design&hours=any")
-    expect(active.tid("person").filter(has_text="Mei Zhao")).to_have_count(1)
-    active.tid("filter-interests").get_by_text("Social media").click()
-    expect(active.page).to_have_url(URL + "/people?interests=social_media&interests=design&hours=any")
-    expect(active.tid("person").filter(has_text="Mei Zhao")).to_have_count(0)
-    rows = active.tid("person")
-    expect(rows.first).to_be_visible()
-    for row in rows.all():
-        expect(row.get_by_test_id("interests")).to_contain_text("Graphic design")
-        expect(row.get_by_test_id("interests")).to_contain_text("Social media")
-    active.tid("filter-interests").get_by_text("Social media").click()
-    active.tid("filter-hours").get_by_text("2 or more").click()
-    expect(active.page).to_have_url(URL + "/people?interests=design&hours=from_2_to_5")
-    expect(active.tid("people-count")).to_contain_text(" of ")
-    rows = active.tid("person")
-    expect(rows.first).to_be_visible()
-    for row in rows.all():
-        expect(row.get_by_test_id("interests")).to_contain_text("Graphic design")
-        expect(row).not_to_contain_text("1–2 hours")
-    active.shot("story-people-filtered")
-    # A row opens the profile, with the miles from the reader and no email address.
-    rows.first.get_by_role("link").click()
+    rows, interests = active.tid("map-person"), active.tid("filter-interests")
+
+    def listed(name):
+        return rows.filter(has_text=name)
+
+    interests.locator("summary").click()
+    interests.get_by_text("Graphic design").click()
+    expect(active.page).to_have_url(URL + "/map?interests=design&hours=any")
+    expect(listed("Mei Zhao")).to_have_count(1)
+    expect(listed("Priya Raman")).to_have_count(1)
+    expect(listed("Laura Whitfield")).to_have_count(0)
+    # The drop-down stays open while one picks.
+    expect(interests).to_have_attribute("open", "")
+    interests.get_by_text("Social media").click()
+    expect(active.page).to_have_url(URL + "/map?interests=social_media&interests=design&hours=any")
+    expect(listed("Mei Zhao")).to_have_count(0)
+    expect(listed("Priya Raman")).to_have_count(1)
+    expect(listed("Diane Kowalski")).to_have_count(0)
+    interests.get_by_text("Social media").click()
+    expect(active.page).to_have_url(URL + "/map?interests=design&hours=any")
+    if width == "desktop":
+        # Escape closes it, and gives the focus back to what opened it.
+        active.page.keyboard.press("Escape")
+        expect(interests.locator("summary")).to_be_focused()
+    else:
+        # A touch beside it closes it.
+        active.page.locator("#map-title").tap()
+    expect(interests).not_to_have_attribute("open", "")
+    active.tid("filter-hours").select_option("over_10")
+    expect(active.page).to_have_url(URL + "/map?interests=design&hours=over_10")
+    expect(active.tid("nobody")).to_have_text("Nobody matches these filters.")
+    active.tid("filter-hours").select_option("from_2_to_5")
+    expect(active.page).to_have_url(URL + "/map?interests=design&hours=from_2_to_5")
+    expect(listed("Mei Zhao")).to_have_count(1)
+    expect(listed("Priya Raman")).to_have_count(1)
+    active.shot("story-map-people-filtered")
+    # A row opens the profile, under the tab Map, with the miles from the reader, in steps of 5, and no email address.
+    listed("Priya Raman").get_by_role("link").click()
     expect(active.page).to_have_url(re.compile(r"/people/[0-9a-f-]{36}$"))
-    expect(active.tid("place")).to_contain_text("mi from you")
+    expect(active.tid("tab-map")).to_have_attribute("aria-current", "page")
+    expect(active.tid("back")).to_have_attribute("href", "/map")
+    expect(active.tid("place")).to_have_text(re.compile(r"\d*[05] mi from you$"))
     expect(active.tid("email")).to_have_count(0)
     expect(active.tid("take-out")).to_have_count(0)
     active.shot("story-profile")
     # An admin's profile says so beside the name, in place of "Member" (Spec 16).
-    active.goto("/people")
-    active.tid("person").filter(has_text="Renee Calloway").get_by_role("link").click()
+    active.goto("/map?people=58")
+    listed("Renee Calloway").get_by_role("link").click()
     expect(active.tid("page-head")).to_contain_text("Renee Calloway")
     expect(active.tid("standing")).to_have_text("Admin")
     active.shot("story-profile-of-an-admin")
@@ -1612,8 +1905,8 @@ def people(browser, width, options, shots, errors, emails):
 
     # An admin: the email address on a profile, and the way out of the hub; the old address leads there.
     admin = walk("admin")
-    admin.goto("/people")
-    admin.tid("person").filter(has_text="Carmen Ortiz").get_by_role("link").click()
+    admin.goto("/map?people=58")
+    admin.tid("map-person").filter(has_text="Carmen Ortiz").get_by_role("link").click()
     expect(admin.tid("email")).to_have_text("carmen@seed.example")
     expect(admin.tid("take-out")).to_be_visible()
     admin.shot("story-admin-profile")
@@ -1900,9 +2193,9 @@ def teams(browser, width, options, shots, errors, emails):
     expect(near.page).to_have_url(URL + "/teams/asheville")
     expect(near.tid("group-invite")).to_have_text(re.compile("You’re invited to join Asheville for a Pause."))
     near.shot("teams-group-invite")
-    near.goto("/people")
+    near.goto("/map")
     near.tid("group-invite-dismiss").click()
-    expect(near.page).to_have_url(URL + "/people")
+    expect(near.page).to_have_url(URL + "/map")
     expect(near.tid("group-invite")).to_have_count(0)
     near.goto("/teams/asheville/invite")
     near.tid("group-invite-join").click()
@@ -2468,7 +2761,7 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("step-button")).to_have_count(0)
     expect(admin.page.locator("textarea[name=resources]")).to_have_count(0)
     admin.page.locator("input[name=title]").fill("Tell us what you would do differently")
-    admin.tid("step-body").fill("Look up who near you went through it on [People](/people), and compare notes.")
+    admin.tid("step-body").fill("Look up who near you went through it on [the map](/map), and compare notes.")
     admin.page.locator("input[name=reportQuestion]").fill("What would you do differently next time?")
     admin.shot("manage-admin-step-form")
     admin.tid("save-step").click()
@@ -2485,7 +2778,7 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.page.locator("input[name=actionLabel]")).to_have_count(0)
     admin.goto("/projects/talk-to-friends/5")
     expect(admin.tid("step-action")).to_have_count(0)
-    expect(admin.tid("how-to").get_by_role("link", name="People")).to_have_attribute("href", "/people")
+    expect(admin.tid("how-to").get_by_role("link", name="the map")).to_have_attribute("href", "/map")
     admin.goto("/manage/get-started")
     admin.tid("open-step").last.click()
     expect(admin.tid("step-button")).to_be_visible()
@@ -2738,9 +3031,11 @@ def journey(browser, width, options, shots, errors, emails):
     expect(olivia.tid("yours").get_by_test_id("card-get-started")).not_to_contain_text("Start here")
     expect(olivia.tid("yours").get_by_test_id("card-local-organizing")).to_be_visible()
     olivia.shot("journey-projects")
-    # People, nearest first, and a profile from there.
+    # The map, where People's address leads: its people, nearest first, herself before them, and a profile from there.
     olivia.goto("/people")
-    olivia.tid("person").first.get_by_role("link").click()
+    expect(olivia.page).to_have_url(URL + "/map")
+    expect(olivia.tid("map-person").first.get_by_test_id("you-row")).to_have_text("You")
+    olivia.tid("map-person").nth(1).get_by_role("link").click()
     expect(olivia.page).to_have_url(re.compile(r"/people/[0-9a-f-]{36}$"))
     # A national team: her application, which its lead accepts.
     olivia.goto("/teams/community-engagement")
@@ -2803,6 +3098,144 @@ def journey(browser, width, options, shots, errors, emails):
     admin.close()
 
 
+def the_map(browser, width, options, shots, errors, emails):
+    """The map with the mouse, the finger and the keyboard (the vault's task "add a events and groups map", Spec), on
+    the seed as the pages above left it: so nothing here counts the hub's people. What each view shows of the seed is
+    `map_checks`."""
+
+    def walk(state):
+        w = Walk(browser, width, options, shots, errors)
+        w.sign_in(emails[state])
+        return w
+
+    # Alicia, in Tempe, with no local group near her.
+    lead = walk("team-lead")
+    lead.goto("/map")
+    chart, title, rows = lead.tid("map"), lead.page.locator("#map-title"), lead.tid("map-person")
+    if width == "desktop":
+        # The map, 5: the mouse over a state, a dot, a local group or an event says its name and its members; over
+        # one's own dot "You" as well.
+        tip = lead.tid("map-tip")
+        lead.tid("state-WY").hover()
+        expect(tip).to_be_visible()
+        expect(tip).to_have_text("Wyoming0 members")
+        chart.locator("[data-testid^=dot-].is-you").hover()
+        expect(tip).to_have_text(re.compile(r"^You · .+, AZ\d+ members?$"))
+        lead.tid("group-boise").hover()
+        expect(tip).to_have_text(re.compile(r"^Boise for a Pause(Forming|Established) local group · \d+ members?$"))
+        lead.tid(f"event-{RALLY_DC}").hover()
+        expect(tip).to_have_text(re.compile(r"^Rally to Ban Recursive Self-Improvement.+ · United States Capitol$"))
+        # The map, 2; The views, 1: a click on a state opens it, at an address of its own: the panel names it, the map
+        # draws its districts, and the keyboard's focus, which went with the link that was clicked, is on the
+        # panel's title. Back leads back.
+        lead.tid("state-WY").click()
+        expect(lead.page).to_have_url(URL + "/map/wy")
+        expect(title).to_have_text("Wyoming")
+        expect(title).to_be_focused()
+        expect(chart.get_by_test_id("district-WY-AL")).to_have_count(1)
+        expect(lead.tid("map-panel")).not_to_have_attribute("aria-busy", "true")
+        lead.page.go_back()
+        expect(lead.page).to_have_url(URL + "/map")
+        expect(title).to_have_text("United States")
+        # The keyboard: "Skip the map" shows with the focus alone, and leads past the map's links to the panel's
+        # title, where Tab goes on in the panel; Enter on a link of the map opens its view, the focus on the title.
+        skip = lead.tid("skip-map")
+        expect(skip).to_have_css("opacity", "0")
+        skip.focus()
+        expect(skip).to_have_css("opacity", "1")
+        lead.page.keyboard.press("Enter")
+        expect(title).to_be_focused()
+        lead.page.keyboard.press("Tab")
+        assert lead.page.evaluate("document.activeElement.closest('[data-testid=map-panel]') !== null")
+        lead.tid("state-CO").focus()
+        lead.page.keyboard.press("Enter")
+        expect(lead.page).to_have_url(URL + "/map/co")
+        expect(title).to_have_text("Colorado")
+        expect(title).to_be_focused()
+        lead.goto("/map")
+    # The map, 4: the switch to the shading, which every link of the page carries on, and back.
+    lead.tid("shade-toggle").click()
+    expect(lead.page).to_have_url(URL + "/map?shade=1")
+    expect(lead.tid("shade-scale")).to_be_visible()
+    # The panel, the US, 2: "See what's near you" opens her own view, with its ring.
+    lead.tid("near-you").click()
+    expect(lead.page).to_have_url(URL + "/map/you?shade=1")
+    expect(title).to_have_text("Near you")
+    expect(lead.tid("ring")).to_have_count(1)
+    lead.shot("map-near-you-shaded")
+    lead.tid("show-dots").click()
+    expect(lead.page).to_have_url(URL + "/map/you")
+    expect(lead.tid("shade-scale")).to_have_count(0)
+    # The crumbs lead up, and a row of the panel's lists opens its view: a phone's way to what is too small to tap.
+    lead.tid("crumbs").get_by_role("link", name="Arizona").click()
+    expect(lead.page).to_have_url(URL + "/map/az")
+    expect(title).to_have_text("Arizona")
+    lead.tid("map-below").get_by_test_id("map-area").first.get_by_role("link").click()
+    expect(lead.page).to_have_url(re.compile(r"/map/az-\d+$"))
+    expect(lead.tid("crumbs").locator("a")).to_have_text(["United States", "Arizona"])
+    lead.tid("crumbs").get_by_role("link", name="United States").click()
+    expect(lead.page).to_have_url(URL + "/map")
+    # People, 4: "Show … more" adds its rows in place, and the focus is on the first of them.
+    expect(rows).to_have_count(8)
+    lead.tid("show-more").click()
+    expect(lead.page).to_have_url(URL + "/map?people=58")
+    expect(rows.nth(8).get_by_role("link")).to_be_focused()
+    expect(lead.tid("show-more")).to_have_count(0)
+    # Tabs and pages, 1: what was People's address leads here, with its filters.
+    lead.goto("/people?interests=events&hours=from_5_to_10")
+    expect(lead.page).to_have_url(URL + "/map?interests=events&hours=from_5_to_10")
+    expect(lead.tid("filter-hours")).to_have_value("from_5_to_10")
+    lead.close()
+
+    # A member without a ZIP code (Terms, 1): her own view leads to the US's, which asks for one. With one, the map has
+    # her dot and her own view, and there she joins the local group nearby, the page's first job: its row then says
+    # what she is in it, and nothing offers her a group of her own.
+    joy = walk("no-zip")
+    joy.goto("/map/you?shade=1")
+    expect(joy.page).to_have_url(URL + "/map?shade=1")
+    joy.tid("add-zip").click()
+    expect(joy.page).to_have_url(URL + "/me/edit")
+    joy.page.locator("input[name=zip]").fill("53703")
+    joy.tid("save-profile").click()
+    expect(joy.page).to_have_url(URL + "/me")
+    joy.goto("/map")
+    expect(joy.tid("add-zip")).to_have_count(0)
+    expect(joy.tid("you-mark")).to_have_count(1)
+    joy.tid("near-you").click()
+    expect(joy.page).to_have_url(URL + "/map/you")
+    expect(joy.tid("your-town")).to_have_text("Madison, WI")
+    madison = joy.tid("map-group").filter(has_text="Madison for a Pause")
+    madison.get_by_test_id("join").click()
+    expect(joy.page).to_have_url(URL + "/teams/madison")
+    joy.goto("/map/you")
+    expect(madison.get_by_test_id("badge")).to_have_text("Team member")
+    expect(madison.get_by_test_id("join")).to_have_count(0)
+    expect(joy.tid("create-community")).to_have_count(0)
+    joy.shot("map-joined-from-the-map")
+    joy.close()
+
+    # Without scripts (The map, 2: everything clickable is a link): the server draws the same map, the filters have
+    # their button, and a state's link opens its view with them.
+    plain = browser.new_context(**options, java_script_enabled=False)
+    plain.add_cookies([{"name": "local-sign-in", "value": "off", "url": URL}])
+    page = plain.new_page()
+    link = npm("sign-in-link", "--", emails["active"])
+    page.goto(URL + link[link.index("/sign-in/link") :])
+    page.get_by_test_id("sign-in").click()
+    page.goto(URL + "/map")
+    expect(page.get_by_test_id("map").locator("[data-testid^=state-]")).to_have_count(51)
+    expect(page.get_by_test_id("you-mark")).to_have_count(1)
+    page.get_by_test_id("filter-interests").locator("summary").click()
+    page.get_by_test_id("filter-interests").get_by_text("Organizing events").click()
+    page.get_by_test_id("filter").click()
+    expect(page).to_have_url(URL + "/map?interests=events&hours=any")
+    page.get_by_test_id("state-WY").click()
+    expect(page).to_have_url(URL + "/map/wy?interests=events")
+    expect(page.locator("#map-title")).to_have_text("Wyoming")
+    expect(page.get_by_test_id("district-WY-AL")).to_have_count(1)
+    plain.close()
+
+
 def run(browser, width, options):
     cast = json.loads(npm("seed", "--", "--json"))
     unknown = set(PAGES) - {"*"} - {person["state"] for person in cast}
@@ -2860,6 +3293,7 @@ def run(browser, width, options):
     projects(browser, width, options, shots, errors, emails)
     manage(browser, width, options, shots, errors, emails)
     journey(browser, width, options, shots, errors, emails)
+    the_map(browser, width, options, shots, errors, emails)
 
     if errors:
         raise AssertionError(f"{width}: " + "; ".join(errors))

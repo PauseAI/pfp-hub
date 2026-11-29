@@ -7,8 +7,8 @@ import { HOURS, INTERESTS, STANDINGS, type Interest } from '@/lib/profile'
 import { placeOf } from '@/lib/zip'
 import { Icon, type IconName } from './icon'
 
-// What People and a profile say of a person in the same way (the project ",create hub v2",
-// Spec 16; P 20).
+// What a list of people (the map's) and a profile say of a person in the same way (the project
+// ",create hub v2", Spec 16; P 20).
 
 /** A person's circle: their initials, in a size the place sets. */
 export function Initials({ name, className }: { name: string; className: string }) {
@@ -111,8 +111,8 @@ function standingOf({ standing, isAdmin, leads }: Standing): string | null {
 }
 
 /**
- * On People, as a small red label: unframed, so that a row has about as much red as the blue
- * icons of its facts (a stamp's frame tripled it).
+ * In a list of people, as a small red label: unframed, so that a row has about as much red as
+ * the blue icon of its town (a stamp's frame tripled it).
  */
 export function StandingStamp({ person }: { person: Standing }) {
   const standing = standingOf(person)

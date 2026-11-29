@@ -53,7 +53,7 @@ export function townOfZip(zip: string): string | null {
 }
 
 /**
- * Where someone lives, as People and a profile say it (Spec 16): the town of their ZIP code and
+ * Where someone lives, as the map and a profile say it (Spec 16): the town of their ZIP code and
  * its state, "Asheville, NC"; the state alone where the ZIP code has no town (the country
  * between towns, a post office's boxes); null without either.
  */
@@ -103,16 +103,41 @@ export function nearestZip([lat, lon]: readonly number[], state: string): string
 }
 
 /**
- * Miles between two ZIP codes as the crow flies, from the middle of one area to the middle of
- * the other (Spec 9); null if either is in no region the Census knows.
+ * Where a ZIP code lies, as latitude and longitude: the internal point of its area, or of one
+ * without an area of its own the middle of its region; null in no region the Census knows.
  */
-export function milesBetween(zipA: string, zipB: string): number | null {
-  const a = centroids[zipA] ?? regionOf(zipA.slice(0, 3))
-  const b = centroids[zipB] ?? regionOf(zipB.slice(0, 3))
-  if (!a || !b) return null
+export function pointOfZip(zip: string): [lat: number, lon: number] | null {
+  const point = centroids[zip] ?? regionOf(zip.slice(0, 3))
+  return point ? [point[0], point[1]] : null
+}
+
+/** Miles between two spots, each a latitude and a longitude, as the crow flies. */
+export function milesApart(a: readonly number[], b: readonly number[]): number {
   const [latA, latB] = [radians(a[0]), radians(b[0])]
   const half =
     Math.sin((latB - latA) / 2) ** 2 +
     Math.cos(latA) * Math.cos(latB) * Math.sin(radians(b[1] - a[1]) / 2) ** 2
   return 2 * EARTH_RADIUS_MI * Math.asin(Math.sqrt(half))
+}
+
+/**
+ * Miles between two ZIP codes as the crow flies, from the middle of one area to the middle of
+ * the other (Spec 9); null if either is in no region the Census knows.
+ */
+export function milesBetween(zipA: string, zipB: string): number | null {
+  const [a, b] = [pointOfZip(zipA), pointOfZip(zipB)]
+  return a && b ? milesApart(a, b) : null
+}
+
+/**
+ * How far a person lives from a point (a latitude and a longitude), as every page says it (the
+ * vault's task "add a events and groups map", Spec, Access and privacy, 4): from the middle of
+ * their ZIP code area, in steps of 5 miles and never under 5, from the reader's own ZIP code as
+ * from any other point. To the mile, three changes of one's own ZIP code would pin another
+ * member's. A list of people is ordered by these miles, so that its order tells no more. Null
+ * where either is not known.
+ */
+export function personMiles(from: readonly number[] | null, zip: string | null): number | null {
+  const point = zip ? pointOfZip(zip) : null
+  return from && point ? Math.max(5, Math.round(milesApart(from, point) / 5) * 5) : null
 }

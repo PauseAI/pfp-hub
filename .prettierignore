@@ -6,6 +6,7 @@ package-lock.json
 lib/zip3-states.json
 lib/zip-centroids.json
 lib/zip-towns.json
+lib/map/
 lib/places.json
 *.md
 app/resources/comms-strategy/comms-strategy.html

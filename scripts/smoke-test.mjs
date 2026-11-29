@@ -351,7 +351,7 @@ async function main() {
   )
   for (const closed of [
     '/projects',
-    '/people',
+    '/map',
     '/me',
     '/projects/social-media',
     '/manage',
@@ -716,6 +716,38 @@ async function main() {
     oldTeam.status === 308 && oldTeam.headers.get('location') === '/teams/smoketown',
     `${oldTeam.status} ${oldTeam.headers.get('location')}`,
   )
+  // The map (the vault's task "add a events and groups map"), which stands where People stood:
+  // its pages are served from the image, with the shapes they draw and the local group at its
+  // town; the image has no events without `LUMA_CALENDAR_ICS`; and /people leads there for
+  // good, with its filters.
+  const map = await page('/map')
+  check(
+    'the map is served: the states, the person’s own dot, the local group, and no events',
+    map.status === 200 &&
+      map.html.includes('data-testid="state-IA"') &&
+      map.html.includes('data-testid="you-mark"') &&
+      map.html.includes('data-testid="near-you"') &&
+      map.html.includes('data-testid="group-smoketown"') &&
+      map.html.includes('No events here yet.') &&
+      !map.html.includes('data-testid="map-event"'),
+    map.status,
+  )
+  for (const [path, text] of [
+    ['/map/ia', 'data-testid="district-IA-1"'],
+    ['/map/ia-1', 'data-testid="district-IA-1"'],
+    ['/map/you', 'Near you'],
+    ['/map/groups/smoketown', 'data-testid="ring"'],
+    ['/map?shade=1', 'members per million residents'],
+  ]) {
+    const { status, html } = await page(path)
+    check(`${path} is served`, status === 200 && html.includes(text), status)
+  }
+  const people = await get('/people?interests=design', { cookie })
+  check(
+    '/people leads to the map for good, with its filters',
+    people.status === 308 && people.headers.get('location') === '/map?interests=design',
+    `${people.status} ${people.headers.get('location')}`,
+  )
   check(
     'an address nobody has answers 404',
     (await page('/projects/no-such-project')).status === 404,
@@ -951,7 +983,7 @@ async function main() {
     await get('/api/health', { cookie }),
     await get(`/join/${token}`, { cookie }),
     await get('/resources/comms-strategy/file', { cookie }),
-    await get('/people'),
+    await get('/map'),
   ].map(({ status }) => status)
   // A page read after them: once its note is there, theirs would be too.
   await get('/me', { cookie })

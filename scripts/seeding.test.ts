@@ -141,7 +141,36 @@ describe('the seed', () => {
     expect(await prisma.manager.findMany({ where: { userId: manager.id } })).toMatchObject([
       { groupId: manager.memberships.find((one) => one.group.slug === 'movie-night')?.groupId },
     ])
+    // A member without a ZIP code: the map asks her for one, and counts her for the US alone.
+    expect(await person('joy')).toMatchObject({ standing: 'member', zip: null, state: null })
     expect(await person('renee')).toMatchObject({ isAdmin: true, standing: 'member' })
+  })
+
+  it('has what the map shows: members in several towns and states, one without a ZIP code, and who only signed up', async () => {
+    await seed()
+    const inHub = { standing: { in: ['trial', 'member'] as ('trial' | 'member')[] } }
+    expect(await prisma.user.count({ where: inHub })).toBe(22)
+    expect(await prisma.user.count({ where: { ...inHub, zip: null } })).toBe(1)
+    const states = await prisma.user.groupBy({
+      by: ['state'],
+      where: { ...inHub, zip: { not: null } },
+    })
+    expect(states).toHaveLength(10)
+    // Signed up, with a confirmed address and a ZIP code, and not in the hub: the map's "signed
+    // up" counts them, and puts them on no dot.
+    expect(
+      await prisma.user.count({ where: { NOT: inHub, emailVerified: true, zip: { not: null } } }),
+    ).toBe(4)
+    // A forming and an established local group, each with the ZIP code its town area is found by.
+    const local = await prisma.group.groupBy({
+      by: ['kind'],
+      where: { kind: { in: ['local_community', 'local_group'] }, zip: { not: null } },
+      _count: true,
+    })
+    expect(local.map(({ kind, _count }) => [kind, _count]).sort()).toEqual([
+      ['local_community', 2],
+      ['local_group', 2],
+    ])
   })
 
   it('has one of every request waiting for the admins, and the direct links to look at', async () => {

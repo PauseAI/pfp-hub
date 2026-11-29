@@ -243,3 +243,316 @@ body {
     overflow-x: auto;
   }
 }
+
+/* The map (components/map-view.tsx; the vault's task "add a events and groups map"). Its colors
+   are the roles above: land is paper on the page's paper-2, members are ink (a dot, or an
+   area's shading, whose fill the map sets itself: lib/map-shapes.ts, `shadeFill`), the viewer's
+   own dot and its word "You" ink too, a local group red, an event blue, and what the mouse is
+   over a wash of blue. */
+@layer components {
+  .map-svg {
+    /* How many pixels a unit of the frame is while the whole US shows: the map measures it
+       once the browser runs it (components/map-view.tsx); until then, about what a window of
+       this width gives it, so that the marks hardly change size when it does. */
+    --ppu: 0.4;
+    @media (min-width: 640px) {
+      --ppu: 0.68;
+    }
+    @media (min-width: 1024px) {
+      --ppu: 0.72;
+    }
+    @media (min-width: 1280px) {
+      --ppu: 0.95;
+    }
+    @media (min-width: 1440px) {
+      --ppu: 1.07;
+    }
+    @media (min-width: 1680px) {
+      --ppu: 1.25;
+    }
+  }
+
+  /* A mark that stays as large on the screen whatever the zoom: drawn in pixels around 0 0,
+     moved to its spot (--x, --y, in the frame's units) and scaled back by the view (--u: how
+     wide the view is, in widths of the whole US, which the zoom sets on the svg as it moves). */
+  .map-px {
+    transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px))
+      scale(calc(var(--u) * var(--m, 1) / var(--ppu)));
+  }
+
+  .map-land,
+  .map-district {
+    fill: var(--color-paper);
+    stroke: var(--color-line-strong);
+    stroke-width: 0.75px;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  /* The state in view, below its districts. */
+  .map-under {
+    fill: var(--color-paper);
+    pointer-events: none;
+  }
+
+  /* Around the state in view its neighbours are faded: still land, still to click. */
+  .map-land.is-faded {
+    fill-opacity: 0.6;
+    stroke: var(--color-line-dashed);
+  }
+
+  .map-district {
+    stroke-width: 0.6px;
+  }
+
+  .map-district.is-selected {
+    fill: var(--color-blue-tint);
+    stroke: var(--color-ink);
+    stroke-width: 2px;
+  }
+
+  /* The state in view: its own outline, over its districts. */
+  .map-outline {
+    fill: none;
+    stroke: var(--color-ink);
+    stroke-width: 1.5px;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
+
+  /* The state or district the mouse is over: its shape again, above its neighbours' lines. */
+  .map-hover {
+    fill: var(--color-blue);
+    fill-opacity: 0.12;
+    stroke: var(--color-ink);
+    stroke-width: 1.5px;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
+
+  /* A state's two letters, a district's number. */
+  .map-code {
+    fill: var(--color-muted);
+    fill-opacity: 0.75;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-anchor: middle;
+    paint-order: stroke;
+    stroke: var(--color-paper);
+    stroke-width: 2.5px;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+
+  /* On the shading's fills the letters are ink on a paper edge. */
+  .is-shaded .map-code {
+    fill: var(--color-ink);
+    fill-opacity: 1;
+    stroke-width: 3px;
+  }
+
+  /* The 50 miles around the selected point, with a faint fill; a paper edge below keeps the
+     ring readable on dots and on the shading. */
+  .map-ring-under {
+    fill: none;
+    stroke: var(--color-paper);
+    stroke-opacity: 0.75;
+    stroke-width: 4px;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
+
+  .map-ring {
+    fill: var(--color-ink);
+    fill-opacity: 0.04;
+    stroke: var(--color-ink);
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+  }
+
+  /* What makes a small mark easier to hit than it is to see. */
+  .map-hit {
+    fill: transparent;
+  }
+
+  /* A place's dot: smaller on a small map, and larger the further the view is zoomed in
+     (--grow, which the zoom sets with --u), so that a town's few are seen where a town is all
+     the view holds. */
+  .map-spot {
+    --m: calc(clamp(0.7, var(--ppu), 1) * var(--grow));
+  }
+
+  .map-dot {
+    fill: var(--color-ink);
+    fill-opacity: 0.78;
+    stroke: var(--color-paper);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .map-spot.is-far .map-dot {
+    fill-opacity: 0.32;
+  }
+
+  /* The viewer's own dot (Spec, The map, 3): full ink, in a ring, wherever it is; the pill on
+     it says "You" (`map-flag is-you`, below). */
+  .map-spot.is-you .map-dot {
+    fill-opacity: 1;
+  }
+
+  .map-spot:hover .map-dot,
+  .map-spot:focus-visible .map-dot {
+    fill: var(--color-blue);
+    fill-opacity: 1;
+  }
+
+  /* The frame around the selected point's own mark, and around the viewer's own dot. */
+  .map-chosen {
+    fill: none;
+    stroke: var(--color-ink);
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .map-group {
+    fill: var(--color-red);
+    stroke: var(--color-paper);
+    stroke-width: 1.5px;
+  }
+
+  /* A forming local group: hollow. */
+  .map-group.is-open {
+    fill: var(--color-paper);
+    stroke: var(--color-red);
+    stroke-width: 2px;
+  }
+
+  .map-flag path {
+    fill: var(--color-blue);
+    stroke: var(--color-paper);
+    stroke-width: 1.5px;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+
+  .map-flag text {
+    fill: var(--color-paper);
+    font-size: 11px;
+    font-weight: 800;
+    pointer-events: none;
+  }
+
+  .map-flag.is-selected path {
+    stroke: var(--color-ink);
+  }
+
+  /* "You", on the viewer's own dot: a flag as an event's, in ink, whose tip ends at the dot. */
+  .map-flag.is-you path {
+    fill: var(--color-ink);
+  }
+
+  .map-flag.is-you:hover path,
+  .map-flag.is-you:focus-visible path {
+    fill: var(--color-ink-hover);
+  }
+
+  /* The whole US on a phone is too small for eight days and forty squares: where it has more
+     than a few marks (`is-crowded`), an event's flag is drawn there without its day, and a
+     local group's square smaller. The panel's lists say the rest. */
+  .map-flag .map-small {
+    display: none;
+  }
+
+  @media (max-width: 639px) {
+    .is-crowded .map-flag:not(.is-you) .map-day {
+      display: none;
+    }
+    .is-crowded .map-flag:not(.is-you) .map-small {
+      display: inline;
+    }
+    .is-crowded .map-mark {
+      --m: 0.7;
+    }
+  }
+
+  .map-mark:hover .map-group,
+  .map-mark:hover path,
+  .map-mark:focus-visible .map-group,
+  .map-mark:focus-visible path {
+    stroke: var(--color-ink);
+  }
+
+  .map-svg a:focus-visible {
+    outline: none;
+  }
+
+  /* A town's name beside its dot, with its members. */
+  .map-label {
+    fill: var(--color-ink);
+    font-size: 11.5px;
+    font-weight: 600;
+    paint-order: stroke;
+    stroke: var(--color-paper);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+
+  .map-label-count {
+    fill: var(--color-muted);
+    font-weight: 500;
+  }
+
+  /* The other insets, once the zoom has left the whole US. */
+  .map-gone {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* What fades while the map zooms (Spec, The map, 2): the districts of the state in view come,
+     its neighbours fade, the other insets go. Nothing moves for whoever asked for less motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    .map-fade-in {
+      animation: map-fade-in 0.6s ease-out both;
+    }
+    .map-gone {
+      animation: map-leave 0.3s ease-out both;
+    }
+    .map-dim {
+      animation: map-dim 0.5s ease-out both;
+    }
+    .map-undim {
+      animation: map-undim 0.5s ease-out both;
+    }
+  }
+}
+
+@keyframes map-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes map-leave {
+  from {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
+@keyframes map-dim {
+  from {
+    fill-opacity: 1;
+  }
+}
+
+@keyframes map-undim {
+  from {
+    fill-opacity: 0.6;
+  }
+}

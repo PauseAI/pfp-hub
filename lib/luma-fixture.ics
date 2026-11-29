@@ -1,0 +1,198 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Luma//People for a Pause//EN
+X-WR-CALNAME:People for a Pause
+X-WR-CALDESC:Luma Calendar
+REFRESH-INTERVAL;VALUE=DURATION:PT12H
+X-PUBLISHED-TTL:PT12H
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+DTSTART:20260919T180000Z
+DTEND:20260919T200000Z
+DTSTAMP:20261129T004846Z
+UID:evt-CKTXf2u1oB1GJxl@events.lu.ma
+SUMMARY:People for a Pause DC protest: Trump and Xi, make an AI pause deal
+DESCRIPTION:Get up-to-date information at: https://luma.com/ucnncf7s\n\nAdd
+ ress:\nFreedom Plaza\nWashington, DC\nUnited States
+LOCATION:Freedom Plaza, Washington, DC 20004, USA
+GEO:38.8958434;-77.03072139999999
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20260926T180000Z
+DTEND:20260926T190000Z
+DTSTAMP:20261129T004846Z
+UID:evt-JzM7FTOBhARl085@events.lu.ma
+SUMMARY:People for a Pause Volunteer Meetup
+DESCRIPTION:Get up-to-date information at: https://luma.com/9s2elvey
+LOCATION:https://luma.com/event/evt-JzM7FTOBhARl085
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20260930T000000Z
+DTEND:20260930T010000Z
+DTSTAMP:20261129T004846Z
+UID:evt-zEz9N8M1zsJCD0y@events.lu.ma
+SUMMARY:People for a Pause Volunteer Meetup
+DESCRIPTION:Get up-to-date information at: https://luma.com/1u10fu1k
+LOCATION:https://luma.com/event/evt-zEz9N8M1zsJCD0y
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261010T180000Z
+DTEND:20261010T190000Z
+DTSTAMP:20261129T004846Z
+UID:evt-qC1vEjavRDmrra1@events.lu.ma
+SUMMARY:People for a Pause: Town Hall Workshop
+DESCRIPTION:Get up-to-date information at: https://luma.com/z7hzfeok
+LOCATION:https://luma.com/event/evt-qC1vEjavRDmrra1
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261014T000000Z
+DTEND:20261014T010000Z
+DTSTAMP:20261129T004846Z
+UID:evt-NEkMBLwJhOhREvZ@events.lu.ma
+SUMMARY:People for a Pause: Town Hall Workshop
+DESCRIPTION:Get up-to-date information at: https://luma.com/6qiyb2l8
+LOCATION:https://luma.com/event/evt-NEkMBLwJhOhREvZ
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261022T000000Z
+DTEND:20261022T010000Z
+DTSTAMP:20261129T004846Z
+UID:evt-szKlZxbYhEzWcKV@events.lu.ma
+SUMMARY:Op-Ed Writing Workshop: Wake up the Media!
+DESCRIPTION:Get up-to-date information at: https://luma.com/wqdn3s49
+LOCATION:https://luma.com/event/evt-szKlZxbYhEzWcKV
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261024T180000Z
+DTEND:20261024T190000Z
+DTSTAMP:20261129T004846Z
+UID:evt-vU2PC77seSMni19@events.lu.ma
+SUMMARY:People for a Pause Social Hour
+DESCRIPTION:Get up-to-date information at: https://luma.com/b72rmhbn
+LOCATION:https://luma.com/event/evt-vU2PC77seSMni19
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261113T010000Z
+DTEND:20261113T023000Z
+DTSTAMP:20261129T004846Z
+UID:evt-Bl5HdWgRGATFh5H@events.lu.ma
+SUMMARY:Workshop: Meet your members of Congress!
+DESCRIPTION:Get up-to-date information at: https://luma.com/33r9xwxz
+LOCATION:https://luma.com/event/evt-Bl5HdWgRGATFh5H
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261114T150000Z
+DTEND:20261114T190000Z
+DTSTAMP:20261129T004846Z
+UID:evt-UKsjxujdPrSaMJ7@events.lu.ma
+SUMMARY:March for an AI Treaty: DC
+DESCRIPTION:Get up-to-date information at: https://luma.com/2j6hkk6a\n\nAdd
+ ress:\nPennsylvania Avenue Northwest & 3rd Street Northwest\nWashington, D
+ C\nUnited States
+LOCATION:Pennsylvania Avenue Northwest & 3rd Street Northwest, Pennsylvania
+  Ave NW & 3rd St NW, Washington, DC 20004, USA
+GEO:38.8915073;-77.015192
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261114T170000Z
+DTEND:20261114T190000Z
+DTSTAMP:20261129T004846Z
+UID:calev-2tyLUUA1BsH3CdQ@events.lu.ma
+SUMMARY:March for an AI Treaty: New York
+DESCRIPTION:Find more information on https://luma.com/pfp
+LOCATION:https://www.mobilize.us/stoptheairace/event/1069424/
+GEO:40.7624284;-73.973794
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261114T200000Z
+DTEND:20261114T223000Z
+DTSTAMP:20261129T004846Z
+UID:calev-ltMbvfjAVCb1wrl@events.lu.ma
+SUMMARY:March for an AI Treaty: San Francisco
+DESCRIPTION:Find more information on https://luma.com/pfp
+LOCATION:https://www.mobilize.us/stoptheairace/event/1059616/
+GEO:37.7700667;-122.38920789999999
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261118T010000Z
+DTEND:20261118T020000Z
+DTSTAMP:20261129T004846Z
+UID:evt-S3VGs7ZzB4CKNg3@events.lu.ma
+SUMMARY:People for a Pause: Local Groups Info Session
+DESCRIPTION:Get up-to-date information at: https://luma.com/b7fitkuv
+LOCATION:https://luma.com/event/evt-S3VGs7ZzB4CKNg3
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261124T010000Z
+DTEND:20261124T020000Z
+DTSTAMP:20261129T004846Z
+UID:evt-EKvgkgSHhrPB0vy@events.lu.ma
+SUMMARY:People for a Pause: Volunteer Onboarding Call (Weekly)
+DESCRIPTION:Get up-to-date information at: https://luma.com/lvftw3h8
+LOCATION:https://luma.com/event/evt-EKvgkgSHhrPB0vy
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261204T010000Z
+DTEND:20261204T023000Z
+DTSTAMP:20261129T004846Z
+UID:evt-PfLeA15ioPkoBdl@events.lu.ma
+SUMMARY:December Workshop: Meet your members of Congress!
+DESCRIPTION:Get up-to-date information at: https://luma.com/y8yjx1a8
+LOCATION:https://luma.com/event/evt-PfLeA15ioPkoBdl
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261205T170000Z
+DTEND:20261205T190000Z
+DTSTAMP:20261129T004846Z
+UID:evt-7bHePD5a0jGCxex@events.lu.ma
+SUMMARY:Rally to ban RSI - New York
+DESCRIPTION:Get up-to-date information at: https://luma.com/glxgrkzb\n\nAdd
+ ress:\nUnion Square Park\nNew York, NY\nUnited States
+LOCATION:Union Square Park, 201 Park Ave S, New York, NY 10003, USA
+GEO:40.735823499999995;-73.9905215
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261209T170000Z
+DTEND:20261209T190000Z
+DTSTAMP:20261129T004846Z
+UID:evt-jWZWY9w5JPHRVBe@events.lu.ma
+SUMMARY:Rally to Ban Recursive Self-Improvement
+DESCRIPTION:Get up-to-date information at: https://luma.com/4nu3rkg4\n\nAdd
+ ress:\nUnited States Capitol\nWashington, DC\nUnited States
+LOCATION:United States Capitol, Washington, DC 20004, USA
+GEO:38.889938900000004;-77.0090505
+SEQUENCE:218076526
+STATUS:TENTATIVE
+END:VEVENT
+END:VCALENDAR

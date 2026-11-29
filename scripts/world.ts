@@ -4,7 +4,11 @@
 // all (`CAST` in scripts/seed.ts). Nobody here exists: names, texts and Discord names are
 // made up. The towns and their ZIP codes are real, so that miles are, and chosen so that the
 // states show what they should: the Asheville group (28801), a forming one, is 4 miles from
-// Marcus (28806), and Carmen (87102) has no local group within 50 miles.
+// Marcus (28806), and Carmen (87102) has no local group within 50 miles. They are also what the
+// map shows (the vault's task "add a events and groups map"): 22 members, 21 of them in 14 town
+// areas of nine states and DC and one without a ZIP code (Joy); four more who signed up and are
+// not in the hub; four local groups, two forming and two established. Its events are those of
+// the calendar's fixture (lib/luma.ts): Renee (20002) is 2 miles from the rally at the Capitol.
 import type { GroupKind, Hours } from '@/generated/prisma/client'
 import type { Interest } from '@/lib/profile'
 
@@ -70,7 +74,8 @@ export const RESOURCE_SECTIONS: { name: string; resources: Resource[] }[] = [
 
 export type Person = {
   name: string
-  zip: string
+  /** None: a member the core team added by hand, who is on no dot of the map and in no area but the US. */
+  zip?: string
   /** Where they stand with the hub, and for whoever is in it the days since they got in. */
   standing: 'signed_up' | 'invited' | 'applied' | 'trial' | 'member'
   days?: number
@@ -377,6 +382,20 @@ export const PEOPLE = {
     about: 'Machine operator at the tire plant, on second shift.',
     why: 'I’ve watched robots take over half my line. This is the same thing for everybody at once.',
     other: 'Handing out flyers at the plant gate.',
+  },
+  // A member without a ZIP code, as whoever the core team added by hand has none: the map asks
+  // her for one, and has her in the US's numbers and last in its list of people alone.
+  joy: {
+    name: 'Joy Pruitt',
+    standing: 'member',
+    days: 160,
+    hours: 'from_2_to_5',
+    interests: ['events', 'volunteers'],
+    discord: 'joy.pruitt',
+    about: 'Events coordinator at a hospital foundation. I helped plan the first DC protest.',
+    why: 'I plan for a living, and nobody seems to have a plan for this.',
+    experience: 'Twelve years of galas, fun runs and donor dinners.',
+    active: 1,
   },
   renee: {
     name: 'Renee Calloway',
@@ -709,6 +728,7 @@ export const PROJECTS: readonly Project[] = [
       greg: [0, 1, 2, 3, 4],
       ruth: [0, 1, 3, 4],
       darnell: [0, 2, 3, 4],
+      joy: [0, 1, 2, 3, 4],
       renee: [0, 1, 2, 3, 4],
     },
   },
@@ -728,7 +748,7 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Start your group chat',
         minutes: 20,
-        body: '1. Start a group chat where your people already are: WhatsApp, Signal, or email.\n2. Invite your friends, and the people near you on [People](/people).\n3. Put the chat’s link into your group’s resources, so that whoever joins finds it.',
+        body: '1. Start a group chat where your people already are: WhatsApp, Signal, or email.\n2. Invite your friends, and the people near you on the [Map](/map).\n3. Put the chat’s link into your group’s resources, so that whoever joins finds it.',
       },
       {
         title: 'Create your first team project',
@@ -805,7 +825,7 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Go to the meeting',
         minutes: 60,
-        body: '1. Go with one or two other constituents if you can. [People](/people) shows who lives near you.\n2. Say who you are and why you care, then make the ask from the meeting guide.\n3. Leave the handout, and ask who in the office handles AI policy.',
+        body: '1. Go with one or two other constituents if you can. The [Map](/map) shows who lives near you.\n2. Say who you are and why you care, then make the ask from the meeting guide.\n3. Leave the handout, and ask who in the office handles AI policy.',
       },
       {
         title: 'Report back',

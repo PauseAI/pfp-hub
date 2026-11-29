@@ -46,6 +46,10 @@ const nextConfig: NextConfig = {
       { source: '/vacancies', destination: '/teams', permanent: true },
       // The onboarding of before v2: its questions are the application's now.
       { source: '/welcome', destination: '/apply', permanent: true },
+      // The map stands where People stood (the vault's task "add a events and groups map", Spec,
+      // Tabs and pages, 1): its panel lists the people, with People's two filters, which the
+      // query carries over. A profile stays at /people/<id>.
+      { source: '/people', destination: '/map', permanent: true },
     ]
   },
 }

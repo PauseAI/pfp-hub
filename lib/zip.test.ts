@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { isState, isZip, milesBetween, placeOf, stateName, stateOfZip, STATES_BY_NAME } from './zip'
+import {
+  isState,
+  isZip,
+  milesBetween,
+  personMiles,
+  placeOf,
+  pointOfZip,
+  stateName,
+  stateOfZip,
+  STATES_BY_NAME,
+} from './zip'
 
 describe('isZip', () => {
   it('accepts five digits and nothing else', () => {
@@ -76,6 +86,35 @@ describe('milesBetween', () => {
   it('has no distance for a ZIP code in no region the Census knows', () => {
     expect(milesBetween('00000', '48104')).toBeNull()
     expect(milesBetween('48104', '')).toBeNull()
+  })
+})
+
+describe('personMiles', () => {
+  // The map's Spec, Access and privacy, 4.
+  it('says how far a person lives from a point in steps of 5, never under 5', () => {
+    const annArbor = pointOfZip('48104')
+    // The same ZIP code, Royal Oak (33.5 miles), Chicago's Loop (202), Austin (1,136).
+    expect(personMiles(annArbor, '48104')).toBe(5)
+    expect(personMiles(annArbor, '48067')).toBe(35)
+    expect(personMiles(annArbor, '60605')).toBe(200)
+    expect(personMiles(annArbor, '78701')).toBe(1135)
+    // From any point, not a ZIP code's alone: 2.4 miles are 5, 7.6 are 10.
+    const [lat, lon] = annArbor!
+    expect(personMiles([lat + 2.4 / 69.1, lon], '48104')).toBe(5)
+    expect(personMiles([lat + 7.6 / 69.1, lon], '48104')).toBe(10)
+    expect(personMiles([lat + 47 / 69.1, lon], '48104')).toBe(45)
+  })
+
+  it('is the same from two ZIP codes that lie within a step of each other', () => {
+    // 10025 and 10027, a mile apart in Manhattan: both are 5 miles from Midtown.
+    expect(personMiles(pointOfZip('10025'), '10001')).toBe(5)
+    expect(personMiles(pointOfZip('10027'), '10001')).toBe(5)
+  })
+
+  it('has none where the point or the ZIP code is not known', () => {
+    expect(personMiles(null, '48104')).toBeNull()
+    expect(personMiles(pointOfZip('48104'), null)).toBeNull()
+    expect(personMiles(pointOfZip('48104'), '00000')).toBeNull()
   })
 })
 

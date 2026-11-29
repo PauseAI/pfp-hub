@@ -70,6 +70,7 @@ import {
   setManager,
   undoDecision,
 } from './memberships'
+import { getMap } from './map'
 import { getPerson, markActive, noteOpened, type Person } from './people'
 import { prisma } from './prisma'
 import { getProfile, listPeople, updateOwnProfile } from './profiles'
@@ -208,6 +209,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     leave: (person) => leave(person, open.slug, 'member'),
     getProfile: (person) => getProfile(person, member.id),
     listPeople: (person) => listPeople(person),
+    // The map of the whole US (rule 54).
+    getMap: (person) => getMap(person, { kind: 'us' }),
     // The step asks for a report: with one, as a member would send it.
     setStepDone: (person) => setStepDone(person, stepId, true, 'My report'),
     listFeedback: (person) => listFeedback(person),
@@ -535,7 +538,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     const trial = await createPerson({ standing: 'trial', isAdmin: true })
     expect((await listGroups(trial)).length).toBe(2)
     expect(await getProfile(trial, member.id)).not.toBeNull()
-    expect(await listPeople(trial)).toHaveLength(3)
+    expect(await listPeople(trial)).toHaveLength(4)
     expect(await getResources(trial)).toEqual([])
     expect(await listWaiting(trial)).toEqual([])
     expect(await listRequests(trial)).toEqual([])
