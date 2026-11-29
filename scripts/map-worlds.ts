@@ -130,19 +130,16 @@ const pick = <T>(list: readonly T[], roll: () => number): T =>
   list[Math.floor(roll() * list.length)]
 
 /**
- * A ZIP code of a state, as signups cluster: six in ten in the state's largest place (the one
- * with the most ZIP code areas), the others anywhere in it.
+ * A ZIP code of a state, as signups cluster: six in ten in the state's largest city (the town
+ * with the most ZIP code areas of its own), the others anywhere in it.
  */
 function zipIn(state: string, pools: ReturnType<typeof zipPools>, roll: () => number): string {
   const zips = pools.byState.get(state)
   if (!zips) throw new Error(`No ZIP codes in ${state}`)
   const sizes = new Map<string, number>()
-  for (const zip of zips) {
-    const { id } = placeOfZip(zip)!
-    sizes.set(id, (sizes.get(id) ?? 0) + 1)
-  }
-  const largest = [...sizes].sort((a, b) => b[1] - a[1])[0][0]
-  const city = zips.filter((zip) => placeOfZip(zip)!.id === largest)
+  for (const zip of zips) sizes.set(towns[zip], (sizes.get(towns[zip]) ?? 0) + 1)
+  const largest = [...sizes].reduce((best, size) => (size[1] > best[1] ? size : best))[0]
+  const city = zips.filter((zip) => towns[zip] === largest)
   return pick(roll() < 0.6 ? city : zips, roll)
 }
 

@@ -202,7 +202,15 @@ const slugOf = (name: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
 
-type Region = { prefix: string; town: string; state: string; zips: string[]; middle: number[] }
+type Region = {
+  prefix: string
+  town: string
+  state: string
+  /** All its ZIP code areas, and those of its town. */
+  zips: string[]
+  own: string[]
+  middle: number[]
+}
 
 /**
  * The places (merged spec 1.4; design-fable 7.2): each region of ZIP codes that share their
@@ -232,8 +240,14 @@ function placesOf(people: Map<string, number>) {
     const [town, state] = [...sizes]
       .reduce((best, size) => (size[1] > best[1] ? size : best))[0]
       .split('|')
-    const same = named.filter((zip) => towns[zip] === town && stateOfZip(zip) === state)
-    regions.push({ prefix, town, state, zips, middle: middleOf(same, people) })
+    // Its ZIP code areas, around the most populous of them: one ZIP code region can hold two
+    // towns of one name (Hawaii's has a Kailua on two islands), whose middle would be neither.
+    const all = named.filter((zip) => towns[zip] === town && stateOfZip(zip) === state)
+    const main = all.reduce((best, zip) =>
+      (people.get(zip) ?? 0) > (people.get(best) ?? 0) ? zip : best,
+    )
+    const own = all.filter((zip) => milesApart(centroids[zip], centroids[main]) <= SAME_TOWN_MILES)
+    regions.push({ prefix, town, state, zips, own, middle: middleOf(own, people) })
   }
   // Regions of one town, joined where one is near another of them.
   const groups: Region[][] = []
@@ -258,9 +272,8 @@ function placesOf(people: Map<string, number>) {
   const placeOfPrefix = new Map<string, number>()
   for (const group of kept) {
     const { town, state } = group[0]
-    const of = (zip: string) => towns[zip] === town && stateOfZip(zip) === state
     const [lat, lon] = middleOf(
-      group.flatMap(({ zips }) => zips.filter(of)),
+      group.flatMap(({ own }) => own),
       people,
     )
     const plain = `${slugOf(town)}-${state.toLowerCase()}`
