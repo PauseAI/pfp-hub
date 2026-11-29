@@ -144,7 +144,7 @@ describe('the events of the page', () => {
   })
   afterEach(() => {
     delete process.env.LUMA_CALENDAR_ICS
-    delete process.env.LUMA_FIXTURE
+    vi.unstubAllEnvs()
     log.mockRestore()
   })
 
@@ -153,6 +153,31 @@ describe('the events of the page', () => {
     const events = await listEvents(NOV_29, feed)
     expect(events).toHaveLength(3)
     expect(feed).not.toHaveBeenCalled()
+  })
+
+  it('are the fixture’s as many days later as the fixture is old: a local run always has them', async () => {
+    const [first] = await listEvents(NOV_29)
+    expect(first.start.toISOString()).toBe('2026-12-04T01:00:00.000Z')
+    // 100 days and some hours on: each event 100 days later, to the hour.
+    const later = await listEvents(new Date('2027-03-09T20:00:00Z'))
+    expect(later).toHaveLength(3)
+    expect(later.map(({ start }) => start.toISOString())).toEqual([
+      '2027-03-14T01:00:00.000Z',
+      '2027-03-15T17:00:00.000Z',
+      '2027-03-19T17:00:00.000Z',
+    ])
+    expect(later[1].end?.toISOString()).toBe('2027-03-15T19:00:00.000Z')
+    // Before the fixture's day (a test that pins an earlier one): as they are.
+    const before = await listEvents(new Date('2026-11-01T00:00:00Z'))
+    expect(before.find(({ id }) => id === first.id)?.start).toEqual(first.start)
+  })
+
+  it('are none in production without the calendar’s address, and no service is asked', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    const feed = answer(FIXTURE)
+    expect(await listEvents(NOV_29, feed)).toEqual([])
+    expect(feed).not.toHaveBeenCalled()
+    expect(log).not.toHaveBeenCalled()
   })
 
   it('are read from the calendar’s address, at most every 15 minutes', async () => {
@@ -192,12 +217,6 @@ describe('the events of the page', () => {
       throw new Error('no network')
     })
     expect(await listEvents(NOV_29, failing as unknown as typeof fetch)).toEqual([])
-    expect(log).toHaveBeenCalledTimes(1)
-  })
-
-  it('are none, with a line in the log, where a fixture cannot be read', async () => {
-    process.env.LUMA_FIXTURE = 'tmp/no-such-world.ics'
-    expect(await listEvents(NOV_29)).toEqual([])
     expect(log).toHaveBeenCalledTimes(1)
   })
 })

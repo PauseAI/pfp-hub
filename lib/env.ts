@@ -52,7 +52,7 @@ export const env = {
   },
   /**
    * The iCalendar feed of our public Luma calendar, whose events the map shows; without it,
-   * those of a fixture in the repository (lib/luma.ts).
+   * none in production, and anywhere else those of a fixture in the repository (lib/luma.ts).
    */
   get LUMA_CALENDAR_ICS(): string | undefined {
     return process.env.LUMA_CALENDAR_ICS || undefined
@@ -85,6 +85,8 @@ export function validateEnv(): void {
   if (!env.TURNSTILE_SECRET_KEY)
     console.warn('[env] TURNSTILE_SECRET_KEY is not set: the signup form has no Turnstile')
   if (!env.discord) console.warn('[env] a DISCORD_* variable is not set: Discord is off')
+  if (!env.LUMA_CALENDAR_ICS)
+    console.warn('[env] LUMA_CALENDAR_ICS is not set: the map shows no events')
   if (!process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) {
     console.warn(
       '[env] NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is not set: each deploy breaks the forms open at that moment',

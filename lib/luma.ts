@@ -1,8 +1,9 @@
 // Our events, from PFP's public Luma calendar (the vault's task "add a events and groups map",
 // Spec, Events): its iCalendar feed, the address a calendar app subscribes to, read at most
-// every 15 minutes. Nothing is entered in the hub. Without `LUMA_CALENDAR_ICS` (local runs, the
-// tests) the events are those of a fixture in the repository, lib/luma-fixture.ics: the feed as
-// it was on 2026-11-29, without its hosts' names. Local work touches no service.
+// every 15 minutes. Nothing is entered in the hub. Without `LUMA_CALENDAR_ICS` production has
+// no events, and a local run or a test those of a fixture in the repository,
+// lib/luma-fixture.ics: the feed as it was on 2026-11-29, without its hosts' names, each event
+// as many days later as the fixture is old. Local work touches no service.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { env } from './env'
@@ -132,21 +133,39 @@ export function forgetEvents(): void {
   kept = null
 }
 
+/** The day the fixture's feed was read. */
+const FIXTURE_DAY = Date.UTC(2026, 10, 29)
+const DAY_MS = 86_400_000
+
+/**
+ * The fixture's events, each as many whole days later as the fixture is old at `now`: a local
+ * run has the calendar as it stood on the day the fixture was made, three events ahead, on
+ * whatever day it runs. (By the clock an event then starts an hour off across a change of the
+ * clocks.)
+ */
+function fixtureEvents(now: number): LumaEvent[] {
+  const old = Math.max(0, Math.floor((now - FIXTURE_DAY) / DAY_MS)) * DAY_MS
+  const later = (time: Date) => new Date(time.getTime() + old)
+  const fixture = readFileSync(join(process.cwd(), 'lib/luma-fixture.ics'), 'utf8')
+  return parseCalendar(fixture).map((event) => ({
+    ...event,
+    start: later(event.start),
+    end: event.end && later(event.end),
+  }))
+}
+
 /**
  * Every event of the calendar, read at most every 15 minutes. Where the feed does not answer,
  * or answers with something else, the events are those of the last read that worked, or none,
- * and one line says so in the log; the next try is 15 minutes on. `fetchFeed` is the tests'.
+ * and one line says so in the log; the next try is 15 minutes on. Without the feed's address
+ * there are none in production (`validateEnv` says so at its start), and the fixture's
+ * anywhere else. `fetchFeed` is the tests'.
  */
 async function allEvents(fetchFeed: typeof fetch, now: number): Promise<LumaEvent[]> {
   const address = env.LUMA_CALENDAR_ICS
-  if (address && kept && now - kept.at < FRESH_MS) return kept.events
+  if (!address) return env.isProduction ? [] : fixtureEvents(now)
+  if (kept && now - kept.at < FRESH_MS) return kept.events
   try {
-    if (!address) {
-      // PROTOTYPE: `LUMA_FIXTURE` names another world's events (scripts/map-worlds.ts). A
-      // fixture is read anew each time: a world is changed under a running server.
-      const fixture = process.env.LUMA_FIXTURE || join(process.cwd(), 'lib/luma-fixture.ics')
-      return parseCalendar(readFileSync(fixture, 'utf8'))
-    }
     const response = await fetchFeed(address, { signal: AbortSignal.timeout(8000) })
     if (!response.ok) throw new Error(`status ${response.status}`)
     const text = await response.text()
