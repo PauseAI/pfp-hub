@@ -235,7 +235,7 @@ Each is marked `PROTOTYPE:` in the code (`grep -rn PROTOTYPE app components lib 
 
 ## 10. Known to be wrong, or unfinished
 
-1. **A shaded district can tell a member where they were counted.** In their own view, a viewer who is the only member around sees one district filled: theirs, as the page counted it, right or wrong (3). The page still never says it in words.
+1. **A shaded district can tell a member where they were counted.** In their own view, a viewer who is the only member around sees one district filled: theirs, as the page counted it, right or wrong (3). So does a state's Districts list where they are its only member (today's New York viewer: "NY-13 · 1"). The page still never says it in words.
 2. **Small numbers make large shares.** One member in a district is 1.3 per million, the top of today's scale; today's darkest area is DC (1.4), a speck on the whole US. The scale follows the data and will settle as the numbers grow.
 3. **A district's count is wrong for some people** (6 to 9 in 100, by the Spec's own figure): a ZIP code belongs to the district that holds its centre.
 4. **A local group's miles** are from its town area's centre, where it is drawn; Teams measures from the group's ZIP code. The two can differ near 50 miles, less since main places a new group at the ZIP code nearest its town.
