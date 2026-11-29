@@ -30,8 +30,9 @@ import {
   type Selection,
 } from './map'
 import { FRAME } from './projection'
+import centroids from './zip-centroids.json'
 import data from './zip3-states.json'
-import { milesApart, pointOfZip } from './zip'
+import { milesApart, pointOfZip, stateOfZip } from './zip'
 
 // The map's geography (lib/map.ts), on the files that `npm run generate-map` wrote (lib/map/).
 
@@ -189,6 +190,15 @@ describe('a ZIP code’s district and spot', () => {
     expect(districtOfZip('10025')).toMatch(/^NY-1[23]$/)
     // Without an area of its own: its region's middle's.
     expect(districtOfZip('20500')).toBe('DC-AL')
+  })
+
+  it('is one of its own state, also where its area crosses a state line', () => {
+    // Their internal points lie in Utah and in Tennessee.
+    expect(districtOfZip('82930')).toBe('WY-AL')
+    expect(districtOfZip('42223')).toBe('KY-1')
+    for (const zip of Object.keys(centroids)) {
+      if (placeOfZip(zip)) expect(districtOfZip(zip)!.slice(0, 2), zip).toBe(stateOfZip(zip))
+    }
   })
 
   it('projects a ZIP code and an event’s coordinates into the frame', () => {

@@ -90,11 +90,16 @@ export function placeOfZip(zip: string): Place | null {
  * internal point, and of a ZIP code without an area of its own the one that holds its region's
  * middle. A ZIP code area can lie in several districts, so this is wrong for some of its
  * people (design-opus 7.4: 8 to 9 in 100); the pages never say it of a person (merged spec
- * 4.6). Null off the map.
+ * 4.6). A ZIP code area across a state line whose internal point lies in the next state (82930,
+ * Evanston, Wyoming, in Utah's; 42223, Fort Campbell, Kentucky, in Tennessee's) is counted in
+ * its region's district, of its own state, so that a state's numbers are the sum of its
+ * districts'. Null off the map.
  */
 export function districtOfZip(zip: string): string | null {
   if (!placeOfZip(zip)) return null
-  return DISTRICTS[zips.zips[zip] ?? zips.regions[zip.slice(0, 3)][1]]
+  const region = zips.regions[zip.slice(0, 3)][1]
+  const own = DISTRICTS[zips.zips[zip] ?? region]
+  return own.startsWith(`${stateOfZip(zip)}-`) ? own : DISTRICTS[region]
 }
 
 // The states by the time most of their people keep: what an event's day and hour are said in.
