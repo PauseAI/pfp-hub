@@ -1,17 +1,16 @@
 import { headers } from 'next/headers'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import type { GroupKind } from '@/generated/prisma/client'
-import { join } from '@/app/projects/actions'
+import { join, joinAsAdmin } from '@/app/projects/actions'
 import { dismissGroupInvite } from '@/app/teams/actions'
 import { currentAnnouncement, type Announcement } from '@/data/announcement'
 import type { Person } from '@/data/people'
 import { inHub } from '@/data/rules'
-import { invitedTo } from '@/data/teams'
+import { type Invitation, invitedTo } from '@/data/teams'
 import { hubToday } from '@/lib/days'
 import { initialsOf, webLink } from '@/lib/format'
 import { groupInvite } from '@/lib/group-invite'
-import { ASKED_FOR, groupPath, PRIVACY_URL } from '@/lib/links'
+import { applyPath, ASKED_FOR, groupPath, PRIVACY_URL } from '@/lib/links'
 import { FeedbackButton } from './feedback'
 import { Icon } from './icon'
 import { Act } from './joining'
@@ -38,7 +37,7 @@ export type Tab = keyof typeof TABS
  * is in the hub: the four tabs, the one the page belongs to (`tab`) in red, beside the blue of
  * "Volunteer hub" and with no line of its own above the ribbon; their initials, which open
  * their profile, right of the switch; and below the bar, while there is one, the announcement
- * an admin set (`/announcement`, which its Edit opens for admins), and below it the local group
+ * an admin set (`/announcement`, which its Edit opens for admins), and below it the team
  * whose invite link they opened, to join or not (rule 52; since 2026-11-29). Whoever is signed in, in
  * the hub or before it, has the feedback button in the bottom right corner. At the foot of
  * every page, at the bottom of the window however short the page, the website's privacy page:
@@ -117,7 +116,7 @@ export async function HubFrame({
       </header>
       {announcement && <AnnouncementBar announcement={announcement} edit={person!.isAdmin} />}
       {invitation && (
-        <GroupInviteBar group={invitation} back={(await headers()).get(ASKED_FOR) ?? '/'} />
+        <GroupInviteBar team={invitation} back={(await headers()).get(ASKED_FOR) ?? '/'} />
       )}
       <main className={`mx-auto w-full grow px-4 pt-6 pb-12 sm:px-6 sm:pt-8 ${column}`}>
         {children}
@@ -177,36 +176,41 @@ function AnnouncementBar({ announcement, edit }: { announcement: Announcement; e
 }
 
 /**
- * The local group whose invite link the person opened (rule 52), on every page once they are in
- * the hub, until they join it, here or on its page, or say no: Join, with one click, which leads
- * to its page, and "Not now", which forgets it and shows the page again (`back`).
+ * The team whose invite link the person opened (rule 52), on every page once they are in the
+ * hub, until they join it, here or on its page, apply to it, or say no: the way in its page
+ * offers them, Join, with one click, which leads to its page, or "Apply to join", which leads to
+ * its application, and "Not now", which forgets it and shows the page again (`back`).
  */
-function GroupInviteBar({
-  group,
-  back,
-}: {
-  group: { kind: GroupKind; name: string; slug: string }
-  back: string
-}) {
+function GroupInviteBar({ team, back }: { team: Invitation; back: string }) {
   return (
     <div className="border-b border-line bg-paper" data-testid="group-invite">
       <div className="mx-auto flex w-full max-w-[1040px] flex-wrap items-center gap-x-5 gap-y-2.5 px-4 py-3 sm:px-6">
         <p className="min-w-0 flex-1 basis-[240px] text-[17px] font-bold">
           You’re invited to join{' '}
-          <Link href={groupPath(group)} className={textLink}>
-            {group.name}
+          <Link href={groupPath(team)} className={textLink}>
+            {team.name}
           </Link>
           .
         </p>
         <div className="flex items-center gap-4">
-          <Act
-            action={join}
-            slug={group.slug}
-            className={button.primary}
-            testId="group-invite-join"
-          >
-            Join
-          </Act>
+          {team.way === 'apply' ? (
+            <Link
+              href={applyPath(team)}
+              className={button.primary}
+              data-testid="group-invite-apply"
+            >
+              Apply to join
+            </Link>
+          ) : (
+            <Act
+              action={team.way === 'admin' ? joinAsAdmin : join}
+              slug={team.slug}
+              className={button.primary}
+              testId="group-invite-join"
+            >
+              Join
+            </Act>
+          )}
           <form action={dismissGroupInvite}>
             <input type="hidden" name="back" value={back} />
             <button className={quietAction} data-testid="group-invite-dismiss">

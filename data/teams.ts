@@ -153,8 +153,8 @@ export type TeamPage = TeamCard & {
   /** Whether Leave is theirs (rule 21): `lead` for its lead, who hands it over first. */
   leave: 'member' | 'lead' | null
   /**
-   * Whether "Invite people" is theirs, with the group's invite link (rule 52): they are in a
-   * local group, forming or established, that is not hidden.
+   * Whether "Invite people" is theirs, with the team's invite link (rule 52): they are in it, or
+   * an admin, and it is not hidden.
    */
   invites: boolean
   /**
@@ -222,37 +222,31 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     canManage: manages,
     canEdit: manages || editsAsMember(person, row, row.memberships[0]?.status ?? null),
     leave: !inside ? null : role === 'lead' ? 'lead' : 'member',
-    invites: inside && isLocal(row.kind) && !row.hidden,
+    invites: (inside || person.isAdmin) && !row.hidden,
     becoming:
       row.kind !== 'local_community' || !inside ? null : requests.length > 0 ? 'waiting' : 'open',
   }
 }
 
+/** A team the bar below the top bar offers (rule 52), with the way in its page offers. */
+export type Invitation = Pick<TeamCard, 'kind' | 'name' | 'slug'> & {
+  way: NonNullable<TeamCard['way']>
+}
+
 /**
- * Rule 52: the local group whose invite link the person opened (lib/group-invite.ts), as the
- * bar below the top bar offers it: one that is joined with one click (rule 7: a local group,
- * forming or established, that is not hidden), which they are neither in nor lead. Null for
- * anything else, and for whoever is not in the hub.
+ * Rule 52: the team whose invite link the person opened (lib/group-invite.ts), as the bar below
+ * the top bar offers it: one whose page offers them a way in (`way`: they have no part in it,
+ * and it is not hidden), with that way, so that the link grants nothing its page does not. Null
+ * for anything else, and for whoever is not in the hub.
  */
-export async function invitedTo(
-  person: Person,
-  slug: string,
-): Promise<{ kind: TeamKind; name: string; slug: string } | null> {
+export async function invitedTo(person: Person, slug: string): Promise<Invitation | null> {
   if (!inHub(person)) return null
-  const group = await prisma.group.findFirst({
-    where: {
-      slug,
-      ...LOCAL,
-      byApplication: false,
-      hidden: false,
-      memberships: { none: { userId: person.id, status: 'member' } },
-      OR: [{ leadId: null }, { leadId: { not: person.id } }],
-      AND: [visibleTo(person)],
-    },
-    select: { kind: true, name: true, slug: true },
+  const row = await prisma.group.findFirst({
+    where: { slug, ...ONLY_TEAMS, AND: [visibleTo(person)] },
+    select: cardFields(person),
   })
-  // Of the kinds of a local team alone, which the query asked for.
-  return group && { ...group, kind: group.kind as TeamKind }
+  const card = row && cardOf(person, row, new Map())
+  return card?.way ? { kind: card.kind, name: card.name, slug: card.slug, way: card.way } : null
 }
 
 /**

@@ -48,8 +48,8 @@ import {
 // of a forming group first the quest that comes with one, and for whoever is in the team
 // "Create team project" below them (Spec 21.4); who is in it, by what they are there. At the
 // foot, for a forming group's member its application to become established (Spec 15), and
-// Leave (rule 21). Beside the title, for whoever is in a local group, "Invite people", with its
-// invite link (rule 52; since 2026-11-29), as a project's creator has it. Whoever manages it gets Manage beside the link back, with the number of
+// Leave (rule 21). Beside the title, for whoever is in it and for every admin, "Invite people",
+// with its invite link (rule 52; since 2026-11-29), as a project's creator has it. Whoever manages it gets Manage beside the link back, with the number of
 // applications that wait, and so does a forming group's member, who edits its description and
 // resources there (rule 39). What differs follows from the data (`TeamPage`): nothing here
 // asks who the person is.
@@ -70,6 +70,15 @@ export function TeamView({
 }) {
   // Its lead, team members and trial team members have the same rights (rule 41).
   const inside = team.leave !== null
+  // Its invite link (rule 52): the main action of whoever is in it, and beside Join the second
+  // one of an admin who is not.
+  const invite = team.invites && (
+    <InvitePeople
+      link={`${env.BETTER_AUTH_URL}${groupInvitePath(team)}`}
+      label={isLocal(team.kind) ? 'Link to this group' : 'Link to this team'}
+      main={inside}
+    />
+  )
   const about = (
     <>
       {team.description && <Markdown>{team.description}</Markdown>}
@@ -109,15 +118,15 @@ export function TeamView({
           </>
         }
         action={
-          !inside ? (
-            <JoinTeam team={team} />
+          inside ? (
+            invite
+          ) : invite ? (
+            <div className="flex flex-wrap items-start gap-3">
+              <JoinTeam team={team} />
+              {invite}
+            </div>
           ) : (
-            team.invites && (
-              <InvitePeople
-                link={`${env.BETTER_AUTH_URL}${groupInvitePath(team)}`}
-                label="Link to this group"
-              />
-            )
+            <JoinTeam team={team} />
           )
         }
       >

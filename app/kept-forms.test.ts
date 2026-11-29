@@ -23,6 +23,8 @@ vi.mock('@/lib/session', () => ({
 vi.mock('next/headers', () => ({
   headers: async () =>
     new Headers({ 'x-hub-asked-for': current.page, 'x-forwarded-for': '203.0.113.9' }),
+  // No team's invite link was opened (lib/group-invite.ts), which an application reads.
+  cookies: async () => ({ get: () => undefined, delete: () => {} }),
 }))
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),

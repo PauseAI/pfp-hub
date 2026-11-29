@@ -620,41 +620,68 @@ describe('rule 12: an application to lead a local group may name a local communi
   })
 })
 
-describe('rule 52: a local group’s invite link offers it once in the hub, and lets nobody in (since 2026-11-29)', () => {
-  it('is for whoever is in a local group, forming or established, that is not hidden', async () => {
+describe('rule 52: a team’s invite link offers it once in the hub, as its page does, and lets nobody in (since 2026-11-29)', () => {
+  it('is for whoever is in a team that is not hidden, and for every admin', async () => {
     expect((await getTeam(creator, 'asheville'))?.invites).toBe(true)
     expect((await getTeam(groupLead, 'greenville'))?.invites).toBe(true)
-    // Not for whoever is not in it, an admin too, nor in a national team, which takes applications.
+    // A national team's too, a trial team member's as well (41).
+    expect((await getTeam(teamLead, 'comms'))?.invites).toBe(true)
+    await accepted(member, comms, teamLead)
+    expect(await getTeam(member, 'comms')).toMatchObject({ role: 'trial', invites: true })
+    // Every admin's, in it or not.
+    expect((await getTeam(admin, 'greenville'))?.invites).toBe(true)
+    expect((await getTeam(admin, 'comms'))?.invites).toBe(true)
+    // Not for whoever is not in it, nor for whoever waits on their application.
     expect((await getTeam(neighbor, 'asheville'))?.invites).toBe(false)
-    expect((await getTeam(admin, 'greenville'))?.invites).toBe(false)
-    expect((await getTeam(teamLead, 'comms'))?.invites).toBe(false)
-    // A hidden one nobody joins: none, also for its lead, who still sees it.
+    await applyTo(far, comms.id, 'Please')
+    expect((await getTeam(far, 'comms'))?.invites).toBe(false)
+    // A hidden one nobody gets into: none, also for its lead and an admin, who still see it.
     await prisma.group.update({ where: { id: group.id }, data: { hidden: true } })
     expect((await getTeam(groupLead, 'greenville'))?.invites).toBe(false)
+    expect((await getTeam(admin, 'greenville'))?.invites).toBe(false)
   })
 
-  it('offers the group to whoever is in the hub and in it neither as a member nor as its lead', async () => {
+  it('offers the team, with the way in its page offers, to whoever is in the hub and has no part in it', async () => {
     expect(await invitedTo(neighbor, 'asheville')).toEqual({
       kind: 'local_community',
       name: 'Asheville for a Pause',
       slug: 'asheville',
+      way: 'join',
     })
-    expect(await invitedTo(far, 'greenville')).toMatchObject({ kind: 'local_group' })
-    expect(await invitedTo(admin, 'greenville')).not.toBeNull()
-    // Joined, it is offered no more.
+    expect(await invitedTo(far, 'greenville')).toMatchObject({ kind: 'local_group', way: 'join' })
+    expect(await invitedTo(admin, 'greenville')).toMatchObject({ way: 'join' })
+    // A national team with its application, and to an admin with their Join (17).
+    expect(await invitedTo(neighbor, 'comms')).toEqual({
+      kind: 'national_team',
+      name: 'Comms team',
+      slug: 'comms',
+      way: 'apply',
+    })
+    expect(await invitedTo(admin, 'comms')).toMatchObject({ way: 'admin' })
+    // Joined, it is offered no more, nor to its members and its lead, nor while an application waits.
     expect(await joinOpen(neighbor, 'asheville')).not.toBeNull()
     expect(await invitedTo(neighbor, 'asheville')).toBeNull()
     expect(await invitedTo(member, 'asheville')).toBeNull()
     expect(await invitedTo(groupLead, 'greenville')).toBeNull()
     await prisma.membership.deleteMany({ where: { userId: groupLead.id } })
     expect(await invitedTo(groupLead, 'greenville')).toBeNull()
+    expect(await invitedTo(teamLead, 'comms')).toBeNull()
+    await applyTo(neighbor, comms.id, 'Please')
+    expect(await invitedTo(neighbor, 'comms')).toBeNull()
+    // Rejected, they may apply again on its page, and so from the link.
+    const application = await membership(neighbor, comms)
+    expect(await decide(teamLead, application!.id, 'rejected')).not.toBeNull()
+    expect(await invitedTo(neighbor, 'comms')).toMatchObject({ way: 'apply' })
   })
 
-  it('offers nothing one applies to, nothing hidden, and nothing to whoever is outside the hub', async () => {
-    expect(await invitedTo(neighbor, 'comms')).toBeNull()
+  it('offers nothing hidden, no project, and nothing to whoever is outside the hub', async () => {
     expect(await invitedTo(neighbor, 'no-such-group')).toBeNull()
+    // A project's "Invite people" is its page's address (Spec 14.3).
+    await createGroup({ kind: 'collab', byApplication: false, slug: 'flyers' })
+    expect(await invitedTo(neighbor, 'flyers')).toBeNull()
     for (const standing of ['signed_up', 'invited', 'applied'] as const) {
       expect(await invitedTo(await createPerson({ standing }), 'asheville')).toBeNull()
+      expect(await invitedTo(await createPerson({ standing }), 'comms')).toBeNull()
     }
     await prisma.group.update({ where: { id: group.id }, data: { hidden: true } })
     expect(await invitedTo(neighbor, 'greenville')).toBeNull()

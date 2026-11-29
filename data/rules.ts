@@ -278,15 +278,17 @@ import type { Person } from './people'
  *     accepted by the admin. They are emailed that they were added (since 2026-11-29), unless
  *     they are the admin who added them.
  *
- * A local group's invite link (data/teams.ts, lib/group-invite.ts; since 2026-11-29), tested in
+ * A team's invite link (data/teams.ts, lib/group-invite.ts; since 2026-11-29), tested in
  * teams.test.ts:
  *
- * 52. Whoever is in a local group, forming or established, that is not hidden has its invite
- *     link: its address, with nothing secret in it, to send to anybody. It lets nobody into
- *     the hub. Whoever opens it is offered the group once they are in the hub, if it is one
- *     they join with one click (7) and they are neither in it nor its lead, and joins it, or
- *     not, as anyone does. Their browser keeps it for 30 days, one group at a time; joining
- *     the group, or saying no, forgets it.
+ * 52. Whoever is in a team that is not hidden (a local group, forming or established, or a
+ *     national team), and every admin, has its invite link: its address, with nothing secret
+ *     in it, to send to anybody. It lets nobody into the hub, and gives nothing the team's
+ *     page does not. Whoever opens it is offered the team once they are in the hub, if its
+ *     page offers them a way in (they have no part in it), with that way: they join it with
+ *     one click (7), apply (12), or as an admin join at once (17), or not. Their browser keeps
+ *     it for 30 days, one team at a time; joining the team, applying to it, or saying no,
+ *     forgets it.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
