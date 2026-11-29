@@ -142,7 +142,6 @@ describe('rule 29: a project is managed by its creator and by its team’s lead'
     expect(await getProject(stranger, 'a-talk')).toMatchObject({
       canManage: false,
       canEnd: false,
-      canList: false,
       invites: false,
     })
   })
@@ -712,7 +711,6 @@ describe('rule 33: anyone in the hub creates a project', () => {
       creator: { id: stranger.id },
       canManage: true,
       invites: true,
-      canList: true,
       canEnd: true,
     })
     // The same form sent twice makes one project.
@@ -792,7 +790,6 @@ describe('rule 33: anyone in the hub creates a project', () => {
       team: { slug: 'comms' },
       listing: false,
       invites: false,
-      canList: false,
     })
     expect(await prisma.request.count()).toBe(0)
   })
@@ -825,7 +822,7 @@ describe('rule 33: anyone in the hub creates a project', () => {
 describe('rule 34: the creator of a project outside a team asks to list it', () => {
   it('makes a request that waits, when creating it or later, and again after a refusal', async () => {
     const made = await createProject(stranger, { ...NEW, list: true })
-    expect(await getProject(stranger, made!.slug)).toMatchObject({ listing: true, canList: false })
+    expect(await getProject(stranger, made!.slug)).toMatchObject({ listing: true })
     expect(await requestListing(stranger, made!.slug)).toBe(false)
 
     expect(await requestListing(creator, 'a-talk')).toBe(true)
@@ -835,7 +832,7 @@ describe('rule 34: the creator of a project outside a team asks to list it', () 
       senderId: creator.id,
     })
     await prisma.request.updateMany({ where: { groupId: talk.id }, data: { status: 'rejected' } })
-    expect((await getProject(creator, 'a-talk'))?.canList).toBe(true)
+    expect((await getProject(creator, 'a-talk'))?.listing).toBe(false)
     expect(await requestListing(creator, 'a-talk')).toBe(true)
     expect(await prisma.request.count({ where: { status: 'pending' } })).toBe(2)
   })

@@ -22,9 +22,10 @@ signed in and signed out, and one that turns away whoever was rejected or taken 
 trial month, the past applications, taking a person out. `people`
 goes People and profiles and Resources (Spec 14.5, 16): the filters, a profile from People and an admin's, Edit, an
 admin's view of a profile, and an admin's Edit of Resources: a section, a resource, moved. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
-done, a report, a task taken, its steps ticked, and done on its page with where its result is, and given back, an application with its creator's questions and its Withdraw,
+done, a report, a task taken, its steps ticked, which keeps what was typed of its result, and done on its page with where
+its result is, and given back, with that to copy, an application with its creator's questions and its Withdraw,
 Leave, a template's old addresses below /projects/, which lead below /templates/, a project created from a template by
-"Use this template" on its page, its request to be listed, and "End
+"Use this template" on its page, its request to be listed, from "Share with" in its Manage, and "End
 project", and one listed for everyone from the start. And `teams`
 goes through Teams (P 17 to 19): the local group nearby, a forming one, joined with one click from Teams, and left; a
 local group created, a project of it from a template, and its application to become established; an application to a
@@ -134,6 +135,7 @@ PAGES = {
         "/projects/movie-night/1",
         "/projects/movie-night/2",
         "/projects/a-talk-for-churches-and-civic-clubs",
+        "/manage/a-talk-for-churches-and-civic-clubs",
         "/projects/new",
         "/templates/template-movie-night",
         "/projects/new?template=template-movie-night",
@@ -769,6 +771,8 @@ def teams_checks(w, state, path):
         expect(w.page.locator("input[name=town]")).to_have_value("Albuquerque")
         expect(w.tid("community-form")).to_contain_text("for a Pause")
         expect(w.tid("community-form")).not_to_contain_text("People for a Pause")
+        # Since 2026-11-29 its state too, the person's own: the group stands at its town's middle (lib/places.ts).
+        expect(w.tid("state")).to_have_value("NM")
     if state == "accepted" and path == "/teams/comms":
         # P 19: whoever is not in it reads what it does and who is in it, and has the way in; nothing of its members'.
         expect(w.tid("apply")).to_have_attribute("href", "/teams/comms/apply")
@@ -984,7 +988,11 @@ def manage_checks(w, state, path):
         expect(w.tid("manage-step")).to_have_count(4)
         expect(w.tid("manage-reports")).to_contain_text("Who did you talk to, and how did they react?")
         expect(w.tid("report")).to_contain_text("My brother-in-law")
-        expect(w.tid("listed")).to_be_checked()
+        # Who it is shared with, last in its content, as "Create a project" says it; an admin's choice holds at once
+        # (since 2026-11-29, in place of the box "Listed for everyone" in Admin).
+        expect(w.tid("content").get_by_test_id("share")).to_have_value("listed")
+        expect(w.tid("share").locator("option")).to_have_text(["Only the people you invite", "Everyone"])
+        expect(w.tid("listed")).to_have_count(0)
         expect(w.page.locator("input[name=recommended]")).to_have_value("1")
         expect(w.tid("template")).not_to_be_checked()
         expect(w.tid("end")).to_be_visible()
@@ -992,21 +1000,27 @@ def manage_checks(w, state, path):
         # Rule 51: people are added to a team, not to a project.
         expect(w.tid("add-member")).to_have_count(0)
     if state == "admin" and path == "/manage/a-talk-for-churches-and-civic-clubs":
-        expect(w.tid("listed")).not_to_be_checked()
+        # Its creator's request waits; to an admin it is unlisted, which they change at once.
+        expect(w.tid("share")).to_have_value("private")
+        expect(w.tid("share")).to_be_enabled()
         expect(w.tid("manage-task")).to_have_count(3)
         # Rule 11: beside Remove, what goes with a project.
         expect(w.tid("remove-what")).to_have_text(
             "A talk for churches and civic clubs, with 3 tasks and 2 members. It can’t be undone."
         )
     if state == "admin" and path == "/manage/template-flyering":
-        # Spec 14.4: a template is a project an admin marked Template; nobody ends it.
+        # Spec 14.4: a template is a project an admin marked Template; nobody ends it. Everyone finds it on Resources,
+        # and it stands in no list: nothing of listing or sharing (since 2026-11-29).
         expect(w.tid("template")).to_be_checked()
+        for absent in ("share", "listed"):
+            expect(w.tid(absent)).to_have_count(0)
+        expect(w.page.locator("input[name=recommended]")).to_have_count(0)
         expect(w.tid("manage-task")).to_have_count(4)
         expect(w.tid("manage-end")).to_have_count(0)
     if state == "admin" and path == "/manage/get-started":
         # A quest nobody joins: its content and steps; never listed anew, a template, hidden, ended or removed.
         expect(w.tid("manage-step")).to_have_count(5)
-        for absent in ("listed", "template", "hide", "manage-end", "remove", "manage-members"):
+        for absent in ("share", "listed", "template", "hide", "manage-end", "remove", "manage-members"):
             expect(w.tid(absent)).to_have_count(0)
     if state == "admin" and path == "/manage/comms/add-member":
         expect(w.tid("find-member").locator("input[name=name]")).to_have_value("")
@@ -1062,7 +1076,10 @@ def manage_checks(w, state, path):
         expect(w.tid("add-member")).to_have_count(0)
         expect(w.tid("make-lead")).to_have_count(0)
     if state == "team-lead" and path == "/manage/welcome-calls":
-        # A team's project is managed by its team's lead: its tasks, each with whose it is, each opening its form.
+        # A team's project is managed by its team's lead: its tasks, each with whose it is, each opening its form. It is
+        # shared with its team, which stands fixed (since 2026-11-29).
+        expect(w.tid("share")).to_be_disabled()
+        expect(w.tid("share").locator("option")).to_have_text(["Community engagement team"])
         expect(w.tid("manage-task")).to_have_count(3)
         expect(w.tid("task-facts")).to_have_text(["Alicia Moreno", "Nadia Haddad", "Open"])
         expect(w.tid("add-task")).to_be_visible()
@@ -1081,7 +1098,15 @@ def manage_checks(w, state, path):
         expect(w.tid("manage-task")).to_have_count(3)
         expect(w.tid("task-facts").first).to_have_text("Mei Zhao · Done")
         expect(w.tid("end")).to_be_visible()
+        # Listed: its creator reads that it is shared with everyone, and changes it no more (rule 47).
+        expect(w.tid("share")).to_be_disabled()
+        expect(w.tid("share").locator("option")).to_have_text(["Everyone"])
         expect(w.tid("listed")).to_have_count(0)
+    if state == "active" and path == "/manage/a-talk-for-churches-and-civic-clubs":
+        # Its creator's request to list it waits: "Share with" says so, fixed (since 2026-11-29).
+        expect(w.tid("share")).to_be_disabled()
+        expect(w.tid("share").locator("option")).to_have_text(["Everyone (needs approval)"])
+        expect(w.tid("admin")).to_have_count(0)
     if state == "group-lead" and path == "/manage/greenville":
         expect(w.page.locator("input[name=place]")).to_have_value("Greenville, SC")
         expect(w.page.locator("input[name=zip]")).to_have_value("29609")
@@ -1096,6 +1121,9 @@ def manage_checks(w, state, path):
         expect(members.filter(has_text="Laura Whitfield").get_by_test_id("make-manager")).to_have_count(0)
         expect(w.tid("make-manager")).to_have_count(1)
         expect(w.tid("admin")).to_have_count(0)
+        # A team's project: shared with its team, fixed.
+        expect(w.tid("share")).to_be_disabled()
+        expect(w.tid("share").locator("option")).to_have_text(["Asheville for a Pause"])
     if path in ("/manage/movie-night", "/manage/talk-to-friends"):
         # A project's tasks, or a quest's steps, above its resources, as on its page (Spec 21 there).
         parts = (
@@ -1584,8 +1612,14 @@ def projects(browser, width, options, shots, errors, emails):
     expect(new.tid("mark-done")).to_be_visible()
     new.tid("tick").first.click()
     expect(new.tid("task-step-done")).to_have_count(0)
+    # A step ticked while she writes where its result is keeps what she wrote, which it does not send (since
+    # 2026-11-29: the steps are buttons of that field's form, and the page comes back with it).
+    new.tid("result").fill("In our plan, under")
     new.tid("tick").first.click()
+    expect(new.page).to_have_url(re.compile(r"/projects/flyers-at-the-farmers-market/1\?kept=[0-9a-f-]+#steps$"))
     expect(new.tid("task-step-done")).to_have_count(1)
+    expect(new.tid("result")).to_have_value("In our plan, under")
+    expect(new.tid("notice")).to_have_count(0)
     # Done takes where its result is (Spec 11 of the vault's project ",get protest project template live on the hub"):
     # without it the browser sends nothing.
     expect(new.tid("result")).to_have_attribute("required", "")
@@ -1601,11 +1635,13 @@ def projects(browser, width, options, shots, errors, emails):
     expect(new.tid("mark-done")).to_be_visible()
     expect(new.tid("result")).to_have_value(re.compile("under Places"))
     # Given back, beside Mark done, with what she wrote: open again, "Take this task" where it stood (Spec 11.1 of
-    # the vault's project ",get protest project template live on the hub"); and taken again.
+    # the vault's project ",get protest project template live on the hub"), and what stood in the field there to copy
+    # (since 2026-11-29); and taken again.
     new.tid("give-back").click()
-    expect(new.page).to_have_url(URL + "/projects/flyers-at-the-farmers-market/1")
+    expect(new.page).to_have_url(re.compile(r"/projects/flyers-at-the-farmers-market/1\?kept=[0-9a-f-]+$"))
     expect(new.tid("assignee")).to_have_text("Open")
     expect(new.tid("give-back")).to_have_count(0)
+    expect(new.tid("kept-texts").locator("textarea")).to_have_value(re.compile("under Places"))
     new.shot("projects-task-given-back")
     new.tid("take-task").click()
     expect(new.tid("give-back")).to_be_visible()
@@ -1636,13 +1672,25 @@ def projects(browser, width, options, shots, errors, emails):
     expect(other.tid("task-actions")).to_have_count(0)
     other.shot("projects-task-done-left")
     other.close()
-    # Its request to be listed, from its foot; then "End project": a past project.
+    # Its request to be listed, from "Share with" in its Manage (since 2026-11-29, in place of "List it for everyone"
+    # at the foot of its page, which has none); then "End project": a past project.
     new.goto("/projects/flyers-at-the-farmers-market")
-    new.tid("list").locator("summary").click()
+    expect(new.tid("list")).to_have_count(0)
+    new.tid("manage").click()
+    expect(new.tid("share")).to_have_value("private")
+    expect(new.tid("share").locator("option")).to_have_text(
+        ["Only the people you invite", "Everyone (needs approval)"]
+    )
+    new.tid("share").select_option("listed")
     new.shot("projects-created-list")
-    new.tid("list-confirm").click()
+    new.tid("save").click()
+    expect(new.page).to_have_url(URL + "/projects/flyers-at-the-farmers-market")
     expect(new.tid("waits-for-approval")).to_be_visible()
     expect(new.tid("page-head")).to_contain_text("Waiting for approval")
+    new.tid("manage").click()
+    expect(new.tid("share")).to_be_disabled()
+    expect(new.tid("share").locator("option")).to_have_text(["Everyone (needs approval)"])
+    new.goto("/projects/flyers-at-the-farmers-market")
     new.tid("end").locator("summary").click()
     new.tid("end-done").click()
     expect(new.tid("page-head")).to_contain_text("Done")
@@ -1886,6 +1934,11 @@ def manage(browser, width, options, shots, errors, emails):
     creator.page.locator("input[name=due]").fill(due.isoformat())
     creator.tid("task-body").fill("From the shop with the best price in [the list](https://example.com/docs/print-shops).")
     creator.tid("task-steps-field").fill("Pick the design\n\nOrder them from the cheaper shop")
+    # Above them, how they are read and what a step is to whoever has the task (since 2026-11-29).
+    expect(creator.tid("steps-note")).to_have_text(
+        "One to a line. Whoever has the task checks them off on its page as they go, and anyone who opens the project"
+        " sees them. Checking them off doesn’t mark the task done."
+    )
     creator.shot("manage-task-form")
     creator.tid("save-task").click()
     expect(creator.page).to_have_url(URL + "/manage/t-shirts-and-stickers#tasks")
@@ -2103,7 +2156,7 @@ def manage(browser, width, options, shots, errors, emails):
 
     # Its place among the recommended, in its Manage, whose Save leads back to the project's page (Spec 14.1).
     admin.goto("/manage/a-talk-for-churches-and-civic-clubs")
-    expect(admin.tid("listed")).to_be_checked()
+    expect(admin.tid("share")).to_have_value("listed")
     admin.page.locator("input[name=recommended]").fill("3")
     admin.shot("manage-admin-project")
     admin.tid("save").click()
@@ -2250,6 +2303,7 @@ def manage(browser, width, options, shots, errors, emails):
     # Its address in Admin is below /projects/ until it is a template, and its page then below /templates/ (since
     # 2026-11-28).
     expect(admin.tid("admin").get_by_text("/projects/", exact=True)).to_be_visible()
+    expect(admin.tid("share")).to_have_value("private")
     admin.tid("template").check()
     admin.tid("hide").check()
     admin.tid("save").click()
@@ -2258,6 +2312,9 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.page).to_have_url(URL + "/templates/letter-writing-evening")
     admin.goto("/manage/letter-writing-evening")
     expect(admin.tid("admin").get_by_text("/templates/", exact=True)).to_be_visible()
+    # A template has no listing: everyone finds it on Resources, and it stands in no list (since 2026-11-29).
+    expect(admin.tid("share")).to_have_count(0)
+    expect(admin.page.locator("input[name=recommended]")).to_have_count(0)
     # Its task is nobody's and not done: its line in Manage has its number, and nothing of that.
     expect(admin.tid("manage-task").locator("span.grid")).to_have_text("1")
     expect(admin.tid("task-facts")).to_have_count(0)

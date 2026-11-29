@@ -93,7 +93,14 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
 function NewForm({ person, group, kept }: { person: Person; group: Added; kept: Kept | null }) {
   const { kind } = group
   const word = KIND[kind].toLowerCase()
-  const carries = { kind, listed: false, teamId: null, enrolls: null, discordRoleId: null }
+  const carries = {
+    kind,
+    listed: false,
+    teamId: null,
+    enrolls: null,
+    template: false,
+    discordRoleId: null,
+  }
   const discord = discordFor(carries) && (
     <>
       The bot makes a role and a private channel named after the {word} when you create it. Fill

@@ -9,6 +9,7 @@
 // areas.
 import { writeFileSync } from 'node:fs'
 import { stateOfZip } from '@/lib/zip'
+import { townOf } from './census-names'
 
 const PLACES_2020 =
   'https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/tab20_zcta520_place20_natl.txt'
@@ -25,36 +26,6 @@ const STATES = Object.fromEntries(
     .split(' ')
     .map((entry) => [entry.slice(0, 2), entry.slice(2)]),
 )
-
-// The Census's word for the kind of place, at the end of its name, and the kinds that are a
-// city made one with its county ("Nashville-Davidson metropolitan government").
-const KIND =
-  / (?:city and borough|consolidated government|metropolitan government|metro government|unified government|urban county|metro township|zona urbana|comunidad|municipality|corporation|borough|village|city|town|CDP)$/
-const UNITED =
-  / (?:consolidated government|metropolitan government|metro government|unified government|urban county)$/
-// Names the Census writes otherwise than people say them.
-const SAID: Record<string, string> = {
-  'Boise City': 'Boise',
-  'Urban Honolulu': 'Honolulu',
-  'Butte-Silver Bow': 'Butte',
-  'Islamorada, Village of Islands': 'Islamorada',
-}
-
-/**
- * "Asheville city" is "Asheville", "Macon-Bibb County" "Macon", "San Buenaventura (Ventura)"
- * "Ventura"; a county that is one government with no town in its name ("Webster County") is
- * no town.
- */
-function townOf(census: string): string | null {
-  const whole = census.replace(/ \(balance\)$/, '')
-  let name = whole.replace(KIND, '')
-  // A city one with its county goes by the city's part: "Louisville/Jefferson County",
-  // "Lynchburg, Moore County".
-  if (UNITED.test(whole) || / County$/.test(name)) name = name.split(/[-/,]/)[0]
-  // The name in brackets is the one people use.
-  name = /\(([^)]+)\)$/.exec(name)?.[1] ?? name
-  return / County$/.test(name) ? null : (SAID[name] ?? name)
-}
 
 async function rows(url: string, separator: string): Promise<Record<string, string>[]> {
   const text = (await (await fetch(url)).text()).replace(/^\uFEFF/, '')

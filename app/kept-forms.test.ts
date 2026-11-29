@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setManager } from '@/data/memberships'
 import { prisma } from '@/data/prisma'
 import type { Person } from '@/data/people'
 import { answerField } from '@/lib/applications'
@@ -9,8 +10,10 @@ import { createGroup, createMembership, createPerson } from '@/test/factories'
 // Every form whose action refuses what it was sent, or saves nothing where the data-access
 // module refuses it, gives back what was sent (lib/kept.ts): its action leads back to the form's
 // page with what it kept, which holds every field as it was sent and says why, and nothing is
-// stored. The actions run here as a request would run them: as `current.person`, sent from
-// `current.page`, which proxy.ts names; Next's redirect is caught.
+// stored; and so does a button beside a text that does not send it (since 2026-11-29). The
+// actions run here as a request would run them: as `current.person`, sent from `current.page`,
+// which proxy.ts names; Next's redirect is caught. Since 2026-11-29 also what Manage's Save does
+// with "Share with", which has no other test of an action.
 
 const current = vi.hoisted(() => ({ person: null as unknown, page: '/' }))
 vi.mock('@/lib/session', () => ({
@@ -289,6 +292,54 @@ describe('the forms of Manage', () => {
   })
 })
 
+describe('“Share with” in a project’s Manage (since 2026-11-29)', () => {
+  // Manage's form of merch, a collab anybody joins: its content, and who it is shared with.
+  const manageForm = (fields: Record<string, string>) =>
+    form({
+      group: merch.id,
+      name: 'Merch',
+      commitment: '',
+      description: '',
+      resources: '',
+      instructions: '',
+      ...fields,
+    })
+  const saved = async (person: Person, sent: FormData) => {
+    current.person = person
+    return manage.saveManage(sent).catch((error: Error) => error.message)
+  }
+  const merchRow = () => prisma.group.findUniqueOrThrow({ where: { id: merch.id } })
+
+  it('sends its creator’s request to list it, once, as “List it for everyone” did', async () => {
+    expect(await saved(creator, manageForm({ share: 'listed' }))).toBe('redirect /projects/merch')
+    expect(await prisma.request.findFirstOrThrow({ where: { groupId: merch.id } })).toMatchObject({
+      kind: 'listing',
+      status: 'pending',
+      senderId: creator.id,
+    })
+    expect(await saved(creator, manageForm({ share: 'listed' }))).toBe('redirect /projects/merch')
+    expect(await prisma.request.count()).toBe(1)
+    expect((await merchRow()).listed).toBe(false)
+  })
+
+  it('sends none for “Only the people you invite”, nor for whoever else manages it', async () => {
+    await saved(creator, manageForm({ share: 'private' }))
+    await setManager(creator, merch.id, member.id, true)
+    await saved(member, manageForm({ share: 'listed' }))
+    expect(await prisma.request.count()).toBe(0)
+  })
+
+  it('lists it for an admin at once, and unlists it, as the box did', async () => {
+    expect(await saved(admin, manageForm({ slug: 'merch', share: 'listed' }))).toBe(
+      'redirect /projects/merch',
+    )
+    expect(await merchRow()).toMatchObject({ listed: true })
+    expect(await prisma.request.count()).toBe(0)
+    await saved(admin, manageForm({ slug: 'merch', share: 'private' }))
+    expect(await merchRow()).toMatchObject({ listed: false })
+  })
+})
+
 describe('the forms that create', () => {
   it('a project: gives back one without a name', async () => {
     const sent = form({
@@ -422,6 +473,71 @@ describe('the forms of one’s own', () => {
     expect(kept.said).toEqual(['You can no longer mark this task done.'])
     expect(await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({
       done: false,
+    })
+  })
+
+  describe('a task’s result, typed and not sent, beside a button that is not Mark done', () => {
+    // Since 2026-11-29: the steps above the field, and "Give this task back" below it, are
+    // buttons of its form, and their actions give back what was typed (lib/kept.ts).
+    const result = 'https://example.com/the-design, nearly done'
+    let step: { id: string }
+    beforeEach(async () => {
+      await prisma.task.update({ where: { id: task.id }, data: { assigneeId: member.id } })
+      step = await prisma.taskStep.findFirstOrThrow({ where: { taskId: task.id } })
+    })
+
+    it('ticking a step: ticks it, and leads back to the steps with the text in its field', async () => {
+      const sent = form({ task: task.id, result })
+      const ticked = projects.tickTaskStepOf.bind(null, step.id, true)
+      const { to, kept } = await refused(ticked, sent, member, '/projects/merch/1')
+      expect(to).toMatch(/^\/projects\/merch\/1\?kept=[0-9a-f-]+#steps$/)
+      expectGivenBack(kept, sent)
+      expect(kept.said).toEqual([])
+      expect(await prisma.taskStep.findUniqueOrThrow({ where: { id: step.id } })).toMatchObject({
+        done: true,
+      })
+      // Unticked again, by the same way.
+      const unticked = projects.tickTaskStepOf.bind(null, step.id, false)
+      await refused(unticked, sent, member, '/projects/merch/1')
+      expect((await prisma.taskStep.findUniqueOrThrow({ where: { id: step.id } })).done).toBe(false)
+    })
+
+    it('ticking a step with nothing typed: back to the steps, nothing kept', async () => {
+      current.person = member
+      const led = await projects
+        .tickTaskStepOf(step.id, true, form({ task: task.id, result: ' ' }))
+        .catch((error: Error) => error.message)
+      expect(led).toBe('redirect /projects/merch/1#steps')
+      // A step's form of its own, as whoever manages the project ticks, and as a page opened
+      // before 2026-11-29 has it.
+      current.person = creator
+      const own = await projects
+        .tickTaskStep(form({ step: step.id }))
+        .catch((error: Error) => error.message)
+      expect(own).toBe('redirect /projects/merch/1#steps')
+      expect((await prisma.taskStep.findUniqueOrThrow({ where: { id: step.id } })).done).toBe(false)
+    })
+
+    it('ticking a step that is no longer theirs to tick: says so, and keeps the text', async () => {
+      await prisma.group.update({ where: { id: merch.id }, data: { ended: 'done' } })
+      const sent = form({ task: task.id, result })
+      const ticked = projects.tickTaskStepOf.bind(null, step.id, true)
+      const { kept } = await refused(ticked, sent, member, '/projects/merch/1')
+      expectGivenBack(kept, sent)
+      expect(kept.said).toEqual(['You can no longer change this.'])
+      expect((await prisma.taskStep.findUniqueOrThrow({ where: { id: step.id } })).done).toBe(false)
+    })
+
+    it('giving the task back: open again, with the text to copy', async () => {
+      const sent = form({ task: task.id, result })
+      const { to, kept } = await refused(projects.giveTaskBack, sent, member, '/projects/merch/1')
+      expect(to).toMatch(/^\/projects\/merch\/1\?kept=/)
+      expectGivenBack(kept, sent)
+      expect(kept.said).toEqual([])
+      expect(await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({
+        assigneeId: null,
+        result: '',
+      })
     })
   })
 

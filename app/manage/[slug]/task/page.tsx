@@ -34,6 +34,12 @@ import { deleteTask, saveTask } from '../actions'
 // project has ended, the task is gone), what was typed stands to copy (`NotSaved`).
 const TEXTS = { title: 'Title', result: 'Result', body: 'How-to', steps: 'Steps' }
 
+// The note above "Steps": how its lines are read, and what a step is to whoever has the task
+// (rule 5; since 2026-11-29, Simon: "not entirely sure whether steps is well enough documented
+// on how it works").
+const STEPS_NOTE =
+  'One to a line. Whoever has the task checks them off on its page as they go, and anyone who opens the project sees them. Checking them off doesn’t mark the task done.'
+
 export default async function TaskFormPage({
   params,
   searchParams,
@@ -153,7 +159,7 @@ export default async function TaskFormPage({
           label={TEXTS.steps}
           optional
           rows={3}
-          note="One to a line."
+          note={STEPS_NOTE}
           defaultValue={task?.steps ?? ''}
           kept={kept}
           testId="task-steps-field"

@@ -160,13 +160,14 @@ async function main() {
     sql("select name, zip, state, source from users where email = 'smoke@example.com'") ===
       'Smoke Test|52240|IA|smoke',
   )
-  const noScript = await post('/api/join', new URLSearchParams(signup), { accept: 'text/html' })
+  const noScript = new URLSearchParams(signup)
+  noScript.set('email', 'no-script@example.com')
+  const sentBack = await post('/api/join', noScript, { accept: 'text/html' })
   check(
-    'a form posted without JavaScript is sent on to the confirmation',
-    noScript.status === 303 &&
-      noScript.headers.get('location') === 'https://peopleforapause.org/join#joined',
+    "a form the browser posts itself, without the website's script, is sent back to the form",
+    sentBack.status === 303 && sentBack.headers.get('location') === '/join',
   )
-  check('sending it again adds nobody', sql('select count(*) from users') === '1')
+  check('and recorded nowhere', sql('select count(*) from users') === '1')
   const badZip = await post(
     '/api/join',
     new URLSearchParams({ name: 'x', email: 'x@example.com', zip: 'abc' }),
@@ -179,6 +180,7 @@ async function main() {
   // three of them: whatever else is posted to /api/join here has to fit before this.
   await post('/api/join', signup)
   await post('/api/join', signup)
+  check('sending it again adds nobody', sql('select count(*) from users') === '1')
   const sixth = await post('/api/join', signup)
   check(
     'the sixth request of a day from a caller without Netlify is refused',
@@ -522,7 +524,9 @@ async function main() {
   content.set('name', 'Social media')
   content.set('description', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)')
   content.set('instructions', 'Kept for members')
-  content.set('listed', 'on')
+  // "Share with", a list (since 2026-11-29, in place of the box "Listed for everyone"), which
+  // `formOf` does not read: an admin's "Everyone" lists it at once.
+  content.set('share', 'listed')
   content.set('recommended', '1')
   const filled = await post('/manage/social-media', content, { cookie })
   check(

@@ -28,7 +28,7 @@ import {
   setManager,
   undoDecision,
 } from '@/data/memberships'
-import { endProject, reopenProject } from '@/data/projects'
+import { endProject, reopenProject, requestListing } from '@/data/projects'
 import { discordOfGroup } from '@/data/discord'
 import { notifyApplicant } from '@/lib/applications'
 import {
@@ -38,7 +38,7 @@ import {
   syncRolesLogged,
   tieTypedChannel,
 } from '@/lib/discord'
-import { tellOfAdding } from '@/lib/hub'
+import { tellAdminsOfRequest, tellOfAdding } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
 import { isTeam } from '@/lib/kinds'
 import {
@@ -59,6 +59,7 @@ import {
   readTask,
 } from '@/lib/manage'
 import { readSought } from '@/lib/profile'
+import { SHARE } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
@@ -76,9 +77,11 @@ import { oneLine } from '@/lib/text'
 /**
  * Saves Manage's form: the content (of a local community, for its member who does not manage
  * it, its description and resources: rule 39), and for admins the address, the Discord channel
- * and what they set of a project. Returns where the group now is; a form that
- * cannot be saved goes back to Manage, saying why: of what admins set, each value that was not
- * taken, in Admin.
+ * and what they set of a project, "Share with" among it. A project's creator who is no admin
+ * picks "Everyone (needs approval)" there to ask that it be listed (rule 34; since 2026-11-29,
+ * in place of "List it for everyone" at the foot of its page). Returns where the group now is;
+ * a form that cannot be saved goes back to Manage, saying why: of what admins set, each value
+ * that was not taken, in Admin.
  */
 async function save(formData: FormData): Promise<GroupPlace> {
   const person = await requireInHub()
@@ -90,6 +93,12 @@ async function save(formData: FormData): Promise<GroupPlace> {
   if (!(await updateContent(person, group.id, changed(content, formData)))) {
     return sendBack(person, formData, [NO_LONGER])
   }
+  // The request waits for the admins, who are told (Spec 19); one that waits already is not
+  // sent again (`requestListing`).
+  const asks = !person.isAdmin && oneLine(formData.get('share')) === SHARE.listed
+  if (asks && (await requestListing(person, group.slug))) {
+    after(() => tellAdminsOfRequest('listing'))
+  }
   let place: GroupPlace = group
   if (person.isAdmin) {
     const settings = readSettings(group, formData)
@@ -98,8 +107,11 @@ async function save(formData: FormData): Promise<GroupPlace> {
     if (!saved) redirect('/')
     if (typeof saved !== 'string') {
       place = saved
-      // Listed, a project carries a Discord role and channel; unlisted, no more (Spec 17).
-      if (set.listed !== undefined) after(() => syncGroupLogged(group.id))
+      // Listed, a project carries a Discord role and channel; unlisted, or made a template, no
+      // more (Spec 17).
+      if (set.listed !== undefined || set.template !== undefined) {
+        after(() => syncGroupLogged(group.id))
+      }
     }
     // The channel that was named, if any: the bot ties it to the group (Spec 23).
     const channel = await tieTypedChannel(group.id, oneLine(formData.get('discordChannel')))

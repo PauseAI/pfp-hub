@@ -22,6 +22,7 @@
     "generate-zip-centroids": "tsx scripts/generate-zip-centroids.ts",
     "generate-zip-towns": "tsx scripts/generate-zip-towns.ts",
     "generate-map": "tsx scripts/generate-map.ts",
+    "generate-places": "tsx scripts/generate-places.ts",
     "seed": "tsx scripts/seed.ts",
     "local": "prisma generate && tsx scripts/local.ts",
     "typecheck": "next typegen && tsc --noEmit",

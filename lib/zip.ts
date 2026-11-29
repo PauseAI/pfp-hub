@@ -39,6 +39,14 @@ export function stateName(state: string): string {
   return STATE_NAMES[state] ?? state
 }
 
+/** Whether a value is the two-letter code of a state (or DC, PR, …) the hub knows. */
+export function isState(value: string): boolean {
+  return Object.hasOwn(STATE_NAMES, value)
+}
+
+/** Every state's code and name, by name: what a form offers to pick from. */
+export const STATES_BY_NAME = Object.entries(STATE_NAMES).sort(([, a], [, b]) => a.localeCompare(b))
+
 /** The town a ZIP code area is known by, "Asheville"; null where it has none. */
 export function townOfZip(zip: string): string | null {
   return towns[zip] ?? null
@@ -73,6 +81,26 @@ function regionOf(prefix: string): number[] | null {
 
 const EARTH_RADIUS_MI = 3958.8
 const radians = (degrees: number) => (degrees * Math.PI) / 180
+
+/**
+ * The ZIP code of `state` whose area's middle lies nearest a point (latitude, longitude): where
+ * a new local group stands, at its town's point (lib/places.ts; the project ",create hub v2",
+ * Spec 14.8, since 2026-11-29). Null for a code that no ZIP code area has.
+ */
+export function nearestZip([lat, lon]: readonly number[], state: string): string | null {
+  // Over a few miles the earth is flat enough: a degree of longitude is shorter by the cosine.
+  const across = Math.cos(radians(lat))
+  let nearest: string | null = null
+  let least = Infinity
+  for (const [zip, [zipLat, zipLon]] of Object.entries(centroids)) {
+    const distance = (zipLat - lat) ** 2 + ((zipLon - lon) * across) ** 2
+    if (distance < least && stateOfZip(zip) === state) {
+      nearest = zip
+      least = distance
+    }
+  }
+  return nearest
+}
 
 /**
  * Where a ZIP code lies, as latitude and longitude: the internal point of its area, or of one

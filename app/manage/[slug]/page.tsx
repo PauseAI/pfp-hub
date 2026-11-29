@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { Marks, NotSaved, Refused } from '@/components/form'
+import { SHARED, ShareWith } from '@/components/project-form'
 import { SizeCheck } from '@/components/size-check'
 import { EventMark } from '@/components/group-cards'
 import { MoreAnswers } from '@/components/profile'
@@ -29,6 +30,7 @@ import {
 } from '@/components/ui'
 import { getManaged, listReports, type ManagedGroup } from '@/data/manage'
 import { listApplications, listMembers } from '@/data/memberships'
+import type { Person } from '@/data/people'
 import { channelNameOf, discordFor, discordLink } from '@/lib/discord'
 import {
   dayOf,
@@ -38,11 +40,12 @@ import {
   minutesLabel,
   removalLabel,
 } from '@/lib/format'
-import { keptFor } from '@/lib/kept'
+import { keptFor, type Kept } from '@/lib/kept'
 import { hasLead, hasSteps, isProject, isTeam } from '@/lib/kinds'
 import { groupPath, profilePath } from '@/lib/links'
 import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
+import { SHARE } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
 import { stateName } from '@/lib/zip'
 import {
@@ -131,8 +134,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   const fields = editedFieldsOf(group)
   // A project's resources stand below its steps or tasks, as on its page (Spec 21 there).
   const resourcesBelow = isProject(group.kind) && fields.includes('resources')
-  // What admins set of a project: Template with its line, and of one that is no team's its
-  // listing too.
+  // What admins set of a project: Template with its line, and of one that is no team's and no
+  // template its listing ("Share with", in its content) and its place too.
   const has = person.isAdmin ? projectSettingsOf(group) : null
   const project = has
     ? {
@@ -141,6 +144,9 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         ...(has === 'all' && { listed: group.listed, recommended: group.recommended }),
       }
     : undefined
+  // Who a project is shared with: not a template's, which everyone finds on Resources, nor a
+  // quest's that nobody joins (since 2026-11-29).
+  const shared = isProject(group.kind) && group.enrolls === null && !group.template
   const settings: Record<string, string | number | boolean | null> = person.isAdmin
     ? { slug: group.slug, hidden: group.hidden, ...project }
     : {}
@@ -214,6 +220,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           group={group}
           fields={resourcesBelow ? fields.filter((field) => field !== 'resources') : fields}
           kept={keptContent}
+          share={shared && <Sharing group={group} person={person} kept={kept} />}
         />
 
         {hasSteps(group.kind) && <Steps group={group} />}
@@ -300,6 +307,56 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         </SaveBar>
       </form>
     </HubFrame>
+  )
+}
+
+/**
+ * Who a project is shared with, last in its content, as "Create a project" says it (since
+ * 2026-11-29, in place of Admin's box "Listed for everyone" and of "List it for everyone" at
+ * the foot of the project's page), and what the person may do of it. A team's project is its
+ * team's, which shows fixed: it is never listed (rule 32). Admins list a project of no team and
+ * unlist it, at once, as the box did (rule 47). Its creator who is no admin asks to list it
+ * while it runs, is unlisted and no request of theirs waits (rule 34): "Everyone (needs
+ * approval)", which Save sends. Anybody else who manages it sees it fixed, as it is: listed,
+ * waiting for approval, or only the people its creator invites.
+ */
+function Sharing({
+  group,
+  person,
+  kept,
+}: {
+  group: ManagedGroup
+  person: Person
+  kept: Kept | null
+}) {
+  if (group.team) {
+    return (
+      <ShareWith value="team" fixed>
+        <option value="team">{group.team.name}</option>
+      </ShareWith>
+    )
+  }
+  if (person.isAdmin) {
+    return (
+      <ShareWith value={group.listed ? SHARE.listed : SHARE.private} kept={kept}>
+        <option value={SHARE.private}>{SHARED.private}</option>
+        <option value={SHARE.listed}>{SHARED.listed}</option>
+      </ShareWith>
+    )
+  }
+  if (group.creatorId === person.id && !group.listed && !group.listing && !group.ended) {
+    return (
+      <ShareWith value={SHARE.private} kept={kept}>
+        <option value={SHARE.private}>{SHARED.private}</option>
+        <option value={SHARE.listed}>{SHARED.asked}</option>
+      </ShareWith>
+    )
+  }
+  const now = group.listed ? SHARED.listed : group.listing ? SHARED.asked : SHARED.private
+  return (
+    <ShareWith value={now} fixed>
+      <option value={now}>{now}</option>
+    </ShareWith>
   )
 }
 
