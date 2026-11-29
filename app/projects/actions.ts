@@ -18,7 +18,7 @@ import {
 import { listOwnCommunities } from '@/data/teams'
 import { COMMUNITY_QUESTION, notifyReviewers, readApplication } from '@/lib/applications'
 import { syncRolesLogged } from '@/lib/discord'
-import { forgetGroupInvite, groupInvite } from '@/lib/group-invite'
+import { forgetGroupInviteTo } from '@/lib/group-invite'
 import { tellAdminsOfRequest } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
 import { groupPath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
@@ -48,18 +48,24 @@ export async function join(formData: FormData): Promise<void> {
   if (group) {
     // A member from here on: their Discord role begins, where the group carries one.
     after(() => syncRolesLogged(person.id))
-    if ((await groupInvite()) === group.slug) await forgetGroupInvite()
+    await forgetGroupInviteTo(group.slug)
   }
   revalidatePath('/', 'layout')
   redirect(group ? groupPath(group) : '/')
 }
 
-/** Join, which an admin has on what others apply to and they are no member of (rule 17). */
+/**
+ * Join, which an admin has on what others apply to and they are no member of (rule 17), below
+ * the top bar too, where it is done with an invitation to it (rule 52).
+ */
 export async function joinAsAdmin(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const group = await admitAdmin(person, oneLine(formData.get('slug')))
-  // A member from here on: their Discord role begins.
-  if (group) after(() => syncRolesLogged(person.id))
+  if (group) {
+    // A member from here on: their Discord role begins.
+    after(() => syncRolesLogged(person.id))
+    await forgetGroupInviteTo(group.slug)
+  }
   revalidatePath('/', 'layout')
   redirect(group ? groupPath(group) : '/')
 }
@@ -70,7 +76,8 @@ export async function joinAsAdmin(formData: FormData): Promise<void> {
  * cannot be sent because the person is in it or waits already (the same form sent twice), or
  * leads it, goes to that page as it is; one that it no longer takes (it has ended, say) comes
  * back as it was written. One to lead a local group keeps, among its answers, the local
- * community it names, if it is one of the person's (Spec 15).
+ * community it names, if it is one of the person's (Spec 15). One to a team whose invite link
+ * the person opened is done with that invitation, as Join is (rule 52).
  */
 export async function sendApplication(formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -88,7 +95,10 @@ export async function sendApplication(formData: FormData): Promise<void> {
     ? [...written.answers, { question: COMMUNITY_QUESTION, answer: community.name }]
     : written.answers
   const application = await applyTo(person, group.id, written.text, answers)
-  if (application) after(() => notifyReviewers(application))
+  if (application) {
+    after(() => notifyReviewers(application))
+    await forgetGroupInviteTo(group.slug)
+  }
   if (!application) {
     const now = await getGroup(person, group.slug)
     const there = now?.membership === 'pending' || now?.membership === 'member'

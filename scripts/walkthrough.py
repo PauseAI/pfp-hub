@@ -44,7 +44,8 @@ and a volunteer has nowhere, and given its line and shown again from there, whic
 and in his form. And
 `journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
 in its form. A local group's invite link is opened signed out, before acceptance (and offered once in) and in the
-hub, where it is declined and then joined from the bar below the top bar. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
+hub, where it is declined and then joined from the bar below the top bar; a national team's leads from that bar to its
+application. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
 the device's light or dark mode until someone presses its switch: run it once with --dark as well.
 """
@@ -778,7 +779,7 @@ def teams_checks(w, state, path):
         expect(w.tid("members").locator("li")).to_have_text(
             [re.compile("Diane Kowalski · lead"), re.compile("Caleb Pike"), re.compile("trial team member")]
         )
-        for members_only in ("resources", "create-project", "leave", "manage"):
+        for members_only in ("resources", "create-project", "leave", "manage", "invite"):
             expect(w.tid(members_only)).to_have_count(0)
     if state == "accepted" and path == "/teams/comms/apply":
         # P 17.4: a team's application asks one question.
@@ -889,18 +890,22 @@ def teams_checks(w, state, path):
             ["Greenville for a Pause on Discord", "Local organizing on Discord"]
         )
     if state == "admin" and path == "/teams/greenville":
-        # An admin joins a local group as anyone does, with one click.
+        # An admin joins a local group as anyone does, with one click, and has its invite link beside Join without being
+        # in it (rule 52).
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("apply")).to_have_count(0)
-        expect(w.tid("invite")).to_have_count(0)
+        w.tid("invite").locator("summary").click()
+        expect(w.tid("invite-link")).to_have_value(URL + "/teams/greenville/invite")
     if state == "group-lead" and path == "/teams/greenville":
-        # Rule 52: a local group's members have its invite link beside its title, as a project's creator has its own.
+        # Rule 52: a team's members have its invite link beside its title, as a project's creator has its own.
         w.tid("invite").locator("summary").click()
         expect(w.tid("invite-link")).to_have_value(URL + "/teams/greenville/invite")
         expect(w.tid("invite")).to_contain_text("Link to this group")
     if state == "active" and path == "/teams/comms":
-        # A national team takes applications: no invite link, also for its members.
-        expect(w.tid("invite")).to_have_count(0)
+        # A national team's too, for a trial team member as well (since 2026-11-29: before, a local group's alone).
+        w.tid("invite").locator("summary").click()
+        expect(w.tid("invite-link")).to_have_value(URL + "/teams/comms/invite")
+        expect(w.tid("invite")).to_contain_text("Link to this team")
 
 
 def manage_checks(w, state, path):
@@ -1845,16 +1850,24 @@ def teams(browser, width, options, shots, errors, emails):
     expect(new.tid("becoming")).to_be_visible()
     expect(new.tid("become-group")).to_have_count(0)
 
-    # An application to a team: sent, withdrawn, sent again.
-    new.goto("/teams/comms")
-    new.tid("apply").click()
+    # An application to a team: from its invite link (rule 52), which offers a national team with the way to its
+    # application, and is done with once that is sent; withdrawn, and sent again from the team's page.
+    new.goto("/teams/comms/invite")
+    expect(new.page).to_have_url(URL + "/teams/comms")
+    expect(new.tid("group-invite")).to_have_text(re.compile("You’re invited to join Comms team."))
+    expect(new.tid("group-invite-join")).to_have_count(0)
+    new.shot("teams-team-invite")
+    new.tid("group-invite-apply").click()
+    expect(new.page).to_have_url(URL + "/teams/comms/apply")
     new.tid("application-text").fill("I write for a living.")
     new.tid("send-application").click()
     expect(new.page).to_have_url(URL + "/teams/comms")
     expect(new.tid("page-head")).to_contain_text("Application sent")
+    expect(new.tid("group-invite")).to_have_count(0)
     new.tid("withdraw").locator("summary").click()
     new.tid("withdraw-confirm").click()
     expect(new.tid("apply")).to_be_visible()
+    expect(new.tid("group-invite")).to_have_count(0)
     new.tid("apply").click()
     new.tid("application-text").fill("I write for a living, and I’d like to edit.")
     new.tid("send-application").click()

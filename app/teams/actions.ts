@@ -57,7 +57,7 @@ export async function askLocalGroup(formData: FormData): Promise<void> {
 }
 
 /**
- * "Not now", beside the invitation to a local group below the top bar (rule 52): it is
+ * "Not now", beside the invitation to a team below the top bar (rule 52): it is
  * forgotten, and the page it stood on (`back`, a page of the hub) shows again, without it.
  */
 export async function dismissGroupInvite(formData: FormData): Promise<void> {

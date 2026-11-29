@@ -41,14 +41,23 @@ export function Act({
 
 /**
  * "Invite people", the main action beside the title of whoever brings people in, which opens
- * the address to copy and send: a project's creator its page's (Spec 14.3), a local group's
- * members its invite link (rule 52).
+ * the address to copy and send: a project's creator its page's (Spec 14.3), a team's members
+ * its invite link (rule 52). Beside another main action (an admin's Join) it is the second
+ * one (`main` false).
  */
-export function InvitePeople({ link, label }: { link: string; label: string }) {
+export function InvitePeople({
+  link,
+  label,
+  main = true,
+}: {
+  link: string
+  label: string
+  main?: boolean
+}) {
   return (
     <details className="relative" data-testid="invite">
       <summary
-        className={`${button.primary} min-w-[150px] list-none [&::-webkit-details-marker]:hidden`}
+        className={`${main ? button.primary : button.secondary} min-w-[150px] list-none [&::-webkit-details-marker]:hidden`}
       >
         Invite people
       </summary>
