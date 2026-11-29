@@ -63,13 +63,23 @@ export type Answers = {
 
 /**
  * Whether a profile has the answers the application requires (P 11.8): all but "Something
- * else", the experience (Spec 7) and which event. Whoever came in without applying is asked
- * for them (Spec 8).
+ * else", the experience (Spec 7) and which event.
  */
 export function hasAnswers(person: Omit<Answers, 'interests'> & { interests: string[] }): boolean {
+  return hasProfile(person) && person.beenToEvent !== null
+}
+
+/**
+ * Whether a profile has what everyone in the hub reads of it (Spec 16): about, why, the
+ * interests and the hours. Whoever is in the hub without them is asked for them (Spec 8), but
+ * not whether they have been to one of our events, which is for whoever reviews an application
+ * alone (Simon, 2026-11-29).
+ */
+export function hasProfile(
+  person: Pick<Answers, 'about' | 'whyAiRisk' | 'hours'> & { interests: string[] },
+): boolean {
   const texts = person.about && person.whyAiRisk
-  const picked = person.interests.length > 0 && person.hours !== null
-  return Boolean(texts) && picked && person.beenToEvent !== null
+  return Boolean(texts) && person.interests.length > 0 && person.hours !== null
 }
 
 /**

@@ -7,13 +7,13 @@ import { trialMonthOf } from '@/data/hub'
 import { listProjects, type ProjectCard as Card } from '@/data/projects'
 import { countAllWaiting } from '@/data/requests'
 import { groupPath, newProjectPath } from '@/lib/links'
-import { hasAnswers } from '@/lib/profile'
+import { hasProfile } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 
 // Projects, the page the hub opens on (P 14; Spec 21.2), top to bottom: its title, in ink; what
 // the hub asks at this moment, if anything (components/way-in.tsx: whether to become a
-// permanent member, once the trial month is over; the application's answers of whoever came in
-// without them); your projects, Get started among them from the first minute, and below them,
+// permanent member, once the trial month is over; the answers a profile shows, of whoever is
+// in without them); your projects, Get started among them from the first minute, and below them,
 // small, your past projects; the recommended projects you are not in, with the way to all of
 // them; "Create a project". The local team near you is on Teams, at its top. An admin has
 // three tools beside the title: every application and request that waits, with their number,
@@ -53,7 +53,7 @@ export default async function ProjectsPage() {
         }
       >
         {asksMonth && <MonthEnd month={month} />}
-        {!hasAnswers(person) && <AnswersCallout />}
+        {!hasProfile(person) && <AnswersCallout />}
       </PageHead>
 
       <Section title="Your projects" testId="yours">
