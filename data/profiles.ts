@@ -65,12 +65,13 @@ function seesDiscord(viewer: Person): boolean {
 
 /**
  * Rule 6: everyone in the hub but the person, for People (Spec 16): what a row shows of each,
- * the Discord name as on a profile. Null for whoever is not in the hub.
+ * the Discord name as on a profile. `own`: the person too, for the map, whose lists mark them
+ * "You" (data/map.ts). Null for whoever is not in the hub.
  */
-export async function listPeople(viewer: Person): Promise<PersonRow[] | null> {
+export async function listPeople(viewer: Person, own = false): Promise<PersonRow[] | null> {
   if (!inHub(viewer)) return null
   const people = await prisma.user.findMany({
-    where: { ...IN_HUB, id: { not: viewer.id } },
+    where: own ? IN_HUB : { ...IN_HUB, id: { not: viewer.id } },
     select: { ...shown, ledGroups: { where: teamsFor(viewer), select: { kind: true } } },
     orderBy: { name: 'asc' },
   })

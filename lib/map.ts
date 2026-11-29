@@ -1,14 +1,16 @@
-// The map's geography (the vault's task "add a events and groups map", merged spec 1 and 2):
-// the places people are counted in, which place and district a ZIP code belongs to, what a
-// path below /map selects, the 50-mile ring and how a distance is said, and, handed on from
-// lib/map-shapes.ts, the states and districts that `npm run generate-map` drew ahead of time
-// (lib/map/), the view each selection zooms to and how a dot and a shade are sized. Server code
-// only: it holds the table of every ZIP code. data/map.ts counts with it; the page's panel
-// reads from it, and the map itself, which the browser draws too, from lib/map-shapes.ts.
+// The map's geography (the vault's task "add a events and groups map", Spec, Terms and The
+// map): the town areas (`Place`) members are counted in, which town area and district a ZIP
+// code belongs to, how many people live in a state or a district, what a path below /map
+// selects, the 50-mile ring and how a distance is said, and, handed on from lib/map-shapes.ts,
+// the states and districts that `npm run generate-map` drew ahead of time (lib/map/), the view
+// each selection zooms to, how a dot is sized and how an area is shaded. Server code only: it
+// holds the table of every ZIP code. data/map.ts counts with it; the page's panel reads from
+// it, and the map itself, which the browser draws too, from lib/map-shapes.ts.
 import { NEARBY_MILES } from './links'
 import placeData from './map/places.json'
 import zipData from './map/zips.json'
 import { isState, round, STATES, type Box } from './map-shapes'
+import { POPULATION } from './population'
 import { project, ringAround } from './projection'
 import centroidData from './zip-centroids.json'
 import { milesApart, pointOfZip, stateOfZip } from './zip'
@@ -55,9 +57,21 @@ export function districtName(code: string): string {
 }
 
 /**
- * A place (merged spec 1.4): a town's area, the regions of ZIP codes that are that town's,
- * with a fixed centre, on the globe and on the map. People are counted per place, never per
- * ZIP code.
+ * How many people live in a state ("NY") or a district ("NY-12"): what the shading divides its
+ * members by (Spec, The map, 4.2). A state's is the Census Bureau's estimate
+ * (lib/population.ts); a district's is its state's divided by its districts, which is what a
+ * district is drawn to hold.
+ */
+export function residentsOf(code: string): number {
+  const state = code.slice(0, 2)
+  if (code.length === 2) return POPULATION[state]
+  return POPULATION[state] / DISTRICTS.filter((other) => other.startsWith(`${state}-`)).length
+}
+
+/**
+ * A town area (Spec, Terms, 3), in the code a place: the regions of ZIP codes that are a
+ * town's, with a fixed centre, on the globe and on the map, that does not depend on who lives
+ * there. Members are counted per place, never per ZIP code.
  */
 export type Place = PlaceRow
 
@@ -86,11 +100,10 @@ export function placeOfZip(zip: string): Place | null {
 }
 
 /**
- * The district a ZIP code is counted in (merged spec 1.5): the one that holds its area's
+ * The district a ZIP code is counted in (Spec, Terms, 4): the one that holds its area's
  * internal point, and of a ZIP code without an area of its own the one that holds its region's
  * middle. A ZIP code area can lie in several districts, so this is wrong for some of its
- * people (design-opus 7.4: 8 to 9 in 100); the pages never say it of a person (merged spec
- * 4.6). A ZIP code area across a state line whose internal point lies in the next state (82930,
+ * people (6 to 9 in 100); the pages count by district and never say it of a person. A ZIP code area across a state line whose internal point lies in the next state (82930,
  * Evanston, Wyoming, in Utah's; 42223, Fort Campbell, Kentucky, in Tennessee's) is counted in
  * its region's district, of its own state, so that a state's numbers are the sum of its
  * districts'. Null off the map.
@@ -141,9 +154,10 @@ const nearest = new Map<string, string | null>()
 /**
  * The ZIP code area whose internal point is nearest a spot, of those on the map: what says
  * which state, district and town an event's venue is in. Null for a spot over 100 miles from
- * any (abroad). Kept per spot: an event is asked again with every page.
+ * any (abroad). Kept per spot: an event is asked again with every page. (`nearestZip` of
+ * lib/zip.ts is the nearest of one state, for a new local group's town.)
  */
-export function nearestZip(lat: number, lon: number): string | null {
+export function zipAt(lat: number, lon: number): string | null {
   const key = `${lat},${lon}`
   const known = nearest.get(key)
   if (known !== undefined) return known
@@ -173,11 +187,11 @@ export function placesWithin(
     .sort((a, b) => a.miles - b.miles)
 }
 
-// --- What a path below /map selects (merged spec 2.6) ---
+// --- What a path below /map selects (Spec, The map, 2) ---
 
 /**
- * What the map shows: an area (the US, a state, a district) or a point (the viewer's own ZIP
- * code, a place, a local group, an in-person event). Each has its own path, so that Back and
+ * What the map shows (Spec, Terms, 5): an area (the US, a state, a district) or a point (the
+ * viewer's own ZIP code, a place, a local group, an in-person event). Each has its own path, so that Back and
  * sharing work.
  */
 export type Selection =
@@ -254,12 +268,12 @@ export function ringOf(spot: Pick<Spot, 'lat' | 'lon'>, miles = NEARBY_MILES): R
   }
 }
 
-// --- Distances (merged spec 4.5) ---
+// --- Distances (Spec, Access and privacy, 4) ---
 
 /**
- * Someone's miles from a point that is not the viewer's own ZIP code, as the page says them
- * (merged spec 4.5): in steps of 5, never under 5, so that nobody reads another's ZIP code
- * off the distances to a few points.
+ * Someone's miles from a point that is not the viewer's own ZIP code, as the page says them:
+ * in steps of 5, never under 5, so that nobody reads another's ZIP code off the distances to a
+ * few points.
  */
 export function roundedMiles(miles: number): number {
   return Math.max(5, Math.round(miles / 5) * 5)

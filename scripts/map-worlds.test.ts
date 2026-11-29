@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseCalendar, upcoming } from '@/lib/luma'
-import { isState, placeOfZip, placesWithin } from '@/lib/map'
-import { milesBetween, pointOfZip, stateOfZip } from '@/lib/zip'
+import { isState, placeById, placeOfZip } from '@/lib/map'
+import { pointOfTown } from '@/lib/places'
+import { milesBetween, nearestZip, pointOfZip, stateOfZip } from '@/lib/zip'
 import {
   ABUSED_ZIP,
   FAR_ZIP,
@@ -14,11 +15,11 @@ import {
   type WorldPerson,
 } from './map-worlds'
 
-// PROTOTYPE: the two invented worlds the map page is looked at in (merged spec 7.2) have the
-// numbers they were asked for, the same on every run.
+// PROTOTYPE: the two invented worlds the map page is looked at in have the numbers they were
+// asked for, the same on every run.
 
 const inHub = ({ standing }: WorldPerson) => standing === 'trial' || standing === 'member'
-/** Who counts on the map: a ZIP code in a state, and a confirmed address or a place in the hub. */
+/** Who signed up, as the map counts: a ZIP code in a state, and a confirmed address or a place in the hub. */
 const counts = (person: WorldPerson) =>
   person.zip !== null && placeOfZip(person.zip) !== null && (person.verified || inHub(person))
 const byState = (people: WorldPerson[]) => {
@@ -42,6 +43,16 @@ function invented(world: World) {
   }
   for (const [email] of world.cast) expect(known.has(email), email).toBe(true)
 }
+
+// The town areas of today's six members: the dots of its map.
+const TODAYS_DOTS = [
+  'ann-arbor-mi',
+  'boston-ma',
+  'chicago-il',
+  'evanston-il',
+  'new-york-ny',
+  'washington-dc',
+]
 
 describe('the world "today"', () => {
   const world = todayWorld()
@@ -71,10 +82,13 @@ describe('the world "today"', () => {
     expect(byState(people)).toMatchObject({ NY: 106, CA: 40, IL: 20, PA: 14, NE: 1 })
   })
 
-  it('has 9 in the hub: 6 with a ZIP code, in five states, 3 without, one of those an admin', () => {
+  it('has 9 in the hub: 6 with a ZIP code, the map’s members, in five states and six town areas; 3 without, one of those an admin', () => {
     const hub = people.filter(inHub)
     expect(hub).toHaveLength(9)
     expect(byState(hub)).toEqual({ NY: 1, IL: 2, MA: 1, DC: 1, MI: 1, 'no ZIP code': 3 })
+    // The map's dots: a town area each.
+    const towns = hub.flatMap(({ zip }) => (zip ? [placeOfZip(zip)!.id] : []))
+    expect(towns.sort()).toEqual(TODAYS_DOTS)
     expect(hub.every(({ verified }) => verified)).toBe(true)
     expect(people.filter(({ admin }) => admin)).toMatchObject([{ zip: null, standing: 'member' }])
   })
@@ -104,9 +118,13 @@ describe('the world "today"', () => {
 
   it('has its three to look as', () => {
     const person = (index: number) => people.find(({ email }) => email === world.cast[index][0])!
-    // In Manhattan: no local group within 50 miles (the one is in DC).
+    // In Manhattan: no local group within 50 miles (the one is in DC), and no other member.
     expect(person(0)).toMatchObject({ zip: '10025', standing: 'trial' })
     expect(milesBetween('10025', world.groups[0].zip!)).toBeGreaterThan(200)
+    const near = people.filter(
+      (one) => inHub(one) && one.zip && milesBetween('10025', one.zip)! <= 50,
+    )
+    expect(near).toEqual([person(0)])
     // The member in DC leads the group.
     expect(world.groups[0].lead).toBe(person(1).email)
     expect(person(2)).toMatchObject({ zip: null, admin: true })
@@ -122,7 +140,7 @@ describe('the world "future"', () => {
   const world = futureWorld(now)
   const { people, groups } = world
 
-  it('has 5,000 people who count, 70 in 100 of them in the 50 largest metropolitan areas', () => {
+  it('has 5,000 who signed up, 70 in 100 of them in the 50 largest metropolitan areas', () => {
     expect(people).toHaveLength(5000)
     expect(people.filter(counts)).toHaveLength(5000)
     expect(METROS).toHaveLength(50)
@@ -136,12 +154,13 @@ describe('the world "future"', () => {
     invented(world)
   })
 
-  it('has 400 in the hub', () => {
+  it('has 400 members', () => {
     expect(people.filter(inHub)).toHaveLength(400)
+    expect(people.filter(inHub).every(counts)).toBe(true)
     expect(people.filter(({ admin }) => admin)).toHaveLength(1)
   })
 
-  it('has 40 local groups, 15 established and 25 forming, of people in the hub, nobody in two', () => {
+  it('has 40 local groups, 15 established and 25 forming, of members, nobody in two, each in its town', () => {
     expect(groups).toHaveLength(40)
     expect(groups.filter(({ kind }) => kind === 'local_group')).toHaveLength(15)
     expect(groups.filter(({ kind }) => kind === 'local_community')).toHaveLength(25)
@@ -154,8 +173,20 @@ describe('the world "future"', () => {
       const head = group.kind === 'local_group' ? group.lead : group.creator
       expect(group.members[0]).toBe(head)
       expect(group.name).toMatch(/ for a Pause$/)
-      expect(placeOfZip(group.zip!)).not.toBeNull()
+      // In its town, as a group created in the hub: at the ZIP code nearest the town's Census
+      // point, which lies in the town's own area, where the map draws it.
+      const place = placeById(group.slug)!
+      expect(group.place).toBe(`${place.name}, ${place.state}`)
+      expect(group.name).toBe(`${place.name} for a Pause`)
+      const point = pointOfTown(place.name, place.state)
+      if (point) expect(group.zip, group.slug).toBe(nearestZip(point, place.state))
+      expect(placeOfZip(group.zip!)!.id, group.slug).toBe(place.id)
     }
+    // All but a few are towns the Census knows.
+    const known = groups.filter(({ place }) =>
+      pointOfTown(...(place!.split(', ') as [string, string])),
+    )
+    expect(known.length).toBeGreaterThanOrEqual(36)
   })
 
   it('has 12 upcoming events, 8 of them in person', () => {
@@ -175,13 +206,13 @@ describe('the world "future"', () => {
       true,
     )
     expect(inGroup(nearby.email)).toBe(false)
-    // Far from anyone: of the places within 50 miles, nobody else is counted in any, and no group.
+    // Far from anyone: nobody else lives within 50 miles, and no group's town area is there.
     expect(far.zip).toBe(FAR_ZIP)
+    expect(people.filter(({ zip }) => milesBetween(FAR_ZIP, zip!)! <= 50)).toEqual([far])
     const [lat, lon] = pointOfZip(FAR_ZIP)!
-    const near = new Set(placesWithin({ lat, lon }).map(({ place }) => place.id))
-    expect(near.size).toBeGreaterThan(0)
-    expect(people.filter(({ zip }) => near.has(placeOfZip(zip!)!.id))).toEqual([far])
-    expect(groups.filter(({ zip }) => near.has(placeOfZip(zip!)!.id))).toEqual([])
+    const centre = (zip: string) => [placeOfZip(zip)!.lat, placeOfZip(zip)!.lon]
+    const miles = ([a, b]: number[]) => Math.hypot((a - lat) * 69, (b - lon) * 69 * 0.76)
+    expect(groups.filter(({ zip }) => miles(centre(zip!)) <= 60)).toEqual([])
     expect(admin).toMatchObject({ admin: true, standing: 'member' })
     expect([nearby, far, admin].every(inHub)).toBe(true)
   })

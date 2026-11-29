@@ -17,18 +17,22 @@ import {
   districtsOf,
   dotRadius,
   inView,
+  shadeFill,
   shadeOf,
+  shareLabel,
   STATES,
   viewOf,
   zoomOf,
   type Box,
+  type Scale,
   type ViewBox,
 } from '@/lib/map-shapes'
 import { FRAME, insetOfState, type Inset } from '@/lib/projection'
 
-// The map (the vault's task "add a events and groups map", merged spec 2): one `<svg>` of the
-// states, the districts of the state in view, a dot per place, the local groups, the events
-// and the 50-mile ring, in the view of the selection. Everything in it that can be clicked is
+// The map (the vault's task "add a events and groups map", Spec, The map): one `<svg>` of the
+// states, the districts of the state in view, the members as a dot per town area or as the
+// areas' shading, the local groups, the events, the viewer's own spot ("You") and a point's
+// 50-mile ring, in the view of the selection. Everything in it that can be clicked is
 // a link to that thing's own view, so the page works without this file's script: the server
 // draws the same svg. With it, the browser draws the next view itself from the page's numbers
 // and the shapes it has already (lib/map-shapes.ts), the zoom from one view to the next is
@@ -49,50 +53,70 @@ export type MapMark = {
   path: string
 }
 
+/** A state or a district as the map draws it: its members, and per million residents. */
+export type MapArea = Pick<AreaRow, 'code' | 'name' | 'path' | 'members' | 'share'>
+
 /** What the map draws: `getMap`'s numbers and marks, without the panel's lists. */
 export type MapScene = {
   kind: 'us' | 'state' | 'district' | 'point'
   name: string
   view: ViewBox
-  /** The state whose districts are drawn (a state's view, a district's), and that district. */
+  /**
+   * The state whose districts are drawn (a state's view, a district's, and around a point the
+   * state it lies in), and the selected district.
+   */
   focus: string | null
   district: string | null
   /** The inset the view lies in; null for the whole US, which shows all three. */
   inset: Inset | null
   /** Around a point, a district or a small state: the states in view, drawn as finely as districts. */
   fine: string[]
-  states: AreaRow[]
-  districts: AreaRow[] | null
+  states: MapArea[]
+  districts: MapArea[] | null
   dots: Dot[]
   largest: number
   /** A forming local group is `open`: a hollow square. */
   groups: (MapMark & { open: boolean })[]
   /** `day` is the flag's: "Dec 5". */
   events: (MapMark & { day: string })[]
-  /** The viewer's own ZIP code: the dashed ring around it. */
-  you: { d: string; x: number; y: number; inset: Inset } | null
-  /** The selected point's ring, where it is not the viewer's own. */
+  /** The viewer's own ZIP code: the mark "You", which opens their own view. */
+  you: (MapMark & { inset: Inset }) | null
+  /** The selected point's ring of 50 miles: the only ring there is. */
   ring: string | null
-  /** The selected point: a place's id, a local group's or an event's. */
+  /** The selected point: a place's id, a local group's or an event's, or "you". */
   selected: string | null
-  /** PROTOTYPE: the areas filled by their count, in the dots' place (merged spec 7.1). */
+  /**
+   * The switch (Spec, The map, 4): the areas filled by their members per million residents, in
+   * the dots' place, on `scale`: the smallest and the largest share of what this view shades.
+   */
   shading: boolean
+  scale: Scale | null
+  /** What rides along on every link: the switch and the people's filters, "?shade=1", or "". */
+  query: string
 }
 
 const INSETS: Inset[] = ['lower48', 'alaska', 'hawaii']
 
 const count = (value: number) => value.toLocaleString('en-US')
 
-/** What a hover says of a state, a district or a place: its numbers. */
-function numbers({ signedUp, inHub }: { signedUp: number; inHub: number }, groups = 0): string {
-  const local =
-    groups === 0 ? '' : ` · ${groups === 1 ? '1 local group' : `${groups} local groups`}`
-  return `${count(signedUp)} signed up · ${count(inHub)} in the hub${local}`
+/** What a hover says of a town area: its members. */
+const members = (value: number) => (value === 1 ? '1 member' : `${count(value)} members`)
+
+/** What a hover says of a state or a district: its members; with the shading, per million too. */
+const numbers = (area: MapArea, shading: boolean) =>
+  shading && area.members > 0
+    ? `${members(area.members)} · ${shareLabel(area.share)} per million`
+    : members(area.members)
+
+/** With the shading, an area's fill: where its share lies on the scale; none without a member. */
+function fillOf(area: MapArea | undefined, scene: MapScene): CSSProperties | undefined {
+  const step = scene.shading && area ? shadeOf(area.share, scene.scale) : null
+  return step === null ? undefined : { fill: shadeFill(step) }
 }
 
-// --- The zoom (merged spec 2.4) ---
+// --- The zoom (Spec, The map, 2) ---
 
-/** The longest a zoom takes, in milliseconds (merged spec 2.4). */
+/** The longest a zoom takes, in milliseconds. */
 const ZOOM_MS = 700
 
 const RHO = Math.SQRT2
@@ -162,8 +186,8 @@ type Zoom = {
  * The map's camera, in this browser: what it shows now, on which svg, and the zoom under way.
  * The page below /map is mounted anew for every selection, so this is kept here, beside the
  * component: the next view's zoom starts where this one is, and goes on over the change of the
- * page; what fades in or out is said against what was shown (`focus`, `inset`). It is forgotten
- * once no map is on the page any more.
+ * page; what fades in or out is said against what was shown (`focus`, `dim`, `inset`). It is
+ * forgotten once no map is on the page any more.
  */
 const camera = {
   view: null as ViewBox | null,
@@ -171,6 +195,8 @@ const camera = {
   zoom: null as Zoom | null,
   frame: 0,
   focus: null as string | null,
+  /** The state whose neighbours were faded: an area's view's; none around a point. */
+  dim: null as string | null,
   /** Whether that state's districts were the whole state's view's (`districtsOf`). */
   wide: false,
   inset: null as Inset | null,
@@ -208,7 +234,7 @@ function step(now: number): void {
 }
 
 /**
- * Zooms the map from what it shows to a view, in at most 0.7 seconds (merged spec 2.4); at
+ * Zooms the map from what it shows to a view, in at most 0.7 seconds (Spec, The map, 2); at
  * once where it showed nothing before, and for whoever asked for less motion. A zoom that is
  * under way to about that view (the one a click began, before the page answered) goes on, and
  * bends to end at it.
@@ -270,8 +296,9 @@ const widthOf = (text: string) => text.length * 6.5
 const FLAG = { height: 18, tip: 6 }
 
 /**
- * An event's flag: a pill for its day, and a tip of some length that ends at the venue, above
- * it or below. `small` is the flag without its day, for the whole US on a phone.
+ * A flag: a pill for an event's day, or for "You", and a tip of some length that ends at the
+ * venue or at the viewer's own spot, above it or below. `small` is an event's flag without its
+ * day, for the whole US on a phone.
  */
 function flagPath(width: number, up: boolean, tip: number, small = false): string {
   const [half, side] = [width / 2, up ? -1 : 1]
@@ -401,40 +428,39 @@ function Districts({
   const ordered = [...rows].sort(
     (a, b) => Number(a.code === scene.district) - Number(b.code === scene.district),
   )
-  // PROTOTYPE: under the districts' shades, the state's own, as the whole US shows it.
+  // Under the districts' shades, the state's own, as the whole US shows it.
   const state = scene.states.find(({ code }) => code === scene.focus)
-  const under = scene.shading && state ? `map-shade-${shadeOf(state.signedUp)}` : ''
   return (
     <g data-testid="map-districts">
       {/* The state stays land while its districts' lines come. */}
-      <path d={shapes.outline} className={`map-under ${under}`} />
+      <path d={shapes.outline} className="map-under" style={fillOf(state, scene)} />
       <g className={className}>
         {ordered.map((district) => {
           const selected = district.code === scene.district
-          // PROTOTYPE: the shading of the districts (merged spec 7.1).
-          const shade = scene.shading ? `map-shade-${shadeOf(district.signedUp)}` : ''
           return (
             <Link
               key={district.code}
               href={href(district.path)}
               prefetch={false}
               tabIndex={tabStop(inView(shapes.districts[district.code].box, scene.view))}
-              aria-label={`${district.name}: ${numbers(district, district.groups)}`}
+              aria-label={`${district.name}: ${numbers(district, scene.shading)}`}
               aria-current={selected ? 'page' : undefined}
               data-tip={district.name}
-              data-facts={numbers(district, district.groups)}
+              data-facts={numbers(district, scene.shading)}
               data-box={shapes.districts[district.code].box.join(' ')}
               data-testid={`district-${district.code}`}
             >
               <path
                 d={shapes.districts[district.code].d}
-                className={`map-district ${shade} ${selected ? 'is-selected' : ''}`}
+                className={`map-district ${selected ? 'is-selected' : ''}`}
+                style={fillOf(district, scene)}
               />
             </Link>
           )
         })}
       </g>
-      <path d={shapes.outline} className="map-outline" />
+      {/* The state's own outline, in an area's view: around a point the ring is what is framed. */}
+      {scene.kind !== 'point' && <path d={shapes.outline} className="map-outline" />}
       {rows.length > 1 &&
         rows.map(({ code }) => {
           const { box, at: spot } = shapes.districts[code]
@@ -473,26 +499,30 @@ function FineState({
   state,
   href,
   faded,
-  view,
+  scene,
 }: {
-  state: AreaRow
+  state: MapArea
   href: string
   faded: boolean
-  view: ViewBox
+  scene: MapScene
 }) {
   const { outline } = use(districtsOf(state.code))
   return (
     <Link
       href={href}
       prefetch={false}
-      tabIndex={tabStop(inView(STATES[state.code].box, view))}
-      aria-label={`${state.name}: ${numbers(state, state.groups)}`}
+      tabIndex={tabStop(inView(STATES[state.code].box, scene.view))}
+      aria-label={`${state.name}: ${numbers(state, scene.shading)}`}
       data-tip={state.name}
-      data-facts={numbers(state, state.groups)}
+      data-facts={numbers(state, scene.shading)}
       data-box={STATES[state.code].box.join(' ')}
       data-testid={`state-${state.code}`}
     >
-      <path d={outline} className={`map-land ${faded ? 'is-faded' : ''}`} />
+      <path
+        d={outline}
+        className={`map-land ${faded ? 'is-faded' : ''}`}
+        style={fillOf(state, scene)}
+      />
     </Link>
   )
 }
@@ -500,6 +530,8 @@ function FineState({
 function Scene({ scene }: { scene: MapScene }) {
   const svg = useRef<SVGSVGElement>(null)
   const { view, focus, shading } = scene
+  // Around the state or the district in view its neighbours are faded; around a point none is.
+  const dim = scene.kind === 'state' || scene.kind === 'district' ? focus : null
   // What the map showed before this view: what fades in or out is said against it.
   const [before] = useState(() => ({ ...camera }))
   // How many pixels a unit of the frame is while the whole US shows: what the marks' sizes
@@ -525,7 +557,7 @@ function Scene({ scene }: { scene: MapScene }) {
   useLayoutEffect(() => {
     const element = svg.current!
     const wide = scene.kind === 'state'
-    Object.assign(camera, { svg: element, focus, wide, inset: scene.inset })
+    Object.assign(camera, { svg: element, focus, dim, wide, inset: scene.inset })
     camera.mounted++
     if (camera.view) show(element, camera.view)
     fly(view)
@@ -536,22 +568,24 @@ function Scene({ scene }: { scene: MapScene }) {
         if (camera.mounted > 0) return
         cancelAnimationFrame(camera.frame)
         Object.assign(camera, { view: null, svg: null, zoom: null, focus: null, inset: null })
+        camera.dim = null
       })
     }
-  }, [view, focus, scene.kind, scene.inset])
+  }, [view, focus, dim, scene.kind, scene.inset])
 
-  const href = (path: string) => (shading ? `${path}?shade=1` : path)
+  const href = (path: string) => `${path}${scene.query}`
   const k = ppu * zoomOf(view)
   const moved = before.view !== null
-  const faded = (code: string) => focus !== null && code !== focus
-  const wasFaded = (code: string) => before.focus !== null && code !== before.focus
+  const faded = (code: string) => dim !== null && code !== dim
+  const wasFaded = (code: string) => before.dim !== null && code !== before.dim
   // A dot's radius on the screen in this view (`--m` of `map-spot` in globals.css says the same
   // to the browser): smaller on a small map, larger the further the view is zoomed in.
   const grow = Math.min(1, Math.max(0.7, ppu)) * growth(view)
-  const radius = (dot: Dot) => dotRadius(dot.signedUp, scene.largest) * grow
-  const dotAt = new Map(scene.dots.map((dot) => [`${dot.x} ${dot.y}`, dot]))
-  // PROTOTYPE: with the shading, the dots stand only in a point's view.
-  const dotted = !shading || scene.kind === 'point'
+  const radius = (dot: Dot) => dotRadius(dot.members, scene.largest) * grow
+  // The members as dots, or, with the shading, as the areas' fills: then the one dot that
+  // stands is the selected town area's own, which marks the middle of its ring.
+  const drawn = shading ? scene.dots.filter(({ id }) => id === scene.selected) : scene.dots
+  const dotAt = new Map(drawn.map((dot) => [`${dot.x} ${dot.y}`, dot]))
   const seen = (x: number, y: number) =>
     x >= view.x && x <= view.x + view.width && y >= view.y && y <= view.y + view.height
   const screen = (x: number, y: number) => [(x - view.x) * k, (y - view.y) * k]
@@ -563,24 +597,20 @@ function Scene({ scene }: { scene: MapScene }) {
     const spot = `${group.x} ${group.y}`
     const nth = groupsAt.get(spot) ?? 0
     groupsAt.set(spot, nth + 1)
-    const dot = dotted ? dotAt.get(spot) : undefined
+    const dot = dotAt.get(spot)
     const off = dot ? radius(dot) * 0.707 : 0
     return { group, x: off + nth * 12, y: -off - 10 }
   })
 
-  // What a flag or a name must not cover: the local groups' squares and the viewer's own spot.
+  // What a flag or a name must not cover: the local groups' squares.
   const taken: Rect[] = squares.map(({ group, x, y }) => {
     const [left, top] = screen(group.x, group.y)
     return [left + x - 2, top + y - 2, left + x + 12, top + y + 12]
   })
-  if (scene.you) {
-    const [x, y] = screen(scene.you.x, scene.you.y)
-    taken.push([x - 6, y - 6, x + 6, y + 6])
-  }
   const free = (rect: Rect) => !taken.some((other) => meet(other, rect))
 
   // The dots in view, where they are on the screen and how large.
-  const dots = dotted ? scene.dots.filter((dot) => seen(dot.x, dot.y)) : []
+  const dots = drawn.filter((dot) => seen(dot.x, dot.y))
   const dotRects = new Map(
     dots.map((dot): [Dot, Rect] => {
       const [[x, y], r] = [screen(dot.x, dot.y), radius(dot)]
@@ -604,9 +634,14 @@ function Scene({ scene }: { scene: MapScene }) {
     reach.set(one.dot, Math.max(one.r, room))
   })
 
-  // The events' flags: above the venue; below it where that would cover something. Where the
-  // venue lies in a place's dot, the pill stands clear of the dot, on a longer tip.
-  const flags = scene.events.map((event) => {
+  // The flags, the viewer's own ("You") first, then the events': above the spot; below it where
+  // that would cover something. Where the spot lies in a town's dot, the pill stands clear of
+  // the dot, on a longer tip.
+  const pins = [
+    ...(scene.you ? [{ ...scene.you, day: 'You', you: true }] : []),
+    ...scene.events.map((event) => ({ ...event, inset: insetOfState(event.state), you: false })),
+  ]
+  const flags = pins.map((event) => {
     const [x, y] = screen(event.x, event.y)
     const width = widthOf(event.day) + 16
     const under = bySize.find(({ spot, r }) => Math.hypot(spot[0] - x, spot[1] - y) < r)
@@ -629,11 +664,11 @@ function Scene({ scene }: { scene: MapScene }) {
   // the largest dot of a view around the viewer would otherwise stand without its name.)
   const labels = dots
     .filter((dot) => scene.kind !== 'us' && (scene.kind === 'point' || focus === dot.state))
-    .sort((a, b) => b.signedUp - a.signedUp)
+    .sort((a, b) => b.members - a.members)
     .slice(0, scene.kind === 'point' ? 60 : 24)
     .flatMap((dot) => {
       const [[x, y], r] = [screen(dot.x, dot.y), radius(dot)]
-      const width = widthOf(`${dot.name} ${count(dot.signedUp)}`)
+      const width = widthOf(`${dot.name} ${count(dot.members)}`)
       // How far a corner's name stands from the middle, across and down.
       const c = r * 0.7 + 3
       const sides: { rect: Rect; x: number; y: number; anchor: 'start' | 'middle' | 'end' }[] = [
@@ -710,7 +745,7 @@ function Scene({ scene }: { scene: MapScene }) {
                       state={state}
                       href={href(state.path)}
                       faded={faded(state.code)}
-                      view={view}
+                      scene={scene}
                     />
                   )
                 }
@@ -720,19 +755,15 @@ function Scene({ scene }: { scene: MapScene }) {
                       ? 'map-dim'
                       : 'map-undim'
                     : ''
-                // PROTOTYPE: the shading of the states (merged spec 7.1), in the whole US's
-                // view: around a state its neighbours are plain land, beside its districts'.
-                const shade =
-                  shading && scene.kind === 'us' ? `map-shade-${shadeOf(state.signedUp)}` : ''
                 return (
                   <Link
                     key={state.code}
                     href={href(state.path)}
                     prefetch={false}
                     tabIndex={tabStop(inView(STATES[state.code].box, view))}
-                    aria-label={`${state.name}: ${numbers(state, state.groups)}`}
+                    aria-label={`${state.name}: ${numbers(state, shading)}`}
                     data-tip={state.name}
-                    data-facts={numbers(state, state.groups)}
+                    data-facts={numbers(state, shading)}
                     data-box={STATES[state.code].box.join(' ')}
                     data-testid={`state-${state.code}`}
                   >
@@ -740,7 +771,8 @@ function Scene({ scene }: { scene: MapScene }) {
                     {state.code === 'HI' && <HitBox box={STATES.HI.box} />}
                     <path
                       d={STATES[state.code].d}
-                      className={`map-land ${shade} ${faded(state.code) ? 'is-faded' : ''} ${fade}`}
+                      className={`map-land ${faded(state.code) ? 'is-faded' : ''} ${fade}`}
+                      style={fillOf(state, scene)}
                     />
                   </Link>
                 )
@@ -780,56 +812,44 @@ function Scene({ scene }: { scene: MapScene }) {
             </g>
             <path className="map-hover" />
 
-            {scene.you?.inset === inset && (
-              <>
-                <path d={scene.you.d} className="map-ring-under" />
-                <path
-                  d={scene.you.d}
-                  className={`map-ring is-yours ${scene.selected === 'you' ? 'is-selected' : ''}`}
-                  data-testid="your-ring"
-                />
-              </>
-            )}
             {scene.ring && shown && scene.inset === inset && (
               <>
                 <path d={scene.ring} className="map-ring-under" />
-                <path d={scene.ring} className="map-ring is-selected" data-testid="ring" />
+                <path d={scene.ring} className="map-ring" data-testid="ring" />
               </>
             )}
 
-            {dotted && (
-              <g data-testid={inset === 'lower48' ? 'map-dots' : undefined}>
-                {within(scene.dots)
-                  // The large ones first, so that a small one beside them can be hit.
-                  .sort((a, b) => b.signedUp - a.signedUp)
-                  .map((dot) => {
-                    const r = dotRadius(dot.signedUp, scene.largest)
-                    return (
-                      <Link
-                        key={dot.id}
-                        href={href(dot.path)}
-                        prefetch={false}
-                        className={`map-px map-spot ${faded(dot.state) ? 'is-far' : ''}`}
-                        style={at(dot.x, dot.y)}
-                        tabIndex={tabStop(seen(dot.x, dot.y))}
-                        aria-label={`${dot.name}, ${dot.state}: ${numbers(dot)}`}
-                        aria-current={scene.selected === dot.id ? 'page' : undefined}
-                        data-tip={`${dot.name}, ${dot.state}`}
-                        data-facts={numbers(dot)}
-                        data-testid={`dot-${dot.id}`}
-                      >
-                        {(reach.get(dot) ?? 0) > r * grow && (
-                          <circle r={reach.get(dot)! / grow} className="map-hit" />
-                        )}
-                        <circle r={r} className="map-dot" />
-                        {scene.selected === dot.id && (
-                          <circle r={r + 3.5 / grow} className="map-chosen" />
-                        )}
-                      </Link>
-                    )
-                  })}
-              </g>
-            )}
+            <g data-testid={inset === 'lower48' ? 'map-dots' : undefined}>
+              {within(drawn)
+                // The large ones first, so that a small one beside them can be hit.
+                .sort((a, b) => b.members - a.members)
+                .map((dot) => {
+                  const r = dotRadius(dot.members, scene.largest)
+                  return (
+                    <Link
+                      key={dot.id}
+                      href={href(dot.path)}
+                      prefetch={false}
+                      className={`map-px map-spot ${faded(dot.state) ? 'is-far' : ''}`}
+                      style={at(dot.x, dot.y)}
+                      tabIndex={tabStop(seen(dot.x, dot.y))}
+                      aria-label={`${dot.name}, ${dot.state}: ${members(dot.members)}`}
+                      aria-current={scene.selected === dot.id ? 'page' : undefined}
+                      data-tip={`${dot.name}, ${dot.state}`}
+                      data-facts={members(dot.members)}
+                      data-testid={`dot-${dot.id}`}
+                    >
+                      {(reach.get(dot) ?? 0) > r * grow && (
+                        <circle r={reach.get(dot)! / grow} className="map-hit" />
+                      )}
+                      <circle r={r} className="map-dot" />
+                      {scene.selected === dot.id && (
+                        <circle r={r + 3.5 / grow} className="map-chosen" />
+                      )}
+                    </Link>
+                  )
+                })}
+            </g>
             <g aria-hidden="true" data-testid={inset === 'lower48' ? 'map-towns' : undefined}>
               {labels
                 .filter(({ dot }) => insetOfState(dot.state) === inset)
@@ -842,7 +862,7 @@ function Scene({ scene }: { scene: MapScene }) {
                     y={y}
                     textAnchor={anchor}
                   >
-                    {dot.name} <tspan className="map-label-count">{count(dot.signedUp)}</tspan>
+                    {dot.name} <tspan className="map-label-count">{count(dot.members)}</tspan>
                   </text>
                 ))}
             </g>
@@ -888,20 +908,20 @@ function Scene({ scene }: { scene: MapScene }) {
             </g>
             <g data-testid={inset === 'lower48' ? 'map-events' : undefined}>
               {flags
-                .filter(({ event }) => insetOfState(event.state) === inset)
+                .filter(({ event }) => event.inset === inset)
                 .map(({ event, width, up, tip }) => (
                   <Link
                     key={event.id}
                     href={href(event.path)}
                     prefetch={false}
-                    className={`map-px map-mark map-flag ${scene.selected === event.id ? 'is-selected' : ''}`}
+                    className={`map-px map-mark map-flag ${event.you ? 'is-you' : ''} ${scene.selected === event.id ? 'is-selected' : ''}`}
                     style={at(event.x, event.y)}
                     tabIndex={tabStop(seen(event.x, event.y))}
                     aria-label={`${event.name}: ${event.facts}`}
                     aria-current={scene.selected === event.id ? 'page' : undefined}
                     data-tip={event.name}
                     data-facts={event.facts}
-                    data-testid={`event-${event.id}`}
+                    data-testid={event.you ? 'you-mark' : `event-${event.id}`}
                   >
                     {/* The pill is what is hit, not its tip: the dot below stays a dot's. */}
                     <rect
@@ -926,9 +946,6 @@ function Scene({ scene }: { scene: MapScene }) {
                   </Link>
                 ))}
             </g>
-            {scene.you?.inset === inset && (
-              <circle r={4} className="map-px map-you" style={at(scene.you.x, scene.you.y)} />
-            )}
           </g>
         )
       })}

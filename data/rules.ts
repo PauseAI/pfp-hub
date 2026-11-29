@@ -290,15 +290,17 @@ import type { Person } from './people'
  * The map (data/map.ts, lib/map.ts; the vault's task "add a events and groups map"), tested in
  * map.test.ts:
  *
- * 53. Anyone in the hub reads how many people have signed up, and how many of them are in the
- *     hub: in all, per state, per congressional district and per place (a town's area, of
- *     several ZIP codes). Counted is whoever has a ZIP code in a state and has confirmed their
- *     email address or is in the hub, those outside the hub among them. Numbers, never who, and
- *     never per ZIP code: who is where the map says of whoever is in the hub alone, as People
- *     does (6), with their town, and their miles from any point but the reader's own ZIP code
- *     in steps of 5; a local group stands at its place's centre, not at its ZIP code, which of
- *     a forming one is its creator's; and nobody is told their district, which a ZIP code does
- *     not say.
+ * 53. Anyone in the hub reads how many members there are (whoever is in the hub and has a ZIP
+ *     code in a state or DC): in all, per state, per congressional district, per town area
+ *     (a town's, of several ZIP codes) and within 50 miles of a point (their own ZIP code, a
+ *     town area's centre, a local group, an event); and how many signed up (the members, and
+ *     whoever else has such a ZIP code and has confirmed their email address): in all, per
+ *     state, per district and within 50 miles of a point, never per town area. Numbers, never
+ *     who, and never per ZIP code: who is where the map says of the members alone, as People
+ *     did (6), with their town, and their miles from any point but the reader's own ZIP code
+ *     in steps of 5; a local group stands at the centre of its town's area, not at its ZIP
+ *     code, which of an older one is its creator's; and nobody is told their district, which a
+ *     ZIP code does not say.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

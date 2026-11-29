@@ -1,7 +1,7 @@
 // The map's shapes and how a view frames them (the vault's task "add a events and groups map",
-// merged spec 2): the states' outlines that `npm run generate-map` drew ahead of time, a
-// state's districts on demand, the view each selection zooms to, and how a dot and a shade are
-// sized. Pure, and small enough for the browser: the map (components/map-view.tsx) draws from
+// Spec, The map): the states' outlines that `npm run generate-map` drew ahead of time, a
+// state's districts on demand, the view each selection zooms to, how a dot is sized and how an
+// area is shaded. Pure, and small enough for the browser: the map (components/map-view.tsx) draws from
 // it there. What counts people and knows every ZIP code is lib/map.ts, the server's alone,
 // which hands all of this on.
 import stateData from './map/states.json'
@@ -71,7 +71,7 @@ export function districtsOf(state: string, wide = false): Promise<DistrictShapes
 
 export const round = (value: number) => Math.round(value * 100) / 100
 
-// --- Views (merged spec 2.3) ---
+// --- Views (Spec, The views) ---
 
 /** The whole US: the frame. */
 export const US_VIEW: ViewBox = { x: 0, y: 0, width: FRAME.width, height: FRAME.height }
@@ -104,13 +104,13 @@ export function inView([x0, y0, x1, y1]: Box, view: ViewBox): boolean {
   return x1 >= view.x && x0 <= view.x + view.width && y1 >= view.y && y0 <= view.y + view.height
 }
 
-// --- Sizes (merged spec 2.2, 7.1) ---
+// --- Sizes (Spec, The map, 4.1) ---
 
 /**
  * A dot's radius in pixels while the whole US shows on a desktop (the map scales it with the
- * screen and the zoom): its area is proportional to its count. The largest dot of the map
- * (`largest`, the highest count of any place) is at most 18, so that a city is no blob over its
- * neighbours, a dot of one person at most 3.5, so that it is seen on a sparse map; none is
+ * screen and the zoom): its area is proportional to its members. The largest dot of the map
+ * (`largest`, the most members of any town area) is at most 18, so that a city is no blob over
+ * its neighbours, a dot of one member at most 3.5, so that it is seen on a sparse map; none is
  * under 1.75.
  */
 export function dotRadius(count: number, largest: number): number {
@@ -118,13 +118,43 @@ export function dotRadius(count: number, largest: number): number {
   return round(Math.max(1.75, one * Math.sqrt(count)))
 }
 
-/**
- * PROTOTYPE: the steps of the shading that the page's switch shows in the dots' place (merged
- * spec 7.1): the lowest count of each, from "none" up.
- */
-export const SHADES = [0, 1, 3, 10, 30, 100] as const
+// --- The shading (Spec, The map, 4.2) ---
 
-/** PROTOTYPE: the step a count is shaded in: 0 for none, up to 5 for 100 and more. */
-export function shadeOf(count: number): number {
-  return SHADES.findLastIndex((least) => count >= least)
+/**
+ * The shading's scale: the smallest and the largest share (members per million residents) of
+ * the areas a view shades, of those that have a member.
+ */
+export type Scale = { least: number; most: number }
+
+/** The scale of some areas' shares; null where none of them has a member. */
+export function scaleOf(shares: readonly number[]): Scale | null {
+  const some = shares.filter((share) => share > 0)
+  return some.length > 0 ? { least: Math.min(...some), most: Math.max(...some) } : null
+}
+
+/**
+ * Where a share lies on the scale, from 0 (the smallest) to 1 (the largest), by its logarithm:
+ * twice the share is the same step darker wherever on the scale, so that areas are told apart
+ * among the large numbers as among the small. Null for an area without a member, which stays
+ * plain land; 1 where every area with members has the same share.
+ */
+export function shadeOf(share: number, scale: Scale | null): number | null {
+  if (!scale || share <= 0) return null
+  if (scale.most <= scale.least) return 1
+  const part = Math.log(share / scale.least) / Math.log(scale.most / scale.least)
+  return Math.min(1, Math.max(0, part))
+}
+
+/** How much of the fill is ink at each end of the scale, in hundredths: the rest is paper. */
+export const SHADE = { least: 14, most: 86 }
+
+/** The fill of a step of the scale, 0 to 1: without steps, ink in paper. */
+export function shadeFill(step: number): string {
+  const ink = round(SHADE.least + (SHADE.most - SHADE.least) * step)
+  return `color-mix(in srgb, var(--color-ink) ${ink}%, var(--color-paper))`
+}
+
+/** A share as the pages say it, to two digits: "0.05", "1.5", "38", "1,200". */
+export function shareLabel(share: number): string {
+  return share.toLocaleString('en-US', { maximumSignificantDigits: 2 })
 }

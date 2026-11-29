@@ -3,16 +3,26 @@ import { kindLine } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { MapKey } from '@/components/map-key'
 import { flagDay, MapPanel } from '@/components/map-panel'
-import { MapView, type MapScene } from '@/components/map-view'
-import { getMap, type MapData } from '@/data/map'
+import { MapView, type MapArea, type MapScene } from '@/components/map-view'
+import { getMap, type AreaRow, type MapData } from '@/data/map'
 import { membersLabel } from '@/lib/format'
-import { inView, mapPath, selectionAt, STATES } from '@/lib/map'
+import { NEARBY_MILES } from '@/lib/links'
+import { inView, mapPath, scaleOf, selectionAt, STATES } from '@/lib/map'
+import { filterOf, filterQuery } from '@/lib/people-filter'
 import { insetOf, insetOfState } from '@/lib/projection'
 import { requireInHub } from '@/lib/session'
 
-/** What the map draws of `getMap`'s answer: its numbers and marks, without the panel's lists. */
-function sceneOf(map: MapData, shading: boolean): MapScene {
-  const { selection, panel, view } = map
+/** What the map draws of a state or a district: how many signed up stays in the panel. */
+const areaOf = ({ code, name, path, members, share }: AreaRow): MapArea => ({
+  ...{ code, name, path, members, share },
+})
+
+/**
+ * What the map draws of `getMap`'s answer: its numbers and marks, without the panel's lists.
+ * `query` is what rides along on every link of the page.
+ */
+function sceneOf(map: MapData, shading: boolean, query: string): MapScene {
+  const { selection, panel, view, you } = map
   const point = panel.kind === 'point' ? panel : null
   // Alaska and Hawaii lie as insets below the Southwest: a zoomed view is of one inset.
   const inset =
@@ -38,8 +48,8 @@ function sceneOf(map: MapData, shading: boolean): MapScene {
               code !== map.state && insetOfState(code) === inset && inView(STATES[code].box, view),
           )
         : [],
-    states: map.states,
-    districts: map.districts,
+    states: map.states.map(areaOf),
+    districts: map.districts && map.districts.map(areaOf),
     dots: map.dots,
     largest: map.largest,
     groups: map.groups.map(({ slug, name, kind, size, state, x, y, path }) => ({
@@ -59,35 +69,45 @@ function sceneOf(map: MapData, shading: boolean): MapScene {
       y: event.y!,
       path: event.path!,
     })),
-    you: map.you && {
-      d: map.you.ring.d,
-      x: map.you.spot.x,
-      y: map.you.spot.y,
-      inset: insetOf(map.you.spot.lat, map.you.spot.lon),
+    you: you && {
+      id: 'you',
+      name: 'You',
+      facts: [you.town, `${membersLabel(you.members)} within ${NEARBY_MILES} miles`]
+        .filter(Boolean)
+        .join(' · '),
+      state: '',
+      x: you.spot.x,
+      y: you.spot.y,
+      path: you.path,
+      inset: insetOf(you.spot.lat, you.spot.lon),
     },
-    ring: point && point.of !== 'you' ? point.ring.d : null,
+    ring: point ? point.ring.d : null,
     selected: !point
       ? null
       : selection.kind === 'place'
         ? selection.id
         : (point.group?.slug ?? point.event?.id ?? 'you'),
     shading,
+    // One scale for all that a view shades: every state, and the districts it draws.
+    scale: scaleOf([...map.states, ...(map.districts ?? [])].map(({ share }) => share)),
+    query,
   }
 }
 
-// The map (the vault's task "add a events and groups map", merged spec 2 and 3), for whoever is
-// in the hub, at /map and below: the path says what is selected (lib/map.ts, `selectionAt`):
-// the US, a state (/map/ny), a district (/map/ny-12), the viewer's own ZIP code (/map/you), a
-// place (/map/places/asheville-nc), a local group (/map/groups/<slug>) or an in-person event
+// The map (the vault's task "add a events and groups map", Spec), for whoever is in the hub, at
+// /map and below: the path says what is selected (lib/map.ts, `selectionAt`): the US, a state
+// (/map/ny), a district (/map/ny-12), the viewer's own ZIP code (/map/you), a town area
+// (/map/places/asheville-nc), a local group (/map/groups/<slug>) or an in-person event
 // (/map/events/<id>). The map zooms to it and the panel says what is there, both from one
 // call of `getMap` (rule 53). Anything else is not found; /map/you without a ZIP code leads to
 // /map, which asks for one.
 //
 // The page is the window's whole width: on a desktop the map fills what the panel leaves and
 // stays in place while the page scrolls the panel past it; on a phone the map comes first and
-// the panel below it. Two things of the address are not the path's: `people=all` shows every
-// person of the panel's list, and, PROTOTYPE, `shade=1` fills the areas by their count in the
-// dots' place (merged spec 7.1), a switch for Simon to compare with the dots.
+// the panel below it. What is not the path's rides in the query: `shade=1`, the switch from
+// the dots to the shading; `interests` and `hours`, the filters of the panel's people
+// (lib/people-filter.ts), all three carried by every link of the page; and `people=all`,
+// every person of the panel's list, not the first 8.
 export default async function MapPage({ params, searchParams }: PageProps<'/map/[[...at]]'>) {
   const person = await requireInHub()
   const [{ at }, query] = await Promise.all([params, searchParams])
@@ -98,29 +118,40 @@ export default async function MapPage({ params, searchParams }: PageProps<'/map/
     if (selection.kind === 'you') redirect(mapPath({ kind: 'us' }))
     notFound()
   }
-  // PROTOTYPE: the switch between dots and shading rides along on every link of the page.
   const shading = query.shade === '1'
-  const to = (path: string) => (shading ? `${path}?shade=1` : path)
+  const filter = filterOf(query)
+  const address = (path: string, ...pairs: [string, string][]) => {
+    const carried = new URLSearchParams(pairs).toString()
+    return carried ? `${path}?${carried}` : path
+  }
+  const shade: [string, string][] = shading ? [['shade', '1']] : []
+  const to = (path: string) => address(path, ...shade, ...filterQuery(filter))
   const here = mapPath(selection)
+  const scene = sceneOf(map, shading, to(''))
 
   return (
     <HubFrame person={person} tab="map" full>
       <div className="lg:flex">
         {/* 69px is the top bar with its ribbon. */}
         <div className="flex min-w-0 flex-col lg:sticky lg:top-[69px] lg:h-[calc(100dvh-69px)] lg:min-h-[420px] lg:flex-1">
-          <MapView scene={sceneOf(map, shading)} />
+          <MapView scene={scene} />
           <MapKey
             shading={shading}
-            dots={here}
-            shades={`${here}?shade=1`}
-            ring={map.you !== null}
+            scale={scene.scale}
+            dots={address(here, ...filterQuery(filter))}
+            shades={address(here, ['shade', '1'], ...filterQuery(filter))}
+            you={map.you !== null}
+            ring={map.panel.kind === 'point'}
           />
         </div>
         <MapPanel
           map={map}
           to={to}
+          here={here}
+          shading={shading}
+          filter={filter}
           all={query.people === 'all'}
-          showAll={`${here}?people=all${shading ? '&shade=1' : ''}`}
+          showAll={address(here, ...shade, ...filterQuery(filter), ['people', 'all'])}
         />
       </div>
     </HubFrame>

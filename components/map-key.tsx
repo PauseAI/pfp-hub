@@ -1,10 +1,12 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { SHADES } from '@/lib/map'
+import { shadeFill, shareLabel, type Scale } from '@/lib/map'
 
-// Below the map: what its marks are, and, PROTOTYPE, the switch between the dots and the
-// shading (merged spec 7.1), which the legend follows. On a desktop it stays at the foot of
-// the window where an announcement above the map pushes the map's own foot below it.
+// Below the map: what its marks are, and the switch between the two ways it shows the members
+// (the vault's task "add a events and groups map", Spec, The map, 4), dots or shading, which
+// the legend follows: with the shading it is the scale, with the value at each end. On a
+// desktop it stays at the foot of the window where an announcement above the map pushes the
+// map's own foot below it.
 
 function Item({ mark, children }: { mark: ReactNode; children: ReactNode }) {
   return (
@@ -15,25 +17,24 @@ function Item({ mark, children }: { mark: ReactNode; children: ReactNode }) {
   )
 }
 
-/** PROTOTYPE: the shading's steps as the legend names them: "0", "1–2", …, "100+". */
-const STEPS = SHADES.map((least, step) => {
-  const next = SHADES[step + 1]
-  return next === undefined ? `${least}+` : next - least === 1 ? `${least}` : `${least}–${next - 1}`
-})
-
 /**
- * `shading`: PROTOTYPE, which of the two the map shows; `dots` and `shades` are this view's
- * address with each. `ring`: the viewer has a ZIP code, so the map has their ring.
+ * `shading`: which of the two the map shows, and `scale` what its fills run between; `dots`
+ * and `shades` are this view's address with each. `you`: the viewer has a ZIP code, so the map
+ * has their mark; `ring`: a point's view, which has the ring.
  */
 export function MapKey({
   shading,
+  scale,
   dots,
   shades,
+  you,
   ring,
 }: {
   shading: boolean
+  scale: Scale | null
   dots: string
   shades: string
+  you: boolean
   ring: boolean
 }) {
   const choice = (on: boolean) =>
@@ -45,20 +46,29 @@ export function MapKey({
     >
       <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-muted">
         {shading ? (
-          <li className="flex flex-wrap items-center gap-x-2.5 gap-y-1" data-testid="shade-steps">
-            {STEPS.map((label, step) => (
-              <span key={label} className="inline-flex items-center gap-1 whitespace-nowrap">
-                <svg
-                  viewBox="0 0 14 14"
-                  className="size-3.5 rounded-[3px] border border-line-strong"
+          <li
+            className="inline-flex items-center gap-2 whitespace-nowrap"
+            data-testid="shade-scale"
+          >
+            {scale ? (
+              <>
+                <span data-testid="shade-least">{shareLabel(scale.least)}</span>
+                <span
+                  className="h-3.5 w-24 rounded-[3px] border border-line-strong"
+                  style={{
+                    backgroundImage: `linear-gradient(to right, ${shadeFill(0)}, ${shadeFill(1)})`,
+                  }}
                   aria-hidden="true"
-                >
-                  <rect width="14" height="14" className={`map-shade-${step}`} />
-                </svg>
-                {label}
-              </span>
-            ))}
-            <span className="whitespace-nowrap">signed up</span>
+                />
+                <span data-testid="shade-most">{shareLabel(scale.most)}</span>
+              </>
+            ) : (
+              <span
+                className="h-3.5 w-24 rounded-[3px] border border-line-strong bg-paper"
+                aria-hidden="true"
+              />
+            )}
+            members per million residents
           </li>
         ) : (
           <Item
@@ -69,7 +79,7 @@ export function MapKey({
               </svg>
             }
           >
-            signed up
+            members
           </Item>
         )}
         <Item
@@ -99,25 +109,29 @@ export function MapKey({
         >
           event
         </Item>
+        {you && (
+          <Item
+            mark={
+              <span className="rounded-tag bg-ink px-1.5 text-[10px] leading-[1.5] font-extrabold text-paper">
+                You
+              </span>
+            }
+          >
+            where you are
+          </Item>
+        )}
         {ring && (
           <Item
             mark={
               <svg viewBox="0 0 16 16" className="size-4" aria-hidden="true">
-                <circle
-                  cx="8"
-                  cy="8"
-                  r="6.5"
-                  className="map-ring is-yours"
-                  strokeDasharray="3 2.5"
-                />
+                <circle cx="8" cy="8" r="6.5" className="map-ring" />
               </svg>
             }
           >
-            50 miles from you
+            50 miles
           </Item>
         )}
       </ul>
-      {/* PROTOTYPE: the switch between the dots and the shading (merged spec 7.1). */}
       <p
         className="flex rounded-control border border-line-strong bg-paper p-0.5 font-bold"
         data-testid="map-switch"

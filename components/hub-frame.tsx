@@ -20,8 +20,8 @@ import { button, ExternalMark, quietAction, textLink } from './ui'
 
 /**
  * The tabs of the top bar, in their order, each at its address (P; Spec 21). Map stands where
- * People stood (the vault's task "add a events and groups map", merged spec 6.1): People's
- * pages, which the map's panel leads to, stand under it.
+ * People stood (the vault's task "add a events and groups map", Spec, Tabs and pages): a
+ * profile, which the map's panel leads to, stands under it (`tab="people"`).
  */
 export const TABS = {
   projects: 'Projects',

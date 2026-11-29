@@ -29,7 +29,7 @@ export default async function ProfilePage({ params, searchParams }: PageProps<'/
 
   return (
     <HubFrame person={person} tab="people">
-      <Crumb href="/people">People</Crumb>
+      <Crumb href="/map">Map</Crumb>
       <ProfileView
         profile={profile}
         own={false}

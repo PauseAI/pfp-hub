@@ -1,12 +1,13 @@
 // PROTOTYPE: two invented worlds to look at the map page in, beside the standard seed, which
-// stays as it is (the vault's task "add a events and groups map", merged spec 7.2):
+// stays as it is (the vault's task "add a events and groups map"):
 //
 // - `today` mirrors production's aggregates of 2026-11-29 (numbers only; nobody in it exists):
 //   333 people, of whom 100 confirmed their email address and have a ZIP code, per state as
-//   production counted them; 9 in the hub; one established local group, in DC; two national
-//   teams; the events of the repository's fixture of our Luma calendar.
-// - `future` is the hub some months on: 5,000 people who count, 70 in 100 of them in the 50
-//   largest metropolitan areas, 400 in the hub, 40 local groups, 12 upcoming events.
+//   production counted them; 9 in the hub, 6 of them with a ZIP code: the map's members; one
+//   established local group, in DC; two national teams; the events of the repository's fixture
+//   of our Luma calendar.
+// - `future` is the hub some months on: 5,000 who signed up, 70 in 100 of them in the 50
+//   largest metropolitan areas, 400 of them members, 40 local groups, 12 upcoming events.
 //
 // `npm run local -- --world today` (or `future`) fills a database of its own with one and
 // starts the hub on it (scripts/local.ts). Every name, address and ZIP code assignment is made
@@ -15,12 +16,13 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { prisma } from '@/data/prisma'
 import type { Hours, Prisma, Standing } from '@/generated/prisma/client'
 import { NEARBY_MILES } from '@/lib/links'
-import { placeOfZip, type Place } from '@/lib/map'
+import { placeName, placeOfZip, type Place } from '@/lib/map'
+import { pointOfTown } from '@/lib/places'
 import { INTERESTS } from '@/lib/profile'
 import { communityName } from '@/lib/teams'
 import centroidData from '@/lib/zip-centroids.json'
 import townData from '@/lib/zip-towns.json'
-import { milesApart, milesBetween, pointOfZip, stateOfZip, townOfZip } from '@/lib/zip'
+import { milesApart, milesBetween, nearestZip, pointOfZip, stateOfZip, townOfZip } from '@/lib/zip'
 
 export const WORLDS = ['today', 'future'] as const
 export type WorldName = (typeof WORLDS)[number]
@@ -176,7 +178,7 @@ export const ABUSED_ZIP = '10027'
 const address = (name: string) => `${name}@${WORLD_DOMAIN}`
 
 /**
- * Today (merged spec 7.2.1): 333 people. 100 count: 99 confirmed with a ZIP code in a state,
+ * Today: 333 people. 100 count: 99 confirmed with a ZIP code in a state,
  * per state as in production, and one with a ZIP code off the map (Puerto Rico). 233 do not:
  * 230 unconfirmed, 64 of them in one Manhattan ZIP code, one with a ZIP code that is none, and
  * the 3 of the hub's 9 who have no ZIP code. 59 are at the door: 23 applied, 36 onboarded.
@@ -263,13 +265,13 @@ export function todayWorld(): World {
     cast: [
       [
         cast.newYork.email,
-        'a trial member in Manhattan: no local group within 50 miles, the rally at Union Square nearby',
+        'a trial member in Manhattan, the one member within 50 miles: no local group there, so "Create your local group"; the rally at Union Square nearby',
       ],
       [
         cast.dc.email,
         'the member in DC, who leads its local group; the rally at the Capitol nearby',
       ],
-      [cast.admin.email, 'an admin without a ZIP code: the map asks for one'],
+      [cast.admin.email, 'an admin without a ZIP code: "Add your ZIP code"'],
     ],
   }
 }
@@ -302,7 +304,7 @@ export const METROS: [name: string, zip: string, millions: number][] = [
 /** A metropolitan area reaches this far from its middle. */
 export const METRO_MILES = 25
 
-/** The member who is far from anyone lives here: Elko, Nevada, whose place is the only one near. */
+/** The member who is far from anyone lives here: Elko, Nevada. */
 export const FAR_ZIP = '89801'
 
 /** One of the future's events: in person at a metropolitan area's middle, or online. */
@@ -399,22 +401,18 @@ function futureCalendar(now: Date): string {
 }
 
 /**
- * The future (merged spec 7.2.2): 5,000 people who count, 3,500 of them in the 50 largest
- * metropolitan areas by their size, the others anywhere; 400 of them in the hub; 40 local
- * groups where most of the hub's people live, the 15 largest established, 25 forming; and
- * three to look as, beside them.
+ * The future: 5,000 who signed up, 3,500 of them in the 50 largest metropolitan areas by their
+ * size, the others anywhere; 400 of them members; 40 local groups in the town areas with most
+ * members, the 15 largest established, 25 forming, each in its town as a group created in the
+ * hub is (data/teams.ts, `createCommunity`); and three to look as, among them.
  */
 export function futureWorld(now = new Date()): World {
   const roll = die(20270601)
   const pools = zipPools()
   const names = identities(5000, roll)
   const next = () => names.pop()!
-  // Far from the member who is far from anyone: no place whose centre is near them.
-  const lonely = pointOfZip(FAR_ZIP)!
-  const far = (zip: string) => {
-    const { lat, lon } = placeOfZip(zip)!
-    return milesApart(lonely, [lat, lon]) > NEARBY_MILES + 10
-  }
+  // Far from the member who is far from anyone: nobody lives within 60 miles of them.
+  const far = (zip: string) => (milesBetween(zip, FAR_ZIP) ?? 0) > NEARBY_MILES + 10
 
   const total = METROS.reduce((sum, [, , millions]) => sum + millions, 0)
   const areas = METROS.map(([name, middle, millions]) => {
@@ -447,8 +445,10 @@ export function futureWorld(now = new Date()): World {
     if (!inHub(person) && roll() < 0.05) person.standing = 'applied'
   }
 
-  // 40 local groups: in the places where most of the hub's people live, each led or created by
-  // one of them, with up to eleven others of that place in it. Nobody is in two.
+  // 40 local groups: in the town areas with most members, each led or created by one of them,
+  // with up to eleven others of that town area in it. Nobody is in two. Each stands in its
+  // town: at the ZIP code nearest the town's Census point, or where the Census has no place of
+  // that name at its first member's.
   const byPlace = new Map<string, { place: Place; hub: WorldPerson[] }>()
   for (const person of people.filter(inHub)) {
     const place = placeOfZip(person.zip!)!
@@ -458,14 +458,15 @@ export function futureWorld(now = new Date()): World {
   const groups: WorldGroup[] = largest.map(({ place, hub }, index) => {
     const established = index < 15
     const [first, ...others] = hub
+    const point = pointOfTown(place.name, place.state)
     const members = [first, ...others.slice(0, Math.min(11, Math.ceil(others.length * 0.6)))]
     return {
       kind: established ? 'local_group' : 'local_community',
       name: communityName(place.name),
       slug: `${place.id}`,
       description: `People in and around ${place.name} who want an international treaty on AI. We meet twice a month.`,
-      place: `${townOfZip(first.zip!) ?? place.name}, ${place.state}`,
-      zip: first.zip!,
+      place: placeName(place),
+      zip: (point && nearestZip(point, place.state)) ?? first.zip!,
       ...(established ? { lead: first.email } : { creator: first.email }),
       members: members.map(({ email }) => email),
     }
@@ -499,7 +500,10 @@ export function futureWorld(now = new Date()): World {
         cast.nearby.email,
         `a trial member in ${townOfZip(nearby)}, ${town.state}: ${forming.name}, forming, is nearby; in no group`,
       ],
-      [cast.far.email, 'a member in Elko, Nevada: nobody else and nothing within 50 miles'],
+      [
+        cast.far.email,
+        'a member in Elko, Nevada, the one member within 50 miles: no local group there, the nearest event far off',
+      ],
       [cast.admin.email, 'an admin, in Chicago'],
     ],
   }

@@ -245,8 +245,10 @@ body {
 }
 
 /* The map (components/map-view.tsx; the vault's task "add a events and groups map"). Its colors
-   are the roles above: land is paper on the page's paper-2, people are ink, a local group red,
-   an event blue, and what the mouse is over a wash of blue. */
+   are the roles above: land is paper on the page's paper-2, members are ink (a dot, or an
+   area's shading, whose fill the map sets itself: lib/map-shapes.ts, `shadeFill`), the viewer's
+   own mark ink too, a local group red, an event blue, and what the mouse is over a wash of
+   blue. */
 @layer components {
   .map-svg {
     /* How many pixels a unit of the frame is while the whole US shows: the map measures it
@@ -330,27 +332,6 @@ body {
     pointer-events: none;
   }
 
-  /* PROTOTYPE: the six steps of the shading (merged spec 7.1), from nobody to 100 and more:
-     ink, so that the map is nobody's election map. */
-  .map-shade-0 {
-    fill: var(--color-paper);
-  }
-  .map-shade-1 {
-    fill: color-mix(in srgb, var(--color-ink) 10%, var(--color-paper));
-  }
-  .map-shade-2 {
-    fill: color-mix(in srgb, var(--color-ink) 24%, var(--color-paper));
-  }
-  .map-shade-3 {
-    fill: color-mix(in srgb, var(--color-ink) 42%, var(--color-paper));
-  }
-  .map-shade-4 {
-    fill: color-mix(in srgb, var(--color-ink) 62%, var(--color-paper));
-  }
-  .map-shade-5 {
-    fill: color-mix(in srgb, var(--color-ink) 84%, var(--color-paper));
-  }
-
   /* A state's two letters, a district's number. */
   .map-code {
     fill: var(--color-muted);
@@ -366,15 +347,15 @@ body {
     pointer-events: none;
   }
 
-  /* PROTOTYPE: on the shading's fills the letters are ink on a paper edge. */
+  /* On the shading's fills the letters are ink on a paper edge. */
   .is-shaded .map-code {
     fill: var(--color-ink);
     fill-opacity: 1;
     stroke-width: 3px;
   }
 
-  /* The 50 miles around the viewer's own ZIP code, dashed, and around the selected point; a
-     paper edge below each keeps it readable on dots and on the shading. */
+  /* The 50 miles around the selected point, with a faint fill; a paper edge below keeps the
+     ring readable on dots and on the shading. */
   .map-ring-under {
     fill: none;
     stroke: var(--color-paper);
@@ -385,26 +366,11 @@ body {
   }
 
   .map-ring {
-    fill: none;
+    fill: var(--color-ink);
+    fill-opacity: 0.04;
     stroke: var(--color-ink);
     stroke-width: 1.5px;
     vector-effect: non-scaling-stroke;
-    pointer-events: none;
-  }
-
-  .map-ring.is-yours {
-    stroke-dasharray: 5 4;
-  }
-
-  .map-ring.is-selected {
-    fill: var(--color-ink);
-    fill-opacity: 0.04;
-  }
-
-  .map-you {
-    fill: var(--color-paper);
-    stroke: var(--color-ink);
-    stroke-width: 2px;
     pointer-events: none;
   }
 
@@ -478,18 +444,28 @@ body {
     stroke: var(--color-ink);
   }
 
+  /* The viewer's own spot, "You": a flag as an event's, in ink. */
+  .map-flag.is-you path {
+    fill: var(--color-ink);
+  }
+
+  .map-flag.is-you:hover path,
+  .map-flag.is-you:focus-visible path {
+    fill: var(--color-ink-hover);
+  }
+
   /* The whole US on a phone is too small for eight days and forty squares: where it has more
-     than a few marks (`is-crowded`), a flag is drawn there without its day, and a local group's
-     square smaller. The panel's lists say the rest. */
+     than a few marks (`is-crowded`), an event's flag is drawn there without its day, and a
+     local group's square smaller. The panel's lists say the rest. */
   .map-flag .map-small {
     display: none;
   }
 
   @media (max-width: 639px) {
-    .is-crowded .map-flag .map-day {
+    .is-crowded .map-flag:not(.is-you) .map-day {
       display: none;
     }
-    .is-crowded .map-flag .map-small {
+    .is-crowded .map-flag:not(.is-you) .map-small {
       display: inline;
     }
     .is-crowded .map-mark {
@@ -508,7 +484,7 @@ body {
     outline: none;
   }
 
-  /* A town's name beside its dot, with how many signed up. */
+  /* A town's name beside its dot, with its members. */
   .map-label {
     fill: var(--color-ink);
     font-size: 11.5px;
@@ -532,7 +508,7 @@ body {
     pointer-events: none;
   }
 
-  /* What fades while the map zooms (merged spec 2.4): the districts of the state in view come,
+  /* What fades while the map zooms (Spec, The map, 2): the districts of the state in view come,
      its neighbours fade, the other insets go. Nothing moves for whoever asked for less motion. */
   @media (prefers-reduced-motion: no-preference) {
     .map-fade-in {

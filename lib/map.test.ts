@@ -9,26 +9,30 @@ import {
   isDistrict,
   isState,
   mapPath,
-  nearestZip,
   placeById,
   placeName,
   placeOfZip,
   PLACES,
   placesWithin,
+  residentsOf,
   ringOf,
   roundedMiles,
+  scaleOf,
   selectionAt,
-  SHADES,
+  shadeFill,
   shadeOf,
+  shareLabel,
   spotAt,
   spotOfZip,
   STATES,
   timeZoneOf,
   US_VIEW,
   viewOf,
+  zipAt,
   zoomOf,
   type Selection,
 } from './map'
+import { POPULATION } from './population'
 import { FRAME } from './projection'
 import centroids from './zip-centroids.json'
 import data from './zip3-states.json'
@@ -208,10 +212,10 @@ describe('a ZIP code’s district and spot', () => {
     // Union Square Park, as Luma gives it.
     const rally = spotAt(40.735823499999995, -73.9905215)
     expect([rally.x, rally.y]).toEqual([869.85, 215.17])
-    expect(nearestZip(40.735823499999995, -73.9905215)).toBe('10003')
-    expect(nearestZip(21.3069, -157.8583)).toMatch(/^968/)
+    expect(zipAt(40.735823499999995, -73.9905215)).toBe('10003')
+    expect(zipAt(21.3069, -157.8583)).toMatch(/^968/)
     // Abroad: no ZIP code area within 100 miles.
-    expect(nearestZip(51.5, -0.12)).toBeNull()
+    expect(zipAt(51.5, -0.12)).toBeNull()
   })
 
   it('says a state’s time zone', () => {
@@ -349,10 +353,46 @@ describe('sizes', () => {
     expect(dotRadius(1, 0)).toBe(3.5)
   })
 
-  it('shades a count in six steps', () => {
-    expect(SHADES).toEqual([0, 1, 3, 10, 30, 100])
-    expect([0, 1, 2, 3, 9, 10, 29, 30, 99, 100, 5000].map(shadeOf)).toEqual([
-      0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5,
+  it('knows how many people live in each state, and in a district its state’s share', () => {
+    // The Census Bureau's Vintage 2025 estimates: the 50 states and DC sum to its United States.
+    expect(Object.keys(POPULATION).sort()).toEqual(Object.keys(STATES).sort())
+    expect(Object.values(POPULATION).reduce((sum, people) => sum + people, 0)).toBe(341_784_857)
+    expect(residentsOf('NY')).toBe(20_002_427)
+    expect(residentsOf('NY-12')).toBeCloseTo(20_002_427 / 26)
+    expect(residentsOf('AK-AL')).toBe(residentsOf('AK'))
+    const inDistricts = DISTRICTS.reduce((sum, code) => sum + residentsOf(code), 0)
+    expect(inDistricts).toBeCloseTo(341_784_857, 0)
+  })
+
+  it('shades a share without steps, by its logarithm, between the smallest and the largest', () => {
+    const scale = scaleOf([0, 0.5, 2, 8, 0, 32])
+    expect(scale).toEqual({ least: 0.5, most: 32 })
+    // Nobody: no shade. Twice the share is the same step up wherever on the scale.
+    expect(shadeOf(0, scale)).toBeNull()
+    expect([0.5, 2, 8, 32].map((share) => shadeOf(share, scale))).toEqual([
+      0,
+      expect.closeTo(1 / 3),
+      expect.closeTo(2 / 3),
+      1,
+    ])
+    expect(shadeOf(1, scale)! - shadeOf(0.5, scale)!).toBeCloseTo(
+      shadeOf(32, scale)! - shadeOf(16, scale)!,
+    )
+    // Every value has a shade of its own: no steps.
+    const steps = new Set(Array.from({ length: 200 }, (_, at) => shadeOf(0.5 + at * 0.1, scale)))
+    expect(steps.size).toBe(200)
+    // One share alone is the darkest; no member anywhere, no scale.
+    expect(shadeOf(3, scaleOf([0, 3, 3]))).toBe(1)
+    expect(scaleOf([0, 0])).toBeNull()
+    expect(shadeOf(3, null)).toBeNull()
+    expect(shadeFill(0)).toBe('color-mix(in srgb, var(--color-ink) 14%, var(--color-paper))')
+    expect(shadeFill(1)).toBe('color-mix(in srgb, var(--color-ink) 86%, var(--color-paper))')
+    expect([0.0499, 0.157, 1.44, 38.4, 1234].map(shareLabel)).toEqual([
+      '0.05',
+      '0.16',
+      '1.4',
+      '38',
+      '1,200',
     ])
   })
 

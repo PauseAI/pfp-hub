@@ -4,19 +4,25 @@ import type { Counts, Dot, MapData, MapEvent, MapGroup, MapPerson, PointPanel } 
 import { membersLabel, milesLabel } from '@/lib/format'
 import { LOCAL_STATUS } from '@/lib/kinds'
 import { groupPath, NEARBY_MILES, profilePath } from '@/lib/links'
+import { AT_LEAST, filters, passes, type PeopleFilter } from '@/lib/people-filter'
+import { INTERESTS } from '@/lib/profile'
+import { FilterForm, FilterMenu } from './filter-form'
 import { Icon } from './icon'
 import { Initials, StandingStamp } from './person'
 import { JoinTeam, RoleBadge } from './team-card'
 import { button, ExternalMark, textLink } from './ui'
 
-// The map's panel (the vault's task "add a events and groups map", merged spec 3): what
-// `getMap` returns for the selection, as a dashboard: the selection's name and numbers, then
-// what a member can do there (a local group to join or to create, an event to go to), then who
-// is there, then the areas and towns below it. Right of the map on a desktop, below it on a
-// phone, where its lists are also the way to what is too small to tap on the map. Each list
-// shows its first few rows and folds the rest; a list without rows is one quiet line.
+// The map's panel (the vault's task "add a events and groups map", Spec, The panel and People):
+// what `getMap` returns for the selection, as a dashboard: the selection's name and its
+// members, with how many signed up below them, smaller; then the local groups, the events and
+// the people there, then the areas and towns below it by members. The whole US has one row
+// before them, "See what's near you", which opens the viewer's own view; "Create your local
+// group" stands in that view alone, where no local group lies within 50 miles. Right of the
+// map on a desktop, below it on a phone, where its lists are also the way to what is too small
+// to tap on the map. Each list shows its first few rows and folds the rest; a list without
+// rows is one quiet line.
 
-/** How many people a list shows before "Show all N" (merged spec 3). */
+/** How many people a list shows before "Show all N" (Spec, People, 4). */
 const FIRST = 8
 /** How many events or local groups a list shows before its fold. */
 const FEW = 3
@@ -24,9 +30,6 @@ const FEW = 3
 const TOP = 6
 
 const count = (value: number) => value.toLocaleString('en-US')
-
-const signedUpNear = ({ signedUp: all, inHub }: Counts) =>
-  `${count(all)} signed up within ${NEARBY_MILES} miles · ${count(inHub)} in the hub`
 
 /**
  * Miles as a row says them: from the viewer's own ZIP code "34 mi from you", as on People; from
@@ -54,7 +57,7 @@ function Part({
 }) {
   return (
     <section className="border-t border-line pt-5" data-testid={testId}>
-      <div className="mb-2 flex items-baseline justify-between gap-3">
+      <div className="mb-2 flex items-center justify-between gap-3">
         <h2 className="text-[13px] font-extrabold tracking-[0.08em] uppercase">{title}</h2>
         {aside}
       </div>
@@ -93,6 +96,27 @@ function Stat({ value, label }: { value: number; label: string }) {
       <dd className="text-[26px] leading-none font-black tracking-[-0.02em]">{count(value)}</dd>
       <dt className="mt-1 text-[13px] leading-tight text-muted">{label}</dt>
     </div>
+  )
+}
+
+/**
+ * An area's or a ring's numbers: its members, large, and how many signed up below them,
+ * smaller: the one place that says it (Spec, Terms, 2).
+ */
+function Numbers({ counts, of, children }: { counts: Counts; of: string; children?: ReactNode }) {
+  return (
+    <>
+      <dl className="mt-4 flex gap-7" data-testid="counts">
+        <Stat
+          value={counts.members}
+          label={`${counts.members === 1 ? 'member' : 'members'}${of}`}
+        />
+        {children}
+      </dl>
+      <p className="mt-2.5 text-[13px] text-muted" data-testid="signed-up">
+        {count(counts.signedUp)} signed up
+      </p>
+    </>
   )
 }
 
@@ -179,19 +203,9 @@ const groupFacts = (group: MapGroup, fromYou: boolean) =>
 
 /**
  * A local group in a list: its view of the map, its status, miles and members, and Join, or
- * what the viewer is in it. `main`: its Join is the page's main action (Near you).
+ * what the viewer is in it.
  */
-function GroupRow({
-  group,
-  fromYou,
-  to,
-  main = false,
-}: {
-  group: MapGroup
-  fromYou: boolean
-  to: To
-  main?: boolean
-}) {
+function GroupRow({ group, fromYou, to }: { group: MapGroup; fromYou: boolean; to: To }) {
   return (
     <li className="flex items-start gap-3" data-testid="map-group">
       <GroupMark group={group} />
@@ -206,12 +220,7 @@ function GroupRow({
           </span>
         )}
       </div>
-      {group.way && (
-        <JoinTeam
-          team={group}
-          className={main ? `${button.primary} min-w-0!` : `${button.tool} min-w-0! px-4`}
-        />
-      )}
+      {group.way && <JoinTeam team={group} className={`${button.tool} min-w-0! px-4`} />}
     </li>
   )
 }
@@ -243,6 +252,8 @@ function Events({ events, fromYou, to }: { events: MapEvent[]; fromYou: boolean;
 }
 
 function PersonRow({ person, fromYou }: { person: MapPerson; fromYou: boolean }) {
+  // Their own miles from themself say nothing.
+  const far = person.you && fromYou ? null : miles(person.miles, fromYou)
   return (
     <li
       className="relative -mx-2 flex items-center gap-3 rounded-control px-2 py-1.5 hover:bg-paper-2"
@@ -254,12 +265,20 @@ function PersonRow({ person, fromYou }: { person: MapPerson; fromYou: boolean })
           <Link href={profilePath(person.id)} className="font-bold after:absolute after:inset-0">
             {person.name}
           </Link>
+          {person.you && (
+            <span
+              className="rounded-tag bg-ink px-1.5 text-[11px] leading-[1.5] font-extrabold text-paper"
+              data-testid="you-row"
+            >
+              You
+            </span>
+          )}
           <StandingStamp person={person} />
         </span>
         {person.town && (
           <span className="flex items-center gap-1.5 text-sm text-muted">
             <Icon name="pin" className="flex-none text-blue" />
-            {facts([person.town, miles(person.miles, fromYou)])}
+            {facts([person.town, far])}
           </span>
         )}
       </div>
@@ -267,62 +286,143 @@ function PersonRow({ person, fromYou }: { person: MapPerson; fromYou: boolean })
   )
 }
 
-/** The people of a panel: the first 8, then "Show all N" (the page's address with `people=all`). */
+/** What a filter looks like closed: a small field with its arrow. */
+const FIELD =
+  'flex h-8 items-center gap-1.5 input-box px-2.5 text-[13px] font-semibold whitespace-nowrap hover:border-ink'
+
+/**
+ * The two filters of the people (Spec, People, 3), as two drop-downs in one row: the interests,
+ * of which whoever shows has every one picked, and the hours a week, at least so many. A form
+ * that sends itself on every change to the view's own address (`FilterForm`), so the filters
+ * stay in the address, and with them the switch (`shading`); without a script, its button.
+ */
+function Filters({
+  here,
+  shading,
+  filter,
+}: {
+  here: string
+  shading: boolean
+  filter: PeopleFilter
+}) {
+  return (
+    <FilterForm action={here} className="flex items-center gap-2" testId="people-filters">
+      {shading && <input type="hidden" name="shade" value="1" />}
+      <FilterMenu
+        className={FIELD}
+        testId="filter-interests"
+        summary={
+          <>
+            Interests
+            {filter.interests.length > 0 && (
+              <span className="rounded-full bg-ink px-1.5 text-[11px] leading-[1.5] text-paper">
+                {filter.interests.length}
+              </span>
+            )}
+            <Icon name="down" className="text-muted" />
+          </>
+        }
+      >
+        <ul className="flex flex-col">
+          {Object.entries(INTERESTS).map(([key, label]) => (
+            <li key={key}>
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-control px-2 py-1.5 text-sm hover:bg-paper-2">
+                <input
+                  type="checkbox"
+                  name="interests"
+                  value={key}
+                  defaultChecked={(filter.interests as string[]).includes(key)}
+                  className="size-4 flex-none accent-ink"
+                />
+                {label}
+              </label>
+            </li>
+          ))}
+        </ul>
+      </FilterMenu>
+      <select
+        name="hours"
+        defaultValue={filter.least}
+        aria-label="Hours a week"
+        className={`${FIELD} cursor-pointer pr-1.5`}
+        data-testid="filter-hours"
+      >
+        {Object.entries(AT_LEAST).map(([key, label]) => (
+          <option key={key} value={key}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <noscript>
+        <button className={`${button.tool} min-h-8!`} data-testid="filter">
+          Filter
+        </button>
+      </noscript>
+    </FilterForm>
+  )
+}
+
+/**
+ * The people of a panel (Spec, People): the members of the area or the ring, the viewer among
+ * them, of those the two filters leave; the first 8, then "Show all N" (the page's address
+ * with `people=all`).
+ */
 function People({
   people,
   fromYou,
+  filter,
+  filterForm,
   all,
   showAll,
 }: {
   people: MapPerson[]
   fromYou: boolean
+  filter: PeopleFilter
+  filterForm: ReactNode
   all: boolean
   showAll: string
 }) {
-  const shown = all ? people : people.slice(0, FIRST)
-  const allPeople = (
-    <Link href="/people" className={`${textLink} text-sm`} data-testid="all-people">
-      All people
-    </Link>
-  )
-  if (people.length === 0) {
-    return <Quiet testId="map-people">Nobody else in the hub here yet. {allPeople}</Quiet>
-  }
+  if (people.length === 0) return <Quiet testId="map-people">No members here yet.</Quiet>
+  const passing = people.filter((person) => passes(person, filter))
+  const shown = all ? passing : passing.slice(0, FIRST)
   return (
-    <Part title="People" aside={allPeople} testId="map-people">
+    <Part title="People" aside={filterForm} testId="map-people">
+      {passing.length === 0 && (
+        <p className="py-1.5 text-[15px] text-muted" data-testid="nobody">
+          {filters(filter) ? 'Nobody matches these filters.' : 'No members here yet.'}
+        </p>
+      )}
       <ul className="flex flex-col">
         {shown.map((person) => (
           <PersonRow key={person.id} person={person} fromYou={fromYou} />
         ))}
       </ul>
-      {shown.length < people.length && (
+      {shown.length < passing.length && (
         <Link
           href={showAll}
           scroll={false}
           className={`${textLink} mt-2 inline-block text-sm`}
           data-testid="show-all"
         >
-          Show all {count(people.length)}
+          Show all {count(passing.length)}
         </Link>
       )}
     </Part>
   )
 }
 
-type Row = Counts & { name: string; path: string }
+type Row = { name: string; path: string; members: number }
 
-/** What the two numbers of a row are: the heads of their columns. */
-const HEADS = (
-  <span className="flex text-xs text-muted" aria-hidden="true">
-    <span className="w-[76px] text-right">Signed up</span>
-    <span className="w-[76px] text-right">In the hub</span>
+/** What the number of a row is: the head of its column. */
+const HEAD = (
+  <span className="text-xs text-muted" aria-hidden="true">
+    Members
   </span>
 )
 
 /**
- * States, districts or towns by count, each a link to its own view, with how many signed up
- * and how many of them are in the hub: the first few, the rest that have somebody folded, and
- * those that have nobody as names alone.
+ * States, districts or towns by their members, each a link to its own view: the first few,
+ * the rest that have a member folded, and those that have none as names alone.
  */
 function Areas({
   title,
@@ -335,7 +435,7 @@ function Areas({
   to: To
   testId: string
 }) {
-  const [some, none] = [rows.filter((row) => row.signedUp > 0), rows.filter((row) => !row.signedUp)]
+  const [some, none] = [rows.filter((row) => row.members > 0), rows.filter((row) => !row.members)]
   const list = (part: Row[]) => (
     <ul className="flex flex-col text-[15px]">
       {part.map((row) => (
@@ -345,15 +445,9 @@ function Areas({
             className="-mx-2 flex items-center justify-between gap-3 rounded-control px-2 py-1.5 hover:bg-paper-2"
           >
             <span className="min-w-0 font-semibold">{row.name}</span>
-            <span className="flex flex-none">
-              <span className="w-[76px] text-right">
-                <span className="sr-only">Signed up: </span>
-                {count(row.signedUp)}
-              </span>
-              <span className="w-[76px] text-right text-muted">
-                <span className="sr-only">In the hub: </span>
-                {count(row.inHub)}
-              </span>
+            <span className="flex-none">
+              <span className="sr-only">Members: </span>
+              {count(row.members)}
             </span>
           </Link>
         </li>
@@ -362,7 +456,7 @@ function Areas({
   )
   const nobody = none.length > 0 && (
     <span data-testid="map-areas-empty">
-      Nobody yet:{' '}
+      No members yet:{' '}
       {none.map((row, index) => (
         <span key={row.path}>
           {index > 0 && ', '}
@@ -375,7 +469,7 @@ function Areas({
   )
   if (some.length === 0) return <Quiet testId={testId}>{nobody}</Quiet>
   return (
-    <Part title={title} aside={HEADS} testId={testId}>
+    <Part title={title} aside={HEAD} testId={testId}>
       {list(some.slice(0, TOP))}
       <More rest={rows.length - Math.min(TOP, some.length)}>
         {list(some.slice(TOP))}
@@ -385,58 +479,21 @@ function Areas({
   )
 }
 
-const CREATE = (
-  <Link href="/teams/new" className={button.primary} data-testid="create-community">
-    Create your local group
-  </Link>
-)
-
 /**
- * "Near you", first in the US's panel: what is within 50 miles of the viewer's own ZIP code,
- * and the page's main action: Join of the nearest local group, or "Create your local group".
+ * The one row the whole US has of the viewer's surroundings (Spec, The panel): "See what's
+ * near you", which opens their own view; without a ZIP code, "Add your ZIP code" in its place.
  */
 function NearYou({ map, to }: { map: MapData; to: To }) {
   const { you } = map
-  // As a callout of the hub pairs them: a blue title where a red action stands below it.
-  const acts = you ? (you.group ? Boolean(you.group.way) : map.canCreate) : true
-  const blue = acts ? 'text-blue' : ''
   return (
-    <section className="rounded-box border border-line bg-paper-2 p-4" data-testid="near-you">
-      <h2 className={`text-[13px] font-extrabold tracking-[0.08em] uppercase ${blue}`}>Near you</h2>
-      {you ? (
-        <>
-          <p className={`mt-1.5 text-xl leading-tight font-extrabold tracking-[-0.02em] ${blue}`}>
-            <Link
-              href={to(you.path)}
-              className="inline-flex items-center gap-1.5 hover:underline"
-              data-testid="you"
-            >
-              {you.town ?? 'Your ZIP code'}
-              <Icon name="right" className="text-base text-red" />
-            </Link>
-          </p>
-          <p className="mt-0.5 text-sm text-muted" data-testid="near-counts">
-            {signedUpNear(you.near)}
-          </p>
-          {you.group ? (
-            <ul className="mt-3.5 border-t border-line pt-3.5">
-              <GroupRow group={you.group} fromYou to={to} main />
-            </ul>
-          ) : (
-            <div className="mt-3.5 flex flex-col items-start gap-3 border-t border-line pt-3.5">
-              <p className={acts ? 'font-bold text-blue' : ''} data-testid="none-nearby">
-                No local group within {NEARBY_MILES} miles.
-              </p>
-              {map.canCreate && CREATE}
-            </div>
-          )}
-        </>
-      ) : (
-        <Link href="/me/edit" className={`${button.primary} mt-3`} data-testid="add-zip">
-          Add your ZIP code
-        </Link>
-      )}
-    </section>
+    <Link
+      href={you ? to(you.path) : '/me/edit'}
+      className="flex items-center justify-between gap-3 rounded-box border border-line bg-paper-2 px-4 py-2.5 font-bold text-blue hover:border-blue"
+      data-testid={you ? 'near-you' : 'add-zip'}
+    >
+      {you ? 'See what’s near you' : 'Add your ZIP code'}
+      <Icon name="right" className="flex-none text-red" />
+    </Link>
   )
 }
 
@@ -451,20 +508,11 @@ function PointCard({ panel }: { panel: PointPanel }) {
           {groupFacts(group, true)}
         </p>
         {group.line && <p className="text-[15px]">{group.line}</p>}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          {group.way ? (
-            <JoinTeam team={group} className={`${button.primary} min-w-0!`} />
-          ) : (
-            <RoleBadge role={group.role} />
-          )}
-          <Link
-            href={groupPath(group)}
-            className={`${textLink} inline-flex items-center gap-1.5`}
-            data-testid="group-page"
-          >
-            Group page <Icon name="right" className="text-red" />
-          </Link>
-        </div>
+        {group.way ? (
+          <JoinTeam team={group} className={`${button.primary} min-w-0!`} />
+        ) : (
+          <RoleBadge role={group.role} />
+        )}
       </div>
     )
   }
@@ -499,25 +547,42 @@ const withState = (dots: Dot[]): Row[] =>
   dots.map((dot) => ({ ...dot, name: `${dot.name}, ${dot.state}` }))
 
 /**
- * `to` makes a view's path the address to link (the page's switch between dots and shading
- * rides along); `all`: every person, not the first 8; `showAll`: the address that shows them
- * all.
+ * `to` makes a view's path the address to link (the switch and the people's filters ride
+ * along); `here` is this view's own path, which the filters' form sends itself to, with the
+ * switch (`shading`); `filter`: the people's two filters; `all`: every person, not the first
+ * 8; `showAll`: the address that shows them all.
  */
 export function MapPanel({
   map,
   to,
+  here,
+  shading,
+  filter,
   all,
   showAll,
 }: {
   map: MapData
   to: To
+  here: string
+  shading: boolean
+  filter: PeopleFilter
   all: boolean
   showAll: string
 }) {
   const { panel } = map
   // Miles are from the viewer's own ZIP code in an area's lists and in their own point's.
   const fromYou = panel.kind === 'area' || panel.of === 'you'
-  const people = <People people={panel.people} fromYou={fromYou} all={all} showAll={showAll} />
+  const people = (
+    <People
+      people={panel.people}
+      fromYou={fromYou}
+      filter={filter}
+      filterForm={<Filters here={here} shading={shading} filter={filter} />}
+      all={all}
+      showAll={showAll}
+    />
+  )
+  const own = panel.kind === 'point' && panel.of === 'you'
   return (
     <aside
       className="flex w-full flex-none flex-col gap-5 border-line bg-paper px-4 pt-5 pb-8 sm:px-6 lg:w-[392px] lg:border-l"
@@ -536,55 +601,67 @@ export function MapPanel({
             ))}
           </p>
         )}
-        <h1 className="text-[28px] leading-[1.1] font-black tracking-[-0.03em]">{panel.name}</h1>
-        {panel.kind === 'point' && <PointCard panel={panel} />}
-        <dl className="mt-4 flex gap-7" data-testid="counts">
-          {panel.kind === 'area' ? (
-            <>
-              <Stat value={panel.counts.signedUp} label="signed up" />
-              <Stat value={panel.counts.inHub} label="in the hub" />
-              <Stat
-                value={panel.counts.groups}
-                label={panel.counts.groups === 1 ? 'local group' : 'local groups'}
-              />
-            </>
+        <h1 className="text-[28px] leading-[1.1] font-black tracking-[-0.03em]">
+          {own ? (
+            'Near you'
+          ) : panel.kind === 'point' && panel.group ? (
+            // A local group's name opens its page.
+            <Link
+              href={groupPath(panel.group)}
+              className="hover:underline"
+              data-testid="group-page"
+            >
+              {panel.name}
+            </Link>
           ) : (
-            <>
-              <Stat value={panel.near.signedUp} label={`signed up within ${NEARBY_MILES} miles`} />
-              <Stat value={panel.near.inHub} label="in the hub" />
-            </>
+            panel.name
           )}
-        </dl>
+        </h1>
+        {own && (
+          <p className="mt-1 text-[15px] text-muted" data-testid="your-town">
+            {panel.name}
+          </p>
+        )}
+        {panel.kind === 'point' && <PointCard panel={panel} />}
+        {panel.kind === 'area' ? (
+          <Numbers counts={panel.counts} of="">
+            <Stat
+              value={panel.counts.groups}
+              label={panel.counts.groups === 1 ? 'local group' : 'local groups'}
+            />
+          </Numbers>
+        ) : (
+          <Numbers counts={panel.near} of={` within ${NEARBY_MILES} miles`} />
+        )}
       </header>
 
       {panel.kind === 'area' ? (
         <>
           {map.selection.kind === 'us' && <NearYou map={map} to={to} />}
-          {panel.events.length > 0 && (
-            <Part title="Events" testId="map-events-list">
-              <Events events={panel.events} fromYou={fromYou} to={to} />
-            </Part>
-          )}
-          {panel.groups.length > 0 && (
+          {panel.groups.length > 0 ? (
             <Part title="Local groups" testId="map-groups-list">
               <Groups groups={panel.groups} fromYou={fromYou} to={to} />
             </Part>
-          )}
-          {panel.events.length + panel.groups.length === 0 ? (
-            <Quiet testId="map-nothing">No events or local groups here yet.</Quiet>
-          ) : panel.events.length === 0 ? (
-            <Quiet testId="map-nothing">No events here yet.</Quiet>
           ) : (
-            panel.groups.length === 0 && (
-              <Quiet testId="map-nothing">No local group here yet.</Quiet>
-            )
+            <Quiet testId="map-nothing">
+              {panel.events.length > 0
+                ? 'No local group here yet.'
+                : 'No local groups or events here yet.'}
+            </Quiet>
+          )}
+          {panel.events.length > 0 ? (
+            <Part title="Events" testId="map-events-list">
+              <Events events={panel.events} fromYou={fromYou} to={to} />
+            </Part>
+          ) : (
+            panel.groups.length > 0 && <Quiet testId="map-nothing">No events here yet.</Quiet>
           )}
           {people}
-          {panel.towns && panel.towns.length > 0 && (
-            <Areas title="Towns" rows={panel.towns} to={to} testId="map-towns-list" />
-          )}
           {panel.below && (
             <Areas title={panel.below.title} rows={panel.below.rows} to={to} testId="map-below" />
+          )}
+          {panel.towns && panel.towns.length > 0 && (
+            <Areas title="Towns" rows={panel.towns} to={to} testId="map-towns-list" />
           )}
         </>
       ) : (
@@ -593,7 +670,9 @@ export function MapPanel({
             <Part title="Local groups" testId="map-groups-list">
               <Groups groups={panel.groups} fromYou={fromYou} to={to} />
             </Part>
-          ) : panel.of === 'you' && map.canCreate ? (
+          ) : own && map.canCreate ? (
+            // The one place that offers it (Spec, The panel): the viewer's own view, where no
+            // local group lies within 50 miles.
             <section
               className="flex flex-col items-start gap-3 rounded-box border border-line bg-paper-2 p-4"
               data-testid="map-groups-list"
@@ -604,7 +683,9 @@ export function MapPanel({
               >
                 No local group within {NEARBY_MILES} miles.
               </p>
-              {CREATE}
+              <Link href="/teams/new" className={button.primary} data-testid="create-community">
+                Create your local group
+              </Link>
             </section>
           ) : (
             <Quiet testId="map-groups-list">
