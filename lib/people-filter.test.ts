@@ -56,7 +56,7 @@ describe('how many people a list shows', () => {
     expect(shownOf({ people: '3' })).toBe(8)
     expect(shownOf({ people: '509' })).toBe(508)
     expect(shownOf({ people: '999999' })).toBe(508)
-    // Never everyone at once: "all", which the prototype had, is the first 8.
+    // Never everyone at once: "all", which the page's first version had, is the first 8.
     for (const people of ['all', '-58', '5e9', '1'.repeat(40), '']) {
       expect(shownOf({ people })).toBe(8)
     }
