@@ -43,7 +43,11 @@ export const roleId = (team: string, name: string) => `${team}-${slugOf(name)}`
 export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   ['new', 'olivia', 'has signed up on the website and not applied'],
   ['waiting', 'theo', 'has applied; the application waits'],
-  ['accepted', 'carmen', 'just accepted; no local group within 50 miles'],
+  [
+    'accepted',
+    'carmen',
+    'just accepted; no local group within 50 miles: her own view of the map offers "Create your local group"',
+  ],
   [
     'active',
     'laura',
@@ -94,9 +98,14 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
     'a member, in the Asheville group: Laura made her a manager of its Movie night, which she manages as Laura does',
   ],
   [
+    'no-zip',
+    'joy',
+    'a member without a ZIP code: the map asks her for one where "See what’s near you" stands, no dot says "You", and she is last in the list of people, of the whole US alone',
+  ],
+  [
     'admin',
     'renee',
-    'an admin: in Applications waits one of every kind (to the hub, to become a member, to list a project, to become an established group, to lead one); three direct links; Add to the hub; the roles of the Comms team and of the Madison group in their Manage',
+    'an admin: in Applications waits one of every kind (to the hub, to become a member, to list a project, to become an established group, to lead one); three direct links; Add to the hub; the roles of the Comms team and of the Madison group in their Manage; on the map, the rally at the Capitol is 2 miles from her',
   ],
 ]
 
@@ -129,7 +138,7 @@ function personRow(key: PersonKey, person: Person) {
     emailVerified: true,
     name: person.name,
     zip: person.zip,
-    state: stateOfZip(person.zip),
+    state: person.zip ? stateOfZip(person.zip) : null,
     source: 'seed',
     standing: person.standing,
     acceptedAt: inHub ? ago(person.days ?? 0) : null,

@@ -733,8 +733,8 @@ async function main() {
     map.status,
   )
   for (const [path, text] of [
-    ['/map/ia', 'data-testid="district-IA-01"'],
-    ['/map/ia-01', 'data-testid="district-IA-01"'],
+    ['/map/ia', 'data-testid="district-IA-1"'],
+    ['/map/ia-1', 'data-testid="district-IA-1"'],
     ['/map/you', 'Near you'],
     ['/map/groups/smoketown', 'data-testid="ring"'],
     ['/map?shade=1', 'members per million residents'],
