@@ -524,6 +524,16 @@ describe('rule 6: who reads a profile', () => {
     }
   })
 
+  it('tells admins alone where somebody outside the hub stands', async () => {
+    for (const standing of ['onboarded', 'invited', 'applied', 'signed_up'] as const) {
+      await prisma.user.update({ where: { id: applicant.id }, data: { standing } })
+      expect(await getProfile(admin, applicant.id)).toMatchObject({ outside: standing })
+      // Not the lead of the stream they applied to, who reads their profile.
+      expect(await getProfile(lead, applicant.id)).toMatchObject({ outside: null })
+    }
+    expect(await getProfile(admin, member.id)).toMatchObject({ outside: null })
+  })
+
   it('lists the teams someone is in, with what they are there, of those the reader may see', async () => {
     const community = await createGroup({
       kind: 'local_community',

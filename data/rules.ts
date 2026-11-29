@@ -28,7 +28,8 @@ import type { Person } from './people'
  *    name stands on public pages; by the members of a team, or of a project joined by
  *    application, that the person is a member of; by the lead of a group they are in or applied
  *    to. A profile shows the teams the person is in, of those the reader may see (14). The
- *    email address reaches admins alone; a Discord name, whoever has connected Discord.
+ *    email address reaches admins alone, and so does where somebody outside the hub stands
+ *    (since 2026-11-29); a Discord name, whoever has connected Discord.
  *
  * 7. Everyone signed in is a member of Get started (`enrolls`), without joining it and without
  *    a membership of their own, and nobody leaves it. Anyone signed in joins what is not

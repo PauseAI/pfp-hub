@@ -1251,7 +1251,13 @@ def story(browser, width, options, shots, errors, emails):
 
     # Answered the onboarding before the switch (Spec 11; rule 50): no application and no approval. He completes his
     # profile: without a tag the form comes back with what was typed; complete, its button lets him in, a trial member,
-    # and leads on to the page he asked for. Nothing waits for the admins.
+    # and leads on to the page he asked for. Nothing waits for the admins, whom his profile, opened from his group's
+    # page, tells so until he is in.
+    admin.goto("/teams/greenville")
+    admin.tid("members").get_by_role("link", name="Peter Novak").click()
+    expect(admin.tid("outside")).to_contain_text("without approval")
+    admin.shot("story-admin-profile-outside")
+    peter = admin.page.url[len(URL) :]
     before = walk("before-switch")
     before.goto("/people")
     expect(before.page).to_have_url(URL + "/join?next=%2Fpeople")
@@ -1273,6 +1279,9 @@ def story(browser, width, options, shots, errors, emails):
     expect(before.tid("answers-callout")).to_have_count(0)
     admin.goto("/applications")
     expect(admin.tid("hub-application").filter(has_text="Peter Novak")).to_have_count(0)
+    admin.goto(peter)
+    expect(admin.tid("standing")).to_have_text("Trial member")
+    expect(admin.tid("outside")).to_have_count(0)
     # A direct link, opened in the hub: it puts him into the project it leads to, and on to its page (rule 49). Signed
     # in outside the hub it has one button, which `journey` presses.
     before.goto("/join/seed-lobbying-workshop")

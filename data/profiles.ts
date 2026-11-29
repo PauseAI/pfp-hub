@@ -47,8 +47,16 @@ export type Profile = PersonRow & {
   experience: string | null
   /** For admins alone (Spec 16); null for everybody else. */
   email: string | null
+  /**
+   * For admins alone: where somebody outside the hub stands, which says what lets them in
+   * (Spec 6, 11); null for whoever is in it, and for everybody else.
+   */
+  outside: Outside | null
   teams: TeamOf[]
 }
+
+/** Where somebody stands who is not in the hub (rule 6). */
+export type Outside = Exclude<Person['standing'], 'trial' | 'member'>
 
 /** Rule 6: Discord names show to whoever has connected Discord themselves, and to admins. */
 function seesDiscord(viewer: Person): boolean {
@@ -77,7 +85,7 @@ export async function listPeople(viewer: Person): Promise<PersonRow[] | null> {
 /**
  * Rule 6: someone's profile as `viewer` may see it, null if they may not: with the teams they
  * are in (and, on one's own, those one has applied to), of the teams the viewer may see; the
- * email address for admins alone.
+ * email address, and where somebody outside the hub stands, for admins alone.
  */
 export async function getProfile(viewer: Person, userId: string): Promise<Profile | null> {
   if (!inHub(viewer)) return null
@@ -146,6 +154,7 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
     ...rest,
     discordName: own || seesDiscord(viewer) ? discordName : null,
     email: isAdmin(viewer) ? email : null,
+    outside: isAdmin(viewer) && !inHub(rest) ? (rest.standing as Outside) : null,
     leads: leadsOf(ledGroups),
     teams,
   }
