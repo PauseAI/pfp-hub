@@ -1,4 +1,5 @@
 import type { User } from '@/generated/prisma/client'
+import { isNoted } from '@/lib/links'
 import { prisma } from './prisma'
 import { IN_HUB } from './rules'
 
@@ -19,6 +20,22 @@ export async function markActive(person: Person, today: string): Promise<void> {
     where: { id: person.id, ...IN_HUB },
     data: { lastActiveOn: new Date(today) },
   })
+}
+
+/**
+ * Notes that the signed-in person opened the page at `path`, now (`page_views`; the vault's
+ * item "setup timestamps for everything"): what they looked at, where `history` has what they
+ * did. Of whoever is signed in, in the hub or on the way in, a row per page that is read
+ * (lib/session.ts), and none for a path that `isNoted` leaves out. No page reads it. It never
+ * fails: a note that cannot be written is logged, and the page it is of stays as it is.
+ */
+export async function noteOpened(person: Person, path: string): Promise<void> {
+  if (!isNoted(path)) return
+  try {
+    await prisma.pageView.create({ data: { userId: person.id, path } })
+  } catch (error) {
+    console.error('[page view] not noted', error)
+  }
 }
 
 /** For sign-in, before there is a signed-in person. `email` is lower-cased by the caller. */

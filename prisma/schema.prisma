@@ -182,6 +182,7 @@ model User {
   namedInRequests  Request[]      @relation("RequestLead")
   requestDecisions Request[]      @relation("RequestDecider")
   directLinks      DirectLink[]   @relation("DirectLinkCreator")
+  pageViews        PageView[]
 
   @@map("users")
 }
@@ -660,4 +661,20 @@ model History {
   after  Json?
 
   @@map("history")
+}
+
+/// A page of the hub that somebody opened while signed in, and when (the vault's item "setup
+/// timestamps for everything"): what they looked at, where `history` has what they did. A row
+/// per page that is read (lib/session.ts; data/people.ts, `noteOpened`), itself a log, so no
+/// history. It goes with its person, and with whoever is forgotten (`forgetRejected`).
+model PageView {
+  id     BigInt   @id @default(autoincrement())
+  at     DateTime @default(now()) @db.Timestamptz(3)
+  userId String   @map("user_id")
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The page's path, without its query: `/projects/town-halls/2`.
+  path   String
+
+  @@index([userId, at])
+  @@map("page_views")
 }

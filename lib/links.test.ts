@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   allTasksPath,
   applyPath,
+  directLinkPath,
   groupOfPage,
   groupPath,
+  isNoted,
   pageAfterSignIn,
   roleFormPath,
   rolePath,
@@ -191,6 +193,48 @@ describe('whose page of the hub an address is', () => {
       '/resources/comms-strategy',
     ]) {
       expect(groupOfPage(page)).toBeNull()
+    }
+  })
+})
+
+// What somebody opened is kept (data/people.ts, `noteOpened`): so no address that is a secret,
+// and nothing that is not a page's path as the hub writes it.
+describe('the pages whose opening is noted', () => {
+  it('are the pages of the hub, by their path', () => {
+    for (const page of [
+      '/',
+      '/projects',
+      '/projects/town-halls/2',
+      '/teams/comms/roles/comms-press-officer',
+      '/people/0b0e7c0a-6d0c-4d2e-9a53-2f5d7c1b9e11',
+      '/apply',
+      '/join',
+    ]) {
+      expect(isNoted(page), page).toBe(true)
+    }
+  })
+
+  it('are not a direct link’s page, whose address is its secret', () => {
+    expect(isNoted(directLinkPath('uLq3mTn0c4Jx7yPz2aBd9eWf'))).toBe(false)
+    expect(isNoted('/join/uLq3mTn0c4Jx7yPz2aBd9eWf/more')).toBe(false)
+  })
+
+  it('are nothing of signing in or below /api, and nothing with a query', () => {
+    for (const other of [
+      '/sign-in',
+      '/sign-in/link',
+      '/api/discord/connect',
+      '/projects?browse=1',
+      '/sign-in/link?token=a-secret',
+      '',
+      'projects',
+      '//evil.example',
+      '/projects/',
+      '/projects/a b',
+      '/projects/%2e%2e',
+      `/${'a'.repeat(200)}`,
+    ]) {
+      expect(isNoted(other), other).toBe(false)
     }
   })
 })

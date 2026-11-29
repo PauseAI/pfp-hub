@@ -911,6 +911,59 @@ async function main() {
     reused.headers.getSetCookie().length === 0 && reused.headers.get('location') !== '/',
   )
 
+  console.log('The pages somebody opens')
+  // Only what is read from here on: each note is written after its page's response.
+  const notedBefore = sql('select coalesce(max(id), 0) from page_views')
+  const noted = () =>
+    sql(
+      `select coalesce(string_agg(path, ' ' order by id), '') from page_views where id > ${notedBefore}`,
+    )
+  await get('/projects/social-media/1?from=page', { cookie })
+  await until(
+    'a page a signed-in person reads is noted once, by its path without its query, for them',
+    async () =>
+      sql(
+        `select path, (select email from users where id = user_id), now() - at < interval '1 minute' from page_views where id > ${notedBefore}`,
+      ) === '/projects/social-media/1|smoke@example.com|t',
+    10,
+  )
+  // As Next's router fetches a page: as data, at the address the server asks of such a request
+  // (it answers one without its `_rsc` with the way there).
+  const asData = async (path, headers = {}) => {
+    const sent = { cookie, rsc: '1', ...headers }
+    const first = await get(path, sent)
+    const response = first.status === 307 ? await get(first.headers.get('location'), sent) : first
+    return `${response.status} ${response.headers.get('content-type')}`
+  }
+  const opening = await asData('/projects')
+  await until(
+    'so is a page that is opened from another one, which the browser fetches as data',
+    async () =>
+      opening === '200 text/x-component' && noted() === '/projects/social-media/1 /projects',
+    10,
+  )
+  // What leaves no note: a page fetched ahead, a form that is sent, a route below /api, a
+  // direct link's page (its address is its secret), the file that a page frames, and a page
+  // that nobody is signed in for.
+  const ahead = await asData('/teams', { 'next-router-prefetch': '1' })
+  const silent = [
+    await post('/projects/social-media/1', formOf(step.html), { cookie }),
+    await get('/api/health', { cookie }),
+    await get(`/join/${token}`, { cookie }),
+    await get('/resources/comms-strategy/file', { cookie }),
+    await get('/people'),
+  ].map(({ status }) => status)
+  // A page read after them: once its note is there, theirs would be too.
+  await get('/me', { cookie })
+  await until('the next page read is noted', async () => noted().endsWith(' /me'), 10)
+  check(
+    'nothing else is: no page fetched ahead, no form that is sent, no route below /api, no direct link’s page, no file a page frames, no page signed out',
+    ahead === '200 text/x-component' &&
+      silent.join() === '303,200,307,200,307' &&
+      noted() === '/projects/social-media/1 /projects /me',
+    `${ahead} ${silent} ${noted()}`,
+  )
+
   console.log('Feedback')
   const feedback = formOf(step.html, 'feedback-form')
   feedback.set('kind', 'problem')

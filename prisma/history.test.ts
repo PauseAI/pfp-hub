@@ -19,6 +19,7 @@ const UNRECORDED: Record<string, string> = {
   accounts: 'Better Auth’s tokens of a linked account',
   verifications: 'Better Auth’s short-lived values',
   sign_in_links: 'the emailed links that sign somebody in',
+  page_views: 'a log itself: the pages somebody opened, a row with every page that is read',
 }
 
 /**
