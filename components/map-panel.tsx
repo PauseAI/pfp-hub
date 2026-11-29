@@ -58,7 +58,9 @@ function Part({
   return (
     <section className="border-t border-line pt-5" data-testid={testId}>
       <div className="mb-2 flex items-center justify-between gap-3">
-        <h2 className="text-[13px] font-extrabold tracking-[0.08em] uppercase">{title}</h2>
+        <h2 className="text-[13px] font-extrabold tracking-[0.08em] whitespace-nowrap uppercase">
+          {title}
+        </h2>
         {aside}
       </div>
       {children}
@@ -306,7 +308,11 @@ function Filters({
   filter: PeopleFilter
 }) {
   return (
-    <FilterForm action={here} className="relative flex items-center gap-2" testId="people-filters">
+    <FilterForm
+      action={here}
+      className="relative flex flex-wrap items-center justify-end gap-2"
+      testId="people-filters"
+    >
       {shading && <input type="hidden" name="shade" value="1" />}
       <FilterMenu
         className={FIELD}
@@ -354,7 +360,7 @@ function Filters({
         ))}
       </select>
       <noscript>
-        <button className={`${button.tool} min-h-8!`} data-testid="filter">
+        <button className={`${button.tool} min-h-8! whitespace-nowrap`} data-testid="filter">
           Filter
         </button>
       </noscript>
