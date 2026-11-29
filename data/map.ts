@@ -36,7 +36,7 @@ import { listPeople, type PersonRow } from './profiles'
 import { IN_HUB, inHub } from './rules'
 import { listTeams, type TeamCard } from './teams'
 
-// The map (the vault's task "add a events and groups map", Spec; rule 53 of data/rules.ts):
+// The map (the vault's task "add a events and groups map", Spec; rule 54 of data/rules.ts):
 // one function, `getMap`, gives the page everything it shows a viewer of a selection: the
 // members of every state, district and town area, the local groups and the events as marks,
 // and the panel's lists. The shapes it draws them on are lib/map.ts's, which are nobody's
@@ -44,7 +44,7 @@ import { listTeams, type TeamCard } from './teams'
 // local groups there are as Teams does (rule 40: `listTeams`).
 
 /**
- * Rule 53 (Spec, Terms, 1 and 2): how many members, who are in the hub, and how many signed
+ * Rule 54 (Spec, Terms, 1 and 2): how many members, who are in the hub, and how many signed
  * up: the members, and whoever else has a ZIP code in a state or DC and has confirmed their
  * email address. Numbers, never who. An area but the US counts by such a ZIP code.
  */
@@ -61,7 +61,7 @@ export type AreaRow = AreaCounts & { code: string; name: string; path: string; s
 
 /**
  * A town area's dot: where it is, and how many members it stands for. Only where there is one:
- * who merely signed up is on no map, and counted per no town (rule 53).
+ * who merely signed up is on no map, and counted per no town (rule 54).
  */
 export type Dot = {
   id: string
@@ -75,7 +75,7 @@ export type Dot = {
 
 /**
  * A local group, forming or established, as Teams' card has it (`TeamCard`: its status by
- * `kind`, its town in `place`, its `size`, the viewer's `role` in it and their `way` in, which
+ * `kind`, its town in `place`, its `size`, what the viewer is in it (`access`) and their `way` in, which
  * `JoinTeam` of components/team-card.tsx takes), on the map: at the centre of its town's area
  * (Spec, Access and privacy, 5), never at its ZIP code. `miles` are from there too: to the
  * viewer's own ZIP code in an area's lists and on its card, to the point in a point's lists.
@@ -227,7 +227,7 @@ function add(tally: Tally, key: string, count: number, member: boolean): void {
 }
 
 /**
- * Rule 53: how many members there are, in all and per state, district and town area, and how
+ * Rule 54: how many members there are, in all and per state, district and town area, and how
  * many signed up, in all and per state and district. Counted is whoever is in the hub, and
  * whoever else has a ZIP code on the map and has confirmed their email address (Spec, Terms, 2:
  * the website's form takes anybody's address, so an unconfirmed one counts for nothing). A
@@ -290,7 +290,7 @@ const byMiles = (a: { miles: number | null }, b: { miles: number | null }) =>
 const byMembers = (a: { members: number }, b: { members: number }) => b.members - a.members
 
 /**
- * Rule 53, with rules 6 and 40: the map as `person` sees it, of `selection`: null for whoever
+ * Rule 54, with rules 6 and 40: the map as `person` sees it, of `selection`: null for whoever
  * is not in the hub, and for a selection that there is not: a local group they may not see or
  * that has no place, an event that is over or online, their own ZIP code when they have none.
  */

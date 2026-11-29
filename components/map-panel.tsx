@@ -9,7 +9,7 @@ import { INTERESTS } from '@/lib/profile'
 import { FilterForm, FilterMenu } from './filter-form'
 import { Icon } from './icon'
 import { Initials, StandingStamp } from './person'
-import { JoinTeam, RoleBadge } from './team-card'
+import { AccessBadge, JoinTeam } from './team-card'
 import { button, ExternalMark, textLink } from './ui'
 
 // The map's panel (the vault's task "add a events and groups map", Spec, The panel and People):
@@ -219,9 +219,9 @@ function GroupRow({ group, fromYou, to }: { group: MapGroup; fromYou: boolean; t
           {group.name}
         </Link>
         <span className="text-sm text-muted">{groupFacts(group, fromYou)}</span>
-        {!group.way && group.role && (
+        {!group.way && group.access && (
           <span className="mt-1 self-start">
-            <RoleBadge role={group.role} />
+            <AccessBadge access={group.access} />
           </span>
         )}
       </div>
@@ -520,7 +520,7 @@ function PointCard({ panel }: { panel: PointPanel }) {
         {group.way ? (
           <JoinTeam team={group} className={`${button.primary} min-w-0!`} />
         ) : (
-          <RoleBadge role={group.role} />
+          <AccessBadge access={group.access} />
         )}
       </div>
     )

@@ -149,10 +149,11 @@ const inHub = (person: WorldPerson) => person.standing === 'trial' || person.sta
 
 // --- Today ---
 
-// Production's aggregates of 2026-11-29 (/tmp/pfp-map/production-counts*.txt): numbers per
-// state, nobody's row. `CONFIRMED`: who confirmed their email address and has a ZIP code (99
-// in a state; one more has a ZIP code in none). `EVERYONE`: all with a ZIP code. `IN_HUB`,
-// `AT_THE_DOOR` (applied or onboarded) are among the confirmed.
+// Production's aggregates of the morning of 2026-11-29 (/tmp/pfp-map/production-counts*.txt):
+// numbers per state, nobody's row. `CONFIRMED`: who confirmed their email address and has a
+// ZIP code (99 in a state; one more has a ZIP code in none). `EVERYONE`: all with a ZIP code.
+// `IN_HUB`, `AT_THE_DOOR` (who had applied, or had answered the onboarding of before v2) are
+// among the confirmed.
 // prettier-ignore
 const CONFIRMED: Record<string, number> = {
   CA: 16, NY: 15, IL: 9, MA: 5, TX: 5, NJ: 4, FL: 4, PA: 3, WA: 3, DC: 3, WI: 3, ID: 3, MD: 3,
@@ -181,7 +182,9 @@ const address = (name: string) => `${name}@${WORLD_DOMAIN}`
  * Today: 333 people. 100 count: 99 confirmed with a ZIP code in a state,
  * per state as in production, and one with a ZIP code off the map (Puerto Rico). 233 do not:
  * 230 unconfirmed, 64 of them in one Manhattan ZIP code, one with a ZIP code that is none, and
- * the 3 of the hub's 9 who have no ZIP code. 59 are at the door: 23 applied, 36 onboarded.
+ * 3 of the hub's who have no ZIP code. 45 are in the hub: the 9 of that morning, and the 36 who
+ * had answered the onboarding of before v2, whom the core team let in that day (35 in a state,
+ * one in Puerto Rico). 23 applied and wait.
  */
 export function todayWorld(): World {
   const roll = die(20261129)
@@ -189,7 +192,7 @@ export function todayWorld(): World {
   const names = identities(333, roll)
   const next = () => names.pop()!
   const people: WorldPerson[] = []
-  // Whom to look as, and the rest of the hub's nine.
+  // Whom to look as, and the rest of the nine who were in the hub that morning.
   const cast = {
     newYork: { ...next(), email: address('new-york'), zip: '10025' },
     dc: { ...next(), email: address('dc'), zip: '20002' },
@@ -207,16 +210,20 @@ export function todayWorld(): World {
     { ...next(), zip: null, verified: true, standing: 'trial' },
   ]
   people.push(...hub)
-  // At the door, 23 applied first, then onboarded; the others who confirmed have signed up.
-  let applied = 23
+  // At the door that morning: 23 of the 59 had applied, spread over the states, and still wait;
+  // the other 36 had answered the onboarding of before v2, and the core team let them in that
+  // day (the migration `nobody_onboarded`): trial members. The others who confirmed have
+  // signed up.
+  let door = 0
   for (const [state, confirmed] of Object.entries(CONFIRMED)) {
     let waiting = AT_THE_DOOR[state] ?? 0
     for (let left = confirmed - (IN_HUB[state] ?? 0); left > 0; left--) {
-      const standing = waiting-- > 0 ? (applied-- > 0 ? 'applied' : 'onboarded') : 'signed_up'
+      const standing = waiting-- > 0 ? ((door++ * 23) % 59 < 23 ? 'applied' : 'trial') : 'signed_up'
       people.push({ ...next(), zip: zipIn(state, pools, roll), verified: true, standing })
     }
   }
-  people.push({ ...next(), zip: '00907', verified: true, standing: 'onboarded' })
+  // One more of them has a ZIP code in Puerto Rico, which the map does not have.
+  people.push({ ...next(), zip: '00907', verified: true, standing: 'trial' })
   for (const [state, everyone] of Object.entries(EVERYONE)) {
     let abused = state === 'NY' ? 64 : 0
     for (let left = everyone - (CONFIRMED[state] ?? 0); left > 0; left--) {
@@ -226,9 +233,11 @@ export function todayWorld(): World {
   }
   people.push({ ...next(), zip: '00000', verified: false, standing: 'signed_up' })
 
-  // The one local group, established, in DC: its lead, and one of DC's two who are at the door,
-  // a member since before the hub asked. Two national teams, each with its lead.
-  const door = people.find((one) => one.standing === 'onboarded' && stateOfZip(one.zip!) === 'DC')
+  // The one local group, established, in DC: its lead, and one of DC's two who were at the
+  // door, a member since before the hub asked. Two national teams, each with its lead.
+  const second = people.find(
+    (one) => !hub.includes(one) && one.standing !== 'signed_up' && stateOfZip(one.zip!) === 'DC',
+  )
   const groups: WorldGroup[] = [
     {
       kind: 'local_group',
@@ -239,7 +248,7 @@ export function todayWorld(): World {
       place: 'Washington, DC',
       zip: cast.dc.zip,
       lead: cast.dc.email,
-      members: [cast.dc.email, ...(door ? [door.email] : [])],
+      members: [cast.dc.email, ...(second ? [second.email] : [])],
     },
     {
       kind: 'national_team',
@@ -265,7 +274,7 @@ export function todayWorld(): World {
     cast: [
       [
         cast.newYork.email,
-        'a trial member in Manhattan, the one member within 50 miles: no local group there, so "Create your local group"; the rally at Union Square nearby',
+        'a trial member in Manhattan, one of 6 members within 50 miles: no local group there, so "Create your local group"; the rally at Union Square nearby',
       ],
       [
         cast.dc.email,

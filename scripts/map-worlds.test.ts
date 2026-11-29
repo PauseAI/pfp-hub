@@ -44,14 +44,33 @@ function invented(world: World) {
   for (const [email] of world.cast) expect(known.has(email), email).toBe(true)
 }
 
-// The town areas of today's six members: the dots of its map.
+// The town areas of today's 41 members with a ZIP code in a state: the dots of its map.
 const TODAYS_DOTS = [
   'ann-arbor-mi',
+  'atlanta-ga',
+  'boise-id',
   'boston-ma',
+  'carbondale-il',
+  'charlotte-nc',
   'chicago-il',
+  'columbia-md',
+  'columbus-in',
+  'columbus-oh',
   'evanston-il',
+  'fort-dodge-ia',
+  'hazard-ky',
+  'houston-tx',
+  'janesville-wi',
+  'knoxville-tn',
+  'los-angeles-ca',
+  'minneapolis-mn',
   'new-york-ny',
+  'newark-nj',
+  'philadelphia-pa',
+  'seattle-wa',
+  'visalia-ca',
   'washington-dc',
+  'watertown-ny',
 ]
 
 describe('the world "today"', () => {
@@ -82,22 +101,28 @@ describe('the world "today"', () => {
     expect(byState(people)).toMatchObject({ NY: 106, CA: 40, IL: 20, PA: 14, NE: 1 })
   })
 
-  it('has 9 in the hub, the map’s members: 6 with a ZIP code, in five states and six town areas; 3 without, one of those an admin', () => {
+  it('has 45 in the hub, the map’s members: 41 with a ZIP code in a state, in 21 states and DC and 25 town areas; 3 without one, one of those an admin; 1 in Puerto Rico', () => {
     const hub = people.filter(inHub)
-    expect(hub).toHaveLength(9)
-    expect(byState(hub)).toEqual({ NY: 1, IL: 2, MA: 1, DC: 1, MI: 1, 'no ZIP code': 3 })
+    expect(hub).toHaveLength(45)
+    // prettier-ignore
+    expect(byState(hub)).toEqual({
+      NY: 6, IL: 7, CA: 5, MA: 2, DC: 2, TX: 2, NC: 2, MN: 2, MI: 1, NJ: 1, PA: 1, WA: 1, WI: 1,
+      ID: 1, MD: 1, OH: 1, TN: 1, GA: 1, IN: 1, IA: 1, KY: 1, PR: 1, 'no ZIP code': 3,
+    })
     // The map's dots: a town area each.
-    const towns = hub.flatMap(({ zip }) => (zip ? [placeOfZip(zip)!.id] : []))
-    expect(towns.sort()).toEqual(TODAYS_DOTS)
+    const towns = hub.flatMap(({ zip }) => (zip && placeOfZip(zip) ? [placeOfZip(zip)!.id] : []))
+    expect(towns).toHaveLength(41)
+    expect([...new Set(towns)].sort()).toEqual(TODAYS_DOTS)
     expect(hub.every(({ verified }) => verified)).toBe(true)
     expect(people.filter(({ admin }) => admin)).toMatchObject([{ zip: null, standing: 'member' }])
   })
 
-  it('has 59 at the door, 23 applied and 36 onboarded, all confirmed', () => {
+  it('has 23 who applied and wait, all confirmed; the 36 who had answered the onboarding are trial members', () => {
     const at = (standing: string) => people.filter((person) => person.standing === standing)
     expect(at('applied')).toHaveLength(23)
-    expect(at('onboarded')).toHaveLength(36)
-    expect([...at('applied'), ...at('onboarded')].every(({ verified }) => verified)).toBe(true)
+    expect(at('applied').every(({ verified }) => verified)).toBe(true)
+    expect(at('trial')).toHaveLength(5 + 36)
+    expect(at('member')).toHaveLength(4)
   })
 
   it('has one established local group, in DC, two national teams, and the calendar’s fixture', () => {
@@ -118,13 +143,14 @@ describe('the world "today"', () => {
 
   it('has its three to look as', () => {
     const person = (index: number) => people.find(({ email }) => email === world.cast[index][0])!
-    // In Manhattan: no local group within 50 miles (the one is in DC), and no other member.
+    // In Manhattan: no local group within 50 miles (the one is in DC), and 5 other members.
     expect(person(0)).toMatchObject({ zip: '10025', standing: 'trial' })
     expect(milesBetween('10025', world.groups[0].zip!)).toBeGreaterThan(200)
     const near = people.filter(
-      (one) => inHub(one) && one.zip && milesBetween('10025', one.zip)! <= 50,
+      (one) => inHub(one) && one.zip && (milesBetween('10025', one.zip) ?? Infinity) <= 50,
     )
-    expect(near).toEqual([person(0)])
+    expect(near).toHaveLength(6)
+    expect(near).toContain(person(0))
     // The member in DC leads the group.
     expect(world.groups[0].lead).toBe(person(1).email)
     expect(person(2)).toMatchObject({ zip: null, admin: true })

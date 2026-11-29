@@ -99,7 +99,7 @@ function sceneOf(map: MapData, shading: boolean, query: string): MapScene {
 // (/map/ny), a district (/map/ny-12), the viewer's own ZIP code (/map/you), a town area
 // (/map/places/asheville-nc), a local group (/map/groups/<slug>) or an in-person event
 // (/map/events/<id>). The map zooms to it and the panel says what is there, both from one
-// call of `getMap` (rule 53). Anything else is not found; /map/you without a ZIP code leads to
+// call of `getMap` (rule 54). Anything else is not found; /map/you without a ZIP code leads to
 // /map, which asks for one.
 //
 // The page is the window's whole width: on a desktop the map fills what the panel leaves and

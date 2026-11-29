@@ -15,7 +15,7 @@ import { getMap, type AreaPanel, type MapData, type PointPanel } from './map'
 import type { Person } from './people'
 import { createCommunity } from './teams'
 
-// Rule 53 of data/rules.ts, and what else the map shows (the vault's task "add a events and
+// Rule 54 of data/rules.ts, and what else the map shows (the vault's task "add a events and
 // groups map", Spec), on a small world around Asheville (28801), with one member each in New
 // York and Chicago, and the events of the calendar's fixture as of 2026-11-29: a rally in New
 // York, one in Washington, a workshop online.
@@ -97,7 +97,7 @@ const area = (map: MapData) => map.panel as AreaPanel
 const point = (map: MapData) => map.panel as PointPanel
 const names = (people: { name: string }[]) => people.map(({ name }) => name)
 
-describe('rule 53: anyone in the hub reads how many members there are, and how many signed up', () => {
+describe('rule 54: anyone in the hub reads how many members there are, and how many signed up', () => {
   it('counts as a member whoever is in the hub, and as signed up also who confirmed their address and has a ZIP code in a state', async () => {
     const map = await us()
     // Members: the viewer, Nell, Nat, Cy (in the hub, unconfirmed) and Zed, who has no ZIP code.
@@ -200,7 +200,7 @@ describe('rule 53: anyone in the hub reads how many members there are, and how m
     const admin = await createPerson({ isAdmin: true })
     expect((await us(near)).us).toEqual((await us()).us)
     expect((await us(admin)).us).toEqual((await us()).us)
-    for (const standing of ['signed_up', 'onboarded', 'invited', 'applied'] as const) {
+    for (const standing of ['signed_up', 'invited', 'applied'] as const) {
       const outsider = await createPerson({ standing, isAdmin: true, zip: '28801' })
       for (const selection of [
         { kind: 'us' },
@@ -404,7 +404,7 @@ describe('the viewer’s own position', () => {
   it('says whether "Create your local group" is theirs: not of whoever is in one', async () => {
     expect((await us(near)).canCreate).toBe(false)
     const own = point((await getMap(near, { kind: 'you' }, NOW))!)
-    expect(own.groups).toMatchObject([{ slug: 'asheville', way: null, role: 'member' }])
+    expect(own.groups).toMatchObject([{ slug: 'asheville', way: null, access: 'member' }])
     // In New York there is none within 50 miles: the page offers it there.
     const york = (await getMap(inNewYork, { kind: 'you' }, NOW))!
     expect(point(york).groups).toEqual([])
