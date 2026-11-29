@@ -1025,12 +1025,23 @@ def manage_checks(w, state, path):
         expect(w.page.locator("input[name=slug]")).to_be_hidden()
         expect(w.page.locator("input[name=commitment]")).to_have_count(0)
     if state == "admin" and path == "/manage/boise":
-        # Spec 15: naming a forming group's lead makes it established.
-        expect(w.page.locator("input[name=leadEmail]")).to_have_value("")
-        expect(w.tid("leadEmail-note")).to_contain_text("Naming one makes it established")
+        # Spec 15: making a member of a forming group its lead makes it established, which the line beside the button
+        # says (since 2026-11-29: "Make lead" beside each member, in place of the lead's email in Admin).
+        expect(w.page.locator("input[name=leadEmail]")).to_have_count(0)
+        expect(w.tid("make-lead")).to_have_count(2)
+        mei = w.tid("manage-member").filter(has_text="Mei Zhao")
+        mei.get_by_test_id("make-lead").locator("summary").click()
+        expect(mei.get_by_test_id("make-lead-confirm")).to_have_text("Make Mei Zhao lead")
+        expect(mei.get_by_test_id("make-lead-what")).to_have_text(
+            "Boise for a Pause becomes an established local group."
+        )
     if state == "admin" and path == "/manage/comms":
         # Rule 51: admins add someone who is in the hub to a team, from below its members.
         expect(w.tid("add-member")).to_be_visible()
+        # Rule 11 (since 2026-11-29): "Make lead" beside each member but its lead, and no lead's email in Admin.
+        expect(w.tid("manage-member").filter(has_text="Diane").get_by_test_id("make-lead")).to_have_count(0)
+        expect(w.tid("manage-member").filter(has_text="Caleb").get_by_test_id("make-lead")).to_have_count(1)
+        expect(w.page.locator("input[name=leadEmail]")).to_have_count(0)
         # Rule 11: beside Remove, what goes with a team: how many of each, and its projects by name, which go with it.
         w.tid("remove").locator("summary").click()
         expect(w.tid("remove-what")).to_have_text(
@@ -1047,8 +1058,9 @@ def manage_checks(w, state, path):
         expect(w.tid("make-member")).to_have_count(1)
         expect(w.tid("accept")).to_have_count(2)
         expect(w.page.locator("input[name=place]")).to_have_count(0)
-        # Rule 51: a lead adds nobody; admins alone do.
+        # Rule 51: a lead adds nobody; admins alone do. Nor do they make another lead (rule 11).
         expect(w.tid("add-member")).to_have_count(0)
+        expect(w.tid("make-lead")).to_have_count(0)
     if state == "team-lead" and path == "/manage/welcome-calls":
         # A team's project is managed by its team's lead: its tasks, each with whose it is, each opening its form.
         expect(w.tid("manage-task")).to_have_count(3)
@@ -2051,22 +2063,28 @@ def manage(browser, width, options, shots, errors, emails):
     admin.goto("/")
     expect(admin.tid("join").locator("h3").last).to_have_text("A talk for churches and civic clubs")
 
-    # Spec 15: an admin names a forming group's lead, and it is established; nobody has that address: it stays
-    # forming.
+    # Spec 15: an admin makes a member of a forming group its lead, and it is established (since 2026-11-29: "Make
+    # lead" beside the member, a button of Manage's form, which it saves first).
     admin.goto("/manage/asheville")
-    admin.page.locator("input[name=leadEmail]").fill("nobody@seed.example")
-    admin.tid("save").click()
-    expect(admin.tid("notice")).to_contain_text("Nobody has signed up with that email.")
-    admin.page.locator("input[name=leadEmail]").fill("curtis@seed.example")
-    admin.shot("manage-admin-name-lead")
-    admin.tid("save").click()
-    expect(admin.page).to_have_url(URL + "/teams/asheville")
+    admin.page.locator("textarea[name=description]").fill("For anyone in or near Asheville. Curtis leads us now.")
+    curtis = admin.tid("manage-member").filter(has_text="Curtis Odom")
+    curtis.get_by_test_id("make-lead").locator("summary").click()
+    expect(curtis.get_by_test_id("make-lead-what")).to_have_text(
+        "Asheville for a Pause becomes an established local group."
+    )
+    admin.shot("manage-admin-make-lead")
+    curtis.get_by_test_id("make-lead-confirm").click()
+    expect(admin.page).to_have_url(URL + "/manage/asheville#members")
+    expect(admin.tid("manage-member").filter(has_text="Curtis Odom")).to_contain_text("· lead")
+    expect(admin.tid("manage-member").filter(has_text="Curtis Odom").get_by_test_id("make-lead")).to_have_count(0)
+    expect(admin.tid("manage-member").filter(has_text="Laura").get_by_test_id("make-lead")).to_have_count(1)
+    # Established now: making somebody else lead says nothing more.
+    expect(admin.tid("make-lead-what")).to_have_count(0)
+    admin.goto("/teams/asheville")
     expect(admin.tid("page-head").get_by_test_id("status")).to_have_text("Established")
     expect(admin.tid("lead")).to_have_text("Curtis Odom")
     expect(admin.tid("become-group")).to_have_count(0)
-    admin.goto("/manage/asheville")
-    expect(admin.page.locator("input[name=leadEmail]")).to_have_value("curtis@seed.example")
-    expect(admin.tid("leadEmail-note")).to_have_count(0)
+    expect(admin.page.get_by_text("Curtis leads us now.")).to_be_visible()
 
     # Spec 18: "Add to the hub" adds a national team, and a local group for whoever will lead it.
     admin.goto("/manage")

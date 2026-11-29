@@ -3,12 +3,14 @@ import { ActionButton, EmailLayout, Paragraph } from './layout'
 // The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9, 14.3,
 // 15, 19): to the admins when an application to the hub, a request to become a member, a
 // request to list a project or a forming local group's application to become established
-// comes in, and to whoever sent it when it is decided; and to every admin when someone creates
-// a local group, which waits for nobody. Their words name both kinds of local team a local
-// group, forming or established (Spec 12, 20). Their texts are the core team's to change (Spec
-// 20). Those to the admins name nobody and quote nothing: they read it in the hub; the one on a
-// new local group names its creator by the first name alone (`greetingNameOf`; CLAUDE.md, rule
-// 8). Those about a project or a team name it: its creator typed that name.
+// comes in, and to whoever sent it when it is decided; to every admin when someone creates
+// a local group, which waits for nobody; and to whoever an admin adds to a team (since
+// 2026-11-29). Their words name both kinds of local team a local group, forming or established
+// (Spec 12, 20). Their texts are the core team's to change (Spec 20). Those to the admins name
+// nobody and quote nothing: they read it in the hub; the one on a new local group names its
+// creator, and the one to whoever was added the admin, by the first name alone
+// (`greetingNameOf`; CLAUDE.md, rule 8). Those about a project or a team name it: its creator
+// typed that name.
 
 export const NEW_REQUEST = {
   hub: {
@@ -184,6 +186,28 @@ export function NoLocalGroupEmail({ group, url }: Of) {
         and any of them can apply again from the group’s page.
       </Paragraph>
       <ActionButton href={url}>Open {group}</ActionButton>
+      <Paragraph>The People for a Pause team</Paragraph>
+    </EmailLayout>
+  )
+}
+
+export const addedSubject = (group: string, by: string | null) =>
+  `${by ?? 'We'} added you to ${group}`
+
+/**
+ * To whoever an admin added to a team in its Manage (rule 51; since 2026-11-29): who added them,
+ * by `greetingNameOf` of the admin's name (null: "We"), the way to the team's page, and that
+ * they leave it there.
+ */
+export function AddedEmail({ group, url, by }: Of & { by: string | null }) {
+  const added = `${by ?? 'We'} added you to ${group} in the volunteer hub.`
+  return (
+    <EmailLayout preview={added}>
+      <Paragraph>{added}</Paragraph>
+      <ActionButton href={url}>Open {group}</ActionButton>
+      <Paragraph>
+        If you’d rather not be in it, there’s “Leave team” at the foot of its page.
+      </Paragraph>
       <Paragraph>The People for a Pause team</Paragraph>
     </EmailLayout>
   )

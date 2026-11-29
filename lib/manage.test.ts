@@ -356,24 +356,27 @@ describe('slugOf', () => {
 })
 
 describe('readSettings', () => {
-  // A team: the address, the lead, Hide. A project of its own: its listing, place and Template too.
+  // A team: the address and Hide. A project of its own: its listing, place and Template too.
   const TEAM = { kind: 'local_group', teamId: null, enrolls: null } as const
   const PROJECT = { kind: 'collab', teamId: null, enrolls: null } as const
   const OF_TEAM = { kind: 'collab', teamId: 'a-team', enrolls: null } as const
   const FOR_EVERYONE = { kind: 'quest', teamId: null, enrolls: 'everyone' } as const
 
-  it('reads the address and the lead’s email address, none for no lead', () => {
+  it('reads the address, and no lead: an admin makes one beside a member (since 2026-11-29)', () => {
+    expect(readSettings(TEAM, form({ slug: 'town-halls' }))).toEqual({
+      slug: 'town-halls',
+      hidden: false,
+    })
+    // A form opened before 2026-11-29 still sends the lead's email, which names nobody.
     expect(
-      readSettings(TEAM, form({ slug: 'town-halls', leadEmail: ' Dana@Example.org ' })),
-    ).toEqual({ slug: 'town-halls', leadEmail: 'dana@example.org', hidden: false })
-    expect(readSettings(TEAM, form({ slug: 'town-halls-2', leadEmail: '' }))).toEqual({
-      slug: 'town-halls-2',
-      leadEmail: null,
+      readSettings(TEAM, form({ slug: 'town-halls-2', leadEmail: ' Dana@Example.org ' })),
+    ).toEqual({ slug: 'town-halls-2', hidden: false })
+    expect(readSettings(TEAM, form({ slug: 'town-halls', leadEmail: 'Dana Whitfield' }))).toEqual({
+      slug: 'town-halls',
       hidden: false,
     })
     expect(readSettings(FOR_EVERYONE, form({ slug: 'getting-started', listed: 'on' }))).toEqual({
       slug: 'getting-started',
-      leadEmail: null,
       hidden: false,
     })
   })
@@ -388,7 +391,7 @@ describe('readSettings', () => {
     expect(projectSettingsOf(OF_TEAM)).toBe('template')
     expect(projectSettingsOf(TEAM)).toBeNull()
     expect(projectSettingsOf(FOR_EVERYONE)).toBeNull()
-    const base = { slug: 'flyers', leadEmail: null, hidden: false }
+    const base = { slug: 'flyers', hidden: false }
     expect(readSettings(PROJECT, form({ slug: 'flyers' }))).toEqual({
       ...base,
       listed: false,
@@ -430,7 +433,7 @@ describe('readSettings', () => {
     expect(readSettings(PROJECT, long)).toBeNull()
   })
 
-  it('wants an address of lower-case letters, digits and hyphens, and an email address', () => {
+  it('wants an address of lower-case letters, digits and hyphens', () => {
     for (const slug of [
       '',
       'Town-Halls',
@@ -445,7 +448,6 @@ describe('readSettings', () => {
     ]) {
       expect(readSettings(TEAM, form({ slug }))).toBeNull()
     }
-    expect(readSettings(TEAM, form({ slug: 'town-halls', leadEmail: 'Dana Whitfield' }))).toBeNull()
   })
 })
 
@@ -620,9 +622,9 @@ describe('changed', () => {
   })
 
   it('takes a request without marks, or with wrong ones, as changing all it holds', () => {
-    const settings = { slug: 'town-halls', leadEmail: null }
+    const settings = { slug: 'town-halls', hidden: false }
     expect(changed(settings, form({ slug: 'town-halls' }))).toEqual(settings)
-    expect(changed(settings, form({ 'was.slug': 'x', 'was.leadEmail': '' }))).toEqual(settings)
+    expect(changed(settings, form({ 'was.slug': 'x', 'was.hidden': '' }))).toEqual(settings)
   })
 })
 

@@ -24,7 +24,7 @@ export async function create(formData: FormData): Promise<void> {
   const content = readContent(adding, formData)
   const settings = readNewSettings(formData)
   if (!content || !settings) {
-    redirect(`/manage?kind=${kind}&error=${content ? 'invalid' : 'content'}`)
+    redirect(`/manage?kind=${kind}&error=${content ? 'lead' : 'content'}`)
   }
   const group = await addGroup(person, adding, content, settings)
   if (!group) redirect('/')

@@ -58,7 +58,6 @@ const managedFields = {
   discordChannelId: true,
   discordRoleId: true,
   leadId: true,
-  lead: { select: { email: true } },
   steps: {
     orderBy: stepOrder,
     select: {
@@ -94,14 +93,12 @@ type ManagedRow = Prisma.GroupGetPayload<{ select: typeof managedFields }>
 type ManagedStep = ManagedRow['steps'][number]
 type ManagedTask = ManagedRow['tasks'][number]
 
-export type ManagedGroup = Omit<ManagedRow, 'lead' | 'steps' | 'tasks' | 'managers'> & {
+export type ManagedGroup = Omit<ManagedRow, 'steps' | 'tasks' | 'managers'> & {
   /**
    * Whether the person manages it (rules 10, 29 and 39); false for a local community's member,
    * who edits its description and resources alone (`editsAsMember`).
    */
   manages: boolean
-  /** The lead's address, by which admins name a lead; null for everybody else. */
-  leadEmail: string | null
   /** Each with an event's day as a day, and whether it has passed (lib/days.ts). */
   steps: (Omit<ManagedStep, 'day'> & { day: string | null; past: boolean })[]
   /** Each with its due date as a day, and its steps as its form has them, one to a line. */
@@ -141,14 +138,13 @@ export async function getManaged(
     select: managedFields,
   })
   if (!group) return null
-  const { lead, steps, tasks, managers: _managers, ...managed } = group
+  const { steps, tasks, managers: _managers, ...managed } = group
   const manages = canManage(person, group)
   const today = hubToday()
   return {
     ...managed,
     manages,
     zip: manages ? managed.zip : null,
-    leadEmail: person.isAdmin ? (lead?.email ?? null) : null,
     steps: steps.map((step) => {
       const shown = { ...step, day: dayOfDate(step.day) }
       return { ...shown, past: hasPassed(shown, today) }
@@ -673,44 +669,62 @@ export function makeLocalGroup(
 }
 
 /**
- * Rules 11, 47 and 48: an admin sets, of these what it is given (lib/manage.ts, `changed`): a
- * group's address; its lead, by the lead's email address (null: no lead); whether it is
- * hidden (rule 14); and of a project whether it is listed for everyone (never a team's), its
- * place among the recommended ones (null: none), whether it is a template, and the line on
- * what it is a template for (rule 47; not of a quest nobody joins). Whoever is newly named lead becomes a member of the group,
- * whatever they were in it before; a lead who is replaced stays one. Naming the lead of a
- * local community makes it a local group (rule 48). A project anybody joins, a quest nobody
- * joins and a vacancy have no lead (lib/kinds.ts, `hasLead`), and a quest nobody joins is never
- * hidden (rule 11). Listing a project settles its request to be listed, if one waits.
- * 'unknown-lead' if nobody has that address, 'address-taken' if another group has the
+ * Rules 11, 48: an admin makes a member of a group its lead, beside them in Manage ("Make
+ * lead"; since 2026-11-29, in place of the lead's email in Admin): of what has a lead
+ * (lib/kinds.ts, `hasLead`: a local group, a national team, a project joined by application),
+ * its lead from then on, the one before staying a member; of a local community, which has none,
+ * its lead, which makes it a local group (`makeLocalGroup`). A trial team member is a team
+ * member with that, and whoever is outside the hub is invited (`admit`; rules 24, 41). Not in a
+ * template, which nobody is in (rule 30). True; false, changing nothing, for anybody but an
+ * admin, for whoever is no member of it or leads it already, and for anything else. The action
+ * then brings their Discord roles up to date, which an invitation may change.
+ */
+export async function setLead(person: Person, groupId: string, userId: string): Promise<boolean> {
+  if (!isAdmin(person)) return false
+  return prisma.$transaction(async (tx) => {
+    const group = await tx.group.findFirst({
+      where: {
+        id: groupId,
+        template: false,
+        OR: [{ leadId: null }, { leadId: { not: userId } }],
+        memberships: { some: { userId, status: 'member' } },
+      },
+      select: { kind: true, byApplication: true },
+    })
+    if (!group) return false
+    const forming = group.kind === 'local_community'
+    if (!forming && !hasLead(group)) return false
+    const statements = forming
+      ? makeLocalGroup(groupId, userId, person.id, tx)
+      : [
+          tx.group.updateMany({ where: { id: groupId }, data: { leadId: userId } }),
+          ...admit(userId, groupId, person.id, tx),
+        ]
+    for (const statement of statements) await statement
+    return true
+  })
+}
+
+/**
+ * Rules 11, 47: an admin sets, of these what it is given (lib/manage.ts, `changed`): a group's
+ * address; whether it is hidden (rule 14); and of a project whether it is listed for everyone
+ * (never a team's), its place among the recommended ones (null: none), whether it is a
+ * template, and the line on what it is a template for (rule 47; not of a quest nobody joins).
+ * A quest nobody joins is never hidden (rule 11). Listing a project settles its request to be
+ * listed, if one waits. Its lead is `setLead`'s. 'address-taken' if another group has the
  * address, null for anybody but an admin: each changes nothing.
  */
 export async function updateSettings(
   person: Person,
   groupId: string,
-  { slug, leadEmail, hidden, listed, recommended, template, templateLine }: Partial<Settings>,
-): Promise<GroupPlace | 'unknown-lead' | 'address-taken' | null> {
+  { slug, hidden, listed, recommended, template, templateLine }: Partial<Settings>,
+): Promise<GroupPlace | 'address-taken' | null> {
   if (!isAdmin(person)) return null
   const group = await prisma.group.findUnique({
     where: { id: groupId },
-    select: { ...PLACE, leadId: true, byApplication: true, enrolls: true, teamId: true },
+    select: { ...PLACE, enrolls: true, teamId: true },
   })
   if (!group) return null
-  const isCommunity = group.kind === 'local_community'
-
-  // Undefined: the lead stays who it is.
-  let leadId: string | null | undefined
-  if (leadEmail !== undefined && (hasLead(group) || isCommunity)) {
-    const lead = leadEmail
-      ? await prisma.user.findUnique({ where: { email: leadEmail }, select: { id: true } })
-      : null
-    if (leadEmail && !lead) return 'unknown-lead'
-    leadId = lead?.id ?? null
-  }
-  // A community has no lead to take away: one that is named makes it a local group.
-  const becomes = isCommunity && leadId ? makeLocalGroup(groupId, leadId, person.id) : null
-  // A membership that begins without an application; the action gives the Discord role.
-  const admitted = leadId && leadId !== group.leadId ? admit(leadId, groupId, person.id) : []
   const has = projectSettingsOf(group)
   const lists = has === 'all' ? listed : undefined
   try {
@@ -719,7 +733,6 @@ export async function updateSettings(
         where: { id: groupId },
         data: {
           slug,
-          leadId: isCommunity ? undefined : leadId,
           hidden: group.enrolls === null ? hidden : undefined,
           template: has ? template : undefined,
           templateLine: has ? templateLine : undefined,
@@ -727,7 +740,6 @@ export async function updateSettings(
           recommended: has === 'all' ? recommended : undefined,
         },
       }),
-      ...(becomes ?? admitted),
       ...(lists
         ? [
             prisma.request.updateMany({
@@ -744,7 +756,7 @@ export async function updateSettings(
     throw error
   }
   return {
-    kind: becomes ? 'local_group' : group.kind,
+    kind: group.kind,
     slug: slug ?? group.slug,
     template: (has ? template : undefined) ?? group.template,
   }

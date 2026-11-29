@@ -12,6 +12,7 @@ import {
   removeGroup,
   removeStep,
   removeTask,
+  setLead,
   updateContent,
   updateSettings,
   updateStep,
@@ -34,10 +35,10 @@ import {
   dropGroupRoleLogged,
   ensureGroupDiscordLogged,
   syncGroupLogged,
-  syncLeadLogged,
   syncRolesLogged,
   tieTypedChannel,
 } from '@/lib/discord'
+import { tellOfAdding } from '@/lib/hub'
 import { isTeam } from '@/lib/kinds'
 import {
   addMemberPath,
@@ -73,8 +74,8 @@ import { oneLine } from '@/lib/text'
 
 /**
  * Saves Manage's form: the content (of a local community, for its member who does not manage
- * it, its description and resources: rule 39), and for admins the lead, the address, the
- * Discord channel and what they set of a project. Returns where the group now is; a form that
+ * it, its description and resources: rule 39), and for admins the address, the Discord channel
+ * and what they set of a project. Returns where the group now is; a form that
  * cannot be saved goes back to Manage, saying why: of what admins set, each value that was not
  * taken, in Admin.
  */
@@ -93,7 +94,6 @@ async function save(formData: FormData): Promise<GroupPlace> {
     if (!saved) redirect('/')
     if (typeof saved !== 'string') {
       place = saved
-      if (set.leadEmail) after(() => syncLeadLogged(group.id))
       // Listed, a project carries a Discord role and channel; unlisted, no more (Spec 17).
       if (set.listed !== undefined) after(() => syncGroupLogged(group.id))
     }
@@ -241,7 +241,8 @@ export async function openAddMember(formData: FormData): Promise<void> {
 
 /**
  * Add, beside someone "Add a member" found by name (rule 51): a team member at once, whose
- * Discord role follows; back to the same name, saying whom it added. Nobody is emailed.
+ * Discord role follows, and who is emailed after the response (since 2026-11-29), unless the
+ * admin added themselves; back to the same name, saying whom it added.
  */
 export async function addToTeam(userId: string, formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -249,9 +250,29 @@ export async function addToTeam(userId: string, formData: FormData): Promise<voi
   if (!group) redirect('/')
   const member = oneLine(userId)
   const added = await addMember(person, group.id, member)
-  if (added) after(() => syncRolesLogged(member))
+  if (added) {
+    after(() => syncRolesLogged(member))
+    if (member !== person.id) after(() => tellOfAdding(added, person))
+  }
   revalidatePath('/', 'layout')
   redirect(addMemberPath(group, readSought(formData.get('name')), added ? member : ''))
+}
+
+/**
+ * "Make … lead", below "Make lead" beside a member, for admins (rules 11, 48; since 2026-11-29):
+ * they lead the group from then on, and the one before stays a member; a forming local group is
+ * established with that. Their Discord roles follow, which an invitation may change. Nobody is
+ * emailed.
+ */
+export async function makeLead(userId: string, formData: FormData): Promise<void> {
+  const saved = await save(formData)
+  const person = await requireInHub()
+  const member = oneLine(userId)
+  if (await setLead(person, oneLine(formData.get('group')), member)) {
+    after(() => syncRolesLogged(member))
+  }
+  revalidatePath('/', 'layout')
+  redirect(`${managePath(saved)}#members`)
 }
 
 /** "Make team member", beside a team's trial team member (rule 44). */
