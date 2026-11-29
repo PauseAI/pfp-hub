@@ -624,7 +624,9 @@ function Scene({ scene }: { scene: MapScene }) {
   })
 
   // The towns' names, in a zoomed view: the largest first, beside their dot, below or above
-  // it, where no flag, no other dot and no other name stands.
+  // it, or at one of its corners, where no flag, no other dot and no other name stands. (The
+  // corners are for a city whose sides its neighbours, its flag and the viewer's own spot take:
+  // the largest dot of a view around the viewer would otherwise stand without its name.)
   const labels = dots
     .filter((dot) => scene.kind !== 'us' && (scene.kind === 'point' || focus === dot.state))
     .sort((a, b) => b.signedUp - a.signedUp)
@@ -632,6 +634,8 @@ function Scene({ scene }: { scene: MapScene }) {
     .flatMap((dot) => {
       const [[x, y], r] = [screen(dot.x, dot.y), radius(dot)]
       const width = widthOf(`${dot.name} ${count(dot.signedUp)}`)
+      // How far a corner's name stands from the middle, across and down.
+      const c = r * 0.7 + 3
       const sides: { rect: Rect; x: number; y: number; anchor: 'start' | 'middle' | 'end' }[] = [
         { rect: [x + r + 5, y - 8, x + r + 5 + width, y + 8], x: r + 5, y: 4, anchor: 'start' },
         { rect: [x - r - 5 - width, y - 8, x - r - 5, y + 8], x: -r - 5, y: 4, anchor: 'end' },
@@ -647,6 +651,10 @@ function Scene({ scene }: { scene: MapScene }) {
           y: -r - 7,
           anchor: 'middle',
         },
+        { rect: [x + c, y - c - 16, x + c + width, y - c], x: c, y: -c - 4, anchor: 'start' },
+        { rect: [x - c - width, y - c - 16, x - c, y - c], x: -c, y: -c - 4, anchor: 'end' },
+        { rect: [x + c, y + c, x + c + width, y + c + 16], x: c, y: c + 12, anchor: 'start' },
+        { rect: [x - c - width, y + c, x - c, y + c + 16], x: -c, y: c + 12, anchor: 'end' },
       ]
       const side = sides.find(
         ({ rect }) =>
