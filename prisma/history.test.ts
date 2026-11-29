@@ -1,0 +1,311 @@
+import { describe, expect, it } from 'vitest'
+import { deletePersonRow } from '@/data/deletion'
+import { linkDiscord } from '@/data/discord'
+import { applyTo, decide, leave } from '@/data/memberships'
+import { markActive } from '@/data/people'
+import { prisma } from '@/data/prisma'
+import { createGroup, createMembership, createPerson } from '@/test/factories'
+import { historyNaming } from '@/test/history'
+
+// History (the migration `history`; the vault's item "setup timestamps for everything"): the
+// database writes what changed, and when, into `history`, by the trigger `history` of each
+// table. No code writes it: what a new table or column owes it is what the first two tests
+// below ask for, and nothing else.
+
+/** The tables that have no trigger `history`, each with why not. */
+const UNRECORDED: Record<string, string> = {
+  history: 'itself',
+  sessions: 'a signed-in browser: its token, and a write with every request',
+  accounts: 'Better Auth’s tokens of a linked account',
+  verifications: 'Better Auth’s short-lived values',
+  sign_in_links: 'the emailed links that sign somebody in',
+}
+
+/**
+ * What history keeps of the tables that hold what a person wrote, or a secret: their columns
+ * but those the trigger leaves out (its arguments, in the migration). The privacy page says
+ * what the hub keeps of a person, and that withdrawing an application, leaving, or changing
+ * an answer leaves no copy: so of these tables history keeps where a person stands and what
+ * they did, never their words.
+ */
+const RECORDED: Record<string, string[]> = {
+  users: [
+    'accepted_at',
+    'created_at',
+    'direct_link_id',
+    'discord_user_id',
+    'email_verified',
+    'id',
+    'is_admin',
+    'last_active_on',
+    'newsletter_unsubscribed_at',
+    'reviewer',
+    'source',
+    'standing',
+    'updated_at',
+    'welcome_failed_at',
+    'welcomed_at',
+  ],
+  memberships: [
+    'created_at',
+    'decided_at',
+    'decided_by_id',
+    'group_id',
+    'id',
+    'status',
+    'trial',
+    'updated_at',
+    'user_id',
+  ],
+  step_progress: ['done_at', 'step_id', 'user_id'],
+  requests: [
+    'created_at',
+    'decided_at',
+    'decided_by_id',
+    'group_id',
+    'id',
+    'kind',
+    'lead_id',
+    'sender_id',
+    'status',
+    'updated_at',
+    'user_id',
+  ],
+  feedback: ['created_at', 'id', 'kind', 'page', 'resolved_at', 'resolved_by_id', 'user_id'],
+  direct_links: ['created_at', 'created_by_id', 'ended_at', 'group_id', 'id', 'label', 'last_day'],
+}
+
+type Row = Record<string, unknown>
+type Change = { op: string; txid: bigint; at: Date; before: Row | null; after: Row | null }
+
+/** What history has of a table, oldest first. */
+async function historyOf(table: string): Promise<Change[]> {
+  const rows = await prisma.history.findMany({ where: { table }, orderBy: { id: 'asc' } })
+  return rows as unknown as Change[]
+}
+
+/** A change as [what happened, the column before, the column after]. */
+const of = (column: string) => (change: Change) => [
+  change.op,
+  change.before?.[column] ?? null,
+  change.after?.[column] ?? null,
+]
+
+describe('history', () => {
+  it('has every table, but those that are named as left out', async () => {
+    const tables = await prisma.$queryRaw<{ name: string; recorded: boolean }[]>`
+      SELECT c.relname AS name, EXISTS (
+        SELECT FROM pg_trigger t
+        WHERE t.tgrelid = c.oid AND t.tgname = 'history' AND t.tgenabled = 'O'
+          AND t.tgfoid = 'history_record'::regproc
+          -- After, for each row, on INSERT, DELETE and UPDATE.
+          AND t.tgtype = 1 + 4 + 8 + 16
+      ) AS recorded
+      FROM pg_class c
+      WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+        AND c.relname <> '_prisma_migrations'`
+    expect(tables.length).toBeGreaterThan(Object.keys(UNRECORDED).length)
+    for (const { name, recorded } of tables) {
+      expect(
+        recorded,
+        name in UNRECORDED
+          ? `"${name}" has the trigger history and stands in UNRECORDED of prisma/history.test.ts: one of the two goes.`
+          : `"${name}" has no history. Its migration gets the line\n` +
+              `  CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "${name}" FOR EACH ROW EXECUTE FUNCTION history_record();\n` +
+              `with the columns that hold what a person wrote, or a secret, as its arguments ` +
+              `(history_record('text')), which RECORDED of prisma/history.test.ts then names the ` +
+              `rest of; or, if nothing of it is history, "${name}" gets a line in UNRECORDED there.`,
+      ).toBe(!(name in UNRECORDED))
+    }
+  })
+
+  it('keeps of a person where they stand and what they did, never what they wrote, and no secret', async () => {
+    const WORDS = 'What somebody wrote.'
+    const person = await createPerson({
+      name: WORDS,
+      image: WORDS,
+      zip: '52240',
+      state: 'IA',
+      about: WORDS,
+      whyAiRisk: WORDS,
+      interests: [WORDS],
+      wantedWork: WORDS,
+      experience: WORDS,
+      hours: 'from_2_to_5',
+      beenToEvent: true,
+      whichEvent: WORDS,
+      discordUserId: '333333333333333333',
+      discordName: WORDS,
+    })
+    const group = await createGroup()
+    const step = await prisma.step.create({ data: { groupId: group.id, position: 1, title: 'S' } })
+    await prisma.membership.create({
+      data: {
+        userId: person.id,
+        groupId: group.id,
+        applicationText: WORDS,
+        applicationAnswers: [{ question: 'Why?', answer: WORDS }],
+      },
+    })
+    await prisma.stepProgress.create({
+      data: { userId: person.id, stepId: step.id, report: WORDS },
+    })
+    await prisma.request.create({ data: { kind: 'local_group', groupId: group.id, text: WORDS } })
+    await prisma.feedback.create({ data: { userId: person.id, text: WORDS, page: '/projects' } })
+    await prisma.directLink.create({
+      data: { token: WORDS, label: 'A fair', lastDay: new Date('2026-12-31') },
+    })
+    // Changing what they wrote is no change to history.
+    await prisma.user.update({ where: { id: person.id }, data: { about: `${WORDS} Twice.` } })
+
+    const kept: Record<string, string[]> = {}
+    for (const table of Object.keys(RECORDED)) {
+      const changes = await historyOf(table)
+      expect(
+        changes.map(({ op }) => op),
+        table,
+      ).toEqual(['INSERT'])
+      kept[table] = Object.keys(changes[0].after!).sort()
+    }
+    expect(
+      kept,
+      'History would keep a column that RECORDED of prisma/history.test.ts does not name, or ' +
+        'the other way round. A new column that holds nothing a person wrote, and no secret, ' +
+        'gets its name there. One that does is left out: its migration makes the trigger ' +
+        'again, with the column among its arguments (DROP TRIGGER history ON "<table>"; then ' +
+        'CREATE TRIGGER as in the migration `history`).',
+    ).toEqual(RECORDED)
+    const everything = await prisma.history.findMany({ select: { before: true, after: true } })
+    expect(JSON.stringify(everything)).not.toContain(WORDS)
+  })
+
+  it('records a row that is added, changed and removed, as it stood before and after', async () => {
+    const started = Date.now()
+    const group = await createGroup({ name: 'Town halls' })
+    await prisma.group.update({ where: { id: group.id }, data: { name: 'Town halls of Iowa' } })
+    // A write that changes nothing but `updated_at` is no change.
+    await prisma.group.update({ where: { id: group.id }, data: { name: 'Town halls of Iowa' } })
+    await prisma.group.delete({ where: { id: group.id } })
+    const changes = await historyOf('groups')
+    expect(changes.map(of('name'))).toEqual([
+      ['INSERT', null, 'Town halls'],
+      ['UPDATE', 'Town halls', 'Town halls of Iowa'],
+      ['DELETE', 'Town halls of Iowa', null],
+    ])
+    for (const { at, before, after } of changes) {
+      expect(at.getTime()).toBeGreaterThanOrEqual(started - 1000)
+      expect((before ?? after)!.id).toBe(group.id)
+    }
+  })
+
+  it('records what a removal takes with it, as one act', async () => {
+    const group = await createGroup()
+    const person = await createPerson()
+    await prisma.step.create({ data: { groupId: group.id, position: 1, title: 'S' } })
+    await createMembership(person.id, group.id, 'member')
+    await prisma.group.delete({ where: { id: group.id } })
+    const removed = (await prisma.history.findMany({
+      where: { op: 'DELETE' },
+    })) as unknown as (Change & {
+      table: string
+    })[]
+    expect(removed.map(({ table }) => table).sort()).toEqual(['groups', 'memberships', 'steps'])
+    expect(new Set(removed.map(({ txid }) => txid)).size).toBe(1)
+    expect(removed.find(({ table }) => table === 'memberships')!.before).toMatchObject({
+      user_id: person.id,
+      group_id: group.id,
+      status: 'member',
+    })
+  })
+
+  it('keeps what an application came to when its row is used again, and that somebody left', async () => {
+    const lead = await createPerson()
+    const applicant = await createPerson()
+    const group = await createGroup({ leadId: lead.id })
+    await applyTo(applicant, group.id, 'Please.')
+    const { id } = await prisma.membership.findFirstOrThrow({ where: { userId: applicant.id } })
+    await decide(lead, id, 'rejected')
+    // Applying again writes over the rejection, in the same row (data/memberships.ts).
+    await applyTo(applicant, group.id, 'Once more.')
+    await decide(lead, id, 'member')
+    await leave(applicant, group.slug, 'member')
+    const changes = await historyOf('memberships')
+    expect(changes.map(of('status'))).toEqual([
+      ['INSERT', null, 'pending'],
+      ['UPDATE', 'pending', 'rejected'],
+      ['UPDATE', 'rejected', 'pending'],
+      ['UPDATE', 'pending', 'member'],
+      ['DELETE', 'member', null],
+    ])
+    expect(changes[2].before).toMatchObject({ user_id: applicant.id, decided_by_id: lead.id })
+    expect(changes[2].after).toMatchObject({ decided_by_id: null, decided_at: null })
+    expect(await prisma.membership.count()).toBe(0)
+  })
+
+  it('keeps each day somebody visited and when they connected Discord, which the table has no time for', async () => {
+    const person = await createPerson()
+    await markActive(person, '2026-11-28')
+    await markActive(person, '2026-11-29')
+    await linkDiscord(person, '444444444444444444', 'someone')
+    const changes = await historyOf('users')
+    expect(changes.map(of('last_active_on'))).toEqual([
+      ['INSERT', null, null],
+      ['UPDATE', null, '2026-11-28'],
+      ['UPDATE', '2026-11-28', '2026-11-29'],
+      ['UPDATE', '2026-11-29', '2026-11-29'],
+    ])
+    expect(of('discord_user_id')(changes[3])).toEqual(['UPDATE', null, '444444444444444444'])
+  })
+
+  it('never costs a change: what it cannot record goes through all the same', async () => {
+    await prisma.$executeRawUnsafe('ALTER TABLE history RENAME TO history_away')
+    try {
+      const group = await createGroup({ name: 'Unrecorded' })
+      await prisma.group.update({ where: { id: group.id }, data: { name: 'Still unrecorded' } })
+      expect((await prisma.group.findUniqueOrThrow({ where: { id: group.id } })).name).toBe(
+        'Still unrecorded',
+      )
+    } finally {
+      await prisma.$executeRawUnsafe('ALTER TABLE history_away RENAME TO history')
+    }
+    expect(await historyOf('groups')).toEqual([])
+  })
+
+  it('forgets a person who is deleted, with all that the deletion took along and all that named them', async () => {
+    const person = await createPerson()
+    const other = await createPerson()
+    const group = await createGroup({ creatorId: person.id, leadId: person.id })
+    const theirs = await createGroup({ leadId: other.id })
+    const step = await prisma.step.create({ data: { groupId: theirs.id, position: 1, title: 'S' } })
+    await createMembership(person.id, theirs.id, 'member')
+    await prisma.manager.create({ data: { userId: person.id, groupId: theirs.id } })
+    await prisma.stepProgress.create({ data: { userId: person.id, stepId: step.id } })
+    await prisma.feedback.create({ data: { userId: person.id, text: 'Hi', page: '/' } })
+    await prisma.request.create({ data: { kind: 'member', userId: person.id } })
+    await prisma.task.create({
+      data: { groupId: group.id, position: 1, title: 'T', assigneeId: person.id },
+    })
+    // A decision of theirs on somebody else's application names them too.
+    const decided = await createMembership(other.id, group.id, 'pending')
+    await prisma.membership.update({
+      where: { id: decided.id },
+      data: { status: 'member', decidedById: person.id },
+    })
+    await markActive(person, '2026-11-29')
+    // Their own row and its visit, and eight rows of what they are in, did, lead or decided.
+    expect(await historyNaming(person.id)).toBe(10)
+
+    expect(await deletePersonRow(person.id)).toBe(true)
+    // The cascades wrote into history as they went: none of it stays.
+    expect(await historyNaming(person.id)).toBe(0)
+    // What names nobody who is gone stays: the other's own row, their group, its step.
+    expect((await historyOf('users')).map(({ after }) => after?.id)).toEqual([other.id])
+    expect((await historyOf('steps')).length).toBe(1)
+    expect(await historyNaming(other.id)).toBeGreaterThan(0)
+    // And what is left of them in the tables, without their name, is history again from here.
+    await prisma.group.update({ where: { id: group.id }, data: { name: 'After them' } })
+    expect((await historyOf('groups')).filter(({ after }) => after?.id === group.id)).toHaveLength(
+      1,
+    )
+  })
+})

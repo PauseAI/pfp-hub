@@ -60,8 +60,9 @@ export function ownAccount(person: Person) {
 /**
  * For the command: deletes the person's row, and with it (the schema's cascades) their
  * applications and memberships, step progress, feedback, sessions, sign-in links and linked
- * accounts. A decision they made on someone's application stays, without their name. False if
- * the row was gone already.
+ * accounts. A decision they made on someone's application stays, without their name. What
+ * history has of them goes too: the database does that for whatever deletes the row (the
+ * migration `history`). False if the row was gone already.
  */
 export async function deletePersonRow(id: string): Promise<boolean> {
   const { count } = await prisma.user.deleteMany({ where: { id } })
