@@ -1,11 +1,13 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { HubFrame } from '@/components/hub-frame'
-import { Crumb, Empty, PageHead, textLink } from '@/components/ui'
+import { Crumb, Empty, PageHead, button, quietAction, textLink } from '@/components/ui'
 import { listFeedback } from '@/data/feedback'
+import { dayOf } from '@/lib/format'
 import { FEEDBACK_KINDS } from '@/lib/feedback'
 import { profilePath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
+import { reopenFeedback, resolveFeedback } from './actions'
 
 const when = (date: Date) =>
   date.toLocaleString('en-US', {
@@ -17,43 +19,82 @@ const when = (date: Date) =>
     timeZoneName: 'short',
   })
 
-// What came in through the feedback button (rule 18), newest first: what kind it is (none on
-// what was sent before the form asked), who, from which page, when. From the main page, where
-// only admins have it; anybody else finds nothing here.
+type Feedback = NonNullable<Awaited<ReturnType<typeof listFeedback>>>['open'][number]
+
+// What came in through the feedback button (rule 18): what is open, newest first, each with
+// what kind it is (none on what was sent before the form asked), who, from which page, when,
+// and Resolve; below it, folded, what an admin resolved, the last resolved first, with when and
+// Reopen (since 2026-11-29). From the main page, where only admins have it; anybody else finds
+// nothing here.
 export default async function FeedbackPage() {
   const person = await requireInHub()
   const feedback = await listFeedback(person)
   if (!feedback) notFound()
+  const { open, resolved } = feedback
 
   return (
     <HubFrame person={person}>
       <Crumb href="/">Projects</Crumb>
       <PageHead title="Feedback" />
-      {feedback.length > 0 ? (
-        <ul className="flex flex-col gap-4">
-          {feedback.map(({ id, kind, text, page, createdAt, user }) => (
-            <li key={id} className="panel px-4 py-3" data-testid="feedback-item">
-              {kind && (
-                <p className="mb-1 font-bold" data-testid="feedback-kind">
-                  {FEEDBACK_KINDS[kind]}
-                </p>
-              )}
-              <p className="text-[15px] text-muted">
-                <Link href={profilePath(user.id)} className="font-bold text-ink hover:underline">
-                  {user.name || user.email}
-                </Link>{' '}
-                · {user.email} · {when(createdAt)} ·{' '}
-                <Link href={page} className={textLink}>
-                  {page}
-                </Link>
-              </p>
-              <p className="mt-2 whitespace-pre-line">{text}</p>
-            </li>
+      {open.length > 0 ? (
+        <ul className="flex flex-col gap-4" data-testid="open-feedback">
+          {open.map((one) => (
+            <Item key={one.id} feedback={one} />
           ))}
         </ul>
       ) : (
-        <Empty testId="no-feedback">No feedback yet.</Empty>
+        <Empty testId="no-feedback">
+          {resolved.length > 0 ? 'No open feedback.' : 'No feedback yet.'}
+        </Empty>
+      )}
+      {resolved.length > 0 && (
+        <details className="mt-8" data-testid="resolved-feedback">
+          <summary className={`${quietAction} text-muted`}>Resolved ({resolved.length})</summary>
+          <ul className="mt-4 flex flex-col gap-4">
+            {resolved.map((one) => (
+              <Item key={one.id} feedback={one} />
+            ))}
+          </ul>
+        </details>
       )}
     </HubFrame>
+  )
+}
+
+/** One feedback, with Resolve while it is open, and Reopen once it is resolved. */
+function Item({ feedback }: { feedback: Feedback }) {
+  const { id, kind, text, page, createdAt, resolvedAt, user } = feedback
+  return (
+    <li className="panel px-4 py-3" data-testid="feedback-item">
+      {kind && (
+        <p className="mb-1 font-bold" data-testid="feedback-kind">
+          {FEEDBACK_KINDS[kind]}
+        </p>
+      )}
+      <p className="text-[15px] text-muted">
+        <Link href={profilePath(user.id)} className="font-bold text-ink hover:underline">
+          {user.name || user.email}
+        </Link>{' '}
+        · {user.email} · {when(createdAt)} ·{' '}
+        <Link href={page} className={textLink}>
+          {page}
+        </Link>
+        {resolvedAt && (
+          <>
+            {' '}
+            <span className="whitespace-nowrap" data-testid="resolved-on">
+              · resolved {dayOf(resolvedAt)}
+            </span>
+          </>
+        )}
+      </p>
+      <p className="mt-2 whitespace-pre-line">{text}</p>
+      <form action={resolvedAt ? reopenFeedback : resolveFeedback} className="mt-3">
+        <input type="hidden" name="feedback" value={id} />
+        <button className={button.tool} data-testid={resolvedAt ? 'reopen' : 'resolve'}>
+          {resolvedAt ? 'Reopen' : 'Resolve'}
+        </button>
+      </form>
+    </li>
   )
 }

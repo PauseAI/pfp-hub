@@ -16,7 +16,7 @@ import {
   listLinks,
 } from './direct-links'
 import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
-import { listFeedback } from './feedback'
+import { listFeedback, setFeedbackResolved } from './feedback'
 import { getGroup, inCommunity, listGroups } from './groups'
 import {
   acceptInvitation,
@@ -206,6 +206,11 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // The step asks for a report: with one, as a member would send it.
     setStepDone: (person) => setStepDone(person, stepId, true, 'My report'),
     listFeedback: (person) => listFeedback(person),
+    // The feedback the applicant sent: one to resolve.
+    setFeedbackResolved: async (person) => {
+      const sent = await prisma.feedback.findFirstOrThrow()
+      return setFeedbackResolved(person, sent.id, true)
+    },
     currentAnnouncement: (person) => currentAnnouncement(person, '2026-01-01'),
     getAnnouncement: (person) => getAnnouncement(person),
     setAnnouncement: (person) =>
@@ -391,6 +396,9 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       await createMembership(outsider.id, open.id, 'member')
       await prisma.announcement.create({
         data: { id: 1, text: 'For the hub', lastDay: new Date('2030-01-01') },
+      })
+      await prisma.feedback.create({
+        data: { userId: other.id, kind: 'problem', text: 'It broke', page: '/apply' },
       })
       // Two sections of the Resources page, the first with two resources: something to move.
       await prisma.resourceSection.create({

@@ -556,15 +556,17 @@ enum FeedbackKind {
 /// What somebody wrote with the feedback button (data/feedback.ts): who, from which page, when,
 /// and what kind it is. Goes with the person when they are deleted.
 model Feedback {
-  id        String        @id @default(uuid())
-  userId    String        @map("user_id")
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id         String        @id @default(uuid())
+  userId     String        @map("user_id")
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// None on what was sent before the form asked.
-  kind      FeedbackKind?
-  text      String
+  kind       FeedbackKind?
+  text       String
   /// The hub's page it was sent from: a path, e.g. `/s/quick-actions`.
-  page      String
-  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  page       String
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When an admin marked it resolved (rule 18); none while it is open.
+  resolvedAt DateTime?     @map("resolved_at") @db.Timestamptz(3)
 
   @@index([userId, createdAt])
   @@map("feedback")

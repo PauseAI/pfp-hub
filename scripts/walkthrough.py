@@ -247,10 +247,16 @@ def checks(w, state, path):
         # Spec 6: deleting one's account keeps one on the newsletter, which has its own way out.
         expect(w.tid("delete-newsletter")).to_contain_text("You stay on our newsletter")
     if state == "admin" and path == "/feedback":
-        # Spec 21.1: what kind each is, but on what was sent before the form asked; an applicant's among them.
-        expect(w.tid("feedback-item")).to_have_count(4)
-        expect(w.tid("feedback-kind")).to_have_text(["Question", "Bug or problem", "Other feedback"])
-        expect(w.tid("feedback-item").first).to_contain_text("Theo Lindgren")
+        # Spec 21.1: what kind each is, but on what was sent before the form asked; an applicant's among them. What an
+        # admin resolved stands below, folded (rule 18).
+        open_ = w.tid("open-feedback").get_by_test_id("feedback-item")
+        expect(open_).to_have_count(4)
+        expect(open_.get_by_test_id("feedback-kind")).to_have_text(["Question", "Bug or problem", "Other feedback"])
+        expect(open_.first).to_contain_text("Theo Lindgren")
+        expect(open_.get_by_test_id("resolve")).to_have_count(4)
+        resolved = w.tid("resolved-feedback").get_by_test_id("feedback-item")
+        expect(resolved).to_have_count(1)
+        expect(resolved).to_be_hidden()
     if path == "/" and state in WAY_IN:
         expect(w.tid(WAY_IN[state])).to_be_visible()
     if path == "/" and state not in ("direct-link", "invited", *OUTSIDE):
@@ -1384,9 +1390,23 @@ def story(browser, width, options, shots, errors, emails):
     expect(admin.tid("hub-application").filter(has_text="Marcus Ellery")).to_have_count(0)
     # The feedback from the waiting page, first, with its kind.
     admin.goto("/feedback")
-    expect(admin.tid("feedback-item").first).to_contain_text("Can I come to an event before I'm accepted?")
-    expect(admin.tid("feedback-item").first.get_by_test_id("feedback-kind")).to_have_text("Question")
-    expect(admin.tid("feedback-item").first).to_contain_text("/apply")
+    sent = "Can I come to an event before I'm accepted?"
+    first = admin.tid("open-feedback").get_by_test_id("feedback-item").first
+    expect(first).to_contain_text(sent)
+    expect(first.get_by_test_id("feedback-kind")).to_have_text("Question")
+    expect(first).to_contain_text("/apply")
+    # Resolved, it leaves what is open for "Resolved", folded, first there; Reopen puts it back (rule 18).
+    first.get_by_test_id("resolve").click()
+    expect(admin.tid("open-feedback")).not_to_contain_text(sent)
+    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (2)")
+    admin.tid("resolved-feedback").locator("summary").click()
+    resolved = admin.tid("resolved-feedback").get_by_test_id("feedback-item").first
+    expect(resolved).to_contain_text(sent)
+    expect(resolved.get_by_test_id("resolved-on")).to_be_visible()
+    admin.shot("story-feedback-resolved")
+    resolved.get_by_test_id("reopen").click()
+    expect(admin.tid("open-feedback").get_by_test_id("feedback-item").first).to_contain_text(sent)
+    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (1)")
     admin.close()
 
 
