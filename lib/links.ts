@@ -122,6 +122,14 @@ export function groupInvitePath(team: { slug: string }): string {
   return `/teams/${encodeURIComponent(team.slug)}/invite`
 }
 
+/**
+ * A team's role's page (data/rules.ts, rule 53; since 2026-11-29), below its team's: its id,
+ * since two roles of a team may have one name.
+ */
+export function rolePath(team: { slug: string }, roleId: string): string {
+  return `/teams/${encodeURIComponent(team.slug)}/roles/${encodeURIComponent(roleId)}`
+}
+
 /** A community's application to become a local group (P 19; Spec 15). */
 export function becomeGroupPath(team: { slug: string }): string {
   return `/teams/${encodeURIComponent(team.slug)}/become-a-group`
@@ -175,6 +183,14 @@ export function stepFormPath(group: { slug: string }, stepId?: string, fromPage 
  */
 export function taskFormPath(group: { slug: string }, taskId?: string, fromPage = false): string {
   return formPath(group, 'task', taskId, fromPage)
+}
+
+/**
+ * The form of a team's role in Manage (rule 53): of the role with this id, or of a new one.
+ * `fromPage`: opened by Edit on the role's page, which it leads back to.
+ */
+export function roleFormPath(group: { slug: string }, roleId?: string, fromPage = false): string {
+  return formPath(group, 'role', roleId, fromPage)
 }
 
 /**

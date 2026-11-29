@@ -517,8 +517,34 @@ async function main() {
       ) === 'national_team|t|smoke@example.com|member',
     added.headers.get('location'),
   )
-  // Out of the hub again, with its lead's membership: the checks below count on one project.
+  // A role of the team (rule 53), added in its form and given to its lead: on the team's page,
+  // and on a page of its own.
+  const roleForm = formOf((await page('/manage/comms-team/role')).html, 'role-form')
+  roleForm.set('name', 'Press officer')
+  roleForm.set('description', '## About the role\n\nAnswers reporters.')
+  roleForm.set('holder', sql("select id from users where email = 'smoke@example.com'"))
+  const roled = await post('/manage/comms-team/role', roleForm, { cookie })
+  const roleId = sql(
+    "select r.id from roles r join role_holders h on h.role_id = r.id join users u on u.id = h.user_id where r.name = 'Press officer' and u.email = 'smoke@example.com'",
+  )
+  const rolePage = await page(`/teams/comms-team/roles/${roleId}`)
+  check(
+    'a role is added to a team in its form, with who holds it, and stands on the team’s page and on its own',
+    roled.status === 303 &&
+      roled.headers.get('location') === '/manage/comms-team#roles' &&
+      (await page('/teams/comms-team')).html.includes(`href="/teams/comms-team/roles/${roleId}"`) &&
+      rolePage.status === 200 &&
+      rolePage.html.includes('Press officer') &&
+      rolePage.html.includes('Answers reporters.'),
+    `${roled.status} ${roled.headers.get('location')} ${roleId}`,
+  )
+  // Out of the hub again, with its lead's membership and its role: the checks below count on
+  // one project.
   sql("delete from groups where slug = 'comms-team'")
+  check(
+    'a team that goes takes its roles with it',
+    sql('select (select count(*) from roles), (select count(*) from role_holders)') === '0|0',
+  )
   const contentForm = await page('/manage/social-media')
   const content = formOf(contentForm.html, 'manage-form')
   content.set('name', 'Social media')

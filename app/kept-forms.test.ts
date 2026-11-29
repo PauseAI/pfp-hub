@@ -253,6 +253,90 @@ describe('the forms of Manage', () => {
     expect(await prisma.step.count({ where: { groupId: quest.id } })).toBe(0)
   })
 
+  describe('a role’s (rule 53; since 2026-11-29)', () => {
+    let comms: { id: string; slug: string }
+    let role: { id: string }
+    // What a role's form sends that was opened as the role stood: its marks with it.
+    const roleForm = (fields: Record<string, string | string[]>) =>
+      form({
+        group: comms.id,
+        role: role.id,
+        'was.name': mark('Press officer'),
+        'was.description': mark('The old text.'),
+        'was.holders': mark(admin.id),
+        name: 'Press officer',
+        description: 'A new text, written for a while.',
+        holder: admin.id,
+        ...fields,
+      })
+    const stored = () =>
+      prisma.role.findUniqueOrThrow({ where: { id: role.id }, include: { holders: true } })
+
+    beforeEach(async () => {
+      comms = await createGroup({ kind: 'national_team', slug: 'comms', leadId: admin.id })
+      await createMembership(admin.id, comms.id, 'member')
+      await createMembership(member.id, comms.id, 'member')
+      role = await prisma.role.create({
+        data: {
+          groupId: comms.id,
+          name: 'Press officer',
+          description: 'The old text.',
+          holders: { create: { userId: admin.id } },
+        },
+      })
+    })
+
+    it('saves what was changed, and leads back to Manage’s roles, or to its page from there', async () => {
+      current.person = admin
+      const led = (sent: FormData) => manage.saveRole(sent).catch((error: Error) => error.message)
+      expect(await led(roleForm({ holder: [admin.id, member.id] }))).toBe(
+        'redirect /manage/comms#roles',
+      )
+      expect(await stored()).toMatchObject({ description: 'A new text, written for a while.' })
+      expect((await stored()).holders.map(({ userId }) => userId).sort()).toEqual(
+        [admin.id, member.id].sort(),
+      )
+      expect(await led(roleForm({ from: 'page', name: 'Press lead' }))).toBe(
+        `redirect /teams/comms/roles/${role.id}`,
+      )
+      expect(await stored()).toMatchObject({ name: 'Press lead' })
+      // A new one: back to the list, where the next is added.
+      const added = form({ group: comms.id, name: 'Video editor', description: '' })
+      expect(await led(added)).toBe('redirect /manage/comms#roles')
+      expect(await prisma.role.count({ where: { groupId: comms.id } })).toBe(2)
+    })
+
+    it('gives back one without a name, and stores nothing', async () => {
+      const sent = roleForm({ name: ' ', holder: [admin.id, member.id] })
+      const page = `/manage/comms/role?id=${role.id}&from=page`
+      const { to, kept } = await refused(manage.saveRole, sent, admin, page)
+      expect(to).toMatch(new RegExp(`^/manage/comms/role\\?id=${role.id}&from=page&kept=`))
+      expectGivenBack(kept, sent)
+      expect(kept.said).toEqual(['The name is empty.'])
+      expect(await stored()).toMatchObject({ description: 'The old text.' })
+      expect((await stored()).holders).toHaveLength(1)
+    })
+
+    it('says so where somebody it is given to has left the team, and keeps the text', async () => {
+      const left = await createPerson({ name: 'Left' })
+      const sent = roleForm({ holder: [admin.id, left.id] })
+      const { kept } = await refused(manage.saveRole, sent, admin, '/manage/comms/role')
+      expectGivenBack(kept, sent)
+      expect(kept.said).toEqual(['Somebody you gave it to is no longer in the team.'])
+      expect(await stored()).toMatchObject({ description: 'The old text.' })
+    })
+
+    it('says so to whoever manages the team no more, and once the role is gone', async () => {
+      const page = '/manage/comms/role'
+      const mine = await refused(manage.saveRole, roleForm({}), member, page)
+      expectGivenBack(mine.kept, roleForm({}))
+      expect(mine.kept.said).toEqual(['You can no longer change this.'])
+      await prisma.role.delete({ where: { id: role.id } })
+      const gone = await refused(manage.saveRole, roleForm({}), admin, page)
+      expect(gone.kept.said).toEqual(['This role has been removed.'])
+    })
+  })
+
   it('a team’s that an admin adds: gives back one without a name', async () => {
     const sent = form({
       kind: 'national_team',

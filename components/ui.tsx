@@ -438,12 +438,12 @@ export function Folded({
 
 /**
  * People by name, each opening their profile: a project's or a team's members. `note` says
- * what one of them is there: "lead".
+ * what one of them is there: "lead"; `more` follows it: a team member's roles.
  */
 export function PersonList({
   people,
 }: {
-  people: { id: string; name: string; href: string; note?: string }[]
+  people: { id: string; name: string; href: string; note?: string; more?: ReactNode }[]
 }) {
   return (
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-4 gap-y-2.5 text-[15px]">
@@ -460,6 +460,7 @@ export function PersonList({
               {person.name}
             </Link>
             {person.note && <span className="text-muted"> · {person.note}</span>}
+            {person.more && <span className="text-muted"> · {person.more}</span>}
           </span>
         </li>
       ))}

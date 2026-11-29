@@ -51,30 +51,26 @@ $$;
 -- "verifications" and "sign_in_links", which hold what signs somebody in and change with
 -- every request.
 --
--- Of a person it keeps where they stand and what they did, never what they wrote: not their
--- name, address, ZIP code, Discord name or answers, not what an application, a report or
--- their feedback says, so that changing or deleting any of these leaves no copy here (the
--- privacy page: withdrawing an application or leaving deletes what it said). It does keep
--- their Discord account's id: connecting Discord is a step of Get started that writes no
--- other row. `RECORDED` in the test names what is kept of these tables, and fails for a new
--- column until it is named there or left out here.
+-- A row is kept whole, with what people wrote in it: also what an application said that was
+-- withdrawn since, a membership that somebody left, an answer as it stood before it was
+-- changed (the privacy page says so). That is what a later look at who applied, who stayed
+-- and who left needs, and a removal or a change leaves it nowhere else.
 CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "users"
-  FOR EACH ROW EXECUTE FUNCTION history_record(
-    'email', 'name', 'image', 'zip', 'state', 'about', 'why_ai_risk', 'interests', 'wanted_work',
-    'experience', 'hours', 'been_to_event', 'which_event', 'discord_name'
-  );
+  FOR EACH ROW EXECUTE FUNCTION history_record();
 CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "memberships"
-  FOR EACH ROW EXECUTE FUNCTION history_record('application_text', 'application_answers');
+  FOR EACH ROW EXECUTE FUNCTION history_record();
+CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "managers"
+  FOR EACH ROW EXECUTE FUNCTION history_record();
+CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "roles"
+  FOR EACH ROW EXECUTE FUNCTION history_record();
+CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "role_holders"
+  FOR EACH ROW EXECUTE FUNCTION history_record();
 CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "step_progress"
-  FOR EACH ROW EXECUTE FUNCTION history_record('report');
+  FOR EACH ROW EXECUTE FUNCTION history_record();
 CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "requests"
-  FOR EACH ROW EXECUTE FUNCTION history_record('text');
+  FOR EACH ROW EXECUTE FUNCTION history_record();
 CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "feedback"
-  FOR EACH ROW EXECUTE FUNCTION history_record('text');
--- A direct link's secret is no history.
-CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "direct_links"
-  FOR EACH ROW EXECUTE FUNCTION history_record('token');
--- What the pages of projects and teams say is kept whole, with what stood there before.
+  FOR EACH ROW EXECUTE FUNCTION history_record();
 CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "groups"
   FOR EACH ROW EXECUTE FUNCTION history_record();
 CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "steps"
@@ -83,14 +79,16 @@ CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "tasks"
   FOR EACH ROW EXECUTE FUNCTION history_record();
 CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "task_steps"
   FOR EACH ROW EXECUTE FUNCTION history_record();
-CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "managers"
-  FOR EACH ROW EXECUTE FUNCTION history_record();
 CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "resource_sections"
   FOR EACH ROW EXECUTE FUNCTION history_record();
 CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "resources"
   FOR EACH ROW EXECUTE FUNCTION history_record();
 CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "announcements"
   FOR EACH ROW EXECUTE FUNCTION history_record();
+-- Only a secret stays out, which is no history: a direct link's token. The test fails for a
+-- column whose name says it holds one until its trigger leaves it out like this.
+CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "direct_links"
+  FOR EACH ROW EXECUTE FUNCTION history_record('token');
 
 -- Forgetting people: every row of history that names one of them goes, their own and those
 -- of what they led, created, decided or had as a task. Unlike the trigger above it fails

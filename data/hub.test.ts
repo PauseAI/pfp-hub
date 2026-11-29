@@ -34,6 +34,7 @@ import {
 } from './hub'
 import {
   addGroup,
+  addRole,
   addStep,
   addTask,
   getManaged,
@@ -41,10 +42,12 @@ import {
   moveStep,
   moveTask,
   removeGroup,
+  removeRole,
   removeStep,
   removeTask,
   setLead,
   updateContent,
+  updateRole,
   updateSettings,
   updateStep,
   updateTask,
@@ -103,6 +106,7 @@ import { countAllWaiting, decideGroupRequest, listGroupRequests } from './reques
 import { createSignInToken, redeemSignInToken } from './sign-in-links'
 import {
   createCommunity,
+  getRole,
   getTeam,
   invitedTo,
   listOwnCommunities,
@@ -335,6 +339,12 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     listOwnCommunities: (person) => listOwnCommunities(person),
     // A local group they are not in (rule 52).
     invitedTo: (person) => invitedTo(person, 'another-group'),
+    // A role of the group they lead (rule 53), which they hold.
+    getRole: (person) => getRole(person, group.slug, 'a-role'),
+    addRole: (person) =>
+      addRole(person, group.id, { name: 'Mine', description: '', holders: [person.id] }),
+    updateRole: (person) => updateRole(person, 'a-role', { name: 'Mine', holders: [] }),
+    removeRole: (person) => removeRole(person, 'a-role'),
     // Manage and the admins' one list (rules 44 to 48, 51).
     makeTeamMember: (person) => makeTeamMember(person, group.id, member.id),
     // Someone in the hub who is not in the group: the admin.
@@ -403,6 +413,14 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       await createGroup({ kind: 'quest', byApplication: true, slug: 'by-application' })
       await createMembership(outsider.id, group.id, 'member')
       await createMembership(outsider.id, open.id, 'member')
+      await prisma.role.create({
+        data: {
+          id: 'a-role',
+          groupId: group.id,
+          name: 'Host',
+          holders: { create: { userId: outsider.id } },
+        },
+      })
       await prisma.announcement.create({
         data: { id: 1, text: 'For the hub', lastDay: new Date('2030-01-01') },
       })

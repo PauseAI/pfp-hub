@@ -324,8 +324,8 @@ export type ProjectPage = Omit<ProjectCard, 'steps'> &
     /**
      * The Discord channel its members have: its own where it is listed for everyone, its
      * team's where it is a team's and the team carries one (Spec 17: not a local group without
-     * its role from before 2026-11-24). Null where it has none, and for whoever is no member
-     * of it, or of its team.
+     * its Discord role from before 2026-11-24). Null where it has none, and for whoever is no
+     * member of it, or of its team.
      */
     discord: { name: string; channelId: string | null } | null
     canManage: boolean

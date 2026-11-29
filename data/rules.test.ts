@@ -334,7 +334,7 @@ describe('rule 2: a person reads their own rows', () => {
     await setStepDone(member, first.id, true)
 
     expect(await ownOf(member)).toMatchObject([
-      { slug: 'iowa-city', role: 'member' },
+      { slug: 'iowa-city', access: 'member' },
       {
         slug: 'town-halls',
         membership: 'member',
@@ -636,21 +636,21 @@ describe('rule 6: who reads a profile', () => {
 
     // Not the stream, a project; Iowa City led by another; the hidden team for admins alone.
     expect((await getProfile(stranger, member.id))?.teams).toEqual([
-      { name: 'Ames', slug: community.slug, kind: 'local_community', role: 'member' },
-      { name: 'Iowa City', slug: 'iowa-city', kind: 'local_group', role: 'member' },
-      { name: 'Comms', slug: national.slug, kind: 'national_team', role: 'trial' },
+      { name: 'Ames', slug: community.slug, kind: 'local_community', access: 'member' },
+      { name: 'Iowa City', slug: 'iowa-city', kind: 'local_group', access: 'member' },
+      { name: 'Comms', slug: national.slug, kind: 'national_team', access: 'trial' },
     ])
     expect((await getProfile(admin, member.id))?.teams.map((team) => team.name)).toContain('Secret')
     expect((await getProfile(stranger, otherLead.id))?.teams).toMatchObject([
-      { name: 'Iowa City', role: 'lead' },
-      { name: 'Comms', role: 'member' },
+      { name: 'Iowa City', access: 'lead' },
+      { name: 'Comms', access: 'member' },
     ])
     // One's own also has the applications that wait.
     expect((await getProfile(member, member.id))?.teams).toContainEqual({
       name: 'Events',
       slug: applied.slug,
       kind: 'national_team',
-      role: 'applied',
+      access: 'applied',
     })
   })
 
@@ -1487,9 +1487,10 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       applications: 1,
       steps: 2,
       tasks: 0,
+      roles: 0,
       projects: [],
     })
-    // A team's projects go with it, by name, ended and hidden ones too.
+    // A team's projects go with it, by name, ended and hidden ones too, and its roles (rule 53).
     await createGroup({ kind: 'collab', name: 'Flyering', teamId: localGroup.id, hidden: true })
     await createGroup({
       kind: 'collab',
@@ -1497,11 +1498,13 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       teamId: localGroup.id,
       ended: 'done',
     })
+    await prisma.role.create({ data: { groupId: localGroup.id, name: 'Host' } })
     expect((await getManaged(admin, { slug: 'iowa-city' }))?.removal).toEqual({
       members: 1,
       applications: 0,
       steps: 0,
       tasks: 0,
+      roles: 1,
       projects: ['Door knocking', 'Flyering'],
     })
     // Its own lead manages it, and is told nothing: only admins remove.
@@ -1779,9 +1782,9 @@ describe('rule 15: everyone in the hub connects their own Discord, and nobody el
     expect(await prisma.user.count({ where: { discordUserId: { not: null } } })).toBe(0)
   })
 
-  it('gives roles on the server to whom a human let in alone, whatever else they are in', async () => {
-    // A stream without application of before v2 is a listed quest: it carries a role from
-    // its first Save (Spec 17), and kept the members who joined it, whom nobody vetted.
+  it('gives Discord roles on the server to whom a human let in alone, whatever else they are in', async () => {
+    // A stream without application of before v2 is a listed quest: it carries a Discord role
+    // from its first Save (Spec 17), and kept the members who joined it, whom nobody vetted.
     const open = await createGroup({ ...OPEN_QUEST, discordRoleId: 'role-open' })
     await prisma.group.update({ where: { id: localGroup.id }, data: { discordRoleId: 'role-g' } })
     const roles = async (standing: Person['standing'], n: number) => {

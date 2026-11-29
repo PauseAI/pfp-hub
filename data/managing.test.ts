@@ -145,12 +145,12 @@ beforeEach(async () => {
 
 describe('rule 44: whoever manages a team makes a trial team member a team member', () => {
   it('lets its lead, and an admin: the same rights, and the word changes', async () => {
-    expect((await getTeam(trial, 'comms'))?.role).toBe('trial')
+    expect((await getTeam(trial, 'comms'))?.access).toBe('trial')
     const listed = await listMembers(lead, comms.id)
     expect(listed?.find(({ id }) => id === trial.id)?.trial).toBe(true)
     expect(listed?.find(({ id }) => id === teamMember.id)?.trial).toBe(false)
     expect(await makeTeamMember(lead, comms.id, trial.id)).toBe(true)
-    expect((await getTeam(trial, 'comms'))?.role).toBe('member')
+    expect((await getTeam(trial, 'comms'))?.access).toBe('member')
     expect((await membership(trial, comms))?.status).toBe('member')
     // Once more: there is no trial team member to make one of.
     expect(await makeTeamMember(lead, comms.id, trial.id)).toBe(false)
@@ -745,9 +745,12 @@ describe('rule 48: admins alone make a local community a local group', () => {
       byApplication: false,
       leadId: neighbor.id,
     })
-    expect(await getTeam(neighbor, 'asheville')).toMatchObject({ role: 'lead', canManage: true })
+    expect(await getTeam(neighbor, 'asheville')).toMatchObject({ access: 'lead', canManage: true })
     // Its members stay team members, and its creator manages it no more (rule 39).
-    expect(await getTeam(founder, 'asheville')).toMatchObject({ role: 'member', canManage: false })
+    expect(await getTeam(founder, 'asheville')).toMatchObject({
+      access: 'member',
+      canManage: false,
+    })
     expect(await getManaged(founder, { slug: 'asheville' })).toBeNull()
     expect((await getTeam(stranger, 'asheville'))?.members).toHaveLength(3)
     // Anyone still joins it with one click, a team member at once (since 2026-11-28), and
@@ -758,7 +761,7 @@ describe('rule 48: admins alone make a local community a local group', () => {
       kind: 'local_group',
       slug: 'asheville',
     })
-    expect((await getTeam(stranger, 'asheville'))?.role).toBe('member')
+    expect((await getTeam(stranger, 'asheville'))?.access).toBe('member')
   })
 
   it('does not accept one whose lead has left the community, or the hub', async () => {
@@ -810,8 +813,11 @@ describe('rule 48: admins alone make a local community a local group', () => {
     })
     expect(await requestOf('local_group', community)).toMatchObject({ status: 'accepted' })
     expect((await getTeam(founder, 'asheville'))?.becoming).toBeNull()
-    expect(await getTeam(third, 'asheville')).toMatchObject({ role: 'lead', canManage: true })
-    expect(await getTeam(founder, 'asheville')).toMatchObject({ role: 'member', canManage: false })
+    expect(await getTeam(third, 'asheville')).toMatchObject({ access: 'lead', canManage: true })
+    expect(await getTeam(founder, 'asheville')).toMatchObject({
+      access: 'member',
+      canManage: false,
+    })
     expect(await listMembers(admin, community.id)).toHaveLength(3)
   })
 
@@ -832,8 +838,8 @@ describe('rules 11 and 48: admins make a member a group’s lead in its Manage (
     expect(await setLead(admin, comms.id, trial.id)).toBe(true)
     expect(await row(comms)).toMatchObject({ leadId: trial.id })
     expect(await membership(trial, comms)).toMatchObject({ status: 'member', trial: false })
-    expect(await getTeam(lead, 'comms')).toMatchObject({ role: 'member', canManage: false })
-    expect(await getTeam(trial, 'comms')).toMatchObject({ role: 'lead', canManage: true })
+    expect(await getTeam(lead, 'comms')).toMatchObject({ access: 'member', canManage: false })
+    expect(await getTeam(trial, 'comms')).toMatchObject({ access: 'lead', canManage: true })
     // Whoever leads it already is its lead still.
     expect(await setLead(admin, comms.id, trial.id)).toBe(false)
     expect(await setLead(admin, comms.id, lead.id)).toBe(true)
@@ -1018,13 +1024,13 @@ describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-
       trial: false,
       decidedById: admin.id,
     })
-    expect((await getTeam(stranger, 'comms'))?.role).toBe('member')
+    expect((await getTeam(stranger, 'comms'))?.access).toBe('member')
     expect(await names(admin, comms, 'strange')).toEqual([])
     // Once more: they are in it.
     expect(await addMember(admin, comms.id, stranger.id)).toBeNull()
     // A forming local group, and an established one, the same.
     expect(await addMember(admin, community.id, creator.id)).not.toBeNull()
-    expect((await getTeam(creator, 'asheville'))?.role).toBe('member')
+    expect((await getTeam(creator, 'asheville'))?.access).toBe('member')
     const greenville = await createGroup({
       kind: 'local_group',
       byApplication: false,
@@ -1032,7 +1038,7 @@ describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-
       leadId: lead.id,
     })
     expect(await addMember(admin, greenville.id, helper.id)).not.toBeNull()
-    expect((await getTeam(helper, 'greenville'))?.role).toBe('member')
+    expect((await getTeam(helper, 'greenville'))?.access).toBe('member')
   })
 
   it('settles an application of theirs, waiting or rejected, as accepted by the admin', async () => {

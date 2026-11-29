@@ -9,8 +9,8 @@ import { historyNaming } from '@/test/history'
 
 // History (the migration `history`; the vault's item "setup timestamps for everything"): the
 // database writes what changed, and when, into `history`, by the trigger `history` of each
-// table. No code writes it: what a new table or column owes it is what the first two tests
-// below ask for, and nothing else.
+// table, whole rows but for a secret. No code writes it: what a new table or column owes it is
+// what the first two tests below ask for, and nothing else.
 
 /** The tables that have no trigger `history`, each with why not. */
 const UNRECORDED: Record<string, string> = {
@@ -22,58 +22,10 @@ const UNRECORDED: Record<string, string> = {
 }
 
 /**
- * What history keeps of the tables that hold what a person wrote, or a secret: their columns
- * but those the trigger leaves out (its arguments, in the migration). The privacy page says
- * what the hub keeps of a person, and that withdrawing an application, leaving, or changing
- * an answer leaves no copy: so of these tables history keeps where a person stands and what
- * they did, never their words.
+ * A column that holds a secret is no history: its table's trigger names it as left out
+ * (`history_record('token')`). What a name can say of that, the second test below asks.
  */
-const RECORDED: Record<string, string[]> = {
-  users: [
-    'accepted_at',
-    'created_at',
-    'direct_link_id',
-    'discord_user_id',
-    'email_verified',
-    'id',
-    'is_admin',
-    'last_active_on',
-    'newsletter_unsubscribed_at',
-    'reviewer',
-    'source',
-    'standing',
-    'updated_at',
-    'welcome_failed_at',
-    'welcomed_at',
-  ],
-  memberships: [
-    'created_at',
-    'decided_at',
-    'decided_by_id',
-    'group_id',
-    'id',
-    'status',
-    'trial',
-    'updated_at',
-    'user_id',
-  ],
-  step_progress: ['done_at', 'step_id', 'user_id'],
-  requests: [
-    'created_at',
-    'decided_at',
-    'decided_by_id',
-    'group_id',
-    'id',
-    'kind',
-    'lead_id',
-    'sender_id',
-    'status',
-    'updated_at',
-    'user_id',
-  ],
-  feedback: ['created_at', 'id', 'kind', 'page', 'resolved_at', 'resolved_by_id', 'user_id'],
-  direct_links: ['created_at', 'created_by_id', 'ended_at', 'group_id', 'id', 'label', 'last_day'],
-}
+const SECRET = '(token|secret|password|hash|key)'
 
 type Row = Record<string, unknown>
 type Change = { op: string; txid: bigint; at: Date; before: Row | null; after: Row | null }
@@ -112,39 +64,55 @@ describe('history', () => {
           ? `"${name}" has the trigger history and stands in UNRECORDED of prisma/history.test.ts: one of the two goes.`
           : `"${name}" has no history. Its migration gets the line\n` +
               `  CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "${name}" FOR EACH ROW EXECUTE FUNCTION history_record();\n` +
-              `with the columns that hold what a person wrote, or a secret, as its arguments ` +
-              `(history_record('text')), which RECORDED of prisma/history.test.ts then names the ` +
-              `rest of; or, if nothing of it is history, "${name}" gets a line in UNRECORDED there.`,
+              `with any column that holds a secret as an argument (history_record('token')); or, ` +
+              `if nothing of it is history (what signs somebody in), "${name}" gets a line in ` +
+              `UNRECORDED of prisma/history.test.ts.`,
       ).toBe(!(name in UNRECORDED))
     }
   })
 
-  it('keeps of a person where they stand and what they did, never what they wrote, and no secret', async () => {
+  it('leaves out every column whose name says it holds a secret', async () => {
+    const secrets = await prisma.$queryRaw<{ table: string; column: string; out: boolean }[]>`
+      SELECT c.relname AS "table", a.attname AS "column",
+        position(quote_literal(a.attname) in pg_get_triggerdef(t.oid)) > 0 AS out
+      FROM pg_trigger t
+      JOIN pg_class c ON c.oid = t.tgrelid
+      JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+      WHERE t.tgname = 'history' AND a.attname ~ ${SECRET}
+      ORDER BY 1, 2`
+    expect(secrets).toContainEqual({ table: 'direct_links', column: 'token', out: true })
+    for (const { table, column, out } of secrets) {
+      expect(
+        out,
+        `History would keep "${table}"."${column}", whose name says it holds a secret. Its ` +
+          `migration makes the table's trigger again with the column as an argument:\n` +
+          `  DROP TRIGGER history ON "${table}";\n` +
+          `  CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON "${table}" FOR EACH ROW EXECUTE FUNCTION history_record('${column}');`,
+      ).toBe(true)
+    }
+  })
+
+  it('keeps a row whole, with what somebody wrote in it, but no secret', async () => {
     const WORDS = 'What somebody wrote.'
+    const TOKEN = 'the-secret-of-a-direct-link'
     const person = await createPerson({
       name: WORDS,
-      image: WORDS,
       zip: '52240',
       state: 'IA',
       about: WORDS,
       whyAiRisk: WORDS,
       interests: [WORDS],
-      wantedWork: WORDS,
-      experience: WORDS,
-      hours: 'from_2_to_5',
-      beenToEvent: true,
-      whichEvent: WORDS,
-      discordUserId: '333333333333333333',
       discordName: WORDS,
     })
     const group = await createGroup()
     const step = await prisma.step.create({ data: { groupId: group.id, position: 1, title: 'S' } })
+    const answers = [{ question: 'Why?', answer: WORDS }]
     await prisma.membership.create({
       data: {
         userId: person.id,
         groupId: group.id,
         applicationText: WORDS,
-        applicationAnswers: [{ question: 'Why?', answer: WORDS }],
+        applicationAnswers: answers,
       },
     })
     await prisma.stepProgress.create({
@@ -153,30 +121,38 @@ describe('history', () => {
     await prisma.request.create({ data: { kind: 'local_group', groupId: group.id, text: WORDS } })
     await prisma.feedback.create({ data: { userId: person.id, text: WORDS, page: '/projects' } })
     await prisma.directLink.create({
-      data: { token: WORDS, label: 'A fair', lastDay: new Date('2026-12-31') },
+      data: { token: TOKEN, label: 'A fair', lastDay: new Date('2026-12-31') },
     })
-    // Changing what they wrote is no change to history.
+    // Changing what they wrote is a change, and what stood there before stays.
     await prisma.user.update({ where: { id: person.id }, data: { about: `${WORDS} Twice.` } })
 
-    const kept: Record<string, string[]> = {}
-    for (const table of Object.keys(RECORDED)) {
-      const changes = await historyOf(table)
-      expect(
-        changes.map(({ op }) => op),
-        table,
-      ).toEqual(['INSERT'])
-      kept[table] = Object.keys(changes[0].after!).sort()
-    }
-    expect(
-      kept,
-      'History would keep a column that RECORDED of prisma/history.test.ts does not name, or ' +
-        'the other way round. A new column that holds nothing a person wrote, and no secret, ' +
-        'gets its name there. One that does is left out: its migration makes the trigger ' +
-        'again, with the column among its arguments (DROP TRIGGER history ON "<table>"; then ' +
-        'CREATE TRIGGER as in the migration `history`).',
-    ).toEqual(RECORDED)
+    const users = await historyOf('users')
+    expect(users.map(of('about'))).toEqual([
+      ['INSERT', null, WORDS],
+      ['UPDATE', WORDS, `${WORDS} Twice.`],
+    ])
+    expect(users[0].after).toMatchObject({
+      id: person.id,
+      email: person.email,
+      name: WORDS,
+      zip: '52240',
+      state: 'IA',
+      why_ai_risk: WORDS,
+      interests: [WORDS],
+      discord_name: WORDS,
+    })
+    expect((await historyOf('memberships'))[0].after).toMatchObject({
+      application_text: WORDS,
+      application_answers: answers,
+    })
+    expect((await historyOf('step_progress'))[0].after).toMatchObject({ report: WORDS })
+    expect((await historyOf('requests'))[0].after).toMatchObject({ text: WORDS })
+    expect((await historyOf('feedback'))[0].after).toMatchObject({ text: WORDS })
+    const [link] = await historyOf('direct_links')
+    expect(link.after).toMatchObject({ label: 'A fair' })
+    expect(link.after).not.toHaveProperty('token')
     const everything = await prisma.history.findMany({ select: { before: true, after: true } })
-    expect(JSON.stringify(everything)).not.toContain(WORDS)
+    expect(JSON.stringify(everything)).not.toContain(TOKEN)
   })
 
   it('records a row that is added, changed and removed, as it stood before and after', async () => {

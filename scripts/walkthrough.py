@@ -33,7 +33,9 @@ national team, withdrawn and sent again; the application to lead a local group; 
 one click too; and a local group's old address; a forming group's member editing its texts in its Manage. Last, `manage` goes through Manage and the admins'
 screens (Spec 14.1, 15, 18, 19) as a project's creator, a team's lead and an admin: a collab's tasks in their form, with
 steps and a due date, a step ticked by whoever manages it, tasks moved up and down, an application accepted, a member made a
-manager and taken back, "End project" and its way back; "Make team member" and Remove; the admins' one list with a
+manager and taken back, "End project" and its way back; "Make team member" and Remove; a team's role added in its form and
+given to two members, found beside them on the team's page and on its own, taken back from there, which makes it open,
+and removed; the admins' one list with a
 request to list a project, a forming group's application to become established and an application to lead one, each
 decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a forming group's lead
 named; a national team and a local group added, and someone added to the national team by name; a step's form, opened from the quest's page, a button only Get started's,
@@ -102,7 +104,10 @@ PAGES = {
         "/teams/new",
         "/teams/local",
         "/teams/comms",
+        "/teams/comms/roles/comms-press-officer",
+        "/teams/comms/roles/comms-designer",
         "/teams/comms/apply",
+        "/teams/madison",
         "/teams/lead",
     ],
     "accepted-nearby": [
@@ -148,6 +153,7 @@ PAGES = {
         "/teams/asheville/new-project",
         "/teams/asheville/become-a-group",
         "/teams/comms",
+        "/teams/comms/roles/comms-newsletter-editor",
         "/teams/community-engagement",
     ],
     "month-end": [
@@ -198,6 +204,8 @@ PAGES = {
         "/manage/template-flyering",
         "/manage/boise",
         "/manage/comms",
+        "/manage/comms/role",
+        "/manage/comms/role?id=comms-newsletter-editor",
         "/manage/comms/add-member",
         "/manage/comms/add-member?name=a",
         "/manage/start-a-local-group",
@@ -210,6 +218,8 @@ PAGES = {
         "/templates/new",
         "/teams",
         "/teams/greenville",
+        "/teams/madison",
+        "/teams/madison/roles/madison-treasurer",
         "/teams/lead",
         "/feedback",
     ],
@@ -798,11 +808,70 @@ def teams_checks(w, state, path):
         expect(w.tid("apply")).to_have_attribute("href", "/teams/comms/apply")
         expect(w.tid("about")).to_contain_text("Who should apply")
         expect(w.tid("projects").locator("article")).to_have_count(4)
-        expect(w.tid("members").locator("li")).to_have_text(
-            [re.compile("Diane Kowalski · lead"), re.compile("Caleb Pike"), re.compile("trial team member")]
+        # Rule 53: each member's roles follow their name and what they are there, by name, each a link to its page; in
+        # one line below, the roles nobody holds. Roles have no section of their own.
+        members = w.tid("members").locator("li")
+        expect(members).to_have_text(
+            [
+                re.compile("Diane Kowalski · lead · Newsletter editor$"),
+                re.compile("Caleb Pike · Press officer, Video editor$"),
+                re.compile("Laura Whitfield · trial team member · Newsletter editor$"),
+            ]
         )
+        expect(members.get_by_test_id("role").nth(1)).to_have_attribute(
+            "href", "/teams/comms/roles/comms-press-officer"
+        )
+        expect(w.tid("open-roles")).to_have_text("Open roles: Designer, Social media manager")
+        expect(w.tid("open-roles").get_by_test_id("role").first).to_have_attribute(
+            "href", "/teams/comms/roles/comms-designer"
+        )
+        expect(w.page.locator("h2")).to_have_text(["Projects", "Members"])
         for members_only in ("resources", "create-project", "leave", "manage"):
             expect(w.tid(members_only)).to_have_count(0)
+    if state == "accepted" and path == "/teams/comms/roles/comms-press-officer":
+        # Rule 53: a role's page, under Teams, its crumb its team: its name, "Role" as its first fact, who holds it,
+        # each opening their profile, and its text. Whoever does not manage the team has nothing to do there.
+        expect(w.tid("back")).to_have_attribute("href", "/teams/comms")
+        expect(w.tid("back")).to_have_text("Comms team")
+        expect(w.tid("page-head").locator("h1")).to_have_text("Press officer")
+        expect(w.tid("page-head").locator("li").first).to_have_text("Role")
+        expect(w.tid("holders")).to_have_text("Caleb Pike")
+        expect(w.tid("holders").locator("a")).to_have_attribute("href", re.compile(r"^/people/[0-9a-f-]+$"))
+        expect(w.tid("role-text").locator("h3")).to_have_text(
+            ["About the role", "Reports to", "Accountabilities and objectives", "Resources and people to know"]
+        )
+        expect(w.tid("edit")).to_have_count(0)
+    if state == "accepted" and path == "/teams/comms/roles/comms-designer":
+        # One that nobody holds.
+        expect(w.tid("holders")).to_have_text("Open")
+        expect(w.tid("holders").locator("a")).to_have_count(0)
+    if state == "active" and path == "/teams/comms/roles/comms-newsletter-editor":
+        # One that several hold, by name; a holder has no more on its page than anyone: a role gives no rights.
+        expect(w.tid("holders").locator("a")).to_have_text(["Diane Kowalski", "Laura Whitfield"])
+        expect(w.tid("edit")).to_have_count(0)
+    if path == "/teams/madison":
+        # Rules 40 and 53: whoever is outside the hub (Gloria, invited) shows to the group's own people and to
+        # whoever manages it alone, and so does the role she holds: to anyone else it stands nowhere, not among the
+        # open ones either.
+        members = w.tid("members").locator("li")
+        if state == "accepted":
+            expect(members).to_have_text(
+                [re.compile("Greg Sandoval · lead$"), re.compile("Ruth Lindqvist · Meeting host$")]
+            )
+            expect(w.tid("open-roles")).to_have_count(0)
+            expect(w.page.get_by_text("Treasurer")).to_have_count(0)
+        if state == "admin":
+            expect(members).to_have_text(
+                [
+                    re.compile("Greg Sandoval · lead$"),
+                    re.compile("Gloria Simmons · Treasurer$"),
+                    re.compile("Ruth Lindqvist · Meeting host$"),
+                ]
+            )
+    if state == "admin" and path == "/teams/madison/roles/madison-treasurer":
+        # Whoever manages the team has Edit, the role's form in Manage, which leads back here.
+        expect(w.tid("holders")).to_have_text("Gloria Simmons")
+        expect(w.tid("edit")).to_have_attribute("href", "/manage/madison/role?id=madison-treasurer&from=page")
     if state == "accepted" and path == "/teams/comms/apply":
         # P 17.4: a team's application asks one question.
         expect(w.tid("application-text")).to_be_visible()
@@ -879,6 +948,9 @@ def teams_checks(w, state, path):
         expect(w.tid("apply")).to_have_count(0)
         expect(w.tid("resources")).to_have_count(0)
     if state == "member" and path == "/teams/greenville":
+        # A team without roles: nothing of them on its page.
+        expect(w.tid("role")).to_have_count(0)
+        expect(w.tid("open-roles")).to_have_count(0)
         expect(w.tid("page-head").get_by_test_id("status")).to_have_text("Established")
         expect(w.tid("lead")).to_have_text("Walt Hensley")
         expect(w.tid("join")).to_be_visible()
@@ -900,7 +972,8 @@ def teams_checks(w, state, path):
         expect(w.page.locator("textarea[name=resources]")).to_be_visible()
         for absent in ("input[name=name]", "input[name=place]", "input[name=zip]"):
             expect(w.page.locator(absent)).to_have_count(0)
-        for absent in ("manage-members", "remove-member", "admin"):
+        # Nor its roles (rule 53), which admins alone change of a forming group.
+        for absent in ("manage-members", "remove-member", "manage-roles", "admin"):
             expect(w.tid(absent)).to_have_count(0)
     if state == "month-end" and path == "/teams/asheville":
         expect(w.tid("manage")).to_be_visible()
@@ -1076,11 +1149,48 @@ def manage_checks(w, state, path):
         expect(w.tid("manage-member").filter(has_text="Caleb").get_by_test_id("make-lead")).to_have_count(1)
         expect(w.page.locator("input[name=leadEmail]")).to_have_count(0)
         # Rule 11: beside Remove, what goes with a team: how many of each, and its projects by name, which go with it.
+        # Its roles among it (rule 53).
         w.tid("remove").locator("summary").click()
         expect(w.tid("remove-what")).to_have_text(
-            "Comms team, with 3 members, 1 application, and 4 projects: “Blog posts”, “Media outreach”, “Newsletter”,"
-            " “Social media”. It can’t be undone."
+            "Comms team, with 3 members, 1 application, 5 roles, and 4 projects: “Blog posts”, “Media outreach”,"
+            " “Newsletter”, “Social media”. It can’t be undone."
         )
+        # Rule 53: its roles below its members, by name, each with who holds it, or "Open"; each line opens the role's
+        # form, and "Add a role" a new one's.
+        order = w.page.locator("form > section").evaluate_all("parts => parts.map((part) => part.dataset.testid)")
+        assert order[:4] == ["applications", "manage-members", "manage-roles", "content"], order
+        roles = w.tid("manage-roles").get_by_test_id("manage-role")
+        expect(roles.get_by_test_id("open-role")).to_have_text(
+            ["Designer", "Newsletter editor", "Press officer", "Social media manager", "Video editor"]
+        )
+        expect(roles.get_by_test_id("role-facts")).to_have_text(
+            ["Open", "Diane Kowalski, Laura Whitfield", "Caleb Pike", "Open", "Caleb Pike"]
+        )
+        expect(w.tid("add-role")).to_have_text("Add a role")
+    if state == "admin" and path == "/manage/comms/role":
+        # A new role's form: its text starts with the four things a role says, a heading each; a box for each of the
+        # team's members, its lead first, then by name, a trial team member marked. Nothing to remove yet.
+        expect(w.tid("page-head")).to_contain_text("New role")
+        expect(w.page.locator("input[name=name]")).to_have_value("")
+        expect(w.tid("role-description")).to_have_value(
+            "## About the role\n\n\n## Reports to\n\n\n## Accountabilities and objectives\n\n\n"
+            "## Resources and people to know"
+        )
+        expect(w.tid("role-form").locator("legend")).to_have_text("Held by")
+        expect(w.tid("role-holders").locator("label")).to_have_text(
+            ["Diane Kowalski · lead", "Caleb Pike", "Laura Whitfield · trial team member"]
+        )
+        expect(w.tid("role-holders").locator("input:checked")).to_have_count(0)
+        expect(w.tid("remove")).to_have_count(0)
+    if state == "admin" and path == "/manage/comms/role?id=comms-newsletter-editor":
+        # One that exists: its holders ticked, and Remove, which can't be undone.
+        expect(w.tid("page-head")).to_contain_text("Newsletter editor")
+        expect(w.tid("back")).to_have_attribute("href", "/manage/comms#roles")
+        expect(w.tid("role-holders").locator("label").filter(has=w.page.locator("input:checked"))).to_have_text(
+            ["Diane Kowalski · lead", "Laura Whitfield · trial team member"]
+        )
+        w.tid("remove").locator("summary").click()
+        expect(w.tid("remove-what")).to_have_text("“Newsletter editor”. It can’t be undone.")
     if state == "creator" and path == "/manage/boise":
         expect(w.tid("admin")).to_have_count(0)
     if state == "team-lead" and path == "/manage/community-engagement":
@@ -1094,6 +1204,9 @@ def manage_checks(w, state, path):
         # Rule 51: a lead adds nobody; admins alone do. Nor do they make another lead (rule 11).
         expect(w.tid("add-member")).to_have_count(0)
         expect(w.tid("make-lead")).to_have_count(0)
+        # Rule 53: a team's lead has its roles; this team has none yet.
+        expect(w.tid("manage-roles").get_by_test_id("add-role")).to_be_visible()
+        expect(w.tid("manage-role")).to_have_count(0)
     if state == "team-lead" and path == "/manage/welcome-calls":
         # A team's project is managed by its team's lead: its tasks, each with whose it is, each opening its form. It is
         # shared with its team, which stands fixed (since 2026-11-29).
@@ -1127,6 +1240,7 @@ def manage_checks(w, state, path):
         expect(w.tid("share").locator("option")).to_have_text(["Everyone (needs approval)"])
         expect(w.tid("admin")).to_have_count(0)
     if state == "group-lead" and path == "/manage/greenville":
+        expect(w.tid("add-role")).to_be_visible()
         expect(w.page.locator("input[name=place]")).to_have_value("Greenville, SC")
         expect(w.page.locator("input[name=zip]")).to_have_value("29609")
     if state == "manager" and path == "/manage/movie-night":
@@ -2158,6 +2272,69 @@ def manage(browser, width, options, shots, errors, emails):
     expect(lead.tid("members").locator("li")).to_have_text(
         [re.compile("Alicia Moreno · lead"), re.compile("Nadia Haddad$"), re.compile("Laura Whitfield · trial team member")]
     )
+    # A team's roles (rule 53; the vault's item "create a role feature within Teams in the hub"): its lead adds one in
+    # its Manage, in a form of its own, as a collab's task has one, and gives it to two of the team's members.
+    lead.tid("manage").click()
+    lead.tid("add-role").click()
+    expect(lead.page).to_have_url(URL + "/manage/community-engagement/role")
+    expect(lead.tid("role-holders").locator("label")).to_have_text(
+        ["Alicia Moreno · lead", "Laura Whitfield · trial team member", "Nadia Haddad"]
+    )
+    lead.page.locator("input[name=name]").fill("Welcome call host")
+    lead.tid("role-description").fill(
+        "## About the role\n\nHosts the weekly welcome call.\n\n## Reports to\n\nAlicia Moreno."
+    )
+    lead.tid("role-holders").get_by_label("Laura Whitfield").check()
+    lead.tid("role-holders").get_by_label("Nadia Haddad").check()
+    lead.shot("manage-role-form")
+    lead.tid("save-role").click()
+    expect(lead.page).to_have_url(URL + "/manage/community-engagement#roles")
+    expect(lead.tid("manage-role").get_by_test_id("open-role")).to_have_text(["Welcome call host"])
+    expect(lead.tid("role-facts")).to_have_text(["Laura Whitfield, Nadia Haddad"])
+    lead.shot("manage-roles")
+    # The team's page has it beside each of its holders, and its own page is one click from there.
+    lead.goto("/teams/community-engagement")
+    expect(lead.tid("members").locator("li")).to_have_text(
+        [
+            re.compile("Alicia Moreno · lead$"),
+            re.compile("Nadia Haddad · Welcome call host$"),
+            re.compile("Laura Whitfield · trial team member · Welcome call host$"),
+        ]
+    )
+    expect(lead.tid("open-roles")).to_have_count(0)
+    lead.shot("team-roles")
+    lead.tid("members").get_by_test_id("role").first.click()
+    expect(lead.page).to_have_url(re.compile(r"/teams/community-engagement/roles/[0-9a-f-]{36}$"))
+    role_page = lead.page.url
+    expect(lead.tid("page-head").locator("h1")).to_have_text("Welcome call host")
+    expect(lead.tid("holders").locator("a")).to_have_text(["Laura Whitfield", "Nadia Haddad"])
+    expect(lead.tid("role-text").locator("h3")).to_have_text(["About the role", "Reports to"])
+    # Edit, on its page, opens its form, whose crumb, Cancel and Save lead back there. Taken from both, it is open: on
+    # its page, and in the line below the team's members.
+    lead.tid("edit").click()
+    expect(lead.tid("page-head")).to_contain_text("Edit role")
+    expect(lead.tid("back")).to_have_text("Welcome call host")
+    lead.page.get_by_role("link", name="Cancel").click()
+    expect(lead.page).to_have_url(role_page)
+    lead.tid("edit").click()
+    lead.tid("role-holders").get_by_label("Laura Whitfield").uncheck()
+    lead.tid("role-holders").get_by_label("Nadia Haddad").uncheck()
+    lead.tid("save-role").click()
+    expect(lead.page).to_have_url(role_page)
+    expect(lead.tid("holders")).to_have_text("Open")
+    lead.shot("role-open")
+    lead.tid("back").click()
+    expect(lead.page).to_have_url(URL + "/teams/community-engagement")
+    expect(lead.tid("open-roles")).to_have_text("Open roles: Welcome call host")
+    expect(lead.tid("members").locator("li").get_by_test_id("role")).to_have_count(0)
+    # Remove, in its form: back to Manage's roles, and the role is gone.
+    lead.tid("open-roles").get_by_test_id("role").click()
+    lead.tid("edit").click()
+    lead.tid("remove").locator("summary").click()
+    expect(lead.tid("remove-what")).to_have_text("“Welcome call host”. It can’t be undone.")
+    lead.tid("remove-confirm").click()
+    expect(lead.page).to_have_url(URL + "/manage/community-engagement#roles")
+    expect(lead.tid("manage-role")).to_have_count(0)
     lead.goto("/manage/welcome-calls")
     lead.tid("manage-task").last.get_by_test_id("open-task").click()
     expect(lead.tid("task-assignee").locator("option")).to_have_text(["Open", "Alicia Moreno", "Nadia Haddad"])
