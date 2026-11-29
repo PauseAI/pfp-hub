@@ -5,14 +5,12 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { enterByLink, findOpenLink } from '@/data/direct-links'
-import { acceptInvitation, enterOnboarded } from '@/data/hub'
-import { updateOwnProfile } from '@/data/profiles'
+import { acceptInvitation } from '@/data/hub'
 import { peerOf } from '@/lib/client-ip'
 import { syncRolesLogged } from '@/lib/discord'
 import { admitLinkSignup, joinByLink, readLinkSignup } from '@/lib/join'
 import { sendBack } from '@/lib/kept'
-import { directLinkPath, groupPath, pageAfterSignIn, withNext } from '@/lib/links'
-import { hasAnswers, readAnswers } from '@/lib/profile'
+import { directLinkPath, groupPath, pageAfterSignIn } from '@/lib/links'
 import { requirePerson } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
@@ -26,28 +24,6 @@ export async function joinAsInvited(formData: FormData): Promise<void> {
   const joined = await acceptInvitation(person)
   revalidatePath('/', 'layout')
   redirect(joined ? next : '/')
-}
-
-/**
- * "Join the volunteer hub", for whoever answered the onboarding of before v2 (Spec 11): the
- * answers are their profile, so what was filled in is saved either way, and a form that comes
- * back for what the browser could not ask for (a tag to pick) has lost nothing. Complete,
- * they are a trial member at once, without approval, and go on to the page they had asked
- * for. Whatever they were accepted into while outside the hub, their Discord roles begin.
- * Anybody else is led on by `/`.
- */
-export async function joinAsOnboarded(formData: FormData): Promise<void> {
-  const person = await requirePerson()
-  if (person.standing !== 'onboarded') redirect('/')
-  const next = pageAfterSignIn(formData.get('next'))
-  const answers = readAnswers(formData)
-  await updateOwnProfile(person, answers)
-  revalidatePath('/', 'layout')
-  if (!hasAnswers(answers) || !(await enterOnboarded(person))) {
-    redirect(withNext('/join?error=1', next))
-  }
-  after(() => syncRolesLogged(person.id))
-  redirect(next)
 }
 
 /**

@@ -51,9 +51,9 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   ],
   ['invited', 'gloria', 'was in the Madison group before the switch: one button lets her in'],
   [
-    'before-switch',
+    'let-in',
     'peter',
-    'answered the onboarding before the switch: he completes his profile and is in; a team member of the Greenville group, which he applied to then (a local group is joined with one click since 2026-11-28)',
+    'answered the onboarding before the switch, and was let in without applying, as everyone who had was on 2026-11-29: his profile lacks the interests, which "Tell us about yourself" asks for; a team member of the Greenville group, which he applied to then',
   ],
   [
     'rejected',
@@ -74,7 +74,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'group-lead',
     'walt',
-    'leads the Greenville group, which Peter is in from outside the hub; his flyer for county fairs has ended',
+    'leads the Greenville group, which Peter is in; his flyer for county fairs has ended',
   ],
   [
     'creator',

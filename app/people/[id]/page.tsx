@@ -70,12 +70,10 @@ export default async function ProfilePage({ params, searchParams }: PageProps<'/
 
 /**
  * What an admin reads on the profile of somebody outside the hub, after "Not in the hub.": what
- * lets them in (Spec 6 to 11). Whoever answered the onboarding of before v2, or is invited,
- * needs nobody to approve them: they are in once they come back (rules 24 and 50).
+ * lets them in (Spec 6 to 11). Whoever is invited needs nobody to approve them: they are in
+ * once they come back (rule 24).
  */
 const OUTSIDE: Record<Outside, ReactNode> = {
-  onboarded:
-    'They answered the onboarding before the hub took applications, and get in once they sign in and complete their profile, without approval.',
   invited: 'They’re invited, and get in once they sign in and accept, without approval.',
   applied: (
     <>

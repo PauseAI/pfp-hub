@@ -20,8 +20,7 @@ import { requireInHub, requirePerson } from '@/lib/session'
  */
 export async function sendAnswers(formData: FormData): Promise<void> {
   const person = await requirePerson()
-  // Whoever has applied, is invited or answered the onboarding of before v2 has no form here:
-  // `/` leads them on.
+  // Whoever has applied or is invited has no form here: `/` leads them on.
   if (person.standing !== 'signed_up' && !inHub(person)) redirect('/')
   const answers = readAnswers(formData)
   const inside = inHub(person)

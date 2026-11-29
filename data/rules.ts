@@ -106,11 +106,11 @@ import type { Person } from './people'
  *
  * 22. In the hub is whoever a human let in: a trial member or a member (`users.standing`), the
  *     two with the same rights. Rules 1 to 17, 19 and 21 hold for them alone. To everybody else,
- *     whoever has signed up, answered the onboarding of before v2, is invited, has applied, was
- *     rejected or was taken out, every function here that takes a `Person` gives nothing of
- *     any person, team or project and changes nothing, whatever else they are: a member of a
- *     group since before v2, its lead, an admin. Theirs are their own account (20), their own
- *     answers until they are sent (9), the feedback button (18), and the way in (23 to 25, 50).
+ *     whoever has signed up, is invited, has applied, was rejected or was taken out, every
+ *     function here that takes a `Person` gives nothing of any person, team or project and
+ *     changes nothing, whatever else they are: a member of a group since before v2, its lead,
+ *     an admin. Theirs are their own account (20), their own answers until they are sent (9),
+ *     the feedback button (18), and the way in (23 to 25).
  * 23. Whoever has signed up applies to the hub, once the application's answers are on their
  *     row: it waits, and they are `applied` until it is decided. Admins alone read the
  *     applications, with all they say and the applicant's address, and decide them: Accept
@@ -264,13 +264,9 @@ import type { Person } from './people'
  *     rejected stays rejected: they apply again, as anyone. A link to a team enrolls nobody:
  *     a team is joined on its page.
  *
- * Who answered the onboarding of before v2 (data/hub.ts; Spec 11), tested in hub.test.ts:
- *
- * 50. Whoever answered the onboarding of before v2 (`onboarded`, which the switch alone sets)
- *     needs no approval: they let themselves in, a trial member at once, once the
- *     application's answers are on their row, and not before. They do not apply. A lead's
- *     acceptance, its Undo and being named a lead leave them as they are (24), and a direct
- *     link lets them in like anyone outside the hub (25).
+ * 50. Gone since 2026-11-29 (Simon): it let in whoever answered the onboarding of before v2
+ *     (`onboarded`) once their answers were complete. Nobody stood there any more, and the
+ *     migration `nobody_onboarded` took the standing away.
  *
  * An admin adds a member to a team (data/memberships.ts; since 2026-11-29), tested in
  * managing.test.ts:
@@ -331,11 +327,11 @@ export function inHub(person: Pick<Person, 'standing'>): boolean {
 export const IN_HUB = { standing: { in: ['trial', 'member'] } } satisfies Prisma.UserWhereInput
 
 /**
- * Rules 24 and 50: whether the person's way in is the page that lets them in without an
- * application (`/join`): they are invited, or answered the onboarding of before v2.
+ * Rule 24: whether the person's way in is the page that lets them in without an application
+ * (`/join`): they are invited.
  */
 export function entersWithoutApplying(person: Pick<Person, 'standing'>): boolean {
-  return person.standing === 'invited' || person.standing === 'onboarded'
+  return person.standing === 'invited'
 }
 
 /**

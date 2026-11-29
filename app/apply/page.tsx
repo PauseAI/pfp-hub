@@ -16,8 +16,7 @@ import { sendAnswers } from './actions'
 // page, each with Sign out and Delete account at its foot and nothing of the hub around it.
 // Name and ZIP code came with the signup, so they are not asked again. Whoever was rejected
 // finds the form filled in with what they sent. What was sent can be neither read nor changed
-// while it waits. Whoever answered the onboarding of before v2 does not apply: `/join` asks
-// them to complete their profile (Spec 11).
+// while it waits. Whoever is invited does not apply: `/join` lets them in (Spec 11).
 //
 // For whoever is in the hub without the answers their profile shows (Spec 8; `hasProfile`),
 // the same questions but the one on events are behind the callout on Projects, as "Tell us

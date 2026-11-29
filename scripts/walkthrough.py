@@ -77,13 +77,13 @@ VIEWPORTS = {
 }
 
 # Who is in the hub, of the states in `CAST`: they have the tabs. Everybody else has their way in, and nothing else.
-OUTSIDE = {"new", "waiting", "invited", "before-switch", "rejected"}
+OUTSIDE = {"new", "waiting", "invited", "rejected"}
 # Who has signed up and not applied, of the states in `CAST`: a sign-in link's button says "Apply now" (Spec 6).
 APPLY_NOW = {"new", "rejected"}
 
 # The pages each of the seed's people opens, by their state in `CAST`; "*" is everyone's: `/` opens Projects for
 # whoever is in the hub, and leads everybody else to their way in (the application, the waiting page, the page with
-# the one button, which asks whoever answered the onboarding of before v2 to complete their profile first). Projects, Teams, People and Resources are v2's (P 14 to 21), and so are Manage and the admins' pages
+# the one button). Projects, Teams, People and Resources are v2's (P 14 to 21), and so are Manage and the admins' pages
 # (Spec 14.1, 18, 19).
 PAGES = {
     "*": ["/"],
@@ -216,11 +216,11 @@ PAGES = {
 # What `/` shows to each state that the way in has something for: the test id that has to be there.
 WAY_IN = {
     "new": "application",
-    "before-switch": "complete-profile",
     "rejected": "application",
     "waiting": "waiting-status",
     "invited": "join-hub",
     "direct-link": "answers-callout",
+    "let-in": "answers-callout",
     "month-end": "month-end",
     "requested": "month-requested",
 }
@@ -260,18 +260,8 @@ def checks(w, state, path):
         expect(resolved).to_be_hidden()
     if path == "/" and state in WAY_IN:
         expect(w.tid(WAY_IN[state])).to_be_visible()
-    if path == "/" and state not in ("direct-link", "invited", *OUTSIDE):
+    if path == "/" and state not in ("direct-link", "let-in", "invited", *OUTSIDE):
         expect(w.tid("answers-callout")).to_have_count(0)
-    if state == "before-switch" and path == "/":
-        # Spec 11: whoever answered the onboarding of before v2 completes their profile, filled in from those answers,
-        # and is in with the page's button: no application, so no box to commit.
-        expect(w.page).to_have_url(URL + "/join")
-        expect(w.tid("page-head")).to_contain_text("Complete your profile")
-        expect(w.tid("about")).not_to_be_empty()
-        expect(w.page.locator("input[name=other]")).to_have_value("Handing out flyers at the plant gate.")
-        expect(w.tid("join-hub")).to_have_text("Join the volunteer hub")
-        expect(w.tid("visibility-note")).to_be_visible()
-        expect(w.tid("commitment")).to_have_count(0)
     if state == "active" and path == "/":
         expect(w.tid("month-end")).to_have_count(0)
     projects_checks(w, state, path)
@@ -1042,7 +1032,7 @@ def manage_checks(w, state, path):
         # and nobody outside the hub.
         expect(w.tid("find-member").locator("input[name=name]")).to_have_value("a")
         expect(w.tid("addable-person").filter(has_text="Carmen Ortiz")).to_have_count(1)
-        for absent in ("Diane", "Caleb", "Laura", "Olivia", "Gloria", "Victor", "Peter"):
+        for absent in ("Diane", "Caleb", "Laura", "Olivia", "Gloria", "Victor"):
             expect(w.tid("addable-person").filter(has_text=absent)).to_have_count(0)
     if state == "admin" and path == "/manage/start-a-local-group":
         # The vacancy behind "Apply to lead a local group": what its page says and asks; its address stays.
@@ -1273,7 +1263,13 @@ def story(browser, width, options, shots, errors, emails):
     expect(new.tid("group-invite")).to_have_count(0)
     new.close()
 
-    # Invited at the switch: one button, and on to the page that was asked for; then the callout.
+    # Invited at the switch: her profile tells the admins she gets in without approval, which she does with one button,
+    # and on to the page that was asked for; then the callout.
+    admin.goto("/teams/madison")
+    admin.tid("members").get_by_role("link", name="Gloria Simmons").click()
+    expect(admin.tid("outside")).to_contain_text("without approval")
+    admin.shot("story-admin-profile-outside")
+    gloria = admin.page.url[len(URL) :]
     invited = walk("invited")
     invited.goto("/teams/madison")
     expect(invited.page).to_have_url(URL + "/join?next=%2Fteams%2Fmadison")
@@ -1289,49 +1285,21 @@ def story(browser, width, options, shots, errors, emails):
     expect(invited.tid("event")).to_have_count(0)
     invited.shot("story-invited-answers")
     invited.close()
-
-    # Answered the onboarding before the switch (Spec 11; rule 50): no application and no approval. He completes his
-    # profile: without a tag the form comes back with what was typed; complete, its button lets him in, a trial member,
-    # and leads on to the page he asked for. Nothing waits for the admins, whom his profile, opened from his group's
-    # page, tells so until he is in.
-    admin.goto("/teams/greenville")
-    admin.tid("members").get_by_role("link", name="Peter Novak").click()
-    expect(admin.tid("outside")).to_contain_text("without approval")
-    admin.shot("story-admin-profile-outside")
-    peter = admin.page.url[len(URL) :]
-    before = walk("before-switch")
-    before.goto("/people")
-    expect(before.page).to_have_url(URL + "/join?next=%2Fpeople")
-    expect(before.tid("tabs")).to_have_count(0)
-    before.tid("why").fill("The same thing for everybody at once.")
-    before.tid("event").get_by_text("No").click()
-    before.tid("join-hub").click()
-    expect(before.tid("notice")).to_be_visible()
-    expect(before.page).to_have_url(URL + "/join?error=1&next=%2Fpeople")
-    expect(before.tid("why")).to_have_value("The same thing for everybody at once.")
-    before.shot("story-onboarded-without-a-tag")
-    before.tid("interests").get_by_text("Flyering and tabling").click()
-    before.tid("join-hub").click()
-    expect(before.page).to_have_url(URL + "/people")
-    expect(before.tid("tabs")).to_be_visible()
-    before.goto("/me")
-    expect(before.tid("standing")).to_have_text("Trial member")
-    before.goto("/")
-    expect(before.tid("answers-callout")).to_have_count(0)
-    admin.goto("/applications")
-    expect(admin.tid("hub-application").filter(has_text="Peter Novak")).to_have_count(0)
-    admin.goto(peter)
+    admin.goto(gloria)
     expect(admin.tid("standing")).to_have_text("Trial member")
     expect(admin.tid("outside")).to_have_count(0)
-    # A direct link, opened in the hub: it puts him into the project it leads to, and on to its page (rule 49). Signed
-    # in outside the hub it has one button, which `journey` presses.
-    before.goto("/join/seed-lobbying-workshop")
-    expect(before.page).to_have_url(URL + "/projects/meet-your-representative")
-    expect(before.tid("tabs")).to_be_visible()
-    expect(before.tid("progress")).to_have_text("Quest · 0 of 4 done")
-    expect(before.tid("join")).to_have_count(0)
-    before.shot("story-direct-link-enrolled")
-    before.close()
+
+    # A direct link, opened in the hub by someone who answered the onboarding before the switch and was let in without
+    # applying: it puts him into the project it leads to, and on to its page (rule 49). Signed in outside the hub it has
+    # one button, which `journey` presses.
+    peter = walk("let-in")
+    peter.goto("/join/seed-lobbying-workshop")
+    expect(peter.page).to_have_url(URL + "/projects/meet-your-representative")
+    expect(peter.tid("tabs")).to_be_visible()
+    expect(peter.tid("progress")).to_have_text("Quest · 0 of 4 done")
+    expect(peter.tid("join")).to_have_count(0)
+    peter.shot("story-direct-link-enrolled")
+    peter.close()
     # Signed out: name, email, ZIP code, and the same answer for every address. One that has ended lets nobody in.
     visitor = Walk(browser, width, options, shots, errors)
     visitor.goto("/join/seed-lobbying-workshop")
