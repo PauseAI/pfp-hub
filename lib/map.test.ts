@@ -16,7 +16,7 @@ import {
   placesWithin,
   residentsOf,
   ringOf,
-  scaleOf,
+  SCALE,
   selectionAt,
   shadeFill,
   shadeOf,
@@ -363,27 +363,32 @@ describe('sizes', () => {
     expect(inDistricts).toBeCloseTo(341_784_857, 0)
   })
 
-  it('shades a share without steps, by its logarithm, between the smallest and the largest', () => {
-    const scale = scaleOf([0, 0.5, 2, 8, 0, 32])
-    expect(scale).toEqual({ least: 0.5, most: 32 })
-    // Nobody: no shade. Twice the share is the same step up wherever on the scale.
-    expect(shadeOf(0, scale)).toBeNull()
-    expect([0.5, 2, 8, 32].map((share) => shadeOf(share, scale))).toEqual([
-      0,
-      expect.closeTo(1 / 3),
-      expect.closeTo(2 / 3),
-      1,
-    ])
-    expect(shadeOf(1, scale)! - shadeOf(0.5, scale)!).toBeCloseTo(
-      shadeOf(32, scale)! - shadeOf(16, scale)!,
-    )
+  it('shades a share without steps, by its logarithm, on a scale that is fixed', () => {
+    expect(SCALE).toEqual({ least: 0.02, most: 10 })
+    // Nobody: no shade. The scale's ends are the lightest and the darkest; more is as dark.
+    expect(shadeOf(0)).toBeNull()
+    expect([0.02, 10, 40, 5000].map((share) => shadeOf(share))).toEqual([0, 1, 1, 1])
+    // Twice the share is the same step up wherever on the scale.
+    expect(shadeOf(0.2)! - shadeOf(0.1)!).toBeCloseTo(shadeOf(8)! - shadeOf(4)!)
+    expect(shadeOf(Math.sqrt(0.02 * 10))).toBeCloseTo(0.5)
     // Every value has a shade of its own: no steps.
-    const steps = new Set(Array.from({ length: 200 }, (_, at) => shadeOf(0.5 + at * 0.1, scale)))
+    const steps = new Set(Array.from({ length: 200 }, (_, at) => shadeOf(0.03 + at * 0.04)))
     expect(steps.size).toBe(200)
-    // One share alone is the darkest; no member anywhere, no scale.
-    expect(shadeOf(3, scaleOf([0, 3, 3]))).toBe(1)
-    expect(scaleOf([0, 0])).toBeNull()
-    expect(shadeOf(3, null)).toBeNull()
+    // A state with a single member is already shaded, the largest too, and darker with every
+    // member it gains (Spec, The map, 4.2); so is a district.
+    for (const code of [...Object.keys(STATES), 'CA-12', 'TX-7']) {
+      const shades = [1, 2, 3, 4, 5].map((members) =>
+        shadeOf((members / residentsOf(code)) * 1_000_000),
+      )
+      expect(shades[0], code).toBeGreaterThan(0.03)
+      for (let more = 1; more < 5; more++) {
+        expect(shades[more]!, code).toBeGreaterThan(shades[more - 1]!)
+      }
+    }
+    // At the hub's size the scale was set for, the fullest areas are not yet the darkest: DC
+    // with 2 members, a district with 4.
+    expect(shadeOf(2 / 0.693645)).toBeLessThan(0.85)
+    expect(shadeOf((4 / residentsOf('NY-12')) * 1_000_000)).toBeLessThan(0.95)
     expect(shadeFill(0)).toBe('color-mix(in srgb, var(--color-ink) 14%, var(--color-paper))')
     expect(shadeFill(1)).toBe('color-mix(in srgb, var(--color-ink) 86%, var(--color-paper))')
     expect([0.0499, 0.157, 1.44, 38.4, 1234].map(shareLabel)).toEqual([

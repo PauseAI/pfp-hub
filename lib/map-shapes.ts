@@ -126,27 +126,25 @@ export function dotRadius(count: number, largest: number): number {
 // --- The shading (Spec, The map, 4.2) ---
 
 /**
- * The shading's scale: the smallest and the largest share (members per million residents) of
- * the areas a view shades, of those that have a member.
+ * The shading's scale: the shares (members per million residents) at its two ends. Fixed here,
+ * not taken from the data, so that an area has the same fill in every view and on every day
+ * its share is the same. Its ends are set for the hub's size on 2026-11-29, about 35 members,
+ * so that the map looks alive now, and are raised by hand as the hub grows: `least` lies just
+ * under the smallest share there can be, one member in California (0.025), so that a state
+ * with a single member is already clearly shaded; `most`, from where on the fill is darkest,
+ * is a district of 8 members, which no area of a hub of that size has.
  */
-export type Scale = { least: number; most: number }
-
-/** The scale of some areas' shares; null where none of them has a member. */
-export function scaleOf(shares: readonly number[]): Scale | null {
-  const some = shares.filter((share) => share > 0)
-  return some.length > 0 ? { least: Math.min(...some), most: Math.max(...some) } : null
-}
+export const SCALE = { least: 0.02, most: 10 }
 
 /**
- * Where a share lies on the scale, from 0 (the smallest) to 1 (the largest), by its logarithm:
- * twice the share is the same step darker wherever on the scale, so that areas are told apart
- * among the large numbers as among the small. Null for an area without a member, which stays
- * plain land; 1 where every area with members has the same share.
+ * Where a share lies on the scale, from 0 (`SCALE.least`) to 1 (`SCALE.most` and anything
+ * above), by its logarithm: twice the share is the same step darker wherever on the scale, so
+ * that an area gets darker with every member it gains and large numbers still differ. Null for
+ * an area without a member, which stays plain land.
  */
-export function shadeOf(share: number, scale: Scale | null): number | null {
-  if (!scale || share <= 0) return null
-  if (scale.most <= scale.least) return 1
-  const part = Math.log(share / scale.least) / Math.log(scale.most / scale.least)
+export function shadeOf(share: number): number | null {
+  if (share <= 0) return null
+  const part = Math.log(share / SCALE.least) / Math.log(SCALE.most / SCALE.least)
   return Math.min(1, Math.max(0, part))
 }
 

@@ -7,7 +7,7 @@ import { MapView, type MapArea, type MapScene } from '@/components/map-view'
 import { getMap, type AreaRow, type MapData } from '@/data/map'
 import { membersLabel } from '@/lib/format'
 import { NEARBY_MILES } from '@/lib/links'
-import { inView, mapPath, scaleOf, selectionAt, STATES } from '@/lib/map'
+import { inView, mapPath, selectionAt, STATES } from '@/lib/map'
 import { filterOf, filterQuery, shownOf } from '@/lib/people-filter'
 import { insetOf, insetOfState } from '@/lib/projection'
 import { requireInHub } from '@/lib/session'
@@ -88,8 +88,6 @@ function sceneOf(map: MapData, shading: boolean, query: string): MapScene {
         selection.kind === 'place' ? selection.id : (point.group?.slug ?? point.event?.id ?? 'you'),
     },
     shading,
-    // One scale for all that a view shades: every state, and the districts it draws.
-    scale: scaleOf([...map.states, ...(map.districts ?? [])].map(({ share }) => share)),
     query,
   }
 }
@@ -138,7 +136,6 @@ export default async function MapPage({ params, searchParams }: PageProps<'/map/
           <MapView scene={scene} />
           <MapKey
             shading={shading}
-            scale={scene.scale}
             dots={address(here, ...filterQuery(filter))}
             shades={address(here, ['shade', '1'], ...filterQuery(filter))}
             ring={map.panel.kind === 'point'}

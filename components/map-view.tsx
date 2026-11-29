@@ -24,7 +24,6 @@ import {
   viewOf,
   zoomOf,
   type Box,
-  type Scale,
   type ViewBox,
 } from '@/lib/map-shapes'
 import { FRAME, insetOfState, type Inset } from '@/lib/projection'
@@ -87,10 +86,9 @@ export type MapScene = {
   selected: { kind: 'place' | 'group' | 'event' | 'you'; id: string } | null
   /**
    * The switch (Spec, The map, 4): the areas filled by their members per million residents, in
-   * the dots' place, on `scale`: the smallest and the largest share of what this view shades.
+   * the dots' place, on the scale that lib/map-shapes.ts fixes (`SCALE`).
    */
   shading: boolean
-  scale: Scale | null
   /** What rides along on every link: the switch and the people's filters, "?shade=1", or "". */
   query: string
 }
@@ -110,7 +108,7 @@ const numbers = (area: MapArea, shading: boolean) =>
 
 /** With the shading, an area's fill: where its share lies on the scale; none without a member. */
 function fillOf(area: MapArea | undefined, scene: MapScene): CSSProperties | undefined {
-  const step = scene.shading && area ? shadeOf(area.share, scene.scale) : null
+  const step = scene.shading && area ? shadeOf(area.share) : null
   return step === null ? undefined : { fill: shadeFill(step) }
 }
 

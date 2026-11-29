@@ -1,12 +1,13 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { shadeFill, shareLabel, type Scale } from '@/lib/map'
+import { SCALE, shadeFill, shareLabel } from '@/lib/map-shapes'
 
 // Below the map: what its marks are, and the switch between the two ways it shows the members
 // (the vault's task "add a events and groups map", Spec, The map, 4), dots or shading, which
-// the legend follows: with the shading it is the scale, with the value at each end. On a
-// desktop it stays at the foot of the window where an announcement above the map pushes the
-// map's own foot below it.
+// the legend follows: with the shading it is the scale, which is fixed (lib/map-shapes.ts,
+// `SCALE`), with the value at each end; whatever has more than its upper end is as dark as
+// that, so it says "10+". On a desktop it stays at the foot of the window where an
+// announcement above the map pushes the map's own foot below it.
 
 function Item({ mark, children }: { mark: ReactNode; children: ReactNode }) {
   return (
@@ -18,19 +19,17 @@ function Item({ mark, children }: { mark: ReactNode; children: ReactNode }) {
 }
 
 /**
- * `shading`: which of the two the map shows, and `scale` what its fills run between; `dots`
- * and `shades` are this view's address with each. `ring`: a point's view, which has the ring.
- * The viewer's own mark says what it is itself: "You".
+ * `shading`: which of the two the map shows; `dots` and `shades` are this view's address with
+ * each. `ring`: a point's view, which has the ring. The viewer's own dot says what it is
+ * itself: "You".
  */
 export function MapKey({
   shading,
-  scale,
   dots,
   shades,
   ring,
 }: {
   shading: boolean
-  scale: Scale | null
   dots: string
   shades: string
   ring: boolean
@@ -48,24 +47,15 @@ export function MapKey({
             className="inline-flex items-center gap-2 whitespace-nowrap"
             data-testid="shade-scale"
           >
-            {scale ? (
-              <>
-                <span data-testid="shade-least">{shareLabel(scale.least)}</span>
-                <span
-                  className="h-3.5 w-24 rounded-[3px] border border-line-strong"
-                  style={{
-                    backgroundImage: `linear-gradient(to right, ${shadeFill(0)}, ${shadeFill(1)})`,
-                  }}
-                  aria-hidden="true"
-                />
-                <span data-testid="shade-most">{shareLabel(scale.most)}</span>
-              </>
-            ) : (
-              <span
-                className="h-3.5 w-24 rounded-[3px] border border-line-strong bg-paper"
-                aria-hidden="true"
-              />
-            )}
+            <span data-testid="shade-least">{shareLabel(SCALE.least)}</span>
+            <span
+              className="h-3.5 w-24 rounded-[3px] border border-line-strong"
+              style={{
+                backgroundImage: `linear-gradient(to right, ${shadeFill(0)}, ${shadeFill(1)})`,
+              }}
+              aria-hidden="true"
+            />
+            <span data-testid="shade-most">{shareLabel(SCALE.most)}+</span>
             members per million residents
           </li>
         ) : (
