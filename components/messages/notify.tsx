@@ -40,7 +40,7 @@ export function NotifyList({ view }: { view: View }) {
             <select
               value={conversation.notify}
               onChange={(event) => setNotify(conversation, event.target.value as Notify)}
-              className="input-box w-full cursor-pointer px-3 py-2.5 leading-[1.45] sm:w-[330px]"
+              className="input-box w-full cursor-pointer px-3 py-2.5 leading-[1.45] sm:w-[410px]"
               aria-label={`Email me about ${conversation.name}`}
             >
               {(Object.keys(NOTIFY) as Notify[]).map((value) => (
@@ -59,7 +59,7 @@ export function NotifyList({ view }: { view: View }) {
           </span>
           Direct messages
         </span>
-        <span className="w-full px-3 text-muted sm:w-[330px]">Always</span>
+        <span className="w-full px-3 text-muted sm:w-[410px]">Always</span>
       </li>
     </ul>
   )

@@ -10,9 +10,9 @@ bar scrolls away; the hub's top bar below it is sticky, so a screenful further d
 in place of what it covers, and its pixels count there too. Counted: strongly red and strongly blue pixels (the hub's
 two colors, their hover shades and anti-aliased edges; pale tints don't count). Not counted: Discord's blurple
 (#5865F2, hue 235 degrees; the hub's blue is 222), the brand color of the Discord button. A screenful with little
-color of either (under 0.05% of its pixels) passes. Not checked: the emails, which are no screens of the hub and look
-as its emails do on main (a red line on top, blue buttons). Prints the worst screenful of every screenshot; exit 1 if
-any fails. Needs numpy and Pillow.
+color of either (under 0.05% of its pixels) passes. Not checked, as no screens of the hub: the emails, which look as
+its emails do on main (a red line on top, blue buttons), and the site's root. Prints the worst screenful of every
+screenshot; exit 1 if any fails. Needs numpy and Pillow.
 """
 
 import sys
@@ -24,7 +24,9 @@ from PIL import Image
 SHOTS = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/pfp-hub-messaging-prototype-shots")
 MAX_RATIO = float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
 QUIET = 0.0005  # share of a screenful's pixels below which its color doesn't matter
-NOT_THE_HUBS = "-emails-"  # in the name of a screenshot whose colors are an email's, as on main: a red line, blue buttons
+# In the name of a screenshot that is no screen of the hub: an email, which looks as the hub's do on main (a red line,
+# blue buttons), and the site's root, the prototype's own list of states.
+NOT_THE_HUBS = ("-emails-", "-root.")
 
 
 def masks(img):
@@ -54,7 +56,7 @@ def top_bar(img, red, blue):
 
 
 def main():
-    files = sorted(f for f in SHOTS.glob("*.png") if NOT_THE_HUBS not in f.name)
+    files = sorted(f for f in SHOTS.glob("*.png") if not any(part in f.name for part in NOT_THE_HUBS))
     if not files:
         sys.exit(f"No screenshots in {SHOTS}")
     failed = 0

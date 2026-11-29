@@ -18,7 +18,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error, sync_playwright
 
 URL = (sys.argv[1] if len(sys.argv) > 1 else "https://simonskade1.github.io/pfp-hub-messaging-prototype").rstrip("/")
 OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "/tmp/pfp-hub-messaging-prototype-shots")
@@ -58,7 +58,19 @@ def main():
 
             for number, path in enumerate(pages, 1):
                 here[0] = path
-                answer = page.goto(URL + path, wait_until="networkidle")
+                # The network dropping for a moment is no problem of the page: it is opened again, up to 3 times.
+                for attempt in range(3):
+                    try:
+                        answer = page.goto(URL + path, wait_until="networkidle")
+                        dropped = any(line.startswith(f"{width} {path}: failed:") for line in problems)
+                    except Error as error:
+                        if attempt == 2 or "net::" not in str(error):
+                            raise
+                        dropped = True
+                    if not dropped or attempt == 2:
+                        break
+                    problems[:] = [line for line in problems if not line.startswith(f"{width} {path}:")]
+                    page.wait_for_timeout(3000)
                 if not answer or answer.status != 200:
                     problem(f"answers {answer.status if answer else 'nothing'}")
                     continue

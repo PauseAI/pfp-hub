@@ -23,7 +23,7 @@ export default function RootPage() {
         <PageHead title="Messages in the hub" />
         <div className="flex flex-col gap-4" data-testid="states">
           {STATE_IDS.map((state) => (
-            <Card key={state} href={at(state)} title={state} kind="State" testId={`card-${state}`}>
+            <Card key={state} href={at(state)} title={state} testId={`card-${state}`}>
               <p>{STATES[state].line}</p>
             </Card>
           ))}
