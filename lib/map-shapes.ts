@@ -48,7 +48,9 @@ const loaded = new Map<string, Promise<DistrictShapes>>()
  * asks for the lines of the whole state's view, simplified further and a third of the bytes,
  * where the state has them (`STATES[state].wide`: a large one); a district's view takes the
  * fine ones. Read when a state is in view, never all at once, and once: the same promise every
- * time, so that the map can wait for it while it renders (`use`).
+ * time, so that the map can wait for it while it renders (`use`). Where the browser cannot fetch
+ * them (a phone that lost its connection), the state is drawn without districts until the page
+ * is loaded again, and the page goes on: its panel still lists them.
  */
 export function districtsOf(state: string, wide = false): Promise<DistrictShapes> {
   if (!isState(state)) throw new Error(`No state ${state}`)
@@ -59,11 +61,14 @@ export function districtsOf(state: string, wide = false): Promise<DistrictShapes
     const file = coarse
       ? import(`./map/districts-wide/${state}.json`)
       : import(`./map/districts/${state}.json`)
-    shapes = file.then((read) => {
-      const { outline, box, districts } = read.default as DistrictFile
-      // A state of one district is that district.
-      return { outline: outline ?? Object.values(districts)[0].d, box, districts }
-    })
+    shapes = file.then(
+      (read) => {
+        const { outline, box, districts } = read.default as DistrictFile
+        // A state of one district is that district.
+        return { outline: outline ?? Object.values(districts)[0].d, box, districts }
+      },
+      () => ({ outline: STATES[state].d, box: STATES[state].box, districts: {} }),
+    )
     loaded.set(key, shapes)
   }
   return shapes

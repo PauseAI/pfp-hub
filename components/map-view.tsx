@@ -430,7 +430,8 @@ function Districts({
   className?: string
 }) {
   const shapes = use(districtsOf(scene.focus!, scene.kind === 'state'))
-  const rows = scene.districts ?? []
+  // Those whose shapes came: none where the browser could not fetch them.
+  const rows = (scene.districts ?? []).filter(({ code }) => shapes.districts[code])
   // The selected one last: its frame lies over its neighbours'.
   const ordered = [...rows].sort(
     (a, b) => Number(a.code === scene.district) - Number(b.code === scene.district),
