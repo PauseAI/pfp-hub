@@ -78,7 +78,7 @@ What is served: the way in and the frame's four tabs, Projects, Teams, People an
 | `/teams/<slug>/roles/<id>` | A role of the team (Teams, 12; since 2026-11-29): its name, who holds it, or "Open", and its text. For whoever reads the team's page. |
 | `/teams/<slug>/new-project` | "Create team project", for whoever is in the team: the form of "Create a project". |
 | `/teams/<slug>/become-a-group` | A forming local group's application to become established, which any of its members sends. |
-| `/teams/<slug>/invite` | A local group's invite link, which its members send (Teams, 11; since 2026-11-29): no page, and no way into the hub. It keeps the group in the browser and leads to its page, or whoever is signed out to sign in and back. |
+| `/teams/<slug>/invite` | A team's invite link, which no page shows (Teams, 11; since 2026-11-29): no page of its own, and no way into the hub. It keeps the team in the browser and leads to its page, or whoever is signed out to sign in and back. |
 | `/teams/lead` | "Apply to lead a local group": the application that was "Start a local group" (the vacancy at `start-a-local-group`), and once it is sent what became of it. |
 | `/g/<slug>`, `/groups`, `/v/start-a-local-group`, `/vacancies` | The addresses of before v2: they lead to `/teams/<slug>`, `/teams/local`, `/teams/lead` and `/teams` (Spec 13.4, 13.6). Another vacancy has no page any more. |
 | `/people`, `/people/<id>` | People: everyone in the hub, nearest first, with two filters (People and Resources, below); somebody's profile, where an admin also has their address and "Take out of the hub". `/p/<id>`, a profile's address of before v2, leads there. |
