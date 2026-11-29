@@ -39,11 +39,23 @@ export function createGroup(
   })
 }
 
+/**
+ * A moment `seconds` before now. The hub stamps a row to the millisecond, and rows a test writes
+ * one after the other often share one (the test database does not wait for its disk), so that a
+ * list ordered by that stamp returns them in either order: a test that expects them in the order
+ * they were written stamps them a second apart with this.
+ */
+export const secondsAgo = (seconds: number) => new Date(Date.now() - seconds * 1000)
+
+/** A membership, stamped `createdAt` where the test gives one (`secondsAgo`). */
 export function createMembership(
   userId: string,
   groupId: string,
   status: MembershipStatus,
   applicationText: string | null = null,
+  createdAt?: Date,
 ) {
-  return prisma.membership.create({ data: { userId, groupId, status, applicationText } })
+  return prisma.membership.create({
+    data: { userId, groupId, status, applicationText, createdAt },
+  })
 }
