@@ -28,10 +28,11 @@ function sceneOf(map: MapData, shading: boolean): MapScene {
     focus: map.state,
     district: selection.kind === 'district' ? selection.district : null,
     inset,
-    // The whole US and a state's view take the states' coarse outlines; a district's view and
-    // a point's are zoomed so far that their neighbours need the fine ones.
+    // The whole US and a large state's view take the states' coarse outlines; a small state's
+    // view, a district's and a point's are zoomed so far that their neighbours need the fine
+    // ones.
     fine:
-      point || selection.kind === 'district'
+      point || selection.kind === 'district' || (map.state && !STATES[map.state].wide)
         ? Object.keys(STATES).filter(
             (code) =>
               code !== map.state && insetOfState(code) === inset && inView(STATES[code].box, view),

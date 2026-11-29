@@ -58,7 +58,7 @@ export type MapScene = {
   district: string | null
   /** The inset the view lies in; null for the whole US, which shows all three. */
   inset: Inset | null
-  /** Around a point or a district: the states in view, drawn as finely as districts are. */
+  /** Around a point, a district or a small state: the states in view, drawn as finely as districts. */
   fine: string[]
   states: AreaRow[]
   districts: AreaRow[] | null
@@ -269,12 +269,12 @@ const widthOf = (text: string) => text.length * 6.5
 const FLAG = { height: 18, tip: 6 }
 
 /**
- * An event's flag: a pill for its day, and a tip that ends at the venue, above it or below.
- * `small` is the flag without its day, for the whole US on a phone.
+ * An event's flag: a pill for its day, and a tip of some length that ends at the venue, above
+ * it or below. `small` is the flag without its day, for the whole US on a phone.
  */
-function flagPath(width: number, up: boolean, small = false): string {
+function flagPath(width: number, up: boolean, tip: number, small = false): string {
   const [half, side] = [width / 2, up ? -1 : 1]
-  const [tip, height, r, foot] = small ? [4, 9, 3, 2.5] : [FLAG.tip, FLAG.height, 5, 4]
+  const [height, r, foot] = small ? [11, 3.5, 2.5] : [FLAG.height, 5, 4]
   const [near, far] = [side * tip, side * (tip + height)]
   return (
     `M0 0L${-foot} ${near}H${-half + r}Q${-half} ${near} ${-half} ${near + side * r}` +
@@ -560,21 +560,7 @@ function Scene({ scene }: { scene: MapScene }) {
   }
   const free = (rect: Rect) => !taken.some((other) => meet(other, rect))
 
-  // The events' flags: above the venue; below it where that would cover something.
-  const flags = scene.events.map((event) => {
-    const [x, y] = screen(event.x, event.y)
-    const width = widthOf(event.day) + 16
-    const rect = (up: boolean): Rect =>
-      up
-        ? [x - width / 2, y - FLAG.tip - FLAG.height, x + width / 2, y - FLAG.tip]
-        : [x - width / 2, y + FLAG.tip, x + width / 2, y + FLAG.tip + FLAG.height]
-    const up = free(rect(true)) || !free(rect(false))
-    taken.push(rect(up))
-    return { event, width, up }
-  })
-
-  // The towns' names, in a zoomed view: the largest first, beside their dot, below or above
-  // it, where no flag, no other dot and no other name stands.
+  // The dots in view, where they are on the screen and how large.
   const dots = dotted ? scene.dots.filter((dot) => seen(dot.x, dot.y)) : []
   const dotRects = new Map(
     dots.map((dot): [Dot, Rect] => {
@@ -584,6 +570,42 @@ function Scene({ scene }: { scene: MapScene }) {
   )
   const offDots = (rect: Rect, own?: Dot) =>
     !dots.some((dot) => dot !== own && meet(dotRects.get(dot)!, rect))
+  // A small dot is easier to hit than to see: up to 7 pixels around its middle, but never
+  // into a larger dot beside it, whose middle would then open the small one.
+  const bySize = dots
+    .map((dot) => ({ dot, spot: screen(dot.x, dot.y), r: radius(dot) }))
+    .sort((a, b) => b.r - a.r)
+  const reach = new Map<Dot, number>()
+  bySize.forEach((one, index) => {
+    let room = 7
+    for (let larger = 0; larger < index && room > one.r; larger++) {
+      const { spot, r } = bySize[larger]
+      room = Math.min(room, Math.hypot(one.spot[0] - spot[0], one.spot[1] - spot[1]) - r)
+    }
+    reach.set(one.dot, Math.max(one.r, room))
+  })
+
+  // The events' flags: above the venue; below it where that would cover something. Where the
+  // venue lies in a place's dot, the pill stands clear of the dot, on a longer tip.
+  const flags = scene.events.map((event) => {
+    const [x, y] = screen(event.x, event.y)
+    const width = widthOf(event.day) + 16
+    const under = bySize.find(({ spot, r }) => Math.hypot(spot[0] - x, spot[1] - y) < r)
+    const tipOf = (up: boolean) =>
+      under
+        ? Math.max(FLAG.tip, (up ? y - under.spot[1] : under.spot[1] - y) + under.r + 3)
+        : FLAG.tip
+    const rect = (up: boolean): Rect =>
+      up
+        ? [x - width / 2, y - tipOf(up) - FLAG.height, x + width / 2, y - tipOf(up)]
+        : [x - width / 2, y + tipOf(up), x + width / 2, y + tipOf(up) + FLAG.height]
+    const up = free(rect(true)) || !free(rect(false))
+    taken.push(rect(up))
+    return { event, width, up, tip: tipOf(up) }
+  })
+
+  // The towns' names, in a zoomed view: the largest first, beside their dot, below or above
+  // it, where no flag, no other dot and no other name stands.
   const labels = dots
     .filter((dot) => scene.kind !== 'us' && (scene.kind === 'point' || focus === dot.state))
     .sort((a, b) => b.signedUp - a.signedUp)
@@ -628,7 +650,7 @@ function Scene({ scene }: { scene: MapScene }) {
       ref={svg}
       viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`}
       className={`map-svg absolute inset-0 block size-full ${shading ? 'is-shaded' : ''} ${
-        scene.kind === 'us' ? 'is-whole' : ''
+        scene.kind === 'us' && scene.events.length + scene.groups.length > 6 ? 'is-crowded' : ''
       }`}
       style={sizes(view) as CSSProperties}
       role="group"
@@ -766,7 +788,9 @@ function Scene({ scene }: { scene: MapScene }) {
                         data-facts={numbers(dot)}
                         data-testid={`dot-${dot.id}`}
                       >
-                        {r * grow < 7 && <circle r={7 / grow} className="map-hit" />}
+                        {(reach.get(dot) ?? 0) > r * grow && (
+                          <circle r={reach.get(dot)! / grow} className="map-hit" />
+                        )}
                         <circle r={r} className="map-dot" />
                         {scene.selected === dot.id && (
                           <circle r={r + 3.5 / grow} className="map-chosen" />
@@ -809,7 +833,7 @@ function Scene({ scene }: { scene: MapScene }) {
                     data-facts={group.facts}
                     data-testid={`group-${group.id}`}
                   >
-                    <rect x={x - 4} y={y - 4} width={18} height={18} className="map-hit" />
+                    <rect x={x - 1} y={y - 5} width={16} height={16} className="map-hit" />
                     <rect
                       x={x}
                       y={y}
@@ -834,7 +858,7 @@ function Scene({ scene }: { scene: MapScene }) {
             <g data-testid={inset === 'lower48' ? 'map-events' : undefined}>
               {flags
                 .filter(({ event }) => insetOfState(event.state) === inset)
-                .map(({ event, width, up }) => (
+                .map(({ event, width, up, tip }) => (
                   <Link
                     key={event.id}
                     href={href(event.path)}
@@ -847,15 +871,26 @@ function Scene({ scene }: { scene: MapScene }) {
                     data-facts={event.facts}
                     data-testid={`event-${event.id}`}
                   >
-                    <path d={flagPath(width, up)} className="map-day" />
-                    <text
-                      y={up ? -FLAG.tip - 5 : FLAG.tip + 13}
-                      textAnchor="middle"
-                      className="map-day"
-                    >
+                    {/* The pill is what is hit, not its tip: the dot below stays a dot's. */}
+                    <rect
+                      x={-width / 2}
+                      y={up ? -tip - FLAG.height : tip}
+                      width={width}
+                      height={FLAG.height}
+                      className="map-hit map-day"
+                    />
+                    <path d={flagPath(width, up, tip)} className="map-day" />
+                    <text y={up ? -tip - 5 : tip + 13} textAnchor="middle" className="map-day">
                       {event.day}
                     </text>
-                    <path d={flagPath(15, up, true)} className="map-small" />
+                    <rect
+                      x={-10}
+                      y={up ? -15 : 4}
+                      width={20}
+                      height={11}
+                      className="map-hit map-small"
+                    />
+                    <path d={flagPath(20, up, 4, true)} className="map-small" />
                   </Link>
                 ))}
             </g>

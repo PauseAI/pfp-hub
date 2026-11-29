@@ -464,33 +464,36 @@ body {
     stroke: var(--color-paper);
     stroke-width: 1.5px;
     stroke-linejoin: round;
+    pointer-events: none;
   }
 
   .map-flag text {
     fill: var(--color-paper);
     font-size: 11px;
     font-weight: 800;
+    pointer-events: none;
   }
 
   .map-flag.is-selected path {
     stroke: var(--color-ink);
   }
 
-  /* The whole US on a phone is too small for eight days and forty squares: there a flag is
-     drawn without its day, and a local group's square smaller. The panel's lists say the rest. */
+  /* The whole US on a phone is too small for eight days and forty squares: where it has more
+     than a few marks (`is-crowded`), a flag is drawn there without its day, and a local group's
+     square smaller. The panel's lists say the rest. */
   .map-flag .map-small {
     display: none;
   }
 
   @media (max-width: 639px) {
-    .is-whole .map-flag .map-day {
+    .is-crowded .map-flag .map-day {
       display: none;
     }
-    .is-whole .map-flag .map-small {
+    .is-crowded .map-flag .map-small {
       display: inline;
     }
-    .is-whole .map-mark {
-      --m: 0.75;
+    .is-crowded .map-mark {
+      --m: 0.7;
     }
   }
 

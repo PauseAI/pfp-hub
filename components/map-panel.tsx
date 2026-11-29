@@ -393,12 +393,15 @@ const CREATE = (
  */
 function NearYou({ map, to }: { map: MapData; to: To }) {
   const { you } = map
+  // As a callout of the hub pairs them: a blue title where a red action stands below it.
+  const acts = you ? (you.group ? Boolean(you.group.way) : map.canCreate) : true
+  const blue = acts ? 'text-blue' : ''
   return (
     <section className="rounded-box border border-line bg-paper-2 p-4" data-testid="near-you">
-      <h2 className="text-[13px] font-extrabold tracking-[0.08em] text-blue uppercase">Near you</h2>
+      <h2 className={`text-[13px] font-extrabold tracking-[0.08em] uppercase ${blue}`}>Near you</h2>
       {you ? (
         <>
-          <p className="mt-1.5 text-xl leading-tight font-extrabold tracking-[-0.02em] text-blue">
+          <p className={`mt-1.5 text-xl leading-tight font-extrabold tracking-[-0.02em] ${blue}`}>
             <Link
               href={to(you.path)}
               className="inline-flex items-center gap-1.5 hover:underline"
@@ -417,13 +420,15 @@ function NearYou({ map, to }: { map: MapData; to: To }) {
             </ul>
           ) : (
             <div className="mt-3.5 flex flex-col items-start gap-3 border-t border-line pt-3.5">
-              <p data-testid="none-nearby">No local group within {NEARBY_MILES} miles.</p>
+              <p className={acts ? 'font-bold text-blue' : ''} data-testid="none-nearby">
+                No local group within {NEARBY_MILES} miles.
+              </p>
               {map.canCreate && CREATE}
             </div>
           )}
         </>
       ) : (
-        <Link href="/me/edit" className={`${button.secondary} mt-3`} data-testid="add-zip">
+        <Link href="/me/edit" className={`${button.primary} mt-3`} data-testid="add-zip">
           Add your ZIP code
         </Link>
       )}

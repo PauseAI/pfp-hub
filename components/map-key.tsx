@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { SHADES } from '@/lib/map'
 
 // Below the map: what its marks are, and, PROTOTYPE, the switch between the dots and the
-// shading (merged spec 7.1), which the legend follows.
+// shading (merged spec 7.1), which the legend follows. On a desktop it stays at the foot of
+// the window where an announcement above the map pushes the map's own foot below it.
 
 function Item({ mark, children }: { mark: ReactNode; children: ReactNode }) {
   return (
@@ -39,7 +40,7 @@ export function MapKey({
     `rounded-[6px] px-3 py-1 ${on ? 'bg-ink text-paper' : 'hover:bg-paper-2'}`
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 text-[13px] sm:px-6"
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 bg-paper-2 px-4 py-3 text-[13px] sm:px-6 lg:sticky lg:bottom-0"
       data-testid="map-key"
     >
       <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-muted">
