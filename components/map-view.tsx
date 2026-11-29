@@ -16,6 +16,7 @@ import type { AreaRow, Dot } from '@/data/map'
 import {
   districtsOf,
   dotRadius,
+  inView,
   shadeOf,
   STATES,
   viewOf,
@@ -372,6 +373,12 @@ function Frame({ children }: { children: ReactNode }) {
 /** A mark's spot, for `map-px`. */
 const at = (x: number, y: number) => ({ '--x': x, '--y': y }) as CSSProperties
 
+/**
+ * A link of the map that lies outside the view is no stop of the keyboard's: its focus would
+ * be nowhere to see, and would scroll the page. The panel's lists lead there.
+ */
+const tabStop = (shown: boolean) => (shown ? undefined : -1)
+
 /** A state's districts, and the state's own outline over them. */
 function Districts({
   scene,
@@ -411,6 +418,7 @@ function Districts({
               key={district.code}
               href={href(district.path)}
               prefetch={false}
+              tabIndex={tabStop(inView(shapes.districts[district.code].box, scene.view))}
               aria-label={`${district.name}: ${numbers(district, district.groups)}`}
               aria-current={selected ? 'page' : undefined}
               data-tip={district.name}
@@ -461,12 +469,23 @@ function Left({ state, wide }: { state: string; wide: boolean }) {
 }
 
 /** A state around a point or a district, as finely drawn as its districts are. */
-function FineState({ state, href, faded }: { state: AreaRow; href: string; faded: boolean }) {
+function FineState({
+  state,
+  href,
+  faded,
+  view,
+}: {
+  state: AreaRow
+  href: string
+  faded: boolean
+  view: ViewBox
+}) {
   const { outline } = use(districtsOf(state.code))
   return (
     <Link
       href={href}
       prefetch={false}
+      tabIndex={tabStop(inView(STATES[state.code].box, view))}
       aria-label={`${state.name}: ${numbers(state, state.groups)}`}
       data-tip={state.name}
       data-facts={numbers(state, state.groups)}
@@ -683,6 +702,7 @@ function Scene({ scene }: { scene: MapScene }) {
                       state={state}
                       href={href(state.path)}
                       faded={faded(state.code)}
+                      view={view}
                     />
                   )
                 }
@@ -701,6 +721,7 @@ function Scene({ scene }: { scene: MapScene }) {
                     key={state.code}
                     href={href(state.path)}
                     prefetch={false}
+                    tabIndex={tabStop(inView(STATES[state.code].box, view))}
                     aria-label={`${state.name}: ${numbers(state, state.groups)}`}
                     data-tip={state.name}
                     data-facts={numbers(state, state.groups)}
@@ -782,6 +803,7 @@ function Scene({ scene }: { scene: MapScene }) {
                         prefetch={false}
                         className={`map-px map-spot ${faded(dot.state) ? 'is-far' : ''}`}
                         style={at(dot.x, dot.y)}
+                        tabIndex={tabStop(seen(dot.x, dot.y))}
                         aria-label={`${dot.name}, ${dot.state}: ${numbers(dot)}`}
                         aria-current={scene.selected === dot.id ? 'page' : undefined}
                         data-tip={`${dot.name}, ${dot.state}`}
@@ -827,6 +849,7 @@ function Scene({ scene }: { scene: MapScene }) {
                     prefetch={false}
                     className="map-px map-mark"
                     style={at(group.x, group.y)}
+                    tabIndex={tabStop(seen(group.x, group.y))}
                     aria-label={`${group.name}: ${group.facts}`}
                     aria-current={scene.selected === group.id ? 'page' : undefined}
                     data-tip={group.name}
@@ -865,6 +888,7 @@ function Scene({ scene }: { scene: MapScene }) {
                     prefetch={false}
                     className={`map-px map-mark map-flag ${scene.selected === event.id ? 'is-selected' : ''}`}
                     style={at(event.x, event.y)}
+                    tabIndex={tabStop(seen(event.x, event.y))}
                     aria-label={`${event.name}: ${event.facts}`}
                     aria-current={scene.selected === event.id ? 'page' : undefined}
                     data-tip={event.name}
