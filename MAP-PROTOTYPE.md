@@ -198,7 +198,7 @@ The pages' HTML as the dev server sends it (2026-11-29, after the rework):
 | `/map/ny-12` | 182 KB, 46 KB | 303 KB, 64 KB |
 | `/map/you` | 195 KB, 51 KB | 328 KB, 67 KB |
 
-1. Lighter than the first version where there are fewer dots (the future's `/map` was 96 KB gzipped: 684 dots of signups then, 216 of members now), heavier around a point, whose view now carries the districts of its state (today's `/map/you` was 41 KB).
+1. Lighter than the first version where there are fewer dots (the future's `/map` was 96 KB gzipped: about 600 dots of signups then, 216 of members now), heavier around a point, whose view now carries the districts of its state (today's `/map/you` was 41 KB).
 2. **A click** fetches the page's answer and, once per state, its shapes (Texas's wide districts: 33 KB gzipped).
 3. **What remains.** A first load sends a state's districts twice, once in the HTML and once in the script's chunk. Every view carries every dot and mark of the country, so that the zoom has them on its way; the cure is to send only what is near the view and let the browser keep the rest. A district's file holds every border twice (once per neighbour); a topology would halve it.
 
