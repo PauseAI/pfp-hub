@@ -83,6 +83,7 @@ import {
 } from './resources'
 import {
   createProject,
+  createTemplate,
   endProject,
   getProject,
   giveTaskBack,
@@ -303,6 +304,14 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
         list: true,
         template: null,
         team: null,
+      }),
+    createTemplate: (person) =>
+      createTemplate(person, {
+        name: 'Mine',
+        kind: 'collab',
+        description: '',
+        templateLine: '',
+        resources: '',
       }),
     requestListing: (person) => requestListing(person, 'theirs'),
     endProject: (person) => endProject(person, 'theirs', 'done'),

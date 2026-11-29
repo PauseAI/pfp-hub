@@ -98,13 +98,17 @@ describe('readContent', () => {
     expect(all.filter((group) => fieldsOf(group).includes('zip'))).toEqual([LOCAL_GROUP, COMMUNITY])
     expect(fieldsOf(NATIONAL_TEAM)).not.toContain('instructions')
     expect(fieldsOf(QUEST)).toContain('instructions')
-    // A template keeps nothing for members, which nobody is in (rule 30; since 2026-11-29), and
-    // its form reads none: what it has stays as it is.
+    // A template keeps nothing for members, which nobody is in (rule 30), and asks nothing of
+    // applicants, as nobody applies to it, also where it was joined by application (both since
+    // 2026-11-29); its form reads none of it: what it has stays as it is.
+    const notOfTemplates = ['instructions', 'expectations', 'questions']
     for (const project of [QUEST, added('collab', true)]) {
       const template = { ...project, template: true }
-      expect(fieldsOf(template)).toEqual(fieldsOf(project).filter((one) => one !== 'instructions'))
-      expect(editedFieldsOf({ ...template, manages: true })).not.toContain('instructions')
-      expect(readContent(template, form(typed))).not.toHaveProperty('instructions')
+      expect(fieldsOf(template)).toEqual(['name', 'commitment', 'description', 'resources'])
+      for (const field of notOfTemplates) {
+        expect(editedFieldsOf({ ...template, manages: true })).not.toContain(field)
+        expect(readContent(template, form(typed))).not.toHaveProperty(field)
+      }
     }
     // Of those, Manage sets apart what is the members' alone: a project's resources everyone
     // who opens it reads (rule 31), a team's its members (rule 40).

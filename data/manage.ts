@@ -114,7 +114,20 @@ export type ManagedGroup = Omit<ManagedRow, 'steps' | 'tasks' | 'managers' | 're
    * everybody else, and for a quest nobody joins, which stays.
    */
   removal: Removal | null
+  /**
+   * Who has a part in it, which keeps a project from being made a template (rule 47; since
+   * 2026-11-29), for the line in Admin that says so; null for everybody but an admin.
+   */
+  inIt: InIt | null
 }
+
+/**
+ * Who has a part in a group (rule 47; since 2026-11-29): its members, the applications that
+ * wait, and its tasks that somebody has, open or done. A project with any is made no template.
+ */
+export type InIt = { members: number; applications: number; tasks: number }
+
+const hasPeople = ({ members, applications, tasks }: InIt) => members + applications + tasks > 0
 
 /**
  * What goes with a group that is removed (`removeGroup`), counted: its members, the
@@ -147,6 +160,7 @@ export async function getManaged(
   const { steps, tasks, managers: _managers, requests, ...managed } = group
   const manages = canManage(person, group)
   const today = hubToday()
+  const inIt = isAdmin(person) ? await inGroup(managed.id) : null
   return {
     ...managed,
     manages,
@@ -162,30 +176,41 @@ export async function getManaged(
       steps: task.steps.map(({ title }) => title).join('\n'),
     })),
     removal:
-      isAdmin(person) && managed.enrolls === null
-        ? await removalOf(managed.id, steps.length, tasks.length)
+      inIt && managed.enrolls === null
+        ? await removalOf(managed.id, inIt, steps.length, tasks.length)
         : null,
+    inIt,
   }
 }
 
-// Rule 11: what an admin's Remove takes with a group, as the database's cascades take it.
-async function removalOf(groupId: string, steps: number, tasks: number): Promise<Removal> {
-  const [memberships, projects] = await Promise.all([
-    prisma.membership.groupBy({ by: ['status'], where: { groupId }, _count: true }),
-    prisma.group.findMany({
-      where: { teamId: groupId },
-      orderBy: { name: 'asc' },
-      select: { name: true },
+// Rule 47: who has a part in a group (`InIt`).
+async function inGroup(groupId: string): Promise<InIt> {
+  const [memberships, tasks] = await Promise.all([
+    prisma.membership.groupBy({
+      by: ['status'],
+      where: { groupId, status: { in: ['member', 'pending'] } },
+      _count: true,
     }),
+    prisma.task.count({ where: { groupId, assigneeId: { not: null } } }),
   ])
   const counted = (status: string) => memberships.find((row) => row.status === status)?._count ?? 0
-  return {
-    members: counted('member'),
-    applications: counted('pending'),
-    steps,
-    tasks,
-    projects: projects.map(({ name }) => name),
-  }
+  return { members: counted('member'), applications: counted('pending'), tasks }
+}
+
+// Rule 11: what an admin's Remove takes with a group, as the database's cascades take it: its
+// members and the applications that wait among it.
+async function removalOf(
+  groupId: string,
+  { members, applications }: InIt,
+  steps: number,
+  tasks: number,
+): Promise<Removal> {
+  const projects = await prisma.group.findMany({
+    where: { teamId: groupId },
+    orderBy: { name: 'asc' },
+    select: { name: true },
+  })
+  return { members, applications, steps, tasks, projects: projects.map(({ name }) => name) }
 }
 
 // A day of a form as its column takes it; undefined, a day that is not given, stays unwritten.
@@ -720,18 +745,19 @@ export async function setLead(person: Person, groupId: string, userId: string): 
  * joins). A quest nobody joins is never hidden (rule 11). Listing a project settles its request
  * to be listed, if one waits; making it a template takes that request away, as ending it does
  * (rule 35; since 2026-11-29), and leaves its listing and its place as they were, for when it
- * is no template again. Nobody is in a template (rule 30): making one also ends every
- * membership of it, its creator's too, as Remove ends one (rule 38: an open task of theirs is
- * open again), and its applications go (since 2026-11-29); no membership comes back when it is
- * no template again. Returns where it now is, with whose membership ended (`left`), whose
- * Discord roles the caller brings up to date. Its lead is `setLead`'s. 'address-taken' if
- * another group has the address, null for anybody but an admin: each changes nothing.
+ * is no template again. Nobody is in a template (rule 30): a project that somebody has a part
+ * in (`InIt`) is made none, and nothing it was given is set (since 2026-11-29; before, from
+ * that morning on, making one ended every membership of it, its creator's too, and its
+ * applications, without a word). Of one that nobody is in, the applications it rejected go,
+ * so that a template has no memberships. Returns where it now is. Its lead is `setLead`'s.
+ * 'has-people' for a project that somebody has a part in, 'address-taken' if another group
+ * has the address, null for anybody but an admin: each changes nothing.
  */
 export async function updateSettings(
   person: Person,
   groupId: string,
   { slug, hidden, listed, recommended, template, templateLine }: Partial<Settings>,
-): Promise<(GroupPlace & { left: string[] }) | 'address-taken' | null> {
+): Promise<GroupPlace | 'has-people' | 'address-taken' | null> {
   if (!isAdmin(person)) return null
   const group = await prisma.group.findUnique({
     where: { id: groupId },
@@ -741,13 +767,8 @@ export async function updateSettings(
   const has = projectSettingsOf(group)
   const lists = has === 'all' ? listed : undefined
   const waiting = { kind: 'listing', groupId, status: 'pending' } as const
-  const makes = has !== null && template === true
-  const left = makes
-    ? await prisma.membership.findMany({
-        where: { groupId, status: 'member' },
-        select: { userId: true },
-      })
-    : []
+  const makes = has !== null && template === true && !group.template
+  if (makes && hasPeople(await inGroup(groupId))) return 'has-people'
   try {
     await prisma.$transaction([
       prisma.group.update({
@@ -772,12 +793,7 @@ export async function updateSettings(
       ...(makes
         ? [
             prisma.request.deleteMany({ where: waiting }),
-            prisma.task.updateMany({
-              where: { groupId, done: false, assigneeId: { not: null } },
-              data: { assigneeId: null },
-            }),
-            // A manager goes with the membership (the cascade of `managers`).
-            prisma.membership.deleteMany({ where: { groupId } }),
+            prisma.membership.deleteMany({ where: { groupId, status: 'rejected' } }),
           ]
         : []),
     ])
@@ -791,7 +807,6 @@ export async function updateSettings(
     kind: group.kind,
     slug: slug ?? group.slug,
     template: (has ? template : undefined) ?? group.template,
-    left: left.map(({ userId }) => userId),
   }
 }
 

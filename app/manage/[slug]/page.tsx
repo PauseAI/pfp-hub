@@ -87,7 +87,8 @@ import {
 // address, of a project whether it is listed, its place among the recommended ones and
 // Template, and the way out of the hub. A quest nobody joins has no members to list, and stays
 // in the hub. A template, which nobody is in (rule 30), has no applications, members or reports,
-// and keeps nothing for members (since 2026-11-29). Anybody else finds nothing here.
+// keeps nothing for members and asks nothing of applicants (since 2026-11-29). Anybody else
+// finds nothing here.
 //
 // The whole page is one form with one Save at its foot. Every other button in it (a step's or
 // a task's arrows, its line, "Add a step", "Add a task", "Make team member", "Make manager",
@@ -104,8 +105,9 @@ import {
 // already to use in its place (lib/discord.ts). Why a form came back stands where its fields
 // are: at the top for a form that was not saved, which shows again as it was typed (`?kept=`,
 // lib/kept.ts); in Admin for what admins set, where the page then opens, the content being
-// saved and what Admin had as it was typed. Whoever may no longer manage it finds what they
-// typed to copy (`NotSaved`).
+// saved and what Admin had as it was typed: an address that is taken, a Discord channel, and
+// Template of a project that somebody has a part in, counted as they are now (`inIt`; since
+// 2026-11-29). Whoever may no longer manage it finds what they typed to copy (`NotSaved`).
 
 export default async function ManagePage({ params, searchParams }: PageProps<'/manage/[slug]'>) {
   const person = await requireInHub()

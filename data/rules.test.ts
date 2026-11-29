@@ -1397,7 +1397,6 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       kind: 'quest',
       slug: 'questions',
       template: false,
-      left: [],
     })
     expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: lead.id } })
 
@@ -1405,7 +1404,6 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       kind: 'quest',
       slug: 'questions',
       template: false,
-      left: [],
     })
     expect(await getGroup(stranger, 'questions')).toMatchObject({ lead: { id: lead.id } })
   })
@@ -1449,7 +1447,6 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       kind: 'quest',
       slug: 'town-hall-questions',
       template: false,
-      left: [],
     })
     expect(await getGroup(stranger, 'town-halls')).toBeNull()
     expect(await getGroup(stranger, 'town-hall-questions')).toMatchObject({
@@ -1523,7 +1520,6 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       kind: 'quest',
       slug: 'start',
       template: false,
-      left: [],
     })
     expect(await getGroup(stranger, 'start')).toMatchObject({ hidden: false })
   })

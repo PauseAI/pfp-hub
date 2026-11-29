@@ -81,7 +81,9 @@ import { oneLine } from '@/lib/text'
  * picks "Everyone (needs approval)" there to ask that it be listed (rule 34; since 2026-11-29,
  * in place of "List it for everyone" at the foot of its page). Returns where the group now is;
  * a form that cannot be saved goes back to Manage, saying why: of what admins set, each value
- * that was not taken, in Admin.
+ * that was not taken, in Admin (an address that is taken, a Discord channel, and since
+ * 2026-11-29 Template of a project that somebody has a part in, which leaves all of Admin as
+ * it was: rule 47).
  */
 async function save(formData: FormData): Promise<GroupPlace> {
   const person = await requireInHub()
@@ -112,9 +114,6 @@ async function save(formData: FormData): Promise<GroupPlace> {
       if (set.listed !== undefined || set.template !== undefined) {
         after(() => syncGroupLogged(group.id))
       }
-      // Made a template, it has nobody in it any more (rule 30): whoever was loses its role.
-      const { left } = saved
-      if (left.length > 0) after(() => syncRolesLogged(...left))
     }
     // The channel that was named, if any: the bot ties it to the group (Spec 23).
     const channel = await tieTypedChannel(group.id, oneLine(formData.get('discordChannel')))

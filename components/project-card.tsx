@@ -3,7 +3,7 @@ import { progressOf } from '@/data/groups'
 import type { ProjectCard as Project, Template } from '@/data/projects'
 import type { Ending } from '@/generated/prisma/client'
 import { lineOf } from '@/lib/format'
-import { groupPath, managePath } from '@/lib/links'
+import { groupPath, managePath, NEW_TEMPLATE_PATH } from '@/lib/links'
 import { EventMark, KIND, NextEvent } from './group-cards'
 import { Icon } from './icon'
 import {
@@ -168,9 +168,10 @@ export function TemplateCard({ template }: { template: Template }) {
 
 /**
  * Resources' "Templates", for everyone in the hub (since 2026-11-28): every template that shows
- * to the person as its card, or that there is none.
+ * to the person as its card, or that there is none; below them, for admins (`creates`), "Create
+ * a template" (rule 47; since 2026-11-29).
  */
-export function Templates({ templates }: { templates: Template[] }) {
+export function Templates({ templates, creates }: { templates: Template[]; creates: boolean }) {
   return (
     <Block title="Templates" id="templates" testId="templates">
       {templates.length > 0 ? (
@@ -181,6 +182,15 @@ export function Templates({ templates }: { templates: Template[] }) {
         </Grid>
       ) : (
         <Empty testId="no-templates">No templates yet.</Empty>
+      )}
+      {creates && (
+        <Link
+          href={NEW_TEMPLATE_PATH}
+          className={`${button.tool} mt-4`}
+          data-testid="create-template"
+        >
+          Create a template
+        </Link>
       )}
     </Block>
   )
