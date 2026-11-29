@@ -2,7 +2,7 @@
 """Red and blue per screenful, measured on the full-page screenshots of scripts/check.py, which runs it.
 
 Usage: scripts/color_balance.py [shots_dir] [max_ratio]
-  shots_dir  default: /tmp/pfp-hub-v2-prototype-shots
+  shots_dir  default: /tmp/pfp-hub-messaging-prototype-shots
   max_ratio  default: 3 (a screenful fails when one color has more than this many times the pixels of the other)
 
 Each screenshot is cut into screenfuls (1440x900 or 390x844, every half screen down the page). The prototype's ink
@@ -10,8 +10,9 @@ bar scrolls away; the hub's top bar below it is sticky, so a screenful further d
 in place of what it covers, and its pixels count there too. Counted: strongly red and strongly blue pixels (the hub's
 two colors, their hover shades and anti-aliased edges; pale tints don't count). Not counted: Discord's blurple
 (#5865F2, hue 235 degrees; the hub's blue is 222), the brand color of the Discord button. A screenful with little
-color of either (under 0.05% of its pixels) passes. Prints the worst screenful of every screenshot; exit 1 if any
-fails. Needs numpy and Pillow.
+color of either (under 0.05% of its pixels) passes. Not checked: the emails, which are no screens of the hub and look
+as its emails do on main (a red line on top, blue buttons). Prints the worst screenful of every screenshot; exit 1 if
+any fails. Needs numpy and Pillow.
 """
 
 import sys
@@ -20,9 +21,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-SHOTS = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/pfp-hub-v2-prototype-shots")
+SHOTS = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/pfp-hub-messaging-prototype-shots")
 MAX_RATIO = float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
 QUIET = 0.0005  # share of a screenful's pixels below which its color doesn't matter
+NOT_THE_HUBS = "-emails-"  # in the name of a screenshot whose colors are an email's, as on main: a red line, blue buttons
 
 
 def masks(img):
@@ -45,12 +47,14 @@ def top_bar(img, red, blue):
     rows = rows[rows < 400]
     if not len(rows):
         return None
+    if (np.diff(rows) > 1).any():  # the ribbon alone: not a red button beside a blue one further down
+        rows = rows[: int(np.argmax(np.diff(rows) > 1)) + 1]
     ink = np.where(img[:, 1].max(axis=1) > 40)[0]  # the first row that is not the ink bar's
     return (int(ink[0]) if len(ink) else 0), int(rows.max()) + 1
 
 
 def main():
-    files = sorted(SHOTS.glob("*.png"))
+    files = sorted(f for f in SHOTS.glob("*.png") if NOT_THE_HUBS not in f.name)
     if not files:
         sys.exit(f"No screenshots in {SHOTS}")
     failed = 0

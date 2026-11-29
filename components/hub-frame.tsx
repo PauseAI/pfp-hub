@@ -2,8 +2,8 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { pagesOf } from '@/app/pages'
 import { initialsOf } from '@/lib/format'
-import { at, PRIVACY_URL } from '@/lib/links'
-import { unreadConversations, type View } from '@/world'
+import { at, ME, PRIVACY_URL, PROJECTS } from '@/lib/links'
+import type { View } from '@/world'
 import { Icon } from './icon'
 import { TabCount } from './messages/tab-count'
 
@@ -20,10 +20,10 @@ export type Tab = keyof typeof TABS
 /**
  * The frame of every page of the hub, as on `main` (its components/hub-frame.tsx): the sticky
  * top bar, "People for" in blue and "a Pause." in red, the tabs, the one the page belongs to
- * (`tab`) in red, the person's initials, the red and blue ribbon; the page's column, `wide`
- * for card grids, narrow for reading; at the foot the privacy page. `fill`: the page fills the
- * window below the bar and scrolls within itself, without the foot (Messages). A tab whose
- * page the prototype does not have is no link.
+ * (`tab`) in red, the person's initials, which open their profile, the red and blue ribbon;
+ * the page's column, `wide` for card grids, narrow for reading; at the foot the privacy page.
+ * `fill`: the page fills the window below the bar and scrolls within itself, without the foot
+ * (Messages). A tab whose page the prototype does not have is no link (Resources).
  */
 export function HubFrame({
   view,
@@ -47,7 +47,11 @@ export function HubFrame({
         <div
           className={`mx-auto flex min-h-14 w-full flex-wrap items-center gap-x-8 px-4 sm:min-h-16 sm:px-6 ${top}`}
         >
-          <span className="flex flex-col py-2 sm:flex-row sm:items-baseline sm:gap-3">
+          <Link
+            href={at(view.state, PROJECTS)}
+            className="flex flex-col py-2 sm:flex-row sm:items-baseline sm:gap-3"
+            data-testid="home"
+          >
             <span className="text-lg font-black tracking-[-0.03em] whitespace-nowrap sm:text-xl">
               <span className="text-blue">People for</span>{' '}
               <span className="text-red">a Pause.</span>
@@ -55,7 +59,7 @@ export function HubFrame({
             <span className="text-[13px] font-bold whitespace-nowrap text-blue sm:border-l sm:border-line sm:pl-3 sm:text-[15px]">
               Volunteer hub
             </span>
-          </span>
+          </Link>
           <nav
             className="order-last flex w-full justify-between border-t border-line sm:justify-start sm:gap-7 lg:order-none lg:w-auto lg:self-stretch lg:border-t-0"
             data-testid="tabs"
@@ -67,7 +71,7 @@ export function HubFrame({
               const content = (
                 <>
                   {label}
-                  {page === 'messages' && <TabCount initial={unreadConversations(view)} />}
+                  {page === 'messages' && <TabCount view={view} />}
                 </>
               )
               return Object.hasOwn(pages, page) ? (
@@ -88,13 +92,15 @@ export function HubFrame({
             })}
           </nav>
           <div className="ml-auto flex items-center gap-2">
-            <span
-              className="grid size-[38px] flex-none place-items-center rounded-full bg-ink text-sm font-extrabold text-paper"
-              title={view.me.name}
+            <Link
+              href={at(view.state, ME)}
+              className="grid size-[38px] flex-none place-items-center rounded-full bg-ink text-sm font-extrabold text-paper hover:bg-ink-hover"
+              title="Your profile"
+              aria-label="Your profile"
               data-testid="me"
             >
               {initialsOf(view.me.name)}
-            </span>
+            </Link>
           </div>
         </div>
         <div className="h-[5px] bg-[linear-gradient(90deg,var(--color-red)_50%,var(--color-blue)_50%)]" />

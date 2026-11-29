@@ -1,7 +1,7 @@
-// The invented world (README, The world): the one place people, teams, projects and messages
-// come from. One moment, Sunday 2026-11-29 in the evening: the Raleigh group plans its rally of
-// Dec 13. A state is one of three people looking at the hub at that moment (`STATES`), and
-// `viewOf` gives a page what that person sees.
+// The invented world (README, The world): the one place people, teams, projects, tasks and
+// messages come from. One moment, Sunday 2026-11-29 in the evening: the Raleigh group plans its
+// rally of Dec 13. A state is one of three people looking at the hub at that moment (`STATES`),
+// and `viewOf` gives a page what that person sees.
 
 /** The moment it is in the prototype. Times are written as they are read: local, no zone. */
 export const NOW = '2026-11-29T19:30'
@@ -33,16 +33,172 @@ export function person(id: PersonId): Person {
 /** The admin who looks after volunteers: "Ask the PFP team" is a DM with her (Spec 18). */
 export const PFP_TEAM: PersonId = 'renee'
 
+/** The towns: their state, and where they are, to count the miles between two people. */
+const TOWNS: Record<string, [state: string, north: number, east: number]> = {
+  Raleigh: ['NC', 35.78, -78.64],
+  Durham: ['NC', 35.99, -78.9],
+  Cary: ['NC', 35.79, -78.78],
+  Garner: ['NC', 35.71, -78.61],
+  'Wake Forest': ['NC', 35.98, -78.51],
+  Apex: ['NC', 35.73, -78.85],
+  'Chapel Hill': ['NC', 35.91, -79.06],
+  Brooklyn: ['NY', 40.68, -73.94],
+  Philadelphia: ['PA', 39.95, -75.17],
+  Columbus: ['OH', 39.96, -83.0],
+}
+
+/** "Raleigh, NC". */
+export function placeOf(town: string): string {
+  return `${town}, ${TOWNS[town][0]}`
+}
+
+/** The miles between two towns, as the crow flies. */
+export function milesBetween(a: string, b: string): number {
+  const [, north1, east1] = TOWNS[a]
+  const [, north2, east2] = TOWNS[b]
+  const rad = Math.PI / 180
+  const h =
+    Math.sin(((north2 - north1) * rad) / 2) ** 2 +
+    Math.cos(north1 * rad) * Math.cos(north2 * rad) * Math.sin(((east2 - east1) * rad) / 2) ** 2
+  return 3959 * 2 * Math.asin(Math.sqrt(h))
+}
+
+/** What someone would like to help with: the tags of the hub's application, in its order. */
+export const INTERESTS = {
+  local_group: 'Starting or joining a local group',
+  flyering: 'Flyering and tabling',
+  events: 'Organizing events',
+  lawmakers: 'Meeting lawmakers',
+  writing: 'Writing',
+  social_media: 'Social media',
+  media: 'Media outreach',
+  design: 'Graphic design',
+  volunteers: 'Supporting volunteers',
+} as const
+export type Interest = keyof typeof INTERESTS
+
+/**
+ * What People and a profile say of a person besides name and town: where they stand in the
+ * hub, what they would like to help with, what they wrote about themselves, and how many days
+ * ago they were last in the hub.
+ */
+export type Profile = {
+  standing: 'trial' | 'member' | 'admin'
+  interests: Interest[]
+  about: string
+  active: number
+}
+
+export const PROFILES: Record<PersonId, Profile> = {
+  dana: {
+    standing: 'trial',
+    interests: ['events', 'social_media', 'design'],
+    about:
+      'Moved to Raleigh in August. I design packaging for a living, so I end up making the signs.',
+    active: 0,
+  },
+  keisha: {
+    standing: 'member',
+    interests: ['local_group', 'events', 'lawmakers'],
+    about: 'ICU nurse at Duke. I was a steward in my union for six years.',
+    active: 0,
+  },
+  tom: {
+    standing: 'trial',
+    interests: ['local_group', 'flyering'],
+    about:
+      'Retired physics teacher. My granddaughter asked what I was doing about AI and I had no answer.',
+    active: 0,
+  },
+  grace: {
+    standing: 'member',
+    interests: ['local_group', 'lawmakers', 'volunteers'],
+    about: 'I started the Raleigh group in September. Software engineer, two kids, not much sleep.',
+    active: 0,
+  },
+  owen: {
+    standing: 'member',
+    interests: ['events', 'social_media'],
+    about: 'PhD student at NC State. I keep the group’s Luma page and its Instagram.',
+    active: 1,
+  },
+  priya: {
+    standing: 'trial',
+    interests: ['events', 'design'],
+    about: 'Product designer. I read about this for two years before I did anything.',
+    active: 0,
+  },
+  luis: {
+    standing: 'member',
+    interests: ['events', 'writing'],
+    about: 'Grant writer. I’ll give the speech if nobody else wants to.',
+    active: 1,
+  },
+  hannah: {
+    standing: 'member',
+    interests: ['writing', 'media'],
+    about: 'Eight years at a small paper, now comms for a food bank.',
+    active: 1,
+  },
+  marcus: {
+    standing: 'trial',
+    interests: ['flyering', 'events'],
+    about: 'I coach youth soccer in Wake Forest and have marshaled three marches.',
+    active: 0,
+  },
+  ellie: {
+    standing: 'trial',
+    interests: ['local_group', 'lawmakers'],
+    about:
+      'I live two miles from the data center site in Apex. Came to my first meetup in October.',
+    active: 3,
+  },
+  jamal: {
+    standing: 'trial',
+    interests: ['flyering'],
+    about: 'Dad of two. Weekends only.',
+    active: 0,
+  },
+  renee: {
+    standing: 'admin',
+    interests: ['events', 'volunteers'],
+    about:
+      'I look after volunteers at People for a Pause. Before this I organized tenants in Brooklyn.',
+    active: 0,
+  },
+  alex: {
+    standing: 'member',
+    interests: ['lawmakers', 'writing'],
+    about: 'Four years in a Senate office. I run Call your senators week.',
+    active: 0,
+  },
+  sofia: {
+    standing: 'trial',
+    interests: ['writing', 'social_media'],
+    about: 'Sophomore at Ohio State. I’d rather write than call.',
+    active: 5,
+  },
+}
+
 /**
  * A team or a project: each has exactly one channel, named like it, whose members are its
  * members (Spec 5.1). `managers` may post announcements and delete any message (the lead is
  * one). `oneClick`: anyone joins with one click, so its channel takes announcements only
  * (Spec 12); `count` is how many are in it, of whom `members` are those the world names.
+ * For its page: `what` it is in a word, its `description` (the first paragraph is the line on
+ * its card), a team's `town`, a project's `time`
+ * and the `team` whose project it is: whoever is not in it joins a team and a `oneClick`
+ * project with one click, and a team's project from within the team.
  */
 export type Group = {
   slug: string
   kind: 'team' | 'project'
+  what: 'Local group' | 'Collab' | 'Quest'
   name: string
+  description: string
+  town?: string
+  time?: string
+  team?: string
   lead: PersonId | null
   managers: PersonId[]
   members: PersonId[]
@@ -54,15 +210,24 @@ export const GROUPS: Group[] = [
   {
     slug: 'raleigh',
     kind: 'team',
+    what: 'Local group',
     name: 'People for a Pause Raleigh',
+    description:
+      'We meet on the first Tuesday of the month at 7, at Grace’s.\n\nUntil Dec 13 most of what we do is the rally. In January some of us start the deep canvassing training.',
+    town: 'Raleigh',
     lead: 'grace',
     managers: ['grace'],
-    members: ['grace', 'dana', 'keisha', 'owen', 'hannah', 'ellie', 'luis'],
+    members: ['grace', 'dana', 'keisha', 'owen', 'hannah', 'ellie', 'luis', 'priya', 'marcus'],
   },
   {
     slug: 'raleigh-rally',
     kind: 'project',
+    what: 'Collab',
     name: 'Raleigh rally, Dec 13',
+    description:
+      'A rally at Union Square, in front of the Capitol, on Sunday Dec 13 from 12 to 2.\n\nThe permit is for 75 people. We still need a second speaker, somebody for the supplies and someone who takes photos.',
+    time: '2–3 hours a week',
+    team: 'raleigh',
     lead: 'keisha',
     managers: ['keisha'],
     members: ['keisha', 'dana', 'owen', 'priya', 'luis', 'hannah', 'marcus'],
@@ -70,7 +235,11 @@ export const GROUPS: Group[] = [
   {
     slug: 'call-your-senators',
     kind: 'project',
+    what: 'Quest',
     name: 'Call your senators week',
+    description:
+      'From Monday Nov 30 to Sunday Dec 6 we call both of our senators’ offices and ask them to back a treaty that bans superintelligence.\n\nWith the script a call takes five minutes, and voicemail counts.',
+    time: '10 minutes',
     lead: 'alex',
     managers: ['alex', 'renee'],
     members: ['alex', 'renee', 'dana', 'keisha', 'sofia', 'grace'],
@@ -79,29 +248,165 @@ export const GROUPS: Group[] = [
   },
 ]
 
-/** The rally's tasks, from the protest template (`who`: whose it is; `due`: a day). */
+/**
+ * The rally's tasks, from the protest template (`who`: whose it is; `due`: a day; `body`: its
+ * how-to; `steps`: short lines to tick, of which the first `ticked` are; `result`: where the
+ * result of a task that is done is).
+ */
 export type Task = {
   slug: string
   title: string
   who: PersonId | null
   done: boolean
   due: string | null
+  body: string
+  steps?: string[]
+  ticked?: number
+  result?: string
 }
 
 export const RALLY_TASKS: Task[] = [
-  ['permit', 'Get the permit for Union Square', 'keisha', true, '2026-11-25'],
-  ['luma', 'Set up the Luma page', 'owen', true, '2026-11-26'],
-  ['signs', 'Order signs and a banner', 'priya', false, '2026-12-05'],
-  ['chants', 'Write chants and a short speech', 'luis', false, '2026-12-08'],
-  ['press', 'Pitch local press', 'hannah', false, '2026-11-27'],
-  ['local-groups', 'Post in local groups', 'dana', false, '2026-12-06'],
-  ['speaker', 'Find a second speaker', 'keisha', false, '2026-12-04'],
-  ['marshals', 'Recruit two marshals', 'marcus', false, '2026-12-10'],
-  ['supplies', 'Water, first aid kit, sign-in sheet', null, false, '2026-12-12'],
-  ['photos', 'Photos and video on the day', null, false, null],
-  ['recap', 'Post the recap', null, false, null],
-  ['thanks', 'Thank everyone who came', null, false, null],
-].map(([slug, title, who, done, due]) => ({ slug, title, who, done, due }) as Task)
+  {
+    slug: 'permit',
+    title: 'Get the permit for Union Square',
+    who: 'keisha',
+    done: true,
+    due: '2026-11-25',
+    body: 'Ask whoever owns the place which permit a rally needs there, and apply at least two weeks ahead. Ask what is allowed too: a megaphone, signs on sticks, a table.',
+    result: 'Approved for up to 75 people, handheld signs only. I have the paper copy.',
+  },
+  {
+    slug: 'luma',
+    title: 'Set up the Luma page',
+    who: 'owen',
+    done: true,
+    due: '2026-11-26',
+    body: 'Create the event on Luma with the time, the place and a paragraph on why we rally. Everyone who invites people sends this link.',
+    result: 'lu.ma/raleigh-pause',
+  },
+  {
+    slug: 'signs',
+    title: 'Order signs and a banner',
+    who: 'priya',
+    done: false,
+    due: '2026-12-05',
+    body: 'One sign for every third person is enough: many bring their own. Print shops want the files about a week ahead.',
+    steps: ['Get two quotes', 'Order', 'Pick them up'],
+    ticked: 2,
+  },
+  {
+    slug: 'chants',
+    title: 'Write chants and a short speech',
+    who: 'luis',
+    done: false,
+    due: '2026-12-08',
+    body: 'Six to eight chants on one page, and a speech of two minutes at most. Read both out loud before the day.',
+  },
+  {
+    slug: 'press',
+    title: 'Pitch local press',
+    who: 'hannah',
+    done: false,
+    due: '2026-11-27',
+    body: 'Write to local reporters a week before the rally and again the day before: the time, the place, and somebody they can call.',
+    steps: ['List the outlets', 'Send the pitch', 'Write again the day before'],
+    ticked: 1,
+  },
+  {
+    slug: 'local-groups',
+    title: 'Post in local groups',
+    who: 'dana',
+    done: false,
+    due: '2026-12-06',
+    body: 'Post the Luma link once in each local group you are in already: Reddit, Nextdoor, Facebook, a neighborhood list. Say who you are.',
+  },
+  {
+    slug: 'speaker',
+    title: 'Find a second speaker',
+    who: 'keisha',
+    done: false,
+    due: '2026-12-04',
+    body: 'Somebody from outside the group: a teacher, a pastor, a local official. Two minutes, like ours.',
+  },
+  {
+    slug: 'marshals',
+    title: 'Recruit two marshals',
+    who: 'marcus',
+    done: false,
+    due: '2026-12-10',
+    body: 'Marshals keep the sidewalk free and are the ones who talk to the police. They wear a vest and carry no sign.',
+  },
+  {
+    slug: 'supplies',
+    title: 'Water, first aid kit, sign-in sheet',
+    who: null,
+    done: false,
+    due: '2026-12-12',
+    body: 'Bring them on the day. The sign-in sheet is how we reach people afterwards, so bring pens that work.',
+  },
+  {
+    slug: 'photos',
+    title: 'Photos and video on the day',
+    who: null,
+    done: false,
+    due: null,
+    body: 'The crowd from far away, signs from close up, and 20 seconds of each chant. Ask before you photograph a face up close.',
+  },
+  {
+    slug: 'recap',
+    title: 'Post the recap',
+    who: null,
+    done: false,
+    due: null,
+    body: 'Within a day: how many came, three photos, what comes next.',
+  },
+  {
+    slug: 'thanks',
+    title: 'Thank everyone who came',
+    who: null,
+    done: false,
+    due: null,
+    body: 'Write to everyone on the sign-in sheet within two days, with the date of the next meetup.',
+  },
+]
+
+/**
+ * Get started, the quest everyone in the hub is in: its steps as on `main`, with "Ask the PFP
+ * team" where the step that connects Discord stood (Spec 18), optional as that one is. `done`:
+ * who has done it.
+ */
+export type Step = {
+  title: string
+  minutes: number
+  optional?: true
+  body: string
+  done: PersonId[]
+}
+
+export const GET_STARTED = {
+  slug: 'get-started',
+  name: 'Get started',
+  description: 'The first things to do in the hub.',
+  time: 'About 1 hour',
+  steps: [
+    { title: 'RSVP to an event', minutes: 5, body: '', done: ['dana', 'keisha'] },
+    {
+      title: 'Get started with local organizing',
+      minutes: 10,
+      body: '',
+      done: ['dana', 'keisha'],
+    },
+    { title: 'Find a project or a team', minutes: 15, body: '', done: ['dana', 'keisha'] },
+    { title: 'Write to your members of Congress', minutes: 2, body: '', done: ['keisha'] },
+    {
+      title: 'Ask the PFP team',
+      minutes: 2,
+      optional: true,
+      body: 'Renee looks after our volunteers. If you have a question about anything, or don’t know where to start, write to her.',
+      done: ['dana', 'keisha'],
+    },
+  ] as Step[],
+}
 
 export const REACTIONS = ['👍', '❤️', '😂', '🎉', '🙏', '👀'] as const
 export type Reaction = (typeof REACTIONS)[number]
@@ -115,7 +420,7 @@ export type HubNote =
 /**
  * A message. `conv` is a group's slug or a DM's id (`dmId`); `thread` the id of the message
  * it answers in a thread. `task`: it begins the discussion of that task of the rally (Spec 7).
- * `card`: a DM that begins with "Ask a question" names the team or project (Spec 15).
+ * `card`: a message sent from "Ask a question" names the team or project (Spec 15).
  * Mentions are written in the text as @ and a member's first name.
  */
 export type Message = {
@@ -182,7 +487,7 @@ export const MESSAGES: Message[] = [
     conv: 'raleigh-rally',
     by: 'keisha',
     at: day('11-24', '09:14'),
-    text: 'Permit came through!! Union Square, Sat Dec 13, 12 to 2. Up to 75 people, handheld signs only, nothing staked in the grass.',
+    text: 'Permit came through!! Union Square, Sun Dec 13, 12 to 2. Up to 75 people, handheld signs only, nothing staked in the grass.',
     reactions: { '🎉': ['dana', 'owen', 'priya', 'luis'], '🙏': ['hannah'] },
   },
   {
@@ -223,7 +528,7 @@ export const MESSAGES: Message[] = [
     thread: 'signs',
     by: 'dana',
     at: day('11-25', '13:10'),
-    text: 'I can host a sign making night at mine. Thu the 11th? I have a mountain of cardboard from moving',
+    text: 'I can host a sign making night at mine. Thu the 10th? I have a mountain of cardboard from moving',
     reactions: { '❤️': ['priya', 'keisha'] },
   },
   {
@@ -247,7 +552,7 @@ export const MESSAGES: Message[] = [
     conv: 'raleigh-rally',
     thread: 'signs',
     by: 'priya',
-    at: day('11-29', '17:05'),
+    at: day('11-29', '17:26'),
     text: 'Ordered, pickup Dec 9. @Dana what should the banner say? Yours at the last one was good',
   },
   {
@@ -256,7 +561,7 @@ export const MESSAGES: Message[] = [
     by: 'keisha',
     at: day('11-27', '19:12'),
     announcement: true,
-    text: 'The rally is on: Saturday Dec 13, 12:00, Union Square in front of the Capitol.\n\nBring a sign if you can, we’ll have 20. Sign making at Dana’s, Thu Dec 11 at 7.\n\nThe one ask this week: invite two people each.',
+    text: 'The rally is on: Sunday Dec 13, 12:00, Union Square in front of the Capitol.\n\nBring a sign if you can, we’ll have 20. Sign making at Dana’s, Thu Dec 10 at 7.\n\nThe one ask this week: invite two people each.',
     reactions: { '👍': ['dana', 'owen', 'luis', 'hannah'], '🎉': ['priya'] },
   },
   {
@@ -329,7 +634,7 @@ export const MESSAGES: Message[] = [
     conv: 'raleigh',
     by: 'grace',
     at: day('11-22', '20:10'),
-    text: 'Next meetup Tue Dec 2, 7pm, my place again. Mostly the rally, and who wants to do the deep canvassing training in January',
+    text: 'Next meetup Tue Dec 1, 7pm, my place again. Mostly the rally, and who wants to do the deep canvassing training in January',
     reactions: { '👍': ['owen', 'dana', 'ellie'] },
   },
   {
@@ -371,6 +676,14 @@ export const MESSAGES: Message[] = [
     text: 'fair',
   },
   {
+    id: 'marcus-in',
+    conv: 'raleigh',
+    by: 'hub',
+    at: day('11-29', '15:58'),
+    hub: { kind: 'joined', who: 'marcus' },
+    text: '',
+  },
+  {
     id: 'sheet',
     conv: 'raleigh',
     by: 'grace',
@@ -385,7 +698,7 @@ export const MESSAGES: Message[] = [
     by: 'alex',
     at: day('11-24', '12:00'),
     announcement: true,
-    text: 'Call your senators week starts Monday Dec 1. The script and both offices’ numbers are on the project page. Log your call there when you’re done, voicemail counts.',
+    text: 'Call your senators week starts Monday Nov 30. The script and both offices’ numbers are on the project page. Log your call there when you’re done, voicemail counts.',
     reactions: { '👍': ['sofia', 'grace', 'dana'] },
   },
   {
@@ -493,9 +806,19 @@ export type Notify = 'all' | 'mentions' | 'announcements'
 /**
  * The states (README, Addresses): who looks, what they read last (`seen`: per conversation,
  * or per thread by its first message's id, the time up to which they have read; what is not
- * named is read), their email settings that are not the default, and `dms`: the people they
- * have a DM page with besides those they have written with (an empty DM shows in no list).
+ * named is read) and their email settings that are not the default. The two emails the
+ * prototype shows (Spec 13): `emailed`, when the hub last sent them what had waited unread for
+ * ten minutes, and `digest`, when their last daily digest came, which is about the day before.
  */
+type State = {
+  line: string
+  me: PersonId
+  seen: Record<string, string>
+  notify: Partial<Record<string, Notify>>
+  emailed?: string
+  digest?: string
+}
+
 export const STATES = {
   member: {
     line: 'Dana, some weeks in: the Raleigh group, the rally, the national call week, three DMs, something unread of each kind.',
@@ -508,6 +831,7 @@ export const STATES = {
       [dmId('dana', 'priya')]: day('11-29', '12:00'),
     },
     notify: { 'call-your-senators': 'announcements' },
+    emailed: day('11-29', '17:36'),
   },
   lead: {
     line: 'Keisha, who leads the rally: her announcement, Marcus joining, a question from Jamal, who is in no team, and deleting any message in her channel.',
@@ -519,6 +843,8 @@ export const STATES = {
       [dmId('jamal', 'keisha')]: day('11-29', '12:00'),
     },
     notify: { 'raleigh-rally': 'all' },
+    emailed: day('11-29', '18:15'),
+    digest: day('11-29', '08:00'),
   },
   new: {
     line: 'Tom, just accepted, in no team or project: Messages is empty, and he asks Keisha about the rally.',
@@ -526,15 +852,7 @@ export const STATES = {
     seen: {},
     notify: {},
   },
-} as const satisfies Record<
-  string,
-  {
-    line: string
-    me: PersonId
-    seen: Record<string, string>
-    notify: Partial<Record<string, Notify>>
-  }
->
+} as const satisfies Record<string, State>
 
 export type StateId = keyof typeof STATES
 export const STATE_IDS = Object.keys(STATES) as StateId[]
@@ -560,7 +878,7 @@ export type Conversation = {
   /** Only managers post (Spec 12). */
   announcementsOnly: boolean
   notify: Notify
-  /** A DM begun from "Ask a question" that has no message yet: the card it starts with. */
+  /** A DM opened from "Ask a question": the team or project the next message is about. */
   card: string | null
   messages: Message[]
 }
@@ -597,8 +915,7 @@ export function viewOf(state: StateId): View {
       messages: MESSAGES.filter((message) => message.conv === group.slug),
     })
   }
-  // A DM with everyone, so that "Message" can open it anywhere (Spec 17); the new member's
-  // with the rally's lead begins with the rally's card (Spec 15).
+  // A DM with everyone, so that "Message" can open it anywhere (Spec 17).
   for (const other of Object.keys(PEOPLE) as PersonId[]) {
     if (other === id) continue
     const conv = dmId(id, other)
@@ -613,7 +930,7 @@ export function viewOf(state: StateId): View {
       manages: false,
       announcementsOnly: false,
       notify: 'mentions',
-      card: state === 'new' && other === 'keisha' ? 'raleigh-rally' : null,
+      card: null,
       messages: MESSAGES.filter((message) => message.conv === conv),
     })
   }
@@ -692,6 +1009,76 @@ export function unreadTotal(
   )
 }
 
-export function unreadConversations(view: View): number {
-  return unreadTotal(view.conversations, view.seen, view.me.id)
+/** The groups a person may ask a question about (Spec 15): those they are not in that have a lead. */
+export function askable(me: PersonId): Group[] {
+  return GROUPS.filter((group) => group.lead && !group.members.includes(me))
+}
+
+// How a message reaches someone who isn't looking (Spec 13).
+
+/**
+ * `soon`: in the one email that goes out once it has been unread for ten minutes: a DM, an
+ * announcement, a mention, a reply in a thread of one's own (one the member wrote in or was
+ * mentioned in), a task of one's own that is overdue. `digest`: in the daily digest: whatever
+ * else a channel set to "Everything" gets. Null: by no email.
+ */
+export function emailOf(
+  message: Message,
+  conversation: Conversation,
+  me: PersonId,
+): 'soon' | 'digest' | null {
+  if (message.by === me) return null
+  if (conversation.kind === 'dm' || message.announcement) return 'soon'
+  if (conversation.notify === 'announcements') return null
+  const own =
+    mentionsIn(message.text, conversation.members).includes(me) ||
+    (message.hub?.kind === 'overdue' && message.hub.who === me) ||
+    followedThreads([conversation], me).some(({ root }) => root.id === message.thread)
+  return own ? 'soon' : conversation.notify === 'all' ? 'digest' : null
+}
+
+/** A message in an email: with its conversation and, of a reply, the thread's first message. */
+export type Emailed = { message: Message; conversation: Conversation; root: Message | null }
+
+/** The messages of a time that reach a state's person by one kind of email, in the order written. */
+function emailed(view: View, kind: 'soon' | 'digest', when: (at: string) => boolean): Emailed[] {
+  return view.conversations
+    .flatMap((conversation) =>
+      conversation.messages
+        .filter(
+          (message) => when(message.at) && emailOf(message, conversation, view.me.id) === kind,
+        )
+        .map((message) => ({
+          message,
+          conversation,
+          root: conversation.messages.find((root) => root.id === message.thread) ?? null,
+        })),
+    )
+    .sort((a, b) => a.message.at.localeCompare(b.message.at))
+}
+
+/** The email a state's person got last about what had been unread for ten minutes, if any. */
+export function unreadEmail(view: View): { sent: string; items: Emailed[] } | null {
+  const { emailed: sent }: State = STATES[view.state]
+  if (!sent) return null
+  const waited = (at: string) => Date.parse(sent) - Date.parse(at)
+  const items = emailed(view, 'soon', (at) => waited(at) > 0 && waited(at) <= 10 * 60_000)
+  return { sent, items }
+}
+
+/** A state's person's last daily digest, by channel, if they get one. */
+export function digestEmail(
+  view: View,
+): { sent: string; channels: { conversation: Conversation; items: Emailed[] }[] } | null {
+  const { digest: sent }: State = STATES[view.state]
+  if (!sent) return null
+  const day = new Date(Date.parse(sent.slice(0, 10)) - 86_400_000).toISOString().slice(0, 10)
+  const items = emailed(view, 'digest', (at) => at.startsWith(day))
+  const channels = view.conversations
+    .map((conversation) => ({
+      conversation,
+      items: items.filter((item) => item.conversation === conversation),
+    }))
+    .filter((channel) => channel.items.length > 0)
+  return { sent, channels }
 }

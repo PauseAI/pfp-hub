@@ -34,6 +34,11 @@ function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / 86_400_000)
 }
 
+/** A day with its weekday: "Sat, Dec 5". */
+export function weekdayLabel(day: string): string {
+  return `${WEEKDAYS[new Date(day.slice(0, 10)).getUTCDay()].slice(0, 3)}, ${dayLabel(day)}`
+}
+
 /** The line above a day's messages: "Today", "Yesterday", "Friday", "Nov 12". */
 export function dayLine(at: string, now: string): string {
   const days = daysBetween(at, now)
@@ -64,4 +69,25 @@ export function webLink(
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
   const host = url.host.replace(/^www\./, '')
   return { href: url.href, host, text: host + url.pathname.replace(/\/$/, '') }
+}
+
+/** A distance in whole miles, never under one: "34 mi from you". */
+export function milesLabel(miles: number): string {
+  return `${Math.max(1, Math.round(miles)).toLocaleString('en-US')} mi from you`
+}
+
+/** How many people a team has: "1 member", "4 members". */
+export function membersLabel(count: number): string {
+  return count === 1 ? '1 member' : `${count} members`
+}
+
+/** When someone was last in the hub, by the days since: "Active today", "Active 3 days ago". */
+export function activeLabel(days: number): string {
+  if (days < 2) return days < 1 ? 'Active today' : 'Active yesterday'
+  return `Active ${days} days ago`
+}
+
+/** The line on a card: a description's first paragraph. */
+export function lineOf(description: string): string {
+  return description.split('\n\n')[0]
 }

@@ -65,47 +65,30 @@ export function Crumb({
 }
 
 /**
- * A page's head: the red chip, the blue title with a badge, and beside the title (on a phone
- * right below it) the page's call to action, so that both colors stand in the first screen.
- * `before` stands left of it all: a profile's initials. A `tool` page, which only leads and
- * admins get, has both in ink: no red call to action stands beside its title, and a long
- * name in blue would tip the screen.
+ * A page's head: the title in ink, with a badge, and beside it (on a phone right below it) the
+ * page's call to action. `before` stands left of it all: a profile's initials. No chip stands
+ * above a title and no title is blue, on every page as on Projects (Simon, 2026-11-29): what a
+ * chip said that the page says nowhere else is the first of the facts below it (`MetaItem`).
  */
 export function PageHead({
-  eyebrow,
   title,
   badge,
   action,
   before,
-  tool = false,
-  ink = tool,
   children,
 }: {
-  eyebrow?: ReactNode
   title: ReactNode
   badge?: ReactNode
   action?: ReactNode
   before?: ReactNode
-  tool?: boolean
-  /** The title in ink, not blue: a tool's, and Projects' (Spec 21.2). */
-  ink?: boolean
   children?: ReactNode
 }) {
   return (
     <div className="mb-7 flex items-center gap-5" data-testid="page-head">
       {before}
       <div className="min-w-0 flex-1">
-        {eyebrow && (
-          <p
-            className={`mb-2.5 inline-block rounded-tag px-2 py-[3px] text-[13px] font-extrabold tracking-[0.07em] text-paper uppercase ${tool ? 'bg-ink' : 'bg-red'}`}
-          >
-            {eyebrow}
-          </p>
-        )}
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5">
-          <h1
-            className={`flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[34px] leading-[1.05] font-black tracking-[-0.035em] sm:text-[44px] ${ink ? 'text-ink' : 'text-blue'}`}
-          >
+          <h1 className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[34px] leading-[1.05] font-black tracking-[-0.035em] text-ink sm:text-[44px]">
             {title}
             {badge}
           </h1>
@@ -124,18 +107,22 @@ export function MetaList({ children }: { children: ReactNode }) {
   )
 }
 
-export function MetaItem({ icon, children }: { icon: IconName; children: ReactNode }) {
+/**
+ * A fact. The one without an icon stands first and says what the page is, as the chip above
+ * the title did until 2026-11-29: a project's or a team's kind, a step's or a task's place.
+ */
+export function MetaItem({ icon, children }: { icon?: IconName; children: ReactNode }) {
   return (
     <li className="inline-flex items-center gap-1.5">
-      <Icon name={icon} className="text-blue" /> <span>{children}</span>
+      {icon && <Icon name={icon} className="text-blue" />} <span>{children}</span>
     </li>
   )
 }
 
 /**
  * Below a page's head: what the hub asks of the volunteer at this moment, and the one thing to
- * do about it (P 14.4; Spec 8). Like the head itself it pairs a blue title with its red
- * `action`, which stands beside the text (on a phone below it). `kind` says what the thing
+ * do about it (P 14.4; Spec 8). It pairs a blue title with its red `action`, which stands
+ * beside the text (on a phone below it). `kind` says what the thing
  * is, as a card's stamp does, and `status` beside it how far it is; `label` says in a word
  * why it is there.
  */
@@ -416,7 +403,7 @@ export function Badge({
   )
 }
 
-/** A red chip beside a title or on a card, like the one above a page's title: "Start here". */
+/** A red chip beside a title or on a card: "Start here". */
 export function Chip({ children }: { children: ReactNode }) {
   return (
     <span className="rounded-tag bg-red px-2 py-[3px] text-[13px] leading-[1.3] font-extrabold tracking-[0.07em] whitespace-nowrap text-paper uppercase">

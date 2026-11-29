@@ -15,13 +15,14 @@ import {
   type PersonId,
 } from '@/world'
 import { Icon } from '../icon'
-import type { Actions } from './app'
+import { NOTIFY } from './notify'
+import type { Actions } from './store'
 import {
   Avatar,
   BackButton,
   Composer,
   GroupMark,
-  MaybeLink,
+  PageLink,
   MessageItem,
   PaneHead,
   QuestionCard,
@@ -42,7 +43,7 @@ function useBottom(count: number) {
 }
 
 /** Messages in order, with a line above each day and a red "New" line above the first unread. */
-function MessageRun({
+export function MessageRun({
   messages,
   newSince,
   me,
@@ -92,12 +93,6 @@ function MessageRun({
       </Fragment>
     )
   })
-}
-
-const NOTIFY: Record<Notify, { short: string; long: string }> = {
-  all: { short: 'Everything', long: 'Everything' },
-  mentions: { short: 'Mentions & replies', long: 'Mentions, replies and announcements' },
-  announcements: { short: 'Announcements', long: 'Announcements only' },
 }
 
 /** Which of a channel's messages reach the member by email (Spec 13). */
@@ -189,9 +184,12 @@ export function Conversation({
         {group ? <GroupMark kind={group.kind} /> : <Avatar name={other!.name} />}
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg leading-tight font-extrabold tracking-[-0.01em] sm:text-xl">
-            <MaybeLink page={group ? groupPage(group) : personPage(other!.id)} actions={actions}>
+            <PageLink
+              page={group ? groupPage(group) : personPage(other!.id, me.id)}
+              actions={actions}
+            >
               {conversation.name}
-            </MaybeLink>
+            </PageLink>
           </h1>
           {group ? (
             <p className="truncate text-[13px] text-muted" data-testid="channel-line">

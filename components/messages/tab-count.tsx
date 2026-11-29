@@ -1,10 +1,12 @@
 'use client'
 
-import { useUnreadCount } from './unread'
+import { unreadTotal, type View } from '@/world'
+import { useMessaging } from './store'
 
 /** The number of unread conversations beside the Messages tab (Spec 8); nothing when none. */
-export function TabCount({ initial }: { initial: number }) {
-  const count = useUnreadCount(initial)
+export function TabCount({ view }: { view: View }) {
+  const { conversations, seen, me } = useMessaging(view)
+  const count = unreadTotal(conversations, seen, me.id)
   if (!count) return null
   return (
     <span

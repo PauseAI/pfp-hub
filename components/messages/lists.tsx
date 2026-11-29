@@ -17,11 +17,11 @@ import {
   type PersonId,
 } from '@/world'
 import { Icon } from '../icon'
-import type { Actions } from './app'
-import { Avatar, BackButton, Go, GroupMark, MaybeLink, PaneHead } from './parts'
+import type { Actions } from './store'
+import { Avatar, BackButton, Go, GroupMark, NewPill, PageLink, PaneHead } from './parts'
 
 /** What a list says of a message: who and what, on one line. */
-function preview(message: Message, me: PersonId): string {
+export function preview(message: Message, me: PersonId): string {
   if (message.hub) {
     const who = PEOPLE[message.hub.who].name
     if (message.hub.kind === 'joined') return `${who} joined`
@@ -253,11 +253,7 @@ export function ThreadsPane({
                 >
                   <span className="flex items-center gap-2 text-[13px] text-muted">
                     <span className="min-w-0 flex-1 truncate font-bold">{conversation.name}</span>
-                    {unread > 0 && (
-                      <span className="flex-none rounded-full bg-blue px-2 text-xs leading-5 font-extrabold text-paper">
-                        {unread} new
-                      </span>
-                    )}
+                    <NewPill count={unread} />
                   </span>
                   {task && (
                     <span className="mt-1 block font-extrabold text-blue">{task.title}</span>
@@ -295,9 +291,9 @@ export function EmptyMessages({
   wide?: boolean
 }) {
   const find = (page: string, label: string, className: string) => (
-    <MaybeLink page={page} actions={actions} className={className}>
+    <PageLink page={page} actions={actions} className={className}>
       {label}
-    </MaybeLink>
+    </PageLink>
   )
   return (
     <div

@@ -18,7 +18,9 @@ export function at(state: StateId, page = ''): string {
 
 /**
  * Messages: the list; a conversation by its `page` (a group's slug, `dm/<id>`); a thread by
- * its conversation and the id of its first message; `threads`, the member's threads.
+ * its conversation and the id of its first message; `threads`, the member's threads. A DM
+ * opened from "Ask a question" has the slug of the team or project asked about in the thread's
+ * place (`askPage`).
  */
 export function messagesPage(conversation?: string, thread?: string): string {
   if (!conversation) return 'messages'
@@ -27,16 +29,45 @@ export function messagesPage(conversation?: string, thread?: string): string {
 
 export const THREADS = 'threads'
 
-// Pages around Messages that a message links to where the prototype has them.
+/** The DM with someone. */
+export function dmPage(id: string): string {
+  return messagesPage(`dm/${id}`)
+}
 
-export function personPage(id: string): string {
-  return `people/${id}`
+/** "Ask a question" about a team or project: the DM with its lead, which starts with its card. */
+export function askPage(group: { slug: string; lead: string | null }): string {
+  return messagesPage(`dm/${group.lead}`, group.slug)
+}
+
+// The pages around Messages.
+
+export const PROJECTS = 'projects'
+export const TEAMS = 'teams'
+export const PEOPLE = 'people'
+/** One's own profile, behind the initials in the top bar. */
+export const ME = 'me'
+
+/** A person's profile: one's own is `ME`. */
+export function personPage(id: string, me: string): string {
+  return id === me ? ME : `${PEOPLE}/${id}`
 }
 
 export function groupPage(group: { kind: 'team' | 'project'; slug: string }): string {
-  return `${group.kind === 'team' ? 'teams' : 'projects'}/${group.slug}`
+  return `${group.kind === 'team' ? TEAMS : PROJECTS}/${group.slug}`
 }
 
 export function taskPage(project: string, task: string): string {
-  return `projects/${project}/tasks/${task}`
+  return `${PROJECTS}/${project}/tasks/${task}`
+}
+
+/** Get started, and its n-th step, from 1. */
+export const GET_STARTED = `${PROJECTS}/get-started`
+
+export function stepPage(number: number): string {
+  return `${GET_STARTED}/${number}`
+}
+
+/** The two emails (Spec 13), shown as pages. */
+export function emailPage(which: 'unread' | 'digest'): string {
+  return `emails/${which}`
 }

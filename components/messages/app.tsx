@@ -1,28 +1,25 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { at, BASE_PATH, messagesPage, THREADS } from '@/lib/links'
-import {
-  NOW,
-  PFP_TEAM,
-  type Conversation,
-  type Message,
-  type Notify,
-  type Reaction,
-  unreadTotal,
-  type View,
-} from '@/world'
+import { NOW, PFP_TEAM, type Conversation, type View } from '@/world'
 import { Conversation as ConversationPane, Placeholder, ThreadPane } from './conversation'
 import { ConversationList, EmptyMessages, ThreadsPane } from './lists'
 import { Toast } from './parts'
-import { setUnreadCount } from './unread'
+import { useMessaging, type Actions } from './store'
 
 /** What Messages shows at an address below `messages/`. */
 type Route =
   | { screen: 'list' }
   | { screen: 'threads' }
-  | { screen: 'conversation'; conversation: Conversation; thread: string | null }
+  | {
+      screen: 'conversation'
+      conversation: Conversation
+      thread: string | null
+      /** A DM opened from "Ask a question": the team or project asked about. */
+      about: string | null
+    }
 
 function routeOf(page: string, conversations: Conversation[]): Route {
   const rest = page.split('/').slice(1)
@@ -31,65 +28,41 @@ function routeOf(page: string, conversations: Conversation[]): Route {
   const key = dm ? `dm/${rest[1]}` : rest[0]
   const conversation = conversations.find((each) => each.page === key)
   if (!conversation) return { screen: 'list' }
-  return { screen: 'conversation', conversation, thread: dm ? null : (rest[1] ?? null) }
+  return dm
+    ? { screen: 'conversation', conversation, thread: null, about: rest[2] ?? null }
+    : { screen: 'conversation', conversation, thread: rest[1] ?? null, about: null }
 }
 
-/** What the member can do to the messages here, kept until a reload (Spec 3). */
-export type Actions = {
-  send: (conversation: Conversation, text: string, extra?: Partial<Message>) => void
-  react: (message: Message, reaction: Reaction) => void
-  edit: (message: Message, text: string) => void
-  remove: (message: Message) => void
-  report: () => void
-  go: (page: string) => void
-  /** The address of a page of Messages, for a link that `go` opens. */
-  href: (page: string) => string
-  back: (fallback: string) => void
-  setNotify: (conversation: Conversation, notify: Notify) => void
-  /** A link to a page around Messages where the prototype has it, else null. */
-  link: (page: string) => string | null
-}
-
-export function MessagesApp({
-  view,
-  start,
-  pages,
-}: {
-  view: View
-  start: string
-  pages: string[]
-}) {
+export function MessagesApp({ view, start }: { view: View; start: string }) {
   const me = view.me.id
   const pathname = usePathname()
   const page = pathname.startsWith(`/${view.state}/`)
     ? pathname.split('/').slice(2).filter(Boolean).join('/') || 'messages'
     : start
-  const [messages, setMessages] = useState<Message[]>(() =>
-    view.conversations.flatMap((conversation) => conversation.messages),
-  )
-  const [seen, setSeen] = useState(view.seen)
-  const [notify, setNotifyState] = useState<Record<string, Notify>>(() =>
-    Object.fromEntries(view.conversations.map((each) => [each.id, each.notify])),
-  )
+  const messaging = useMessaging(view)
+  const { conversations, seen, read } = messaging
   const [toast, setToast] = useState<string | null>(null)
   const hideToast = useCallback(() => setToast(null), [])
-  const [count, setCount] = useState(0)
   // How deep the member has gone within Messages: the phone's back goes back where it can.
   const depth = useRef(0)
 
-  // The conversations as they stand now: with what was sent, changed and deleted.
-  const conversations = useMemo(
-    () =>
-      view.conversations.map((conversation) => ({
-        ...conversation,
-        notify: notify[conversation.id],
-        messages: messages.filter((message) => message.conv === conversation.id),
-      })),
-    [view.conversations, messages, notify],
-  )
   const route = routeOf(page, conversations)
-  const open = route.screen === 'conversation' ? route.conversation : null
   const thread = route.screen === 'conversation' ? route.thread : null
+  // The conversation that is open. Opened from "Ask a question", it carries the card of what
+  // is asked about until a message with it is sent (Spec 15).
+  const open =
+    route.screen === 'conversation'
+      ? {
+          ...route.conversation,
+          card:
+            route.about &&
+            !route.conversation.messages.some(
+              (message) => message.by === me && message.card === route.about,
+            )
+              ? route.about
+              : null,
+        }
+      : null
 
   // What the member had read when they opened a conversation: its "New" line stands there.
   const [newSince, setNewSince] = useState<Record<string, string | undefined>>({})
@@ -101,49 +74,16 @@ export function MessagesApp({
       ...before,
       ...Object.fromEntries(keys.filter((key) => !(key in before)).map((key) => [key, seen[key]])),
     }))
-    setSeen((before) => ({ ...before, ...Object.fromEntries(keys.map((key) => [key, NOW])) }))
-  }, [open?.id, thread, seen])
-
-  const unread = unreadTotal(conversations, seen, me)
-  useEffect(() => setUnreadCount(unread), [unread])
+    read(keys)
+  }, [open?.id, thread, seen, read])
 
   const actions: Actions = {
+    ...messaging,
     send(conversation, text, extra) {
-      setCount((n) => n + 1)
-      setMessages((before) => [
-        ...before,
-        {
-          id: `sent-${count}`,
-          conv: conversation.id,
-          by: me,
-          at: NOW,
-          text,
-          // A DM begun from "Ask a question" starts with its card (Spec 15).
-          card:
-            conversation.card && conversation.messages.length === 0 ? conversation.card : undefined,
-          ...extra,
-        },
-      ])
-    },
-    react(message, reaction) {
-      setMessages((before) =>
-        before.map((each) => {
-          if (each.id !== message.id) return each
-          const who = each.reactions?.[reaction] ?? []
-          const next = who.includes(me) ? who.filter((id) => id !== me) : [...who, me]
-          return { ...each, reactions: { ...each.reactions, [reaction]: next } }
-        }),
-      )
-    },
-    edit(message, text) {
-      setMessages((before) =>
-        before.map((each) => (each.id === message.id ? { ...each, text, edited: true } : each)),
-      )
+      messaging.send(conversation, text, { card: conversation.card ?? undefined, ...extra })
     },
     remove(message) {
-      setMessages((before) =>
-        before.filter((each) => each.id !== message.id && each.thread !== message.id),
-      )
+      messaging.remove(message)
       if (thread === message.id && open) actions.go(messagesPage(open.page))
       setToast('Message deleted.')
     },
@@ -162,17 +102,16 @@ export function MessagesApp({
         window.history.replaceState(null, '', BASE_PATH + at(view.state, fallback))
       }
     },
-    setNotify(conversation, value) {
-      setNotifyState((before) => ({ ...before, [conversation.id]: value }))
-    },
     href: (target) => BASE_PATH + at(view.state, target),
-    link: (target) => (pages.includes(target) ? at(view.state, target) : null),
+    link: (target) => at(view.state, target),
   }
 
   // The list: the conversations that have a message, and the one open.
   const listed = conversations.filter(
     (conversation) =>
-      conversation.kind !== 'dm' || conversation.messages.length > 0 || conversation === open,
+      conversation.kind !== 'dm' ||
+      conversation.messages.length > 0 ||
+      conversation.id === open?.id,
   )
   const nothing = listed.length === 0
   const pfpTeam = conversations.find((each) => each.other?.id === PFP_TEAM)!

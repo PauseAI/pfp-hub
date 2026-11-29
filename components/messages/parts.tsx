@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { button, Stamp, textLink } from '@/components/ui'
 import { clockLabel, dayLabel, firstNameOf, initialsOf, webLink } from '@/lib/format'
-import { groupPage, personPage, taskPage } from '@/lib/links'
+import { dmPage, groupPage, personPage, taskPage } from '@/lib/links'
 import {
   GROUPS,
   mentionsIn,
@@ -17,7 +17,7 @@ import {
   type PersonId,
 } from '@/world'
 import { Icon, type IconName } from '../icon'
-import type { Actions } from './app'
+import type { Actions } from './store'
 
 // The pieces of Messages: a person's circle, a message with its menu, the box to write in.
 
@@ -44,6 +44,19 @@ export function GroupMark({ kind, size = 36 }: { kind: 'team' | 'project'; size?
       <Icon name={kind === 'team' ? 'users' : 'flag'} />
     </span>
   )
+}
+
+/** "2 new", as a blue pill: beside a thread under Threads and a channel on its group's page. */
+export function NewPill({ count }: { count: number }) {
+  return count > 0 ? (
+    <span
+      className="inline-flex flex-none gap-[0.3em] rounded-full bg-blue px-2 text-xs leading-5 font-extrabold text-paper"
+      data-testid="new-pill"
+    >
+      <span>{count}</span>
+      <span>new</span>
+    </span>
+  ) : null
 }
 
 /** A link within Messages: a real address, opened without loading a page. */
@@ -80,8 +93,8 @@ export function Go({
   )
 }
 
-/** A link to a page around Messages where the prototype has it; else the words alone. */
-export function MaybeLink({
+/** A link to a page around Messages: a person, a team, a project, a task. */
+export function PageLink({
   page,
   actions,
   className = '',
@@ -92,13 +105,10 @@ export function MaybeLink({
   className?: string
   children: ReactNode
 }) {
-  const href = actions.link(page)
-  return href ? (
-    <Link href={href} className={`${className} hover:underline`}>
+  return (
+    <Link href={actions.link(page)} className={`${className} hover:underline`}>
       {children}
     </Link>
-  ) : (
-    <span className={className}>{children}</span>
   )
 }
 
@@ -169,28 +179,30 @@ export function RichText({ text, members }: { text: string; members: Person[] })
 export function HubLine({
   message,
   conversation,
+  me,
   actions,
 }: {
   message: Message
   conversation: Conversation
+  me: Person
   actions: Actions
 }) {
   const note = message.hub!
   const who = PEOPLE[note.who]
   const task = 'task' in note ? RALLY_TASKS.find((each) => each.slug === note.task)! : null
   const taskLink = task && (
-    <MaybeLink page={taskPage(conversation.id, task.slug)} actions={actions} className="font-bold">
+    <PageLink page={taskPage(conversation.id, task.slug)} actions={actions} className="font-bold">
       {task.title}
-    </MaybeLink>
+    </PageLink>
   )
   const [icon, line]: [IconName, ReactNode] =
     note.kind === 'joined'
       ? [
           'join',
           <>
-            <MaybeLink page={personPage(note.who)} actions={actions} className="font-bold">
+            <PageLink page={personPage(note.who, me.id)} actions={actions} className="font-bold">
               {who.name}
-            </MaybeLink>{' '}
+            </PageLink>{' '}
             joined from {who.town}.
           </>,
         ]
@@ -237,9 +249,9 @@ export function QuestionCard({ slug, actions }: { slug: string; actions: Actions
       <GroupMark kind={group.kind} size={34} />
       <div className="min-w-0">
         <p className="text-[13px] font-bold text-muted">Question about</p>
-        <MaybeLink page={groupPage(group)} actions={actions} className="font-extrabold">
+        <PageLink page={groupPage(group)} actions={actions} className="font-extrabold">
           {group.name}
-        </MaybeLink>
+        </PageLink>
       </div>
     </div>
   )
@@ -249,8 +261,9 @@ export function QuestionCard({ slug, actions }: { slug: string; actions: Actions
  * One message: its author and time (left out when it follows the same author's), its text,
  * its reactions, and, in a channel, its thread's replies. Its menu holds the reactions,
  * "Reply in thread", Edit and Delete for its author, Delete for whoever manages the channel,
- * and Report (Spec 9, 14). An announcement stands out (Spec 11); the first message of a
- * task's discussion is headed by the task (Spec 7).
+ * "Message" its author (Spec 17) and Report (Spec 9, 14). An announcement stands out (Spec
+ * 11); the first message of a task's discussion is headed by the task (Spec 7), but on the
+ * task's own page (`onTask`).
  */
 export function MessageItem({
   message,
@@ -260,6 +273,7 @@ export function MessageItem({
   follows = false,
   replies,
   inThread = false,
+  onTask = false,
 }: {
   message: Message
   conversation: Conversation
@@ -268,16 +282,18 @@ export function MessageItem({
   follows?: boolean
   replies?: { count: number; unread: number; last: Message; who: PersonId[] }
   inThread?: boolean
+  onTask?: boolean
 }) {
   // Where the menu opens: below its button, or above it in the window's lower half.
   const [menu, setMenu] = useState<CSSProperties | null>(null)
   const [editing, setEditing] = useState(false)
   if (message.hub)
-    return <HubLine message={message} conversation={conversation} actions={actions} />
+    return <HubLine message={message} conversation={conversation} me={me} actions={actions} />
   const author = PEOPLE[message.by as PersonId]
   const mine = message.by === me.id
   const channel = conversation.kind !== 'dm'
-  const task = message.task ? RALLY_TASKS.find((each) => each.slug === message.task)! : null
+  const task =
+    message.task && !onTask ? RALLY_TASKS.find((each) => each.slug === message.task)! : null
   const threadPage = `${conversation.page}/${message.id}`
   const reactions = Object.entries(message.reactions ?? {}).filter(([, who]) => who.length > 0)
   const body = (
@@ -306,17 +322,21 @@ export function MessageItem({
     >
       <div className="w-9 flex-none">
         {!follows && (
-          <MaybeLink page={personPage(message.by)} actions={actions}>
+          <PageLink page={personPage(message.by, me.id)} actions={actions}>
             <Avatar name={author.name} />
-          </MaybeLink>
+          </PageLink>
         )}
       </div>
       <div className="min-w-0 flex-1 pr-7">
         {!follows && (
           <p className="flex flex-wrap items-baseline gap-x-2">
-            <MaybeLink page={personPage(message.by)} actions={actions} className="font-extrabold">
+            <PageLink
+              page={personPage(message.by, me.id)}
+              actions={actions}
+              className="font-extrabold"
+            >
               {author.name}
-            </MaybeLink>
+            </PageLink>
             <span className="text-[13px] text-muted">{clockLabel(message.at)}</span>
           </p>
         )}
@@ -326,13 +346,13 @@ export function MessageItem({
             data-testid="task-head"
           >
             <Stamp tone="blue">Task</Stamp>
-            <MaybeLink
+            <PageLink
               page={taskPage(conversation.id, task.slug)}
               actions={actions}
               className="font-extrabold"
             >
               {task.title}
-            </MaybeLink>
+            </PageLink>
           </p>
         )}
         {message.announcement ? (
@@ -445,6 +465,11 @@ export function MessageItem({
           {(mine || (channel && conversation.manages)) && (
             <MenuItem icon="trash" onClick={() => actions.remove(message)} danger>
               Delete
+            </MenuItem>
+          )}
+          {!mine && channel && (
+            <MenuItem icon="message" onClick={() => actions.go(dmPage(message.by))}>
+              Message {firstNameOf(author.name)}
             </MenuItem>
           )}
           {!mine && (
