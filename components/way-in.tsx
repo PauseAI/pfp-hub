@@ -20,12 +20,13 @@ export const ANSWERS_NOTICE =
  * The application's questions (P 11.1 to 11.5), filled in with what the person's row holds:
  * the onboarding's answers of before v2 (its question of work is "Something else": Spec 11),
  * or what they sent before. Every one needs an answer but those that say "(optional)": the
- * experience is one of them (Spec 7). That a tag is picked, the browser cannot ask for.
- * Whether someone has been to an event, and to which, and how they heard about us (optional;
- * Simon, 2026-11-30) are for whoever reviews the application, and show on no profile: only the
- * application asks them (`application`), and the form of one's profile, like the questions for
- * whoever is in the hub without their answers, asks the others alone (P 20). Of a form that
- * came back unsaved (`kept`), as it was sent.
+ * experience is one of them (Spec 7). That a tag is picked, the browser cannot ask for, nor
+ * the line below "Other", which is hidden until "Other" is picked: the action does
+ * (`hasAnswers`). Whether someone has been to an event, and to which, and how they heard about
+ * us (Simon, 2026-11-30) are for whoever reviews the application, and show on no profile: only
+ * the application asks them (`application`), and the form of one's profile, like the questions
+ * for whoever is in the hub without their answers, asks the others alone (P 20). Of a form
+ * that came back unsaved (`kept`), as it was sent.
  */
 export function ApplicationFields({
   person,
@@ -97,7 +98,6 @@ export function ApplicationFields({
               legend="How did you hear about us?"
               tags={HEARD_FROM}
               picked={person.heardFrom}
-              optional
               testId="heard"
             />
             <div className="hidden group-has-[[value=other]:checked]/heard:block">
@@ -105,7 +105,6 @@ export function ApplicationFields({
                 name="heard-other"
                 label="Where?"
                 defaultValue={person.heardFromOther ?? ''}
-                optional
               />
             </div>
           </div>

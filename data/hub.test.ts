@@ -142,7 +142,14 @@ const ago = (days: number) => new Date(Date.now() - days * DAY)
 
 const ANSWERS: Pick<
   Answers,
-  'about' | 'whyAiRisk' | 'interests' | 'experience' | 'hours' | 'beenToEvent'
+  | 'about'
+  | 'whyAiRisk'
+  | 'interests'
+  | 'experience'
+  | 'hours'
+  | 'beenToEvent'
+  | 'heardFrom'
+  | 'heardFromOther'
 > = {
   about: 'About me',
   whyAiRisk: 'Why I care',
@@ -150,6 +157,8 @@ const ANSWERS: Pick<
   experience: 'None',
   hours: 'from_2_to_5',
   beenToEvent: false,
+  heardFrom: ['dont_remember'],
+  heardFromOther: null,
 }
 
 const fresh = async (person: Person) => (await getPerson(person.id))!
@@ -697,11 +706,19 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
 
   it('makes an application that waits, once every answer it requires is there', async () => {
     expect(await applyToHub(applicant)).toBe(false)
-    // Every answer but the experience, which is optional (Spec 7).
-    const required = ['about', 'whyAiRisk', 'interests', 'hours', 'beenToEvent'] as const
-    for (const missing of required) {
-      const answers = { ...ANSWERS, interests: ['flyering'], [missing]: null }
-      if (missing === 'interests') answers.interests = []
+    // Every answer but the experience, which is optional (Spec 7); of how they heard about us
+    // at least one, and with "Other" its line (Simon, 2026-11-30).
+    const lacking: [string, Partial<Answers>][] = [
+      ['about', { about: null }],
+      ['whyAiRisk', { whyAiRisk: null }],
+      ['interests', { interests: [] }],
+      ['hours', { hours: null }],
+      ['beenToEvent', { beenToEvent: null }],
+      ['heardFrom', { heardFrom: [] }],
+      ['the line of "Other"', { heardFrom: ['friend', 'other'], heardFromOther: null }],
+    ]
+    for (const [missing, change] of lacking) {
+      const answers = { ...ANSWERS, ...change }
       await prisma.user.update({ where: { id: applicant.id }, data: answers })
       // The page asks `hasAnswers`, the write its own filter: the two say the same.
       expect(hasAnswers(answers), missing).toBe(false)
@@ -709,7 +726,7 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
     }
     await prisma.user.update({
       where: { id: applicant.id },
-      data: { ...ANSWERS, experience: null },
+      data: { ...ANSWERS, experience: null, heardFrom: ['other'], heardFromOther: 'A newsletter' },
     })
     expect(hasAnswers(await fresh(applicant))).toBe(true)
     expect(await applyToHub(applicant)).toBe(true)

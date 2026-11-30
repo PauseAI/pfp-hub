@@ -41,9 +41,10 @@ export type Interest = keyof typeof INTERESTS
 
 /**
  * How somebody heard about us (Simon, 2026-11-30), in the application's order: asked there
- * alone, and for the core team, on no profile, as whether they have been to an event is.
- * `users.heard_from` holds the keys; "Other" opens a line of its own (`heardFromOther`). A key
- * that is no longer here shows nowhere.
+ * alone, and for the core team, on no profile, as whether they have been to an event is. At
+ * least one is picked, "I don’t remember" if nothing else (`hasAnswers`). `users.heard_from`
+ * holds the keys; "Other" opens a line of its own (`heardFromOther`). A key that is no longer
+ * here shows nowhere.
  */
 export const HEARD_FROM = {
   friend: 'A friend or someone I know',
@@ -54,6 +55,7 @@ export const HEARD_FROM = {
   social_media: 'Social media',
   news: 'News, a podcast or a video',
   other: 'Other',
+  dont_remember: 'I don’t remember',
 } as const
 export type HeardFrom = keyof typeof HEARD_FROM
 
@@ -77,19 +79,25 @@ export type Answers = {
   hours: Hours | null
   beenToEvent: boolean | null
   whichEvent: string | null
-  /** "How did you hear about us?", optional (Simon, 2026-11-30), and the line of "Other". */
+  /** "How did you hear about us?" (Simon, 2026-11-30), and the line of "Other". */
   heardFrom: HeardFrom[]
   heardFromOther: string | null
 }
 
 /**
  * Whether a profile has the answers the application requires (P 11.8): all but "Something
- * else", the experience (Spec 7), which event and how they heard about us.
+ * else", the experience (Spec 7) and which event; of how they heard about us at least one,
+ * and with "Other" its line (Simon, 2026-11-30). `ANSWERED` in data/hub.ts says the same.
  */
 export function hasAnswers(
-  person: Pick<Answers, 'about' | 'whyAiRisk' | 'hours' | 'beenToEvent'> & { interests: string[] },
+  person: Pick<Answers, 'about' | 'whyAiRisk' | 'hours' | 'beenToEvent' | 'heardFromOther'> & {
+    interests: string[]
+    heardFrom: string[]
+  },
 ): boolean {
-  return hasProfile(person) && person.beenToEvent !== null
+  const heard = person.heardFrom
+  const told = heard.length > 0 && (!heard.includes('other') || person.heardFromOther !== null)
+  return hasProfile(person) && person.beenToEvent !== null && told
 }
 
 /**
@@ -116,15 +124,17 @@ export function readSought(value: unknown): string {
 /**
  * The application's form (P 11), as far as it was filled in: what is missing or unsound is
  * null. `hasAnswers` says whether it is complete. "Something else", which event and the line
- * of "Other" are one line each, the last two only where "Yes" and "Other" are picked. Every
- * answer as long as it is (since 2026-11-29: before, one that was longer than 2,000
- * characters, or an event's name than 200, was dropped).
+ * of "Other" are one line each, the last two only where "Yes" and "Other" are picked. "I don’t
+ * remember" stays only where nothing else of how they heard about us is picked. Every answer
+ * as long as it is (since 2026-11-29: before, one that was longer than 2,000 characters, or an
+ * event's name than 200, was dropped).
  */
 export function readAnswers(form: FormData): Answers {
   const hours = oneLine(form.get('hours'))
   const event = oneLine(form.get('event'))
   const picked = form.getAll('interests').map(oneLine)
   const heard = form.getAll('heard').map(oneLine)
+  const heardFrom = (Object.keys(HEARD_FROM) as HeardFrom[]).filter((key) => heard.includes(key))
   const text = (field: string) => lines(form.get(field)) || null
   const line = (field: string) => oneLine(form.get(field)) || null
   return {
@@ -136,7 +146,8 @@ export function readAnswers(form: FormData): Answers {
     hours: Object.hasOwn(HOURS, hours) ? (hours as Hours) : null,
     beenToEvent: event === 'yes' ? true : event === 'no' ? false : null,
     whichEvent: event === 'yes' ? line('which-event') : null,
-    heardFrom: (Object.keys(HEARD_FROM) as HeardFrom[]).filter((key) => heard.includes(key)),
+    heardFrom:
+      heardFrom.length > 1 ? heardFrom.filter((key) => key !== 'dont_remember') : heardFrom,
     heardFromOther: heard.includes('other') ? line('heard-other') : null,
   }
 }

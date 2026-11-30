@@ -14,8 +14,9 @@ import { requireInHub, requirePerson } from '@/lib/session'
  * Apply, of the application to join the hub (Spec 7; P 11), and Save, of the same questions
  * but those on events and how they heard about us, for whoever is in the hub without their
  * answers (Spec 8; `hasProfile`). The answers are the profile, so what was filled in is saved
- * either way: a form that comes back for what the browser could not ask for (a tag to pick)
- * has lost nothing, its box to commit included, which the address it comes back to carries.
+ * either way: a form that comes back for what the browser could not ask for (a tag to pick,
+ * the line below "Other") has lost nothing, its box to commit included, which the address it
+ * comes back to carries.
  * Complete, with its box ticked, the application waits from here on, and the admins are told
  * after the response.
  */

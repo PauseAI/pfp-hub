@@ -32,7 +32,7 @@ const application = {
 function applicationForm(
   fields: Record<string, string>,
   interests = ['writing', 'flyering'],
-  heard: string[] = [],
+  heard = ['friend'],
 ) {
   const data = form(fields)
   for (const interest of interests) data.append('interests', interest)
@@ -128,10 +128,10 @@ describe('readAnswers', () => {
     expect(hasAnswers(no)).toBe(true)
   })
 
-  it('needs nothing of how they heard about us, and keeps the line of "Other" only with it', () => {
-    const none = readAnswers(applicationForm({ ...application, 'heard-other': 'Reddit' }))
+  it('needs how they heard about us, with "Other" its line, which it keeps only with it', () => {
+    const none = readAnswers(applicationForm({ ...application, 'heard-other': 'Reddit' }, [], []))
     expect(none).toMatchObject({ heardFrom: [], heardFromOther: null })
-    expect(hasAnswers(none)).toBe(true)
+    expect(hasAnswers(readAnswers(applicationForm(application, undefined, [])))).toBe(false)
     const picked = readAnswers(
       applicationForm({ ...application, 'heard-other': ' ' }, undefined, [
         'toString',
@@ -141,6 +141,20 @@ describe('readAnswers', () => {
       ]),
     )
     expect(picked).toMatchObject({ heardFrom: ['pauseai', 'other'], heardFromOther: null })
+    expect(hasAnswers(picked)).toBe(false)
+    const where = readAnswers(
+      applicationForm({ ...application, 'heard-other': ' Reddit ' }, undefined, ['other']),
+    )
+    expect(where).toMatchObject({ heardFrom: ['other'], heardFromOther: 'Reddit' })
+    expect(hasAnswers(where)).toBe(true)
+  })
+
+  it('keeps "I don’t remember" only where nothing else of how they heard about us is', () => {
+    const alone = readAnswers(applicationForm(application, undefined, ['dont_remember']))
+    expect(alone).toMatchObject({ heardFrom: ['dont_remember'] })
+    expect(hasAnswers(alone)).toBe(true)
+    const beside = readAnswers(applicationForm(application, undefined, ['dont_remember', 'news']))
+    expect(beside).toMatchObject({ heardFrom: ['news'] })
   })
 })
 

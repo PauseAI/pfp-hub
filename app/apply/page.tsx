@@ -60,7 +60,7 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
           answers={
             inside
               ? 'what you answer here'
-              : 'what you answer here, except on our events and how you heard about us'
+              : 'your answers here, except how you heard about us and whether you’ve been to our events'
           }
         />
         <FormActions>

@@ -88,7 +88,7 @@ export type Person = {
   /** "Something else", below the interests. */
   other?: string
   event?: string
-  /** How they heard about us, which the application asks, optionally, and the line of "Other". */
+  /** How they heard about us, which the application asks, and the line of "Other". */
   heard?: HeardFrom[]
   heardOther?: string
   /** Their Discord name, once they have connected: Get started's last step, which is optional. */
