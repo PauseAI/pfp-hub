@@ -863,6 +863,15 @@ describe('rules 11 and 48: admins make a member a group’s lead in its Manage (
     })
   })
 
+  it('makes a member the lead of a project that kept its lead when it came to be joined with one click', async () => {
+    // The quests that took applications, since 2026-11-30.
+    const kept = await createGroup({ byApplication: false, slug: 'newspapers', leadId: lead.id })
+    await createMembership(lead.id, kept.id, 'member')
+    await createMembership(helper.id, kept.id, 'member')
+    expect(await setLead(admin, kept.id, helper.id)).toBe(true)
+    expect(await row(kept)).toMatchObject({ leadId: helper.id })
+  })
+
   it('makes nobody the lead of what has none, of a template, nor whoever is no member; and lets nobody else', async () => {
     // A project anybody joins, a quest nobody joins: no lead.
     expect(await setLead(admin, merch.id, helper.id)).toBe(false)

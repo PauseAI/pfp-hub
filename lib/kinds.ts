@@ -84,7 +84,9 @@ export type Joining = { kind: GroupKind; byApplication: boolean; enrolls: Enroll
  * Whether it has a lead, whom admins name: a team but a local community, and a project joined
  * by application. So a local group (joined with one click since 2026-11-28), a national team
  * and a project by application have one; a local community, a project anybody joins, a quest
- * nobody joins and the vacancy, whose applications the core team reviews, have none.
+ * nobody joins and the vacancy, whose applications the core team reviews, have none. A quest
+ * that took applications kept its lead when it came to be joined with one click (2026-11-30),
+ * whom admins still change in Manage (`setLead`).
  */
 export function hasLead({ kind, byApplication }: Pick<Joining, 'kind' | 'byApplication'>): boolean {
   if (isTeam(kind)) return kind !== 'local_community'
