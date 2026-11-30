@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   activeLabel,
+  clockLabel,
+  dayIn,
+  dayLine,
   eventDayLabel,
   firstNameOf,
   greetingNameOf,
@@ -194,5 +197,36 @@ describe('days', () => {
     expect(eventDayLabel('2026-11-27', '2026-11-25')).toBe('Fri, Nov 27')
     expect(eventDayLabel('2099-12-31', '2026-11-25')).toBe('Thu, Dec 31, 2099')
     expect(eventDayLabel('2027-01-04', '2026-12-30')).toBe('Mon, Jan 4, 2027')
+  })
+})
+
+describe('when a message was written (the vault\'s project ",implement messaging in the hub", Spec 15)', () => {
+  // Nov 30, 2026, 01:30 in the East, where it is still Nov 29 on the Pacific.
+  const at = new Date('2026-11-30T06:30:00Z')
+
+  it('says the hour by the reader’s clock', () => {
+    // Between the minutes and AM a narrow space that does not break.
+    expect(clockLabel(at, 'America/New_York')).toMatch(/^1:30\sAM$/)
+    expect(clockLabel(at, 'America/Los_Angeles')).toMatch(/^10:30\sPM$/)
+    expect(clockLabel(new Date('2026-11-30T17:05:00Z'), 'America/Chicago')).toMatch(/^11:05\sAM$/)
+  })
+
+  it('knows which day that is where the reader is', () => {
+    expect(dayIn(at, 'America/New_York')).toBe('2026-11-30')
+    expect(dayIn(at, 'America/Los_Angeles')).toBe('2026-11-29')
+  })
+
+  it('names a day above its messages: today, yesterday, a weekday within the week, then its date', () => {
+    const today = '2026-11-30'
+    expect(dayLine('2026-11-30', today)).toBe('Today')
+    expect(dayLine('2026-11-29', today)).toBe('Yesterday')
+    expect(dayLine('2026-11-28', today)).toBe('Saturday')
+    expect(dayLine('2026-11-24', today)).toBe('Tuesday')
+    expect(dayLine('2026-11-23', today)).toBe('Nov 23')
+    expect(dayLine('2026-03-08', today)).toBe('Mar 8')
+    expect(dayLine('2025-12-31', today)).toBe('Dec 31, 2025')
+    // Across the night in which the clocks change, a day is a day.
+    expect(dayLine('2026-11-01', '2026-11-02')).toBe('Yesterday')
+    expect(dayLine('2026-03-07', '2026-03-09')).toBe('Saturday')
   })
 })

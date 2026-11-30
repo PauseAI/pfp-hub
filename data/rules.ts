@@ -1,4 +1,5 @@
 import type { Group, MembershipStatus, Prisma } from '@/generated/prisma/client'
+import { env } from '@/lib/env'
 import { isProject, PROJECTS, TEAMS, type Joining } from '@/lib/kinds'
 import type { Person } from './people'
 
@@ -332,6 +333,26 @@ import type { Person } from './people'
  *     town's area, not at its ZIP code, which of an older one is its creator's; and nobody is
  *     told their district, which a ZIP code does not say.
  *
+ * Messaging (data/messages.ts; the vault's project ",implement messaging in the hub", whose Spec
+ * is "M N" here and in messaging's code), tested in messages.test.ts:
+ *
+ * 55. Messaging is for whoever is in the hub (22) and has it by its switch (M 3, 34; lib/env.ts,
+ *     `MESSAGING`): off, nobody; some, the admins and the accounts that `MESSAGING_FOR` names by
+ *     their addresses; everyone, everyone in the hub. To anybody else every function of
+ *     data/messages.ts gives nothing and changes nothing, whatever else they are: a member of
+ *     the group, its lead, an admin who is not in the hub. It is asked with every read and
+ *     every write, and nobody counts as being in a conversation who has none.
+ * 56. A team and a project that people are members of has a channel (M 4): no template, not the
+ *     vacancy, not a quest nobody joins. It is read and written in by whoever reads what its
+ *     group keeps for members (3): its members, its lead, and whoever manages it (5, 29, 39),
+ *     and by nobody else; a hidden group's (14) by whoever manages it alone. It stands in the
+ *     list of its group's members and of its lead (M 4.1), and in no list of whoever manages
+ *     the group without being in it, who opens it at its address all the same (M 4.2). Whoever
+ *     leaves the group or is removed is out at once; what they wrote stays, under their name,
+ *     as it does of whoever is taken out of the hub (M 4.4). In the channel of a project that
+ *     has ended nobody sends: it leaves the lists, and still opens (M 4.5). A channel goes with
+ *     its group (11), and what somebody wrote with their account (20; M 6).
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).
@@ -390,6 +411,25 @@ export function vetted(person: Pick<Person, 'standing'>): boolean {
 /** Rules 5 and 22: an admin who is in the hub, as every admin is (`npm run sign-in-link`). */
 export function isAdmin(person: Pick<Person, 'standing' | 'isAdmin'>): boolean {
   return inHub(person) && person.isAdmin
+}
+
+/**
+ * Rule 55: whether the person has messaging: they are in the hub, and its switch (lib/env.ts)
+ * stands at everyone, or at some and they are an admin or one of the accounts it names.
+ */
+export function hasMessaging(person: Pick<Person, 'standing' | 'isAdmin' | 'email'>): boolean {
+  if (!inHub(person)) return false
+  const { messaging } = env
+  if (messaging === 'some') return person.isAdmin || env.messagingFor.includes(person.email)
+  return messaging === 'everyone'
+}
+
+/** The same as a filter on people: nobody passes it while messaging is off. */
+export function withMessaging(): Prisma.UserWhereInput {
+  const { messaging } = env
+  if (messaging === 'everyone') return IN_HUB
+  if (messaging === 'off') return { id: { in: [] } }
+  return { ...IN_HUB, OR: [{ isAdmin: true }, { email: { in: env.messagingFor } }] }
 }
 
 /** Rule 14: a group that is not hidden, nor a project of a team that is. */

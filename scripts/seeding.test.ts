@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { getChannel, listChannels } from '@/data/messages'
 import { prisma } from '@/data/prisma'
 import { CAST, emailOf, roleId, seed } from './seeding'
-import { PEOPLE, type PersonKey } from './world'
+import { MESSAGES, PEOPLE, type PersonKey } from './world'
 
 // The seed (the project ",create hub v2", Spec 22) has someone to sign in as for every state:
 // held here, so that an item that changes the schema or the world keeps each of them in theirs.
@@ -296,6 +297,45 @@ describe('the seed', () => {
     expect(press.id).toBe(roleId('comms', 'Press officer'))
     expect(press.id).toBe('comms-press-officer')
     expect(await prisma.group.count({ where: { roles: { some: {} } } })).toBe(2)
+  })
+
+  it('has conversations in the channels of teams and projects, each message by somebody who may write there', async () => {
+    await seed()
+    expect(await prisma.message.count()).toBe(MESSAGES.length)
+    const channels = new Set(MESSAGES.map((message) => message.in))
+    expect(await prisma.conversation.count()).toBe(channels.size)
+    for (const slug of channels) {
+      const { id } = await prisma.group.findUniqueOrThrow({ where: { slug } })
+      const written = MESSAGES.filter((message) => message.in === slug)
+      for (const key of new Set(written.map(({ by }) => by))) {
+        // Rule 56: in it, or managing its group.
+        const channel = await getChannel(await person(key), id)
+        expect(channel, `${key} in ${slug}`).not.toBeNull()
+        // In the order of the world, all of them in the past.
+        expect(channel!.messages.map(({ text }) => text)).toEqual(written.map(({ text }) => text))
+        expect(channel!.messages.every(({ at }) => at.getTime() < Date.now())).toBe(true)
+      }
+    }
+    // Laura, some weeks in: two teams and four projects (not the team she waits on); the
+    // rally's lead of the prototype is her in Movie night, which she created.
+    const laura = await person('laura')
+    expect((await listChannels(laura)).map(({ name }) => name).sort()).toEqual([
+      'A talk for churches and civic clubs',
+      'Asheville for a Pause',
+      'Comms team',
+      'Meet your representative',
+      'Movie night',
+      'Newsletter',
+    ])
+    // Marcus, just accepted, and Renee, the admin, are in none; Renee wrote in one she manages.
+    for (const key of ['marcus', 'renee'] as const) {
+      expect(await listChannels(await person(key))).toEqual([])
+    }
+    const renee = await person('renee')
+    expect(await prisma.message.count({ where: { authorId: renee.id } })).toBe(1)
+    // One message follows its author's own within minutes: it stands without their name.
+    const movie = MESSAGES.filter((message) => message.in === 'movie-night')
+    expect(movie.some(({ by }, index) => index > 0 && movie[index - 1].by === by)).toBe(true)
   })
 
   it('has feedback of every kind, one resolved, and the announcement of something still ahead', async () => {

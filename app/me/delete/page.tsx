@@ -4,14 +4,16 @@ import { FormActions, FormCard } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { button, Crumb, PageHead, quietAction } from '@/components/ui'
 import { ownAccount } from '@/data/deletion'
-import { inHub } from '@/data/rules'
+import { hasMessaging, inHub } from '@/data/rules'
 import { requirePerson } from '@/lib/session'
 import { deleteAccount } from '../actions'
 
 // Deleting your own account (rule 20), from your profile, and before acceptance from the foot
 // of the way in (the project ",create hub v2", Spec 6): what goes, that the newsletter stays
 // (it has its own way out), and the button that does it. An admin or a lead is told why it
-// cannot be done yet, and how to get there.
+// cannot be done yet, and how to get there. For whoever has messaging (rule 55), what goes
+// names what they wrote in Messages too (the vault's project ",implement messaging in the
+// hub", Spec 6).
 export default async function DeleteAccountPage({ searchParams }: PageProps<'/me/delete'>) {
   const person = await requirePerson()
   const account = await ownAccount(person)
@@ -51,9 +53,13 @@ export default async function DeleteAccountPage({ searchParams }: PageProps<'/me
           }
           testId="delete-form"
         >
-          <p>
+          <p data-testid="delete-what">
             This deletes everything the hub has about you: your profile, your applications, the
-            teams and projects you’re in, and your progress. You can’t undo it.
+            teams and projects you’re in,{' '}
+            {hasMessaging(person)
+              ? 'your progress, and what you wrote in Messages'
+              : 'and your progress'}
+            . You can’t undo it.
           </p>
           <p data-testid="delete-newsletter">
             You stay on our newsletter. To leave it, use the unsubscribe link in any of its emails.

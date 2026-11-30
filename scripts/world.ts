@@ -1229,6 +1229,286 @@ export const PROJECTS: readonly Project[] = [
 ]
 
 /**
+ * A message in the channel of the team or project at `in` (the vault's project ",implement
+ * messaging in the hub", Spec 29), by one of its people, or by somebody who manages it without
+ * being in it. `at`: so many days ago, at that hour of the clock in the East; or, of what was
+ * written today, so many minutes ago.
+ */
+export type Message = {
+  in: string
+  by: PersonKey
+  at: readonly [days: number, clock: string] | number
+  text: string
+}
+
+// The conversations (Spec 29): the messaging prototype's, written onto the seed's own people
+// and groups, which are not the prototype's. The Asheville group's channel stands for its
+// Raleigh group's, Movie night's, a project of that group, for its rally's (Laura, who created
+// it, for Keisha, who leads the rally; Hannah for Dana, a member of both; Marcus, just accepted
+// and in no team, for Tom; Renee for Renee, the admin), and Meet your representative's, a
+// project anybody joins, for its week of calls. Written as four people plan an evening: short
+// and uneven. Each kind of thing a channel holds besides plain messages (a thread, a task's
+// discussion, the hub's own lines, mentions, reactions) and each direct message comes with
+// the item that builds it, here and in scripts/seeding.ts.
+export const MESSAGES: readonly Message[] = [
+  // Movie night, the Asheville group's first event.
+  {
+    in: 'movie-night',
+    by: 'hannah',
+    at: [8, '19:42'],
+    text: 'Watched two of the films from the guide over the weekend. The documentary is the better one but it’s two hours. The other is 84 minutes and I think people will actually stay to talk after.',
+  },
+  {
+    in: 'movie-night',
+    by: 'laura',
+    at: [8, '20:05'],
+    text: '84 minutes. On a weeknight nobody stays for a discussion after two hours',
+  },
+  {
+    in: 'movie-night',
+    by: 'hannah',
+    at: [6, '10:12'],
+    text: 'License is done, $115 for one public showing, good through January. The file and the receipt are in our folder.',
+  },
+  {
+    in: 'movie-night',
+    by: 'laura',
+    at: [6, '10:30'],
+    text: 'Thank you!! I’ll pay you back at the next meeting',
+  },
+  {
+    in: 'movie-night',
+    by: 'laura',
+    at: [5, '16:48'],
+    text: 'Rooms: the library’s community room is free but they close at 8. St. Mark’s has a hall with a screen for $40, open till 10.',
+  },
+  { in: 'movie-night', by: 'laura', at: [5, '16:49'], text: 'I lean St. Mark’s' },
+  {
+    in: 'movie-night',
+    by: 'priya',
+    at: [5, '17:20'],
+    text: 'St. Mark’s. An 84 minute film that starts at 6:30 leaves no time to talk if we’re out by 8',
+  },
+  {
+    in: 'movie-night',
+    by: 'hannah',
+    at: [5, '18:02'],
+    text: 'I know the woman who books the hall at St. Mark’s, she’s at the food pantry on Thursdays. I’ll ask about a weeknight',
+  },
+  {
+    in: 'movie-night',
+    by: 'hannah',
+    at: [3, '12:15'],
+    text: 'She can give us the Thursday after next or the Tuesday after that. She needs to know by Friday.',
+  },
+  { in: 'movie-night', by: 'laura', at: [3, '12:40'], text: 'Thursday. I’ll call her tomorrow' },
+  {
+    in: 'movie-night',
+    by: 'priya',
+    at: [2, '21:07'],
+    text: 'First go at the poster is in the folder. Two versions, one with a still from the film and one with just type. Tell me which before I spend more time on either',
+  },
+  {
+    in: 'movie-night',
+    by: 'laura',
+    at: [2, '21:30'],
+    text: 'The type one. The still looks like a horror movie',
+  },
+  {
+    in: 'movie-night',
+    by: 'hannah',
+    at: [1, '08:55'],
+    text: 'Agree with Laura. Can the time be bigger? I couldn’t read it from across my kitchen',
+  },
+  {
+    in: 'movie-night',
+    by: 'priya',
+    at: [1, '09:20'],
+    text: 'ha, fair. Bigger time, and the address on its own line',
+  },
+  {
+    in: 'movie-night',
+    by: 'laura',
+    at: 95,
+    text: 'Talked to her, Thursday is ours if I drop off the $40 by Friday.\n\nWho can bring a projector? Mine died in June',
+  },
+  {
+    in: 'movie-night',
+    by: 'hannah',
+    at: 40,
+    text: 'Curtis has one from his shop, I’ll ask him tonight',
+  },
+
+  // The Asheville group.
+  {
+    in: 'asheville',
+    by: 'laura',
+    at: [9, '20:10'],
+    text: 'Notes from Tuesday are in the doc. Short version: movie night is our first event, and we meet again in two weeks at my place',
+  },
+  {
+    in: 'asheville',
+    by: 'curtis',
+    at: [9, '20:31'],
+    text: 'Can’t do Tuesdays in December, service calls run late. Any other night works',
+  },
+  { in: 'asheville', by: 'laura', at: [9, '20:40'], text: 'Wednesday then?' },
+  { in: 'asheville', by: 'curtis', at: [9, '20:44'], text: 'Wednesday’s good' },
+  {
+    in: 'asheville',
+    by: 'priya',
+    at: [4, '21:14'],
+    text: 'The paper has a piece today on the data center they want to build out past the airport, with quotes from a bunch of neighbors. Worth writing to any of them?',
+  },
+  {
+    in: 'asheville',
+    by: 'hannah',
+    at: [4, '21:40'],
+    text: 'My neighbor is one of the people they quoted. I’ll ask her on Sunday',
+  },
+  {
+    in: 'asheville',
+    by: 'laura',
+    at: [3, '09:05'],
+    text: 'Yes, but careful how we put it. We’re asking for a pause on frontier AI, we aren’t the anti data center group',
+  },
+  { in: 'asheville', by: 'priya', at: [3, '09:20'], text: 'fair' },
+  {
+    in: 'asheville',
+    by: 'curtis',
+    at: [1, '17:26'],
+    text: 'Gave the conversation guide to a customer today while his furnace warmed up. He asked when we meet',
+  },
+  {
+    in: 'asheville',
+    by: 'laura',
+    at: 180,
+    text: 'Tell him Wednesday at 7! And could somebody bring the sign-up sheet? I lost ours',
+  },
+
+  // Meet your representative, which anybody joins: Renee manages it without being in it.
+  {
+    in: 'meet-your-representative',
+    by: 'renee',
+    at: [10, '12:00'],
+    text: 'The handout has a new version, with a line on the US–China talks. If you printed the old one it still works, the ask is the same.',
+  },
+  {
+    in: 'meet-your-representative',
+    by: 'darnell',
+    at: [7, '14:22'],
+    text: 'Met with the district director on Tuesday. They had heard of the statement and hadn’t read it. She asked for the handout by email, so bring a paper copy and send it too',
+  },
+  {
+    in: 'meet-your-representative',
+    by: 'rob',
+    at: [7, '15:01'],
+    text: 'Send it the same day. Staff file what’s in their inbox, the paper copy goes in a drawer',
+  },
+  {
+    in: 'meet-your-representative',
+    by: 'greg',
+    at: [2, '18:30'],
+    text: 'Our office in Madison keeps offering a phone call instead of a meeting. Take it or hold out?',
+  },
+  {
+    in: 'meet-your-representative',
+    by: 'rob',
+    at: [2, '19:02'],
+    text: 'Take it, then ask for the meeting at the end of the call. I said yes to a second ask more often than to a first',
+  },
+  {
+    in: 'meet-your-representative',
+    by: 'laura',
+    at: [1, '16:10'],
+    text: 'Sent my request yesterday with three dates. How long did you all wait before you called?',
+  },
+  {
+    in: 'meet-your-representative',
+    by: 'darnell',
+    at: [1, '16:45'],
+    text: 'A week, like the guide says. I called on day eight and had a date that afternoon',
+  },
+
+  // The Comms team and its newsletter.
+  {
+    in: 'comms',
+    by: 'diane',
+    at: [5, '09:10'],
+    text: 'Next week’s posting schedule is in the handbook. Caleb has Monday to Wednesday, I have the rest',
+  },
+  {
+    in: 'comms',
+    by: 'caleb',
+    at: [5, '09:40'],
+    text: 'Got it. The hearing clip is cut, I’ll put it here before it goes out',
+  },
+  {
+    in: 'comms',
+    by: 'diane',
+    at: [1, '11:05'],
+    text: 'A reporter here in Columbus wants to talk to a volunteer who started a group this fall. Laura, would you? Ten minutes on the phone',
+  },
+  {
+    in: 'comms',
+    by: 'laura',
+    at: [1, '12:30'],
+    text: 'Sure. After 4 on weekdays, I teach until then',
+  },
+  {
+    in: 'newsletter',
+    by: 'diane',
+    at: [4, '10:00'],
+    text: 'The draft of the next issue goes up here next Friday. Laura has the volunteer story, Caleb the events',
+  },
+  {
+    in: 'newsletter',
+    by: 'caleb',
+    at: [3, '15:12'],
+    text: 'Asheville’s event is in. Still waiting on Greenville and Boise',
+  },
+  {
+    in: 'newsletter',
+    by: 'laura',
+    at: [2, '20:45'],
+    text: 'I’m talking to Walt in Greenville tomorrow for the volunteer story. He’s run their market table since spring',
+  },
+
+  // The Greenville group and its market table.
+  {
+    in: 'greenville',
+    by: 'walt',
+    at: [6, '07:50'],
+    text: 'Table is on for Saturday, 8 to 11. I have the sign and the flyers. Who’s with me?',
+  },
+  { in: 'greenville', by: 'tasha', at: [6, '08:15'], text: 'Me until 10, then it’s soccer' },
+  {
+    in: 'greenville',
+    by: 'peter',
+    at: [6, '15:02'],
+    text: 'I can’t do Saturdays, second shift on Friday runs past midnight. I could hand out flyers at the plant gate if you give me a stack',
+  },
+  {
+    in: 'greenville',
+    by: 'walt',
+    at: [6, '15:30'],
+    text: 'Come by Thursday evening, I’ll have fifty for you',
+  },
+  {
+    in: 'saturday-market-table',
+    by: 'tasha',
+    at: [2, '12:40'],
+    text: 'Printed 200 flyers, they’re in the box with the sign at Walt’s',
+  },
+  {
+    in: 'saturday-market-table',
+    by: 'walt',
+    at: [2, '13:05'],
+    text: 'Thank you. Last Saturday we went through about forty',
+  },
+]
+
+/**
  * "Apply to lead a local group" (P 18): the vacancy "Start a local group" of before v2, named
  * as the prototype titles its page, with what leading takes and what its application asks. Two
  * applications wait: one from somebody in no local community, and one that names the

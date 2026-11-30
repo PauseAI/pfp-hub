@@ -5,7 +5,7 @@ import { join, joinAsAdmin } from '@/app/projects/actions'
 import { dismissGroupInvite } from '@/app/teams/actions'
 import { currentAnnouncement, type Announcement } from '@/data/announcement'
 import type { Person } from '@/data/people'
-import { inHub } from '@/data/rules'
+import { hasMessaging, inHub } from '@/data/rules'
 import { type Invitation, invitedTo } from '@/data/teams'
 import { hubToday } from '@/lib/days'
 import { initialsOf, webLink } from '@/lib/format'
@@ -20,13 +20,16 @@ import { button, ExternalMark, quietAction, textLink } from './ui'
 /**
  * The tabs of the top bar, in their order, each at its address (P; Spec 21). Map stands where
  * People stood (the vault's task "add a events and groups map", Spec, Tabs and pages): a
- * profile, which the map's panel leads to, stands under it.
+ * profile, which the map's panel leads to, stands under it. Messages, last, is for whoever has
+ * messaging (rule 55; the vault's project ",implement messaging in the hub", Spec 34): nobody
+ * else has the tab.
  */
 export const TABS = {
   projects: 'Projects',
   teams: 'Teams',
   map: 'Map',
   resources: 'Resources',
+  messages: 'Messages',
 } as const
 export type Tab = keyof typeof TABS
 
@@ -48,28 +51,37 @@ export type Tab = keyof typeof TABS
  * width its mark alone, as on a phone: the panel reaches that corner). At the foot of
  * every page, at the bottom of the window however short the page, the website's privacy page:
  * small and in grey, so that it draws no eye; it stands on the line of the feedback button, at
- * the other end, so that the button covers nothing.
+ * the other end, so that the button covers nothing. `fill` (Messages, as its prototype has it):
+ * the page fills the window below the bar, up to 1280 px wide, and scrolls within itself; the
+ * frame then has no foot and no feedback button, and the page places both itself
+ * (components/messages/view.tsx), where they cover no box to write in. The bar keeps its
+ * width there, so that no tab moves when one opens Messages. With the Messages tab the bar
+ * holds five, in smaller letters on a phone, where five would not fit.
  */
 export async function HubFrame({
   person,
   tab,
   wide = false,
   full = false,
+  fill = false,
   children,
 }: {
   person: Person | null
   tab?: Tab
   wide?: boolean
   full?: boolean
+  fill?: boolean
   children: ReactNode
 }) {
   const inside = person !== null && inHub(person)
+  const messaging = person !== null && hasMessaging(person)
+  const tabs = Object.entries(TABS).filter(([page]) => page !== 'messages' || messaging)
   const announcement = inside ? await currentAnnouncement(person, hubToday()) : null
   const invite = inside ? await groupInvite() : null
   const invitation = invite ? await invitedTo(person!, invite) : null
   const column = full ? '' : wide ? 'max-w-[1040px]' : 'max-w-[800px]'
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className={fill ? 'flex h-dvh flex-col' : 'flex min-h-dvh flex-col'}>
       <header className="sticky top-0 z-10 bg-paper">
         <div className="mx-auto flex min-h-14 w-full max-w-[1040px] flex-wrap items-center gap-x-8 px-4 sm:min-h-16 sm:px-6">
           <Link
@@ -90,14 +102,16 @@ export async function HubFrame({
               className="order-last flex w-full justify-between border-t border-line sm:justify-start sm:gap-7 lg:order-none lg:w-auto lg:self-stretch lg:border-t-0"
               data-testid="tabs"
             >
-              {Object.entries(TABS).map(([page, label]) => (
+              {tabs.map(([page, label]) => (
                 <Link
                   key={page}
                   href={`/${page}`}
                   aria-current={page === tab ? 'page' : undefined}
-                  className={`flex items-center px-1 py-2.5 text-base font-bold ${
-                    page === tab ? 'text-red' : 'hover:text-red'
-                  }`}
+                  className={`flex items-center py-2.5 font-bold ${
+                    messaging
+                      ? 'text-[14px] whitespace-nowrap sm:px-1 sm:text-base'
+                      : 'px-1 text-base'
+                  } ${page === tab ? 'text-red' : 'hover:text-red'}`}
                   data-testid={`tab-${page}`}
                 >
                   {label}
@@ -126,29 +140,42 @@ export async function HubFrame({
       {invitation && (
         <GroupInviteBar team={invitation} back={(await headers()).get(ASKED_FOR) ?? '/'} />
       )}
-      <main
-        className={
-          full ? 'w-full grow' : `mx-auto w-full grow px-4 pt-6 pb-12 sm:px-6 sm:pt-8 ${column}`
-        }
-      >
-        {children}
-      </main>
-      <footer className={`mx-auto w-full px-4 pb-6 sm:px-6 sm:pb-8 ${column}`}>
-        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t border-line pt-4">
-          <a
-            href={PRIVACY_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm text-muted hover:text-ink hover:underline"
-            data-testid="footer-privacy"
+      {fill ? (
+        <main className="mx-auto flex min-h-0 w-full max-w-[1280px] flex-1">{children}</main>
+      ) : (
+        <>
+          <main
+            className={
+              full ? 'w-full grow' : `mx-auto w-full grow px-4 pt-6 pb-12 sm:px-6 sm:pt-8 ${column}`
+            }
           >
-            Privacy
-            <Icon name="external" className="ml-1" />
-          </a>
-        </div>
-      </footer>
-      {person && <FeedbackButton compact={full} />}
+            {children}
+          </main>
+          <footer className={`mx-auto w-full px-4 pb-6 sm:px-6 sm:pb-8 ${column}`}>
+            <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t border-line pt-4">
+              <PrivacyLink />
+            </div>
+          </footer>
+          {person && <FeedbackButton compact={full} />}
+        </>
+      )}
     </div>
+  )
+}
+
+/** The website's privacy page, small and in grey: at the foot of every page. */
+export function PrivacyLink() {
+  return (
+    <a
+      href={PRIVACY_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-sm text-muted hover:text-ink hover:underline"
+      data-testid="footer-privacy"
+    >
+      Privacy
+      <Icon name="external" className="ml-1" />
+    </a>
   )
 }
 
