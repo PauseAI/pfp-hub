@@ -11,6 +11,13 @@ export async function register() {
       console.error(error instanceof Error ? error.message : error)
       process.exit(1)
     }
+    // Where messaging's switch stands, before the first page: whoever a change of it gave
+    // messaging counts from now (the vault's project ",implement messaging in the hub", Spec 7
+    // and 34; data/messages.ts). A start that cannot note it serves all the same.
+    const { noteSwitch } = await import('./data/messages')
+    await noteSwitch().catch((error: unknown) =>
+      console.error('[messages] noting the switch failed', error),
+    )
     // Deletes, once an hour, what whoever was rejected 30 days ago wrote (the project ",create
     // hub v2", Spec 7; data/hub.ts).
     const { forgetRejected } = await import('./data/hub')

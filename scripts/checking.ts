@@ -12,7 +12,7 @@ import { createProject } from '@/data/projects'
 import { deletionRecord, eraseTraces, tracesOf } from '@/lib/deletion'
 import { normalizeEmail } from '@/lib/email-address'
 import { env } from '@/lib/env'
-import { channelPath, groupPath } from '@/lib/links'
+import { channelPath, dmPath, groupPath } from '@/lib/links'
 import { createSignInUrl, LINK_LIFETIME } from '@/lib/sign-in'
 
 /** What marks an account as a check's own: its name begins so, and it came from here. */
@@ -92,6 +92,9 @@ export async function makeAccounts(typed: string[]) {
       name: person.name,
       email: person.email,
       link: await createSignInUrl(person.id, LINK_LIFETIME.welcome),
+      // Where the others write to them (the vault's project ",implement messaging in the hub",
+      // Spec 5): the DM's address names the other person.
+      dm: env.BETTER_AUTH_URL + dmPath(person.id),
     })
   }
   return {

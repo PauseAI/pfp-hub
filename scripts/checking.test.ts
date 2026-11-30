@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getChannel, listChannels, sendMessage } from '@/data/messages'
+import { getChannel, listConversations, sendMessage } from '@/data/messages'
 import { prisma } from '@/data/prisma'
 import { hasMessaging, inHub } from '@/data/rules'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
@@ -54,12 +54,20 @@ describe('the accounts of a check', () => {
       ].sort(),
     )
     expect(made.project).toBe('https://hub.test/projects/test-project')
+    expect(made.people.map(({ dm }) => dm)).toEqual([
+      `https://hub.test/messages/dm/${one.id}`,
+      `https://hub.test/messages/dm/${two.id}`,
+    ])
     expect(made.channel).toBe(`https://hub.test/messages/${project.id}`)
     // Named to the switch, they write to each other there, and are in nobody else's channel.
     vi.stubEnv('MESSAGING', 'some')
     expect(hasMessaging(one)).toBe(false)
     vi.stubEnv('MESSAGING_FOR', `${ONE},${TWO}`)
-    expect(await listChannels(two)).toEqual([{ id: project.id, name: 'TEST project', team: false }])
+    expect(await listConversations(two)).toEqual({
+      teams: [],
+      projects: [{ id: project.id, kind: 'project', name: 'TEST project', last: null, unread: 0 }],
+      dms: [],
+    })
     expect(await sendMessage(one, project.id, 'Hello')).toBe('sent')
     expect((await getChannel(two, project.id))?.messages).toMatchObject([{ text: 'Hello' }])
   })

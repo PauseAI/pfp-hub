@@ -54,9 +54,10 @@ export type Tab = keyof typeof TABS
  * the other end, so that the button covers nothing. `fill` (Messages, as its prototype has it):
  * the page fills the window below the bar, up to 1280 px wide, and scrolls within itself; the
  * frame then has no foot and no feedback button, and the page places both itself
- * (components/messages/view.tsx), where they cover no box to write in. The bar keeps its
- * width there, so that no tab moves when one opens Messages. With the Messages tab the bar
- * holds five, in smaller letters on a phone, where five would not fit.
+ * (components/messages/view.tsx), where they cover no box to write in, and gives the tab
+ * Messages its count (`unread`). The bar keeps its width there, so that no tab moves when one
+ * opens Messages. With the Messages tab the bar holds five, in smaller letters on a phone,
+ * where five would not fit.
  */
 export async function HubFrame({
   person,
@@ -64,6 +65,7 @@ export async function HubFrame({
   wide = false,
   full = false,
   fill = false,
+  unread = 0,
   children,
 }: {
   person: Person | null
@@ -71,6 +73,8 @@ export async function HubFrame({
   wide?: boolean
   full?: boolean
   fill?: boolean
+  /** Beside the tab Messages, on its pages: how many conversations have something unread. */
+  unread?: number
   children: ReactNode
 }) {
   const inside = person !== null && inHub(person)
@@ -115,6 +119,7 @@ export async function HubFrame({
                   data-testid={`tab-${page}`}
                 >
                   {label}
+                  {page === 'messages' && unread > 0 && <UnreadCount count={unread} />}
                 </Link>
               ))}
             </nav>
@@ -160,6 +165,22 @@ export async function HubFrame({
         </>
       )}
     </div>
+  )
+}
+
+/**
+ * The number beside the tab Messages, in red (the vault's project ",create messaging
+ * prototype", Spec 9 and its Uncertain choices 2 and 5): the conversations with something
+ * unread. So far on the pages of Messages alone, which render anew as messages come.
+ */
+function UnreadCount({ count }: { count: number }) {
+  return (
+    <span
+      className="ml-1.5 inline-grid min-w-5 place-items-center rounded-full bg-red px-1.5 text-xs leading-5 font-extrabold text-paper"
+      data-testid="unread-count"
+    >
+      {count}
+    </span>
   )
 }
 

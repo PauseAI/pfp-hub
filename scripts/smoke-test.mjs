@@ -1014,6 +1014,22 @@ async function main() {
     () => /\[live\] closed after \d+ s: the browser went; 0 open/.test(appLog()),
     10,
   )
+  // A DM (rule 57): the account the switch names writes to the admin, without JavaScript, once
+  // and again with the same form, and it is one message, which stands in the admin's list.
+  const adminId = sql("select id from users where email = 'admin@example.com'")
+  const dmPath = `/messages/dm/${adminId}`
+  const dmBox = formOf((await pageAs(dmPath, second)).html, 'composer')
+  dmBox.set('text', 'A direct one')
+  const sentDm = await post(dmPath, dmBox, { cookie: second })
+  await post(dmPath, dmBox, { cookie: second })
+  check(
+    'a DM is sent without JavaScript, the same form twice is one message, and the admin has it in their list',
+    sentDm.status === 303 &&
+      sentDm.headers.get('location') === dmPath &&
+      sql("select count(*) from messages where text = 'A direct one'") === '1' &&
+      (await pageAs('/messages', admin)).html.includes('A direct one'),
+    `${sentDm.status} ${sentDm.headers.get('location')}`,
+  )
 
   // The checks below count on one person and one session.
   sql("delete from users where email <> 'smoke@example.com'")

@@ -165,6 +165,11 @@ model User {
   welcomedAt               DateTime?   @map("welcomed_at") @db.Timestamptz(3)
   /// When it last could not be sent: whoever failed is tried after the others (data/welcome.ts).
   welcomeFailedAt          DateTime?   @map("welcome_failed_at") @db.Timestamptz(3)
+  /// When messaging's switch came to give them messaging, of whoever was in the hub then
+  /// (`noteSwitch` in data/messages.ts): what was written before counts as read for them (the
+  /// vault's project ",implement messaging in the hub", Spec 7). None: they had it from the
+  /// start, or got into the hub since (`accepted_at`).
+  messagingFrom            DateTime?   @map("messaging_from") @db.Timestamptz(3)
 
   sessions         Session[]
   accounts         Account[]
@@ -184,6 +189,10 @@ model User {
   directLinks      DirectLink[]   @relation("DirectLinkCreator")
   pageViews        PageView[]
   messages         Message[]
+  /// The DMs whose two people they are (`Conversation`), as the one whose id sorts first, or second.
+  dmsFirst         Conversation[] @relation("DmFirst")
+  dmsSecond        Conversation[] @relation("DmSecond")
+  readMarks        ReadMark[]
 
   @@map("users")
 }
@@ -321,7 +330,11 @@ model Group {
   ended        Ending?
 
   /// Left out of every list and page for whoever does not manage it, until it is ready.
-  hidden Boolean @default(false)
+  hidden  Boolean   @default(false)
+  /// When it was last shown again after it was hidden, as the database notes (the migration
+  /// `dms_and_reads`): what was written in its channel before counts as read for its members
+  /// (the vault's project ",implement messaging in the hub", Spec 4). None: never shown again.
+  shownAt DateTime? @map("shown_at") @db.Timestamptz(3)
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -436,6 +449,10 @@ model Membership {
   decidedBy          User?            @relation("MembershipDecider", fields: [decidedById], references: [id], onDelete: SetNull)
   createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Since when a member is one, as the database notes (the migration `dms_and_reads`): what
+  /// was written in the group's channel before counts as read for them (the vault's project
+  /// ",implement messaging in the hub", Spec 7). None while it is no member's.
+  memberSince        DateTime?        @map("member_since") @db.Timestamptz(3)
   /// Of a project's member: they manage it (`Manager`).
   manager            Manager?
   /// Of a team's member: the roles they hold in it (`RoleHolder`).
@@ -646,19 +663,60 @@ model Resource {
 }
 
 /// A conversation of messaging (the vault's project ",implement messaging in the hub", whose
-/// Spec is "M N" here and in messaging's code; M 4): the channel of a team or a project, which
-/// goes with it. Its row is made with the first message: a channel that nobody has written in
-/// has none, and opens all the same, at its group's id (lib/links.ts, `channelPath`). Who reads
-/// and writes in it follows from the group alone (data/rules.ts, rule 56): nothing here says
-/// who is in it.
+/// Spec is "M N" here and in messaging's code): the channel of a team or a project (`group`,
+/// M 4), which goes with it, or a direct message between two people (`first` and `second`, by
+/// the order of their ids: M 5), which goes with either of them, the other's half too (M 6).
+/// It is one or the other, never both, which server code holds (data/messages.ts). Its row is
+/// made with the first message: a channel or a DM that nobody has written in has none, and
+/// opens all the same, at its group's id or at the other person's (lib/links.ts,
+/// `channelPath`, `dmPath`). Who reads and writes in a channel follows from the group alone
+/// (data/rules.ts, rule 56): nothing here says who is in it.
 model Conversation {
-  id        String    @id @default(uuid())
-  groupId   String    @unique @map("group_id")
-  group     Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  id        String     @id @default(uuid())
+  groupId   String?    @unique @map("group_id")
+  group     Group?     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  firstId   String?    @map("first_id")
+  first     User?      @relation("DmFirst", fields: [firstId], references: [id], onDelete: Cascade)
+  secondId  String?    @map("second_id")
+  second    User?      @relation("DmSecond", fields: [secondId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   messages  Message[]
+  readMarks ReadMark[]
 
+  /// Two people have one DM.
+  @@unique([firstId, secondId])
+  @@index([secondId])
   @@map("conversations")
+}
+
+/// How far a person has read a conversation (M 12): everything written up to `up_to`, the
+/// moment of the newest message that stood on their screen while the page was in front, which
+/// their browser says (components/messages/conversation.tsx). Theirs on every device; written with
+/// every message they read, so not recorded in `history` (M 27). It goes with them and with
+/// the conversation.
+model ReadMark {
+  userId         String       @map("user_id")
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationId String       @map("conversation_id")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  upTo           DateTime     @map("up_to") @db.Timestamptz(3)
+
+  @@id([userId, conversationId])
+  @@index([conversationId])
+  @@map("read_marks")
+}
+
+/// Where messaging's switch stood when the hub last started (M 34; `noteSwitch` in
+/// data/messages.ts): one row. A start that finds it moved notes, of whoever it gives messaging
+/// that they had none, the moment (`users.messaging_from`).
+model MessagingSwitch {
+  id       Int      @id @default(1)
+  position String
+  /// The addresses that `MESSAGING_FOR` named.
+  named    String[]
+  at       DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("messaging_switch")
 }
 
 /// A message: plain text with its line breaks, as its author sent it. It goes with its

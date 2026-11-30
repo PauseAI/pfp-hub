@@ -24,6 +24,9 @@ async function toDelete(where: { email: string } | { id: string }) {
           signInLinks: true,
           feedback: true,
           messages: true,
+          dmsFirst: true,
+          dmsSecond: true,
+          readMarks: true,
         },
       },
     },
@@ -42,6 +45,10 @@ async function toDelete(where: { email: string } | { id: string }) {
       signInLinks: user._count.signInLinks,
       feedback: user._count.feedback,
       messages: user._count.messages,
+      // A DM goes whole, the other person's half too (the vault's project ",implement
+      // messaging in the hub", Spec 6).
+      directMessages: user._count.dmsFirst + user._count.dmsSecond,
+      readMarks: user._count.readMarks,
     },
   }
 }
@@ -62,11 +69,12 @@ export function ownAccount(person: Person) {
 /**
  * For the command: deletes the person's row, and with it (the schema's cascades) their
  * applications and memberships, step progress, feedback, sessions, sign-in links, linked
- * accounts, the pages they opened and what they wrote in Messages (the vault's project
- * ",implement messaging in the hub", Spec 6). A decision they made on someone's application
- * stays, without their name. What history has of them goes too, their messages among it: the
- * database does that for whatever deletes the row (the migration `history`). False if the row
- * was gone already.
+ * accounts, the pages they opened, what they wrote in Messages and how far they read it, and
+ * their direct messages whole, the other person's half too (the vault's project ",implement
+ * messaging in the hub", Spec 6). A decision they made on someone's application stays, without
+ * their name. What history has of them goes too, their messages and their DMs among it: the
+ * database does that for whatever deletes the row (the migrations `history` and
+ * `dms_and_reads`). False if the row was gone already.
  */
 export async function deletePersonRow(id: string): Promise<boolean> {
   const { count } = await prisma.user.deleteMany({ where: { id } })

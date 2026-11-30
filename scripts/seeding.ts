@@ -15,11 +15,13 @@ import { slugOf } from '@/lib/manage'
 import { INTERESTS } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
 import {
+  DIRECT_MESSAGES,
   LEADING,
   MESSAGES,
   OLD_VACANCY,
   PEOPLE,
   PROJECTS,
+  READ,
   RESOURCE_SECTIONS,
   TEAMS,
   type Message,
@@ -112,6 +114,13 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
 ]
 
 const DAY = 86_400_000
+
+/**
+ * Since when a person of the world is a member of what they are in: since they got into the hub
+ * (`acceptedAt`), so that all its channel holds counts for them (the vault's project
+ * ",implement messaging in the hub", Spec 7), but what they have read (`READ`).
+ */
+const memberSince = (key: PersonKey) => ago((PEOPLE[key] as Person).days ?? 0)
 
 /** The hub's day `offset` days from today, as a DATE. */
 const day = (offset: number) => new Date(Date.parse(hubToday()) + offset * DAY)
@@ -246,6 +255,7 @@ export async function seed(): Promise<void> {
             ...team.members.map((key) => ({
               userId: people[key],
               status: 'member' as const,
+              memberSince: memberSince(key),
               trial: team.trial?.includes(key) ?? false,
               // A local group is joined with one click; a lead is a member without a decision.
               ...(byApplication && key !== team.lead ? decided(reviewer) : {}),
@@ -339,6 +349,7 @@ export async function seed(): Promise<void> {
             ...members.map((key) => ({
               userId: people[key],
               status: 'member' as const,
+              memberSince: memberSince(key),
               ...(project.byApplication && key !== project.lead && key !== project.creator
                 ? decided(reviewer)
                 : {}),
@@ -376,11 +387,14 @@ export async function seed(): Promise<void> {
   }
 
   // The conversations (the vault's project ",implement messaging in the hub", Spec 29): what
-  // was written in the channels of teams and projects, each in the order of the world.
+  // was written in the channels of teams and projects, each in the order of the world, and in
+  // the DMs (Spec 5); and how far each person has read each (Spec 12): up to their own newest
+  // message there, but where `READ` says otherwise.
   const channels = { ...teams, ...projects }
+  const conversations: Record<string, string> = {}
   for (const slug of new Set(MESSAGES.map((message) => message.in))) {
     if (!channels[slug]) throw new Error(`No team or project at ${slug} to write in`)
-    await prisma.conversation.create({
+    const { id } = await prisma.conversation.create({
       data: {
         groupId: channels[slug],
         messages: {
@@ -392,7 +406,39 @@ export async function seed(): Promise<void> {
         },
       },
     })
+    conversations[slug] = id
   }
+  const pairOf = (one: PersonKey, other: PersonKey) => [one, other].sort().join(' ')
+  for (const pair of new Set(DIRECT_MESSAGES.map(({ by, to }) => pairOf(by, to)))) {
+    const [firstId, secondId] = pair
+      .split(' ')
+      .map((key) => people[key as PersonKey])
+      .sort()
+    const { id } = await prisma.conversation.create({
+      data: {
+        firstId,
+        secondId,
+        messages: {
+          create: DIRECT_MESSAGES.filter(({ by, to }) => pairOf(by, to) === pair).map(
+            ({ by, at, text }) => ({ authorId: people[by], text, createdAt: written(at) }),
+          ),
+        },
+      },
+    })
+    conversations[pair] = id
+  }
+  const marks = new Map<string, { userId: string; conversationId: string; upTo: Date }>()
+  const mark = (key: PersonKey, conversation: string, upTo: Date) =>
+    marks.set(`${key} ${conversation}`, {
+      userId: people[key],
+      conversationId: conversations[conversation],
+      upTo,
+    })
+  for (const { in: slug, by, at } of MESSAGES) mark(by, slug, written(at))
+  for (const { by, to, at } of DIRECT_MESSAGES) mark(by, pairOf(by, to), written(at))
+  for (const read of READ)
+    mark(read.by, 'in' in read ? read.in : pairOf(read.by, read.with), written(read.upTo))
+  await prisma.readMark.createMany({ data: [...marks.values()] })
 
   // "Apply to lead a local group", and a vacancy of before v2 that the switch hid.
   await prisma.group.create({

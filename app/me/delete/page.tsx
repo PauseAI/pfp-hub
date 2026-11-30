@@ -12,8 +12,8 @@ import { deleteAccount } from '../actions'
 // of the way in (the project ",create hub v2", Spec 6): what goes, that the newsletter stays
 // (it has its own way out), and the button that does it. An admin or a lead is told why it
 // cannot be done yet, and how to get there. For whoever has messaging (rule 55), what goes
-// names what they wrote in Messages too (the vault's project ",implement messaging in the
-// hub", Spec 6).
+// names what they wrote in Messages and their direct messages too, which go whole (the vault's
+// project ",implement messaging in the hub", Spec 6).
 export default async function DeleteAccountPage({ searchParams }: PageProps<'/me/delete'>) {
   const person = await requirePerson()
   const account = await ownAccount(person)
@@ -57,7 +57,7 @@ export default async function DeleteAccountPage({ searchParams }: PageProps<'/me
             This deletes everything the hub has about you: your profile, your applications, the
             teams and projects you’re in,{' '}
             {hasMessaging(person)
-              ? 'your progress, and what you wrote in Messages'
+              ? 'your progress, what you wrote in Messages, and your direct messages'
               : 'and your progress'}
             . You can’t undo it.
           </p>

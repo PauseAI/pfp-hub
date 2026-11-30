@@ -19,7 +19,9 @@ async function main() {
   if (act === 'make') {
     const { people, project, channel } = await makeAccounts(addresses)
     console.log('Made, for a check:')
-    for (const { name, email, link } of people) console.log(`  ${name}, ${email}\n    ${link}`)
+    for (const { name, email, link, dm } of people) {
+      console.log(`  ${name}, ${email}\n    ${link}\n    a DM with them: ${dm}`)
+    }
     console.log(`  their project: ${project}\n  its channel:   ${channel}`)
     const named = people.map(({ email }) => email).join(',')
     console.log(`While MESSAGING is some, MESSAGING_FOR has to name them:\n  ${named}`)

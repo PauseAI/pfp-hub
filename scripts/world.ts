@@ -1248,8 +1248,8 @@ export type Message = {
 // and in no team, for Tom; Renee for Renee, the admin), and Meet your representative's, a
 // project anybody joins, for its week of calls. Written as four people plan an evening: short
 // and uneven. Each kind of thing a channel holds besides plain messages (a thread, a task's
-// discussion, the hub's own lines, mentions, reactions) and each direct message comes with
-// the item that builds it, here and in scripts/seeding.ts.
+// discussion, the hub's own lines, mentions, reactions) comes with the item that builds it,
+// here and in scripts/seeding.ts, as the direct messages did (DIRECT_MESSAGES, below).
 export const MESSAGES: readonly Message[] = [
   // Movie night, the Asheville group's first event.
   {
@@ -1506,6 +1506,81 @@ export const MESSAGES: readonly Message[] = [
     at: [2, '13:05'],
     text: 'Thank you. Last Saturday we went through about forty',
   },
+]
+
+/**
+ * A direct message (the vault's project ",implement messaging in the hub", Spec 5), by `by` to
+ * `to`; `at` as a channel's message's.
+ */
+export type DirectMessage = { by: PersonKey; to: PersonKey; at: Message['at']; text: string }
+
+// The prototype's DMs, on the seed's people as its channels are (MESSAGES): Hannah's with
+// Laura, with Priya, whose question she has not read yet, and with Renee, who answered what
+// she had asked the team; Laura's with Renee; and the question of Isaac, who is in no team
+// nearby, about Movie night, for the prototype's Jamal's about the rally.
+export const DIRECT_MESSAGES: readonly DirectMessage[] = [
+  {
+    by: 'renee',
+    to: 'hannah',
+    at: [17, '11:15'],
+    text: 'About your question on posting in local groups: there is a guide, Social media basics, under Resources. Short version: post once, only in groups you’re actually in, and say who you are.',
+  },
+  { by: 'hannah', to: 'renee', at: [17, '11:18'], text: 'thank you!!' },
+  {
+    by: 'laura',
+    to: 'renee',
+    at: [3, '09:12'],
+    text: 'Quick one: can PFP pay Priya back for the posters? $42 at the print shop',
+  },
+  {
+    by: 'renee',
+    to: 'laura',
+    at: [3, '09:25'],
+    text: 'Yes. Have her send me the receipt when she has it',
+  },
+  {
+    by: 'laura',
+    to: 'hannah',
+    at: [3, '18:02'],
+    text: 'hey, still ok to do the posting in local groups? no pressure if not',
+  },
+  {
+    by: 'hannah',
+    to: 'laura',
+    at: [3, '18:30'],
+    text: 'yes! Reddit and Nextdoor this weekend. I’m not on Facebook though',
+  },
+  { by: 'laura', to: 'hannah', at: [3, '18:33'], text: 'perfect, Curtis can do Facebook' },
+  {
+    by: 'isaac',
+    to: 'laura',
+    at: 70,
+    text: 'Hi, I’m in Greenville and might drive up for the movie night. Is it ok to bring my kids (8 and 11)? And is there parking near St. Mark’s?',
+  },
+  {
+    by: 'priya',
+    to: 'hannah',
+    at: 25,
+    text: 'also, do you have a really big piece of cardboard? I want to try the poster at full size first. could pick it up tomorrow',
+  },
+]
+
+/**
+ * How far one of the world's people has read a conversation (Spec 12), where that is not up to
+ * their own newest message there, as for everybody else: up to the message written at `upTo`,
+ * in the channel of the team or project at `in`, or in their DM `with` somebody.
+ */
+export type Read = { by: PersonKey; upTo: Message['at'] } & ({ in: string } | { with: PersonKey })
+
+// Hannah, for the prototype's Dana: the Asheville group's two newest messages are unread, as
+// Priya's DM is, whose question came after the last she wrote to anybody; Laura's answer she
+// has read. Laura, for its Keisha, has Isaac's question unread, and read Renee's answer, as
+// Renee read Hannah's thanks.
+export const READ: readonly Read[] = [
+  { by: 'hannah', in: 'asheville', upTo: [3, '09:20'] },
+  { by: 'hannah', with: 'laura', upTo: [3, '18:33'] },
+  { by: 'laura', with: 'renee', upTo: [3, '09:25'] },
+  { by: 'renee', with: 'hannah', upTo: [17, '11:18'] },
 ]
 
 /**
