@@ -11,7 +11,7 @@ import { button, quietAction } from '../ui'
 // its text (lib/links.ts, `editPath`), so that it works without scripts too, where Save posts
 // the form and the page comes back without it. With scripts it sends itself and then leads to the
 // page without it, in place; Enter saves where there is a keyboard, and Escape is Cancel. What was
-// not saved stays in it, with why.
+// not saved stays in it, with why. Left with the focus in it, the focus stands on the message's ⋯.
 
 type Refusal = NonNullable<EditState>['refused'] | 'failed'
 
@@ -27,6 +27,23 @@ export function EditForm({ message, text, back }: { message: string; text: strin
   const [notice, setNotice] = useState<Refusal | null>(state?.refused ?? null)
   const router = useRouter()
   const field = useRef<HTMLTextAreaElement>(null)
+  const form = useRef<HTMLFormElement>(null)
+  // Whether the focus was in it as it was left: once the page is without it, on the message's ⋯.
+  const returning = useRef(false)
+  const leave = () => {
+    returning.current = form.current?.contains(document.activeElement) ?? false
+    router.replace(back, { scroll: false })
+  }
+  useEffect(
+    () => () => {
+      if (!returning.current) return
+      const menu = `[data-id="${CSS.escape(message)}"] [data-testid="message-menu"] summary`
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>(menu)?.focus({ preventScroll: true }),
+      )
+    },
+    [message],
+  )
   // As it opens, the focus in it, and the caret at the end of the text, where an edit mostly goes.
   useEffect(() => {
     const box = field.current
@@ -44,12 +61,13 @@ export function EditForm({ message, text, back }: { message: string; text: strin
       } catch {
         answer = 'failed'
       }
-      if (answer === null) router.replace(back, { scroll: false })
+      if (answer === null) leave()
       else setNotice(answer === 'failed' ? 'failed' : answer.refused)
     })
   }
   return (
     <form
+      ref={form}
       action={action}
       onSubmit={submit}
       className="mt-1 flex flex-col gap-2"
@@ -71,7 +89,7 @@ export function EditForm({ message, text, back }: { message: string; text: strin
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault()
-            router.replace(back, { scroll: false })
+            leave()
             return
           }
           if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
@@ -88,7 +106,16 @@ export function EditForm({ message, text, back }: { message: string; text: strin
         <button className={button.tool} data-testid="save-edit">
           Save
         </button>
-        <Link href={back} replace scroll={false} className={quietAction} data-testid="cancel-edit">
+        <Link
+          href={back}
+          replace
+          scroll={false}
+          onClick={() => {
+            returning.current = form.current?.contains(document.activeElement) ?? false
+          }}
+          className={quietAction}
+          data-testid="cancel-edit"
+        >
           Cancel
         </Link>
       </div>

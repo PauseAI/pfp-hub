@@ -13,6 +13,8 @@ import { useEffect, useRef } from 'react'
 
 /** Fresh renders are this far apart at least: five messages in a second are two renders. */
 const SPACING = 1000
+/** A fresh render that has not come after this long is given up on: the next may go. */
+const STUCK = 20_000
 /** The hub says something every 20 seconds: a connection silent for longer than this is none. */
 const QUIET = 50_000
 /** A connection that ended is opened again after this long or up to twice that, twice as long with every try, up to `most`. */
@@ -21,12 +23,25 @@ const RETRY = { first: 500, most: 30_000 }
 /**
  * `open`: the conversation the page has open, by its address's id, if any. `renderedAt`: the
  * moment the page was rendered at, by the hub's clock.
+ *
+ * One fresh render at a time: the next is asked for once the one before stands on the screen
+ * (`renderedAt` changes with every render, also with an action's). Each fresh render takes the
+ * place of the one before it in the browser, so that renders asked for faster than they come (a
+ * message every second, a slow phone) took each other's place before any came, and the page
+ * showed nothing new, not what its reader did either, until the messages stopped (2026-11-30,
+ * with a second of latency: a reaction 40 s late).
  */
 export function LiveSignal({ open, renderedAt }: { open: string | null; renderedAt: number }) {
   const router = useRouter()
   const rendered = useRef(renderedAt)
+  // When the fresh render that has not come yet was asked for, and whether another is owed.
+  const asked = useRef<number | null>(null)
+  const owed = useRef(false)
+  const onShown = useRef(() => {})
   useEffect(() => {
     rendered.current = renderedAt
+    asked.current = null
+    if (owed.current) onShown.current()
   }, [renderedAt])
 
   useEffect(() => {
@@ -41,7 +56,13 @@ export function LiveSignal({ open, renderedAt }: { open: string | null; rendered
 
     const render = () => {
       spaced = undefined
+      if (asked.current !== null && Date.now() - asked.current < STUCK) {
+        owed.current = true
+        return
+      }
+      owed.current = false
       last = Date.now()
+      asked.current = last
       router.refresh()
     }
     const refresh = () => {
@@ -51,6 +72,7 @@ export function LiveSignal({ open, renderedAt }: { open: string | null; rendered
       if (wait <= 0) render()
       else spaced ??= window.setTimeout(render, wait)
     }
+    onShown.current = refresh
 
     const connect = () => {
       window.clearTimeout(again)

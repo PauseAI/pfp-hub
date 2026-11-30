@@ -78,7 +78,9 @@ function keep(path: string, text: string) {
  * the page made for a message sent without scripts. `alsoTo`: of a thread's box, the channel's
  * name. `tasks`: of a project's channel, its tasks. `mentionable`: of a channel, whom an @
  * offers; `everyone`: how many `@channel` reaches, where the reader may write it. `about`: of a
- * DM, the card its next message carries.
+ * DM, the card its next message carries. `focus`: the box takes the focus as it opens, where
+ * there is a keyboard (a conversation or a thread opened on a laptop), so that one writes at once
+ * and finds the newest messages right above it.
  */
 export function Composer({
   to,
@@ -91,6 +93,7 @@ export function Composer({
   mentionable = [],
   everyone = null,
   about = null,
+  focus = false,
 }: {
   to: { channel: string; thread?: string; task?: string } | { dm: string }
   path: string
@@ -102,6 +105,7 @@ export function Composer({
   mentionable?: Picked[]
   everyone?: number | null
   about?: About | null
+  focus?: boolean
 }) {
   // The page's answer to a form that was sent without scripts (`useActionState`).
   const [state, action] = useActionState(send, null)
@@ -140,6 +144,11 @@ export function Composer({
     }
     fit()
   }, [path])
+
+  // As it opens on a laptop: a phone's keyboard would cover the conversation.
+  useEffect(() => {
+    if (focus && matchMedia('(pointer: fine)').matches) box.current?.focus({ preventScroll: true })
+  }, [focus])
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -242,7 +251,7 @@ export function Composer({
           {NOTICE[notice]}
         </p>
       )}
-      <div className="rounded-control border border-line-strong bg-paper p-1.5 focus-within:border-blue">
+      <div className="rounded-control border border-line-strong bg-paper p-1.5 focus-within:border-blue focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-blue)_25%,transparent)]">
         {picked && (
           <div className="flex flex-wrap gap-1.5 px-1 pt-0.5 pb-1.5">
             <span
@@ -268,6 +277,7 @@ export function Composer({
             <TaskPicker
               tasks={tasks}
               task={task}
+              mark={setTask}
               pick={(id) => {
                 setTask(id)
                 if (picker.current) picker.current.open = false
@@ -357,16 +367,19 @@ export function Composer({
  * ones grey, each with whose it is and its day or that it is done (the prototype's Uncertain
  * choice 30; screen 7). A `<details>`, which opens without scripts, whose choices are the
  * form's: the task picked goes with the message; with scripts, picking one closes it, and a
- * click elsewhere does too.
+ * click elsewhere does too. On a keyboard the arrows move through the tasks (`mark`), as through
+ * any radio buttons, Enter or Space picks the one marked (`pick`), and Escape closes it.
  */
 function TaskPicker({
   tasks,
   task,
+  mark,
   pick,
   picker,
 }: {
   tasks: ChannelTask[]
   task: string | null
+  mark: (id: string) => void
   pick: (id: string) => void
   picker: RefObject<HTMLDetailsElement | null>
 }) {
@@ -375,8 +388,18 @@ function TaskPicker({
       const open = picker.current
       if (open?.open && !open.contains(event.target as Node)) open.open = false
     }
+    const escape = (event: KeyboardEvent) => {
+      const open = picker.current
+      if (event.key !== 'Escape' || !open?.open) return
+      open.open = false
+      open.querySelector('summary')?.focus()
+    }
     document.addEventListener('click', close)
-    return () => document.removeEventListener('click', close)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('click', close)
+      document.removeEventListener('keydown', escape)
+    }
   }, [picker])
   return (
     <details ref={picker} className="flex-none" data-testid="composer-plus">
@@ -398,7 +421,11 @@ function TaskPicker({
           {tasks.map((each) => (
             <li key={each.id}>
               <label
-                className="flex w-full cursor-pointer flex-col px-4 py-2 text-left hover:bg-paper-2 has-checked:bg-blue-tint"
+                className="flex w-full cursor-pointer flex-col px-4 py-2 text-left hover:bg-paper-2 has-checked:bg-blue-tint has-focus-visible:outline-[3px] has-focus-visible:-outline-offset-[3px] has-focus-visible:outline-blue has-focus-visible:outline-solid"
+                // A click, not the arrows, which mark the next one as they move to it.
+                onClick={(event) => {
+                  if (event.detail > 0) pick(each.id)
+                }}
                 data-testid="task-option"
               >
                 <input
@@ -406,7 +433,13 @@ function TaskPicker({
                   name="task"
                   value={each.id}
                   checked={task === each.id}
-                  onChange={() => pick(each.id)}
+                  onChange={() => mark(each.id)}
+                  onKeyDown={(event) => {
+                    // Enter would else send the box's form.
+                    if (event.key !== 'Enter' && event.key !== ' ') return
+                    event.preventDefault()
+                    pick(each.id)
+                  }}
                   className="sr-only"
                 />
                 <span className={`font-semibold ${each.done ? 'text-muted' : ''}`}>

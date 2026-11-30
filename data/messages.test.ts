@@ -2023,6 +2023,13 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
       'And the library',
     ])
     expect(discussion.channel.mentionable.map(({ name }) => name)).toEqual(['Creator', 'Manager'])
+    // Read up to its first reply, the second alone is new to them: what was read counts no more.
+    const [replied] = discussion.thread!.replies
+    await prisma.message.update({ where: { id: first }, data: { createdAt: secondsAgo(2) } })
+    await prisma.message.update({ where: { id: replied.id }, data: { createdAt: secondsAgo(1) } })
+    expect(await markRead(member, replied.id, true)).toBe(true)
+    expect(await listTaskTalks(member, project.id)).toEqual({ [room.id]: { count: 3, unread: 1 } })
+    expect(await getDiscussion(member, room.id)).toMatchObject({ count: 3, unread: 1 })
     // Whoever only reads it, or manages the project without being in it, follows it not.
     expect(await listTaskTalks(lead, project.id)).toEqual({ [room.id]: { count: 3, unread: 0 } })
     expect((await getDiscussion(lead, room.id))?.channel.manages).toBe(true)

@@ -130,6 +130,9 @@ export function Conversation({
   useEffect(() => {
     marked.current = Math.max(marked.current, readUpTo ?? 0)
   }, [readUpTo])
+  // Whether the page has said once what was read here: after that, of a conversation, the page
+  // need not render again for it (app/messages/actions.ts, `read`).
+  const told = useRef(false)
   useEffect(() => {
     const pane = panes(frame.current)
     if (readUpTo === null || !pane) return
@@ -148,10 +151,15 @@ export function Conversation({
       if (!id || !(at > marked.current)) return
       const before = marked.current
       marked.current = at
-      read(id, thread).catch(() => {
-        // Not noted: the next look tries again.
-        if (marked.current === at) marked.current = before
-      })
+      read(id, thread, thread || !told.current).then(
+        () => {
+          told.current = true
+        },
+        () => {
+          // Not noted: the next look tries again.
+          if (marked.current === at) marked.current = before
+        },
+      )
     }
     const later = () => {
       soon ??= window.setTimeout(look, 300)
@@ -214,6 +222,28 @@ export function NewLine({
       </p>
       {children}
     </>
+  )
+}
+
+/**
+ * A task's discussion on its page (view.tsx, `TaskDiscussion`): a `<details>` that stands open
+ * where the page's address names it (`open`) and is the reader's from then on, so that a render
+ * at an address that does not name it (a step ticked leads to the task's page) closes nothing.
+ */
+export function DiscussionBox({
+  open,
+  className,
+  children,
+}: {
+  open: boolean
+  className: string
+  children: ReactNode
+}) {
+  const [opened] = useState(open)
+  return (
+    <details id="discussion" open={opened} className={className} data-testid="discussion">
+      {children}
+    </details>
   )
 }
 

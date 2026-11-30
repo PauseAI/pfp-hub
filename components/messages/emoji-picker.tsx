@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom'
 import { react } from '@/app/messages/actions'
 import type { EMOJI } from '@/lib/emoji'
 import { Icon } from '../icon'
-import { placeBy, useScripts } from './menu'
+import { afterPick, placeBy, useScripts } from './menu'
 import { TOOL } from './parts'
 
 // The reaction picker (the vault's project ",implement messaging in the hub", Spec 25; the
@@ -39,10 +39,22 @@ export function AddReaction({
 }) {
   const scripts = useScripts()
   const [at, setAt] = useState<CSSProperties | null>(null)
-  const close = useCallback(() => setAt(null), [])
+  // What opened it: the focus goes back there as it closes, or to the message's ⋯ where that is
+  // gone with the menu that held it ("More reactions").
+  const opener = useRef<HTMLButtonElement | null>(null)
+  const close = useCallback(() => {
+    setAt(null)
+    const button = opener.current
+    const shows = button?.isConnected && button.getClientRects().length > 0
+    afterPick(
+      shows
+        ? button
+        : (button?.closest('[data-testid="message-actions"]')?.querySelector('summary') ?? null),
+    )
+  }, [])
   if (!scripts) return null
   const pick = (emoji: string) => {
-    setAt(null)
+    close()
     const form = new FormData()
     form.set('message', message)
     form.set(mine.includes(emoji) ? 'drop' : 'add', emoji)
@@ -59,7 +71,10 @@ export function AddReaction({
     <>
       <button
         type="button"
-        onClick={(event) => setAt(placeBy(event.currentTarget, true))}
+        onClick={(event) => {
+          opener.current = event.currentTarget
+          setAt(placeBy(event.currentTarget, true))
+        }}
         className={
           more
             ? 'grid size-9 cursor-pointer place-items-center rounded-control text-xl text-muted hover:bg-paper-2'
@@ -143,6 +158,12 @@ function EmojiPicker({
               ref={field}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              // Enter takes the first emoji found; Tab reaches the others.
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing || !found?.[0]) return
+                event.preventDefault()
+                pick(found[0][0])
+              }}
               placeholder="Find an emoji"
               className="min-w-0 flex-1 bg-transparent py-2 outline-none placeholder:text-muted focus-visible:outline-none!"
               aria-label="Find an emoji"

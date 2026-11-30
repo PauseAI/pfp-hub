@@ -48,7 +48,7 @@ import { PrivacyLink } from '../hub-frame'
 import { Icon, type IconName } from '../icon'
 import { button, quietAction, Stamp, textLink } from '../ui'
 import { Composer } from './composer'
-import { Conversation, NewLine, PendingMessages } from './conversation'
+import { Conversation, DiscussionBox, NewLine, PendingMessages } from './conversation'
 import { EditForm } from './edit'
 import { AddReaction } from './emoji-picker'
 import { LiveSignal } from './live'
@@ -288,6 +288,7 @@ function ConversationsList({
           <div className="mt-2">
             <Link
               href={THREADS_PATH}
+              prefetch={false}
               aria-current={open === 'threads' ? 'page' : undefined}
               className={`flex items-center gap-3 px-4 py-2.5 lg:mx-2 lg:rounded-control lg:px-3 lg:py-2 ${open === 'threads' ? 'bg-blue-tint' : 'hover:bg-paper'}`}
               data-testid="row-threads"
@@ -368,6 +369,9 @@ function ConversationRow({
   return (
     <Link
       href={row.kind === 'dm' ? dmPath(row.id) : channelPath(row.id)}
+      // A page of Messages renders anew with every message, and Next then asks again for what each
+      // link it shows leads to: one request a row each time, as many as the list is long.
+      prefetch={false}
       aria-current={current ? 'page' : undefined}
       className={`flex items-center gap-3 px-4 py-2.5 lg:mx-2 lg:rounded-control lg:px-3 lg:py-2 ${current ? 'bg-blue-tint' : 'hover:bg-paper'}`}
       data-testid="row"
@@ -422,10 +426,10 @@ function NoChannels() {
         </p>
         <p className="mt-2">Every team and project has a channel. Join one and you’re in it.</p>
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <Link href="/projects" className={button.primary}>
+          <Link href="/projects" prefetch={false} className={button.primary}>
             Find a project
           </Link>
-          <Link href="/teams" className="text-[15px] font-bold underline">
+          <Link href="/teams" prefetch={false} className="text-[15px] font-bold underline">
             Find a local group
           </Link>
         </div>
@@ -443,6 +447,7 @@ function Back({ to = MESSAGES_PATH }: { to?: string }) {
   return (
     <Link
       href={to}
+      prefetch={false}
       className="-ml-2 grid size-10 flex-none place-items-center rounded-full text-xl hover:bg-paper-2 lg:hidden"
       aria-label="Back"
       data-testid="back"
@@ -505,7 +510,12 @@ function ChannelPane({
         <GroupMark team={channel.team} />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg leading-tight font-extrabold tracking-[-0.01em] sm:text-xl">
-            <Link href={groupPath(channel)} className="hover:underline" data-testid="channel-name">
+            <Link
+              href={groupPath(channel)}
+              prefetch={false}
+              className="hover:underline"
+              data-testid="channel-name"
+            >
               {channel.name}
             </Link>
           </h1>
@@ -544,6 +554,7 @@ function ChannelPane({
           tasks={channel.tasks}
           mentionable={channel.mentionable}
           everyone={channel.manages ? channel.people : null}
+          focus={thread === null}
         />
       )}
     </Conversation>
@@ -595,6 +606,7 @@ function ThreadPane({
         </div>
         <Link
           href={back}
+          prefetch={false}
           className="hidden size-9 place-items-center rounded-full text-lg hover:bg-paper-2 lg:grid"
           aria-label="Close the thread"
           data-testid="close-thread"
@@ -649,6 +661,7 @@ function ThreadPane({
           alsoTo={channel.name}
           mentionable={channel.mentionable}
           everyone={channel.manages ? channel.people : null}
+          focus
         />
       )}
     </Conversation>
@@ -694,12 +707,10 @@ export function TaskDiscussion({
   const box = thread ? threadPath(channel.id, thread.first.id) : here
   return (
     <>
-      <details
-        id="discussion"
+      <DiscussionBox
         open={open}
         // A group of its own: a message's bar shows while the pointer is on the message (`group`), not on the discussion.
         className="group/discussion mt-8 rounded-box border border-blue bg-paper"
-        data-testid="discussion"
       >
         <summary
           className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-3 text-[17px] font-bold text-blue [&::-webkit-details-marker]:hidden"
@@ -759,6 +770,7 @@ export function TaskDiscussion({
               <p className="px-4 pb-3.5 text-[15px]">
                 <Link
                   href={threadPath(channel.id, thread.first.id)}
+                  prefetch={false}
                   className={textLink}
                   data-testid="open-in-channel"
                 >
@@ -768,7 +780,7 @@ export function TaskDiscussion({
             )}
           </Conversation>
         </div>
-      </details>
+      </DiscussionBox>
       <LiveSignal open={channel.id} renderedAt={now.getTime()} />
       {/* A fresh render as the page opens would throw away a form of the page sent meanwhile. */}
       <ZoneNote zone={zone} again={false} />
@@ -802,6 +814,7 @@ function ThreadsPane({ threads, now, zone }: { threads: ThreadCard[]; now: Date;
               <li key={card.id}>
                 <Link
                   href={threadPath(card.groupId, card.id)}
+                  prefetch={false}
                   className="block panel px-4 py-3.5 hover:border-line-strong hover:shadow-md"
                   data-testid="thread-card"
                 >
@@ -880,7 +893,12 @@ function DmPane({
         <Avatar name={other.name} />
         <h1 className="min-w-0 flex-1 truncate text-lg leading-tight font-extrabold tracking-[-0.01em] sm:text-xl">
           {other.inHub ? (
-            <Link href={profilePath(other.id)} className="hover:underline" data-testid="dm-name">
+            <Link
+              href={profilePath(other.id)}
+              prefetch={false}
+              className="hover:underline"
+              data-testid="dm-name"
+            >
               {other.name}
             </Link>
           ) : (
@@ -930,6 +948,7 @@ function DmPane({
           placeholder={`Message ${firstNameOf(other.name)}`}
           sentAs={crypto.randomUUID()}
           about={offered?.about ?? null}
+          focus
         />
       ) : (
         <ClosedLine testId="dm-closed">You can no longer write here.</ClosedLine>
@@ -1601,7 +1620,7 @@ function MessageActions({
   const mine = message.reactions.filter(({ mine }) => mine).map(({ emoji }) => emoji)
   return (
     <div
-      className="absolute top-1 right-3 z-10 flex items-center gap-0.5 rounded-control border border-line bg-paper p-0.5 opacity-0 shadow-sm group-hover:opacity-100 focus-within:opacity-100 has-[details[open]]:opacity-100 pointer-coarse:static pointer-coarse:float-right pointer-coarse:-mt-1 pointer-coarse:-mr-2 pointer-coarse:-mb-2 pointer-coarse:ml-2 pointer-coarse:rounded-none pointer-coarse:border-0 pointer-coarse:bg-transparent pointer-coarse:p-0 pointer-coarse:opacity-100 pointer-coarse:shadow-none"
+      className="absolute top-1 right-3 z-10 flex items-center gap-0.5 rounded-control border border-line bg-paper p-0.5 opacity-0 shadow-sm group-hover:opacity-100 has-focus-visible:opacity-100 has-[details[open]]:opacity-100 pointer-coarse:static pointer-coarse:float-right pointer-coarse:-mt-1 pointer-coarse:-mr-2 pointer-coarse:-mb-2 pointer-coarse:ml-2 pointer-coarse:rounded-none pointer-coarse:border-0 pointer-coarse:bg-transparent pointer-coarse:p-0 pointer-coarse:opacity-100 pointer-coarse:shadow-none"
       data-testid="message-actions"
     >
       {reacts && <AddReaction message={message.id} mine={mine} back={acts.here} />}
@@ -1648,7 +1667,6 @@ function MessageActions({
               replace
               scroll={false}
               prefetch={false}
-              role="menuitem"
               className={MENU_ITEM}
               data-testid="edit"
             >
@@ -1659,7 +1677,7 @@ function MessageActions({
             <form action={remove} data-testid="delete-form">
               <input type="hidden" name="message" value={message.id} />
               <input type="hidden" name="back" value={acts.here} />
-              <button role="menuitem" className={`${MENU_ITEM} text-red`} data-testid="delete">
+              <button className={`${MENU_ITEM} text-red`} data-testid="delete">
                 <Icon name="trash" /> Delete
               </button>
             </form>
@@ -1668,7 +1686,6 @@ function MessageActions({
             <Link
               href={dmPath(author.id)}
               prefetch={false}
-              role="menuitem"
               className={MENU_ITEM}
               data-testid="message-author"
             >
