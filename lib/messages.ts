@@ -34,6 +34,17 @@ export function isId(value: string): boolean {
 }
 
 /**
+ * Where a browser keeps what the box held of a conversation (`localStorage`, across a reload and
+ * a deploy: components/messages/composer.tsx): by the person signed in, whom the page's frame
+ * names (`data-reader`: components/hub-frame.tsx), and the conversation's page, so that whoever
+ * signs in next on the same browser has a box of their own, and never the text that somebody else
+ * did not send (rules 56 and 57).
+ */
+export function draftKey(reader: string, path: string): string {
+  return `pfp-hub-draft:${reader}:${path}`
+}
+
+/**
  * The six reactions a message's menu offers at once (the prototype's Uncertain choice 31); the
  * picker has all of lib/emoji.ts, which only the server and an open picker load.
  */
