@@ -513,10 +513,10 @@ describe('the links of an email (Spec 18, 19)', () => {
 
 describe('the links of an email that holds much, or leaves while the database is away', () => {
   it('names the first conversations of its email, as many as a link may: 50 on the page of its settings, 18 by the one click', async () => {
-    const lines = Array.from(
-      { length: 60 },
-      (): [string, EmailLine[]] => [crypto.randomUUID(), ['mentions', 'rest']],
-    )
+    const lines = Array.from({ length: 60 }, (): [string, EmailLine[]] => [
+      crypto.randomUUID(),
+      ['mentions', 'rest'],
+    ])
     const { settings, unsubscribe } = await stopLinks({ person: member.id, lines })
     const named = async (link: string) =>
       (await readStops(Object.fromEntries(new URL(link).searchParams)))?.lines

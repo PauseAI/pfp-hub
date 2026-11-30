@@ -788,6 +788,7 @@ const lineOf = ({ by, text }: Preview) => (by ? `${by}: ${text}` : text)
  */
 async function threadsOf(person: Person): Promise<ThreadCard[]> {
   const threads = await followedOf(person)
+  if (threads.length === 0) return []
   // What a card shows of its thread's first message and of its newest reply, and no more of
   // either (`PREVIEWED`, as `standingsOf` reads a row's).
   const shown = threads.flatMap(({ thread }) => [thread.id, thread.replies[0].id])
