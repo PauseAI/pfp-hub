@@ -10,8 +10,8 @@ import { useEffect, useRef } from 'react'
 // and the focus). It also does so when its tab comes to the front, and, where something
 // changed meanwhile, when the connection is back and when the page is returned to: the hub
 // says so as a connection opens, from the moment the page was rendered at. It asks for a fresh
-// render only while the hub is there, which a word over the connection says: one that the
-// network fails takes the page away, to the browser's own error page.
+// render only while the hub is there: one that the network fails takes the page away, to the
+// browser's own error page.
 
 /** Fresh renders are this far apart at least: five messages in a second are two renders. */
 const SPACING = 1000
@@ -23,6 +23,8 @@ const QUIET = 50_000
 const RETRY = { first: 500, most: 30_000 }
 /** The hub is there while its last word is no older than this: one comes every 20 seconds. */
 const THERE = 25_000
+/** Asked whether it is there, the hub has this long to answer. */
+const ANSWER_WITHIN = 5_000
 
 /**
  * `open`: the conversation the page has open, by its address's id, if any. `renderedAt`: the
@@ -53,9 +55,10 @@ export function LiveSignal({ open, renderedAt }: { open: string | null; rendered
     // The hub answered `gone`: this page gets no signal (signed out, or without messaging).
     let over = false
     let heard = Date.now()
-    // When the hub last said a word: it rendered this page a moment ago.
+    // When the hub was last heard from: it rendered this page a moment ago.
     let spoke = Date.now()
-    // The tab came to the front while the hub was silent: its next word has the page rendered anew.
+    // The tab came to the front while the hub could not be reached: its next word has the page
+    // rendered anew.
     let wanted = false
     let tries = 0
     let again: number | undefined
@@ -132,21 +135,34 @@ export function LiveSignal({ open, renderedAt }: { open: string | null; rendered
     // A fresh render that the network fails is no page that stays: Next then loads the address
     // anew, and without a network the browser shows its own error page in the conversation's
     // place (a phone that is taken out where it has no signal; seen 2026-11-30). So where the
-    // hub has been silent, the page asks it first, over a new connection, whose first word has
-    // it rendered anew; until one comes, the page stays as it is.
-    const ask = () => {
-      if (over) return
-      wanted = true
-      connect()
+    // hub has been silent, the page asks first whether it is there (its health check), and
+    // renders anew once it answers; where it does not, the page stays as it is, and the hub's
+    // next word over the connection has it rendered anew.
+    const fresh = () => {
+      if (Date.now() - spoke < THERE) return refresh()
+      const asked = { cache: 'no-store', signal: AbortSignal.timeout(ANSWER_WITHIN) } as const
+      void fetch('/api/health', asked).then(
+        (answer) => {
+          wanted = !answer.ok
+          if (!answer.ok) return
+          spoke = Date.now()
+          refresh()
+        },
+        () => {
+          wanted = true
+        },
+      )
     }
     const front = () => {
       if (document.visibilityState !== 'visible') return
-      if (Date.now() - spoke < THERE) refresh()
-      else ask()
+      fresh()
+      if (!again && Date.now() - heard > QUIET) connect()
     }
     // Shown again as the browser kept it (its back and forward): its connection is gone.
     const shown = (event: PageTransitionEvent) => {
-      if (event.persisted) ask()
+      if (!event.persisted) return
+      fresh()
+      connect()
     }
 
     connect()
