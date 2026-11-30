@@ -56,6 +56,7 @@ import {
   sendMessage,
   setEmailSetting,
   takeEmail,
+  weeklyUse,
   type ConversationList,
 } from './messages'
 import type { Person } from './people'
@@ -597,6 +598,8 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
       listTaskTalks: (person, id) => listTaskTalks(person, id),
       getDiscussion: (person, id) => getDiscussion(person, id),
       countUnread: (person, id) => countUnread(person, id),
+      // The count of M 32.5: numbers alone.
+      weeklyUse: () => weeklyUse(),
     }
     // The test knows every function of data/messages.ts.
     const exported = Object.entries(messaging)
