@@ -169,6 +169,8 @@ const applicant = {
   hours: true,
   beenToEvent: true,
   whichEvent: true,
+  heardFrom: true,
+  heardFromOther: true,
 } satisfies Prisma.UserSelect
 
 /**
@@ -351,6 +353,8 @@ export function forgetRejected(now = new Date()): Promise<number> {
         hours: null,
         beenToEvent: null,
         whichEvent: null,
+        heardFrom: [],
+        heardFromOther: null,
       },
       select: { id: true },
     })

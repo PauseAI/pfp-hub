@@ -10,8 +10,8 @@ import { saveProfile } from '../actions'
 
 // The form of your profile (P 20), behind Edit: your name and ZIP code, and what the
 // application asked that you may change later: about you, why, the interests with "Something
-// else", the experience and the hours a week. Not whether you have been to an event, which was
-// for whoever reviewed it. A form that was not saved comes back as it was sent (`?kept=`,
+// else", the experience and the hours a week. Not whether you have been to an event, or how you
+// heard about us, which were for whoever reviewed it. A form that was not saved comes back as it was sent (`?kept=`,
 // lib/kept.ts); one without a tag picked is saved but for the tags, and says so (`?error=`).
 export default async function EditProfilePage({ searchParams }: PageProps<'/me/edit'>) {
   const person = await requireInHub()
@@ -30,7 +30,7 @@ export default async function EditProfilePage({ searchParams }: PageProps<'/me/e
       >
         <NameField defaultValue={person.name} kept={kept} />
         <ZipField defaultValue={person.zip ?? ''} kept={kept} />
-        <ApplicationFields person={person} events={false} kept={kept} />
+        <ApplicationFields person={person} application={false} kept={kept} />
         <FormActions>
           <button className={button.primary} data-testid="save-profile">
             Save

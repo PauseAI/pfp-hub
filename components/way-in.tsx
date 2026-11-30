@@ -3,7 +3,7 @@ import { requestMember } from '@/app/apply/actions'
 import { signOut } from '@/app/sign-in/actions'
 import type { Person } from '@/data/people'
 import type { Kept } from '@/lib/kept'
-import { HOURS_OFFERED, INTERESTS } from '@/lib/profile'
+import { HEARD_FROM, HOURS_OFFERED, INTERESTS } from '@/lib/profile'
 import { CheckBox, Choice, Note, TagPicker, TextArea, TextField } from './form'
 import { button, Callout, quietAction } from './ui'
 
@@ -21,17 +21,19 @@ export const ANSWERS_NOTICE =
  * the onboarding's answers of before v2 (its question of work is "Something else": Spec 11),
  * or what they sent before. Every one needs an answer but those that say "(optional)": the
  * experience is one of them (Spec 7). That a tag is picked, the browser cannot ask for.
- * Whether someone has been to an event, and to which, is for whoever reviews the application,
- * and shows on no profile: the form of one's profile asks the others alone (`events` false;
- * P 20). Of a form that came back unsaved (`kept`), as it was sent.
+ * Whether someone has been to an event, and to which, and how they heard about us (optional;
+ * Simon, 2026-11-30) are for whoever reviews the application, and show on no profile: only the
+ * application asks them (`application`), and the form of one's profile, like the questions for
+ * whoever is in the hub without their answers, asks the others alone (P 20). Of a form that
+ * came back unsaved (`kept`), as it was sent.
  */
 export function ApplicationFields({
   person,
-  events = true,
+  application = true,
   kept,
 }: {
   person: Person
-  events?: boolean
+  application?: boolean
   kept?: Kept | null
 }) {
   const event = person.beenToEvent === null ? null : person.beenToEvent ? 'yes' : 'no'
@@ -86,25 +88,45 @@ export function ApplicationFields({
         kept={kept}
         testId="hours"
       />
-      {/* The name of the event is asked of whoever says yes. */}
-      {events && (
-        <div className="group flex flex-col gap-3">
-          <Choice
-            name="event"
-            legend="Have you been to one of our events?"
-            options={{ yes: 'Yes', no: 'No' }}
-            defaultValue={event}
-            testId="event"
-          />
-          <div className="hidden group-has-[[value=yes]:checked]:block">
-            <TextField
-              name="which-event"
-              label="Which one?"
-              defaultValue={person.whichEvent ?? ''}
+      {/* Where is asked of whoever picks "Other", and the name of the event of whoever says yes. */}
+      {application && (
+        <>
+          <div className="group/heard flex flex-col gap-3">
+            <TagPicker
+              name="heard"
+              legend="How did you hear about us?"
+              tags={HEARD_FROM}
+              picked={person.heardFrom}
               optional
+              testId="heard"
             />
+            <div className="hidden group-has-[[value=other]:checked]/heard:block">
+              <TextField
+                name="heard-other"
+                label="Where?"
+                defaultValue={person.heardFromOther ?? ''}
+                optional
+              />
+            </div>
           </div>
-        </div>
+          <div className="group flex flex-col gap-3">
+            <Choice
+              name="event"
+              legend="Have you been to one of our events?"
+              options={{ yes: 'Yes', no: 'No' }}
+              defaultValue={event}
+              testId="event"
+            />
+            <div className="hidden group-has-[[value=yes]:checked]:block">
+              <TextField
+                name="which-event"
+                label="Which one?"
+                defaultValue={person.whichEvent ?? ''}
+                optional
+              />
+            </div>
+          </div>
+        </>
       )}
     </>
   )

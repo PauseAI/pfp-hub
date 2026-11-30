@@ -28,16 +28,26 @@ const application = {
   'which-event': ' The march ',
 }
 
-/** The application's form, with these interests picked. */
-function applicationForm(fields: Record<string, string>, interests = ['writing', 'flyering']) {
+/** The application's form, with these interests picked, and of how they heard about us these. */
+function applicationForm(
+  fields: Record<string, string>,
+  interests = ['writing', 'flyering'],
+  heard: string[] = [],
+) {
   const data = form(fields)
   for (const interest of interests) data.append('interests', interest)
+  for (const one of heard) data.append('heard', one)
   return data
 }
 
 describe('readAnswers', () => {
-  it('reads the application, the interests in their own order', () => {
-    const answers = readAnswers(applicationForm(application))
+  it('reads the application, the interests and how they heard about us in their own order', () => {
+    const answers = readAnswers(
+      applicationForm({ ...application, 'heard-other': ' A  newsletter ' }, undefined, [
+        'other',
+        'friend',
+      ]),
+    )
     expect(answers).toEqual({
       about: 'I care.\n\nA lot.',
       whyAiRisk: 'My kids.',
@@ -47,6 +57,8 @@ describe('readAnswers', () => {
       hours: 'from_2_to_5',
       beenToEvent: true,
       whichEvent: 'The march',
+      heardFrom: ['friend', 'other'],
+      heardFromOther: 'A newsletter',
     })
     expect(hasAnswers(answers)).toBe(true)
   })
@@ -115,11 +127,26 @@ describe('readAnswers', () => {
     expect(no).toMatchObject({ beenToEvent: false, whichEvent: null })
     expect(hasAnswers(no)).toBe(true)
   })
+
+  it('needs nothing of how they heard about us, and keeps the line of "Other" only with it', () => {
+    const none = readAnswers(applicationForm({ ...application, 'heard-other': 'Reddit' }))
+    expect(none).toMatchObject({ heardFrom: [], heardFromOther: null })
+    expect(hasAnswers(none)).toBe(true)
+    const picked = readAnswers(
+      applicationForm({ ...application, 'heard-other': ' ' }, undefined, [
+        'toString',
+        'other',
+        'pauseai',
+        'pauseai',
+      ]),
+    )
+    expect(picked).toMatchObject({ heardFrom: ['pauseai', 'other'], heardFromOther: null })
+  })
 })
 
 describe('readProfile', () => {
-  it('reads name, ZIP code and the answers, but none on events', () => {
-    expect(readProfile(applicationForm(sound, ['video']))).toEqual({
+  it('reads name, ZIP code and the answers, but none on events or how they heard about us', () => {
+    expect(readProfile(applicationForm(sound, ['video'], ['friend']))).toEqual({
       name: 'Jordan Miller',
       zip: '48104',
       about: 'I care.\n\nA lot.',

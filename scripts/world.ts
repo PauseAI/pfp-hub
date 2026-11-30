@@ -10,7 +10,7 @@
 // not in the hub; four local groups, two forming and two established. Its events are those of
 // the calendar's fixture (lib/luma.ts): Renee (20002) is 2 miles from the rally at the Capitol.
 import type { GroupKind, Hours } from '@/generated/prisma/client'
-import type { Interest } from '@/lib/profile'
+import type { HeardFrom, Interest } from '@/lib/profile'
 
 // The resources that steps, projects and teams link: made up, like every link out of the hub.
 const DOCS = {
@@ -88,6 +88,9 @@ export type Person = {
   /** "Something else", below the interests. */
   other?: string
   event?: string
+  /** How they heard about us, which the application asks, optionally, and the line of "Other". */
+  heard?: HeardFrom[]
+  heardOther?: string
   /** Their Discord name, once they have connected: Get started's last step, which is optional. */
   discord?: string
   /** Days since their last visit signed in. */
@@ -110,6 +113,7 @@ export const PEOPLE = {
     why: 'My students ask me what jobs will be left for them and I don’t have an answer. The people building this say themselves that it could go very badly, and they keep going.',
     experience: 'I’ve run school fundraisers and coached debate for nine years. Nothing political.',
     event: 'The welcome call in October',
+    heard: ['pauseai'],
     active: 0,
   },
   marcus: {
@@ -338,6 +342,7 @@ export const PEOPLE = {
     about: 'I keep the books for three restaurants in Albuquerque.',
     why: 'My son studies computer science. He told me what his professors say when the door is closed.',
     experience: 'I wrote letters to the editor about the school budget, years ago.',
+    heard: ['friend'],
     active: 0,
   },
   olivia: { name: 'Olivia Hartman', zip: '74103', standing: 'signed_up' },
@@ -351,6 +356,7 @@ export const PEOPLE = {
     why: 'A coworker showed me a video of one of these systems lying to its own testers.',
     experience: 'I put up posters for a union drive once.',
     event: 'The march in Minneapolis',
+    heard: ['friend', 'event'],
   },
   victor: {
     name: 'Victor Hale',
@@ -361,6 +367,8 @@ export const PEOPLE = {
     about: 'Crypto trader and podcaster.',
     why: 'AI is the biggest trade of the decade and I want to be early.',
     experience: 'Forty thousand followers.',
+    heard: ['social_media', 'other'],
+    heardOther: 'A trading forum',
   },
   isaac: { name: 'Isaac Brennan', zip: '29601', standing: 'trial', days: 2, active: 1 },
   gloria: {

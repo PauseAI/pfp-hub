@@ -177,6 +177,8 @@ function personRow(key: PersonKey, person: Person) {
     // Asked by the application alone, as the interests are: whoever answered it said yes or no.
     beenToEvent: person.interests ? person.event !== undefined : null,
     whichEvent: person.event,
+    heardFrom: [...(person.heard ?? [])],
+    heardFromOther: person.heardOther,
     isAdmin: person.admin ?? false,
     discordUserId: person.discord ? discordId(2) : null,
     discordName: person.discord,

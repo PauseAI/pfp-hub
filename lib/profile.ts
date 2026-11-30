@@ -39,6 +39,24 @@ export const INTERESTS = {
 } as const
 export type Interest = keyof typeof INTERESTS
 
+/**
+ * How somebody heard about us (Simon, 2026-11-30), in the application's order: asked there
+ * alone, and for the core team, on no profile, as whether they have been to an event is.
+ * `users.heard_from` holds the keys; "Other" opens a line of its own (`heardFromOther`). A key
+ * that is no longer here shows nowhere.
+ */
+export const HEARD_FROM = {
+  friend: 'A friend or someone I know',
+  event: 'A protest or event',
+  pauseai: 'PauseAI',
+  organization: 'Another organization',
+  student_group: 'A student group',
+  social_media: 'Social media',
+  news: 'News, a podcast or a video',
+  other: 'Other',
+} as const
+export type HeardFrom = keyof typeof HEARD_FROM
+
 /** The hours the application offers (P 11.4): all but "Under 1 hour". */
 export const HOURS_OFFERED = Object.fromEntries(
   Object.entries(HOURS).filter(([hours]) => hours !== 'under_1'),
@@ -47,7 +65,7 @@ export const HOURS_OFFERED = Object.fromEntries(
 /**
  * The application's answers, which are the profile (Spec 7; P 11): null, or no interest, for
  * what is not answered. Whether someone has been to an event, and to which, is for whoever
- * reviews the application alone.
+ * reviews the application alone, and so is how they heard about us.
  */
 export type Answers = {
   about: string | null
@@ -59,13 +77,18 @@ export type Answers = {
   hours: Hours | null
   beenToEvent: boolean | null
   whichEvent: string | null
+  /** "How did you hear about us?", optional (Simon, 2026-11-30), and the line of "Other". */
+  heardFrom: HeardFrom[]
+  heardFromOther: string | null
 }
 
 /**
  * Whether a profile has the answers the application requires (P 11.8): all but "Something
- * else", the experience (Spec 7) and which event.
+ * else", the experience (Spec 7), which event and how they heard about us.
  */
-export function hasAnswers(person: Omit<Answers, 'interests'> & { interests: string[] }): boolean {
+export function hasAnswers(
+  person: Pick<Answers, 'about' | 'whyAiRisk' | 'hours' | 'beenToEvent'> & { interests: string[] },
+): boolean {
   return hasProfile(person) && person.beenToEvent !== null
 }
 
@@ -92,14 +115,16 @@ export function readSought(value: unknown): string {
 
 /**
  * The application's form (P 11), as far as it was filled in: what is missing or unsound is
- * null. `hasAnswers` says whether it is complete. "Something else" and which event are one line
- * each. Every answer as long as it is (since 2026-11-29: before, one that was longer than
- * 2,000 characters, or an event's name than 200, was dropped).
+ * null. `hasAnswers` says whether it is complete. "Something else", which event and the line
+ * of "Other" are one line each, the last two only where "Yes" and "Other" are picked. Every
+ * answer as long as it is (since 2026-11-29: before, one that was longer than 2,000
+ * characters, or an event's name than 200, was dropped).
  */
 export function readAnswers(form: FormData): Answers {
   const hours = oneLine(form.get('hours'))
   const event = oneLine(form.get('event'))
   const picked = form.getAll('interests').map(oneLine)
+  const heard = form.getAll('heard').map(oneLine)
   const text = (field: string) => lines(form.get(field)) || null
   const line = (field: string) => oneLine(form.get(field)) || null
   return {
@@ -111,15 +136,17 @@ export function readAnswers(form: FormData): Answers {
     hours: Object.hasOwn(HOURS, hours) ? (hours as Hours) : null,
     beenToEvent: event === 'yes' ? true : event === 'no' ? false : null,
     whichEvent: event === 'yes' ? line('which-event') : null,
+    heardFrom: (Object.keys(HEARD_FROM) as HeardFrom[]).filter((key) => heard.includes(key)),
+    heardFromOther: heard.includes('other') ? line('heard-other') : null,
   }
 }
 
 /**
  * The form of one's profile (P 20): name, ZIP code and the application's answers but those on
- * events, which are for whoever reviews an application. Null unless all that the browser
- * checks is sound: name, ZIP code and every answer but "Something else" and the experience;
- * `why` says why not. That a tag is picked the browser cannot check: `interests` is then
- * empty, and the action says so.
+ * events and how they heard about us, which are for whoever reviews an application. Null
+ * unless all that the browser checks is sound: name, ZIP code and every answer but "Something
+ * else" and the experience; `why` says why not. That a tag is picked the browser cannot check:
+ * `interests` is then empty, and the action says so.
  */
 export function readProfile(form: FormData, why: string[] = []) {
   const name = oneLine(form.get('name'))

@@ -12,11 +12,12 @@ import { requireInHub, requirePerson } from '@/lib/session'
 
 /**
  * Apply, of the application to join the hub (Spec 7; P 11), and Save, of the same questions
- * but the one on events for whoever is in the hub without their answers (Spec 8; `hasProfile`). The answers are the profile, so
- * what was filled in is saved either way: a form that comes back for what the browser could
- * not ask for (a tag to pick) has lost nothing, its box to commit included, which the address
- * it comes back to carries. Complete, with its box ticked, the application waits from here
- * on, and the admins are told after the response.
+ * but those on events and how they heard about us, for whoever is in the hub without their
+ * answers (Spec 8; `hasProfile`). The answers are the profile, so what was filled in is saved
+ * either way: a form that comes back for what the browser could not ask for (a tag to pick)
+ * has lost nothing, its box to commit included, which the address it comes back to carries.
+ * Complete, with its box ticked, the application waits from here on, and the admins are told
+ * after the response.
  */
 export async function sendAnswers(formData: FormData): Promise<void> {
   const person = await requirePerson()
@@ -24,8 +25,15 @@ export async function sendAnswers(formData: FormData): Promise<void> {
   if (person.standing !== 'signed_up' && !inHub(person)) redirect('/')
   const answers = readAnswers(formData)
   const inside = inHub(person)
-  // Whoever is in the hub is not asked about our events: what they said of them stays.
-  const { beenToEvent: _event, whichEvent: _which, ...profile } = answers
+  // Whoever is in the hub is not asked about our events or how they heard about us: what they
+  // said of them stays.
+  const {
+    beenToEvent: _event,
+    whichEvent: _which,
+    heardFrom: _heard,
+    heardFromOther: _where,
+    ...profile
+  } = answers
   await updateOwnProfile(person, inside ? profile : answers)
   revalidatePath('/', 'layout')
   const committed = formData.get('commitment') === 'on'
