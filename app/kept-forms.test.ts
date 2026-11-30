@@ -1139,3 +1139,85 @@ describe('the way in', () => {
     expect(await prisma.user.count({ where: { name: 'Someone' } })).toBe(0)
   })
 })
+
+describe('the email of a local group that an admin establishes (rule 64; since 2026-11-30)', () => {
+  // The volunteer lives in Asheville; the member, who would lead it, is in the group.
+  let forming: { id: string; slug: string }
+  beforeEach(async () => {
+    forming = await createGroup({
+      kind: 'local_community',
+      byApplication: false,
+      name: 'Asheville for a Pause',
+      slug: 'asheville',
+      place: 'Asheville, NC',
+      zip: '28801',
+    })
+    await createMembership(member.id, forming.id, 'member')
+    current.person = admin
+  })
+  /** Where the action led; then what it left for after its response, run. */
+  const run = async (action: () => Promise<void>) => {
+    const led = await action().catch((error: Error) => error.message)
+    expect(outbox).toEqual([])
+    for (const task of later) await task()
+    return led
+  }
+  const emailed = () => outbox.filter(({ subject }) => subject.startsWith('A local group near you'))
+
+  it('"Make … lead": to Manage’s members, which say to how many it went', async () => {
+    const sent = form({
+      group: forming.id,
+      name: 'Asheville for a Pause',
+      description: '',
+      resources: '',
+      place: 'Asheville, NC',
+      zip: '28801',
+      slug: 'asheville',
+    })
+    expect(await run(() => manage.makeLead(member.id, sent))).toBe(
+      'redirect /manage/asheville?emailed=1#members',
+    )
+    expect(emailed().map(({ to }) => to)).toEqual([volunteer.email])
+    // A lead named again emails nobody, and the page says nothing.
+    later.length = 0
+    outbox.length = 0
+    await createMembership(admin.id, forming.id, 'member')
+    expect(await run(() => manage.makeLead(admin.id, sent))).toBe(
+      'redirect /manage/asheville#members',
+    )
+    expect(emailed()).toEqual([])
+  })
+
+  it('Accept of its application: to the list, which says it', async () => {
+    const request = await prisma.request.create({
+      data: { kind: 'local_group', groupId: forming.id, senderId: member.id, leadId: member.id },
+    })
+    expect(await run(() => applications.acceptRequest(form({ request: request.id })))).toBe(
+      'redirect /applications?emailed=1',
+    )
+    expect(emailed().map(({ to }) => to)).toEqual([volunteer.email])
+  })
+
+  it('a local group added with its lead: to its page, which says it; without one, forming, none', async () => {
+    const group = (name: string, leadEmail: string) =>
+      form({
+        kind: 'local_group',
+        name,
+        place: 'Asheville, NC',
+        zip: '28801',
+        description: '',
+        resources: '',
+        leadEmail,
+      })
+    expect(await run(() => adding.create(group('Hendersonville for a Pause', member.email)))).toBe(
+      'redirect /teams/hendersonville-for-a-pause?emailed=1',
+    )
+    expect(emailed().map(({ to }) => to)).toEqual([volunteer.email])
+    later.length = 0
+    outbox.length = 0
+    expect(await run(() => adding.create(group('Weaverville for a Pause', '')))).toBe(
+      'redirect /teams/weaverville-for-a-pause',
+    )
+    expect(emailed()).toEqual([])
+  })
+})

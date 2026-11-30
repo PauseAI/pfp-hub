@@ -1,12 +1,14 @@
 import { setEmailSetting } from '@/data/messages'
 import { getPerson } from '@/data/people'
+import { setLocalGroupEmails } from '@/data/teams'
 import { EMAILS_PATH, readStops } from '@/lib/email-links'
 import { env } from '@/lib/env'
 
 // The one click of an email of messaging (the vault's project ",implement messaging in the hub",
 // Spec 19; RFC 8058): its `List-Unsubscribe` header names this address, which a mail program
 // posts to when its reader asks it to unsubscribe. Each line that put a conversation into the
-// email is set to never, for its reader, for what is written from now on. Nothing is asked of
+// email is set to never, for its reader, for what is written from now on; of the email of a
+// local group near its reader (rule 64), such emails stop. Nothing is asked of
 // the body or a session, and a signature that does not hold changes nothing. Opened as a page
 // (a mail program that only opens the address), it leads to the settings of the same
 // conversations, where nothing changes until Save.
@@ -20,6 +22,7 @@ export async function POST(request: Request) {
       await setEmailSetting(person, { conversation }, line, 'never')
     }
   }
+  if (stops.groups) await setLocalGroupEmails(person, false)
   return new Response(null, { status: 200 })
 }
 

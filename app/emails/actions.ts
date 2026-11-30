@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { setEmailSetting } from '@/data/messages'
 import { getPerson } from '@/data/people'
+import { setLocalGroupEmails } from '@/data/teams'
 import { EMAILS_PATH, readStops } from '@/lib/email-links'
 import { readEmailChanges } from '@/lib/messages'
 import { oneLine } from '@/lib/text'
@@ -11,8 +12,9 @@ import { oneLine } from '@/lib/text'
 /**
  * Save, on the page an email's link opens without signing in (the vault's project ",implement
  * messaging in the hub", Spec 19): of the conversations the link names, for its reader, each line
- * whose select was changed is emailed as it says, for what is written from now on. Nothing else
- * changes, and a link whose signature does not hold changes nothing.
+ * whose select was changed is emailed as it says, for what is written from now on; and where it
+ * names `groups`, whether a local group established near them is emailed (rule 64), where that
+ * was changed. Nothing else changes, and a link whose signature does not hold changes nothing.
  */
 export async function saveByLink(formData: FormData): Promise<void> {
   const query = {
@@ -28,6 +30,10 @@ export async function saveByLink(formData: FormData): Promise<void> {
       if ('conversation' in of && named.has(of.conversation)) {
         await setEmailSetting(person, of, line, frequency)
       }
+    }
+    const groups = oneLine(formData.get('groups'))
+    if (stops.groups && groups && groups !== oneLine(formData.get('was:groups'))) {
+      await setLocalGroupEmails(person, groups === 'on')
     }
     revalidatePath('/', 'layout')
   }

@@ -47,7 +47,11 @@ async function main() {
       lines: named.map(({ id, groupId }) => [id, groupId ? ['rest'] : ['mentions']]),
     })
     const emailLink = settings.slice(settings.indexOf('/emails'))
-    console.log(JSON.stringify({ cast, channels, dms, emailLink }))
+    // And of the email of a local group near Marcus (rule 64; since 2026-11-30).
+    const marcus = people.find(({ email }) => email === emailOf('marcus'))!
+    const near = (await stopLinks({ person: marcus.id, lines: [], groups: true })).settings
+    const groupsLink = near.slice(near.indexOf('/emails'))
+    console.log(JSON.stringify({ cast, channels, dms, emailLink, groupsLink }))
     return
   }
   console.log(`Seeded the invented world: ${Object.keys(PEOPLE).length} people.\n`)

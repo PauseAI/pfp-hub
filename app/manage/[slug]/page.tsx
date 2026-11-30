@@ -21,6 +21,7 @@ import {
   Block,
   button,
   Crumb,
+  EmailedNearby,
   Empty,
   ExternalMark,
   HiddenBadge,
@@ -117,7 +118,7 @@ import {
 export default async function ManagePage({ params, searchParams }: PageProps<'/manage/[slug]'>) {
   const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
-  const { error, kept: keptId } = await searchParams
+  const { error, kept: keptId, emailed } = await searchParams
   const kept = keptFor(person, keptId)
   if (!group) {
     if (kept) return <NotSaved person={person} kept={kept} fields={LABELS} />
@@ -221,6 +222,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
 
         {members && (
           <Block title="Members" id="members" testId="manage-members">
+            <EmailedNearby count={emailed} className="mb-4" />
             {members.length > 0 ? (
               <Members
                 members={members}

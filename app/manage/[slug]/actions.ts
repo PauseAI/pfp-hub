@@ -42,7 +42,7 @@ import {
   syncRolesLogged,
   tieTypedChannel,
 } from '@/lib/discord'
-import { tellAdminsOfRequest, tellOfAdding } from '@/lib/hub'
+import { emailNearby, tellAdminsOfRequest, tellOfAdding } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
 import { isTeam } from '@/lib/kinds'
 import {
@@ -354,18 +354,21 @@ export async function addToTeam(userId: string, formData: FormData): Promise<voi
 /**
  * "Make … lead", below "Make lead" beside a member, for admins (rules 11, 48; since 2026-11-29):
  * they lead the group from then on, and the one before stays a member; a forming local group is
- * established with that. Their Discord roles follow, which an invitation may change. Nobody is
- * emailed.
+ * established with that, which is emailed to the members within 50 miles (rule 64), and the
+ * page then says to how many. Their Discord roles follow, which an invitation may change.
  */
 export async function makeLead(userId: string, formData: FormData): Promise<void> {
   const saved = await save(formData)
   const person = await requireInHub()
   const member = oneLine(userId)
-  if (await setLead(person, oneLine(formData.get('group')), member)) {
+  const groupId = oneLine(formData.get('group'))
+  let emailed = 0
+  if (await setLead(person, groupId, member)) {
     after(() => syncRolesLogged(member))
+    emailed = await emailNearby(person, groupId)
   }
   revalidatePath('/', 'layout')
-  redirect(`${managePath(saved)}#members`)
+  redirect(`${managePath(saved)}${emailed > 0 ? `?emailed=${emailed}` : ''}#members`)
 }
 
 /** "Make team member", beside a team's trial team member (rule 44). */
