@@ -24,7 +24,9 @@ import { timeZoneOf } from './map'
 // the person's mark in a transaction, and a try holds its email for a while and goes under an
 // idempotency key that changes only after Resend refused it, so that a try whose answer was lost
 // goes again under the same key, which Resend sends once. Without a key to send with, or without
-// the address the emails come from (M 20; README, Environment), it claims none.
+// the address the emails come from (M 20; README, Environment), it claims none. Each step fails
+// alone: a claim that fails is its person's (`claimEmails`), and what was claimed before is sent
+// whatever becomes of this run's claims.
 
 /** How often instrumentation.ts runs the loop. */
 export const EVERY = 60_000
@@ -48,7 +50,10 @@ export async function runMessaging(now = new Date()): Promise<Ran> {
   })
   const from = env.MESSAGE_EMAILS_FROM
   if (!from || !canSendEmail()) return ran
-  ran.claimed = await claimEmails(now)
+  ran.claimed = await claimEmails(now).catch((error: unknown) => {
+    console.error('[messages] claiming the emails that are due failed', error)
+    return 0
+  })
   for (const id of await dueEmails(now)) {
     const sent = await deliver(id, `People for a Pause <${from}>`, now).catch((error: unknown) => {
       console.error('[messages] an email could not be sent', error)

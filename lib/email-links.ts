@@ -9,10 +9,11 @@ import type { EmailLine } from './messages'
 // (RFC 8058), which sets to never, for each of them, the lines that put it into the email
 // (`/api/messages/unsubscribe`). Both name the reader and the conversations, with the lines, and
 // are signed by a key of the database's (`emailLinkKey`), not by `BETTER_AUTH_SECRET`: a new one
-// of that leaves them working. They change nothing else and open nothing else. The email of a
-// local group established near its reader (rule 64 of data/rules.ts; since 2026-11-30) has the
-// same two, which name `groups` in place of conversations: whether such emails come, for
-// whoever is in the hub, with messaging or without.
+// of that leaves them working. They change nothing else and open nothing else. A link names the
+// first conversations of its email, as many as it may (`NAMED`): what an email holds of more is
+// set in the hub. The email of a local group established near its reader (rule 64 of
+// data/rules.ts; since 2026-11-30) has the same two, which name `groups` in place of
+// conversations: whether such emails come, for whoever is in the hub, with messaging or without.
 
 /**
  * What a link of an email names: its reader, of each conversation the lines that put it there,
@@ -36,21 +37,38 @@ const PART = /^([A-Za-z0-9-]{1,64})\.(m|r|mr)$/
 /** The part that names the emails of a local group near the reader (rule 64). */
 const GROUPS = 'groups'
 
+/**
+ * How many conversations a link names at most, the first of its email: the page of its settings
+ * as many as a link that is read may be long (`readStops`: 2,048 characters, a conversation 40),
+ * the one click fewer, since its address goes into a header of the email, whose lines a mail
+ * server takes up to 998 characters long (RFC 5322, 2.1.1). An email that held more than 50
+ * conversations had links that named them all, and that opened and stopped nothing (2026-11-30).
+ */
+const NAMED = { page: 50, click: 18 }
+
 let key: Promise<string> | undefined
 
 /** The signature of what a link names, by the database's key. */
 async function signatureOf(person: string, lines: string): Promise<string> {
-  key ??= emailLinkKey()
+  // A key that could not be read is asked for again: kept, the failure of one moment (the
+  // database away as the first email leaves) refused every email and every link of this process.
+  key ??= emailLinkKey().catch((error: unknown) => {
+    key = undefined
+    throw error
+  })
   return createHmac('sha256', await key)
     .update(`${person}\n${lines}`)
     .digest('base64url')
     .slice(0, 32)
 }
 
-/** What a link carries in its query: the reader, the conversations with their lines, the signature. */
-async function queryOf({ person, lines, groups }: Stops): Promise<string> {
+/**
+ * What a link carries in its query: the reader, the first `atMost` conversations with their
+ * lines, `groups` where it names that, and the signature.
+ */
+async function queryOf({ person, lines, groups }: Stops, atMost: number): Promise<string> {
   const written = [
-    ...lines.map(([id, of]) => `${id}.${of.map((line) => LETTER[line]).join('')}`),
+    ...lines.slice(0, atMost).map(([id, of]) => `${id}.${of.map((line) => LETTER[line]).join('')}`),
     ...(groups ? [GROUPS] : []),
   ].join(',')
   const params = new URLSearchParams({
@@ -63,10 +81,9 @@ async function queryOf({ person, lines, groups }: Stops): Promise<string> {
 
 /** The page of an email's settings and the address of its one click, both whole addresses. */
 export async function stopLinks(stops: Stops): Promise<{ settings: string; unsubscribe: string }> {
-  const query = await queryOf(stops)
   return {
-    settings: `${env.BETTER_AUTH_URL}${EMAILS_PATH}?${query}`,
-    unsubscribe: `${env.BETTER_AUTH_URL}${UNSUBSCRIBE_PATH}?${query}`,
+    settings: `${env.BETTER_AUTH_URL}${EMAILS_PATH}?${await queryOf(stops, NAMED.page)}`,
+    unsubscribe: `${env.BETTER_AUTH_URL}${UNSUBSCRIBE_PATH}?${await queryOf(stops, NAMED.click)}`,
   }
 }
 
@@ -80,7 +97,7 @@ export async function readStops(query: {
   if (typeof person !== 'string' || typeof written !== 'string' || typeof sig !== 'string') {
     return null
   }
-  if (person.length > 64 || written.length > 2000) return null
+  if (person.length > 64 || written.length > 2048) return null
   const expected = Buffer.from(await signatureOf(person, written))
   const given = Buffer.from(sig)
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null

@@ -1031,6 +1031,26 @@ describe('what one person sends (Spec 14)', () => {
     expect(list.threads[0].title).toHaveLength(205)
     expect(JSON.stringify(list).length).toBeLessThan(5000)
   })
+
+  it('reads for the list no message whole, however many long replies a thread one follows has', async () => {
+    const long = 'A long reply. '.repeat(2_800)
+    const key = crypto.randomUUID()
+    expect(await sendMessage(member, team.id, long, key)).toBe('sent')
+    for (const _ of [1, 2, 3]) {
+      expect(await sendMessage(lead, team.id, long, undefined, { thread: key })).toBe('sent')
+    }
+    // Every page of Messages reads the list: what it asks the database for of a message's text
+    // is what it shows (`PREVIEWED`), cut there, and never the text itself.
+    const reads = vi.spyOn(prisma.message, 'findMany')
+    const list = (await listConversations(member))!
+    const asked = reads.mock.calls.map(([of]) => JSON.stringify(of))
+    reads.mockRestore()
+    expect(list.threads).toMatchObject([{ id: key, replies: 3, unread: 3 }])
+    expect(list.threads[0].last).toMatchObject({ by: 'Lead', text: long.slice(0, 200) })
+    expect(list.threads[0].title).toBe(`You: ${long.slice(0, 200)}`)
+    expect(asked.length).toBeGreaterThan(0)
+    expect(asked.filter((read) => read.includes('"text":true'))).toEqual([])
+  })
 })
 
 describe('the switch’s moments (Spec 7 and 34)', () => {

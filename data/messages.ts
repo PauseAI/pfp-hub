@@ -617,23 +617,32 @@ const firstName = (reply: Reply) => (reply.author ? firstNameOf(reply.author.nam
  * that is given, with their replies, the newest first, and up to when each counts as read for
  * them (M 7, 12): a thread is theirs where they wrote in it or were mentioned in it (not by
  * `@channel`: the prototype's Uncertain choice 34), it has a reply, and its channel is one they
- * open and that runs.
+ * open and that runs. Without what any of them says: every page of Messages asks this, and a
+ * thread's replies may be many and long (2,000 of 40,000 characters, an hour's writing within
+ * the limits of M 14, made each page of whoever follows it read 80 MB, 330 MB of the hub's
+ * memory); `threadsOf` reads what its cards show of them (`PREVIEWED`).
  */
 async function followedOf(person: Person, roots?: string[]) {
   const wrote = await prisma.message.findMany({
     where: following(person, roots),
     select: {
-      ...SHOWN,
+      id: true,
+      authorId: true,
+      line: true,
+      createdAt: true,
+      author: { select: { name: true } },
+      person: { select: { id: true, name: true } },
+      task: { select: { title: true } },
       conversation: { select: { groupId: true, group: { select: { name: true } } } },
       replies: {
         orderBy: NEWEST_FIRST,
         select: {
+          id: true,
           threadId: true,
           authorId: true,
           line: true,
           personId: true,
           createdAt: true,
-          text: true,
           author: { select: { name: true } },
           person: { select: { id: true, name: true } },
         },
@@ -793,6 +802,17 @@ const lineOf = ({ by, text }: Preview) => (by ? `${by}: ${text}` : text)
  */
 async function threadsOf(person: Person, named: Names): Promise<ThreadCard[]> {
   const threads = await followedOf(person)
+  if (threads.length === 0) return []
+  // What a card shows of its thread's first message and of its newest reply, and no more of
+  // either (`PREVIEWED`, as `standingsOf` reads a row's).
+  const shown = threads.flatMap(({ thread }) => [thread.id, thread.replies[0].id])
+  const said = new Map(
+    (
+      await prisma.$queryRaw<{ id: string; text: string }[]>`
+        SELECT id, left(text, ${Prisma.raw(String(PREVIEWED * 2))}) AS text FROM messages
+        WHERE id = ANY(${shown}::text[])`
+    ).map(({ id, text }) => [id, text]),
+  )
   return threads
     .map(({ thread, groupId, unread }) => {
       const newest = thread.replies[0]
@@ -800,8 +820,10 @@ async function threadsOf(person: Person, named: Names): Promise<ThreadCard[]> {
         id: thread.id,
         groupId,
         channel: thread.conversation.group?.name ?? '',
-        title: thread.task?.title ?? lineOf(previewOf(person, named, thread)),
-        last: previewOf(person, named, newest),
+        title:
+          thread.task?.title ??
+          lineOf(previewOf(person, named, { ...thread, text: said.get(thread.id) ?? '' })),
+        last: previewOf(person, named, { ...newest, text: said.get(newest.id) ?? '' }),
         replies: thread.replies.length,
         unread,
       }
@@ -2488,6 +2510,17 @@ const LEASE = 2 * 60_000
 const GIVE_UP = 86_400_000
 
 /**
+ * How long a transaction of the loop may take. A claim reads, and takes, every message of the
+ * week that is due for one person, and the look at what is due reads them for everyone. Prisma's
+ * own 5 seconds ended both where one of a channel's 20 people had written 30 messages a minute
+ * into it for a day (43,200, within the limits of M 14: a claim took 3.5 s, the look 5 s), and
+ * with them every run of the loop: the hub emailed nobody anything until those messages were a
+ * week old (the vault's item "check messaging in the hub a second time with fresh eyes",
+ * 2026-11-30). No page waits for the loop, which runs one at a time (instrumentation.ts).
+ */
+const LOOP_TIME = { maxWait: 10_000, timeout: 120_000 }
+
+/**
  * Has the rest of the transaction planned for its values. Prisma prepares each query, and from
  * the sixth run of one on a connection Postgres may keep a plan made for any values, which for
  * `candidatesOf` is a bad one: with 1,000 people in 83 groups and 4,000 messages a week, the
@@ -2652,7 +2685,10 @@ const zoneFor = ({ state }: { state: string | null }) =>
  * since their last morning, also where there is nothing to send. A person seen for the first time
  * has had this morning. Each claim is its own transaction, which holds the person's mark (a
  * second process waits for it, and then finds nothing due), and takes each message once (M
- * 17.4). How many emails it claimed. No signed-in person runs it.
+ * 17.4). A claim that fails is one person's: it is logged, without a word of any message, changes
+ * nothing, and is made again at the next run, and everybody else's are made all the same; so is
+ * the morning's where the look at who waited fails. How many emails it claimed. No signed-in
+ * person runs it.
  */
 export async function claimEmails(now = new Date()): Promise<number> {
   const people = await prisma.user.findMany({
@@ -2674,25 +2710,33 @@ export async function claimEmails(now = new Date()): Promise<number> {
   })
   let claimed = 0
   const since = new Date(now.getTime() - EMAILED_WITHIN)
-  const soon = await prisma.$transaction(async (tx) => {
-    await planForValues(tx)
-    return candidatesOf(tx, ids, { since, kind: 'soon', unemailed: true })
-  })
+  const soon = await prisma
+    .$transaction(async (tx) => {
+      await planForValues(tx)
+      return candidatesOf(tx, ids, { since, kind: 'soon', unemailed: true })
+    }, LOOP_TIME)
+    .catch((error: unknown) => {
+      console.error('[messages] the look at what is due within 10 minutes failed', error)
+      return []
+    })
   const waited = new Set(
     soon
       .filter(({ createdAt }) => now.getTime() - createdAt.getTime() >= SOON_AFTER)
       .map(({ userId }) => userId),
   )
   const states = await prisma.emailState.findMany({ where: { userId: { in: ids } } })
+  const claim = (userId: string, kind: 'soon' | 'daily', morning: string | null) =>
+    claimFor(userId, kind, now, morning).catch((error: unknown) => {
+      console.error('[messages] a claim failed', error)
+      return false
+    })
   for (const person of people) {
     const state = states.find(({ userId }) => userId === person.id)
     const spaced = !state?.soonAt || now.getTime() - state.soonAt.getTime() >= SOON_APART
-    if (waited.has(person.id) && spaced && (await claimFor(person.id, 'soon', now, null))) {
-      claimed += 1
-    }
+    if (waited.has(person.id) && spaced && (await claim(person.id, 'soon', null))) claimed += 1
     const morning = morningOf(person)
     if (state?.morningOn && dayOfDate(state.morningOn)! >= morning) continue
-    if (await claimFor(person.id, 'daily', now, morning)) claimed += 1
+    if (await claim(person.id, 'daily', morning)) claimed += 1
   }
   return claimed
 }
@@ -2746,7 +2790,7 @@ function claimFor(
     })
     if (kind === 'soon') await tx.emailState.update({ where: { userId }, data: { soonAt: now } })
     return true
-  })
+  }, LOOP_TIME)
 }
 
 /**

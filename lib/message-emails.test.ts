@@ -17,8 +17,9 @@ import { prisma } from '@/data/prisma'
 import { createGroup, createMembership, createPerson, secondsAgo } from '@/test/factories'
 import { dayAfter, momentIn } from './days'
 import { EmailError, setEmailTransport, type OutgoingEmail } from './email'
-import { forgetEmailLinkKey, readStops } from './email-links'
+import { forgetEmailLinkKey, readStops, stopLinks, type Stops } from './email-links'
 import { runMessaging } from './message-emails'
+import type { EmailLine } from './messages'
 import { GET, POST } from '@/app/api/messages/unsubscribe/route'
 
 // Messaging's emails and its loop (the vault's project ",implement messaging in the hub", Spec 11
@@ -266,6 +267,21 @@ describe('what an email holds as it leaves (Spec 17.3)', () => {
     )
   })
 
+  it('emails whoever left a group nothing of a thread they wrote in there (M 4.4)', async () => {
+    await sendMessage(member, team.id, 'A question')
+    const { id: thread } = await prisma.message.findFirstOrThrow()
+    await sendMessage(other, team.id, 'An answer', undefined, { thread })
+    await leave(member, 'asheville', 'member')
+    await sendMessage(lead, team.id, 'A second answer', undefined, { thread })
+    await runMessaging(later(10))
+    await runMessaging(later(60 * 26))
+    // A reply reaches whoever wrote in its thread, but nobody who no longer opens its channel.
+    expect(to(member)).toEqual([])
+    expect(to(other).map(({ subject }) => subject)).toContain(
+      'Laura Lead replied in Asheville, in a thread',
+    )
+  })
+
   it('quotes of the morning’s the first 50 messages conversation by conversation, each to its first 2,000 characters, and says how many more each has (Simon, 2026-11-30)', async () => {
     // The group's channel: a message of 40,000 characters and 51 more; the project's: three.
     const long = `${'Word '.repeat(7_999)}last.`
@@ -383,6 +399,44 @@ describe('each email once (Spec 17.4)', () => {
     expect(await prisma.emailed.count({ where: { userId: member.id } })).toBe(2)
   })
 
+  it('goes on where a claim fails: everybody else is claimed for, what was claimed is sent, and the claim is made again', async () => {
+    // What the database refuses, as a claim that takes too long is ended (`LOOP_TIME`).
+    const refusing = async (table: string, when: string) => {
+      await prisma.$executeRawUnsafe(`
+        CREATE FUNCTION refuse_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF ${when} THEN RAISE EXCEPTION 'refused for the test'; END IF;
+          RETURN NEW;
+        END $$`)
+      await prisma.$executeRawUnsafe(
+        `CREATE TRIGGER refuse_claim BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION refuse_claim()`,
+      )
+    }
+    const accepting = () => prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS refuse_claim CASCADE')
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await sendMessage(lead, team.id, '@Mia and @Otto, the banner')
+    try {
+      // One person's claim fails: it changes nothing, and the others' are made and sent.
+      await refusing('message_emails', `NEW.user_id = '${member.id}'`)
+      expect(await runMessaging(later(10))).toMatchObject({ claimed: 1, sent: 1 })
+      expect(to(other)).toHaveLength(1)
+      expect(to(member)).toEqual([])
+      expect(await prisma.emailed.count({ where: { userId: member.id } })).toBe(0)
+      expect(logged.mock.calls.map(([said]) => said)).toEqual(['[messages] a claim failed'])
+      await accepting()
+      // The next run makes it again.
+      await claimEmails(later(11))
+      expect(await prisma.messageEmail.count({ where: { userId: member.id } })).toBe(1)
+      // No claim can be made at all: what was claimed is sent all the same.
+      await refusing('email_states', 'true')
+      expect(await runMessaging(later(12))).toMatchObject({ claimed: 0 })
+      expect(to(member)).toHaveLength(1)
+    } finally {
+      await accepting()
+      logged.mockRestore()
+    }
+  })
+
   it('claims none where the hub has no key to send with, or no address to send from', async () => {
     await sendMessage(lead, team.id, '@Mia one')
     setEmailTransport(undefined)
@@ -457,6 +511,33 @@ describe('the links of an email (Spec 18, 19)', () => {
         { userId: member.id, conversationId: dm.id, line: 'mentions', frequency: 'never' },
       ]),
     )
+  })
+})
+
+describe('the links of an email that holds much, or leaves while the database is away', () => {
+  it('names the first conversations of its email, as many as a link may: 50 on the page of its settings, 18 by the one click', async () => {
+    const lines = Array.from({ length: 60 }, (): [string, EmailLine[]] => [
+      crypto.randomUUID(),
+      ['mentions', 'rest'],
+    ])
+    const { settings, unsubscribe } = await stopLinks({ person: member.id, lines })
+    const named = async (link: string) =>
+      (await readStops(Object.fromEntries(new URL(link).searchParams)))?.lines
+    expect(await named(settings)).toEqual(lines.slice(0, 50))
+    expect(await named(unsubscribe)).toEqual(lines.slice(0, 18))
+    // The one click's address stands in a header, whose line a mail server takes up to 998
+    // characters long, at the hub's own address too (30 characters, where the tests' has 16).
+    expect(`List-Unsubscribe: <${unsubscribe}>`.length + 14).toBeLessThan(950)
+  })
+
+  it('asks again for the key of its links where it could not be read', async () => {
+    const away = vi.spyOn(prisma.emailLinkKey, 'findUnique')
+    away.mockRejectedValueOnce(new Error('the database is away'))
+    const stops = { person: member.id, lines: [[crypto.randomUUID(), ['rest']]] } satisfies Stops
+    await expect(stopLinks(stops)).rejects.toThrow('the database is away')
+    const { settings } = await stopLinks(stops)
+    away.mockRestore()
+    expect(await readStops(Object.fromEntries(new URL(settings).searchParams))).toEqual(stops)
   })
 })
 
