@@ -204,22 +204,33 @@ export type Part =
 // A link in plain text: http or https, up to the next space; what closes a sentence after it is
 // no part of it (`trimmed`).
 const LINK = /https?:\/\/[^\s<>"]+/gi
-const CLOSING = /[.,;:!?'’"”)\]}]+$/
+const CLOSING = new Set('.,;:!?\'’"”)]}')
+/** Of each closing bracket, the one that opens it. */
+const OPENING: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
 
-/** A link without what closes the sentence around it: "(see https://x.org/a)." gives https://x.org/a. */
+/**
+ * A link without what closes the sentence around it: "(see https://x.org/a)." gives
+ * https://x.org/a. It reads the link once, from its end and then from its start, however long
+ * it is: a pattern that ends in `+$` tries again from every place of a long run of brackets, and
+ * a link of a message may be a megabyte long (CLAUDE.md, Layout, the forms).
+ */
 function trimmed(link: string): string {
-  const end = CLOSING.exec(link)
-  if (!end) return link
-  let kept = link.slice(0, end.index)
-  // A closing bracket that the link itself opened stays: https://en.wikipedia.org/wiki/X_(Y).
-  for (const char of end[0]) {
-    const opening = { ')': '(', ']': '[', '}': '{' }[char]
-    const opens = opening ? kept.split(opening).length - 1 : 0
-    const closes = opening ? kept.split(char).length - 1 : 0
-    if (!opening || opens <= closes) break
-    kept += char
+  let end = link.length
+  while (end > 0 && CLOSING.has(link[end - 1])) end -= 1
+  if (end === link.length) return link
+  const count: Record<string, number> = { '(': 0, ')': 0, '[': 0, ']': 0, '{': 0, '}': 0 }
+  for (let at = 0; at < end; at += 1) {
+    if (Object.hasOwn(count, link[at])) count[link[at]] += 1
   }
-  return kept
+  // A closing bracket that the link itself opened stays: https://en.wikipedia.org/wiki/X_(Y).
+  let kept = end
+  for (; kept < link.length; kept += 1) {
+    const char = link[kept]
+    const opening = OPENING[char]
+    if (!opening || count[opening] <= count[char]) break
+    count[char] += 1
+  }
+  return link.slice(0, kept)
 }
 
 /** What a link shows: its host and path, a Google document's host alone (the prototype's). */
