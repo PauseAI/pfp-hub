@@ -7,6 +7,7 @@
 // vacancy of the one it is given, with their members and applications, and their channels with
 // what was written in them, every request and direct link, the announcement and the Resources
 // page; the seed's people go with what hangs on them, their feedback among it.
+import { randomUUID } from 'node:crypto'
 import { noteSwitch } from '@/data/messages'
 import { prisma } from '@/data/prisma'
 import { COMMUNITY_QUESTION } from '@/lib/applications'
@@ -648,21 +649,30 @@ export async function seed(): Promise<void> {
   })
 
   // Feedback (/feedback, for admins): one of each kind, one of them from an applicant, which the
-  // admin replied to by email (the vault's item "let admins reply to feedback by email from the
-  // hub"), one sent before the form asked its kind (Spec 21.1), and one the admin resolved (rule
-  // 18); a report of somebody (since 2026-11-30: messaging has no "Report" of its own), and all
-  // but the applicant's answered with "Reply in a DM" where the admin has messaging.
+  // admin replied to by email, with the reply's text kept (the vault's item "let admins reply to
+  // feedback by email from the hub", Spec 7), one sent before the form asked its kind (Spec
+  // 21.1), and one the admin resolved (rule 18); a report of somebody (since 2026-11-30:
+  // messaging has no "Report" of its own), and all but the applicant's answered with "Reply in a
+  // DM" where the admin has messaging.
+  const question = await prisma.feedback.create({
+    data: {
+      userId: people.theo,
+      kind: 'question',
+      text: 'How long does the review usually take? I applied yesterday.',
+      page: '/apply',
+      createdAt: ago(0),
+    },
+  })
+  await prisma.feedbackReply.create({
+    data: {
+      id: randomUUID(),
+      feedbackId: question.id,
+      authorId: admin,
+      text: 'Hi Theo,\n\nUsually within a day. One of us reads every application, so on a weekend it can take a little longer.\n\nRenee',
+    },
+  })
   await prisma.feedback.createMany({
     data: [
-      {
-        userId: people.theo,
-        kind: 'question',
-        text: 'How long does the review usually take? I applied yesterday.',
-        page: '/apply',
-        createdAt: ago(0),
-        repliedAt: new Date(),
-        repliedById: admin,
-      },
       {
         userId: people.curtis,
         kind: 'problem',

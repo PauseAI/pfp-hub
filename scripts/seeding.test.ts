@@ -466,7 +466,12 @@ describe('the seed', () => {
   it('has feedback of every kind, two resolved, and the announcement of something still ahead', async () => {
     await seed()
     const feedback = await prisma.feedback.findMany({
-      include: { user: true, resolvedBy: true, repliedBy: true },
+      include: {
+        user: true,
+        resolvedBy: true,
+        replies: { include: { author: true } },
+        answers: { include: { author: true } },
+      },
       orderBy: { createdAt: 'desc' },
     })
     expect(new Set(feedback.map(({ kind }) => kind))).toEqual(
@@ -481,11 +486,17 @@ describe('the seed', () => {
       { resolvedBy: { isAdmin: true }, user: { email: emailOf('hannah') } },
     ])
     // From someone whose application waits: the button is theirs too (Spec 6); an admin replied
-    // to it by email (the vault's item "let admins reply to feedback by email from the hub").
+    // to it by email, and the reply is kept with its text (the vault's item "let admins reply to
+    // feedback by email from the hub", Spec 7). Hannah's the admin answered in a DM (Spec 8).
     const question = open.find(({ kind }) => kind === 'question')
     expect(question?.user.standing).toBe('applied')
-    expect(question).toMatchObject({ repliedAt: expect.any(Date), repliedBy: { isAdmin: true } })
-    expect(feedback.filter(({ repliedAt }) => repliedAt)).toHaveLength(1)
+    expect(question?.replies).toMatchObject([
+      { text: expect.stringMatching(/^Hi Theo,\n\n.+\n\nRenee$/s), author: { isAdmin: true } },
+    ])
+    expect(feedback.flatMap(({ replies }) => replies)).toHaveLength(1)
+    expect(feedback.filter(({ answers }) => answers.length > 0)).toMatchObject([
+      { user: { email: emailOf('hannah') }, answers: [{ author: { isAdmin: true } }] },
+    ])
     const announcement = await prisma.announcement.findUniqueOrThrow({ where: { id: 1 } })
     expect(announcement.lastDay.getTime()).toBeGreaterThan(Date.now())
     expect(announcement.text).toMatch(/^Workshop \w{3}, \w{3} \d+, 8 pm ET: /)

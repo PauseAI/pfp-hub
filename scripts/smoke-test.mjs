@@ -518,13 +518,20 @@ async function main() {
   replyForm.set('text', 'Hi Smoke,\n\nThe review takes a day or two.\n\nAdmin')
   const sentReply = await post(replyAt, replyForm, { cookie: admin })
   check(
-    'Send reply notes who replied, resolves nothing, and leads back to Feedback',
+    'Send reply keeps the reply with its text, resolves nothing, and leads back to Feedback',
     sentReply.status === 303 &&
       sentReply.headers.get('location') === '/feedback' &&
       sql(
-        "select replied_by_id is not null, resolved_at is null from feedback where text = 'Smoke question'",
-      ) === 't|t',
+        "select r.author_id is not null, r.text like 'Hi Smoke,%a day or two.%Admin', f.resolved_at is null from feedback f join feedback_replies r on r.feedback_id = f.id where f.text = 'Smoke question'",
+      ) === 't|t|t',
     sentReply.headers.get('location'),
+  )
+  const repliedList = await pageAs('/feedback', admin)
+  check(
+    'and Feedback shows who replied by email, with what the reply said',
+    repliedList.html.includes('Admin Person replied by email') &&
+      repliedList.html.includes('The review takes a day or two.') &&
+      (await pageAs(replyAt, admin)).html.includes('The review takes a day or two.'),
   )
   await until(
     'the reply is handed to the transport',

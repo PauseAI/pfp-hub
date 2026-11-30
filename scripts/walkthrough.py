@@ -345,20 +345,32 @@ def checks(w, state, path):
         expect(open_.nth(1).get_by_test_id("reply-in-dm")).to_have_attribute(
             "href", re.compile("^" + re.escape(DMS["curtis"]) + r"\?feedback=")
         )
-        # The vault's item "let admins reply to feedback by email from the hub", Spec 3 and 4: one way to reply each.
-        # Theo is outside the hub, with no messaging, so his is answered by email, which Renee did; everyone else's in
-        # a DM, as everyone in the hub has messaging on a local stack.
+        # The vault's item "let admins reply to feedback by email from the hub", Spec 4: one way to reply each. Theo is
+        # outside the hub, with no messaging, so his is answered by email, which Renee did; everyone else's in a DM, as
+        # everyone in the hub has messaging on a local stack.
         expect(open_.first.get_by_test_id("reply-by-email")).to_have_attribute(
             "href", re.compile(r"^/feedback/reply\?id=")
         )
         expect(open_.get_by_test_id("reply-by-email")).to_have_count(1)
-        expect(open_.first.get_by_test_id("replied-on")).to_have_text(re.compile(r"replied by email .* by Renee Calloway"))
-        expect(w.tid("replied-on")).to_have_count(1)
         resolved = w.tid("resolved-feedback").get_by_test_id("feedback-item")
         expect(resolved).to_have_count(2)
         expect(resolved.get_by_test_id("resolved-on")).to_contain_text(["by Renee Calloway", "by Renee Calloway"])
         for index in range(2):
             expect(resolved.nth(index)).to_be_hidden()
+        # Spec 7 and 8 there: under what was written, each reply a line, who, how and on which day. Renee's to Theo by
+        # email opens to what it said; her answer to Hannah's, among the resolved, was in a DM, and is its line alone.
+        by_email = open_.first.get_by_test_id("reply")
+        expect(by_email.locator("summary")).to_have_text(re.compile(r"^Renee Calloway replied by email \w{3} \d{1,2}$"))
+        said = by_email.get_by_test_id("reply-text")
+        expect(said).to_be_hidden()
+        by_email.locator("summary").click()
+        expect(said).to_be_visible()
+        expect(said).to_have_text(re.compile(r"^Hi Theo,\s+Usually within a day\..*\s+Renee$", re.S))
+        expect(open_.get_by_test_id("reply")).to_have_count(1)
+        in_dm = resolved.filter(has_text="Facebook and Reddit").get_by_test_id("reply")
+        expect(in_dm).to_have_text(re.compile(r"^Renee Calloway replied in a DM \w{3} \d{1,2}$"))
+        expect(in_dm.locator("details")).to_have_count(0)
+        expect(w.tid("reply")).to_have_count(2)
     if path == "/" and state in WAY_IN:
         expect(w.tid(WAY_IN[state])).to_be_visible()
     if path == "/" and state == "rejected":
@@ -2823,6 +2835,12 @@ def around(browser, width, options, shots, errors, emails):
     expect(answer.get_by_test_id("feedback-card")).to_contain_text("meets on weekends")
     renee.shot("admin-replied-in-a-dm")
     renee.goto("/feedback")
+    # Feedback then says who answered it in a DM, and never what the DM says (the vault's item "let admins reply to
+    # feedback by email from the hub", Spec 8); the report, which nobody answered, has no such line.
+    expect(question.get_by_test_id("reply")).to_have_text(re.compile(r"^Renee Calloway replied in a DM \w{3} \d{1,2}$"))
+    expect(question).not_to_contain_text("Laura knows more")
+    expect(report.get_by_test_id("reply")).to_have_count(0)
+    renee.shot("admin-feedback-replied-in-a-dm")
     for item in (question, report):
         item.get_by_test_id("resolve").click()
         expect(item).to_have_count(0)
@@ -3327,21 +3345,41 @@ def story(browser, width, options, shots, errors, emails):
     expect(admin.page).to_have_url(URL + "/feedback")
     first = admin.tid("open-feedback").get_by_test_id("feedback-item").first
     expect(first).to_contain_text(sent)
-    expect(first.get_by_test_id("replied-on")).to_have_text(re.compile(r"replied by email .* by Renee Calloway"))
+    # The feedback then has the reply under it (Spec 7 there): who sent it and when, a line that opens to what it said;
+    # and "Reply by email" once more opens the page with that reply above its form, for a further one.
+    replied = first.get_by_test_id("reply")
+    expect(replied.locator("summary")).to_have_text(re.compile(r"^Renee Calloway replied by email \w{3} \d{1,2}$"))
+    expect(replied.get_by_test_id("reply-text")).to_be_hidden()
+    replied.locator("summary").click()
+    expect(replied.get_by_test_id("reply-text")).to_have_text(
+        re.compile(r"^Hi Theo,\s+Yes, our events are open to everyone: https://luma\.com/pfp\s+Renee$")
+    )
     admin.shot("story-feedback-replied")
+    first.get_by_test_id("reply-by-email").click()
+    expect(admin.page).to_have_url(re.compile(r"/feedback/reply\?id="))
+    earlier = admin.tid("replies").get_by_test_id("reply")
+    expect(earlier).to_have_count(1)
+    expect(earlier.locator("summary")).to_have_text(re.compile(r"^Renee Calloway replied by email \w{3} \d{1,2}$"))
+    expect(earlier.get_by_test_id("reply-text")).to_be_visible()
+    expect(earlier.get_by_test_id("reply-text")).to_contain_text("Yes, our events are open to everyone")
+    expect(admin.tid("email-text")).to_have_value("Hi Theo,\n\n\n\nRenee")
+    admin.shot("story-feedback-reply-again")
+    admin.tid("cancel").click()
+    expect(admin.page).to_have_url(URL + "/feedback")
+    first = admin.tid("open-feedback").get_by_test_id("feedback-item").first
     # Resolved, it leaves what is open for "Resolved", folded, first there; Reopen puts it back (rule 18).
     first.get_by_test_id("resolve").click()
     expect(admin.tid("open-feedback")).not_to_contain_text(sent)
     # Besides the two of the seed, the question and the report that `around` sent, answered and resolved.
-    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (5)")
-    admin.tid("resolved-feedback").locator("summary").click()
+    expect(admin.tid("resolved-feedback").locator(":scope > summary")).to_have_text("Resolved (5)")
+    admin.tid("resolved-feedback").locator(":scope > summary").click()
     resolved = admin.tid("resolved-feedback").get_by_test_id("feedback-item").first
     expect(resolved).to_contain_text(sent)
     expect(resolved.get_by_test_id("resolved-on")).to_contain_text("by Renee Calloway")
     admin.shot("story-feedback-resolved")
     resolved.get_by_test_id("reopen").click()
     expect(admin.tid("open-feedback").get_by_test_id("feedback-item").first).to_contain_text(sent)
-    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (4)")
+    expect(admin.tid("resolved-feedback").locator(":scope > summary")).to_have_text("Resolved (4)")
     admin.close()
 
 

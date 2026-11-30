@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { deletePersonRow } from '@/data/deletion'
 import { linkDiscord } from '@/data/discord'
@@ -289,6 +290,48 @@ describe('history', () => {
     await prisma.group.update({ where: { id: group.id }, data: { name: 'After them' } })
     expect((await historyOf('groups')).filter(({ after }) => after?.id === group.id)).toHaveLength(
       1,
+    )
+  })
+
+  // The migration `feedback_replies_kept` (the vault's item "let admins reply to feedback by
+  // email from the hub", Spec 7): a reply names its feedback and the admin, not whom it was to.
+  it('forgets what an admin replied by email to the feedback of a person who is deleted', async () => {
+    const writer = await createPerson()
+    const other = await createPerson()
+    const admin = await createPerson({ isAdmin: true })
+    const feedbackOf = (person: { id: string }) =>
+      prisma.feedback.create({ data: { userId: person.id, text: 'Hi', page: '/' } })
+    const [theirs, anothers] = [await feedbackOf(writer), await feedbackOf(other)]
+    await prisma.feedbackReply.createMany({
+      data: [
+        { id: randomUUID(), feedbackId: theirs.id, authorId: admin.id, text: 'To who goes.' },
+        { id: randomUUID(), feedbackId: anothers.id, authorId: admin.id, text: 'To who stays.' },
+      ],
+    })
+    const texts = async () =>
+      (await historyOf('feedback_replies')).map(({ op, before, after }) => [
+        op,
+        (after ?? before)!.text,
+      ])
+    expect(await texts()).toEqual([
+      ['INSERT', 'To who goes.'],
+      ['INSERT', 'To who stays.'],
+    ])
+
+    expect(await deletePersonRow(writer.id)).toBe(true)
+    // The reply went with their feedback, and history has neither that it was sent nor that it
+    // went: nothing of what was written to them, and nothing that names their feedback.
+    expect(await prisma.feedbackReply.count()).toBe(1)
+    expect(await texts()).toEqual([['INSERT', 'To who stays.']])
+    const everything = await prisma.history.findMany({ select: { before: true, after: true } })
+    expect(JSON.stringify(everything)).not.toContain('To who goes.')
+    expect(JSON.stringify(everything)).not.toContain(theirs.id)
+    // The admin's name on a reply to somebody else goes with the admin, as every row that names
+    // them does: the reply stays, by nobody.
+    expect(await deletePersonRow(admin.id)).toBe(true)
+    expect(await historyNaming(admin.id)).toBe(0)
+    expect(await prisma.feedbackReply.findMany({ select: { text: true, authorId: true } })).toEqual(
+      [{ text: 'To who stays.', authorId: null }],
     )
   })
 })

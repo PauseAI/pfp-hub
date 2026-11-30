@@ -929,7 +929,7 @@ describe('the welcome of an application to the hub, on the page of its Accept', 
   })
 })
 
-// The vault's item `let admins reply to feedback by email from the hub`, Spec 1 to 3.
+// The vault's item `let admins reply to feedback by email from the hub`, Spec 1, 2 and 7.
 describe('the reply to a piece of feedback, by email', () => {
   let writer: Person
   let feedback: { id: string }
@@ -947,10 +947,14 @@ describe('the reply to a piece of feedback, by email', () => {
     fakeResend()
   })
   afterEach(plainOutbox)
-  const replied = () =>
-    prisma.feedback.findUniqueOrThrow({ where: { id: feedback.id } }).then((one) => one.repliedAt)
+  /** The replies the hub kept of it: who sent each, and what it said. */
+  const replies = () =>
+    prisma.feedbackReply.findMany({
+      where: { feedbackId: feedback.id },
+      select: { id: true, authorId: true, text: true },
+    })
 
-  it('sends the text from the admin, with what was written, once, and then notes who replied', async () => {
+  it('sends the text from the admin, with what was written, once, and then keeps the reply with its text', async () => {
     current.person = admin
     current.page = page()
     const sent = form({ feedback: feedback.id, key, text: 'Hi Theo,\n\nA day or two.\n\nAdmin' })
@@ -960,10 +964,12 @@ describe('the reply to a piece of feedback, by email', () => {
         (error: Error) => error.message,
       )
     expect(await led()).toBe('redirect /feedback')
-    expect(await prisma.feedback.findUniqueOrThrow({ where: { id: feedback.id } })).toMatchObject({
-      repliedById: admin.id,
-      resolvedAt: null,
-    })
+    // The reply as it went, under its form's key, without what the email quotes below it.
+    const kept = [{ id: key, authorId: admin.id, text: 'Hi Theo,\n\nA day or two.\n\nAdmin' }]
+    expect(await replies()).toEqual(kept)
+    expect(
+      (await prisma.feedback.findUniqueOrThrow({ where: { id: feedback.id } })).resolvedAt,
+    ).toBeNull()
     expect(outbox).toMatchObject([
       {
         to: writer.email,
@@ -975,13 +981,14 @@ describe('the reply to a piece of feedback, by email', () => {
     ])
     expect(outbox[0].text).toContain('A day or two.\n\nAdmin\n\nOn ')
     expect(outbox[0].text).toContain('you wrote:\n\nHow long does it take?')
-    // Sent twice, the same key: Resend sends one email.
+    // Sent twice, the same key: Resend sends one email, and the hub keeps one reply.
     expect(await led()).toBe('redirect /feedback')
     expect(outbox).toHaveLength(1)
+    expect(await replies()).toEqual(kept)
     expect(later).toEqual([])
   })
 
-  it('notes nothing where its email is refused, and comes back for a new try under a new key', async () => {
+  it('keeps no reply where its email is refused, and comes back for a new try under a new key', async () => {
     resend.next = ['refuse']
     const text = 'Hi Theo,\n\nA day or two.\n\nAdmin'
     const sent = form({ feedback: feedback.id, key, text })
@@ -991,11 +998,11 @@ describe('the reply to a piece of feedback, by email', () => {
     expect(kept.value('text')).toBe(text)
     // The page makes the form a key of its own: whatever the refusal left of this one.
     expect(kept.value('key')).toBeUndefined()
-    expect(await replied()).toBeNull()
+    expect(await replies()).toEqual([])
     expect(outbox).toEqual([])
   })
 
-  it('notes nothing where nothing says whether its email went, and keeps its key: sent again as it is, it goes once', async () => {
+  it('keeps no reply where nothing says whether its email went, and keeps its key: sent again as it is, it goes once', async () => {
     resend.next = ['lose']
     const sent = form({ feedback: feedback.id, key, text: 'Hi Theo,\n\nA day or two.\n\nAdmin' })
     const { kept } = await refused(replying.sendReply, sent, admin, page())
@@ -1003,9 +1010,9 @@ describe('the reply to a piece of feedback, by email', () => {
       'The hub could not tell whether the email went. Sent again as it is, it goes once.',
     ])
     expect(kept.value('key')).toBe(key)
-    expect(await replied()).toBeNull()
+    expect(await replies()).toEqual([])
     expect(outbox).toHaveLength(1)
-    // The form as it came back, sent again: Resend answers as it did, and the reply is noted.
+    // The form as it came back, sent again: Resend answers as it did, and the reply is kept.
     current.person = admin
     current.page = page()
     const again = form({
@@ -1014,7 +1021,7 @@ describe('the reply to a piece of feedback, by email', () => {
       text: kept.value('text')!,
     })
     await expect(replying.sendReply(again)).rejects.toThrow('redirect /feedback')
-    expect(await replied()).not.toBeNull()
+    expect(await replies()).toMatchObject([{ id: key, authorId: admin.id }])
     expect(outbox).toHaveLength(1)
   })
 
@@ -1030,9 +1037,7 @@ describe('the reply to a piece of feedback, by email', () => {
       expectGivenBack(kept, sent)
       expect(kept.said).toEqual([said])
     }
-    expect(
-      (await prisma.feedback.findUniqueOrThrow({ where: { id: feedback.id } })).repliedAt,
-    ).toBeNull()
+    expect(await replies()).toEqual([])
     expect(later).toEqual([])
   })
 
@@ -1052,7 +1057,7 @@ describe('the reply to a piece of feedback, by email', () => {
     const theirs = form({ feedback: feedback.id, key, text: 'Hi Theo,\n\nMine.' })
     const { kept: back } = await refused(replying.sendReply, theirs, member, page())
     expect(back.said).toEqual(['This feedback can no longer be answered by email.'])
-    expect(await prisma.feedback.count({ where: { repliedAt: { not: null } } })).toBe(0)
+    expect(await prisma.feedbackReply.count()).toBe(0)
     expect(later).toEqual([])
   })
 })

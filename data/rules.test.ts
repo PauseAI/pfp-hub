@@ -28,6 +28,7 @@ import {
   removeMember,
   undoDecision,
 } from './memberships'
+import { deleteMessage, sendDm } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { currentAnnouncement, getAnnouncement, setAnnouncement } from './announcement'
@@ -200,8 +201,8 @@ describe('rule 18: anyone signed in sends feedback; admins alone read it', () =>
     expect(await countOpenFeedback(admin)).toBe(3)
   })
 
-  // The vault's item "let admins reply to feedback by email from the hub", Spec 3 and 4.
-  it('is replied to by email by admins alone, where they answer it in no DM: the last reply is kept, and it resolves nothing', async () => {
+  // The vault's item "let admins reply to feedback by email from the hub", Spec 4, 7 and 8.
+  it('is replied to by email by admins alone, where they answer it in no DM: each reply is kept with its text, and it resolves nothing', async () => {
     const outsider = await createPerson({ name: 'Outsider', standing: 'applied' })
     await sendFeedback(outsider, note('From outside'))
     await sendFeedback(member, note('From inside'))
@@ -209,11 +210,12 @@ describe('rule 18: anyone signed in sends feedback; admins alone read it', () =>
     await apart('From outside', 'From inside', 'Of my own')
     const idOf = async (text: string) =>
       (await prisma.feedback.findFirstOrThrow({ where: { text } })).id
+    const [first, second, third] = [1, 2, 3].map((n) => `0b7e4a9e-2d1c-4f7a-9a51-3c6d2f1e8b4${n}`)
     for (const person of [lead, member, stranger, outsider]) {
       expect(await feedbackToReply(person, await idOf('From outside'))).toBeNull()
-      expect(await noteReply(person, await idOf('From outside'))).toBe(false)
+      expect(await noteReply(person, await idOf('From outside'), first, 'Mine')).toBe(false)
     }
-    expect(await prisma.feedback.count({ where: { repliedAt: { not: null } } })).toBe(0)
+    expect(await prisma.feedbackReply.count()).toBe(0)
     // Everyone in the hub has messaging here (lib/env.ts): the member's is answered in a DM
     // ("Reply in a DM": `dm`, rule 62), every other one by email.
     const inDm = async () => (await listFeedback(admin))!.open.map(({ text, dm }) => [text, dm])
@@ -228,18 +230,23 @@ describe('rule 18: anyone signed in sends feedback; admins alone read it', () =>
       text: 'From outside',
       createdAt: expect.any(Date),
     })
-    // What the reply needs notes nothing: the reply is noted once its email went.
-    expect(await prisma.feedback.count({ where: { repliedAt: { not: null } } })).toBe(0)
+    // What the reply needs keeps nothing: the reply is kept once its email went.
+    expect(await prisma.feedbackReply.count()).toBe(0)
     const other = await createPerson({ name: 'Other Admin', isAdmin: true })
-    expect(await noteReply(admin, await idOf('From outside'))).toBe(true)
-    expect(await noteReply(other, await idOf('From outside'))).toBe(true)
-    // Who replied last, and when; it stays open.
-    const { open } = (await listFeedback(admin))!
-    expect(open.find(({ text }) => text === 'From outside')).toMatchObject({
-      repliedAt: expect.any(Date),
-      repliedBy: { name: 'Other Admin' },
-      resolvedAt: null,
-    })
+    expect(await noteReply(admin, await idOf('From outside'), first, 'Hi,\n\nA day.')).toBe(true)
+    // The same form once more, under its key: one reply.
+    expect(await noteReply(admin, await idOf('From outside'), first, 'Hi,\n\nA day.')).toBe(true)
+    expect(await noteReply(other, await idOf('From outside'), second, 'Or two.')).toBe(true)
+    await prisma.feedbackReply.update({ where: { id: first }, data: { sentAt: secondsAgo(60) } })
+    // Each reply in the order it went, with who sent it, when and what it said; it stays open.
+    const repliesTo = async (text: string) =>
+      (await listFeedback(admin))!.open.find((one) => one.text === text)!.replies
+    expect(await repliesTo('From outside')).toEqual([
+      { how: 'email', by: 'Admin', at: expect.any(Date), text: 'Hi,\n\nA day.' },
+      { how: 'email', by: 'Other Admin', at: expect.any(Date), text: 'Or two.' },
+    ])
+    expect(await repliesTo('From inside')).toEqual([])
+    expect((await listFeedback(admin))!.resolved).toEqual([])
     expect(await countOpenFeedback(admin)).toBe(3)
     // With messaging off nobody has it: every feedback is answered by email.
     vi.stubEnv('MESSAGING', 'off')
@@ -250,15 +257,62 @@ describe('rule 18: anyone signed in sends feedback; admins alone read it', () =>
       vi.unstubAllEnvs()
     }
     expect(await feedbackToReply(admin, 'no-such-feedback')).toBeNull()
-    expect(await noteReply(admin, 'no-such-feedback')).toBe(false)
-    // Nobody once the account of whoever replied is deleted.
+    expect(await noteReply(admin, 'no-such-feedback', third, 'Nowhere')).toBe(false)
+    expect(await prisma.feedbackReply.count()).toBe(2)
+    // By nobody once the account of whoever replied is deleted: the reply stays, with its text.
     await prisma.user.delete({ where: { id: other.id } })
-    expect(
-      (await listFeedback(admin))!.open.find(({ text }) => text === 'From outside'),
-    ).toMatchObject({
-      repliedAt: expect.any(Date),
-      repliedBy: null,
+    expect(await repliesTo('From outside')).toMatchObject([
+      { by: 'Admin', text: 'Hi,\n\nA day.' },
+      { by: null, text: 'Or two.' },
+    ])
+    // A reply from before the hub kept the texts has none (the migration `feedback_replies_kept`).
+    await prisma.feedbackReply.update({ where: { id: first }, data: { text: null } })
+    expect((await repliesTo('From outside'))[0]).toMatchObject({ how: 'email', text: null })
+    // The replies go with the feedback, which goes with its writer.
+    await prisma.user.delete({ where: { id: outsider.id } })
+    expect(await prisma.feedbackReply.count()).toBe(0)
+  })
+
+  it('shows the admins who have messaging that it was answered in a DM, by whom and when, and never what the DM says', async () => {
+    await sendFeedback(member, note('From inside'))
+    const { id } = await prisma.feedback.findFirstOrThrow()
+    const other = await createPerson({ name: 'Other Admin', isAdmin: true })
+    const repliesOf = async (person: Person) =>
+      (await listFeedback(person))!.open.find((one) => one.id === id)!.replies
+    expect(await repliesOf(admin)).toEqual([])
+    // "Reply in a DM": the admin's first message in the DM with its writer carries the feedback
+    // (rule 60), and what follows it there does not.
+    await sendDm(admin, member.id, 'Between the two of us', undefined, { feedback: id })
+    await sendDm(admin, member.id, 'And more of it', undefined, { feedback: id })
+    await sendDm(member, admin.id, 'My answer to that')
+    await prisma.message.updateMany({
+      where: { aboutFeedbackId: id },
+      data: { createdAt: secondsAgo(60) },
     })
+    for (const person of [admin, other]) {
+      const replies = await repliesOf(person)
+      expect(replies).toEqual([{ how: 'dm', by: 'Admin', at: expect.any(Date) }])
+      expect(JSON.stringify(await listFeedback(person))).not.toContain('Between the two of us')
+    }
+    // Beside a reply by email, in the order they went.
+    vi.stubEnv('MESSAGING', 'off')
+    try {
+      expect(
+        await noteReply(other, id, '0b7e4a9e-2d1c-4f7a-9a51-3c6d2f1e8b44', 'By email too.'),
+      ).toBe(true)
+      // What messaging adds is for whoever has it (rule 62): with the switch off, no line of a DM.
+      expect(await repliesOf(admin)).toMatchObject([{ how: 'email', by: 'Other Admin' }])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect((await repliesOf(other)).map(({ how, by }) => [how, by])).toEqual([
+      ['dm', 'Admin'],
+      ['email', 'Other Admin'],
+    ])
+    // A message that is deleted leaves no line.
+    const [said] = await prisma.message.findMany({ where: { aboutFeedbackId: id } })
+    expect(await deleteMessage(admin, said.id)).toBe(true)
+    expect((await repliesOf(other)).map(({ how }) => how)).toEqual(['email'])
   })
 
   it('takes five from a person in 24 hours, and no more', async () => {
