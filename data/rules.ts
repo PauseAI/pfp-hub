@@ -52,9 +52,11 @@ import type { Person } from './people'
  *     of it, but a local community's members its description and resources (39), and a lead
  *     nothing of a group that is not theirs.
  * 11. Admins alone add a group to the hub, name or change its lead, change its page's address,
- *     hide it and show it again, and take it out of the hub. What has a lead (a local group, a
- *     national team, a project joined by application: lib/kinds.ts, `hasLead`) is added with
- *     its lead, who is a member with that: the admin who adds it, unless they name another.
+ *     hide it and show it again, and take it out of the hub. What has a lead (a national team,
+ *     a project joined by application: lib/kinds.ts, `hasLead`) is added with its lead, who is
+ *     a member with that: the admin who adds it, unless they name another. A local group is
+ *     added established with the lead they name, and without one who has signed up as a
+ *     forming group, which nobody is in yet (since 2026-11-30; before, the admin led it).
  *     Later they make one of its members its lead, and the one before stays a member (since
  *     2026-11-29; before, they named whoever had signed up, by their email); not in a template,
  *     which nobody is in (30). A quest nobody joins (7) is there for everyone it enrolls:

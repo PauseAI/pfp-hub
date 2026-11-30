@@ -40,8 +40,12 @@ export function noticeOf(
   error: unknown,
   group: Joining & { inIt?: ManagedGroup['inIt'] },
 ): string | null {
-  // After "Create": the group is there, and its lead is not who was named.
+  // After "Create": the group is there, and its lead is not who was named; a local group
+  // without one is forming (since 2026-11-30).
   if (error === 'new-lead') {
+    if (group.kind === 'local_community') {
+      return 'Nobody has signed up with the lead’s email you gave: the group is forming until you make one of its members lead.'
+    }
     return hasLead(group)
       ? `Nobody has signed up with the lead’s email you gave: you lead the ${KIND[group.kind].toLowerCase()} until you make one of its members lead.`
       : null
@@ -74,6 +78,9 @@ export const LABELS: Record<ContentField, string> = {
 const ROWS: Partial<Record<ContentField, number>> = { description: 8 }
 
 const CARD = 'flex flex-col gap-5 panel p-[18px] sm:p-6'
+
+/** Below the label of a new local group's lead (CLAUDE.md, rule 5; since 2026-11-30). */
+const FORMING = 'With a lead it is an established group, without one a forming group.'
 
 /** A group as its form shows it: its kind, how it is joined, and what its fields hold. */
 export type Shown = Pick<ManagedGroup, keyof Joining | ContentField>
@@ -178,11 +185,12 @@ function Field({ group, field, kept }: { group: Shown; field: ContentField; kept
 
 /**
  * What only admins set, in a card: of a group that is added (no `slug` yet) the lead of what has
- * one (lib/kinds.ts), by their email address (required); of one that is there, whose lead an
- * admin makes beside a member in Manage (since 2026-11-29), the page's address (a new one's
- * comes from its name; a vacancy's stays), below /templates/ for a template; the Discord
- * channel, where `discord` says what the group has or gets: the field itself is only for a
- * channel that exists already (lib/discord.ts); of a project
+ * one (lib/kinds.ts), by their email address (required; a local group's optional, which is
+ * forming without one: since 2026-11-30, `addGroup` in data/manage.ts); of one that is there,
+ * whose lead an admin makes beside a member in Manage (since 2026-11-29), the page's address
+ * (a new one's comes from its name; a vacancy's stays), below /templates/ for a template; the
+ * Discord channel, where `discord` says what the group has or gets: the field itself is only
+ * for a channel that exists already (lib/discord.ts); of a project
  * (`project`: lib/manage.ts, `projectSettingsOf`) its place among the recommended ones (where
  * it may be listed, which "Share with" in its content says: since 2026-11-29, in place of the
  * box "Listed for everyone" here), and whether it is a template (Spec 14.1), with the line on
@@ -208,6 +216,7 @@ export function AdminFields({
   kept?: Kept | null
 }) {
   const { kind } = group
+  const forms = kind === 'local_group'
   return (
     <div className={CARD}>
       {hasLead(group) && slug === undefined && (
@@ -217,7 +226,9 @@ export function AdminFields({
           type="email"
           defaultValue={leadEmail ?? ''}
           kept={kept}
-          required
+          required={!forms}
+          optional={forms}
+          note={forms && FORMING}
           maxLength={254}
         />
       )}

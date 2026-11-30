@@ -729,32 +729,36 @@ const UNNAMED: Record<GroupKind, string> = {
 
 /**
  * Rule 11: an admin adds a project, a team or a vacancy to the hub (`added` in lib/manage.ts
- * says how it is joined; a quest nobody joins is never added; the form of "Add to the hub"
- * offers a national team and a local group: `KINDS`), with what its form held: the
+ * says how it is joined; a quest nobody joins is never added; the forms beside the title of
+ * Teams offer a national team and a local group: `KINDS`), with what its form held: the
  * content, and whether it is hidden. Its address comes from the name ("Town halls" is
  * town-halls; a second one town-halls-2). A project an admin adds is listed for everyone, as
- * every stream was. What has a lead (lib/kinds.ts, `hasLead`: a local group, a national team)
- * has it from its first moment: whoever has the address that was named, else the admin who
- * adds it. `leadUnknown` says that nobody has the address that was named. The lead is a
- * member with that. One of the same kind and name added within the last minute is the same
- * form sent twice: that one is returned. Null, adding nothing, for anybody else.
- * The action then has the bot make the Discord role and channel of what carries them
- * (lib/discord.ts, `ensureGroupDiscord`).
+ * every stream was. What has a lead (lib/kinds.ts, `hasLead`: a national team, a project
+ * joined by application) has it from its first moment: whoever has the address that was
+ * named, else the admin who adds it. A local group is established by its lead, whoever has
+ * the address that was named, and is else a forming one (a local community), which nobody is
+ * in yet and anyone joins with one click (since 2026-11-30; before, the admin led it).
+ * `leadUnknown` says that nobody has the address that was named. The lead is a member with
+ * that. One of the same kind and name added within the last minute is the same form sent
+ * twice: that one is returned. Null, adding nothing, for anybody else. The action then has
+ * the bot make the Discord role and channel of what carries them (lib/discord.ts,
+ * `ensureGroupDiscord`).
  */
 export async function addGroup(
   person: Person,
-  { kind, byApplication }: Added,
+  { kind: asked, byApplication }: Added,
   content: GroupContent,
   { leadEmail, hidden }: NewSettings = { leadEmail: null, hidden: false },
 ): Promise<(GroupPlace & { id: string; leadUnknown: boolean }) | null> {
   if (!isAdmin(person)) return null
-  const led = hasLead({ kind, byApplication })
+  const led = hasLead({ kind: asked, byApplication })
   const named =
     leadEmail && led
       ? await prisma.user.findUnique({ where: { email: leadEmail }, select: { id: true } })
       : null
   const leadUnknown = Boolean(leadEmail) && led && !named
-  const leadId = named?.id ?? (led ? person.id : null)
+  const kind = asked === 'local_group' && !named ? 'local_community' : asked
+  const leadId = named?.id ?? (hasLead({ kind, byApplication }) ? person.id : null)
   const { name } = content
   const twin = await prisma.group.findFirst({
     where: { kind, name, createdAt: { gte: new Date(Date.now() - 60_000) } },

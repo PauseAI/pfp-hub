@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { KIND } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { NearbyTeam, TeamCard } from '@/components/team-card'
 import {
@@ -14,6 +15,7 @@ import {
 import { getGroup } from '@/data/groups'
 import { listTeams } from '@/data/teams'
 import { LEAD_PATH, NEARBY_MILES, START_A_GROUP_SLUG } from '@/lib/links'
+import { KINDS } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 
 // Teams (P 18; Spec 21.7): your teams, each with what you are there; the local groups within
@@ -23,7 +25,10 @@ import { requireInHub } from '@/lib/session'
 // you have no part in; at the foot, applying to lead a local group. No team stands twice. For
 // whoever is in no local group the local groups are "Get started with local organizing",
 // first on the page (P 18): joining or creating one is the first step, and the quest that
-// comes with a forming group goes on from there. Whoever is in one creates no second.
+// comes with a forming group goes on from there. Whoever is in one creates no second. Beside
+// the title, for admins, "New national team" and "New local group", the forms that add one
+// anywhere, a local group with its lead or forming without one (since 2026-11-30; before,
+// "Add to the hub" on Projects had them).
 export default async function TeamsPage() {
   const person = await requireInHub()
   const [{ yours, nearby, national, inLocal }, leading] = await Promise.all([
@@ -42,7 +47,25 @@ export default async function TeamsPage() {
 
   return (
     <HubFrame person={person} tab="teams" wide>
-      <PageHead title="Teams" />
+      <PageHead
+        title="Teams"
+        action={
+          person.isAdmin && (
+            <div className="flex flex-wrap gap-2">
+              {KINDS.map((kind) => (
+                <Link
+                  key={kind}
+                  href={`/manage?kind=${kind}`}
+                  className={button.tool}
+                  data-testid={`add-${kind}`}
+                >
+                  New {KIND[kind].toLowerCase()}
+                </Link>
+              ))}
+            </div>
+          )
+        }
+      />
       {inLocal && own}
 
       <Section

@@ -1333,7 +1333,7 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
       description: '',
     })
     expect(await joined(community!.id)).toEqual(['Admin'])
-    // An admin's "Add to the hub", with them as its lead; a direct link to a project, which lets
+    // An admin's "New national team", with them as its lead; a direct link to a project, which lets
     // in whoever opens it, and makes them a member of it.
     const lobbying = await addGroup(admin, added('national_team'), { name: 'Lobbying' })
     expect(await joined(lobbying!.id)).toEqual(['Admin'])

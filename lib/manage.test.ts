@@ -716,7 +716,7 @@ describe('added', () => {
     }
   })
 
-  it('adds, by the form of "Add to the hub", a national team or a local group', () => {
+  it('adds, by the form that adds a team, a national team or a local group', () => {
     expect(addedBy(form({ kind: 'national_team' }))).toEqual(NATIONAL_TEAM)
     expect(addedBy(form({ kind: 'local_group', open: 'on' }))).toEqual(LOCAL_GROUP)
     expect(addedBy(form({ kind: 'quest' }))).toBeNull()
