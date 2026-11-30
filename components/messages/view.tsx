@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { Fragment, type ReactNode } from 'react'
-import { react, remove } from '@/app/messages/actions'
+import { react, remove, setEmail } from '@/app/messages/actions'
 import type {
   Card,
   ChannelPage,
@@ -19,6 +19,7 @@ import {
   clockLabel,
   dayIn,
   dayLine,
+  dueLabel,
   eventDayLabel,
   firstNameOf,
   membersLabel,
@@ -40,6 +41,7 @@ import {
 import { timeZoneOf } from '@/lib/map'
 import { partsOf, QUICK_REACTIONS } from '@/lib/messages'
 import { ZONE_COOKIE, zoneIn } from '@/lib/zone'
+import { EmailChoices } from '../email-settings'
 import { FeedbackButton } from '../feedback'
 import { PrivacyLink } from '../hub-frame'
 import { Icon, type IconName } from '../icon'
@@ -50,6 +52,7 @@ import { EditForm } from './edit'
 import { AddReaction } from './emoji-picker'
 import { LiveSignal } from './live'
 import { MessageMenu } from './menu'
+import { EmailMenu } from './notify'
 import { Avatar, GroupMark, MENU_ITEM } from './parts'
 import { ZoneNote } from './zone'
 
@@ -501,6 +504,16 @@ function ChannelPane({
             {channel.team ? 'Team' : 'Project'} · {membersLabel(channel.people)}
           </p>
         </div>
+        {channel.email && (
+          <EmailMenu>
+            <EmailChoices
+              of={{ channel: channel.id }}
+              email={channel.email}
+              back={here}
+              action={setEmail}
+            />
+          </EmailMenu>
+        )}
       </PaneHead>
       <MessagesPane
         shown={channel}
@@ -595,6 +608,7 @@ function ThreadPane({
             places={places}
             acts={acts}
             inThread
+            first
           />
           {replies.length > 0 && (
             <p className="my-2 flex items-center gap-3 px-4 text-[13px] font-bold text-muted sm:px-5">
@@ -743,6 +757,9 @@ function DmPane({
             <span data-testid="dm-name">{other.name}</span>
           )}
         </h1>
+        <EmailMenu>
+          <EmailChoices of={{ dm: other.id }} email={dm.email} back={here} action={setEmail} />
+        </EmailMenu>
       </PaneHead>
       <MessagesPane
         shown={dm}
@@ -891,7 +908,8 @@ function MessagesPane({
 const counted = (message: ShownMessage, own: string) =>
   message.author
     ? message.author.id !== own
-    : message.line?.kind === 'done' && message.line.about.id !== own
+    : message.line?.kind === 'overdue' ||
+      (message.line?.kind === 'done' && message.line.about.id !== own)
 
 /**
  * Messages in the order written, with a line above each day, by the reader's clock, and the
@@ -1030,57 +1048,73 @@ function AuthorLine({ message, own, zone }: { message: ShownMessage; own: string
 /**
  * What the hub wrote itself (M 11; the prototype's Spec 11, its HubLine): that somebody joined,
  * from their town, or marked a task done, which leads to the task's page while it is there, with
- * its hour. It takes no reply (the prototype's Uncertain choice 29). Its id and moment are for
- * the browser, as a message's are (conversation.tsx).
+ * its hour; these take no reply (the prototype's Uncertain choice 29). And that a task's due day
+ * passed while it was not done, naming who has it, in its thread: where it begins the thread
+ * (`begins`), headed by the task as a task's discussion is, and in the channel with its replies
+ * (`thread`, its thread's page), or "Reply" while it has none. Its id and moment are for the
+ * browser, as a message's are (conversation.tsx).
  */
 function HubLineItem({
   message,
   own,
   zone,
   places,
+  begins = false,
+  thread = null,
 }: {
   message: ShownMessage
   own: string
   zone: string
   places: Places | null
+  begins?: boolean
+  thread?: string | null
 }) {
-  const { line, task } = message
+  const { line, task, replies } = message
   if (!line) return null
   const { about } = line
-  const profile = profileOf(about, own)
+  const profile = about && profileOf(about, own)
   const name = profile ? (
     <Link href={profile} prefetch={false} className="font-bold hover:underline">
-      {about.name}
+      {about?.name}
     </Link>
   ) : (
-    <span className="font-bold">{about.name}</span>
+    <span className="font-bold">{about?.name}</span>
   )
+  const taskName =
+    task?.number && places ? (
+      <Link href={places.task(task.number)} prefetch={false} className="font-bold hover:underline">
+        {task.title}
+      </Link>
+    ) : (
+      <span className="font-bold">{task?.title}</span>
+    )
   const [icon, words]: [IconName, ReactNode] =
-    line.kind === 'joined'
+    line.kind === 'overdue'
       ? [
-          'join',
+          'clock',
           <>
-            {name} joined{about.town ? ` from ${about.town}` : ''}.
+            {dueLabel(line.day)} and still open.
+            {line.about && (
+              <>
+                {' '}
+                <span className={MENTION}>@{line.about.name}</span> has it.
+              </>
+            )}
           </>,
         ]
-      : [
-          'check',
-          <>
-            {name} marked{' '}
-            {task?.number && places ? (
-              <Link
-                href={places.task(task.number)}
-                prefetch={false}
-                className="font-bold hover:underline"
-              >
-                {task.title}
-              </Link>
-            ) : (
-              <span className="font-bold">{task?.title}</span>
-            )}{' '}
-            done.
-          </>,
-        ]
+      : line.kind === 'joined'
+        ? [
+            'join',
+            <>
+              {name} joined{about?.town ? ` from ${about.town}` : ''}.
+            </>,
+          ]
+        : [
+            'check',
+            <>
+              {name} marked {taskName} done.
+            </>,
+          ]
   return (
     <div
       className="flex items-start gap-3 px-4 py-2 text-[15px] text-muted sm:px-5"
@@ -1091,12 +1125,51 @@ function HubLineItem({
       <span className="grid w-9 flex-none place-items-center pt-0.5 text-lg text-ink">
         <Icon name={icon} />
       </span>
-      <p className="min-w-0">
-        {words}{' '}
-        <time dateTime={message.at.toISOString()} className="ml-1 text-[13px] whitespace-nowrap">
-          {clockLabel(message.at, zone)}
-        </time>
-      </p>
+      <div className="min-w-0 flex-1">
+        {begins && task && (
+          <p className="mb-1 text-[15px] text-ink" data-testid="task-head">
+            <span className="relative -top-px mr-2">
+              <Stamp tone="blue">Task</Stamp>
+            </span>
+            <span className="font-extrabold">{taskName}</span>
+          </p>
+        )}
+        <p>
+          {words}{' '}
+          <time dateTime={message.at.toISOString()} className="ml-1 text-[13px] whitespace-nowrap">
+            {clockLabel(message.at, zone)}
+          </time>
+        </p>
+        {thread && (
+          <Link
+            href={thread}
+            scroll={false}
+            prefetch={false}
+            className="mt-1.5 -ml-1.5 flex w-fit max-w-full items-center gap-2 rounded-control px-1.5 py-1 text-sm hover:bg-paper hover:ring-1 hover:ring-line"
+            data-testid={replies ? 'replies' : 'line-reply'}
+          >
+            {replies ? (
+              <>
+                <span className="flex -space-x-1.5">
+                  {replies.who.map((who) => (
+                    <Avatar key={who} name={who} size={22} />
+                  ))}
+                </span>
+                <span className="font-bold text-blue">
+                  {replies.count} {replies.count === 1 ? 'reply' : 'replies'}
+                </span>
+                {replies.unread > 0 ? (
+                  <span className="font-bold text-red">{replies.unread} new</span>
+                ) : (
+                  <span className="truncate text-muted">Last: {replies.last}</span>
+                )}
+              </>
+            ) : (
+              <span className="font-bold text-blue">Reply</span>
+            )}
+          </Link>
+        )}
+      </div>
     </div>
   )
 }
@@ -1140,6 +1213,7 @@ function MessageItem({
   places,
   acts,
   inThread = false,
+  first = false,
 }: {
   message: ShownMessage
   follows: boolean
@@ -1148,10 +1222,26 @@ function MessageItem({
   places: Places | null
   acts: Acts
   inThread?: boolean
+  /** In a thread's pane, its first message. */
+  first?: boolean
 }) {
-  if (message.line) return <HubLineItem message={message} own={own} zone={zone} places={places} />
   const { author, task, repliedTo, replies, card } = message
   const thread = places && !inThread ? places.thread(repliedTo?.id ?? message.id) : null
+  if (message.line) {
+    // The line of a task past its day begins the task's thread where it had none (M 11): in the
+    // channel, where nothing else of a thread stands, and as a thread's pane's first.
+    const begins = message.line.kind === 'overdue' && (!inThread || first)
+    return (
+      <HubLineItem
+        message={message}
+        own={own}
+        zone={zone}
+        places={places}
+        begins={begins}
+        thread={begins && !inThread ? thread : null}
+      />
+    )
+  }
   const editing = author !== null && author.id === acts.me && acts.editing === message.id
   return (
     <div

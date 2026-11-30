@@ -181,6 +181,7 @@ describe('a sign-in link', () => {
     const token = tokenOf(await createSignInUrl(jane.id, LINK_LIFETIME.signIn))
     expect(await findSignInLink(token)).toEqual({
       status: 'valid',
+      userId: jane.id,
       email: 'jane@example.com',
       applies: false,
     })
@@ -193,6 +194,7 @@ describe('a sign-in link', () => {
     expect(second).toMatchObject({ signedIn: false, cookie: '' })
     expect(await findSignInLink(token)).toEqual({
       status: 'used',
+      userId: jane.id,
       email: 'jane@example.com',
       applies: false,
     })
@@ -256,6 +258,7 @@ describe('a sign-in link', () => {
     expect((await redeem(token)).signedIn).toBe(false)
     expect(await findSignInLink(token)).toEqual({
       status: 'expired',
+      userId: jane.id,
       email: 'jane@example.com',
       applies: false,
     })

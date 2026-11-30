@@ -28,21 +28,29 @@ import {
 } from './memberships'
 import * as messaging from './messages'
 import {
+  claimEmails,
   deleteMessage,
+  dueEmails,
   editMessage,
   getChannel,
   getDm,
+  getEmailSettings,
   getThread,
   LIMITS,
   listConversations,
+  listEmailSettings,
   listWatched,
   markRead,
   NEWEST,
   noteDone,
+  noteOverdue,
   noteSwitch,
   react,
+  readEmail,
   sendDm,
   sendMessage,
+  setEmailSetting,
+  takeEmail,
   type ConversationList,
 } from './messages'
 import type { Person } from './people'
@@ -482,6 +490,7 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
       earlier: null,
       readUpTo: null,
       offered: null,
+      email: { mentions: 'soon', rest: null },
     })
     expect(await prisma.conversation.count()).toBe(0)
     expect(await sendDm(member, stranger.id, 'Hi, are you coming Thursday?')).toBe('sent')
@@ -562,6 +571,20 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
       editMessage: (person, id) => editMessage(person, id, 'Mine'),
       deleteMessage: (person, id) => deleteMessage(person, id),
       react: (person, id) => react(person, id, '👍', true),
+      // The emails (M 16 to 19): the person's settings, of a DM's id too, an email's content, and
+      // what the loop does, which no signed-in person runs and which says nothing of a message.
+      listEmailSettings: (person) => listEmailSettings(person),
+      getEmailSettings: (person, id) => getEmailSettings(person, [id]),
+      setEmailSetting: (person, id) =>
+        setEmailSetting(person, { conversation: id }, 'mentions', 'never'),
+      readEmail: (person, id) => readEmail(person, id),
+      claimEmails: () => claimEmails(),
+      dueEmails: () => dueEmails(),
+      takeEmail: (_, id) => takeEmail(id),
+      settleEmail: async () => null,
+      refuseEmail: async () => null,
+      emailLinkKey: async () => null,
+      noteOverdue: () => noteOverdue(),
     }
     // The test knows every function of data/messages.ts.
     const exported = Object.entries(messaging)
@@ -581,6 +604,9 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
     expect(await prisma.readMark.count({ where: { conversationId: dm.id } })).toBe(1)
     expect(await prisma.reaction.count()).toBe(0)
     expect((await prisma.message.findUniqueOrThrow({ where: { id: said.id } })).editedAt).toBeNull()
+    // Nobody else set what the DM emails its people, nor holds an email of it.
+    expect(await prisma.emailSetting.count({ where: { conversationId: dm.id } })).toBe(0)
+    expect(await prisma.emailed.count({ where: { messageId: said.id } })).toBe(0)
     // No other module of data/ reads a table of messaging: deletion counts a person's own rows.
     const reading = readdirSync('data')
       .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
@@ -1393,7 +1419,7 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
       await updateTask(manager, other.id, { done: true, title: 'Design the posters' }),
     ).not.toBeNull()
     const lines = (await getChannel(creator, project.id))!.messages
-    expect(lines.map(({ line, task }) => [line?.kind, line?.about.name, task])).toEqual([
+    expect(lines.map(({ line, task }) => [line?.kind, line?.about?.name, task])).toEqual([
       ['done', 'Member', { title: 'Book a room', number: 1 }],
       ['done', 'Manager', { title: 'Design the poster', number: 2 }],
     ])
@@ -1815,5 +1841,87 @@ describe('what deleting an account takes of mentions and reactions (M 6, 27)', (
     // What the others did stays theirs: the lead's message, and their reactions' history.
     expect(await texts(lead, team.id)).toEqual(['@Member yes', ''])
     expect(await prisma.history.count({ where: { table: 'reactions', op: 'INSERT' } })).toBe(2)
+  })
+})
+
+describe('rule 61: what somebody is emailed of messaging is theirs to set (M 16 to 19)', () => {
+  it('sets each line of a channel in their list and of their DM, and nothing of anybody else’s', async () => {
+    expect(await setEmailSetting(member, { channel: team.id }, 'rest', 'never')).toBe(true)
+    expect(await setEmailSetting(member, { channel: project.id }, 'mentions', 'daily')).toBe(true)
+    expect(await setEmailSetting(member, { dm: stranger.id }, 'mentions', 'never')).toBe(true)
+    // A DM has one line; a channel one only manages, or is not in, none at all (M 4.2).
+    expect(await setEmailSetting(member, { dm: stranger.id }, 'rest', 'never')).toBe(false)
+    expect(await setEmailSetting(admin, { channel: team.id }, 'rest', 'never')).toBe(false)
+    expect(await setEmailSetting(stranger, { channel: team.id }, 'rest', 'never')).toBe(false)
+    const dm = await prisma.conversation.findFirstOrThrow({ where: { groupId: null } })
+    expect(await setEmailSetting(admin, { conversation: dm.id }, 'mentions', 'soon')).toBe(false)
+    expect(await prisma.emailSetting.count({ where: { userId: { not: member.id } } })).toBe(0)
+    // As the page shows it: teams, projects, the DMs that have a message; the defaults where
+    // nobody chose, which are stored nowhere.
+    await sendDm(stranger, member.id, 'Hi')
+    expect(await listEmailSettings(member)).toEqual([
+      {
+        of: { channel: team.id },
+        kind: 'team',
+        name: 'Asheville',
+        email: { mentions: 'soon', rest: 'never' },
+      },
+      {
+        of: { channel: quest.id },
+        kind: 'project',
+        name: 'Calls',
+        email: { mentions: 'soon', rest: 'daily' },
+      },
+      {
+        of: { channel: project.id },
+        kind: 'project',
+        name: 'Movie night',
+        email: { mentions: 'daily', rest: 'daily' },
+      },
+      {
+        of: { dm: stranger.id },
+        kind: 'dm',
+        name: 'Stranger',
+        email: { mentions: 'never', rest: null },
+      },
+    ])
+    expect(await prisma.emailSetting.count()).toBe(3)
+    expect((await getChannel(member, team.id))?.email).toEqual({ mentions: 'soon', rest: 'never' })
+    // Opened by an email's link: the conversations it names that are theirs, and no others.
+    const channel = await prisma.conversation.findUniqueOrThrow({ where: { groupId: team.id } })
+    expect((await getEmailSettings(lead, [channel.id, dm.id]))?.map(({ name }) => name)).toEqual([
+      'Asheville',
+    ])
+    expect(await listEmailSettings(admin)).toEqual([])
+    vi.stubEnv('MESSAGING', 'off')
+    expect(await listEmailSettings(member)).toBeNull()
+  })
+
+  it('reads an email for its reader alone', async () => {
+    await sendMessage(lead, team.id, '@Member the banner?')
+    expect(await claimEmails(new Date(Date.now() + 10 * 60_000))).toBe(1)
+    const email = await prisma.messageEmail.findFirstOrThrow()
+    expect((await readEmail(member, email.id))?.messages.map(({ text }) => text)).toEqual([
+      '@Member the banner?',
+    ])
+    for (const person of [admin, lead, manager, stranger]) {
+      expect(await readEmail(person, email.id)).toBeNull()
+    }
+  })
+
+  it('goes with the person’s account, a DM’s with the DM, also from history (M 6, 27)', async () => {
+    await sendDm(stranger, member.id, 'Hi')
+    await setEmailSetting(member, { channel: team.id }, 'rest', 'never')
+    await setEmailSetting(stranger, { dm: member.id }, 'mentions', 'daily')
+    await sendMessage(lead, team.id, '@Member hello')
+    await claimEmails(new Date(Date.now() + 10 * 60_000))
+    expect((await ownAccount(member))?.rows).toMatchObject({ emailSettings: 1, emails: 1 })
+    expect(await prisma.history.count({ where: { table: 'email_settings' } })).toBe(2)
+    expect(await deleteOwnAccount(member)).toBe(true)
+    expect(await prisma.emailSetting.count()).toBe(0)
+    expect(await prisma.messageEmail.count()).toBe(0)
+    expect(await prisma.emailed.count()).toBe(0)
+    expect(await historyNaming(member.id)).toBe(0)
+    expect(await prisma.history.count({ where: { table: 'email_settings' } })).toBe(0)
   })
 })

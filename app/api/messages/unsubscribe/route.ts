@@ -1,0 +1,29 @@
+import { setEmailSetting } from '@/data/messages'
+import { getPerson } from '@/data/people'
+import { EMAILS_PATH, readStops } from '@/lib/email-links'
+import { env } from '@/lib/env'
+
+// The one click of an email of messaging (the vault's project ",implement messaging in the hub",
+// Spec 19; RFC 8058): its `List-Unsubscribe` header names this address, which a mail program
+// posts to when its reader asks it to unsubscribe. Each line that put a conversation into the
+// email is set to never, for its reader, for what is written from now on. Nothing is asked of
+// the body or a session, and a signature that does not hold changes nothing. Opened as a page
+// (a mail program that only opens the address), it leads to the settings of the same
+// conversations, where nothing changes until Save.
+
+export async function POST(request: Request) {
+  const stops = await readStops(Object.fromEntries(new URL(request.url).searchParams))
+  const person = stops && (await getPerson(stops.person))
+  if (!stops || !person) return new Response(null, { status: 400 })
+  for (const [conversation, lines] of stops.lines) {
+    for (const line of lines) {
+      await setEmailSetting(person, { conversation }, line, 'never')
+    }
+  }
+  return new Response(null, { status: 200 })
+}
+
+export async function GET(request: Request) {
+  const { search } = new URL(request.url)
+  return Response.redirect(`${env.BETTER_AUTH_URL}${EMAILS_PATH}${search}`, 303)
+}

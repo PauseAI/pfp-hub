@@ -37,6 +37,75 @@ export function isId(value: string): boolean {
  * The six reactions a message's menu offers at once (the prototype's Uncertain choice 31); the
  * picker has all of lib/emoji.ts, which only the server and an open picker load.
  */
+/**
+ * How often a line of an email setting emails (M 16, 17; the prototype's `FREQUENCIES`): within
+ * 10 minutes, once a day, never, by the words the setting has.
+ */
+export const FREQUENCIES = {
+  soon: 'Within 10 minutes',
+  daily: 'Once a day',
+  never: 'Never',
+} as const
+
+export type Frequency = keyof typeof FREQUENCIES
+
+/**
+ * The lines of an email setting (M 16; the prototype's Uncertain choice 34): of a channel
+ * "Mentions and replies" (a mention of the reader, `@channel`, a reply in a thread they wrote
+ * in, the hub's line that a task of theirs is past its day) and "Everything else"; of a DM one,
+ * for all its messages, which is its `mentions`.
+ */
+export type EmailLine = 'mentions' | 'rest'
+
+/** What a line emails where nobody chose (M 16; the prototype's `DEFAULT_NOTIFY`). */
+export const EMAIL_DEFAULTS: Record<EmailLine, Frequency> = { mentions: 'soon', rest: 'daily' }
+
+/** A frequency a form sends, if it is one. */
+export function readFrequency(value: unknown): Frequency | null {
+  return typeof value === 'string' && value in FREQUENCIES ? (value as Frequency) : null
+}
+
+/**
+ * A conversation as a form of its email setting names it: `channel:<its group's id>`,
+ * `dm:<the other person's id>`, `conversation:<its own id>` (data/messages.ts, `Of`).
+ */
+export function writeOf(of: { channel: string } | { dm: string } | { conversation: string }) {
+  return 'channel' in of
+    ? `channel:${of.channel}`
+    : 'dm' in of
+      ? `dm:${of.dm}`
+      : `conversation:${of.conversation}`
+}
+
+/** What a form names by `writeOf`, if it names anything. */
+export function readOf(
+  value: unknown,
+): { channel: string } | { dm: string } | { conversation: string } | null {
+  const match =
+    typeof value === 'string' ? /^(channel|dm|conversation):([\w-]{1,64})$/.exec(value) : null
+  if (!match) return null
+  const [, kind, id] = match
+  return kind === 'channel' ? { channel: id } : kind === 'dm' ? { dm: id } : { conversation: id }
+}
+
+/**
+ * Of a form of email settings (components/email-settings.tsx, `EmailList`), each line whose
+ * select was changed from what it showed: the conversation, the line, its frequency.
+ */
+export function readEmailChanges(
+  formData: FormData,
+): [ReturnType<typeof readOf> & object, EmailLine, Frequency][] {
+  const changed: [ReturnType<typeof readOf> & object, EmailLine, Frequency][] = []
+  for (const [name, value] of formData.entries()) {
+    const match = /^email:(.{1,100}):(mentions|rest)$/.exec(name)
+    const of = match && readOf(match[1])
+    const frequency = readFrequency(value)
+    if (!match || !of || !frequency || formData.get(`was:${name}`) === frequency) continue
+    changed.push([of, match[2] as EmailLine, frequency])
+  }
+  return changed
+}
+
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '🙏', '👀'] as const
 
 /** One of a channel's people, whom a message there may mention (M 4.1, 9). */

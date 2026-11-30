@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { getChannel, getDm, getThread, listConversations } from '@/data/messages'
+import { getChannel, getDm, getThread, listConversations, listEmailSettings } from '@/data/messages'
 import { prisma } from '@/data/prisma'
 import { CAST, emailOf, roleId, seed } from './seeding'
-import { DIRECT_MESSAGES, LINES, MESSAGES, PEOPLE, type PersonKey } from './world'
+import { DIRECT_MESSAGES, EMAIL_CHOICES, LINES, MESSAGES, PEOPLE, type PersonKey } from './world'
 
 // The seed (the project ",create hub v2", Spec 22) has someone to sign in as for every state:
 // held here, so that an item that changes the schema or the world keeps each of them in theirs.
@@ -236,13 +236,13 @@ describe('the seed', () => {
     // vault's project ",get protest project template live on the hub").
     expect(await prisma.task.count({ where: { done: true, result: '' } })).toBe(0)
     expect(await prisma.task.count({ where: { done: false, result: { not: '' } } })).toBe(0)
-    // A task with steps, one of them ticked, and a template's, none ticked; two due dates, none
-    // in a template (Spec 17 and 18 there).
+    // A task with steps, one of them ticked, and a template's, none ticked; three due dates, one
+    // of them past (messaging's Spec 11), none in a template (Spec 17 and 18 there).
     expect(await prisma.taskStep.count({ where: { done: true } })).toBe(1)
     expect(
       await prisma.taskStep.count({ where: { done: false, task: { group: { template: true } } } }),
     ).toBe(2)
-    expect(await prisma.task.count({ where: { due: { not: null } } })).toBe(2)
+    expect(await prisma.task.count({ where: { due: { not: null } } })).toBe(3)
     expect(
       await prisma.task.count({ where: { due: { not: null }, group: { template: true } } }),
     ).toBe(0)
@@ -305,9 +305,9 @@ describe('the seed', () => {
       await prisma.message.count({ where: { conversation: { groupId: { not: null } } } }),
     ).toBe(MESSAGES.length + LINES.length)
     const channels = new Set([...MESSAGES, ...LINES].map((message) => message.in))
-    expect(await prisma.conversation.count({ where: { groupId: { not: null } } })).toBe(
-      channels.size,
-    )
+    // And one whose emails somebody chose before anything was written there (Spec 16).
+    const chosen = new Set([...channels, ...EMAIL_CHOICES.map((choice) => choice.in)])
+    expect(await prisma.conversation.count({ where: { groupId: { not: null } } })).toBe(chosen.size)
     for (const slug of channels) {
       const { id } = await prisma.group.findUniqueOrThrow({ where: { slug } })
       const written = MESSAGES.filter((message) => message.in === slug)
@@ -333,15 +333,30 @@ describe('the seed', () => {
         }
       }
     }
-    // The hub's lines: somebody joined, a task was done (Spec 11).
+    // The hub's lines: somebody joined, a task was done, and one is past its day, which begins
+    // its thread in the channel (Spec 11).
     const movie = await prisma.group.findUniqueOrThrow({ where: { slug: 'movie-night' } })
     const lines = (await getChannel(await person('laura'), movie.id))!.messages.filter(
       ({ line }) => line,
     )
-    expect(lines.map(({ line, task }) => [line?.kind, line?.about.name, task?.title])).toEqual([
+    expect(lines.map(({ line, task }) => [line?.kind, line?.about?.name, task?.title])).toEqual([
       ['joined', PEOPLE.priya.name, undefined],
       ['done', PEOPLE.hannah.name, 'Pick the film and get the license to show it'],
+      ['overdue', PEOPLE.laura.name, 'Book a room'],
     ])
+    // What Hannah chose to be emailed (Spec 16), as the prototype's Dana: nothing else of a project.
+    const hannahs = await listEmailSettings(await person('hannah'))
+    expect(
+      hannahs?.find(({ name }) => name === 'A talk for churches and civic clubs')?.email,
+    ).toEqual({
+      mentions: 'soon',
+      rest: 'never',
+    })
+    const [overdue] = await prisma.message.findMany({ where: { line: 'overdue' } })
+    const room = await prisma.task.findFirstOrThrow({
+      where: { title: 'Book a room', groupId: movie.id },
+    })
+    expect(overdue).toMatchObject({ threadId: null, taskId: room.id, day: room.due })
     // Laura, some weeks in: two teams and four projects (not the team she waits on); the
     // rally's lead of the prototype is her in Movie night, which she created.
     const laura = await person('laura')

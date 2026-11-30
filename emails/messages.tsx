@@ -1,0 +1,233 @@
+import { Link, Text } from '@react-email/components'
+import { Fragment } from 'react'
+import type { EmailContent, EmailedConversation, EmailedMessage } from '@/data/messages'
+import { clockLabel, dayIn, eventDayLabel, firstNameOf } from '@/lib/format'
+import { ActionButton, EmailLayout, Paragraph } from './layout'
+
+// Messaging's two emails, by which a message reaches somebody who doesn't have the hub open (the
+// vault's project ",implement messaging in the hub", Spec 17 to 19; its prototype's
+// screens/emails.tsx and screens 28 to 30, whose words these are): within 10 minutes, every
+// message of that setting that was unread, each with its words and a button; the morning's,
+// conversation by conversation, with a button each. Every button goes through the one sign-in
+// link of the email (`link`), which leads on to its page; the line at the foot says why the
+// email came and opens, without signing in, the setting of each conversation in it (`settings`).
+// Times are by the reader's clock (`zone`: their ZIP code's state's, M 15).
+
+const muted = '#5b6370'
+const quote = {
+  margin: '0 0 16px',
+  padding: '0 0 0 12px',
+  borderLeft: '4px solid #d6dae0',
+  fontSize: '16px',
+  lineHeight: '24px',
+  color: '#0e1116',
+}
+const line = { margin: '0 0 16px', fontSize: '16px', lineHeight: '24px', color: muted }
+
+export type MessageEmailProps = {
+  content: EmailContent
+  /** When it leaves. */
+  now: Date
+  zone: string
+  /** A page of the hub behind the email's one sign-in link (M 18). */
+  link: (page: string) => string
+  /** The page that opens the setting of each conversation in it without signing in (M 19). */
+  settings: string
+}
+
+/** The subject of an email of messaging (the prototype's, but the morning's: M 2.7). */
+export function messageEmailSubject({ kind, messages, conversations }: EmailContent): string {
+  if (kind === 'daily') {
+    return conversations.length === 1 ? `Unread in ${conversations[0].name}` : 'Unread in the hub'
+  }
+  if (messages.length === 1) return happened(messages[0])
+  const authors = new Set(messages.map(({ by }) => by))
+  const [first] = messages
+  return authors.size === 1 && first.by
+    ? `${messages.length} new messages from ${first.by}`
+    : `${messages.length} new messages in the volunteer hub`
+}
+
+/** When a message was written, by the reader's clock: its hour, and its day where that is not the email's. */
+function whenOf(at: Date, now: Date, zone: string): string {
+  const day = dayIn(at, zone)
+  const hour = clockLabel(at, zone)
+  return day === dayIn(now, zone) ? hour : `${eventDayLabel(day)}, ${hour}`
+}
+
+/** Where a reply was written: "in the discussion of Order signs and a banner", "in a thread". */
+const threadOf = ({ thread }: EmailedMessage) =>
+  thread && (thread.task ? `in the discussion of ${thread.task}` : 'in a thread')
+
+/** What the hub wrote itself (M 11), as a sentence. */
+function lineOf(message: EmailedMessage): string {
+  const { line: said } = message
+  if (!said) return ''
+  return said.kind === 'done'
+    ? `${said.who} marked ${said.task} done.`
+    : `${said.task} was due ${eventDayLabel(said.day)} and is still open.${said.who ? ` ${said.who} has it.` : ''}`
+}
+
+/** What happened, as the line above a message in the email within 10 minutes, and as its subject when it is alone. */
+function happened(message: EmailedMessage): string {
+  const { by, conversation, card, line: said } = message
+  if (said) {
+    return said.kind === 'done'
+      ? `${said.who} marked ${said.task} done in ${conversation.name}`
+      : `${said.task} was due ${eventDayLabel(said.day)} and is still open in ${conversation.name}`
+  }
+  const name = by ?? ''
+  if (conversation.dm) {
+    if (card && 'group' in card) return `${name} asked about ${card.group}`
+    return card ? `${name} answered your feedback` : `${name} wrote to you`
+  }
+  const did = message.mentionsMe
+    ? 'mentioned you'
+    : message.atChannel
+      ? 'wrote to everyone'
+      : message.thread
+        ? 'replied'
+        : 'wrote'
+  const where = threadOf(message)
+  return `${name} ${did} in ${conversation.name}${where ? `, ${where}` : ''}`
+}
+
+/** A message's words as an email quotes them, its line breaks kept, in its text version too. */
+function Quote({ text }: { text: string }) {
+  return (
+    <Text style={quote}>
+      {text.split('\n').map((part, index) => (
+        <Fragment key={index}>
+          {index > 0 && <br />}
+          {part}
+        </Fragment>
+      ))}
+    </Text>
+  )
+}
+
+/** The line at an email's foot: why it came, and the setting of each conversation in it (M 19). */
+function Foot({ settings, children }: { settings: string; children: string }) {
+  return (
+    <Text
+      style={{
+        margin: '32px 0 0',
+        paddingTop: '16px',
+        borderTop: '1px solid #d6dae0',
+        fontSize: '14px',
+        lineHeight: '20px',
+        color: muted,
+      }}
+    >
+      {children}{' '}
+      <Link href={settings} style={{ color: muted, textDecoration: 'underline' }}>
+        Change what we email you
+      </Link>
+    </Text>
+  )
+}
+
+/** The button below a message of the email within 10 minutes: its thread, its channel, its DM. */
+function buttonOf({ by, conversation, thread }: EmailedMessage): string {
+  if (conversation.dm) return `Answer ${firstNameOf(by ?? conversation.name)}`
+  return thread ? 'Open the thread' : 'Open the channel'
+}
+
+/** The email within 10 minutes (M 17.1; the prototype's screens 28 and 29). */
+export function SoonEmail({ content, now, zone, link, settings }: MessageEmailProps) {
+  const [first] = content.messages
+  return (
+    <EmailLayout preview={first.line ? lineOf(first) : first.text}>
+      {content.messages.map((message) => (
+        <div key={message.id}>
+          <Paragraph>
+            <strong>{happened(message)}</strong>, {whenOf(message.at, now, zone)}
+            {message.line ? '.' : ':'}
+          </Paragraph>
+          {!message.line && <Quote text={message.text} />}
+          <ActionButton href={link(message.page)}>{buttonOf(message)}</ActionButton>
+        </div>
+      ))}
+      <Foot settings={settings}>
+        You get this email when a message you set to “Within 10 minutes” has been unread for 10
+        minutes.
+      </Foot>
+    </EmailLayout>
+  )
+}
+
+/** One conversation of the morning's email: its messages, and the button that opens it. */
+function MorningPart({
+  conversation,
+  messages,
+  heading,
+  now,
+  zone,
+  link,
+}: {
+  conversation: EmailedConversation
+  messages: EmailedMessage[]
+  heading: boolean
+  now: Date
+  zone: string
+  link: (page: string) => string
+}) {
+  return (
+    <div>
+      {heading && (
+        <Text
+          style={{ margin: '8px 0 12px', fontSize: '18px', lineHeight: '26px', fontWeight: 700 }}
+        >
+          {conversation.name}
+        </Text>
+      )}
+      {messages.map((message) => {
+        if (message.line) {
+          return (
+            <Text key={message.id} style={line}>
+              {lineOf(message)}
+            </Text>
+          )
+        }
+        const where = threadOf(message)
+        return (
+          <div key={message.id}>
+            <Paragraph>
+              <strong>{message.by}</strong>, {whenOf(message.at, now, zone)}
+              {where && `, ${where}`}
+              {message.task && `, about ${message.task}`}:
+            </Paragraph>
+            <Quote text={message.text} />
+          </div>
+        )
+      })}
+      <ActionButton href={link(conversation.page)}>
+        {conversation.dm ? `Answer ${conversation.dm}` : 'Open the channel'}
+      </ActionButton>
+    </div>
+  )
+}
+
+/** The morning's email (M 17.2; the prototype's screen 30): what is unread, conversation by conversation. */
+export function MorningEmail({ content, now, zone, link, settings }: MessageEmailProps) {
+  const { conversations, messages } = content
+  const [first] = messages
+  return (
+    <EmailLayout preview={first.line ? lineOf(first) : `${first.by}: ${first.text}`}>
+      {conversations.map((conversation) => (
+        <MorningPart
+          key={conversation.id}
+          conversation={conversation}
+          messages={messages.filter((message) => message.conversation.id === conversation.id)}
+          heading={conversations.length > 1}
+          now={now}
+          zone={zone}
+          link={link}
+        />
+      ))}
+      <Foot settings={settings}>
+        You get this every morning, about what you set to “Once a day” that you haven’t read.
+      </Foot>
+    </EmailLayout>
+  )
+}

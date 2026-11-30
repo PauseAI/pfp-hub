@@ -999,6 +999,7 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Book a room',
         who: 'laura',
+        due: -5,
         body: `A library, a church hall or a café with a screen. Ask for 30 to 50 seats on an evening in the second half of the month, and whether you may bring snacks. ${doc('movie_night', 'The movie night guide')} lists what else to ask.`,
       },
       { title: 'Design the poster', who: 'priya' },
@@ -1548,13 +1549,16 @@ export const MESSAGES: readonly Message[] = [
 /**
  * A line the hub wrote itself (the vault's project ",implement messaging in the hub", Spec 11)
  * in the channel of the team or project at `in`: that `by` joined it, or marked its task with
- * the title `task` done; `at` as a message's.
+ * the title `task` done, or that the due day of its task `task`, which `by` has, passed while it
+ * was not done, which begins the task's thread where it has none; `at` as a message's.
  */
 export type Line = { in: string; by: PersonKey; at: Message['at'] } & (
-  { line: 'joined' } | { line: 'done'; task: string }
+  { line: 'joined' } | { line: 'done' | 'overdue'; task: string }
 )
 
-// The prototype's rally has both kinds: somebody joined, from their town, and a task was done.
+// The prototype's rally has all three kinds: somebody joined, from their town, a task was done,
+// and one is past its day (the prototype's "Pitch local press", here Laura's room, due five days
+// ago and written the morning after, before what everyone read last there).
 export const LINES: readonly Line[] = [
   { in: 'movie-night', line: 'joined', by: 'priya', at: [9, '18:20'] },
   {
@@ -1564,6 +1568,23 @@ export const LINES: readonly Line[] = [
     at: [6, '10:11'],
     task: 'Pick the film and get the license to show it',
   },
+  { in: 'movie-night', line: 'overdue', by: 'laura', at: [4, '08:00'], task: 'Book a room' },
+]
+
+/**
+ * What somebody chose to be emailed of a channel (the vault's project ",implement messaging in
+ * the hub", Spec 16), where it is not the default: of the team or project at `in`, its `line`.
+ */
+export type EmailChoice = {
+  by: PersonKey
+  in: string
+  line: 'mentions' | 'rest'
+  frequency: 'soon' | 'daily' | 'never'
+}
+
+// As the prototype's Dana did with her national project, Hannah gets nothing else of one.
+export const EMAIL_CHOICES: readonly EmailChoice[] = [
+  { by: 'hannah', in: 'a-talk-for-churches-and-civic-clubs', line: 'rest', frequency: 'never' },
 ]
 
 /**

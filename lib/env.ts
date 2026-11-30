@@ -79,6 +79,15 @@ export const env = {
       .map((address) => address.trim().toLowerCase())
       .filter(Boolean)
   },
+  /**
+   * The address messaging's emails come from (the vault's project ",implement messaging in the
+   * hub", Spec 20; README, Environment): one that can't be answered, on the mail subdomain kept
+   * for them. Without it, or with something that is no address, messaging sends no email.
+   */
+  get MESSAGE_EMAILS_FROM(): string | undefined {
+    const address = process.env.MESSAGE_EMAILS_FROM?.trim()
+    return address && /^[^\s@<>",]+@[^\s@<>",]+\.[^\s@<>",]+$/.test(address) ? address : undefined
+  },
   /** The hub is public: `join` welcomes each new signup (Spec 5). Set only by the launch. */
   get HUB_LIVE(): boolean {
     return process.env.HUB_LIVE === 'true'
@@ -111,6 +120,8 @@ export function validateEnv(): void {
     console.warn('[env] LUMA_CALENDAR_ICS is not set: the map shows no events')
   if (!['off', 'some', 'everyone'].includes(process.env.MESSAGING || 'off'))
     console.warn('[env] MESSAGING is not off, some or everyone: messaging is off')
+  if (env.messaging !== 'off' && !env.MESSAGE_EMAILS_FROM)
+    console.warn('[env] MESSAGE_EMAILS_FROM is not set: messaging sends no email')
   if (!process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) {
     console.warn(
       '[env] NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is not set: each deploy breaks the forms open at that moment',

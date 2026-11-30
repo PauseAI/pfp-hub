@@ -4,6 +4,7 @@
 // walkthrough (scripts/walkthrough.py) signs in as each of them in a browser.
 import './load-env'
 import { prisma } from '@/data/prisma'
+import { stopLinks } from '@/lib/email-links'
 import { channelPath, dmPath } from '@/lib/links'
 import { CAST, emailOf, seed } from './seeding'
 import { PEOPLE } from './world'
@@ -26,7 +27,27 @@ async function main() {
     const dms = Object.fromEntries(
       people.map(({ id, email }) => [email.slice(0, email.indexOf('@')), dmPath(id)]),
     )
-    console.log(JSON.stringify({ cast, channels, dms }))
+    // The page that "Change what we email you" of an email of Hannah's opens without signing in
+    // (the vault's project ",implement messaging in the hub", Spec 19): of the Asheville group's
+    // channel and her DM with Priya.
+    const hannah = people.find(({ email }) => email === emailOf('hannah'))!
+    const priya = people.find(({ email }) => email === emailOf('priya'))!
+    const named = await prisma.conversation.findMany({
+      where: {
+        OR: [
+          { group: { slug: 'asheville' } },
+          { firstId: { in: [hannah.id, priya.id] }, secondId: { in: [hannah.id, priya.id] } },
+        ],
+      },
+      select: { id: true, groupId: true },
+      orderBy: { groupId: { sort: 'asc', nulls: 'last' } },
+    })
+    const { settings } = await stopLinks({
+      person: hannah.id,
+      lines: named.map(({ id, groupId }) => [id, groupId ? ['rest'] : ['mentions']]),
+    })
+    const emailLink = settings.slice(settings.indexOf('/emails'))
+    console.log(JSON.stringify({ cast, channels, dms, emailLink }))
     return
   }
   console.log(`Seeded the invented world: ${Object.keys(PEOPLE).length} people.\n`)
