@@ -42,13 +42,13 @@ export async function handOver(what: string, send: () => Promise<void>): Promise
 }
 
 /**
- * Whom it comes from, and where replies go (the welcome's Spec 3, the reply's Spec 2): from the
- * admin by first name at the hub's address, "Matilda from People for a Pause" (`greetingNameOf`;
- * CLAUDE.md, rule 8), or as the hub where their name gives none; replies to the address they
- * sign in with.
+ * Whom it comes from, and where replies go (the welcome's Spec 3 and 7, the reply's Spec 2): from
+ * the admin by first name, "Matilda from People for a Pause" (`greetingNameOf`; CLAUDE.md, rule
+ * 8), at their own address where the hub can send from it and else at the hub's (`fromOf`), or
+ * as the hub where their name gives none; replies to the address they sign in with.
  */
 export function senderOf(admin: Pick<Person, 'name' | 'email'>): { from: string; replyTo: string } {
-  return { from: fromOf(greetingNameOf(admin.name)), replyTo: admin.email }
+  return { from: fromOf(greetingNameOf(admin.name), admin.email), replyTo: admin.email }
 }
 
 /** The line its field begins with: whom it is to, by first name where `greetingNameOf` takes it. */

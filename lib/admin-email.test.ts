@@ -22,8 +22,33 @@ describe('whom it comes from', () => {
     })
   })
 
+  it('is at their own address where the hub can send from its domain', () => {
+    expect(senderOf({ name: 'Simon Skade', email: 'simon@peopleforapause.net' })).toEqual({
+      from: 'Simon from People for a Pause <simon@peopleforapause.net>',
+      replyTo: 'simon@peopleforapause.net',
+    })
+    expect(senderOf({ name: 'Felix', email: 'felix@peopleforapause.org' }).from).toBe(
+      'Felix from People for a Pause <felix@peopleforapause.org>',
+    )
+  })
+
+  it('is at the hub’s address for a domain that only looks like one of its own', () => {
+    for (const email of [
+      'simon@notify.peopleforapause.net',
+      'simon@evilpeopleforapause.net',
+      'simon@peopleforapause.net.example',
+    ]) {
+      expect(senderOf({ name: 'Simon Skade', email }).from).toBe(
+        'Simon from People for a Pause <hello@peopleforapause.org>',
+      )
+    }
+  })
+
   it('is the hub where their name has no plain first name (CLAUDE.md, rule 8)', () => {
     expect(senderOf({ name: 'https://spam.example', email: 'a@example.org' }).from).toBe(
+      'People for a Pause <hello@peopleforapause.org>',
+    )
+    expect(senderOf({ name: 'https://spam.example', email: 'a@peopleforapause.net' }).from).toBe(
       'People for a Pause <hello@peopleforapause.org>',
     )
   })
