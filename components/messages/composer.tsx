@@ -12,9 +12,8 @@ import {
 import { send, type SendState } from '@/app/messages/actions'
 import type { About, ChannelTask } from '@/data/messages'
 import { dueLabel, membersLabel } from '@/lib/format'
-import { draftKey, type Mentionable } from '@/lib/messages'
+import { draftKey, LONGEST, tooLong, type Mentionable } from '@/lib/messages'
 import { Icon } from '../icon'
-import { SizeCheck } from '../size-check'
 import { button } from '../ui'
 import { useConversation } from './conversation'
 import { Avatar } from './parts'
@@ -26,10 +25,12 @@ import { Avatar } from './parts'
 // line, and on a phone Enter is a new line and the button sends; what is sent is out of the
 // box at once and stands at the conversation's end, faded, until the hub's answer has it
 // (conversation.tsx), so that the next one can be typed meanwhile. What was not sent goes
-// back into the box, before what was typed since, with why. What the box holds is kept in the
-// browser for the conversation (`localStorage`), across a reload and a deploy, until it is
-// sent. Each message has an id of its own, which goes with it again where it is sent again
-// unchanged: the hub stores it once (M 14).
+// back into the box, before what was typed since, with why. One longer than a message may be
+// (M 14: `LONGEST`) is not sent at all, and says so; the hub refuses it too, also without
+// scripts, and that keeps any form of the box below the 1 MB of an action's request
+// (components/size-check.tsx). What the box holds is kept in the browser for the conversation
+// (`localStorage`), across a reload and a deploy, until it is sent. Each message has an id of its
+// own, which goes with it again where it is sent again unchanged: the hub stores it once (M 14).
 //
 // A thread's box has "Also send to" and its channel's name below it (the prototype's Spec 7); a
 // project's channel's box has "+", "Link to a task", with its tasks (its Spec 8, its Uncertain
@@ -54,6 +55,7 @@ const NOTICE: Record<Refusal, string> = {
   gone: 'Not sent: you can no longer write here.',
   minute: 'Not sent: too many messages in a minute. Try again in a moment.',
   day: 'Not sent: too many new conversations today.',
+  long: `Not sent: longer than ${LONGEST.toLocaleString('en-US')} characters.`,
   failed: 'Not sent: the hub couldn’t be reached. Try again.',
 }
 
@@ -155,6 +157,10 @@ export function Composer({
     event.preventDefault()
     const field = box.current
     if (!field || !field.value.trim()) return
+    if (tooLong(field.value.trim())) {
+      setNotice('long')
+      return
+    }
     const text = field.value
     const key = unsent.current?.text === text ? unsent.current.key : crypto.randomUUID()
     const form = new FormData(event.currentTarget)
@@ -227,7 +233,6 @@ export function Composer({
       className="relative flex-none border-t border-line bg-paper px-3 pt-3 pb-3 sm:px-4"
       data-testid="composer"
     >
-      <SizeCheck className="mb-2" />
       {'channel' in to ? (
         <>
           <input type="hidden" name="channel" value={to.channel} />

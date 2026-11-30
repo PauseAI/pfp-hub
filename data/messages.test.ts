@@ -4,6 +4,7 @@ import { createGroup, createMembership, createPerson, secondsAgo } from '@/test/
 import { historyNaming } from '@/test/history'
 import { changedSince, listen, personTopic, resetLive } from '@/lib/live'
 import { added } from '@/lib/manage'
+import { LONGEST } from '@/lib/messages'
 import { deleteOwnAccount, deletePersonRow, ownAccount } from './deletion'
 import { enterByLink } from './direct-links'
 import { listFeedback } from './feedback'
@@ -896,20 +897,20 @@ describe('what one person sends (Spec 14)', () => {
   })
 
   it('refuses a message too many in a minute, and a DM too many begun in a day', async () => {
-    const conversation = await prisma.conversation.create({ data: { groupId: team.id } })
-    await prisma.message.createMany({
-      data: Array.from({ length: LIMITS.perMinute }, (_, index) => ({
-        conversationId: conversation.id,
-        authorId: member.id,
-        text: `Fast ${index}`,
-        createdAt: secondsAgo(50),
+    // What the limit of a minute counts (`message_acts`): thirty in the last minute.
+    await prisma.messageAct.createMany({
+      data: Array.from({ length: LIMITS.perMinute }, () => ({
+        userId: member.id,
+        at: secondsAgo(50),
       })),
     })
     expect(await sendMessage(member, team.id, 'One more')).toBe('minute')
     expect(await sendDm(member, stranger.id, 'One more')).toBe('minute')
     expect(await sendMessage(lead, team.id, 'Somebody else')).toBe('sent')
-    await prisma.message.updateMany({ data: { createdAt: secondsAgo(61) } })
+    await prisma.messageAct.updateMany({ data: { at: secondsAgo(61) } })
     expect(await sendMessage(member, team.id, 'One more')).toBe('sent')
+    // What counts no more goes with the next.
+    expect(await prisma.messageAct.count({ where: { userId: member.id } })).toBe(1)
     // DMs: those the person began in the last day, not those somebody began with them.
     const people = await Promise.all(
       Array.from({ length: LIMITS.dmsPerDay }, () => createPerson({ name: 'Somebody' })),
@@ -938,15 +939,30 @@ describe('what one person sends (Spec 14)', () => {
 
   it('counts what is sent at once against the limits too, as a script sends it', async () => {
     // Room for five more in this minute, and ten sent at once.
-    for (let index = 0; index < LIMITS.perMinute - 5; index++) {
-      await wrote(member, team.id, `Fast ${index}`, 30)
-    }
+    const room = () =>
+      prisma.messageAct.createMany({
+        data: Array.from({ length: LIMITS.perMinute - 5 }, () => ({
+          userId: member.id,
+          at: secondsAgo(30),
+        })),
+      })
+    await room()
     const sent = await Promise.all(
       Array.from({ length: 10 }, (_, index) => sendMessage(member, team.id, `At once ${index}`)),
     )
     expect(sent.sort()).toEqual([...Array(5).fill('minute'), ...Array(5).fill('sent')])
-    expect(await prisma.message.count({ where: { authorId: member.id } })).toBe(LIMITS.perMinute)
+    expect(await prisma.message.count({ where: { authorId: member.id } })).toBe(5)
+    // Reactions too.
+    const theirs = await wrote(lead, team.id, 'React to me')
+    await prisma.messageAct.deleteMany()
+    await room()
+    const reacted = await Promise.all(
+      Array.from({ length: 10 }, (_, index) => react(member, theirs.id, '👍', index % 2 === 0)),
+    )
+    expect(reacted.sort()).toEqual([...Array(5).fill(false), ...Array(5).fill(true)])
+    expect(await prisma.messageAct.count({ where: { userId: member.id } })).toBe(LIMITS.perMinute)
     // DMs begun at once, of which one more than the day's limit has room for.
+    await prisma.messageAct.deleteMany()
     await prisma.message.updateMany({ data: { createdAt: secondsAgo(120) } })
     const people = await Promise.all(
       Array.from({ length: LIMITS.dmsPerDay + 2 }, () => createPerson({ name: 'Somebody' })),
@@ -960,8 +976,49 @@ describe('what one person sends (Spec 14)', () => {
     expect(begun.sort()).toEqual(['day', 'day', 'sent'])
   })
 
+  it('counts edits and reactions against the limit of a minute, and a message deleted since (Simon, 2026-11-30)', async () => {
+    const theirs = await wrote(lead, team.id, 'React to me')
+    const keys = Array.from({ length: 10 }, () => crypto.randomUUID())
+    for (const key of keys) expect(await sendMessage(member, team.id, 'Fast', key)).toBe('sent')
+    const [first, ...rest] = keys
+    for (let index = 0; index < 10; index++) {
+      expect(await editMessage(member, first, `Fast, edited ${index}`)).toBe('edited')
+      expect(await react(member, theirs.id, '👍', index % 2 === 0)).toBe(true)
+    }
+    // Thirty in this minute: no message, edit or reaction more, also once the messages went; an
+    // edit that changes nothing writes nothing, and passes.
+    for (const key of rest) expect(await deleteMessage(member, key)).toBe(true)
+    expect(await sendMessage(member, team.id, 'One more')).toBe('minute')
+    expect(await editMessage(member, first, 'Edited once more')).toBe('minute')
+    expect(await react(member, theirs.id, '🎉', true)).toBe(false)
+    expect(await editMessage(member, first, 'Fast, edited 9')).toBe('edited')
+    expect(await texts(lead, team.id)).toEqual(['React to me', 'Fast, edited 9'])
+    expect(await prisma.reaction.count()).toBe(0)
+    // Nobody else's.
+    expect(await react(lead, theirs.id, '🎉', true)).toBe(true)
+    await prisma.messageAct.updateMany({ data: { at: secondsAgo(61) } })
+    expect(await editMessage(member, first, 'Edited once more')).toBe('edited')
+    expect(await react(member, theirs.id, '🎉', true)).toBe(true)
+    expect(await sendMessage(member, team.id, 'One more')).toBe('sent')
+    // No history of what was counted (M 27): it is what the limit keeps history from.
+    expect(await prisma.history.count({ where: { table: 'message_acts' } })).toBe(0)
+  })
+
+  it('refuses a message of more than 40,000 characters, sent or edited, and counts an emoji as one (Simon, 2026-11-30)', async () => {
+    const most = 'a'.repeat(LONGEST)
+    const key = crypto.randomUUID()
+    expect(await sendMessage(member, team.id, most, key)).toBe('sent')
+    expect(await sendMessage(member, team.id, `${most}b`)).toBe('long')
+    expect(await sendMessage(member, team.id, `${most}b`, undefined, { thread: key })).toBe('long')
+    expect(await sendDm(member, stranger.id, `${most}b`)).toBe('long')
+    expect(await editMessage(member, key, `${most}b`)).toBe('long')
+    expect(await sendMessage(member, team.id, '😀'.repeat(LONGEST))).toBe('sent')
+    expect(await texts(lead, team.id)).toEqual([most, '😀'.repeat(LONGEST)])
+    expect(await prisma.message.count()).toBe(2)
+  })
+
   it('shows a long message whole where it stands, and its first line in a list', async () => {
-    const long = `${'A long message. '.repeat(20_000)}The end.`
+    const long = `${'A long message. '.repeat(2_400)}The end.`
     const key = crypto.randomUUID()
     expect(await sendMessage(member, team.id, long, key)).toBe('sent')
     expect(await sendMessage(lead, team.id, 'A reply', undefined, { thread: key })).toBe('sent')
@@ -1025,11 +1082,14 @@ describe('what deleting an account takes of messaging, and what history keeps (S
           WHERE table_name = 'messages' AND op = 'INSERT' ORDER BY id`
       ).map(({ text }) => text)
     expect(await kept()).toEqual(['Mine, one', 'Mine, two', 'The lead’s'])
+    expect(await prisma.messageAct.count({ where: { userId: member.id } })).toBe(2)
     expect(await deleteOwnAccount(member)).toBe(true)
     expect(await texts(lead, team.id)).toEqual(['The lead’s'])
     expect(await prisma.message.count()).toBe(1)
     expect(await historyNaming(member.id)).toBe(0)
     expect(await kept()).toEqual(['The lead’s'])
+    // What the limit of a minute counted of them goes with them too (M 14).
+    expect(await prisma.messageAct.count()).toBe(1)
     // The channels stay, with what the others wrote; their read marks went with them.
     expect(await prisma.conversation.count()).toBe(2)
     expect(await prisma.readMark.count()).toBe(1)

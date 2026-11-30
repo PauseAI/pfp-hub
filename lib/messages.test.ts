@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
   draftKey,
+  firstOf,
+  LONGEST,
   mentionsIn,
   mentionText,
   partsOf,
   readKey,
   readMessage,
   saysChannel,
+  tooLong,
 } from './messages'
 
 describe('what the box held, as a message', () => {
@@ -35,6 +38,19 @@ describe('what the box held, as a message', () => {
     const started = Date.now()
     expect(readMessage(long)).toBe(long)
     expect(Date.now() - started).toBeLessThan(1000)
+  })
+
+  it('has 40,000 characters at most, an emoji counting one (Spec 14)', () => {
+    expect(tooLong('a'.repeat(LONGEST))).toBe(false)
+    expect(tooLong('a'.repeat(LONGEST + 1))).toBe(true)
+    expect(tooLong('😀'.repeat(LONGEST))).toBe(false)
+    expect(tooLong(`${'😀'.repeat(LONGEST)}a`)).toBe(true)
+    expect(firstOf('😀😀😀', 2)).toBe('😀😀')
+    expect(firstOf('ab', 2)).toBe('ab')
+    // A megabyte is read no further than the limit.
+    const started = Date.now()
+    expect(tooLong('a '.repeat(500_000))).toBe(true)
+    expect(Date.now() - started).toBeLessThan(100)
   })
 })
 

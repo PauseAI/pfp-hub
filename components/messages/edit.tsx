@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from 'react'
 import { edit, type EditState } from '@/app/messages/actions'
+import { LONGEST, tooLong } from '@/lib/messages'
 import { button, quietAction } from '../ui'
 
 // A message's edit (the vault's project ",implement messaging in the hub", Spec 22; the
@@ -11,13 +12,16 @@ import { button, quietAction } from '../ui'
 // its text (lib/links.ts, `editPath`), so that it works without scripts too, where Save posts
 // the form and the page comes back without it. With scripts it sends itself and then leads to the
 // page without it, in place; Enter saves where there is a keyboard, and Escape is Cancel. What was
-// not saved stays in it, with why. Left with the focus in it, the focus stands on the message's ⋯.
+// not saved stays in it, with why; a text longer than a message may be (M 14) is not sent at all.
+// Left with the focus in it, the focus stands on the message's ⋯.
 
 type Refusal = NonNullable<EditState>['refused'] | 'failed'
 
 const NOTICE: Record<Refusal, string> = {
   ended: 'Not saved: this project has ended.',
   gone: 'Not saved: you can no longer write here.',
+  minute: 'Not saved: too many messages in a minute. Try again in a moment.',
+  long: `Not saved: longer than ${LONGEST.toLocaleString('en-US')} characters.`,
   failed: 'Not saved: the hub couldn’t be reached. Try again.',
 }
 
@@ -53,6 +57,10 @@ export function EditForm({ message, text, back }: { message: string; text: strin
   }, [])
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (tooLong(field.current?.value.trim() ?? '')) {
+      setNotice('long')
+      return
+    }
     const form = new FormData(event.currentTarget)
     startTransition(async () => {
       let answer: EditState | 'failed'

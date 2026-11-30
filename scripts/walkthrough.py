@@ -2093,7 +2093,7 @@ def direct(browser, width, options, shots, errors, emails):
     """Messages' direct messages (M 5; rule 57) and what is unread (M 7, 12), and its box as a script makes it (M 14,
     25), on the seed as `messages` left it: Hannah's unread messages and their New line, read on one device and so on
     the others, Priya's question answered, which Priya's list shows by itself, a DM begun, and the box's Enter, the
-    message shown while it is sent, and what was typed kept across a reload and a failed send."""
+    message shown while it is sent, and what was typed kept across a reload, a failed send and one too long."""
     desktop = width == "desktop"
     hannah = Walk(browser, width, options, shots, errors)
     hannah.sign_in(emails["month-end"])
@@ -2209,6 +2209,18 @@ def direct(browser, width, options, shots, errors, emails):
         expect(hannah.tid("message-text").last).to_have_text("Or at 6")
         expect(hannah.tid("notice")).to_have_count(0)
         errors[:] = [error for error in errors if "ERR_FAILED" not in error]
+        # Longer than a message may be (M 14: 40,000 characters): not sent, and it stays in the box with why.
+        too_long = "Cardboard. " * 3637
+        hannah.tid("composer-text").fill(too_long)
+        hannah.tid("send").click()
+        expect(hannah.tid("notice")).to_have_text("Not sent: longer than 40,000 characters.")
+        expect(hannah.tid("composer-text")).to_have_value(too_long)
+        expect(hannah.tid("pending")).to_have_count(0)
+        hannah.shot("month-end-messages-too-long")
+        hannah.tid("composer-text").fill("Cardboard, short.")
+        hannah.tid("send").click()
+        expect(hannah.tid("message-text").last).to_have_text("Cardboard, short.")
+        expect(hannah.tid("notice")).to_have_count(0)
     else:
         hannah.tid("send").click()
         expect(hannah.tid("message-text").last).to_have_text("See you at 5")
@@ -2622,6 +2634,14 @@ def doings(browser, width, options, shots, errors, emails):
     plain.page.goto(URL + link[link.index("/sign-in/link") :])
     plain.tid("sign-in").click()
     plain.page.goto(URL + movie)
+    # Longer than a message may be (M 14): not sent, the page comes back with it in the box and why.
+    too_long = "Poster. " * 5001
+    plain.tid("composer-text").fill(too_long)
+    plain.tid("send").click()
+    expect(plain.page).to_have_url(URL + movie)
+    expect(plain.tid("composer").get_by_test_id("notice")).to_have_text("Not sent: longer than 40,000 characters.")
+    expect(plain.tid("composer-text")).to_have_value(too_long.strip())
+    plain.shot("manager-messages-too-long-plain")
     plain.tid("composer-text").fill("@Hannah the printer opens at 9")
     plain.tid("send").click()
     expect(plain.page).to_have_url(URL + movie)
@@ -2637,8 +2657,15 @@ def doings(browser, width, options, shots, errors, emails):
     said.get_by_test_id("message-menu").locator("summary").click()
     said.get_by_test_id("edit").click()
     expect(plain.page).to_have_url(re.compile(r"\?edit="))
-    said.get_by_test_id("edit-text").fill("@Hannah the printer opens at 10")
+    # Longer than a message may be (M 14): not saved, the page comes back with it in the edit and why.
+    too_long = "Printer. " * 4445
+    said.get_by_test_id("edit-text").fill(too_long)
     said.get_by_test_id("save-edit").click()
+    editing = plain.tid("edit-form")
+    expect(editing.get_by_test_id("notice")).to_have_text("Not saved: longer than 40,000 characters.")
+    expect(editing.get_by_test_id("edit-text")).to_have_value(too_long.strip())
+    editing.get_by_test_id("edit-text").fill("@Hannah the printer opens at 10")
+    editing.get_by_test_id("save-edit").click()
     # Back at the channel, with the edit's place in the address: a browser keeps it across a redirect.
     back = re.compile(re.escape(URL + movie) + r"(#[\w-]+)?$")
     expect(plain.page).to_have_url(back)

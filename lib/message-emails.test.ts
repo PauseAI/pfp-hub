@@ -262,6 +262,67 @@ describe('what an email holds as it leaves (Spec 17.3)', () => {
       'empty',
     )
   })
+
+  it('quotes of the morning’s the first 50 messages conversation by conversation, each to its first 2,000 characters, and says how many more each has (Simon, 2026-11-30)', async () => {
+    // The group's channel: a message of 40,000 characters and 51 more; the project's: three.
+    const long = `${'Word '.repeat(7_999)}last.`
+    await wrote(lead, team.id, long, 900)
+    for (let index = 1; index < 52; index++) {
+      await wrote(lead, team.id, `Team ${index}.`, 900 - index)
+    }
+    for (let index = 1; index <= 3; index++) {
+      await wrote(creator, project.id, `Project ${index}.`, 800 - index)
+    }
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(
+      later(60 * 24),
+    )
+    const east = momentIn(day, 8, 'America/New_York')
+    await runMessaging(new Date(east.getTime() - MINUTE))
+    await claimEmails(east)
+    const claimed = await prisma.messageEmail.findFirstOrThrow({
+      where: { userId: member.id, kind: 'daily' },
+    })
+    const content = (await readEmail(member, claimed.id))!
+    expect(content.messages).toHaveLength(50)
+    expect(content.messages[0].text).toBe(`${long.slice(0, 2_000).trimEnd()}…`)
+    expect(content.conversations.map(({ name, more }) => [name, more])).toEqual([
+      ['Asheville', 2],
+      ['Movie night', 3],
+    ])
+    await runMessaging(east)
+    const [email] = to(member)
+    expect(email.subject).toBe('Unread in the hub')
+    const text = words(email)
+    expect(text).toContain(`${'Word '.repeat(399)}Word…`)
+    expect(text).not.toContain('Word '.repeat(401))
+    expect(text).not.toContain('Team 50.')
+    expect(text).toContain('Team 49. 2 more messages.')
+    expect(text).toContain('Movie night 3 more messages.')
+    expect(text).not.toContain('Project 1.')
+    // Each conversation's button and the one click hold all of it, what it did not quote too.
+    expect(email.html.match(/Open the channel/g)).toHaveLength(2)
+  })
+
+  it('quotes of the email within 10 minutes the first 50 messages, and says how many more it holds', async () => {
+    const [firstId, secondId] = [member.id, other.id].sort()
+    const dm = await prisma.conversation.create({ data: { firstId, secondId } })
+    await prisma.message.createMany({
+      data: Array.from({ length: 55 }, (_, index) => ({
+        conversationId: dm.id,
+        authorId: other.id,
+        text: `Note ${index + 1}.`,
+        createdAt: secondsAgo(1200 - index),
+      })),
+    })
+    await runMessaging(later(10))
+    const email = to(member).find(({ subject }) => subject.includes('new messages'))!
+    expect(email.subject).toBe('55 new messages in the volunteer hub')
+    const text = words(email)
+    expect(text).toContain('Note 50.')
+    expect(text).not.toContain('Note 51.')
+    expect(text.match(/Answer Otto/g)).toHaveLength(50)
+    expect(text).toMatch(/Answer Otto \S+ 5 more messages\. You get this email/)
+  })
 })
 
 describe('each email once (Spec 17.4)', () => {

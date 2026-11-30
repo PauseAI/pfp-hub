@@ -8,10 +8,12 @@ import { ActionButton, EmailLayout, Paragraph } from './layout'
 // vault's project ",implement messaging in the hub", Spec 17 to 19; its prototype's
 // screens/emails.tsx and screens 28 to 30, whose words these are): within 10 minutes, every
 // message of that setting that was unread, each with its words and a button; the morning's,
-// conversation by conversation, with a button each. Every button goes through the one sign-in
-// link of the email (`link`), which leads on to its page; the line at the foot says why the
-// email came and opens, without signing in, the setting of each conversation in it (`settings`).
-// Times are by the reader's clock (`zone`: their ZIP code's state's, M 15).
+// conversation by conversation, with a button each. Each quotes no more than its first 50
+// messages, each to its first 2,000 characters, and says how many more it holds (M 17.3:
+// `QUOTED` of data/messages.ts), which their conversation shows. Every button goes through the
+// one sign-in link of the email (`link`), which leads on to its page; the line at the foot says
+// why the email came and opens, without signing in, the setting of each conversation in it
+// (`settings`). Times are by the reader's clock (`zone`: their ZIP code's state's, M 15).
 
 const muted = '#5b6370'
 const quote = {
@@ -35,17 +37,28 @@ export type MessageEmailProps = {
   settings: string
 }
 
+/** How many messages an email holds without quoting them (M 17.3). */
+const moreIn = (conversations: EmailedConversation[]) =>
+  conversations.reduce((sum, { more }) => sum + more, 0)
+
+/** What an email says of the messages it holds without quoting them (M 17.3). */
+const moreLine = (more: number) =>
+  `${more.toLocaleString('en-US')} more ${more === 1 ? 'message' : 'messages'}.`
+
 /** The subject of an email of messaging (the prototype's, but the morning's: M 2.7). */
 export function messageEmailSubject({ kind, messages, conversations }: EmailContent): string {
   if (kind === 'daily') {
     return conversations.length === 1 ? `Unread in ${conversations[0].name}` : 'Unread in the hub'
   }
-  if (messages.length === 1) return happened(messages[0])
+  // Who wrote what it does not quote, it does not say.
+  const more = moreIn(conversations)
+  if (messages.length === 1 && more === 0) return happened(messages[0])
+  const count = (messages.length + more).toLocaleString('en-US')
   const authors = new Set(messages.map(({ by }) => by))
   const [first] = messages
-  return authors.size === 1 && first.by
-    ? `${messages.length} new messages from ${first.by}`
-    : `${messages.length} new messages in the volunteer hub`
+  return more === 0 && authors.size === 1 && first.by
+    ? `${count} new messages from ${first.by}`
+    : `${count} new messages in the volunteer hub`
 }
 
 /** When a message was written, by the reader's clock: its hour, and its day where that is not the email's. */
@@ -136,6 +149,7 @@ function buttonOf({ by, conversation, thread }: EmailedMessage): string {
 /** The email within 10 minutes (M 17.1; the prototype's screens 28 and 29). */
 export function SoonEmail({ content, now, zone, link, settings }: MessageEmailProps) {
   const [first] = content.messages
+  const more = moreIn(content.conversations)
   return (
     <EmailLayout preview={first.line ? lineOf(first) : first.text}>
       {content.messages.map((message) => (
@@ -148,6 +162,7 @@ export function SoonEmail({ content, now, zone, link, settings }: MessageEmailPr
           <ActionButton href={link(message.page)}>{buttonOf(message)}</ActionButton>
         </div>
       ))}
+      {more > 0 && <Text style={line}>{moreLine(more)}</Text>}
       <Foot settings={settings}>
         You get this email when a message you set to “Within 10 minutes” has been unread for 10
         minutes.
@@ -201,6 +216,7 @@ function MorningPart({
           </div>
         )
       })}
+      {conversation.more > 0 && <Text style={line}>{moreLine(conversation.more)}</Text>}
       <ActionButton href={link(conversation.page)}>
         {conversation.dm ? `Answer ${conversation.dm}` : 'Open the channel'}
       </ActionButton>
