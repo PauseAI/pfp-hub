@@ -5,6 +5,7 @@ import { firstNameOf } from '@/lib/format'
 import type { Kept } from '@/lib/kept'
 import { TEAM_ACCESS } from '@/lib/kinds'
 import { groupPath } from '@/lib/links'
+import { heardLabels } from '@/lib/profile'
 import { TextField } from './form'
 import { kindLine } from './group-cards'
 import { Facts, Initials, Interests, StandingChip } from './person'
@@ -20,7 +21,8 @@ import { Block, PageHead, textLink } from './ui'
  * red chip beside the name, and below its facts the answers: about, why, the interests as tags
  * with "Something else", the experience; then the teams, linked. `miles` from the reader,
  * none on one's own; `action` stands beside the name and `notice` below the facts: "Connect
- * Discord" on one's own profile, and how it ended.
+ * Discord" on one's own profile, and how it ended. Among the facts, for admins, the email
+ * address and how they heard about us, which the profile has for them alone (data/profiles.ts).
  */
 export function ProfileView({
   profile,
@@ -54,7 +56,13 @@ export function ProfileView({
           className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[15px] font-medium"
           data-testid="facts"
         >
-          <Facts person={profile} miles={miles} today={today} email={profile.email} />
+          <Facts
+            person={profile}
+            miles={miles}
+            today={today}
+            email={profile.email}
+            heard={heardLabels(profile)}
+          />
         </ul>
         {notice}
       </PageHead>
