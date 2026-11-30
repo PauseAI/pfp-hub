@@ -24,13 +24,16 @@ type Tx = Prisma.TransactionClient
 /** A person's own requests: an application to the hub, a request to become a member. */
 const OF_PEOPLE = ['hub', 'member'] as const
 
-// Rule 23: the answers the application requires (lib/profile.ts, `hasAnswers`), as a filter.
+// Rule 23: the answers the application requires (lib/profile.ts, `hasAnswers`), as a filter:
+// of how they heard about us at least one, and with "Other" its line.
 const ANSWERED = {
   about: { not: null },
   whyAiRisk: { not: null },
   hours: { not: null },
   beenToEvent: { not: null },
   interests: { isEmpty: false },
+  heardFrom: { isEmpty: false },
+  NOT: { heardFrom: { has: 'other' }, heardFromOther: null },
 } satisfies Prisma.UserWhereInput
 
 /** A request that waits anew: sent now, and decided by nobody. */

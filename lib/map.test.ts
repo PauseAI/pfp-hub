@@ -406,32 +406,34 @@ describe('sizes', () => {
     expect(inDistricts).toBeCloseTo(341_784_857, 0)
   })
 
-  it('shades a share without steps, by its logarithm, on a scale that is fixed', () => {
-    expect(SCALE).toEqual({ least: 0.02, most: 10 })
-    // Nobody: no shade. The scale's ends are the lightest and the darkest; more is as dark.
+  it('shades a share without steps, by its square root, on a scale that is fixed', () => {
+    expect(SCALE).toEqual({ most: 50 })
+    // Nobody: no shade. The scale's end is the darkest; more is as dark.
     expect(shadeOf(0)).toBeNull()
-    expect([0.02, 10, 40, 5000].map((share) => shadeOf(share))).toEqual([0, 1, 1, 1])
-    // Twice the share is the same step up wherever on the scale.
-    expect(shadeOf(0.2)! - shadeOf(0.1)!).toBeCloseTo(shadeOf(8)! - shadeOf(4)!)
-    expect(shadeOf(Math.sqrt(0.02 * 10))).toBeCloseTo(0.5)
+    expect([50, 400, 5000].map((share) => shadeOf(share))).toEqual([1, 1, 1])
+    // Four times the share is twice as far up.
+    expect(shadeOf(8)!).toBeCloseTo(2 * shadeOf(2)!)
+    expect(shadeOf(12.5)).toBeCloseTo(0.5)
     // Every value has a shade of its own: no steps.
     const steps = new Set(Array.from({ length: 200 }, (_, at) => shadeOf(0.03 + at * 0.04)))
     expect(steps.size).toBe(200)
-    // A state with a single member is already shaded, the largest too, and darker with every
-    // member it gains (Spec, The map, 4.2); so is a district.
+    // A state with a single member is shaded, the largest too, and darker with every member it
+    // gains (Spec, The map, 4.2); so is a district.
     for (const code of [...Object.keys(STATES), 'CA-12', 'TX-7']) {
       const shades = [1, 2, 3, 4, 5].map((members) =>
         shadeOf((members / residentsOf(code)) * 1_000_000),
       )
-      expect(shades[0], code).toBeGreaterThan(0.03)
+      expect(shades[0], code).toBeGreaterThan(0)
       for (let more = 1; more < 5; more++) {
         expect(shades[more]!, code).toBeGreaterThan(shades[more - 1]!)
       }
     }
-    // At the hub's size the scale was set for, the fullest areas are not yet the darkest: DC
-    // with 2 members, a district with 4.
-    expect(shadeOf(2 / 0.693645)).toBeLessThan(0.85)
-    expect(shadeOf((4 / residentsOf('NY-12')) * 1_000_000)).toBeLessThan(0.95)
+    // While PFP is small its numbers read light (Simon, 2026-11-30): the fullest area of that
+    // day, DC with 2 members, is under a quarter of the way up, and a district is darkest from
+    // its 39th member on.
+    expect(shadeOf(2 / 0.693645)).toBeLessThan(0.25)
+    expect(shadeOf((38 / residentsOf('NY-12')) * 1_000_000)).toBeLessThan(1)
+    expect(shadeOf((39 / residentsOf('NY-12')) * 1_000_000)).toBe(1)
     expect(shadeFill(0)).toBe('color-mix(in srgb, var(--color-ink) 14%, var(--color-paper))')
     expect(shadeFill(1)).toBe('color-mix(in srgb, var(--color-ink) 86%, var(--color-paper))')
     expect([0.0499, 0.157, 1.44, 38.4, 1234].map(shareLabel)).toEqual([

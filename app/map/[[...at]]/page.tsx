@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { kindLine } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { MapKey } from '@/components/map-key'
-import { flagDay, MapPanel } from '@/components/map-panel'
+import { flagDay, MapCrumbs, MapPanel } from '@/components/map-panel'
 import { MapView, type MapArea, type MapScene } from '@/components/map-view'
 import { getMap, type AreaRow, type MapData } from '@/data/map'
 import { membersLabel } from '@/lib/format'
@@ -143,6 +143,7 @@ export default async function MapPage({ params, searchParams }: PageProps<'/map/
           >
             Skip the map
           </a>
+          <MapCrumbs map={map} to={to} />
           <MapView scene={scene} />
           <MapKey
             shading={shading}

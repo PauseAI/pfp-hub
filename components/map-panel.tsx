@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import type { Counts, Dot, MapData, MapEvent, MapGroup, MapPerson, PointPanel } from '@/data/map'
 import { membersLabel, milesLabel } from '@/lib/format'
 import { LOCAL_STATUS } from '@/lib/kinds'
@@ -587,6 +587,40 @@ function PointCard({ panel }: { panel: PointPanel }) {
 const withState = (dots: Dot[]): Row[] =>
   dots.map((dot) => ({ ...dot, name: `${dot.name}, ${dot.state}` }))
 
+/** A view's name, as the panel's title says it. */
+const titleOf = ({ panel }: MapData) =>
+  panel.kind === 'point' && panel.of === 'you' ? 'Near you' : panel.name
+
+/**
+ * The way up, at the map's top left, where one looks for it (Simon, 2026-11-30): the views
+ * this one lies in, each a link, then its own name: "United States › Maryland › MD-8". None in
+ * the US's, which lies in none. `to` as the panel's.
+ */
+export function MapCrumbs({ map, to }: { map: MapData; to: To }) {
+  if (map.crumbs.length === 0) return null
+  return (
+    <nav
+      aria-label="Breadcrumb"
+      className="absolute top-3 left-3 z-[1] flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 panel px-3 py-1.5 text-sm whitespace-nowrap shadow-sm"
+      data-testid="crumbs"
+    >
+      {map.crumbs.map((crumb) => (
+        <Fragment key={crumb.path}>
+          <Link href={to(crumb.path)} className="text-muted hover:text-ink hover:underline">
+            {crumb.name}
+          </Link>
+          <span className="text-muted" aria-hidden="true">
+            ›
+          </span>
+        </Fragment>
+      ))}
+      <span className="min-w-0 truncate font-bold" aria-current="page">
+        {titleOf(map)}
+      </span>
+    </nav>
+  )
+}
+
 /**
  * `to` makes a view's path the address to link (the switch and the people's filters ride
  * along); `here` is this view's own path, which the filters' form sends itself to, with the
@@ -630,25 +664,11 @@ export function MapPanel({
       className="flex w-full flex-none flex-col gap-5 border-line bg-paper px-4 pt-5 pb-8 sm:px-6 lg:w-[392px] lg:border-l"
     >
       <header>
-        {map.crumbs.length > 0 && (
-          <p className="mb-1.5 text-sm text-muted" data-testid="crumbs">
-            {map.crumbs.map((crumb) => (
-              <span key={crumb.path}>
-                <Link href={to(crumb.path)} className="hover:text-ink hover:underline">
-                  {crumb.name}
-                </Link>
-                {' › '}
-              </span>
-            ))}
-          </p>
-        )}
         <PanelTitle
           path={here}
           className="scroll-mt-24 rounded-control text-[28px] leading-[1.1] font-black tracking-[-0.03em]"
         >
-          {own ? (
-            'Near you'
-          ) : panel.kind === 'point' && panel.group ? (
+          {panel.kind === 'point' && panel.group ? (
             // A local group's name opens its page.
             <Link
               href={groupPath(panel.group)}
@@ -658,7 +678,7 @@ export function MapPanel({
               {panel.name}
             </Link>
           ) : (
-            panel.name
+            titleOf(map)
           )}
         </PanelTitle>
         {own && (
