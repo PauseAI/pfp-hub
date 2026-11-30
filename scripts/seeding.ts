@@ -19,6 +19,7 @@ import { stateOfZip } from '@/lib/zip'
 import {
   DIRECT_MESSAGES,
   LEADING,
+  EMAIL_CHOICES,
   LINES,
   MESSAGES,
   OLD_VACANCY,
@@ -462,14 +463,23 @@ export async function seed(): Promise<void> {
     if (key) firsts[key] = id
   }
   for (const line of LINES) {
+    const task =
+      line.line === 'joined'
+        ? null
+        : await prisma.task.findFirstOrThrow({
+            where: { groupId: channels[line.in], title: line.task },
+            select: { id: true, title: true, due: true },
+          })
     await prisma.message.create({
       data: {
         conversationId: conversations[line.in],
-        text: line.line === 'done' ? line.task : '',
+        text: task?.title ?? '',
         createdAt: written(line.at),
         line: line.line,
         personId: people[line.by],
-        taskId: line.line === 'done' ? await taskOf(line.in, line.task) : undefined,
+        taskId: task?.id,
+        // The line of a task past its day names that day (Spec 11): the task's own.
+        day: line.line === 'overdue' ? task?.due : undefined,
       },
     })
   }
@@ -530,6 +540,17 @@ export async function seed(): Promise<void> {
   }
   await prisma.readMark.createMany({ data: [...marks.values()] })
   await prisma.threadRead.createMany({ data: [...threadMarks.values()] })
+  // What somebody chose to be emailed of a channel (Spec 16): its row, made where it has none.
+  for (const { by, in: slug, line, frequency } of EMAIL_CHOICES) {
+    const { id } = await prisma.conversation.upsert({
+      where: { groupId: channels[slug] },
+      create: { groupId: channels[slug] },
+      update: {},
+    })
+    await prisma.emailSetting.create({
+      data: { userId: people[by], conversationId: id, line, frequency },
+    })
+  }
 
   // "Apply to lead a local group", and a vacancy of before v2 that the switch hid.
   await prisma.group.create({

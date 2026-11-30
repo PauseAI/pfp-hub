@@ -10,9 +10,10 @@ import {
   react as setReaction,
   sendDm,
   sendMessage,
+  setEmailSetting,
 } from '@/data/messages'
 import { channelPath, dmPath, pageAfterSignIn, threadPath } from '@/lib/links'
-import { readKey, readMessage } from '@/lib/messages'
+import { readFrequency, readKey, readMessage, readOf } from '@/lib/messages'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
@@ -142,4 +143,21 @@ export async function read(messageId: string, inThread = false): Promise<void> {
   if (await markRead(person, oneLine(messageId), inThread === true)) {
     revalidatePath('/', 'layout')
   }
+}
+
+/**
+ * A choice of the email setting in a conversation's head (M 16; components/email-settings.tsx,
+ * `EmailChoices`): the line its button names (`mentions`, `rest`) of the conversation `of`
+ * names is emailed as the button says, for what is written from now on.
+ */
+export async function setEmail(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const of = readOf(formData.get('of'))
+  for (const line of ['mentions', 'rest'] as const) {
+    const frequency = readFrequency(formData.get(line))
+    if (of && frequency && (await setEmailSetting(person, of, line, frequency))) {
+      revalidatePath('/', 'layout')
+    }
+  }
+  await goBack(formData)
 }

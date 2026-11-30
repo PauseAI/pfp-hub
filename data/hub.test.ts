@@ -76,14 +76,18 @@ import {
   deleteMessage,
   editMessage,
   getDm,
+  getEmailSettings,
   getThread,
   listConversations,
+  listEmailSettings,
   listWatched,
   markRead,
   noteDone,
   react,
+  readEmail,
   sendDm,
   sendMessage,
+  setEmailSetting,
 } from './messages'
 import { getPerson, markActive, noteOpened, type Person } from './people'
 import { prisma } from './prisma'
@@ -420,6 +424,14 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       const written = await prisma.message.findFirstOrThrow({ where: { text: 'Written' } })
       return react(person, written.id, '👍', true)
     },
+    // What they are emailed (M 16 to 19): their settings, of their DM too, and their email.
+    listEmailSettings: (person) => listEmailSettings(person),
+    getEmailSettings: async (person) => {
+      const dm = await prisma.conversation.findFirstOrThrow({ where: { groupId: null } })
+      return getEmailSettings(person, [dm.id])
+    },
+    setEmailSetting: (person) => setEmailSetting(person, { channel: group.id }, 'rest', 'never'),
+    readEmail: (person) => readEmail(person, 'their-email'),
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
   // answers until they are sent (9), the feedback button (18), the way in (23 to 25), and the
@@ -490,6 +502,16 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
               { authorId: outsider.id, text: 'From me' },
             ],
           },
+        },
+      })
+      // An email of theirs (M 17), holding the member's message to them.
+      const toYou = await prisma.message.findFirstOrThrow({ where: { text: 'To you' } })
+      await prisma.messageEmail.create({
+        data: {
+          id: 'their-email',
+          userId: outsider.id,
+          kind: 'soon',
+          items: { create: { userId: outsider.id, messageId: toYou.id, line: 'mentions' } },
         },
       })
       await prisma.feedback.create({

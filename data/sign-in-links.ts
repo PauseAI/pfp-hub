@@ -30,6 +30,8 @@ export async function createSignInToken(
 
 export type SignInLinkState = {
   status: 'valid' | 'used' | 'expired'
+  /** Whom it signs in. */
+  userId: string
   email: string
   /** Its button leads to the application, and says so (the project ",create hub v2", Spec 6). */
   applies: boolean
@@ -65,7 +67,7 @@ export async function findSignInLink(token: string, next = '/'): Promise<SignInL
     (!secret ||
       ((await findOpenLink(secret)) !== null &&
         (await prisma.user.count({ where: { id: link.user.id, ...turnedAway() } })) > 0))
-  return { status, email: link.user.email, applies }
+  return { status, userId: link.user.id, email: link.user.email, applies }
 }
 
 /**

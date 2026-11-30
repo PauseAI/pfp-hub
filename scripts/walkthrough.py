@@ -271,6 +271,8 @@ PAGES = {
 # is, by the part of their address before the @, which holds their id (`dmPath`).
 CHANNELS = {}
 DMS = {}
+# The page an email's link opens without signing in (messaging's Spec 19): of Hannah's, as the seed made it.
+EMAIL_LINK = {}
 
 # What `/` shows to each state that the way in has something for: the test id that has to be there.
 WAY_IN = {
@@ -1904,6 +1906,7 @@ def messages(browser, width, options, shots, errors, emails):
     direct(browser, width, options, shots, errors, emails)
     threads(browser, width, options, shots, errors, emails)
     doings(browser, width, options, shots, errors, emails)
+    emailing(browser, width, options, shots, errors, emails)
 
 
 def direct(browser, width, options, shots, errors, emails):
@@ -2166,7 +2169,8 @@ def threads(browser, width, options, shots, errors, emails):
 
     # A message linked to a task (the prototype's Spec 8, its screen 7): "+" in a project's channel, "Link to a task",
     # every task of the project, done ones grey; the first one linked to a task begins its thread, headed by the task;
-    # one linked to a task that has a thread answers it there, and stands in the channel too.
+    # one linked to a task that has a thread answers it there, and stands in the channel too, also where the hub's
+    # line that the task is past its day began it (M 11).
     hydrated(hannah.page)
     hannah.tid("composer-plus").locator("summary").click()
     expect(hannah.tid("task-picker")).to_be_visible()
@@ -2174,16 +2178,23 @@ def threads(browser, width, options, shots, errors, emails):
     expect(hannah.tid("task-option").first).to_contain_text("Pick the film and get the license to show it")
     expect(hannah.tid("task-option").first).to_contain_text("Hannah Brandt · Done")
     hannah.shot("month-end-messages-link-task")
-    hannah.tid("task-option").filter(has_text="Book a room").click()
+    hannah.tid("task-option").filter(has_text="Put up 30 posters").click()
     expect(hannah.tid("task-picker")).to_be_hidden()
-    expect(hannah.tid("linked-task")).to_have_text("Book a room")
-    hannah.tid("composer-text").fill("St. Mark’s is booked for Thursday")
+    expect(hannah.tid("linked-task")).to_have_text("Put up 30 posters")
+    hannah.tid("composer-text").fill("Twenty posters are up, ten to go")
     hannah.tid("send").click()
     expect(hannah.tid("linked-task")).to_have_count(0)
     last = hannah.tid("message").last
+    expect(last.get_by_test_id("message-text")).to_have_text("Twenty posters are up, ten to go")
+    expect(last.get_by_test_id("task-head")).to_have_text("TaskPut up 30 posters")
+    expect(last.get_by_test_id("task-head").get_by_role("link")).to_have_attribute("href", "/projects/movie-night/4")
+    hannah.tid("composer-plus").locator("summary").click()
+    hannah.tid("task-option").filter(has_text="Book a room").click()
+    hannah.tid("composer-text").fill("St. Mark’s is booked for Thursday")
+    hannah.tid("send").click()
+    last = hannah.tid("message").last
     expect(last.get_by_test_id("message-text")).to_have_text("St. Mark’s is booked for Thursday")
-    expect(last.get_by_test_id("task-head")).to_have_text("TaskBook a room")
-    expect(last.get_by_test_id("task-head").get_by_role("link")).to_have_attribute("href", "/projects/movie-night/2")
+    expect(last.get_by_test_id("replied-to")).to_have_text(re.compile(r"^replied to a thread:\s*Book a room$"))
     hannah.tid("composer-plus").locator("summary").click()
     hannah.tid("task-option").filter(has_text="Design the poster").click()
     hannah.tid("composer-text").fill("The proof is at the printer")
@@ -2455,6 +2466,105 @@ def doings(browser, width, options, shots, errors, emails):
     plain.tid("send").click()
     expect(plain.page).to_have_url(URL + DMS["curtis"])
     expect(plain.tid("message").last.get_by_test_id("question-card")).to_contain_text("Movie night")
+    plain.close()
+
+
+def emailing(browser, width, options, shots, errors, emails):
+    """What a member is emailed of Messages (M 16 to 19; the prototype's screens 8 and 24): the bell in a conversation's
+    head, the profile's list, and the page an email's link opens without signing in; and the hub's line of a task past
+    its day (M 11); with scripts and without."""
+    asheville = CHANNELS["asheville"]
+    # Hannah: the bell in her group's channel, each line with its three choices, the default marked; a choice closes it.
+    hannah = Walk(browser, width, options, shots, errors)
+    hannah.sign_in(emails["month-end"])
+    hannah.goto(asheville)
+    bell, menu = hannah.tid("notify"), hannah.tid("notify-menu")
+    bell.locator("summary").click()
+    expect(menu).to_be_visible()
+    expect(menu.locator("legend")).to_have_text(["Mentions and replies", "Everything else"])
+    expect(hannah.tid("notify-mentions-soon")).to_have_attribute("aria-pressed", "true")
+    expect(hannah.tid("notify-mentions-soon")).to_have_text("Within 10 minutes (default)")
+    expect(hannah.tid("notify-rest-daily")).to_have_attribute("aria-pressed", "true")
+    expect(hannah.tid("notify-rest-never")).to_have_attribute("aria-pressed", "false")
+    hannah.shot("month-end-email-setting")
+    hannah.tid("notify-rest-never").click()
+    expect(menu).to_be_hidden()
+    bell.locator("summary").click()
+    expect(hannah.tid("notify-rest-never")).to_have_attribute("aria-pressed", "true")
+    hannah.page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    # A DM's has one line, for all its messages.
+    hannah.goto(DMS["priya"])
+    hannah.tid("notify").locator("summary").click()
+    expect(hannah.tid("notify-menu").locator("legend")).to_have_text(["Messages"])
+    hannah.page.keyboard.press("Escape")
+    # Her profile: her channels, teams' then projects', then her DMs, each with its lines; the project whose everything
+    # else she had set to never, and her group's, just set so.
+    hannah.goto("/me")
+    rows = hannah.tid("notify-row")
+    expect(rows.get_by_test_id("notify-name").first).to_have_text("Asheville for a Pause")
+    talk = rows.filter(has=hannah.page.get_by_text("A talk for churches and civic clubs", exact=True))
+    expect(talk.get_by_test_id("notify-select-rest")).to_have_value("never")
+    group = rows.filter(has=hannah.page.get_by_text("Asheville for a Pause", exact=True))
+    expect(group.get_by_test_id("notify-select-rest")).to_have_value("never")
+    dm = rows.filter(has=hannah.page.get_by_text("Priya Raman", exact=True))
+    expect(dm.get_by_test_id("notify-select-rest")).to_have_count(0)
+    group.get_by_test_id("notify-select-rest").select_option("daily")
+    hannah.tid("notify-save").click()
+    expect(hannah.tid("emails-saved")).to_have_text("Saved.")
+    expect(group.get_by_test_id("notify-select-rest")).to_have_value("daily")
+    hannah.shot("month-end-email-settings")
+    hannah.close()
+
+    # The page "Change what we email you" of one of her emails opens, signed out: the setting of each conversation the
+    # email held, and nothing else (M 19); a link that is not the hub's shows nothing.
+    out = Walk(browser, width, options, shots, errors)
+    out.goto(EMAIL_LINK["hannah"])
+    expect(out.tid("notify-name")).to_have_text(["Asheville for a Pause", "Priya Raman"])
+    expect(out.tid("tab-messages")).to_have_count(0)
+    first = out.tid("notify-row").first.get_by_test_id("notify-select-mentions")
+    first.select_option("never")
+    out.tid("notify-save").click()
+    expect(out.tid("emails-saved")).to_have_text("Saved.")
+    expect(first).to_have_value("never")
+    out.shot("signed-out-email-settings")
+    out.goto(EMAIL_LINK["hannah"].replace("sig=", "sig=x"))
+    expect(out.tid("emails-gone")).to_have_text("This link no longer works.")
+    expect(out.tid("notify-row")).to_have_count(0)
+    out.close()
+
+    # Laura: the hub's line that her task is past its day begins its thread, under the task's name, in Movie night.
+    laura = Walk(browser, width, options, shots, errors)
+    laura.sign_in(emails["active"])
+    laura.goto(CHANNELS["movie-night"])
+    line = laura.tid("messages").get_by_test_id("hub-overdue")
+    expect(line.get_by_test_id("task-head")).to_contain_text("Book a room")
+    expect(line).to_contain_text("and still open. @Laura Whitfield has it.")
+    # Its replies where `threads` answered it, else "Reply": either opens its thread.
+    line.get_by_test_id("replies").or_(line.get_by_test_id("line-reply")).click()
+    expect(laura.page).to_have_url(re.compile(r"\?thread="))
+    expect(laura.tid("thread").get_by_test_id("hub-overdue")).to_contain_text("Book a room")
+    laura.shot("active-task-past-its-day")
+    laura.close()
+
+    # Without scripts: the bell opens, a choice sends its form, and the page comes back with it; the profile's Save.
+    plain = Walk(browser, width, {**options, "java_script_enabled": False}, shots, errors)
+    link = npm("sign-in-link", "--", emails["month-end"])
+    plain.page.goto(URL + link[link.index("/sign-in/link") :])
+    plain.tid("sign-in").click()
+    plain.page.goto(URL + asheville)
+    plain.tid("notify").locator("summary").click()
+    plain.tid("notify-mentions-daily").click()
+    expect(plain.page).to_have_url(URL + asheville)
+    plain.tid("notify").locator("summary").click()
+    expect(plain.tid("notify-mentions-daily")).to_have_attribute("aria-pressed", "true")
+    plain.page.goto(URL + "/me")
+    group = plain.tid("notify-row").filter(has=plain.page.get_by_text("Asheville for a Pause", exact=True))
+    expect(group.get_by_test_id("notify-select-mentions")).to_have_value("daily")
+    group.get_by_test_id("notify-select-mentions").select_option("soon")
+    plain.tid("notify-save").click()
+    expect(plain.tid("emails-saved")).to_have_text("Saved.")
+    expect(group.get_by_test_id("notify-select-mentions")).to_have_value("soon")
     plain.close()
 
 
@@ -4095,6 +4205,7 @@ def run(browser, width, options):
     cast = seeded["cast"]
     CHANNELS.update(seeded["channels"])
     DMS.update(seeded["dms"])
+    EMAIL_LINK["hannah"] = seeded["emailLink"]
     unknown = set(PAGES) - {"*"} - {person["state"] for person in cast}
     assert not unknown, f"PAGES names states the seed has not: {unknown}"
     shots, errors = [0], []

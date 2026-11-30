@@ -32,6 +32,20 @@ export async function register() {
     // (lib/live.ts, `endAll`). Next's own handler stops the server after it.
     const { endAll } = await import('./lib/live')
     process.once('SIGTERM', () => endAll('the hub stops'))
+    // Messaging's one loop, every minute (the vault's project ",implement messaging in the hub",
+    // Spec 26; lib/message-emails.ts): the hub's line of a task past its day, and the emails. Its
+    // state is in the database, so that a deploy's two processes, which run side by side for
+    // some seconds, neither lose nor double an email. One run at a time in a process.
+    const { EVERY, runMessaging } = await import('./lib/message-emails')
+    let running = false
+    setInterval(() => {
+      if (running) return
+      running = true
+      runMessaging()
+        .then((ran) => (ran.lines || ran.sent || ran.failed) && console.log('[messages] loop', ran))
+        .catch((error: unknown) => console.error('[messages] the loop failed', error))
+        .finally(() => (running = false))
+    }, EVERY)
     if (env.HUB_LIVE) {
       // Welcomes, once an hour, those whom `join` left over the cap or whose mail failed.
       const { welcomeEveryone } = await import('./lib/welcome')

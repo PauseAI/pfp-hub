@@ -2,17 +2,23 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { signOut } from '@/app/sign-in/actions'
 import { ConnectDiscord, DiscordConsent, DiscordNotice } from '@/components/discord'
+import { EmailList } from '@/components/email-settings'
 import { HubFrame } from '@/components/hub-frame'
 import { ProfileView } from '@/components/profile'
-import { button, quietAction } from '@/components/ui'
+import { Block, button, quietAction } from '@/components/ui'
 import { canConnectDiscord } from '@/data/discord'
+import { listEmailSettings } from '@/data/messages'
 import { getProfile } from '@/data/profiles'
 import { hubToday } from '@/lib/days'
 import { discordOn } from '@/lib/discord'
 import { requireInHub } from '@/lib/session'
+import { saveEmails } from './actions'
 
 // Your profile (the project ",create hub v2", Spec 16; P 20), from your initials in the top
-// bar: as others see it, with your teams and the applications to teams that wait, and Edit.
+// bar: as others see it, with your teams and the applications to teams that wait, and Edit;
+// for whoever has messaging, below it "Email me about", what each of their conversations
+// emails them (the vault's project ",implement messaging in the hub", Spec 16; its prototype's
+// screen 24).
 // Whoever has not connected Discord gets "Connect Discord" here (rule 15: everyone in the hub
 // may); once connected, the profile shows the Discord name. Signing out is here as well, and
 // the way to delete your account (rule 20).
@@ -21,6 +27,8 @@ export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>)
   const profile = await getProfile(person, person.id)
   if (!profile) notFound()
   const connects = discordOn() && person.discordUserId === null && canConnectDiscord(person)
+  const emails = await listEmailSettings(person)
+  const { discord, emails: saved } = await searchParams
 
   return (
     <HubFrame person={person}>
@@ -33,10 +41,20 @@ export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>)
         notice={
           <>
             {connects && <DiscordConsent />}
-            <DiscordNotice status={(await searchParams).discord} />
+            <DiscordNotice status={discord} />
           </>
         }
       />
+      {emails && emails.length > 0 && (
+        <Block title="Email me about" id="email" testId="email-settings">
+          {saved === 'saved' && (
+            <p role="status" className="mb-4 font-bold" data-testid="emails-saved">
+              Saved.
+            </p>
+          )}
+          <EmailList rows={emails} action={saveEmails} />
+        </Block>
+      )}
       <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line pt-6">
         <Link href="/me/edit" className={button.primary} data-testid="edit-profile">
           Edit

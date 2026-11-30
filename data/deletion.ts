@@ -31,6 +31,8 @@ async function toDelete(where: { email: string } | { id: string }) {
           linesAbout: true,
           reactions: true,
           mentions: true,
+          emailSettings: true,
+          messageEmails: true,
         },
       },
     },
@@ -58,6 +60,10 @@ async function toDelete(where: { email: string } | { id: string }) {
       // Their reactions, and the messages that mention them (Spec 6, 9).
       reactions: user._count.reactions,
       mentions: user._count.mentions,
+      // What they are emailed of messaging (Spec 16 to 19): their settings and the emails the
+      // hub claimed for them, with what each held and the loop's mark of them.
+      emailSettings: user._count.emailSettings,
+      emails: user._count.messageEmails,
     },
   }
 }

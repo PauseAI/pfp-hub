@@ -22,6 +22,10 @@ const UNRECORDED: Record<string, string> = {
   page_views: 'a log itself: the pages somebody opened, a row with every page that is read',
   read_marks: 'how far somebody has read a conversation, written with every message they read',
   thread_reads: 'how far somebody has read a thread, written with every reply they read',
+  message_emails: 'the emails of messaging that the loop claims and sends, a row with every email',
+  emailed: 'which messages each email of messaging held, a row for each message of each email',
+  email_states: 'the loop’s mark of each person, written with every email and every morning',
+  email_link_key: 'the key that signs the links of messaging’s emails: a secret',
 }
 
 /**

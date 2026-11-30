@@ -374,6 +374,13 @@ import type { Person } from './people'
  *     from its address: a team or project whose page shows to its sender (14), or a piece of
  *     feedback of the other person's where the sender is an admin (18); only the first message
  *     sent after it, and none where the sender sent one with it there before.
+ * 61. What somebody is emailed of messaging (M 16 to 19) is theirs to set alone: each line of
+ *     each conversation in their list (56) and of each DM of theirs (57), in its head, on their
+ *     profile, and on the page an email's link opens for them without signing in, which shows
+ *     the conversations that email held and nothing else. An email holds what counts as unread
+ *     for them by the line of their setting it falls under, and leaves with what of it they may
+ *     read at that moment (55 to 57), as their pages show it; nobody else's email is read by
+ *     anybody, and whoever has no messaging is emailed nothing.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

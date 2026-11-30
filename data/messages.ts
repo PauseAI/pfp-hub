@@ -1,11 +1,22 @@
+import { randomBytes } from 'node:crypto'
 import { Prisma, type FeedbackKind, type GroupKind } from '@/generated/prisma/client'
-import { dayOfDate } from '@/lib/days'
+import { dayAfter, dayOfDate, lastMorning, MORNING, momentIn } from '@/lib/days'
 import { EMOJI } from '@/lib/emoji'
 import { env } from '@/lib/env'
 import { firstNameOf } from '@/lib/format'
 import { isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
+import { channelPath, dmPath, threadPath } from '@/lib/links'
 import { personTopic, signal } from '@/lib/live'
-import { mentionsIn, mentionText, saysChannel, type Mentionable } from '@/lib/messages'
+import { timeZoneOf } from '@/lib/map'
+import {
+  EMAIL_DEFAULTS,
+  mentionsIn,
+  mentionText,
+  saysChannel,
+  type EmailLine,
+  type Frequency,
+  type Mentionable,
+} from '@/lib/messages'
 import { placeOf } from '@/lib/zip'
 import { taskOrder } from './groups'
 import type { Person } from './people'
@@ -206,9 +217,13 @@ export type ShownMessage = {
   author: Who | null
   /**
    * The hub's own line (M 11): that `about` joined, from their town while they are in the hub
-   * (rule 6), or marked a task done (`task`).
+   * (rule 6), or marked a task done (`task`); or that the task's due day (`day`) passed while it
+   * was not done, and who has it (`about`), where somebody does.
    */
-  line: { kind: 'joined' | 'done'; about: Who & { town: string | null } } | null
+  line:
+    | { kind: 'joined' | 'done'; about: Who & { town: string | null } }
+    | { kind: 'overdue'; about: (Who & { town: string | null }) | null; day: string }
+    | null
   /**
    * Of a thread's first message, the task whose discussion its thread is (M 8); of the line
    * that a task was done, that task, by its title as it was then. `number`: where its page is
@@ -287,6 +302,8 @@ export type ChannelPage = Channel &
      * prototype's Uncertain choice 30): done ones too.
      */
     tasks: ChannelTask[]
+    /** What the reader is emailed of it (M 16): where it stands in their list, and nowhere else. */
+    email: EmailSetting | null
   }
 
 /** A project's task, as the box's "Link to a task" lists it. */
@@ -322,6 +339,8 @@ export type DmPage = Shown & {
    * (`About`), as `about` names it to the box: where it may carry it, and has not yet.
    */
   offered: { card: Card; about: About } | null
+  /** What the reader is emailed of it (M 16): its one line. */
+  email: EmailSetting
 }
 
 /**
@@ -349,6 +368,7 @@ const SHOWN = {
   alsoInChannel: true,
   editedAt: true,
   atChannel: true,
+  day: true,
   author: WHO,
   person: {
     select: {
@@ -378,6 +398,13 @@ type Selected = Prisma.MessageGetPayload<{ select: typeof SHOWN }>
 const IN_CHANNEL = {
   OR: [{ threadId: null }, { alsoInChannel: true }],
 } satisfies Prisma.MessageWhereInput
+
+/**
+ * What may begin a thread (the prototype's Uncertain choice 29; M 11): a message, not the hub's
+ * line, but the line that a task's due day passed, which begins the task's thread where it has
+ * none and takes replies. With `threadId: null` it is a thread's first message.
+ */
+const BEGINS = { OR: [{ line: null }, { line: 'overdue' }] } satisfies Prisma.MessageWhereInput
 
 /** The order of a conversation: the newest first, as its messages are read from the end. */
 const NEWEST_FIRST = [
@@ -430,9 +457,14 @@ function shownMessage(
     text: message.text,
     at: message.createdAt,
     author: author && whoOf(author),
-    line: line && about ? { kind: line, about } : null,
+    line:
+      line === 'overdue'
+        ? { kind: line, about, day: dayOfDate(message.day) ?? '' }
+        : line && about
+          ? { kind: line, about }
+          : null,
     task:
-      line === 'done'
+      line === 'done' || line === 'overdue'
         ? { title: message.text, number: (message.taskId && numbers.get(message.taskId)) || null }
         : task && message.taskId
           ? { title: task.title, number: numbers.get(message.taskId) ?? null }
@@ -521,14 +553,18 @@ async function opening(person: Person, ids: string[]): Promise<Set<string>> {
   return new Set(groups.map(({ id }) => id))
 }
 
-/** Whether a reply counts as unread for the person, written after what they read (M 2.6, 12). */
+/**
+ * Whether a reply counts as unread for the person, written after what they read (M 2.6, 12):
+ * somebody else's; the hub's line that somebody else marked a task done; the line that a task's
+ * due day passed, also for whoever has the task (M 11); not the line that somebody joined.
+ */
 const countsFor = (
   person: Person,
   message: { authorId: string | null; line: string | null; personId: string | null },
 ) =>
   message.authorId
     ? message.authorId !== person.id
-    : message.line !== null && message.line !== 'joined' && message.personId !== person.id
+    : message.line === 'overdue' || (message.line === 'done' && message.personId !== person.id)
 
 /**
  * M 7: from when what is in the channels of these groups counts for the person, by group: the
@@ -573,6 +609,9 @@ const firstName = (reply: Reply) => (reply.author ? firstNameOf(reply.author.nam
  */
 async function followedOf(person: Person, roots?: string[]) {
   const mentioned = { mentions: { some: { userId: person.id } } } satisfies Prisma.MessageWhereInput
+  // The hub's line that a task of theirs is past its day names them as a mention does (the
+  // prototype's `followedThreads`).
+  const named = { line: 'overdue', personId: person.id } satisfies Prisma.MessageWhereInput
   const wrote = await prisma.message.findMany({
     where: {
       threadId: null,
@@ -582,7 +621,8 @@ async function followedOf(person: Person, roots?: string[]) {
       OR: [
         { authorId: person.id },
         mentioned,
-        { replies: { some: { OR: [{ authorId: person.id }, mentioned] } } },
+        named,
+        { replies: { some: { OR: [{ authorId: person.id }, mentioned, named] } } },
       ],
     },
     select: {
@@ -642,7 +682,12 @@ function previewOf(
     const name = message.person?.name ?? ''
     return {
       by: null,
-      text: line === 'joined' ? `${name} joined` : `${name} marked ${text} done`,
+      text:
+        line === 'joined'
+          ? `${name} joined`
+          : line === 'done'
+            ? `${name} marked ${text} done`
+            : `${text} is overdue`,
       at,
     }
   }
@@ -685,7 +730,9 @@ async function threadsOf(person: Person): Promise<ThreadCard[]> {
  * follow.
  */
 async function withReplies(person: Person, messages: ShownMessage[]): Promise<ShownMessage[]> {
-  const roots = messages.filter((message) => !message.line && !message.repliedTo)
+  const roots = messages.filter(
+    (message) => (!message.line || message.line.kind === 'overdue') && !message.repliedTo,
+  )
   if (roots.length === 0) return messages
   const ids = roots.map(({ id }) => id)
   const [replies, followed] = await Promise.all([
@@ -782,7 +829,8 @@ function standingsOf(person: Person, which: Prisma.Sql): Promise<Standing[]> {
       (SELECT count(*)::int FROM messages x
         WHERE x.conversation_id = c.id AND ${stands} AND x.created_at > ${read}
           AND (x.author_id <> ${me}
-            OR (x.author_id IS NULL AND x.line <> 'joined' AND x.person_id <> ${me}))) AS unread,
+            OR (x.author_id IS NULL AND x.line <> 'joined'
+              AND (x.line = 'overdue' OR x.person_id <> ${me})))) AS unread,
       newest.text, newest.created_at AS at, newest.author_id AS "authorId", newest.name AS "authorName",
       newest.line::text, newest.person_name AS "personName"
     FROM conversations c
@@ -887,15 +935,14 @@ export async function getChannel(
   })
   if (!group) return null
   const conversationId = group.conversation?.id ?? null
-  const inList =
-    conversationId !== null &&
-    (await prisma.group.count({ where: { AND: [{ id }, listed(person)] } })) > 0
+  const inList = (await prisma.group.count({ where: { AND: [{ id }, listed(person)] } })) > 0
   const { tasks, numbers } = await tasksOf(group.id, group.kind)
-  const [people, shown, standings, manages] = await Promise.all([
+  const [people, shown, standings, manages, email] = await Promise.all([
     peopleOf(group.id),
     shownOf(person, conversationId, from, numbers),
-    inList ? standingsOf(person, Prisma.sql`c.id = ${conversationId}`) : [],
+    inList && conversationId ? standingsOf(person, Prisma.sql`c.id = ${conversationId}`) : [],
     managesGroup(person, group.id),
+    inList ? settingOf(person.id, conversationId, false) : null,
   ])
   return {
     id: group.id,
@@ -913,6 +960,7 @@ export async function getChannel(
     ...shown,
     messages: await withReplies(person, shown.messages),
     readUpTo: standings[0]?.readUpTo ?? null,
+    email,
   }
 }
 
@@ -964,7 +1012,7 @@ export async function getThread(
   })
   if (!group) return null
   const root = await prisma.message.findFirst({
-    where: { id: first, threadId: null, line: null, conversation: { groupId: group.id } },
+    where: { id: first, threadId: null, ...BEGINS, conversation: { groupId: group.id } },
     select: SHOWN,
   })
   if (!root) return null
@@ -1036,10 +1084,11 @@ export async function getDm(
   })
   const writes = writesTo(person, other)
   if (!conversation && !writes) return null
-  const [shown, standings, card] = await Promise.all([
+  const [shown, standings, card, email] = await Promise.all([
     shownOf(person, conversation?.id ?? null, from),
     conversation ? standingsOf(person, Prisma.sql`c.id = ${conversation.id}`) : [],
     writes ? cardOf(person, other.id, conversation?.id ?? null, about) : null,
+    settingOf(person.id, conversation?.id ?? null, true),
   ])
   return {
     other: {
@@ -1053,6 +1102,7 @@ export async function getDm(
     ...shown,
     readUpTo: standings[0]?.readUpTo ?? null,
     offered: card && { card: card.shown, about: card.about },
+    email,
   }
 }
 
@@ -1272,7 +1322,7 @@ export async function sendMessage(
   let thread: string | null = null
   if (to.thread) {
     const first = await prisma.message.findFirst({
-      where: { id: to.thread, threadId: null, line: null, ...inChannel },
+      where: { AND: [{ id: to.thread, threadId: null, ...inChannel }, BEGINS] },
       select: { id: true },
     })
     if (!first) return null
@@ -1295,7 +1345,7 @@ export async function sendMessage(
       place = async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`task thread ${task.id}`}))`
         const first = await tx.message.findFirst({
-          where: { taskId: task.id, threadId: null, line: null, ...inChannel },
+          where: { AND: [{ taskId: task.id, threadId: null, ...inChannel }, BEGINS] },
           select: { id: true },
         })
         thread = first?.id ?? null
@@ -1616,8 +1666,9 @@ export async function markRead(
     const message = await prisma.message.findFirst({
       where: {
         id: messageId,
-        // A reply, or a thread's first message: no line of the hub's, which takes no replies.
-        OR: [{ threadId: { not: null } }, { line: null }],
+        // A reply, or a thread's first message: no line of the hub's, which takes no replies,
+        // but the one of a task past its day.
+        OR: [{ threadId: { not: null } }, BEGINS],
         conversation: { group: { AND: [opens(person), { ended: null }] } },
       },
       select: {
@@ -1690,4 +1741,832 @@ export async function noteSwitch(now = new Date()): Promise<void> {
     const at = { position, named, at: now }
     await tx.messagingSwitch.upsert({ where: { id: 1 }, create: at, update: at })
   })
+}
+
+// The emails (M 16 to 20 and 26; the prototype's Spec 12 and its Uncertain choices 33 and 34):
+// what each person is emailed of a conversation (`email_settings`, a row only where they chose),
+// and what the loop (lib/message-emails.ts) claims and sends of it: within 10 minutes, and in
+// the morning, each message once per person (`emailed`), each email once (`message_emails`).
+// Whether a message goes into an email of somebody's is asked as their pages ask it: it counts as
+// unread for them (M 7, 12), in a conversation they read (rules 55 to 57), and by the line of their
+// setting that it falls under. What an email holds is read again as it leaves (M 17.3: `readEmail`).
+
+/** The reader's email setting of a conversation (M 16): each line's frequency; a DM has no `rest`. */
+export type EmailSetting = { mentions: Frequency; rest: Frequency | null }
+
+/** The database's client, or a transaction's. */
+type Db = Prisma.TransactionClient
+
+/** M 16: the person's setting of the conversation with this id, a DM's or a channel's; none yet: the defaults. */
+async function settingOf(
+  userId: string,
+  conversationId: string | null,
+  dm: boolean,
+): Promise<EmailSetting> {
+  const rows = conversationId
+    ? await prisma.emailSetting.findMany({
+        where: { userId, conversationId },
+        select: { line: true, frequency: true },
+      })
+    : []
+  const chosen = new Map(rows.map(({ line, frequency }) => [line, frequency]))
+  return {
+    mentions: chosen.get('mentions') ?? EMAIL_DEFAULTS.mentions,
+    rest: dm ? null : (chosen.get('rest') ?? EMAIL_DEFAULTS.rest),
+  }
+}
+
+/**
+ * What a form names a conversation by to set what is emailed of it: a channel by its group's id
+ * and a DM by the other person's, as their pages are named (lib/links.ts), or either by its own
+ * id, which an email's links name (M 19).
+ */
+export type Of = { channel: string } | { dm: string } | { conversation: string }
+
+/**
+ * A conversation on a list of what is emailed (the prototype's `NotifyList`): what names it to a
+ * form (`of`), a team's, a project's or a DM, its name, and the reader's setting of it.
+ */
+export type EmailRow = {
+  of: Of
+  kind: 'team' | 'project' | 'dm'
+  name: string
+  email: EmailSetting
+}
+
+/**
+ * Rules 56 and 57: the conversation that `of` names, where it is one whose emails the person
+ * sets (M 16): a channel in their list (M 4.1), or their DM, which has a message or which they
+ * may begin (rule 57). Its row's id where it has one, and else what makes it (`conversationOf`).
+ */
+async function emailedConversation(
+  person: Person,
+  of: Of,
+): Promise<{
+  id: string | null
+  dm: boolean
+  make: { groupId: string } | { firstId: string; secondId: string }
+} | null> {
+  if ('channel' in of) {
+    const group = await prisma.group.findFirst({
+      where: { AND: [{ id: of.channel }, listed(person)] },
+      select: { id: true, conversation: { select: { id: true } } },
+    })
+    return group && { id: group.conversation?.id ?? null, dm: false, make: { groupId: group.id } }
+  }
+  if ('dm' in of) {
+    const other = await prisma.user.findUnique({
+      where: { id: of.dm },
+      select: { id: true, standing: true, isAdmin: true, email: true },
+    })
+    if (!other || other.id === person.id) return null
+    const pair = pairOf(person.id, other.id)
+    const there = await prisma.conversation.findUnique({
+      where: { firstId_secondId: pair },
+      select: { id: true },
+    })
+    if (!there && !writesTo(person, other)) return null
+    return { id: there?.id ?? null, dm: true, make: pair }
+  }
+  const conversation = await prisma.conversation.findFirst({
+    where: { id: of.conversation, OR: [{ group: listed(person) }, ...dmsOf(person).OR] },
+    select: { id: true, groupId: true, firstId: true, secondId: true },
+  })
+  if (!conversation) return null
+  const { id, groupId, firstId, secondId } = conversation
+  return groupId
+    ? { id, dm: false, make: { groupId } }
+    : { id, dm: true, make: { firstId: firstId!, secondId: secondId! } }
+}
+
+/**
+ * M 16 (the prototype's Spec 12, its screen 24): what the person is emailed of each conversation
+ * of their list, the channels of their teams and then of their projects, by name, and then their
+ * DMs that have a message, the newest first. Null for whoever has no messaging (rule 55).
+ */
+export async function listEmailSettings(person: Person): Promise<EmailRow[] | null> {
+  if (!hasMessaging(person)) return null
+  const [groups, dms] = await Promise.all([
+    prisma.group.findMany({
+      where: listed(person),
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: { id: true, kind: true, name: true, conversation: { select: { id: true } } },
+    }),
+    prisma.conversation.findMany({
+      where: { ...dmsOf(person), messages: { some: {} } },
+      select: {
+        id: true,
+        firstId: true,
+        secondId: true,
+        messages: { orderBy: NEWEST_FIRST, take: 1, select: { createdAt: true } },
+      },
+    }),
+  ])
+  const others = await prisma.user.findMany({
+    where: {
+      id: {
+        in: dms.map(({ firstId, secondId }) => (firstId === person.id ? secondId! : firstId!)),
+      },
+    },
+    select: { id: true, name: true },
+  })
+  const names = new Map(others.map(({ id, name }) => [id, name]))
+  const settings = await settingsOf(person.id, [
+    ...groups.flatMap(({ conversation }) => (conversation ? [conversation.id] : [])),
+    ...dms.map(({ id }) => id),
+  ])
+  const channels = groups
+    .map(({ id, kind, name, conversation }) => ({
+      of: { channel: id },
+      kind: isTeam(kind) ? ('team' as const) : ('project' as const),
+      name,
+      email: settings(conversation?.id ?? null, false),
+    }))
+    .sort((a, b) => Number(a.kind === 'project') - Number(b.kind === 'project'))
+  const direct = dms
+    .sort((a, b) => b.messages[0].createdAt.getTime() - a.messages[0].createdAt.getTime())
+    .map(({ id, firstId, secondId }) => {
+      const other = firstId === person.id ? secondId! : firstId!
+      return {
+        of: { dm: other },
+        kind: 'dm' as const,
+        name: names.get(other) ?? '',
+        email: settings(id, true),
+      }
+    })
+  return [...channels, ...direct]
+}
+
+/** The person's settings of these conversations, by their ids, as `settingOf` gives each. */
+async function settingsOf(userId: string, ids: string[]) {
+  const rows = await prisma.emailSetting.findMany({
+    where: { userId, conversationId: { in: ids } },
+    select: { conversationId: true, line: true, frequency: true },
+  })
+  return (id: string | null, dm: boolean): EmailSetting => {
+    const chosen = new Map(
+      rows
+        .filter((row) => row.conversationId === id)
+        .map(({ line, frequency }) => [line, frequency]),
+    )
+    return {
+      mentions: chosen.get('mentions') ?? EMAIL_DEFAULTS.mentions,
+      rest: dm ? null : (chosen.get('rest') ?? EMAIL_DEFAULTS.rest),
+    }
+  }
+}
+
+/**
+ * M 19: of the conversations with these ids, which the links of an email name, those whose
+ * emails the person sets (`emailedConversation`), with what they get of each, for the page that
+ * an email's link opens without signing in: its name and its setting, and nothing else. Null
+ * for whoever has no messaging (rule 55).
+ */
+export async function getEmailSettings(person: Person, ids: string[]): Promise<EmailRow[] | null> {
+  if (!hasMessaging(person)) return null
+  const conversations = await prisma.conversation.findMany({
+    where: { id: { in: ids }, OR: [{ group: listed(person) }, ...dmsOf(person).OR] },
+    select: {
+      id: true,
+      firstId: true,
+      secondId: true,
+      group: { select: { kind: true, name: true } },
+    },
+  })
+  const others = await prisma.user.findMany({
+    where: {
+      id: {
+        in: conversations.flatMap(({ group, firstId, secondId }) =>
+          group ? [] : [firstId === person.id ? secondId! : firstId!],
+        ),
+      },
+    },
+    select: { id: true, name: true },
+  })
+  const names = new Map(others.map(({ id, name }) => [id, name]))
+  const settings = await settingsOf(
+    person.id,
+    conversations.map(({ id }) => id),
+  )
+  return ids.flatMap((id) => {
+    const conversation = conversations.find((one) => one.id === id)
+    if (!conversation) return []
+    const { group, firstId, secondId } = conversation
+    return [
+      {
+        of: { conversation: id },
+        kind: group
+          ? isTeam(group.kind)
+            ? ('team' as const)
+            : ('project' as const)
+          : ('dm' as const),
+        name: group?.name ?? names.get(firstId === person.id ? secondId! : firstId!) ?? '',
+        email: settings(id, !group),
+      },
+    ]
+  })
+}
+
+/**
+ * M 16: the person is emailed of the conversation that `of` names by its `line` as `frequency`
+ * says, for what is written from now on (`set_at`: what was written before is emailed by that
+ * line no more), where they set its emails (`emailedConversation`). The same again changes
+ * nothing. False where they may not, and for a DM's `rest`, which it has not.
+ */
+export async function setEmailSetting(
+  person: Person,
+  of: Of,
+  line: EmailLine,
+  frequency: Frequency,
+): Promise<boolean> {
+  if (!hasMessaging(person)) return false
+  const conversation = await emailedConversation(person, of)
+  if (!conversation || (conversation.dm && line !== 'mentions')) return false
+  const conversationId = conversation.id ?? (await conversationOf(conversation.make)).id
+  const key = { userId: person.id, conversationId, line }
+  const there = await prisma.emailSetting.findUnique({
+    where: { userId_conversationId_line: key },
+    select: { frequency: true },
+  })
+  if (there?.frequency === frequency) return true
+  await prisma.emailSetting.upsert({
+    where: { userId_conversationId_line: key },
+    create: { ...key, frequency },
+    update: { frequency, setAt: new Date() },
+  })
+  return true
+}
+
+/** M 17.1: an email within 10 minutes leaves once something of its setting has stood unread this long, */
+const SOON_AFTER = 10 * 60_000
+/** and the next one to the same person this long after it at the earliest. */
+const SOON_APART = 15 * 60_000
+/**
+ * How far back the loop looks for what to email: a message older is emailed no more, also where
+ * the hub could send nothing for so long (no key, no address: lib/message-emails.ts).
+ */
+const EMAILED_WITHIN = 7 * 86_400_000
+/** M 17.4: how long a try holds an email; another process takes it up only after. */
+const LEASE = 2 * 60_000
+/** An email that has not gone a day after it was claimed is given up (M 17.4). */
+const GIVE_UP = 86_400_000
+
+/** A message that may go into an email of a person's (M 17), as `candidatesOf` finds it. */
+type Candidate = {
+  userId: string
+  messageId: string
+  conversationId: string
+  groupId: string | null
+  threadId: string | null
+  createdAt: Date
+  /** The line of the person's setting that it goes by (M 16; the prototype's `isForMe`). */
+  line: EmailLine
+  /** The person wrote in its thread (M 4.2: what a channel they only manage emails them). */
+  wrote: boolean
+}
+
+/**
+ * M 17: of the messages written since `since`, and of `ids` where they are given, those that
+ * count as unread for these people (M 7, 12: as `standingsOf` and `followedOf` count, where each
+ * stands: in the channel, in its thread, or in both, read where either was read) and go by
+ * `kind` as their setting of its conversation says for its line, since that was set (M 16):
+ * "Mentions and replies" for a mention of them, `@channel`, a reply in a thread they wrote in
+ * before it, the hub's line that their task is past its day, and every message of a DM;
+ * "Everything else" for the rest; and with `unemailed`, none that an email of theirs took.
+ * Whom a message reaches: of a DM its other person, of a channel its group's members and its
+ * lead, of a reply whoever wrote in its thread. Who may read it now `readable` holds.
+ */
+function candidatesOf(
+  db: Db,
+  people: string[],
+  {
+    since,
+    kind,
+    ids,
+    unemailed = false,
+  }: { since: Date; kind?: 'soon' | 'daily'; ids?: string[]; unemailed?: boolean },
+): Promise<Candidate[]> {
+  const read = (mark: Prisma.Sql) =>
+    Prisma.sql`coalesce(greatest(${mark}, mb.member_since, g.shown_at, t.shown_at, p.accepted_at, p.messaging_from), 'epoch')`
+  const wroteBefore = (before: Prisma.Sql) => Prisma.sql`EXISTS (
+    SELECT FROM messages w WHERE x.thread_id IS NOT NULL AND w.author_id = p.id ${before}
+      AND (w.id = x.thread_id OR w.thread_id = x.thread_id))`
+  return db.$queryRaw<Candidate[]>`
+    WITH recent AS (
+      SELECT x.*, c.group_id, c.first_id, c.second_id FROM messages x
+      JOIN conversations c ON c.id = x.conversation_id
+      WHERE x.created_at > ${since}
+        ${ids ? Prisma.sql`AND x.id = ANY(${ids}::text[])` : Prisma.empty}
+    ),
+    reached AS (
+      SELECT DISTINCT x.id AS message_id, u.user_id FROM recent x
+      CROSS JOIN LATERAL (
+        SELECT x.first_id AS user_id WHERE x.group_id IS NULL
+        UNION ALL SELECT x.second_id WHERE x.group_id IS NULL
+        UNION ALL SELECT m.user_id FROM memberships m
+          WHERE m.group_id = x.group_id AND m.status = 'member'
+        UNION ALL SELECT g.lead_id FROM groups g WHERE g.id = x.group_id AND g.lead_id IS NOT NULL
+        UNION ALL SELECT w.author_id FROM messages w
+          WHERE x.thread_id IS NOT NULL AND w.author_id IS NOT NULL
+            AND (w.id = x.thread_id OR w.thread_id = x.thread_id)
+      ) u
+      WHERE u.user_id = ANY(${people}::text[])
+    ),
+    lined AS (
+      SELECT p.id AS user_id, x.id AS message_id, x.conversation_id, x.group_id, x.thread_id,
+        x.created_at, ${wroteBefore(Prisma.empty)} AS wrote,
+        CASE WHEN x.group_id IS NULL OR x.at_channel OR (x.line = 'overdue' AND x.person_id = p.id)
+          OR EXISTS (SELECT FROM mentions n WHERE n.message_id = x.id AND n.user_id = p.id)
+          OR ${wroteBefore(Prisma.sql`AND w.created_at < x.created_at`)}
+        THEN 'mentions' ELSE 'rest' END AS line
+      FROM reached
+      JOIN recent x ON x.id = reached.message_id
+      JOIN users p ON p.id = reached.user_id
+      LEFT JOIN groups g ON g.id = x.group_id
+      LEFT JOIN groups t ON t.id = g.team_id
+      LEFT JOIN memberships mb
+        ON mb.group_id = x.group_id AND mb.user_id = p.id AND mb.status = 'member'
+      LEFT JOIN read_marks r ON r.conversation_id = x.conversation_id AND r.user_id = p.id
+      LEFT JOIN thread_reads tr ON tr.thread_id = x.thread_id AND tr.user_id = p.id
+      WHERE (g.id IS NULL OR g.ended IS NULL)
+        AND (x.author_id <> p.id
+          OR (x.author_id IS NULL AND x.line <> 'joined'
+            AND (x.line = 'overdue' OR x.person_id <> p.id)))
+        AND ((x.thread_id IS NOT NULL AND NOT x.also_in_channel) OR x.created_at > ${read(Prisma.sql`r.up_to`)})
+        AND (x.thread_id IS NULL OR x.created_at > ${read(Prisma.sql`tr.up_to`)})
+        ${
+          unemailed
+            ? Prisma.sql`AND NOT EXISTS (SELECT FROM emailed e WHERE e.user_id = p.id AND e.message_id = x.id)`
+            : Prisma.empty
+        }
+    )
+    SELECT k.user_id AS "userId", k.message_id AS "messageId", k.conversation_id AS "conversationId",
+      k.group_id AS "groupId", k.thread_id AS "threadId", k.created_at AS "createdAt", k.line, k.wrote
+    FROM lined k
+    LEFT JOIN email_settings s
+      ON s.user_id = k.user_id AND s.conversation_id = k.conversation_id AND s.line::text = k.line
+    WHERE (s.set_at IS NULL OR k.created_at > s.set_at)
+      ${
+        kind
+          ? Prisma.sql`AND coalesce(s.frequency::text,
+              CASE k.line WHEN 'mentions' THEN ${EMAIL_DEFAULTS.mentions} ELSE ${EMAIL_DEFAULTS.rest} END) = ${kind}`
+          : Prisma.empty
+      }
+    ORDER BY k.created_at, k.message_id`
+}
+
+/**
+ * Rules 55 to 57, as the person's pages hold them now: of these candidates of theirs, those
+ * they may read, of a DM of theirs while they have messaging, of a channel in their list (M 4.1,
+ * 4.5; a hidden group's is whoever manages it alone), and of a channel they only open, a reply
+ * in a thread they wrote in (M 4.2).
+ */
+async function readable(db: Db, person: Person, found: Candidate[]): Promise<Candidate[]> {
+  if (!hasMessaging(person) || found.length === 0) return []
+  const ids = [...new Set(found.flatMap(({ groupId }) => (groupId ? [groupId] : [])))]
+  const [inList, opened] = await Promise.all([
+    db.group.findMany({
+      where: { AND: [{ id: { in: ids } }, listed(person)] },
+      select: { id: true },
+    }),
+    db.group.findMany({
+      where: { AND: [{ id: { in: ids } }, opens(person), { ended: null }] },
+      select: { id: true },
+    }),
+  ])
+  const listedIds = new Set(inList.map(({ id }) => id))
+  const openIds = new Set(opened.map(({ id }) => id))
+  return found.filter(
+    ({ groupId, threadId, wrote }) =>
+      groupId === null ||
+      listedIds.has(groupId) ||
+      (threadId !== null && wrote && openIds.has(groupId)),
+  )
+}
+
+/** The zone of a person's clock for what is emailed (M 15): their ZIP code's state's, Eastern where that says nothing. */
+const zoneFor = ({ state }: { state: string | null }) =>
+  state ? timeZoneOf(state) : 'America/New_York'
+
+/**
+ * M 17.1 and 17.2: claims the emails that are due at `now` for whoever has messaging (rule 55):
+ * within 10 minutes for whoever has had something of that setting unread for 10 minutes, 15
+ * minutes after their last at the earliest; and the morning's for whoever's clock has passed 8
+ * since their last morning, also where there is nothing to send. A person seen for the first time
+ * has had this morning. Each claim is its own transaction, which holds the person's mark (a
+ * second process waits for it, and then finds nothing due), and takes each message once (M
+ * 17.4). How many emails it claimed. No signed-in person runs it.
+ */
+export async function claimEmails(now = new Date()): Promise<number> {
+  const people = await prisma.user.findMany({
+    where: withMessaging(),
+    select: { id: true, state: true },
+  })
+  if (people.length === 0) return 0
+  const ids = people.map(({ id }) => id)
+  await prisma.emailState.createMany({
+    data: people.map((person) => ({
+      userId: person.id,
+      morningOn: new Date(lastMorning(now, zoneFor(person))),
+    })),
+    skipDuplicates: true,
+  })
+  let claimed = 0
+  const since = new Date(now.getTime() - EMAILED_WITHIN)
+  const soon = await candidatesOf(prisma, ids, { since, kind: 'soon', unemailed: true })
+  const waited = new Set(
+    soon
+      .filter(({ createdAt }) => now.getTime() - createdAt.getTime() >= SOON_AFTER)
+      .map(({ userId }) => userId),
+  )
+  const states = await prisma.emailState.findMany({ where: { userId: { in: ids } } })
+  for (const person of people) {
+    const state = states.find(({ userId }) => userId === person.id)
+    const spaced = !state?.soonAt || now.getTime() - state.soonAt.getTime() >= SOON_APART
+    if (waited.has(person.id) && spaced && (await claimFor(person.id, 'soon', now, null))) {
+      claimed += 1
+    }
+    const morning = lastMorning(now, zoneFor(person))
+    if (state?.morningOn && dayOfDate(state.morningOn)! >= morning) continue
+    if (await claimFor(person.id, 'daily', now, morning)) claimed += 1
+  }
+  return claimed
+}
+
+/**
+ * One email of the person's, of `kind`, at `now`, as `claimEmails` says (`morning`: of the
+ * morning's, its day by their clock): in one transaction, which holds their mark of the loop;
+ * whatever of what would go into it they may no longer read is marked as taken by no email, so
+ * that the loop asks no more of it. Whether it claimed one.
+ */
+function claimFor(
+  userId: string,
+  kind: 'soon' | 'daily',
+  now: Date,
+  morning: string | null,
+): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`INSERT INTO email_states (user_id) VALUES (${userId}) ON CONFLICT DO NOTHING`
+    const [state] = await tx.$queryRaw<{ soonAt: Date | null; morningOn: Date | null }[]>`
+      SELECT soon_at AS "soonAt", morning_on AS "morningOn" FROM email_states
+      WHERE user_id = ${userId} FOR UPDATE`
+    if (kind === 'soon' && state.soonAt && now.getTime() - state.soonAt.getTime() < SOON_APART) {
+      return false
+    }
+    if (kind === 'daily') {
+      if (state.morningOn && dayOfDate(state.morningOn)! >= morning!) return false
+      await tx.emailState.update({ where: { userId }, data: { morningOn: new Date(morning!) } })
+    }
+    const person = await tx.user.findUnique({ where: { id: userId } })
+    if (!person) return false
+    const since = new Date(now.getTime() - EMAILED_WITHIN)
+    const found = await candidatesOf(tx, [userId], { since, kind, unemailed: true })
+    const kept = await readable(tx, person, found)
+    const keeps = new Set(kept.map(({ messageId }) => messageId))
+    const gone = found.filter(({ messageId }) => !keeps.has(messageId))
+    if (gone.length > 0) {
+      await tx.emailed.createMany({
+        data: gone.map(({ messageId, line }) => ({ userId, messageId, line })),
+        skipDuplicates: true,
+      })
+    }
+    const waited = kept.some(({ createdAt }) => now.getTime() - createdAt.getTime() >= SOON_AFTER)
+    if (kept.length === 0 || (kind === 'soon' && !waited)) return false
+    const email = await tx.messageEmail.create({
+      data: { userId, kind, createdAt: now, nextAt: now },
+      select: { id: true },
+    })
+    await tx.emailed.createMany({
+      data: kept.map(({ messageId, line }) => ({ userId, messageId, line, emailId: email.id })),
+    })
+    if (kind === 'soon') await tx.emailState.update({ where: { userId }, data: { soonAt: now } })
+    return true
+  })
+}
+
+/**
+ * M 17.4: the emails to try at `now`, the oldest first: not done, not waiting after a refusal,
+ * and not held by a try that is under way (`LEASE`). No signed-in person runs it.
+ */
+export async function dueEmails(now = new Date()): Promise<string[]> {
+  const due = await prisma.messageEmail.findMany({
+    where: {
+      doneAt: null,
+      nextAt: { lte: now },
+      OR: [{ triedAt: null }, { triedAt: { lte: new Date(now.getTime() - LEASE) } }],
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: 100,
+    select: { id: true },
+  })
+  return due.map(({ id }) => id)
+}
+
+/** A try of an email (`takeEmail`): whose it is, and the idempotency key it goes under. */
+export type Taken = { userId: string; key: string }
+
+/**
+ * M 17.4: takes the email with this id for a try at `now`, where it is due (`dueEmails`), so
+ * that no other process tries it while this one does: under the key of its last try, or a new
+ * one where the transport refused that, so that a try whose answer was lost goes again under
+ * its key, which Resend sends once. One claimed a day ago and not gone is given up: where its
+ * last try was refused, or none was made, nothing of it went, and its messages may go into a
+ * later email; else they stay its own, so that nothing goes twice. Null where it is not to be
+ * tried. No signed-in person runs it.
+ */
+export async function takeEmail(id: string, now = new Date()): Promise<Taken | null> {
+  const lease = new Date(now.getTime() - LEASE)
+  const stale = await prisma.messageEmail.findFirst({
+    where: { id, doneAt: null, createdAt: { lte: new Date(now.getTime() - GIVE_UP) } },
+    select: { refused: true, tries: true },
+  })
+  if (stale) {
+    await prisma.$transaction([
+      ...(stale.refused || stale.tries === 0
+        ? [prisma.emailed.deleteMany({ where: { emailId: id } })]
+        : []),
+      prisma.messageEmail.updateMany({
+        where: { id, doneAt: null },
+        data: { doneAt: now, outcome: 'given_up' },
+      }),
+    ])
+    return null
+  }
+  const [taken] = await prisma.$queryRaw<{ userId: string; attempt: number }[]>`
+    UPDATE message_emails SET tried_at = ${now}, tries = tries + 1,
+      attempt = CASE WHEN refused THEN attempt + 1 ELSE attempt END, refused = false
+    WHERE id = ${id} AND done_at IS NULL AND next_at <= ${now}
+      AND (tried_at IS NULL OR tried_at <= ${lease})
+    RETURNING user_id AS "userId", attempt`
+  return taken ? { userId: taken.userId, key: `messages/${id}/${taken.attempt}` } : null
+}
+
+/**
+ * M 17.4: the email with this id is done at `now`: it went (`sent`), or nothing of it was left to
+ * send as it was to leave (`empty`, M 17.3). No signed-in person runs it.
+ */
+export async function settleEmail(
+  id: string,
+  outcome: 'sent' | 'empty',
+  now = new Date(),
+): Promise<void> {
+  await prisma.messageEmail.updateMany({
+    where: { id, doneAt: null },
+    data: { doneAt: now, outcome },
+  })
+}
+
+/**
+ * M 17.4: the transport refused the email with this id: its try is over, and it is tried again,
+ * under a new key, after a minute, then two, four and so on, an hour at most. No signed-in
+ * person runs it.
+ */
+export async function refuseEmail(id: string, now = new Date()): Promise<void> {
+  await prisma.$executeRaw`
+    UPDATE message_emails SET refused = true, tried_at = NULL,
+      next_at = ${now}::timestamptz + least(power(2, greatest(tries - 1, 0)), 60) * interval '1 minute'
+    WHERE id = ${id} AND done_at IS NULL`
+}
+
+/** A conversation that an email of messaging holds something of (M 18, 19). */
+export type EmailedConversation = {
+  /** Its own id, which the links that change its setting without signing in name (M 19). */
+  id: string
+  /** Its group's name, or the other person's. */
+  name: string
+  /** Of a DM, the other person's first name ("Answer Priya"). */
+  dm: string | null
+  /** Its page (M 23), where the morning's email's button leads. */
+  page: string
+  /** The lines of the reader's setting that put it into the email (M 19: the one click). */
+  lines: EmailLine[]
+}
+
+/** A message that an email of messaging holds, as it says it (the prototype's screens/emails.tsx). */
+export type EmailedMessage = {
+  id: string
+  at: Date
+  /** What it says as it leaves, edited too; of the hub's line nothing. */
+  text: string
+  /** Who wrote it; none: the hub's line. */
+  by: string | null
+  conversation: EmailedConversation
+  /** Where its button leads (M 18): its thread, its channel or its DM, which open as M 13 says. */
+  page: string
+  /** Of a reply, its thread, with the task whose discussion it is, if any. */
+  thread: { task: string | null } | null
+  /** Of a thread's first message, the task it begins the discussion of. */
+  task: string | null
+  /** It mentions the reader (M 9); it says `@channel` (M 4.3). */
+  mentionsMe: boolean
+  atChannel: boolean
+  /** Of a DM's message, its card (M 10): the team or project asked about, or feedback answered. */
+  card: { group: string } | { feedback: true } | null
+  /** The hub's line (M 11): a task done, and who did it; a task past its day, and who has it. */
+  line:
+    | { kind: 'done'; who: string; task: string }
+    | { kind: 'overdue'; task: string; day: string; who: string | null }
+    | null
+}
+
+/** What an email of messaging holds as it leaves (M 17.3): its kind, its messages, their conversations. */
+export type EmailContent = {
+  kind: 'soon' | 'daily'
+  /** In the order written. */
+  messages: EmailedMessage[]
+  /** In the order of their first message. */
+  conversations: EmailedConversation[]
+}
+
+/**
+ * M 17.3: the person's email with this id as it is to leave: of what it was claimed with, what
+ * they may still read as their pages hold it (rules 55 to 57), unread and of its kind still by
+ * their setting (M 16), as it stands now, edited, and nothing deleted. Null where nothing is
+ * left, for an email that is not theirs or is done, and for whoever has no messaging.
+ */
+export async function readEmail(person: Person, emailId: string): Promise<EmailContent | null> {
+  if (!hasMessaging(person)) return null
+  const email = await prisma.messageEmail.findFirst({
+    where: { id: emailId, userId: person.id, doneAt: null },
+    select: { kind: true, items: { select: { messageId: true } } },
+  })
+  if (!email || email.kind === 'never' || email.items.length === 0) return null
+  const kind = email.kind
+  const found = await candidatesOf(prisma, [person.id], {
+    since: new Date(0),
+    kind,
+    ids: email.items.map(({ messageId }) => messageId),
+  })
+  const kept = await readable(prisma, person, found)
+  if (kept.length === 0) return null
+  const rows = await prisma.message.findMany({
+    where: { id: { in: kept.map(({ messageId }) => messageId) } },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      text: true,
+      createdAt: true,
+      line: true,
+      day: true,
+      threadId: true,
+      atChannel: true,
+      author: { select: { name: true } },
+      person: { select: { name: true } },
+      task: { select: { title: true } },
+      thread: { select: { task: { select: { title: true } } } },
+      mentions: { where: { userId: person.id }, select: { userId: true } },
+      aboutGroup: { select: { name: true } },
+      aboutFeedbackId: true,
+      conversation: {
+        select: {
+          id: true,
+          groupId: true,
+          firstId: true,
+          secondId: true,
+          group: { select: { name: true } },
+        },
+      },
+    },
+  })
+  const otherOf = ({ firstId, secondId }: { firstId: string | null; secondId: string | null }) =>
+    firstId === person.id ? secondId! : firstId!
+  const others = await prisma.user.findMany({
+    where: { id: { in: rows.flatMap(({ conversation: c }) => (c.groupId ? [] : [otherOf(c)])) } },
+    select: { id: true, name: true },
+  })
+  const names = new Map(others.map(({ id, name }) => [id, name]))
+  const conversations = new Map<string, EmailedConversation>()
+  const messages = rows.map((row): EmailedMessage => {
+    const { conversation: c } = row
+    let conversation = conversations.get(c.id)
+    if (!conversation) {
+      const name = c.group?.name ?? names.get(otherOf(c)) ?? ''
+      conversation = {
+        id: c.id,
+        name,
+        dm: c.groupId ? null : firstNameOf(name),
+        page: c.groupId ? channelPath(c.groupId) : dmPath(otherOf(c)),
+        lines: [],
+      }
+      conversations.set(c.id, conversation)
+    }
+    const line = kept.find(({ messageId }) => messageId === row.id)!.line
+    if (!conversation.lines.includes(line)) conversation.lines.push(line)
+    return {
+      id: row.id,
+      at: row.createdAt,
+      text: row.line ? '' : row.text,
+      by: row.author?.name ?? null,
+      conversation,
+      page: c.groupId && row.threadId ? threadPath(c.groupId, row.threadId) : conversation.page,
+      thread: row.threadId ? { task: row.thread?.task?.title ?? null } : null,
+      task: !row.line && !row.threadId ? (row.task?.title ?? null) : null,
+      mentionsMe: row.mentions.length > 0,
+      atChannel: row.atChannel,
+      card: row.aboutGroup
+        ? { group: row.aboutGroup.name }
+        : row.aboutFeedbackId
+          ? { feedback: true }
+          : null,
+      line:
+        row.line === 'done'
+          ? { kind: 'done', who: row.person?.name ?? '', task: row.text }
+          : row.line === 'overdue'
+            ? {
+                kind: 'overdue',
+                task: row.text,
+                day: dayOfDate(row.day) ?? '',
+                who: row.person?.name ?? null,
+              }
+            : null,
+    }
+  })
+  return { kind, messages, conversations: [...conversations.values()] }
+}
+
+/**
+ * M 19: the key that signs the links of messaging's emails (lib/email-links.ts), made with the
+ * first of them: the database's, so that a new `BETTER_AUTH_SECRET` leaves the links working.
+ * No signed-in person runs it.
+ */
+export async function emailLinkKey(): Promise<string> {
+  const there = await prisma.emailLinkKey.findUnique({ where: { id: 1 } })
+  if (there) return there.secret
+  await prisma.emailLinkKey.createMany({
+    data: [{ id: 1, secret: randomBytes(32).toString('base64url') }],
+    skipDuplicates: true,
+  })
+  return (await prisma.emailLinkKey.findUniqueOrThrow({ where: { id: 1 } })).secret
+}
+
+/**
+ * M 11: the hub's line that a task's due day passed while it was not done, once per task and due
+ * day, at 8 in the morning after it in the time zone of whoever has the task (M 15; Eastern
+ * where nobody has it), written by the loop until the end of that day (so that a hub that was
+ * down at 8 writes it when it is back, and nothing of before). It goes into the task's thread;
+ * where the task has none it begins it, standing in the channel under the task's name (M 8). As
+ * the hub's other lines (the vault's project's Uncertain choice 19): written where whoever has
+ * the task has messaging, from the moment it counts for them (M 7), and of a task nobody has once
+ * the switch stands at `everyone`; none in a project that has ended. Says so to whoever has the
+ * channel on a page, and follows its thread. How many it wrote. No signed-in person runs it.
+ */
+export async function noteOverdue(now = new Date()): Promise<number> {
+  if (env.messaging === 'off') return 0
+  const tasks = await prisma.task.findMany({
+    where: {
+      done: false,
+      // A task due as long ago as two days, by any clock of the US, can be due yesterday by one.
+      due: { gte: new Date(dayAfter(now.toISOString().slice(0, 10), -3)), lt: now },
+      group: { ...WITH_CHANNEL, ended: null },
+    },
+    select: {
+      id: true,
+      title: true,
+      due: true,
+      groupId: true,
+      assignee: true,
+    },
+  })
+  const noted = await prisma.messagingSwitch.findUnique({ where: { id: 1 } })
+  let written = 0
+  for (const { id, title, due, groupId, assignee } of tasks) {
+    const day = dayOfDate(due)!
+    const at = momentIn(dayAfter(day), MORNING, zoneFor(assignee ?? { state: null }))
+    if (now < at || now.getTime() - at.getTime() >= 86_400_000) continue
+    const from = assignee
+      ? hasMessaging(assignee)
+        ? (countsFrom(assignee) ?? new Date(0))
+        : null
+      : env.messaging === 'everyone' && noted?.position === 'everyone'
+        ? noted.at
+        : null
+    if (!from || from > at) continue
+    const { id: conversationId } = await conversationOf({ groupId })
+    const thread = await prisma.$transaction(async (tx) => {
+      // One thread per task (M 8), as `sendMessage` holds it.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`task thread ${id}`}))`
+      if (await tx.message.count({ where: { taskId: id, line: 'overdue', day: due } })) return null
+      const first = await tx.message.findFirst({
+        where: { AND: [{ taskId: id, threadId: null, conversationId }, BEGINS] },
+        select: { id: true },
+      })
+      if (first) await lockThread(tx, first.id)
+      await tx.message.create({
+        data: {
+          conversationId,
+          text: title,
+          line: 'overdue',
+          day: due,
+          taskId: id,
+          personId: assignee?.id,
+          threadId: first?.id,
+        },
+      })
+      return first?.id ?? ''
+    })
+    if (thread === null) continue
+    written += 1
+    await tell({ groupId, firstId: null, secondId: null }, thread || null)
+  }
+  return written
 }

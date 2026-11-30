@@ -1,0 +1,451 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { leave } from '@/data/memberships'
+import {
+  claimEmails,
+  deleteMessage,
+  editMessage,
+  noteOverdue,
+  readEmail,
+  sendDm,
+  sendMessage,
+  setEmailSetting,
+  takeEmail,
+} from '@/data/messages'
+import type { Person } from '@/data/people'
+import { prisma } from '@/data/prisma'
+import { createGroup, createMembership, createPerson, secondsAgo } from '@/test/factories'
+import { dayAfter, momentIn } from './days'
+import { EmailError, setEmailTransport, type OutgoingEmail } from './email'
+import { forgetEmailLinkKey, readStops } from './email-links'
+import { runMessaging } from './message-emails'
+import { GET, POST } from '@/app/api/messages/unsubscribe/route'
+
+// Messaging's emails and its loop (the vault's project ",implement messaging in the hub", Spec 11
+// and 16 to 19, and 26), on a small world: a local group with its lead and two members, and a
+// project of the group's that its creator manages. Time is the loop's `now`, which a test moves
+// ahead of the messages it wrote. The transport is Resend as its documentation has it: one email
+// per idempotency key, the same key with another body refused as already sent.
+
+let lead: Person, member: Person, other: Person, creator: Person
+let team: { id: string }, project: { id: string }
+
+/** What the fake Resend delivered, and what it is to do with the next emails it is handed. */
+let delivered: OutgoingEmail[]
+let next: ('refuse' | 'lose-before' | 'lose-after')[]
+
+const MINUTE = 60_000
+const later = (minutes: number) => new Date(Date.now() + minutes * MINUTE)
+
+/** A channel's message as the database has it, written `seconds` ago. */
+async function wrote(person: Person, groupId: string, text: string, seconds = 0) {
+  const conversation = await prisma.conversation.upsert({
+    where: { groupId },
+    create: { groupId },
+    update: {},
+  })
+  return prisma.message.create({
+    data: {
+      conversationId: conversation.id,
+      authorId: person.id,
+      text,
+      createdAt: secondsAgo(seconds),
+    },
+  })
+}
+
+/** The person's emails as the fake Resend delivered them. */
+const to = (person: Person) => delivered.filter((email) => email.to === person.email)
+
+/** An email's text on one line, as its words read. */
+const words = (email: OutgoingEmail) => email.text.replace(/\s+/g, ' ')
+
+beforeEach(async () => {
+  vi.stubEnv('MESSAGE_EMAILS_FROM', 'no-reply@notify.example')
+  forgetEmailLinkKey()
+  delivered = []
+  next = []
+  const keys = new Map<string, string>()
+  setEmailTransport({
+    async send(email) {
+      const key = email.idempotencyKey!
+      const known = keys.get(key)
+      if (known !== undefined) {
+        if (known === email.html) return
+        throw new EmailError('sent', 'invalid_idempotent_request')
+      }
+      const doing = next.shift()
+      if (doing === 'refuse') throw new EmailError('refused', 'validation_error')
+      if (doing === 'lose-before') throw new EmailError('unknown', 'no answer came')
+      keys.set(key, email.html)
+      delivered.push(email)
+      if (doing === 'lose-after') throw new EmailError('unknown', 'no answer came')
+    },
+  })
+  lead = await createPerson({ name: 'Laura Lead', state: 'NY' })
+  member = await createPerson({ name: 'Mia Member', state: 'NY' })
+  other = await createPerson({ name: 'Otto Other', state: 'CA' })
+  creator = await createPerson({ name: 'Cora Creator' })
+  team = await createGroup({
+    kind: 'local_group',
+    byApplication: false,
+    name: 'Asheville',
+    slug: 'asheville',
+    leadId: lead.id,
+  })
+  project = await createGroup({
+    kind: 'collab',
+    byApplication: false,
+    listed: false,
+    name: 'Movie night',
+    slug: 'movie-night',
+    teamId: team.id,
+    creatorId: creator.id,
+  })
+  const since = secondsAgo(3600)
+  for (const person of [lead, member, other, creator]) {
+    await createMembership(person.id, team.id, 'member', null, since)
+  }
+  for (const person of [member, creator]) {
+    await createMembership(person.id, project.id, 'member', null, since)
+  }
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+describe('the email within 10 minutes (Spec 17.1)', () => {
+  it('leaves once a mention has stood unread for 10 minutes, with everything of its setting, and the next 15 minutes later at the earliest', async () => {
+    await sendMessage(lead, team.id, '@Mia can you bring the banner?')
+    await runMessaging(later(9))
+    expect(delivered).toEqual([])
+    await runMessaging(later(10))
+    expect(to(member).map(({ subject }) => subject)).toEqual([
+      'Laura Lead mentioned you in Asheville',
+    ])
+    expect(to(lead)).toEqual([])
+    const [email] = to(member)
+    expect(email.from).toBe('People for a Pause <no-reply@notify.example>')
+    expect(words(email)).toContain('@Mia can you bring the banner?')
+    expect(words(email)).toContain(
+      'You get this email when a message you set to “Within 10 minutes” has been unread for 10 minutes.',
+    )
+    // A second mention: not within 15 minutes of the first email, then with it alone.
+    await sendMessage(lead, team.id, '@Mia and the tape')
+    await runMessaging(later(22))
+    expect(to(member)).toHaveLength(1)
+    await runMessaging(later(25))
+    expect(to(member).map(({ subject }) => subject)).toEqual([
+      'Laura Lead mentioned you in Asheville',
+      'Laura Lead mentioned you in Asheville',
+    ])
+    expect(words(to(member)[1])).toContain('@Mia and the tape')
+    expect(words(to(member)[1])).not.toContain('banner')
+  })
+
+  it('holds a DM, a reply in a thread one wrote in and `@channel`, each with its button, and nothing one has read or wrote', async () => {
+    await sendDm(other, member.id, 'Do you have a big piece of cardboard?')
+    const first = await sendMessage(member, team.id, 'Who brings snacks?')
+    expect(first).toBe('sent')
+    const thread = await prisma.message.findFirstOrThrow({ where: { text: 'Who brings snacks?' } })
+    await sendMessage(other, team.id, 'I will', undefined, { thread: thread.id })
+    await sendMessage(lead, team.id, '@channel the room is booked')
+    await runMessaging(later(10))
+    const [email] = to(member)
+    expect(email.subject).toBe('3 new messages in the volunteer hub')
+    expect(words(email)).toContain('Otto Other wrote to you')
+    expect(words(email)).toContain('Otto Other replied in Asheville, in a thread')
+    expect(words(email)).toContain('Laura Lead wrote to everyone in Asheville')
+    expect(words(email)).not.toContain('Who brings snacks?')
+    // Each button goes through one sign-in link, on to its page.
+    const links = [...email.html.matchAll(/href="([^"]*sign-in\/link[^"]*)"/g)].map(([, href]) =>
+      href.replaceAll('&amp;', '&'),
+    )
+    expect(links).toHaveLength(3)
+    const tokens = new Set(links.map((link) => new URL(link).searchParams.get('token')))
+    expect(tokens.size).toBe(1)
+    expect(links.map((link) => new URL(link).searchParams.get('next'))).toEqual([
+      `/messages/dm/${other.id}`,
+      `/messages/${team.id}?thread=${thread.id}`,
+      `/messages/${team.id}`,
+    ])
+    expect(await prisma.signInLink.count({ where: { userId: member.id } })).toBe(1)
+    const link = await prisma.signInLink.findFirstOrThrow({ where: { userId: member.id } })
+    expect(link.expiresAt.getTime() - Date.now()).toBeGreaterThan(6.9 * 86_400_000)
+    expect(link.expiresAt.getTime() - Date.now()).toBeLessThan(7.1 * 86_400_000)
+    // `@channel` reaches everyone in it; what they wrote themselves, nobody.
+    expect(to(other).map(({ subject }) => subject)).toEqual([
+      'Laura Lead wrote to everyone in Asheville',
+    ])
+    expect(to(lead)).toEqual([])
+  })
+
+  it('goes by the setting: never sends none, and a changed one counts for what is written after it (Spec 16)', async () => {
+    expect(await setEmailSetting(member, { channel: team.id }, 'mentions', 'never')).toBe(true)
+    await sendMessage(lead, team.id, '@Mia one')
+    await runMessaging(later(10))
+    expect(to(member)).toEqual([])
+    // Changed back: the mention before the change stays unemailed, the one after goes.
+    expect(await setEmailSetting(member, { channel: team.id }, 'mentions', 'soon')).toBe(true)
+    await new Promise((done) => setTimeout(done, 5))
+    await sendMessage(lead, team.id, '@Mia two')
+    await runMessaging(later(11))
+    expect(to(member)).toHaveLength(1)
+    expect(words(to(member)[0])).toContain('@Mia two')
+    expect(words(to(member)[0])).not.toContain('@Mia one')
+    // A DM has one line, and no "Everything else".
+    expect(await setEmailSetting(member, { dm: other.id }, 'rest', 'never')).toBe(false)
+    expect(await setEmailSetting(member, { dm: other.id }, 'mentions', 'never')).toBe(true)
+  })
+})
+
+describe('the morning’s email (Spec 17.2)', () => {
+  it('leaves at 8 in the morning in each person’s time zone, with what is unread and not yet emailed, and none where there is nothing', async () => {
+    await wrote(lead, team.id, 'The paper has a piece on the data center', 60)
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(
+      later(60 * 24),
+    )
+    const east = momentIn(day, 8, 'America/New_York')
+    const west = momentIn(day, 8, 'America/Los_Angeles')
+    // Seen first before 8 in the East: this morning is not theirs to have had.
+    await runMessaging(new Date(east.getTime() - MINUTE))
+    expect(delivered).toEqual([])
+    await runMessaging(east)
+    // Cora has no ZIP code: Eastern.
+    expect(delivered.map(({ to: address, subject }) => [address, subject]).sort()).toEqual(
+      [
+        [member.email, 'Unread in Asheville'],
+        [creator.email, 'Unread in Asheville'],
+      ].sort(),
+    )
+    expect(words(delivered[0])).toContain('You get this every morning')
+    // Once a morning; the West's comes at its 8, and Laura, who wrote it, has nothing.
+    await runMessaging(new Date(east.getTime() + MINUTE))
+    expect(delivered).toHaveLength(2)
+    await runMessaging(west)
+    expect(delivered.map(({ to: address }) => address).at(-1)).toBe(other.email)
+    expect(to(lead)).toEqual([])
+    // The next morning holds nothing that went already.
+    await runMessaging(momentIn(dayAfter(day), 8, 'America/New_York'))
+    expect(delivered).toHaveLength(3)
+  })
+})
+
+describe('what an email holds as it leaves (Spec 17.3)', () => {
+  it('holds nothing its reader may no longer read, nothing deleted, and what was edited as it stands', async () => {
+    await sendMessage(lead, team.id, '@Mia first')
+    await sendMessage(lead, team.id, '@Mia second')
+    await sendMessage(lead, team.id, '@Mia third')
+    const [first, second] = await prisma.message.findMany({ orderBy: { createdAt: 'asc' } })
+    expect(await claimEmails(later(10))).toBe(1)
+    const email = await prisma.messageEmail.findFirstOrThrow({ where: { userId: member.id } })
+    await editMessage(lead, first.id, '@Mia first, edited')
+    await deleteMessage(lead, second.id)
+    expect((await readEmail(member, email.id))?.messages.map(({ text }) => text)).toEqual([
+      '@Mia first, edited',
+      '@Mia third',
+    ])
+    // Out of the group: nothing of it, and no email.
+    await leave(member, 'asheville', 'member')
+    expect(await readEmail(member, email.id)).toBeNull()
+    await runMessaging(later(10))
+    expect(delivered).toEqual([])
+    expect((await prisma.messageEmail.findUniqueOrThrow({ where: { id: email.id } })).outcome).toBe(
+      'empty',
+    )
+  })
+})
+
+describe('each email once (Spec 17.4)', () => {
+  it('sends an email whose process stopped between claiming and sending, once, when its hold is over', async () => {
+    await sendMessage(lead, team.id, '@Mia one')
+    expect(await claimEmails(later(10))).toBe(1)
+    const email = await prisma.messageEmail.findFirstOrThrow()
+    // A process takes it and stops before it sends.
+    expect(await takeEmail(email.id, later(10))).toEqual({
+      userId: member.id,
+      key: `messages/${email.id}/1`,
+    })
+    await runMessaging(later(11))
+    expect(delivered).toEqual([])
+    await runMessaging(later(13))
+    expect(delivered).toHaveLength(1)
+    expect(delivered[0].idempotencyKey).toBe(`messages/${email.id}/1`)
+  })
+
+  it('sends one that went while its answer was lost once: its next try goes under the same key', async () => {
+    await sendMessage(lead, team.id, '@Mia one')
+    next = ['lose-after']
+    await runMessaging(later(10))
+    expect(delivered).toHaveLength(1)
+    await runMessaging(later(13))
+    expect(delivered).toHaveLength(1)
+    expect((await prisma.messageEmail.findFirstOrThrow()).outcome).toBe('sent')
+  })
+
+  it('tries one that was refused again, under a new key, later; and one whose answer was lost before it went under the same', async () => {
+    await sendMessage(lead, team.id, '@Mia one')
+    next = ['refuse', 'lose-before']
+    await runMessaging(later(10))
+    expect(delivered).toEqual([])
+    await runMessaging(later(10.5))
+    expect(delivered).toEqual([])
+    await runMessaging(later(11))
+    expect(delivered).toEqual([])
+    await runMessaging(later(14))
+    const email = await prisma.messageEmail.findFirstOrThrow()
+    expect(delivered.map(({ idempotencyKey }) => idempotencyKey)).toEqual([
+      `messages/${email.id}/2`,
+    ])
+  })
+
+  it('claims and sends one email of two processes at the same moment', async () => {
+    await sendMessage(lead, team.id, '@Mia one')
+    await sendDm(other, member.id, 'Hello')
+    await Promise.all([runMessaging(later(10)), runMessaging(later(10))])
+    expect(to(member)).toHaveLength(1)
+    expect(await prisma.messageEmail.count()).toBe(1)
+    expect(await prisma.emailed.count()).toBe(2)
+  })
+
+  it('claims none where the hub has no key to send with, or no address to send from', async () => {
+    await sendMessage(lead, team.id, '@Mia one')
+    setEmailTransport(undefined)
+    await runMessaging(later(10))
+    vi.stubEnv('MESSAGE_EMAILS_FROM', '')
+    setEmailTransport({ send: async () => {} })
+    await runMessaging(later(10))
+    expect(await prisma.messageEmail.count()).toBe(0)
+    expect(await prisma.emailed.count()).toBe(0)
+  })
+
+  it('emails nobody who has no messaging by the switch (Spec 34)', async () => {
+    vi.stubEnv('MESSAGING', 'some')
+    await prisma.user.update({ where: { id: lead.id }, data: { isAdmin: true } })
+    await wrote(member, team.id, '@Laura for the admin', 0)
+    await wrote(lead, team.id, 'For the members', 0)
+    await runMessaging(later(60 * 24))
+    expect(delivered.map(({ to: address }) => address)).toEqual([])
+    expect(await prisma.messageEmail.count({ where: { userId: { not: lead.id } } })).toBe(0)
+  })
+})
+
+describe('the links of an email (Spec 18, 19)', () => {
+  it('stops the lines that put each conversation into it with the one click, signed by the database’s key, which outlives a new BETTER_AUTH_SECRET', async () => {
+    await sendMessage(lead, team.id, '@Mia one')
+    await sendDm(other, member.id, 'Hello')
+    await runMessaging(later(10))
+    const [email] = to(member)
+    const header = email.headers!['List-Unsubscribe']
+    expect(email.headers!['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
+    const unsubscribe = new URL(header.slice(1, -1))
+    expect(unsubscribe.pathname).toBe('/api/messages/unsubscribe')
+    vi.stubEnv('BETTER_AUTH_SECRET', 'a-new-secret')
+    const query = Object.fromEntries(unsubscribe.searchParams)
+    const stops = await readStops(query)
+    const channel = await prisma.conversation.findUniqueOrThrow({ where: { groupId: team.id } })
+    const dm = await prisma.conversation.findFirstOrThrow({ where: { groupId: null } })
+    expect(stops).toEqual({
+      person: member.id,
+      lines: [
+        [channel.id, ['mentions']],
+        [dm.id, ['mentions']],
+      ],
+    })
+    // Anything else of it, and it is nothing.
+    expect(await readStops({ ...query, for: lead.id })).toBeNull()
+    expect(await readStops({ ...query, c: `${channel.id}.mr` })).toBeNull()
+    // The page of its settings is named at the foot.
+    expect(email.html).toContain(
+      `/emails?${unsubscribe.searchParams.toString().replaceAll('&', '&amp;')}`,
+    )
+    // The one click, as a mail program posts it: the lines that put each conversation into the email go to never, and
+    // nothing else; opened as a page, it leads to the settings and changes nothing.
+    const opened = await GET(new Request(unsubscribe))
+    expect(opened.status).toBe(303)
+    expect(opened.headers.get('location')).toBe(`https://hub.test/emails${unsubscribe.search}`)
+    expect(await prisma.emailSetting.count()).toBe(0)
+    const tampered = new URL(unsubscribe)
+    tampered.searchParams.set('c', `${channel.id}.mr`)
+    expect((await POST(new Request(tampered, { method: 'POST' }))).status).toBe(400)
+    const clicked = await POST(
+      new Request(unsubscribe, { method: 'POST', body: 'List-Unsubscribe=One-Click' }),
+    )
+    expect(clicked.status).toBe(200)
+    const set = await prisma.emailSetting.findMany({
+      select: { userId: true, conversationId: true, line: true, frequency: true },
+    })
+    expect(set).toHaveLength(2)
+    expect(set).toEqual(
+      expect.arrayContaining([
+        { userId: member.id, conversationId: channel.id, line: 'mentions', frequency: 'never' },
+        { userId: member.id, conversationId: dm.id, line: 'mentions', frequency: 'never' },
+      ]),
+    )
+  })
+})
+
+describe('the hub’s line of a task past its day (Spec 11)', () => {
+  it('is written once per task and due day, at 8 in the morning after it by the clock of whoever has it, begins its thread, and emails them', async () => {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(
+      new Date(),
+    )
+    const task = await prisma.task.create({
+      data: {
+        groupId: project.id,
+        title: 'Book a room',
+        due: new Date(day),
+        assigneeId: member.id,
+        position: 1,
+      },
+    })
+    const eight = momentIn(dayAfter(day), 8, 'America/New_York')
+    expect(await noteOverdue(new Date(eight.getTime() - MINUTE))).toBe(0)
+    expect(await noteOverdue(eight)).toBe(1)
+    expect(await noteOverdue(new Date(eight.getTime() + MINUTE))).toBe(0)
+    const [line] = await prisma.message.findMany({ where: { line: 'overdue' } })
+    expect(line).toMatchObject({
+      taskId: task.id,
+      personId: member.id,
+      threadId: null,
+      text: 'Book a room',
+    })
+    // Within 10 minutes for whoever has it: "Mentions and replies".
+    await runMessaging(new Date(eight.getTime() + 10 * MINUTE))
+    expect(to(member).map(({ subject }) => subject)).toEqual([
+      `Book a room was due ${new Date(day).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })} and is still open in Movie night`,
+    ])
+    // A day later, too late for it; a task done gets none.
+    await prisma.task.update({ where: { id: task.id }, data: { due: new Date(dayAfter(day)) } })
+    expect(await noteOverdue(new Date(eight.getTime() + 86_400_000 + MINUTE))).toBe(1)
+    const replies = await prisma.message.findMany({ where: { line: 'overdue', threadId: line.id } })
+    expect(replies).toHaveLength(1)
+  })
+})
+
+describe('what deleting an account keeps of the line of a task past its day (M 2.5, 6)', () => {
+  it('keeps the line that begins a thread somebody answered, without the name, and its replies', async () => {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(
+      new Date(),
+    )
+    await prisma.task.create({
+      data: {
+        groupId: project.id,
+        title: 'Book a room',
+        due: new Date(day),
+        assigneeId: member.id,
+        position: 1,
+      },
+    })
+    await noteOverdue(momentIn(dayAfter(day), 8, 'America/New_York'))
+    const line = await prisma.message.findFirstOrThrow({ where: { line: 'overdue' } })
+    expect(
+      await sendMessage(creator, project.id, 'I can book it', undefined, { thread: line.id }),
+    ).toBe('sent')
+    await prisma.user.delete({ where: { id: member.id } })
+    expect(await prisma.message.findUnique({ where: { id: line.id } })).toMatchObject({
+      personId: null,
+    })
+    expect(await prisma.message.count({ where: { threadId: line.id } })).toBe(1)
+  })
+})

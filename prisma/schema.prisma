@@ -199,6 +199,12 @@ model User {
   /// The messages that mention them (M 9) and their reactions (the prototype's Spec 10).
   mentions         Mention[]
   reactions        Reaction[]
+  /// What they are emailed of messaging (M 16 to 19): their settings, their emails and the
+  /// loop's mark of them.
+  emailSettings    EmailSetting[]
+  messageEmails    MessageEmail[]
+  emailed          Emailed[]
+  emailState       EmailState?
 
   @@map("users")
 }
@@ -692,8 +698,9 @@ model Conversation {
   secondId  String?    @map("second_id")
   second    User?      @relation("DmSecond", fields: [secondId], references: [id], onDelete: Cascade)
   createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  messages  Message[]
-  readMarks ReadMark[]
+  messages      Message[]
+  readMarks     ReadMark[]
+  emailSettings EmailSetting[]
 
   /// Two people have one DM.
   @@unique([firstId, secondId])
@@ -759,7 +766,11 @@ model Message {
   task            Task?        @relation(fields: [taskId], references: [id], onDelete: SetNull)
   /// The hub's own line (M 11), which nobody wrote.
   line            HubLine?
-  /// Whom the hub's line names: who joined, who marked the task done. It goes with them (M 6).
+  /// Of the hub's line that a task's due day passed (`overdue`), that day: one line per task and
+  /// due day (M 11).
+  day             DateTime?    @db.Date
+  /// Whom the hub's line names: who joined, who marked the task done, who has the task whose
+  /// due day passed. It goes with them (M 6).
   personId        String?      @map("person_id")
   person          User?        @relation("LineAbout", fields: [personId], references: [id], onDelete: Cascade)
   /// When its author last changed its text (the prototype's Spec 10): "(edited)".
@@ -776,7 +787,10 @@ model Message {
   threadReads     ThreadRead[]
   mentions        Mention[]
   reactions       Reaction[]
+  emailed         Emailed[]
 
+  /// One line per task and due day (M 11): a row without a day (every other message) is unique.
+  @@unique([taskId, line, day])
   @@index([conversationId, createdAt])
   @@index([authorId, createdAt])
   @@index([threadId, createdAt])
@@ -789,10 +803,12 @@ model Message {
 
 /// What the hub writes into a channel itself (M 11): that somebody who is in the hub became a
 /// member of its group (written by the database, the trigger `joined` of the migration
-/// `threads_and_lines`), and that a task was marked done (data/messages.ts, `noteDone`).
+/// `threads_and_lines`), that a task was marked done (data/messages.ts, `noteDone`), and that a
+/// task's due day passed while it was not done (`noteOverdue`), in the task's thread.
 enum HubLine {
   joined
   done
+  overdue
 
   @@map("hub_line")
 }
@@ -877,4 +893,125 @@ model PageView {
 
   @@index([userId, at])
   @@map("page_views")
+}
+
+/// What a person is emailed of a conversation (M 16; the prototype's Spec 12, its Uncertain
+/// choices 33 and 34): of a channel two lines, "Mentions and replies" (`mentions`) and
+/// "Everything else" (`rest`), of a DM one, for all its messages (`mentions`), each within 10
+/// minutes (`soon`), once a day (`daily`) or never. A row stands only where they chose one, the
+/// default too; without one the default holds (`EMAIL_DEFAULTS` in lib/messages.ts). It counts
+/// for what is written after it was set (`set_at`): what was written before is emailed by this
+/// line no more. It goes with them and with the conversation; `history` records it (M 27).
+model EmailSetting {
+  userId         String         @map("user_id")
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationId String         @map("conversation_id")
+  conversation   Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  line           EmailLine
+  frequency      EmailFrequency
+  setAt          DateTime       @default(now()) @map("set_at") @db.Timestamptz(3)
+
+  @@id([userId, conversationId, line])
+  @@index([conversationId])
+  @@map("email_settings")
+}
+
+/// A line of an email setting (M 16): "Mentions and replies", of a DM all its messages; and
+/// "Everything else".
+enum EmailLine {
+  mentions
+  rest
+
+  @@map("email_line")
+}
+
+/// How often a line emails (M 16, 17): within 10 minutes, once a day, never.
+enum EmailFrequency {
+  soon
+  daily
+  never
+
+  @@map("email_frequency")
+}
+
+/// An email of messaging (M 17): within 10 minutes (`soon`) or the morning's (`daily`), claimed
+/// by the loop (lib/message-emails.ts) with the messages it holds (`Emailed`), and sent once
+/// (M 17.4): each try under an idempotency key of its own (`attempt`), a new one only after
+/// the transport refused the last, so that a try whose answer was lost (a process that stopped,
+/// a connection that broke) goes again under the same key, which Resend sends once. Done
+/// (`done_at`) when it went, when nothing of it was left to send as it was to leave, or when
+/// it was given up after a day of refusals. Not recorded in `history`: the loop's own rows.
+model MessageEmail {
+  id        String         @id @default(uuid())
+  userId    String         @map("user_id")
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      EmailFrequency
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When its last try began: another process leaves it alone for a while (`LEASE`).
+  triedAt   DateTime?      @map("tried_at") @db.Timestamptz(3)
+  tries     Int            @default(0)
+  /// Which of its idempotency keys its next try goes under (`messages/<id>/<attempt>`).
+  attempt   Int            @default(1)
+  /// The transport refused its last try: the next goes under a new key, not before `next_at`.
+  refused   Boolean        @default(false)
+  nextAt    DateTime       @default(now()) @map("next_at") @db.Timestamptz(3)
+  doneAt    DateTime?      @map("done_at") @db.Timestamptz(3)
+  outcome   EmailOutcome?
+  items     Emailed[]
+
+  @@index([doneAt, nextAt])
+  @@index([userId, kind, createdAt])
+  @@map("message_emails")
+}
+
+/// What became of an email of messaging: it went; nothing of it was left to send as it was to
+/// leave (read, deleted, no longer the reader's); it was given up after a day of refusals.
+enum EmailOutcome {
+  sent
+  empty
+  given_up
+
+  @@map("email_outcome")
+}
+
+/// A message that a person's email holds, or held (M 17): each message once per person, by
+/// the line that put it there (`line`, for the one click of `List-Unsubscribe`: M 19). Without an
+/// email, a message the loop found no longer theirs to read as it claimed it, which no later
+/// email takes. It goes with the person, the message and its email.
+model Emailed {
+  userId    String        @map("user_id")
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messageId String        @map("message_id")
+  message   Message       @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  emailId   String?       @map("email_id")
+  email     MessageEmail? @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  line      EmailLine
+
+  @@id([userId, messageId])
+  @@index([messageId])
+  @@index([emailId])
+  @@map("emailed")
+}
+
+/// The loop's mark of a person (M 17): when it last claimed an email within 10 minutes for them
+/// (the next comes 15 minutes later at the earliest), and the last morning it went through for
+/// them, by the day in their time zone, also where there was nothing to send.
+model EmailState {
+  userId    String    @id @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  soonAt    DateTime? @map("soon_at") @db.Timestamptz(3)
+  morningOn DateTime? @map("morning_on") @db.Date
+
+  @@map("email_states")
+}
+
+/// The key that signs the links of messaging's emails that open or change a person's email
+/// setting without signing in (M 19; lib/email-links.ts): one row, made with the first such link.
+/// It is the database's, and no variable's, so that a new `BETTER_AUTH_SECRET` (the vault's note
+/// "technical facts for messaging in the hub", 47) and a move of the hub leave them working.
+model EmailLinkKey {
+  id     Int    @id @default(1)
+  secret String
+
+  @@map("email_link_key")
 }

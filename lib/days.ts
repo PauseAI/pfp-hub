@@ -46,3 +46,50 @@ export function nextEventOf(steps: EventDay[], today = hubToday()): string | nul
   )
   return ahead.sort()[0] ?? null
 }
+
+// A person's own clock (the vault's project ",implement messaging in the hub", Spec 11, 15 and
+// 17.2): the morning's email and the hub's line of a task past its day come at 8 in the morning
+// of their time zone.
+
+/** The hour of messaging's mornings (M 11, 17.2): 8 in the morning. */
+export const MORNING = 8
+
+/** How far `timeZone`'s clock is ahead of UTC at the moment `at`, in milliseconds. */
+function aheadOf(at: Date, timeZone: string): number {
+  const part = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  })
+    .formatToParts(at)
+    .reduce<Record<string, number>>((parts, { type, value }) => ({ ...parts, [type]: +value }), {})
+  const local = Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute, part.second)
+  return local - Math.floor(at.getTime() / 1000) * 1000
+}
+
+/** The moment when `timeZone`'s clock shows `hour` o'clock on `day` (YYYY-MM-DD). */
+export function momentIn(day: string, hour: number, timeZone: string): Date {
+  const wall = Date.parse(`${day}T${String(hour).padStart(2, '0')}:00:00Z`)
+  // Twice, for a day on which the clock is changed.
+  const first = wall - aheadOf(new Date(wall), timeZone)
+  return new Date(wall - aheadOf(new Date(first), timeZone))
+}
+
+/** The day before or after `day` (YYYY-MM-DD) by `days`. */
+export function dayAfter(day: string, days = 1): string {
+  return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10)
+}
+
+/**
+ * The day of the last morning (`MORNING`) that has passed by `timeZone`'s clock at `now`: today
+ * from 8 on, before it yesterday.
+ */
+export function lastMorning(now: Date, timeZone: string): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone }).format(now)
+  return now >= momentIn(today, MORNING, timeZone) ? today : dayAfter(today, -1)
+}
