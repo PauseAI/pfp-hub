@@ -58,6 +58,14 @@ export type Profile = PersonRow & {
    * (Spec 6, 11); null for whoever is in it, and for everybody else.
    */
   outside: Outside | null
+  /**
+   * For admins alone, on somebody else's profile: how they heard about us, as the application
+   * asked it (keys of `HEARD_FROM` in lib/profile.ts, and the line of "Other"; since
+   * 2026-11-30, the vault's item "add how did you hear about us after signup"); none for
+   * everybody else.
+   */
+  heardFrom: string[]
+  heardFromOther: string | null
   teams: TeamOf[]
 }
 
@@ -97,7 +105,8 @@ export async function listPeople(viewer: Person): Promise<PersonRow[] | null> {
 /**
  * Rule 6: someone's profile as `viewer` may see it, null if they may not: with the teams they
  * are in (and, on one's own, those one has applied to), of the teams the viewer may see; the
- * email address, and where somebody outside the hub stands, for admins alone.
+ * email address, and where somebody outside the hub stands, for admins alone, and how somebody
+ * else heard about us for them too.
  */
 export async function getProfile(viewer: Person, userId: string): Promise<Profile | null> {
   if (!inHub(viewer)) return null
@@ -130,6 +139,8 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
       wantedWork: true,
       experience: true,
       email: true,
+      heardFrom: true,
+      heardFromOther: true,
       // A lead is a member of what they lead (rule 11), with a membership or without.
       ledGroups: { where: team, select: { name: true, slug: true, kind: true } },
       memberships: {
@@ -143,7 +154,8 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
     },
   })
   if (!profile) return null
-  const { ledGroups, memberships, email, discordName, ...rest } = profile
+  const { ledGroups, memberships, email, discordName, heardFrom, heardFromOther, ...rest } = profile
+  const reviews = isAdmin(viewer) && !own
   // Of the kinds of a team alone, which the query asked for.
   const teamOf = (
     { name, slug, kind }: (typeof ledGroups)[number],
@@ -170,6 +182,8 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
     discordName: own || seesDiscord(viewer) ? discordName : null,
     email: isAdmin(viewer) ? email : null,
     outside: isAdmin(viewer) && !inHub(rest) ? (rest.standing as Outside) : null,
+    heardFrom: reviews ? heardFrom : [],
+    heardFromOther: reviews ? heardFromOther : null,
     leads: leadsOf(ledGroups),
     messaging: writesTo(viewer, { ...rest, email }),
     teams,

@@ -3,12 +3,13 @@
 /**
  * The PFP business card, US size (3.5 × 2 in), in red and blue in balance (README, Materials):
  *
- * - Side 1, White's: a red bar along the top edge, the wordmark, and the name (first name bold) with the title below
+ * - Side 1, White's: a red bar along the top edge, the wordmark, and the name (bold, all of it) with the title below
  *   it. Without a name it is the organisation's card: the wordmark bigger, in the middle, with the title below it, and
  *   no bar, as the wordmark's own red and blue balance each other.
  * - Side 2: navy below a red top bar, which holds the wordmark and the heading over the QR code. On the navy the email,
  *   with a line above it and one below it ("Email me at", "to connect": the volunteer's to change or empty), and the
- *   phone number; on white the QR code, with the address it opens printed under it, for whoever does not scan.
+ *   phone number; on white the QR code, with the address it opens printed under it, for whoever does not scan. Each
+ *   column's content is centred in that column.
  *
  * The email prints on side 2 only, so it never appears twice. Only the email is required before download
  * (cardMissing); everything else is optional.
@@ -137,10 +138,10 @@ export function cardMissing(values: Values): string | null {
 // Layout
 
 /**
- * The grotesk's bold (headings, the first name, side 2's lines) and its regular (the last name), the serif (the
- * title), and the grotesk as the designs print a web address (the address under the QR code).
+ * The grotesk's bold (headings, the name, side 2's lines), the serif (the title), and the grotesk as the designs print a
+ * web address (the address under the QR code).
  */
-export type CardFont = 'display' | 'displayLight' | 'bodyLight' | 'link'
+export type CardFont = 'display' | 'bodyLight' | 'link'
 
 /** Width of `text` at `size` px in `font`. */
 export type CardMeasure = (text: string, size: number, font: CardFont) => number
@@ -354,7 +355,10 @@ function layoutConnect(f: Frame, values: Values): CardItem[] {
   // The red top bar, across the card: the wordmark on the left, the heading over the QR code, inside the safe area.
   const headerBottom = f.top + Math.max(60 * s, safe.top - f.top + 28 * s)
   items.push({ kind: 'rect', x: 0, y: 0, w: box.width, h: headerBottom, fill: RED })
-  const panelLeft = panelX + 10 * s
+  // Each column's content is centred in its column as it is cut, the navy's in the navy and the panel's in the panel,
+  // the crop-safe margin from both its edges.
+  const inset = safe.left - f.left
+  const panelLeft = panelX + inset
   const panelRoom = safe.right - panelLeft
   const panelCentre = panelLeft + panelRoom / 2
   const heading = values.qrHeading?.trim() ?? ''
@@ -373,10 +377,9 @@ function layoutConnect(f: Frame, values: Values): CardItem[] {
 
   layoutCode(f, items, values.qr?.trim() ?? '', headerBottom, panelLeft, panelRoom)
 
-  // Left side: everything centred in the navy, as in Figma.
-  const cx = (f.left + panelX) / 2 + 4 * s
-  const half = Math.min(cx - safe.left, panelX - 10 * s - cx)
-  const maxWidth = 2 * half
+  // Left side: everything centred in the navy.
+  const cx = (f.left + panelX) / 2
+  const maxWidth = panelX - f.left - 2 * inset
 
   const logoW = Math.min(200 * s, maxWidth)
   const logoH = logoW / f.logoAspect
@@ -570,15 +573,10 @@ function layoutName(f: Frame, values: Values): CardItem[] {
   const infoTop = anchor - (info.length - 1) * infoLh
   info.forEach((line, i) => emitLine(f, items, line, x, infoTop + i * infoLh, infoSize, maxWidth))
 
-  // The name: first name bold, last name regular, on one line, or two when that would shrink it a long way.
-  const firstSeg: Segment = { text: first, font: 'display', fill: NAVY }
-  const lastSeg: Segment = { text: last, font: 'displayLight', fill: NAVY }
-  const oneLine: Segment[][] = [
-    first && last
-      ? [firstSeg, { text: ' ', font: 'displayLight', fill: NAVY }, lastSeg]
-      : [first ? firstSeg : lastSeg],
-  ]
-  const twoLines: Segment[][] = [[firstSeg], [lastSeg]]
+  // The name, in one weight: on one line, or two when that would shrink it a long way.
+  const name = (text: string): Segment[] => [{ text, font: 'display', fill: NAVY }]
+  const oneLine = [name([first, last].filter(Boolean).join(' '))]
+  const twoLines = [name(first), name(last)]
   const nameBottom = info.length
     ? infoTop - infoSize * TEXT_ASCENT - 12 * s
     : anchor + nameMax * TEXT_DESCENT

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { answersNotice, hasAnswers, hasProfile, readAnswers, readProfile } from './profile'
+import {
+  answersNotice,
+  hasAnswers,
+  hasProfile,
+  heardLabels,
+  readAnswers,
+  readProfile,
+} from './profile'
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData()
@@ -155,6 +162,19 @@ describe('readAnswers', () => {
     expect(hasAnswers(alone)).toBe(true)
     const beside = readAnswers(applicationForm(application, undefined, ['dont_remember', 'news']))
     expect(beside).toMatchObject({ heardFrom: ['news'] })
+  })
+})
+
+describe('heardLabels', () => {
+  it('names what was picked in the application’s order, "Other" as what was written below it', () => {
+    const heard = (heardFrom: string[], heardFromOther: string | null = null) =>
+      heardLabels({ heardFrom, heardFromOther })
+    expect(heard(['other', 'friend'], 'A forum')).toEqual(['Someone I know', 'A forum'])
+    expect(heard(['other'])).toEqual(['Other'])
+    expect(heard(['dont_remember'])).toEqual(['I don’t remember'])
+    // A key that is no longer asked shows nowhere.
+    expect(heard(['gone', 'pauseai'])).toEqual(['PauseAI'])
+    expect(heard([])).toEqual([])
   })
 })
 

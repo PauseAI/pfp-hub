@@ -38,6 +38,12 @@ export function acceptPath(id: string): string {
 export const WELCOME_PATH = '/applications/welcome'
 
 /**
+ * "How people heard about us": the answers to the application's question counted, for admins,
+ * from Applications (the vault's item "add how did you hear about us after signup").
+ */
+export const HEARD_PATH = '/applications/heard'
+
+/**
  * "Reply by email" of a piece of feedback, from Feedback (the vault's item `let admins reply to
  * feedback by email from the hub`, Spec 1): the feedback, and the reply as it will go. `id` is the
  * feedback's.

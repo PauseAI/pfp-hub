@@ -43,11 +43,12 @@ import { listTeams, type TeamCard } from './teams'
 // local groups there are as Teams does (rule 40: `listTeams`).
 
 /**
- * Rule 54 (Spec, Terms, 1 and 2): how many members, who are in the hub, and how many signed
- * up: the members, and whoever else has a ZIP code in a state or DC and has confirmed their
- * email address. Numbers, never who. An area but the US counts by such a ZIP code.
+ * Rule 54 (Spec, Terms, 1 and 2): how many members, who are in the hub, and how many more are
+ * on the newsletter: whoever else has a ZIP code in a state or DC, has confirmed their email
+ * address and has not unsubscribed from it (since 2026-11-30; before, `signedUp`, which counted
+ * the members too). Numbers, never who. An area but the US counts by such a ZIP code.
  */
-export type Counts = { members: number; signedUp: number }
+export type Counts = { members: number; newsletter: number }
 
 /** An area's numbers: also how many local groups it has, of those the viewer may see. */
 export type AreaCounts = Counts & { groups: number }
@@ -222,11 +223,11 @@ export type MapData = {
 
 type Tally = Map<string, Counts>
 
-const NONE: Counts = { members: 0, signedUp: 0 }
+const NONE: Counts = { members: 0, newsletter: 0 }
 
 const plus = (counts: Counts, count: number, member: boolean): Counts => ({
   members: counts.members + (member ? count : 0),
-  signedUp: counts.signedUp + count,
+  newsletter: counts.newsletter + (member ? 0 : count),
 })
 
 function add(tally: Tally, key: string, count: number, member: boolean): void {
@@ -235,9 +236,10 @@ function add(tally: Tally, key: string, count: number, member: boolean): void {
 
 /**
  * Rule 54: how many members there are, in all and per state, district and town area, and how
- * many signed up, in all and per state and district. Counted is whoever is in the hub, and
- * whoever else has a ZIP code on the map and has confirmed their email address (Spec, Terms, 2:
- * the website's form takes anybody's address, so an unconfirmed one counts for nothing). A
+ * many more are on the newsletter, in all and per state and district. Counted is whoever is in
+ * the hub, and whoever else has a ZIP code on the map, has confirmed their email address (Spec,
+ * Terms, 2: the website's form takes anybody's address, so an unconfirmed one counts for
+ * nothing) and has not unsubscribed from the newsletter. A
  * member without a ZIP code on the map counts in the US's numbers alone (Spec, Terms, 1), so
  * that the US's are the states' and theirs. `zips` are the numbers per ZIP code, for what is
  * within 50 miles of a point (`countsNear`): they stay in here.
@@ -245,7 +247,9 @@ function add(tally: Tally, key: string, count: number, member: boolean): void {
 async function countPeople() {
   const rows = await prisma.user.groupBy({
     by: ['zip', 'standing'],
-    where: { OR: [IN_HUB, { zip: { not: null }, emailVerified: true }] },
+    where: {
+      OR: [IN_HUB, { zip: { not: null }, emailVerified: true, newsletterUnsubscribedAt: null }],
+    },
     _count: { _all: true },
   })
   const [states, districts, zips]: Tally[] = [new Map(), new Map(), new Map()]
@@ -279,7 +283,7 @@ function countsNear(spot: Spot, zips: Tally): Counts {
   let sum = NONE
   for (const [zip, counts] of zips) {
     if (!near(zip, spot)) continue
-    sum = { members: sum.members + counts.members, signedUp: sum.signedUp + counts.signedUp }
+    sum = { members: sum.members + counts.members, newsletter: sum.newsletter + counts.newsletter }
   }
   return sum
 }

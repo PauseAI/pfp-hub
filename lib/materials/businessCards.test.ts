@@ -25,7 +25,6 @@ import { JOIN_URL, type Values } from './templates'
 // The grotesk's bold is narrower than the serif, so the fake widths roughly follow the real faces.
 const WIDTH: Record<string, number> = {
   display: 0.5,
-  displayLight: 0.47,
   bodyLight: 0.5,
   link: 0.52,
 }
@@ -377,13 +376,39 @@ describe('cards', () => {
     expect(issues.map((i) => i.id)).toContain('card-no-qr')
   })
 
-  it('prints the name with the first name bold and the last name regular', () => {
+  it('prints the name in one weight, bold, and the title in the serif', () => {
     const { items } = layout('name', box, FILLED)
-    expect(items).toContainEqual(expect.objectContaining({ text: 'Jordan', font: 'display' }))
     expect(items).toContainEqual(
-      expect.objectContaining({ text: 'Whitfield', font: 'displayLight' }),
+      expect.objectContaining({ text: 'Jordan Whitfield', font: 'display' }),
     )
     expect(items).toContainEqual(expect.objectContaining({ text: 'Group lead', font: 'bodyLight' }))
+    const long = layout('name', box, LONG).items
+    const fonts = (text: string) =>
+      long.flatMap((i) => (i.kind === 'text' && i.text === text ? [i.font] : []))
+    expect([...fonts(LONG.firstName), ...fonts(LONG.lastName)]).toEqual(['display', 'display'])
+  })
+
+  it.each([
+    ['filled', FILLED],
+    ["the organisation's", ORG],
+    ['plain', PLAIN],
+  ])("centres each column's content on side 2 within that column, with %s details", (_, values) => {
+    const { items } = layout('connect', box, values)
+    const panel = items.find((i) => i.kind === 'rect' && i.fill === '#FFFFFF')
+    if (panel?.kind !== 'rect') throw new Error('no QR panel')
+    // The columns as they are cut: the navy from the trim to the panel, the panel from there to the trim.
+    const navyMiddle = (box.bleedPx + panel.x) / 2
+    const panelMiddle = (panel.x + box.width - box.bleedPx) / 2
+    const placed = items.flatMap((i) => {
+      const e = extent(i)
+      return e && !(i.kind === 'text' && i.text === ' ') ? [{ item: i, e }] : []
+    })
+    expect(placed.length).toBeGreaterThan(4)
+    for (const { item, e } of placed) {
+      const label = item.kind === 'text' ? item.text : item.kind
+      const middle = e.x0 < panel.x ? navyMiddle : panelMiddle
+      expect(Math.abs((e.x0 + e.x1) / 2 - middle) / box.pxPerMm, label).toBeLessThan(0.05)
+    }
   })
 
   it('prints the email once, on side 2, so it never repeats', () => {
@@ -443,9 +468,7 @@ describe('cards', () => {
 
   it('leaves out a blank title', () => {
     expect(textsOf(layout('name', box, { ...FILLED, title: '' }).items)).toEqual([
-      'Jordan',
-      ' ',
-      'Whitfield',
+      'Jordan Whitfield',
     ])
     expect(textsOf(layout('name', box, EMPTY).items)).toEqual([])
   })
@@ -462,18 +485,15 @@ describe('cards', () => {
   it('lays the preview out the same way at a smaller scale', () => {
     const small = cardBox(CARD_FORMAT, renderSize(CARD_FORMAT, { bleed: false }), 0.5)
     const { items } = layout('name', small, FILLED)
-    const name = items.find((i) => i.kind === 'text' && i.text === 'Jordan')
+    const name = items.find((i) => i.kind === 'text' && i.text === 'Jordan Whitfield')
     expect(name?.kind === 'text' && name.x).toBeGreaterThanOrEqual(SAFE_MM * small.pxPerMm)
   })
 })
 
 describe('card fonts', () => {
   // Canvas text in a face that isn't loaded is drawn in a fallback: every face is one of the two fonts.ts loads.
-  it.each(['display', 'displayLight', 'bodyLight', 'link'] as const)(
-    'draws %s text in a loaded face',
-    (font) => {
-      const css = cardFontCss(font, 10)
-      expect(css.includes(`"${SANS_FAMILY}"`) || css.includes(`"${SERIF_FAMILY}"`)).toBe(true)
-    },
-  )
+  it.each(['display', 'bodyLight', 'link'] as const)('draws %s text in a loaded face', (font) => {
+    const css = cardFontCss(font, 10)
+    expect(css.includes(`"${SANS_FAMILY}"`) || css.includes(`"${SERIF_FAMILY}"`)).toBe(true)
+  })
 })

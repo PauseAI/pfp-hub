@@ -12,6 +12,7 @@ import { dayOf, lineOf, membersLabel } from '@/lib/format'
 import {
   acceptPath,
   groupPath,
+  HEARD_PATH,
   managePath,
   profilePath,
   START_A_GROUP_SLUG,
@@ -38,7 +39,8 @@ type Action = (formData: FormData) => Promise<void>
 // has waited longest first: each with who waits and the way to its Manage, where they are read
 // and decided. What is decided leaves the list, and nothing here is undone: the past
 // applications to the hub are a page of their own (./past), from beside the title, and a
-// project's or a team's stand in its Manage.
+// project's or a team's stand in its Manage. Beside the title too, how people heard about us,
+// counted (./heard).
 export default async function ApplicationsPage() {
   const person = await requireInHub()
   const [waiting, requests, groupRequests, leads] = await Promise.all([
@@ -69,6 +71,9 @@ export default async function ApplicationsPage() {
             </Link>
             <Link href="/applications/past" className={button.tool} data-testid="past-applications">
               Past applications to the hub
+            </Link>
+            <Link href={HEARD_PATH} className={button.tool} data-testid="heard-about-us">
+              How people heard about us
             </Link>
           </div>
         }

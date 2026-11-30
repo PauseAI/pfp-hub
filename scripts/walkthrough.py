@@ -239,6 +239,7 @@ PAGES = {
         "/applications",
         "/applications/past",
         "/applications/welcome",
+        "/applications/heard",
         "/direct-links",
         "/manage",
         "/manage?kind=national_team",
@@ -670,7 +671,7 @@ MILES = re.compile(r"([\d,]+) mi\b")
 
 # The parts of the map's panel that are there, by their test ids, in the order they stand in.
 PANEL_PARTS = """(panel) => {
-    const parts = ['your-town', 'point-card', 'counts', 'signed-up', 'near-you', 'add-zip', 'map-groups-list',
+    const parts = ['your-town', 'point-card', 'counts', 'newsletter', 'near-you', 'add-zip', 'map-groups-list',
         'map-nothing', 'map-events-list', 'map-people', 'map-below', 'map-towns-list']
     return [...panel.querySelectorAll('[data-testid]')].map((part) => part.dataset.testid)
         .filter((id) => parts.includes(id))
@@ -743,14 +744,14 @@ def map_checks(w, state, path):
             assert int(miles.replace(",", "")) % 5 == 0 and miles != "0", f"{path}: {row!r}"
 
     if view == "/map":
-        # The panel, the US: its numbers, with how many signed up below, smaller (the members and the four who are
+        # The panel, the US: its numbers, with how many more are on the newsletter below, smaller (the four who are
         # not in the hub); one row to the viewer's own view, or to their ZIP code; the local groups, each with Join
         # or what the viewer is in it; the events, the online one too; the people; the states by members.
         expect(title).to_have_text("United States")
-        parts("counts", "signed-up", "add-zip" if state == "no-zip" else "near-you", "map-groups-list",
+        parts("counts", "newsletter", "add-zip" if state == "no-zip" else "near-you", "map-groups-list",
               "map-events-list", "map-people", "map-below")  # fmt: skip
         numbers((22, "members"), (4, "local groups"))
-        expect(w.tid("signed-up")).to_have_text("26 signed up")
+        expect(w.tid("newsletter")).to_have_text("4 more on our newsletter")
         expect(marks("state")).to_have_count(51)
         expect(marks("district")).to_have_count(0)
         groups, events = w.tid("map-group"), w.tid("map-event")
@@ -813,10 +814,10 @@ def map_checks(w, state, path):
     if view == "/map/nm":
         # The panel, a state: its name, the same numbers, then what is there: here one member.
         expect(title).to_have_text("New Mexico")
-        parts("counts", "signed-up", "map-nothing", "map-people", "map-below", "map-towns-list")
+        parts("counts", "newsletter", "map-nothing", "map-people", "map-below", "map-towns-list")
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States"])
         numbers((1, "member"), (0, "local groups"))
-        expect(w.tid("signed-up")).to_have_text("1 signed up")
+        expect(w.tid("newsletter")).to_have_text("0 more on our newsletter")
         expect(w.tid("map-nothing")).to_have_text("No local groups or events here yet.")
         expect(marks("district")).to_have_count(3)
         expect(w.tid("map-below").locator("h2")).to_have_text("Districts")
@@ -825,7 +826,7 @@ def map_checks(w, state, path):
         expect(w.tid("map-towns-list").get_by_test_id("map-area")).to_have_text(["AlbuquerqueMembers: 1"])
     if view == "/map/nc":
         expect(title).to_have_text("North Carolina")
-        parts("counts", "signed-up", "map-groups-list", "map-nothing", "map-people", "map-below",
+        parts("counts", "newsletter", "map-groups-list", "map-nothing", "map-people", "map-below",
               "map-towns-list")  # fmt: skip
         numbers((6, "members"), (1, "local group"))
         expect(w.tid("map-nothing")).to_have_text("No events here yet.")
@@ -850,7 +851,7 @@ def map_checks(w, state, path):
     if view == "/map/nc-11":
         # A district: no areas below it, and no towns.
         expect(title).to_have_text("NC-11")
-        parts("counts", "signed-up", "map-groups-list", "map-nothing", "map-people")
+        parts("counts", "newsletter", "map-groups-list", "map-nothing", "map-people")
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "North Carolina"])
         numbers((5, "members"), (1, "local group"))
         expect(w.tid("map-group").get_by_test_id("join")).to_have_count(1)
@@ -860,7 +861,7 @@ def map_checks(w, state, path):
         # groups there first, and where there is none "Create your local group", here alone; the events within 50
         # miles, or the nearest one, marked.
         expect(title).to_have_text("Near you")
-        parts("your-town", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people",
+        parts("your-town", "counts", "newsletter", "map-groups-list", "map-events-list", "map-people",
               "map-towns-list")  # fmt: skip
         expect(rows.first).to_contain_text("You")
         expect(rows.first).not_to_have_text(MILES)
@@ -875,7 +876,7 @@ def map_checks(w, state, path):
         if state == "accepted-nearby":
             expect(w.tid("your-town")).to_have_text("Asheville, NC")
             numbers((6, "members within 50 miles"))
-            expect(w.tid("signed-up")).to_have_text("6 signed up")
+            expect(w.tid("newsletter")).to_have_text("0 more on our newsletter")
             expect(w.tid("map-group")).to_have_count(1)
             expect(w.tid("map-group")).to_contain_text("Asheville for a Pause")
             expect(w.tid("map-group")).to_contain_text("Forming · Asheville, NC")
@@ -892,7 +893,7 @@ def map_checks(w, state, path):
     if view == "/map/places/asheville-nc":
         # A town area: its town and state; miles are from its centre here, the viewer's own too.
         expect(title).to_have_text("Asheville, NC")
-        parts("counts", "signed-up", "map-groups-list", "map-events-list", "map-people", "map-towns-list")
+        parts("counts", "newsletter", "map-groups-list", "map-events-list", "map-people", "map-towns-list")
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "North Carolina"])
         numbers((6, "members within 50 miles"))
         expect(chart.get_by_test_id("dot-asheville-nc")).to_have_attribute("aria-current", "page")
@@ -905,7 +906,7 @@ def map_checks(w, state, path):
         # its description, Join; then the other groups within 50 miles.
         expect(w.tid("group-page")).to_have_text("Asheville for a Pause")
         expect(w.tid("group-page")).to_have_attribute("href", "/teams/asheville")
-        parts("point-card", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people",
+        parts("point-card", "counts", "newsletter", "map-groups-list", "map-events-list", "map-people",
               "map-towns-list")  # fmt: skip
         card = w.tid("point-card")
         expect(card).to_contain_text("Forming · Asheville, NC")
@@ -918,7 +919,7 @@ def map_checks(w, state, path):
         # An event: title, day and time, venue, "RSVP on Luma"; then the other events within 50 miles, or the
         # nearest one.
         expect(title).to_have_text("Rally to Ban Recursive Self-Improvement")
-        parts("point-card", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people",
+        parts("point-card", "counts", "newsletter", "map-groups-list", "map-events-list", "map-people",
               "map-towns-list")  # fmt: skip
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "Washington, DC"])
         card = w.tid("point-card")
@@ -1573,6 +1574,33 @@ def manage_checks(w, state, path):
         expect(hub.get_by_test_id("reject-form")).to_have_count(1)
         expect(w.tid("member-request").get_by_test_id("accept-form")).to_have_count(1)
         expect(w.tid("own-welcome")).to_have_attribute("href", "/applications/welcome")
+        expect(w.tid("heard-about-us")).to_have_attribute("href", "/applications/heard")
+    if state == "admin" and path == "/applications/heard":
+        # How people heard about us, for admins (the vault's item "add how did you hear about us after signup",
+        # 2026-11-30): the seed's four who answered, each answer counted in the application's order, what "Other"
+        # says with who wrote it, and the one who came in through a direct link, which asks none of it.
+        expect(w.tid("answered")).to_have_text("4 people answered")
+        expect(w.tid("by-link")).to_have_text("1 came in through a direct link")
+        expect(w.tid("by-link")).to_have_attribute("href", "/direct-links")
+        expect(w.tid("heard-count")).to_have_text(
+            [
+                "Someone I know2",
+                "A protest or event1",
+                "News, a podcast or a video0",
+                "Social media1",
+                "A student group0",
+                "PauseAI1",
+                "Another organization0",
+                "Other1",
+                "I don’t remember0",
+            ]
+        )
+        other = w.tid("heard-other-answer")
+        expect(other).to_have_count(1)
+        expect(other).to_contain_text("A trading forum")
+        victor = other.get_by_role("link", name="Victor Hale")
+        expect(victor).to_have_attribute("href", re.compile(r"^/people/[\w-]+$"))
+        expect(other).to_contain_text("applied")
     if state == "admin" and path == "/applications/welcome":
         # Spec 4 and 5 there: her own text in one field, the standard text with her first name until she saves one, as
         # the email goes: from her, replies to her, its subject, the hub's greeting above the field, which is no part
@@ -2811,6 +2839,8 @@ def around(browser, width, options, shots, errors, emails):
     marcus.shot("accepted-nearby-asked-a-question")
     # "Message" on Laura's profile opens their DM, without a card.
     marcus.goto(DMS["laura"].replace("/messages/dm/", "/people/"))
+    # How she heard about us is for admins alone (2026-11-30).
+    expect(marcus.tid("heard-from")).to_have_count(0)
     marcus.tid("message-person").click()
     expect(marcus.page).to_have_url(URL + DMS["laura"])
     expect(marcus.tid("offered-card")).to_have_count(0)
@@ -3360,6 +3390,11 @@ def story(browser, width, options, shots, errors, emails):
     # then stands among the past ones as rejected.
     admin.goto("/applications/past")
     admin.shot("story-admin-past-applications")
+    # How he heard about us stands among the facts of his profile, for admins alone (2026-11-30).
+    admin.tid("past-application").filter(has_text="Victor Hale").get_by_role("link", name="Victor Hale").click()
+    expect(admin.tid("heard-from")).to_have_text("Heard about us through: Social media · A trading forum")
+    admin.shot("story-admin-profile-heard")
+    admin.goto("/applications/past")
     past = admin.tid("past-application").filter(has_text="Marcus Ellery")
     past.get_by_role("link", name="Marcus Ellery").click()
     admin.tid("take-out").locator("summary").click()
