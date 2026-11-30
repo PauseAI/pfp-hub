@@ -12,7 +12,7 @@ import {
 import { send, type SendState } from '@/app/messages/actions'
 import type { About, ChannelTask } from '@/data/messages'
 import { dueLabel, membersLabel } from '@/lib/format'
-import type { Mentionable } from '@/lib/messages'
+import { draftKey, type Mentionable } from '@/lib/messages'
 import { Icon } from '../icon'
 import { SizeCheck } from '../size-check'
 import { button } from '../ui'
@@ -57,8 +57,9 @@ const NOTICE: Record<Refusal, string> = {
   failed: 'Not sent: the hub couldn’t be reached. Try again.',
 }
 
-/** What the box held of a conversation, in this browser. */
-const draftOf = (path: string) => `pfp-hub-draft:${path}`
+/** What the box held of a conversation, in this browser, for the person signed in (`draftKey`). */
+const draftOf = (path: string) =>
+  draftKey(document.querySelector('[data-reader]')?.getAttribute('data-reader') ?? '', path)
 
 function keep(path: string, text: string) {
   try {

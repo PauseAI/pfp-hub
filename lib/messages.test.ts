@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { mentionsIn, mentionText, partsOf, readKey, readMessage, saysChannel } from './messages'
+import {
+  draftKey,
+  mentionsIn,
+  mentionText,
+  partsOf,
+  readKey,
+  readMessage,
+  saysChannel,
+} from './messages'
 
 describe('what the box held, as a message', () => {
   it('stays as it was typed: its line breaks, its empty lines and its spaces', () => {
@@ -27,6 +35,16 @@ describe('what the box held, as a message', () => {
     const started = Date.now()
     expect(readMessage(long)).toBe(long)
     expect(Date.now() - started).toBeLessThan(1000)
+  })
+})
+
+describe('what the box keeps in the browser', () => {
+  it('keeps it by the person signed in and the conversation, so that nobody else’s is ever theirs', () => {
+    expect(draftKey('laura', '/messages/dm/priya')).toBe(draftKey('laura', '/messages/dm/priya'))
+    expect(draftKey('laura', '/messages/dm/priya')).not.toBe(
+      draftKey('curtis', '/messages/dm/priya'),
+    )
+    expect(draftKey('laura', '/messages/a')).not.toBe(draftKey('laura', '/messages/b'))
   })
 })
 
