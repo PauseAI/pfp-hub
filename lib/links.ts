@@ -284,10 +284,12 @@ export function dmPath(personId: string, about?: { group: string } | { feedback:
 
 /**
  * A conversation's page with its message of this id open to edit (the prototype's Spec 10), in
- * the query, so that it works without scripts too; `path` is the page as it stands.
+ * the query, so that it works without scripts too, at the message itself, where a page without
+ * scripts then stands; `path` is the page as it stands.
  */
 export function editPath(path: string, messageId: string): string {
-  return `${path}${path.includes('?') ? '&' : '?'}edit=${encodeURIComponent(messageId)}`
+  const id = encodeURIComponent(messageId)
+  return `${path}${path.includes('?') ? '&' : '?'}edit=${id}#${id}`
 }
 
 /**

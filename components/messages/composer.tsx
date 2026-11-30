@@ -278,9 +278,13 @@ export function Composer({
               look()
             }}
             onClick={look}
-            onBlur={() => setTyped(null)}
+            // What is offered stays while the focus goes to one of it (a phone's tap may move it).
+            onBlur={(event) => {
+              if (!event.currentTarget.form?.contains(event.relatedTarget)) setTyped(null)
+            }}
             onKeyUp={(event) => {
-              if (event.key.startsWith('Arrow') && !offered.length) look()
+              // The caret moved along the text: what it stands after is looked at anew.
+              if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) look()
             }}
             onKeyDown={(event) => {
               if (offered.length > 0 && typed && !event.nativeEvent.isComposing) {

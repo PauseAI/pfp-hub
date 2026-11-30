@@ -1155,6 +1155,9 @@ function MessageItem({
   const editing = author !== null && author.id === acts.me && acts.editing === message.id
   return (
     <div
+      // Its edit's address leads to it (`editPath`): without scripts the page loads there. One
+      // pane alone has it open to edit, so that no id stands twice.
+      id={editing ? message.id : undefined}
       className={`group relative flex gap-3 px-4 hover:bg-paper-2/60 has-[details[open]]:z-20 sm:px-5 ${follows ? 'py-0.5' : 'pt-2.5 pb-1'}`}
       data-testid="message"
       data-id={message.id}
