@@ -3099,13 +3099,14 @@ def story(browser, width, options, shots, errors, emails):
     # Its writer is outside the hub, with no messaging: it is answered by email (the vault's item "let admins reply to
     # feedback by email from the hub", Spec 1 to 4), from a page with the feedback and the reply as it goes, which opens
     # with the greeting and her name and is not sent as it opened; sent, the feedback says who replied, and stays open.
+    # What the email quotes below the text the page does not repeat: the feedback stands above the form.
     first.get_by_test_id("reply-by-email").click()
     expect(admin.page).to_have_url(re.compile(r"/feedback/reply\?id="))
     expect(admin.tid("page-head")).to_contain_text("Reply to Theo Lindgren")
     expect(admin.tid("feedback-written")).to_have_text(sent)
     expect(admin.tid("email-from")).to_have_text("Renee from People for a Pause <hello@peopleforapause.org>")
     expect(admin.tid("email-subject")).to_have_text("Your feedback on the volunteer hub")
-    expect(admin.tid("email-quote")).to_contain_text(sent)
+    expect(admin.tid("email-adds")).to_have_count(0)
     reply = admin.tid("email-text")
     expect(reply).to_have_value("Hi Theo,\n\n\n\nRenee")
     admin.tid("send-reply").click()

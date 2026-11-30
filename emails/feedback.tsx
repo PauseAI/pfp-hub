@@ -50,7 +50,7 @@ const quote = {
 }
 
 /** The line above what somebody wrote, below an admin's reply to it: `day` is its `dayOf`. */
-export const wroteOn = (day: string) => `On ${day} you wrote:`
+const wroteOn = (day: string) => `On ${day} you wrote:`
 
 /**
  * To whoever sent a piece of feedback, an admin's reply (Spec 2 of the vault's item `let admins
