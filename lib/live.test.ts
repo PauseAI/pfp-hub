@@ -3,6 +3,7 @@ import {
   BEAT,
   changedSince,
   connection,
+  endAll,
   gone,
   HELD_AT_MOST,
   heldOpen,
@@ -154,14 +155,40 @@ describe('the signal: what a connection says', () => {
     )
   })
 
-  it('says gone to whoever gets no signal, and to one connection too many', async () => {
+  it('says gone to whoever gets no signal, and nothing to one connection too many, which ends at once', async () => {
     expect(await gone().text()).toBe(`${GONE}\n\n`)
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
     for (let held = 0; held < HELD_AT_MOST; held++) {
       connection('ann', ['one'], Date.now(), new AbortController().signal)
     }
     const refused = connection('ann', ['one'], Date.now(), new AbortController().signal)
-    expect(await refused.text()).toBe(`${GONE}\n\n`)
+    expect(await refused.text()).toBe('')
+    expect(warned).toHaveBeenCalledWith('[live] refused: one person holds too many open')
     expect(heldOpen()).toBe(HELD_AT_MOST)
+    // Somebody else is not held back by it.
+    const other = connection('bob', ['one'], Date.now(), new AbortController().signal)
+    expect(await said(other.body!.getReader(), 1)).toEqual([BEATS])
+  })
+
+  it('lets go of every connection at once when the hub is told to stop', async () => {
+    const answers = ['ann', 'ann', 'bob'].map((person) =>
+      connection(person, ['one'], Date.now(), new AbortController().signal),
+    )
+    expect(heldOpen()).toBe(3)
+    endAll('the hub stops')
+    expect(heldOpen()).toBe(0)
+    for (const answer of answers) {
+      expect(await said(answer.body!.getReader(), Infinity)).toEqual([BEATS, 'END'])
+    }
+    expect(console.log).toHaveBeenLastCalledWith('[live] closed after 0 s: the hub stops; 0 open')
+    // Nothing is left to end, or to tell.
+    endAll('the hub stops')
+    signal('one')
+    expect(console.log).toHaveBeenCalledTimes(3)
+  })
+
+  it('lets a connection go well inside the fifteen minutes a proxy gives a response', () => {
+    expect(LIFETIME).toBeLessThanOrEqual(12 * 60_000)
+    expect(BEAT).toBeLessThanOrEqual(30_000)
   })
 })

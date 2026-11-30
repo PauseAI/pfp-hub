@@ -15,7 +15,7 @@ import { useEffect, useRef } from 'react'
 const SPACING = 1000
 /** The hub says something every 20 seconds: a connection silent for longer than this is none. */
 const QUIET = 50_000
-/** A connection that ended is opened again after this long, twice as long with every try, up to `most`. */
+/** A connection that ended is opened again after this long or up to twice that, twice as long with every try, up to `most`. */
 const RETRY = { first: 500, most: 30_000 }
 
 /**
@@ -31,7 +31,7 @@ export function LiveSignal({ open, renderedAt }: { open: string | null; rendered
 
   useEffect(() => {
     let source: EventSource | null = null
-    // The hub answered that this page gets no signal: signed out, or without messaging.
+    // The hub answered `gone`: this page gets no signal (signed out, or without messaging).
     let over = false
     let heard = Date.now()
     let tries = 0
@@ -75,12 +75,16 @@ export function LiveSignal({ open, renderedAt }: { open: string | null; rendered
         over = true
         opened.close()
       })
-      // It ended: the hub lets every connection go after some minutes, a deploy cuts them all,
-      // and networks drop. The browser's own reconnecting gives up on some answers; this does not.
+      // It ended: the hub lets every connection go after ten minutes, a deploy cuts them all,
+      // networks drop, and one too many of a person is answered with nothing. The browser's
+      // own reconnecting gives up on some answers; this does not.
       opened.onerror = () => {
         opened.close()
         if (over || again) return
-        again = window.setTimeout(connect, Math.min(RETRY.most, RETRY.first * 2 ** tries))
+        // Up to twice as long, by chance: a deploy ends every page's connection at one moment,
+        // and they should not all come back at one.
+        const wait = Math.min(RETRY.most, RETRY.first * 2 ** tries) * (1 + Math.random())
+        again = window.setTimeout(connect, wait)
         tries += 1
       }
     }

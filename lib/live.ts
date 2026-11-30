@@ -8,7 +8,8 @@
 // The connection is server-sent events. It says `changed`; `beat`, every `BEAT`, so that data
 // flows and the page knows the connection is alive; and `gone`, to whoever gets no signal,
 // after which the page stops asking. The hub lets each connection go after `LIFETIME`, and the
-// page opens the next: no connection outlives what a proxy in front of the hub allows.
+// page opens the next: no connection outlives what the proxy in front of the hub allows, and
+// none whose browser vanished without a word is held longer than that (README, Messaging, 7).
 //
 // One server process (Spec 28): a second one would not hear what the first is told. README,
 // Messaging, says what it would need.
@@ -21,6 +22,8 @@ type Live = {
   listeners: Map<Topic, Set<Listener>>
   /** How many connections each person holds open. */
   held: Map<string, number>
+  /** What ends each connection that is open. */
+  ends: Set<(why: string) => void>
   /** When something last changed in a topic. */
   changed: Map<Topic, number>
   /** When this process began to keep `changed`: of what was before, it knows nothing. */
@@ -33,12 +36,17 @@ const globalForLive = globalThis as unknown as { live?: Live }
 const live = (globalForLive.live ??= {
   listeners: new Map(),
   held: new Map(),
+  ends: new Set(),
   changed: new Map(),
   since: Date.now(),
 })
 
-/** What one person holds open at most: a browser with a dozen tabs. Another one is refused. */
-export const HELD_AT_MOST = 12
+/**
+ * What one person holds open at most: a dozen tabs, and what a phone that changes networks
+ * leaves behind, which the hub may hold until its time is up. One more is answered with
+ * nothing, and its page asks again later.
+ */
+export const HELD_AT_MOST = 20
 
 /** Says that something changed in `topic`: whoever listens for it hears so at once. */
 export function signal(topic: Topic): void {
@@ -54,8 +62,8 @@ export function signal(topic: Topic): void {
 
 /**
  * Listens for a change in any of `topics`, as one connection of the person with `personId`.
- * Answers with what ends it, which is to be called once; null where the person holds
- * `HELD_AT_MOST` open already.
+ * Answers with what ends it, which is to be called once; null, listening for nothing, where
+ * the person holds `HELD_AT_MOST` open already.
  */
 export function listen(personId: string, topics: Topic[], listener: Listener): (() => void) | null {
   const held = live.held.get(personId) ?? 0
@@ -96,8 +104,12 @@ export function heldOpen(): number {
 
 /** How often a connection says that it is there: well inside the minutes a proxy lets one stay silent. */
 export const BEAT = 20_000
-/** How long the hub holds a connection before it lets it go. */
-export const LIFETIME = 20 * 60_000
+/**
+ * How long the hub holds a connection before it lets it go: well inside the 15 minutes after
+ * which Railway's proxy cuts a response, to the second, whatever flows over it (measured
+ * 2026-11-30).
+ */
+export const LIFETIME = 10 * 60_000
 
 const HEADERS = {
   'Content-Type': 'text/event-stream; charset=utf-8',
@@ -119,7 +131,9 @@ export function gone(): Response {
  * whenever something changes in one of `topics`, until the browser goes (`left`) or its time is
  * up. Its first word says whether anything changed since `since`, the moment the page was
  * rendered at: what the page missed between its render and now, or while its connection was
- * away.
+ * away. One connection too many of a person (`HELD_AT_MOST`) says nothing and ends at once:
+ * the page asks again, less and less often, and shows what is new when its tab comes to the
+ * front.
  */
 export function connection(
   personId: string,
@@ -142,7 +156,6 @@ export function connection(
       const stop = listen(personId, topics, () => say('changed'))
       if (!stop) {
         console.warn('[live] refused: one person holds too many open')
-        controller.enqueue(word('gone'))
         controller.close()
         return
       }
@@ -151,6 +164,7 @@ export function connection(
       end = (why) => {
         if (ended) return
         ended = true
+        live.ends.delete(end)
         stop()
         clearInterval(beat)
         clearTimeout(life)
@@ -162,6 +176,7 @@ export function connection(
         const seconds = Math.round((Date.now() - began) / 1000)
         console.log(`[live] closed after ${seconds} s: ${why}; ${heldOpen()} open`)
       }
+      live.ends.add(end)
       left.addEventListener('abort', () => end('the browser went'))
       say(changedSince(topics, since) ? 'changed' : 'beat')
     },
@@ -172,10 +187,22 @@ export function connection(
   return new Response(stream, { headers: HEADERS })
 }
 
+/**
+ * Ends every connection the hub holds, when the process is told to stop (instrumentation.ts).
+ * A deploy starts the new process first and lets this one live on for some 20 seconds: what
+ * is written from then on is written by the new one, which tells its own listeners alone. So
+ * that no page waits those seconds out on a process that hears nothing, each is let go at
+ * once, and opens its next connection on the new process (README, Messaging, 7).
+ */
+export function endAll(why: string): void {
+  for (const end of [...live.ends]) end(why)
+}
+
 /** For the tests: nobody listens, nothing has changed, and the process begins at `since`. */
 export function resetLive(since = Date.now()): void {
   live.listeners.clear()
   live.held.clear()
+  live.ends.clear()
   live.changed.clear()
   live.since = since
 }

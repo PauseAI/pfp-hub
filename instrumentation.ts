@@ -20,6 +20,11 @@ export async function register() {
         .catch((error: unknown) => console.error('[hub] deleting what the rejected wrote', error))
     void forget()
     setInterval(forget, HOUR)
+    // Told to stop (a deploy, some seconds after the new process took over), the hub lets go of
+    // the connections of Messages' signal at once: their pages open the next on the new process
+    // (lib/live.ts, `endAll`). Next's own handler stops the server after it.
+    const { endAll } = await import('./lib/live')
+    process.once('SIGTERM', () => endAll('the hub stops'))
     if (env.HUB_LIVE) {
       // Welcomes, once an hour, those whom `join` left over the cap or whose mail failed.
       const { welcomeEveryone } = await import('./lib/welcome')
