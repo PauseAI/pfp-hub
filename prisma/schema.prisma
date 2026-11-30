@@ -192,7 +192,7 @@ model User {
   progress         StepProgress[]
   feedback         Feedback[]
   resolvedFeedback Feedback[]     @relation("FeedbackResolver")
-  repliedFeedback  Feedback[]     @relation("FeedbackReplier")
+  feedbackReplies  FeedbackReply[]
   requests         Request[]      @relation("RequestUser")
   sentRequests     Request[]      @relation("RequestSender")
   namedInRequests  Request[]      @relation("RequestLead")
@@ -661,17 +661,33 @@ model Feedback {
   /// before, and once that admin's account is deleted.
   resolvedById String?       @map("resolved_by_id")
   resolvedBy   User?         @relation("FeedbackResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
-  /// When an admin last replied to it by email (the vault's item `let admins reply to feedback by
-  /// email from the hub`, Spec 3): the last reply alone, without its text; none before.
-  repliedAt    DateTime?     @map("replied_at") @db.Timestamptz(3)
-  /// The admin who replied last; none before, and once that admin's account is deleted.
-  repliedById  String?       @map("replied_by_id")
-  repliedBy    User?         @relation("FeedbackReplier", fields: [repliedById], references: [id], onDelete: SetNull)
+  /// The replies an admin sent to it by email, each with its text (`FeedbackReply`).
+  replies      FeedbackReply[]
   /// The DM's message of an admin that answers it ("Reply in a DM": M 10).
   answers      Message[]     @relation("AboutFeedback")
 
   @@index([userId, createdAt])
   @@map("feedback")
+}
+
+/// A reply an admin sent to a piece of feedback by email (the vault's item `let admins reply to
+/// feedback by email from the hub`, Spec 7): who sent it, when, and its text as it went, written
+/// once its email was handed over. Its id is its form's key, so that a form sent twice is one
+/// reply. It goes with its feedback, which goes with its writer.
+model FeedbackReply {
+  id         String   @id
+  feedbackId String   @map("feedback_id")
+  feedback   Feedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  /// The admin who sent it; none once that admin's account is deleted.
+  authorId   String?  @map("author_id")
+  author     User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  /// As the admin sent it, greeting and name included, without what the email quotes below it.
+  /// None of a reply from before the hub kept the texts (until 2026-11-30).
+  text       String?
+  sentAt     DateTime @default(now()) @map("sent_at") @db.Timestamptz(3)
+
+  @@index([feedbackId, sentAt])
+  @@map("feedback_replies")
 }
 
 /// The Resources page (Spec 14.5): its sections, each a card, in their order. Admins add,

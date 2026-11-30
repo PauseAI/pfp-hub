@@ -94,9 +94,11 @@ import type { Person } from './people'
  *     in 24 hours; admins alone read it, with who sent it (data/feedback.ts), count what is
  *     open, and mark it resolved, which sets it apart from what is open, with who resolved it,
  *     or open again, and answer it in a DM where its writer has messaging (62); where they do
- *     not, as `writesTo` has it, an admin replies to it by email, as themselves, and the feedback
- *     keeps who replied last and when, not what (since 2026-11-30; the vault's item "let admins
- *     reply to feedback by email from the hub").
+ *     not, as `writesTo` has it, an admin replies to it by email, as themselves, and the hub
+ *     keeps each reply, once its email went: who sent it, when, and what it said, which the
+ *     admins read with the feedback (since 2026-11-30; the vault's item "let admins reply to
+ *     feedback by email from the hub"). That an admin answered it in a DM, who and when, the
+ *     admins who have messaging read there too, and nothing of what the DM says (57).
  * 19. The lead of a group and admins remove a member of a project or a team (of a local
  *     community, admins alone: 39): the membership ends as if there had been none, and whoever
  *     was removed may apply, or join, again. An admin removes anyone, themselves included;
@@ -366,7 +368,9 @@ import type { Person } from './people'
  * 57. A direct message (DM) is between two people (M 5): any two who have messaging (55), and
  *     two people have one, which begins with its first message. It is read by its two people
  *     and by nobody else: no function of data/ gives it to anybody else, an admin included, and
- *     no page shows it to anybody else. When one of them has no messaging any more (taken out
+ *     no page shows it to anybody else. One thing of it the admins who have messaging read: that
+ *     an admin answered a piece of feedback in one, who and when, never a word of it (18;
+ *     `feedbackAnswers`). When one of them has no messaging any more (taken out
  *     of the hub, or the switch), the other still reads it and writes there no more, and nobody
  *     is offered a DM with someone who has none. It goes with either of them, the other's half
  *     too, from history as well (20; M 6).

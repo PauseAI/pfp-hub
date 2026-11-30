@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Replies } from '@/components/feedback-replies'
 import { HubFrame } from '@/components/hub-frame'
 import { Crumb, Empty, PageHead, button, quietAction, textLink } from '@/components/ui'
 import { listFeedback } from '@/data/feedback'
@@ -30,7 +31,9 @@ type Feedback = NonNullable<Awaited<ReturnType<typeof listFeedback>>>['open'][nu
 // 31.2; its prototype's Spec 18 and Uncertain choice 36, screens 25 and 26): the DM with them,
 // whose first message carries the feedback as its card. On every other one, also of somebody
 // outside the hub, "Reply by email" (the vault's item `let admins reply to feedback by email
-// from the hub`, Spec 1, 3 and 4), with who replied by email last and when. Neither resolves it.
+// from the hub`, Spec 1 and 4). Neither resolves it. Under what was written, its replies in the
+// order they went (`Replies`; Spec 7 and 8 there): each by email a line that opens to its text,
+// and an answer in a DM a line alone.
 export default async function FeedbackPage() {
   const person = await requireInHub()
   const feedback = await listFeedback(person)
@@ -67,11 +70,11 @@ export default async function FeedbackPage() {
 }
 
 /**
- * One feedback, with its one way to reply, "Reply in a DM" where its writer has messaging, else
- * "Reply by email", and Resolve while it is open, Reopen once it is resolved.
+ * One feedback, with its replies so far, its one way to reply, "Reply in a DM" where its writer
+ * has messaging, else "Reply by email", and Resolve while it is open, Reopen once it is resolved.
  */
 function Item({ feedback }: { feedback: Feedback }) {
-  const { id, kind, text, page, createdAt, resolvedAt, resolvedBy, user, dm } = feedback
+  const { id, kind, text, page, createdAt, resolvedAt, resolvedBy, user, dm, replies } = feedback
   return (
     <li className="panel px-4 py-3" data-testid="feedback-item">
       {kind && (
@@ -96,17 +99,13 @@ function Item({ feedback }: { feedback: Feedback }) {
             </span>
           </>
         )}
-        {feedback.repliedAt && (
-          <>
-            {' '}
-            <span className="whitespace-nowrap" data-testid="replied-on">
-              · replied by email {dayOf(feedback.repliedAt)}
-              {feedback.repliedBy && ` by ${feedback.repliedBy.name || feedback.repliedBy.email}`}
-            </span>
-          </>
-        )}
       </p>
       <p className="mt-2 whitespace-pre-line">{text}</p>
+      {replies.length > 0 && (
+        <div className="mt-2">
+          <Replies replies={replies} />
+        </div>
+      )}
       <form
         action={resolvedAt ? reopenFeedback : resolveFeedback}
         className="mt-3 flex flex-wrap gap-2"

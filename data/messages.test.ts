@@ -34,6 +34,7 @@ import {
   deleteMessage,
   dueEmails,
   editMessage,
+  feedbackAnswers,
   getChannel,
   getDiscussion,
   getDm,
@@ -600,6 +601,9 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
       countUnread: (person, id) => countUnread(person, id),
       // The count of M 32.5: numbers alone.
       weeklyUse: () => weeklyUse(),
+      // That an admin answered a piece of feedback in a DM, who and when (rule 18), is all that
+      // anybody else has of a DM: data/rules.test.ts holds that it says nothing of what was written.
+      feedbackAnswers: (person, id) => feedbackAnswers(person, [id]),
     }
     // The test knows every function of data/messages.ts.
     const exported = Object.entries(messaging)

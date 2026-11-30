@@ -80,9 +80,10 @@ import {
 import { getMap } from './map'
 import {
   countUnread,
-  getChannel,
   deleteMessage,
   editMessage,
+  feedbackAnswers,
+  getChannel,
   getDiscussion,
   getDm,
   getEmailSettings,
@@ -260,7 +261,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     },
     noteReply: async (person) => {
       const sent = await prisma.feedback.findFirstOrThrow()
-      return noteReply(person, sent.id)
+      return noteReply(person, sent.id, '0b7e4a9e-2d1c-4f7a-9a51-3c6d2f1e8b40', 'Mine')
     },
     // The feedback the applicant sent: one to resolve.
     setFeedbackResolved: async (person) => {
@@ -471,6 +472,11 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     },
     getDiscussion: (person) => getDiscussion(person, ownTaskId),
     countUnread: (person) => countUnread(person),
+    // Who answered the applicant's feedback in a DM (rules 18 and 62).
+    feedbackAnswers: async (person) => {
+      const sent = await prisma.feedback.findFirstOrThrow()
+      return feedbackAnswers(person, [sent.id])
+    },
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
   // answers until they are sent (9), the feedback button (18), the way in (23 to 25), and the

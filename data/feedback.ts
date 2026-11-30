@@ -1,13 +1,16 @@
+import { Prisma } from '@/generated/prisma/client'
 import { FEEDBACK_PER_DAY, type FeedbackContent } from '@/lib/feedback'
+import { feedbackAnswers, type FeedbackAnswer } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { isAdmin, writesTo } from './rules'
 
 // The feedback button (rule 18): anyone signed in sends, in the hub or before it (the project
 // ",create hub v2", Spec 6); admins alone read it, and since 2026-11-29 resolve it, which keeps
-// who did, and count what is open; since 2026-11-30 they reply to it by email, which keeps who
-// replied last and when, once the email went (the vault's item `let admins reply to feedback by
-// email from the hub`).
+// who did, and count what is open; since 2026-11-30 they reply to it by email, and each reply is
+// kept, once its email went: who sent it, when, and its text (the vault's item `let admins reply
+// to feedback by email from the hub`, Spec 7); and they read who answered it in a DM, and when
+// (Spec 8 there), which is messaging's to say (`feedbackAnswers`).
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -36,16 +39,44 @@ const SHOWN = {
   resolvedAt: true,
   user: { select: { id: true, name: true, email: true, standing: true, isAdmin: true } },
   resolvedBy: { select: { name: true, email: true } },
-  repliedAt: true,
-  repliedBy: { select: { name: true, email: true } },
+  replies: {
+    orderBy: { sentAt: 'asc' },
+    select: { text: true, sentAt: true, author: { select: { name: true, email: true } } },
+  },
 } as const
+
+/**
+ * A reply to a piece of feedback as Feedback shows it: by email, with its text as it went (none
+ * of one from before the hub kept the texts) and who sent it (nobody once that admin's account
+ * is deleted), or in a DM, whose words are its two people's (rule 57).
+ */
+export type Reply =
+  | { how: 'email'; by: string | null; at: Date; text: string | null }
+  | { how: 'dm'; by: string; at: Date }
+
+type Sent = { text: string | null; sentAt: Date; author: { name: string; email: string } | null }
+
+/** A feedback's replies by email and its answers in a DM as one list, in the order they went. */
+function repliesOf(sent: Sent[], inDms: FeedbackAnswer[]): Reply[] {
+  const replies: Reply[] = [
+    ...sent.map(({ text, sentAt, author }) => ({
+      how: 'email' as const,
+      by: author && (author.name || author.email),
+      at: sentAt,
+      text,
+    })),
+    ...inDms.map(({ by, at }) => ({ how: 'dm' as const, by, at })),
+  ]
+  return replies.sort((a, b) => a.at.getTime() - b.at.getTime())
+}
 
 /**
  * Rule 18: every feedback, with who sent it: what is open, newest first, and what an admin
  * resolved, the last resolved first, with who resolved it (nobody on what was resolved before
- * that was recorded, or by an account deleted since), who replied to it by email last and when,
- * and whether the admin answers it in a DM with its writer (`dm`: both have messaging, rule 62;
- * "Reply in a DM"), or else by email ("Reply by email"). Null for anybody
+ * that was recorded, or by an account deleted since), its replies in the order they went
+ * (`replies`: each by email with its text, and, for an admin who has messaging, who answered it
+ * in a DM and when), and whether the admin answers it in a DM with its writer (`dm`: both have
+ * messaging, rule 62; "Reply in a DM"), or else by email ("Reply by email"). Null for anybody
  * but admins.
  */
 export async function listFeedback(person: Person) {
@@ -62,9 +93,16 @@ export async function listFeedback(person: Person) {
       select: SHOWN,
     }),
   ])
-  const answered = (list: typeof open) =>
-    list.map((one) => ({ ...one, dm: writesTo(person, one.user) }))
-  return { open: answered(open), resolved: answered(resolved) }
+  // Who answered which in a DM is messaging's to say, and nothing to whoever has none (rule 62).
+  const ids = [...open, ...resolved].map(({ id }) => id)
+  const inDms = (await feedbackAnswers(person, ids)) ?? {}
+  const shown = (list: typeof open) =>
+    list.map(({ replies, ...one }) => ({
+      ...one,
+      dm: writesTo(person, one.user),
+      replies: repliesOf(replies, inDms[one.id] ?? []),
+    }))
+  return { open: shown(open), resolved: shown(resolved) }
 }
 
 /** What the reply to a piece of feedback needs: whom it goes to, and what they wrote, when. */
@@ -78,7 +116,7 @@ export type FeedbackReply = {
  * Rule 18: what an admin's reply by email to a piece of feedback needs (the vault's item `let
  * admins reply to feedback by email from the hub`, Spec 2): whom it goes to, and what they
  * wrote, when. Null for anybody but admins, a feedback that is not there, and one they answer
- * in a DM (`writesTo`: "Reply in a DM", Spec 4 there). It notes nothing: `noteReply` does, once
+ * in a DM (`writesTo`: "Reply in a DM", Spec 4 there). It keeps nothing: `noteReply` does, once
  * the email was handed over.
  */
 export async function feedbackToReply(person: Person, id: string): Promise<FeedbackReply | null> {
@@ -94,17 +132,32 @@ export async function feedbackToReply(person: Person, id: string): Promise<Feedb
 
 /**
  * Rule 18: an admin replied to a piece of feedback by email, now, its email handed over
- * (`feedbackToReply` said whom to): it keeps that they did, the last reply alone, without its
- * text, and resolves nothing (Spec 3 there). False, changing nothing, for anybody but admins
- * and a feedback that is gone meanwhile, with its writer's account.
+ * (`feedbackToReply` said whom to): it keeps the reply, who sent it, when, and `text` as it went
+ * (Spec 7 there), and resolves nothing. `key` is its form's, a UUID (`readKey`), and the reply's
+ * id: a form that arrives twice, whose email Resend sends once under the same key, is one
+ * reply. False, changing nothing, for anybody but admins and a feedback that is gone meanwhile,
+ * with its writer's account.
  */
-export async function noteReply(person: Person, id: string): Promise<boolean> {
+export async function noteReply(
+  person: Person,
+  id: string,
+  key: string,
+  text: string,
+): Promise<boolean> {
   if (!isAdmin(person)) return false
-  const { count } = await prisma.feedback.updateMany({
-    where: { id },
-    data: { repliedAt: new Date(), repliedById: person.id },
-  })
-  return count > 0
+  try {
+    await prisma.feedbackReply.createMany({
+      data: [{ id: key, feedbackId: id, authorId: person.id, text }],
+      skipDuplicates: true,
+    })
+    return true
+  } catch (error) {
+    // P2003: the feedback is gone.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+      return false
+    }
+    throw error
+  }
 }
 
 /**

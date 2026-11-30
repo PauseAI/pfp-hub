@@ -1349,6 +1349,40 @@ export async function countUnread(
   ).length
 }
 
+/** That an admin answered a piece of feedback in a DM: who, and when. Never what the DM says. */
+export type FeedbackAnswer = { by: string; at: Date }
+
+/**
+ * Rules 18, 57 and 62 (the vault's item `let admins reply to feedback by email from the hub`,
+ * Spec 8): of each of these pieces of feedback, by its id, who answered it in a DM and when, the
+ * oldest first: the message that carries the feedback as its card ("Reply in a DM", rule 60).
+ * It is what Feedback's line "<name> replied in a DM <day>" says, to the admins who have
+ * messaging, and all that anybody but the DM's two people has of it: no word of the DM. A
+ * message that was deleted leaves no line, nor one whose author's account is gone, which it
+ * went with. Null for anybody but an admin, and without messaging (rule 55).
+ */
+export async function feedbackAnswers(
+  person: Person,
+  feedbackIds: string[],
+): Promise<Record<string, FeedbackAnswer[]> | null> {
+  if (!hasMessaging(person) || !person.isAdmin) return null
+  const answers = await prisma.message.findMany({
+    where: { aboutFeedbackId: { in: feedbackIds }, authorId: { not: null } },
+    orderBy: { createdAt: 'asc' },
+    select: {
+      aboutFeedbackId: true,
+      createdAt: true,
+      author: { select: { name: true, email: true } },
+    },
+  })
+  const of: Record<string, FeedbackAnswer[]> = {}
+  for (const { aboutFeedbackId, createdAt, author } of answers) {
+    if (!aboutFeedbackId || !author) continue
+    ;(of[aboutFeedbackId] ??= []).push({ by: author.name || author.email, at: createdAt })
+  }
+  return of
+}
+
 /**
  * Rule 57: the DM of the person with the person whose id this is, with its newest messages, or
  * those from the message `from` on (M 13), and up to when it counts as read for them (M 7,

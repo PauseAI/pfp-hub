@@ -85,8 +85,8 @@ export function ownAccount(person: Person) {
 
 /**
  * For the command: deletes the person's row, and with it (the schema's cascades) their
- * applications and memberships, step progress, feedback, sessions, sign-in links, linked
- * accounts, the pages they opened, what they wrote in Messages and how far they read it, their
+ * applications and memberships, step progress, feedback with what an admin replied to it by
+ * email, sessions, sign-in links, linked accounts, the pages they opened, what they wrote in Messages and how far they read it, their
  * reactions, whom their messages mentioned and the mentions of them, the hub's lines that name
  * them, and their direct messages whole, the other person's half too (the vault's project
  * ",implement messaging in the hub", Spec 6); a message of theirs that somebody else answered in
