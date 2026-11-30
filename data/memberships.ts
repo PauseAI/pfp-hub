@@ -576,14 +576,20 @@ export async function decide(
  * Rule 13: undoes the decision on an application: it waits again, and an accepted person is
  * a member no more, and their Discord role ends (the caller's `syncRolesLogged`). Nothing is
  * emailed. Returns the group and whose application it is; null, changing nothing, for anybody but its lead and admins, for an application that
- * waits, and for the lead's own membership.
+ * waits, for the lead's own membership, and in what is joined with one click, where nothing
+ * waits (since 2026-11-30, when the quests that took applications stopped: Manage shows what
+ * they had, without Undo).
  */
 export async function undoDecision(
   person: Person,
   membershipId: string,
 ): Promise<{ kind: GroupKind; slug: string; userId: string } | null> {
   const membership = await prisma.membership.findFirst({
-    where: { id: membershipId, status: { in: ['member', 'rejected'] }, group: managedBy(person) },
+    where: {
+      id: membershipId,
+      status: { in: ['member', 'rejected'] },
+      group: { ...managedBy(person), byApplication: true },
+    },
     select: {
       userId: true,
       groupId: true,

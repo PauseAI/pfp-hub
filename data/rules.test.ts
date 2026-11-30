@@ -1835,6 +1835,20 @@ describe('rule 13: the lead of a group and admins decide its applications', () =
       { status: 'rejected' },
     ])
   })
+
+  it('undoes nothing in what is joined with one click, which keeps its applications to read', async () => {
+    // The quests that took applications, since 2026-11-30: what was decided there stands.
+    await prisma.group.update({ where: { id: stream.id }, data: { byApplication: false } })
+    for (const person of [lead, admin]) {
+      expect(await undoDecision(person, await idOf(member))).toBeNull()
+      expect(await undoDecision(person, await idOf(rejected))).toBeNull()
+    }
+    expect(await listApplications(lead, stream.id)).toMatchObject([
+      { status: 'member', applicationText: 'I would like to help' },
+      { status: 'pending', applicationText: 'Please let me in' },
+      { status: 'rejected' },
+    ])
+  })
 })
 
 describe('rule 14: a hidden group is for those who manage it only', () => {

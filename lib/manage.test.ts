@@ -86,10 +86,17 @@ describe('readContent', () => {
       questions: 'Where would your group be?\nA public profile (optional)',
     })
     // What anybody joins takes no application, so it asks nothing: a local group, forming or
-    // established, among it (since 2026-11-28).
+    // established, among it (since 2026-11-28). A project says what it expects all the same, as
+    // its page shows that whatever its way in (since 2026-11-30, when the quests that took
+    // applications came to be joined with one click).
     for (const group of [OPEN_QUEST, COMMUNITY, LOCAL_GROUP, added('collab', true)]) {
-      expect(fieldsOf(group)).not.toContain('expectations')
       expect(fieldsOf(group)).not.toContain('questions')
+    }
+    for (const group of [COMMUNITY, LOCAL_GROUP]) {
+      expect(fieldsOf(group)).not.toContain('expectations')
+    }
+    for (const group of [OPEN_QUEST, added('collab', true)]) {
+      expect(fieldsOf(group)).toContain('expectations')
     }
     for (const group of [QUEST, NATIONAL_TEAM]) {
       expect(fieldsOf(group)).toContain('expectations')
