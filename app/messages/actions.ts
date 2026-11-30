@@ -40,9 +40,12 @@ async function goBack(formData: FormData): Promise<void> {
 /**
  * What the box says after Send: nothing, or why its message was not sent, with the text, which
  * stays in the box: `ended`, its project has ended meanwhile; `gone`, the person may no longer
- * write there; `minute` and `day`, a limit of M 14.
+ * write there; `minute`, `day` and `long`, a limit of M 14.
  */
-export type SendState = { refused: 'ended' | 'gone' | 'minute' | 'day'; text: string } | null
+export type SendState = {
+  refused: 'ended' | 'gone' | 'minute' | 'day' | 'long'
+  text: string
+} | null
 
 /**
  * Send, of a conversation's box or a thread's (components/messages/composer.tsx), or of a task's
@@ -96,9 +99,9 @@ export async function send(_: SendState, formData: FormData): Promise<SendState>
 /**
  * What an edit's form says after Save: nothing, or why it was not saved, with the text, which
  * stays in the form: `ended`, its project has ended meanwhile; `gone`, the person may no longer
- * write there.
+ * write there; `minute` and `long`, a limit of M 14.
  */
-export type EditState = { refused: 'ended' | 'gone'; text: string } | null
+export type EditState = { refused: 'ended' | 'gone' | 'minute' | 'long'; text: string } | null
 
 /**
  * Save, of a message's edit (components/messages/edit.tsx): the person's own message `message`

@@ -216,6 +216,8 @@ model User {
   messageEmails    MessageEmail[]
   emailed          Emailed[]
   emailState       EmailState?
+  /// What they did in messaging in the last minute, for its limit (M 14).
+  messageActs      MessageAct[]
 
   @@map("users")
 }
@@ -892,6 +894,21 @@ model Reaction {
   @@id([messageId, userId, emoji])
   @@index([userId])
   @@map("reactions")
+}
+
+/// What a person did in messaging that its limit of a minute counts (M 14; `LIMITS` in
+/// data/messages.ts): a row each time they sent a message, edited one, or put on or took off a
+/// reaction, each of which `history` records whole. A message deleted since still counts. A row
+/// older than a minute counts for nothing, and their next one takes it away. Not recorded in
+/// `history` itself, which the limit is to keep from being filled; it goes with them.
+model MessageAct {
+  id     BigInt   @id @default(autoincrement())
+  userId String   @map("user_id")
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  at     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, at])
+  @@map("message_acts")
 }
 
 /// What changed in the hub, and when: a row for every row that was added, changed or removed

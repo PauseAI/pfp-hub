@@ -10,9 +10,11 @@ import { personTopic, signal } from '@/lib/live'
 import { timeZoneOf } from '@/lib/map'
 import {
   EMAIL_DEFAULTS,
+  firstOf,
   mentionsIn,
   mentionText,
   saysChannel,
+  tooLong,
   type EmailLine,
   type Frequency,
   type Mentionable,
@@ -726,7 +728,8 @@ async function unreadReplies(person: Person, roots: string[]): Promise<Map<strin
 
 /**
  * How much of a message a list shows, at most: its row and a thread's card show a line or two
- * of it, and a message may be a megabyte long, which every page of Messages would else carry.
+ * of it, and a message may be 40,000 characters long (M 14; one sent before 2026-11-30 a
+ * megabyte), which every page of Messages would else carry.
  */
 const PREVIEWED = 200
 
@@ -1498,14 +1501,16 @@ async function cardOf(
 /**
  * What came of a message that was sent: `sent` (also one that had come before, and is stored
  * once: M 14), `ended` in a project that has ended (M 4.5), `minute` and `day` where one of the
- * limits of M 14 refuses it, and null where the person may not write there (rules 55 to 57).
- * Nothing but `sent` stores anything.
+ * limits of M 14 refuses it, `long` where it has more than `LONGEST` characters (M 14), and null
+ * where the person may not write there (rules 55 to 57). Nothing but `sent` stores anything.
  */
-export type Sent = 'sent' | 'ended' | 'minute' | 'day' | null
+export type Sent = 'sent' | 'ended' | 'minute' | 'day' | 'long' | null
 
 /**
- * M 14: what one person sends at most, which nobody meets in normal use: messages in a minute,
- * and DMs begun in a day. Both are counted in the database.
+ * M 14: what one person does at most, which nobody meets in normal use: in a minute, messages
+ * sent, edits and reactions together (Simon, 2026-11-30: each of them is recorded in `history`,
+ * an edit with the message whole, which a script would else fill), and DMs begun in a day. Both
+ * are counted in the database. A message has `LONGEST` characters at most (lib/messages.ts).
  */
 export const LIMITS = { perMinute: 30, dmsPerDay: 50 }
 
@@ -1538,18 +1543,64 @@ async function lockThread(tx: Prisma.TransactionClient, first: string): Promise<
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`thread ${first}`}))`
 }
 
-/** A limit of M 14 that refuses a message, found in the transaction that would have written it. */
+/** A limit of M 14 that refuses what the person does, found in the transaction that would do it. */
 class Limited extends Error {
   constructor(readonly limit: 'minute' | 'day') {
     super(limit)
   }
 }
 
-/** M 14: how many messages the person wrote in the last minute. */
+/**
+ * M 14: how much the person did in the last minute that its limit counts (`message_acts`): the
+ * messages they sent, also those deleted since, their edits and their reactions.
+ */
 const lately = (db: Db, person: Person) =>
-  db.message.count({
-    where: { authorId: person.id, createdAt: { gt: new Date(Date.now() - 60_000) } },
+  db.messageAct.count({ where: { userId: person.id, at: { gt: new Date(Date.now() - 60_000) } } })
+
+/**
+ * M 14: holds the person's lock for the rest of the transaction, so that what they do at once,
+ * as a script does it, which a browser does not, is counted and written one after the other. A
+ * wait of more than 2 seconds for it is refused as one too many (`isLocked`).
+ */
+async function holdActs(tx: Prisma.TransactionClient, person: Person): Promise<void> {
+  await tx.$executeRaw`SET LOCAL lock_timeout = '2s'`
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sends ${person.id}`}))`
+}
+
+/** M 14: refuses (`Limited`) where the person did as much in the last minute as its limit allows. */
+async function withinMinute(tx: Prisma.TransactionClient, person: Person): Promise<void> {
+  if ((await lately(tx, person)) >= LIMITS.perMinute) throw new Limited('minute')
+}
+
+/** M 14: notes one more act of the person's, and takes away theirs that count no more. */
+async function noteAct(tx: Prisma.TransactionClient, person: Person): Promise<void> {
+  await tx.messageAct.deleteMany({
+    where: { userId: person.id, at: { lte: new Date(Date.now() - 60_000) } },
   })
+  await tx.messageAct.create({ data: { userId: person.id } })
+}
+
+/**
+ * M 14: does `act`, an edit or a reaction of the person's, behind their lock, where the limit of
+ * a minute leaves room for it, and notes it. `minute` where it refuses it.
+ */
+async function counted<T>(
+  person: Person,
+  act: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T | 'minute'> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await holdActs(tx, person)
+      await withinMinute(tx, person)
+      const done = await act(tx)
+      await noteAct(tx, person)
+      return done
+    })
+  } catch (error) {
+    if (error instanceof Limited || isLocked(error)) return 'minute'
+    throw error
+  }
+}
 
 /**
  * Writes a message into the conversation with this id (or the one `make` makes, for a first
@@ -1573,20 +1624,17 @@ async function write(
     select: { authorId: true },
   })
   if (sent) return sent.authorId === person.id ? 'sent' : null
-  // Before a conversation's row is made for it; the transaction asks again, for what was sent
+  // Before a conversation's row is made for it; the transaction asks again, for what was done
   // meanwhile.
   if ((await lately(prisma, person)) >= LIMITS.perMinute) return 'minute'
   const { id: conversationId } = await conversation()
   try {
     await prisma.$transaction(async (tx) => {
-      // M 14: one person's messages are counted and written one after the other, so that those
-      // sent at once count each other: a script sends them so, which a browser does not. A send
-      // that waits longer is refused as one too many.
-      await tx.$executeRaw`SET LOCAL lock_timeout = '2s'`
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sends ${person.id}`}))`
-      // The same message twice at once: the second stores nothing (below), and counts nothing.
+      await holdActs(tx, person)
+      // The same message twice at once: the second waits for the first, stores nothing (below)
+      // and counts nothing, however near the limit the first brought it.
       if ((await tx.message.count({ where: { id: key } })) === 0) {
-        if ((await lately(tx, person)) >= LIMITS.perMinute) throw new Limited('minute')
+        await withinMinute(tx, person)
         const begins = dm && (await tx.message.count({ where: { conversationId } })) === 0
         if (begins && (await dmsBegunToday(tx, person)) >= LIMITS.dmsPerDay) {
           throw new Limited('day')
@@ -1607,6 +1655,7 @@ async function write(
         },
         select: { createdAt: true },
       })
+      await noteAct(tx, person)
       if (mentions.length > 0) {
         await tx.mention.createMany({
           data: mentions.map((userId) => ({ messageId: key, userId })),
@@ -1683,6 +1732,7 @@ export async function sendMessage(
   to: To = {},
 ): Promise<Sent> {
   if (!hasMessaging(person) || !text) return null
+  if (tooLong(text)) return 'long'
   const group = await prisma.group.findFirst({
     where: { id, ...opens(person) },
     select: { id: true, ended: true },
@@ -1806,6 +1856,7 @@ export async function sendDm(
   about: About = {},
 ): Promise<Sent> {
   if (!hasMessaging(person) || !text) return null
+  if (tooLong(text)) return 'long'
   const other = await prisma.user.findUnique({
     where: { id: otherId },
     select: { id: true, standing: true, isAdmin: true, email: true },
@@ -1912,16 +1963,17 @@ async function actedOn(person: Person, messageId: string) {
 
 /**
  * What came of an edit: `edited` (also where the text was the same), `ended` in a project that
- * has ended (M 4.5), and null where the person may not edit it: not theirs, or a conversation
- * they no longer write in (rules 56 to 58).
+ * has ended (M 4.5), `long` and `minute` where M 14 refuses it (more than `LONGEST` characters;
+ * the limit of a minute), and null where the person may not edit it: not theirs, or a
+ * conversation they no longer write in (rules 56 to 58).
  */
-export type Edited = 'edited' | 'ended' | null
+export type Edited = 'edited' | 'ended' | 'long' | 'minute' | null
 
 /**
  * Rule 58: the person's own message with this id now says `text` (read by `readMessage`; empty
  * is nothing), where they write (the prototype's Spec 10): marked "(edited)", and said to whoever
  * has it on a page. It mentions and emails nobody anew (M 9): whom it mentioned stays as it was
- * sent, and so does its `@channel`.
+ * sent, and so does its `@channel`. An edit counts against the limit of a minute (M 14).
  */
 export async function editMessage(
   person: Person,
@@ -1929,11 +1981,15 @@ export async function editMessage(
   text: string,
 ): Promise<Edited> {
   if (!hasMessaging(person) || !text) return null
+  if (tooLong(text)) return 'long'
   const found = await actedOn(person, messageId)
   if (!found || found.message.authorId !== person.id) return null
   if (!found.writes) return found.message.conversation.groupId ? 'ended' : null
   if (found.message.text === text) return 'edited'
-  await prisma.message.update({ where: { id: messageId }, data: { text, editedAt: new Date() } })
+  const done = await counted(person, (tx) =>
+    tx.message.update({ where: { id: messageId }, data: { text, editedAt: new Date() } }),
+  )
+  if (done === 'minute') return 'minute'
   await tell(found.message.conversation, found.message.threadId)
   return 'edited'
 }
@@ -1982,8 +2038,9 @@ const REACTIONS = new Set(EMOJI.flatMap(([, emoji]) => emoji.map(([one]) => one)
 /**
  * Rule 58: the person's reaction `emoji` (one of lib/emoji.ts) on the message with this id is
  * there (`on`) or not, where they write (the prototype's Spec 10; M 4.5), and whoever has it on
- * a page is told. The same twice changes nothing the second time. False where the person may
- * not react there.
+ * a page is told. The same twice changes nothing the second time. Each counts against the limit
+ * of a minute (M 14). False where the person may not react there, and where that limit refuses
+ * it: nothing changes, and nothing says why (the vault's project's Uncertain choices).
  */
 export async function react(
   person: Person,
@@ -1995,11 +2052,12 @@ export async function react(
   const found = await actedOn(person, messageId)
   if (!found?.writes) return false
   const theirs = { messageId, userId: person.id, emoji }
-  if (on) {
-    await prisma.reaction.createMany({ data: [theirs], skipDuplicates: true })
-  } else {
-    await prisma.reaction.deleteMany({ where: theirs })
-  }
+  const done = await counted(person, (tx) =>
+    on
+      ? tx.reaction.createMany({ data: [theirs], skipDuplicates: true })
+      : tx.reaction.deleteMany({ where: theirs }),
+  )
+  if (done === 'minute') return false
   await tell(found.message.conversation, found.message.threadId)
   return true
 }
@@ -2754,13 +2812,18 @@ export type EmailedConversation = {
   page: string
   /** The lines of the reader's setting that put it into the email (M 19: the one click). */
   lines: EmailLine[]
+  /** How many of its messages the email holds without quoting them (M 17.3: `QUOTED`). */
+  more: number
 }
 
 /** A message that an email of messaging holds, as it says it (the prototype's screens/emails.tsx). */
 export type EmailedMessage = {
   id: string
   at: Date
-  /** What it says as it leaves, edited too; of the hub's line nothing. */
+  /**
+   * What it says as it leaves, edited too, as far as an email quotes it (M 17.3: `QUOTED`), with
+   * "…" where it says more; of the hub's line nothing.
+   */
   text: string
   /** Who wrote it; none: the hub's line. */
   by: string | null
@@ -2786,17 +2849,34 @@ export type EmailedMessage = {
 /** What an email of messaging holds as it leaves (M 17.3): its kind, its messages, their conversations. */
 export type EmailContent = {
   kind: 'soon' | 'daily'
-  /** In the order written. */
+  /** Those it quotes (`QUOTED`), in the order written. */
   messages: EmailedMessage[]
-  /** In the order of their first message. */
+  /** All it holds something of, those it quotes nothing of too, in the order of their first message. */
   conversations: EmailedConversation[]
+}
+
+/**
+ * M 17.3 (Simon, 2026-11-30): how much an email quotes, so that a flood of messages within the
+ * limits, or long ones, makes no email bigger than its reader would read or Resend takes: of a
+ * message its first 2,000 characters, and its first 50 messages as it lists them. It says how
+ * many more it holds, and the conversation shows each whole.
+ */
+export const QUOTED = { characters: 2_000, messages: 50 }
+
+/** A message's words as an email quotes them: its first `QUOTED.characters`, and "…" where it says more. */
+function quoteOf(text: string): string {
+  const quoted = firstOf(text, QUOTED.characters)
+  return quoted === text ? text : `${quoted.trimEnd()}…`
 }
 
 /**
  * M 17.3: the person's email with this id as it is to leave: of what it was claimed with, what
  * they may still read as their pages hold it (rules 55 to 57), unread and of its kind still by
- * their setting (M 16), as it stands now, edited, and nothing deleted. Null where nothing is
- * left, for an email that is not theirs or is done, and for whoever has no messaging.
+ * their setting (M 16), as it stands now, edited, and nothing deleted, of which it quotes the
+ * first `QUOTED.messages` as it lists them (within 10 minutes in the order written, the
+ * morning's conversation by conversation), each to its first `QUOTED.characters`, and counts the
+ * rest of each conversation (`more`). Null where nothing is left, for an email that is not theirs
+ * or is done, and for whoever has no messaging.
  */
 export async function readEmail(person: Person, emailId: string): Promise<EmailContent | null> {
   if (!hasMessaging(person)) return null
@@ -2813,66 +2893,80 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
   })
   const kept = await readable(prisma, person, found)
   if (kept.length === 0) return null
-  const rows = await prisma.message.findMany({
-    where: { id: { in: kept.map(({ messageId }) => messageId) } },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: {
-      id: true,
-      text: true,
-      createdAt: true,
-      line: true,
-      day: true,
-      threadId: true,
-      atChannel: true,
-      author: { select: { name: true } },
-      person: { select: { name: true } },
-      task: { select: { title: true } },
-      thread: { select: { task: { select: { title: true } } } },
-      mentions: { where: { userId: person.id }, select: { userId: true } },
-      aboutGroup: { select: { name: true } },
-      aboutFeedbackId: true,
-      conversation: {
-        select: {
-          id: true,
-          groupId: true,
-          firstId: true,
-          secondId: true,
-          group: { select: { name: true } },
-        },
+  // Each conversation's messages, in the order of its first one: as the morning's email lists them.
+  const byConversation = new Map<string, Candidate[]>()
+  for (const each of kept) {
+    const of = byConversation.get(each.conversationId)
+    if (of) of.push(each)
+    else byConversation.set(each.conversationId, [each])
+  }
+  const listed = kind === 'daily' ? [...byConversation.values()].flat() : kept
+  const quoted = new Set(listed.slice(0, QUOTED.messages).map(({ messageId }) => messageId))
+  const [rows, held] = await Promise.all([
+    prisma.message.findMany({
+      where: { id: { in: [...quoted] } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        text: true,
+        createdAt: true,
+        line: true,
+        day: true,
+        threadId: true,
+        atChannel: true,
+        conversationId: true,
+        author: { select: { name: true } },
+        person: { select: { name: true } },
+        task: { select: { title: true } },
+        thread: { select: { task: { select: { title: true } } } },
+        mentions: { where: { userId: person.id }, select: { userId: true } },
+        aboutGroup: { select: { name: true } },
+        aboutFeedbackId: true,
       },
-    },
-  })
+    }),
+    prisma.conversation.findMany({
+      where: { id: { in: [...byConversation.keys()] } },
+      select: {
+        id: true,
+        groupId: true,
+        firstId: true,
+        secondId: true,
+        group: { select: { name: true } },
+      },
+    }),
+  ])
   const otherOf = ({ firstId, secondId }: { firstId: string | null; secondId: string | null }) =>
     firstId === person.id ? secondId! : firstId!
   const others = await prisma.user.findMany({
-    where: { id: { in: rows.flatMap(({ conversation: c }) => (c.groupId ? [] : [otherOf(c)])) } },
+    where: { id: { in: held.flatMap((c) => (c.groupId ? [] : [otherOf(c)])) } },
     select: { id: true, name: true },
   })
   const names = new Map(others.map(({ id, name }) => [id, name]))
   const conversations = new Map<string, EmailedConversation>()
-  const messages = rows.map((row): EmailedMessage => {
-    const { conversation: c } = row
-    let conversation = conversations.get(c.id)
-    if (!conversation) {
-      const name = c.group?.name ?? names.get(otherOf(c)) ?? ''
-      conversation = {
-        id: c.id,
-        name,
-        dm: c.groupId ? null : firstNameOf(name),
-        page: c.groupId ? channelPath(c.groupId) : dmPath(otherOf(c)),
-        lines: [],
-      }
-      conversations.set(c.id, conversation)
-    }
-    const line = kept.find(({ messageId }) => messageId === row.id)!.line
-    if (!conversation.lines.includes(line)) conversation.lines.push(line)
-    return {
+  for (const [id, its] of byConversation) {
+    const c = held.find((each) => each.id === id)
+    if (!c) continue
+    const name = c.group?.name ?? names.get(otherOf(c)) ?? ''
+    conversations.set(id, {
+      id,
+      name,
+      dm: c.groupId ? null : firstNameOf(name),
+      page: c.groupId ? channelPath(c.groupId) : dmPath(otherOf(c)),
+      lines: [...new Set(its.map(({ line }) => line))],
+      more: its.filter(({ messageId }) => !quoted.has(messageId)).length,
+    })
+  }
+  const messages = rows.flatMap((row): EmailedMessage[] => {
+    const conversation = conversations.get(row.conversationId)
+    if (!conversation) return []
+    const groupId = held.find(({ id }) => id === row.conversationId)?.groupId
+    const message: EmailedMessage = {
       id: row.id,
       at: row.createdAt,
-      text: row.line ? '' : row.text,
+      text: row.line ? '' : quoteOf(row.text),
       by: row.author?.name ?? null,
       conversation,
-      page: c.groupId && row.threadId ? threadPath(c.groupId, row.threadId) : conversation.page,
+      page: groupId && row.threadId ? threadPath(groupId, row.threadId) : conversation.page,
       thread: row.threadId ? { task: row.thread?.task?.title ?? null } : null,
       task: !row.line && !row.threadId ? (row.task?.title ?? null) : null,
       mentionsMe: row.mentions.length > 0,
@@ -2894,7 +2988,10 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
               }
             : null,
     }
+    return [message]
   })
+  // What it quotes was deleted in the moment since it was read: nothing is left to say.
+  if (messages.length === 0) return null
   return { kind, messages, conversations: [...conversations.values()] }
 }
 

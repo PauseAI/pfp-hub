@@ -3,9 +3,9 @@ import { markdown } from './text'
 
 // Messages (the vault's project ",implement messaging in the hub", whose Spec is "M N" here): what
 // the box to write in may hold, and what a message's text holds besides its words: links, and
-// mentions of the channel's people (M 9) and `@channel` (M 4.3). A message is plain text, as long
-// as it is (CLAUDE.md, Layout, the forms), stored as it was typed: who it mentions is stored beside
-// it, fixed when it is sent (data/messages.ts), and a page finds the words again in the text.
+// mentions of the channel's people (M 9) and `@channel` (M 4.3). A message is plain text, of
+// `LONGEST` characters at most, stored as it was typed: who it mentions is stored beside it,
+// fixed when it is sent (data/messages.ts), and a page finds the words again in the text.
 
 /**
  * What the box held, as a message: as it was typed, its line breaks and its spaces with it,
@@ -13,6 +13,34 @@ import { markdown } from './text'
  */
 export function readMessage(value: unknown): string {
   return markdown(value).trim()
+}
+
+/**
+ * M 14: how many characters a message has at most, sent or edited (Simon, 2026-11-30, as Slack
+ * has it): what the database and its history keep of one person is bounded so. A longer one is
+ * refused, and stays in the box with why (CLAUDE.md, Layout, the forms).
+ */
+export const LONGEST = 40_000
+
+/**
+ * The first `count` characters of a text (code points, as Postgres counts them: an emoji is one),
+ * or the text itself where it has no more. It reads no further than it needs.
+ */
+export function firstOf(text: string, count: number): string {
+  if (text.length <= count) return text
+  let seen = 0
+  let end = 0
+  for (const char of text) {
+    if (seen === count) return text.slice(0, end)
+    seen += 1
+    end += char.length
+  }
+  return text
+}
+
+/** M 14: whether a message is longer than it may be (`LONGEST`). */
+export function tooLong(text: string): boolean {
+  return firstOf(text, LONGEST) !== text
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -223,7 +251,8 @@ const OPENING: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
  * A link without what closes the sentence around it: "(see https://x.org/a)." gives
  * https://x.org/a. It reads the link once, from its end and then from its start, however long
  * it is: a pattern that ends in `+$` tries again from every place of a long run of brackets, and
- * a link of a message may be a megabyte long (CLAUDE.md, Layout, the forms).
+ * a link of a text may be a megabyte long (an admin's email; a message sent before it had
+ * `LONGEST`: CLAUDE.md, Layout, the forms).
  */
 function trimmed(link: string): string {
   let end = link.length
