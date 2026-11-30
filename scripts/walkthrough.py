@@ -341,6 +341,15 @@ def checks(w, state, path):
         expect(open_.nth(1).get_by_test_id("reply-in-dm")).to_have_attribute(
             "href", re.compile("^" + re.escape(DMS["curtis"]) + r"\?feedback=")
         )
+        # The vault's item "let admins reply to feedback by email from the hub", Spec 3 and 4: one way to reply each.
+        # Theo is outside the hub, with no messaging, so his is answered by email, which Renee did; everyone else's in
+        # a DM, as everyone in the hub has messaging on a local stack.
+        expect(open_.first.get_by_test_id("reply-by-email")).to_have_attribute(
+            "href", re.compile(r"^/feedback/reply\?id=")
+        )
+        expect(open_.get_by_test_id("reply-by-email")).to_have_count(1)
+        expect(open_.first.get_by_test_id("replied-on")).to_have_text(re.compile(r"replied by email .* by Renee Calloway"))
+        expect(w.tid("replied-on")).to_have_count(1)
         resolved = w.tid("resolved-feedback").get_by_test_id("feedback-item")
         expect(resolved).to_have_count(2)
         expect(resolved.get_by_test_id("resolved-on")).to_contain_text(["by Renee Calloway", "by Renee Calloway"])
@@ -3087,6 +3096,28 @@ def story(browser, width, options, shots, errors, emails):
     expect(first).to_contain_text(sent)
     expect(first.get_by_test_id("feedback-kind")).to_have_text("Question")
     expect(first).to_contain_text("/apply")
+    # Its writer is outside the hub, with no messaging: it is answered by email (the vault's item "let admins reply to
+    # feedback by email from the hub", Spec 1 to 4), from a page with the feedback and the reply as it goes, which opens
+    # with the greeting and her name and is not sent as it opened; sent, the feedback says who replied, and stays open.
+    first.get_by_test_id("reply-by-email").click()
+    expect(admin.page).to_have_url(re.compile(r"/feedback/reply\?id="))
+    expect(admin.tid("page-head")).to_contain_text("Reply to Theo Lindgren")
+    expect(admin.tid("feedback-written")).to_have_text(sent)
+    expect(admin.tid("email-from")).to_have_text("Renee from People for a Pause <hello@peopleforapause.org>")
+    expect(admin.tid("email-subject")).to_have_text("Your feedback on the volunteer hub")
+    expect(admin.tid("email-quote")).to_contain_text(sent)
+    reply = admin.tid("email-text")
+    expect(reply).to_have_value("Hi Theo,\n\n\n\nRenee")
+    admin.tid("send-reply").click()
+    expect(admin.tid("refused")).to_have_text("Nothing is written between the greeting and your name.")
+    reply.fill("Hi Theo,\n\nYes, our events are open to everyone: https://luma.com/pfp\n\nRenee")
+    admin.shot("story-feedback-reply")
+    admin.tid("send-reply").click()
+    expect(admin.page).to_have_url(URL + "/feedback")
+    first = admin.tid("open-feedback").get_by_test_id("feedback-item").first
+    expect(first).to_contain_text(sent)
+    expect(first.get_by_test_id("replied-on")).to_have_text(re.compile(r"replied by email .* by Renee Calloway"))
+    admin.shot("story-feedback-replied")
     # Resolved, it leaves what is open for "Resolved", folded, first there; Reopen puts it back (rule 18).
     first.get_by_test_id("resolve").click()
     expect(admin.tid("open-feedback")).not_to_contain_text(sent)

@@ -62,7 +62,7 @@ const DECIDED = 'This application no longer waits.'
 export async function acceptAndSend(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const why: string[] = []
-  const text = readEmailText(formData, why, true)
+  const text = readEmailText(formData, why, { slots: true })
   if (text === null) return sendBack(person, formData, why)
   const id = oneLine(formData.get('request'))
   const decision = await decideRequest(person, id, 'accepted', 'hub')

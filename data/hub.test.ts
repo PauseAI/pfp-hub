@@ -17,7 +17,7 @@ import {
   listLinks,
 } from './direct-links'
 import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
-import { countOpenFeedback, listFeedback, setFeedbackResolved } from './feedback'
+import { countOpenFeedback, listFeedback, replyToFeedback, setFeedbackResolved } from './feedback'
 import { getGroup, inCommunity, listGroups } from './groups'
 import {
   acceptInvitation,
@@ -247,6 +247,11 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     setStepDone: (person) => setStepDone(person, stepId, true, 'My report'),
     listFeedback: (person) => listFeedback(person),
     countOpenFeedback: (person) => countOpenFeedback(person),
+    // The applicant's feedback, which has no messaging: answered by email.
+    replyToFeedback: async (person) => {
+      const sent = await prisma.feedback.findFirstOrThrow()
+      return replyToFeedback(person, sent.id)
+    },
     // The feedback the applicant sent: one to resolve.
     setFeedbackResolved: async (person) => {
       const sent = await prisma.feedback.findFirstOrThrow()

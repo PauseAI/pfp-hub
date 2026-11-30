@@ -93,7 +93,10 @@ import type { Person } from './people'
  * 18. Anyone signed in, in the hub or before it (22), sends feedback, with its kind, up to five
  *     in 24 hours; admins alone read it, with who sent it (data/feedback.ts), count what is
  *     open, and mark it resolved, which sets it apart from what is open, with who resolved it,
- *     or open again, and answer it in a DM where its writer has messaging (62).
+ *     or open again, and answer it in a DM where its writer has messaging (62); where they do
+ *     not, as `writesTo` has it, an admin replies to it by email, as themselves, and the feedback
+ *     keeps who replied last and when, not what (since 2026-11-30; the vault's item "let admins
+ *     reply to feedback by email from the hub").
  * 19. The lead of a group and admins remove a member of a project or a team (of a local
  *     community, admins alone: 39): the membership ends as if there had been none, and whoever
  *     was removed may apply, or join, again. An admin removes anyone, themselves included;

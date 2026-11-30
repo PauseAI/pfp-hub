@@ -37,6 +37,15 @@ export function acceptPath(id: string): string {
 /** "Your welcome email": the page of an admin's own text of it (Spec 4 there), from Applications. */
 export const WELCOME_PATH = '/applications/welcome'
 
+/**
+ * "Reply by email" of a piece of feedback, from Feedback (the vault's item `let admins reply to
+ * feedback by email from the hub`, Spec 1): the feedback, and the reply as it will go. `id` is the
+ * feedback's.
+ */
+export function replyPath(id: string): string {
+  return `/feedback/reply?id=${encodeURIComponent(id)}`
+}
+
 // A page of the hub, as the hub writes its addresses: /, /teams, /projects/town-halls/2,
 // /manage/town-halls/step?id=…. Nothing with dots, backslashes, empty segments or escapes,
 // which a browser may read as another site (//example.org, /..//example.org).

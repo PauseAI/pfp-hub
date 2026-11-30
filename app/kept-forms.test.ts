@@ -16,8 +16,8 @@ import { outbox } from '@/test/outbox'
 // stored; and so does a button beside a text that does not send it (since 2026-11-29). The
 // actions run here as a request would run them: as `current.person`, sent from `current.page`,
 // which proxy.ts names; Next's redirect is caught. Since 2026-11-29 also what Manage's Save does
-// with "Share with", and since 2026-11-30 what "Accept and send" sends, which have no other test
-// of an action.
+// with "Share with", and since 2026-11-30 what "Accept and send" and "Send reply" send, which
+// have no other test of an action.
 
 const current = vi.hoisted(() => ({ person: null as unknown, page: '/' }))
 vi.mock('@/lib/session', () => ({
@@ -59,6 +59,7 @@ const signIn = await import('@/app/sign-in/actions')
 const join = await import('@/app/join/actions')
 const feedback = await import('@/app/feedback/actions')
 const applications = await import('@/app/applications/actions')
+const replying = await import('@/app/feedback/reply/actions')
 
 function form(fields: Record<string, string | string[]>): FormData {
   const data = new FormData()
@@ -859,6 +860,92 @@ describe('the welcome of an application to the hub, on the page of its Accept', 
     expect(
       (await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).welcomeText,
     ).toBeNull()
+  })
+})
+
+// The vault's item `let admins reply to feedback by email from the hub`, Spec 1 to 3.
+describe('the reply to a piece of feedback, by email', () => {
+  let writer: Person
+  let feedback: { id: string }
+  const page = () => `/feedback/reply?id=${feedback.id}`
+  const key = '0b7e4a9e-2d1c-4f7a-9a51-3c6d2f1e8b40'
+
+  beforeEach(async () => {
+    // Outside the hub, with no messaging: answered by email.
+    writer = await createPerson({ name: 'Theo Lindgren', standing: 'applied' })
+    feedback = await prisma.feedback.create({
+      data: { userId: writer.id, kind: 'question', text: 'How long does it take?', page: '/apply' },
+    })
+  })
+
+  it('sends the text from the admin, with what was written, once, and notes who replied', async () => {
+    current.person = admin
+    current.page = page()
+    const sent = form({ feedback: feedback.id, key, text: 'Hi Theo,\n\nA day or two.\n\nAdmin' })
+    const led = () =>
+      replying.sendReply(sent).then(
+        () => 'saved',
+        (error: Error) => error.message,
+      )
+    expect(await led()).toBe('redirect /feedback')
+    expect(await prisma.feedback.findUniqueOrThrow({ where: { id: feedback.id } })).toMatchObject({
+      repliedById: admin.id,
+      resolvedAt: null,
+    })
+    await runLater()
+    expect(outbox).toMatchObject([
+      {
+        to: writer.email,
+        from: 'Admin from People for a Pause <hello@peopleforapause.org>',
+        replyTo: admin.email,
+        subject: 'Your feedback on the volunteer hub',
+        idempotencyKey: `feedback-reply/${key}`,
+      },
+    ])
+    expect(outbox[0].text).toContain('A day or two.\n\nAdmin\n\nOn ')
+    expect(outbox[0].text).toContain('you wrote:\n\nHow long does it take?')
+    // Sent twice, the same key: Resend sends one email.
+    expect(await led()).toBe('redirect /feedback')
+    await runLater()
+    expect(new Set(outbox.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(1)
+  })
+
+  it('gives back an empty text, and one that says no more than its page put in', async () => {
+    const texts = [
+      [' ', 'The text is empty.'],
+      ['Hi Theo,\r\n\r\n\r\n\r\nAdmin', 'Nothing is written between the greeting and your name.'],
+    ]
+    for (const [text, said] of texts) {
+      const sent = form({ feedback: feedback.id, key, text })
+      const { to, kept } = await refused(replying.sendReply, sent, admin, page())
+      expect(to).toBe(`${page()}&kept=${new URL(to, 'http://hub').searchParams.get('kept')}`)
+      expectGivenBack(kept, sent)
+      expect(kept.said).toEqual([said])
+    }
+    expect(
+      (await prisma.feedback.findUniqueOrThrow({ where: { id: feedback.id } })).repliedAt,
+    ).toBeNull()
+    expect(later).toEqual([])
+  })
+
+  it('says so where it is answered in a DM, or by whoever is no admin, and keeps the text', async () => {
+    const inside = await prisma.feedback.create({
+      data: { userId: member.id, kind: 'other', text: 'From the hub', page: '/' },
+    })
+    const sent = form({ feedback: inside.id, key, text: 'Hi Member,\n\nThanks.' })
+    const { kept } = await refused(
+      replying.sendReply,
+      sent,
+      admin,
+      `/feedback/reply?id=${inside.id}`,
+    )
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['This feedback can no longer be answered by email.'])
+    const theirs = form({ feedback: feedback.id, key, text: 'Hi Theo,\n\nMine.' })
+    const { kept: back } = await refused(replying.sendReply, theirs, member, page())
+    expect(back.said).toEqual(['This feedback can no longer be answered by email.'])
+    expect(await prisma.feedback.count({ where: { repliedAt: { not: null } } })).toBe(0)
+    expect(later).toEqual([])
   })
 })
 

@@ -466,7 +466,7 @@ describe('the seed', () => {
   it('has feedback of every kind, two resolved, and the announcement of something still ahead', async () => {
     await seed()
     const feedback = await prisma.feedback.findMany({
-      include: { user: true, resolvedBy: true },
+      include: { user: true, resolvedBy: true, repliedBy: true },
       orderBy: { createdAt: 'desc' },
     })
     expect(new Set(feedback.map(({ kind }) => kind))).toEqual(
@@ -480,8 +480,12 @@ describe('the seed', () => {
       { resolvedBy: { isAdmin: true } },
       { resolvedBy: { isAdmin: true }, user: { email: emailOf('hannah') } },
     ])
-    // From someone whose application waits: the button is theirs too (Spec 6).
-    expect(open.find(({ kind }) => kind === 'question')?.user.standing).toBe('applied')
+    // From someone whose application waits: the button is theirs too (Spec 6); an admin replied
+    // to it by email (the vault's item "let admins reply to feedback by email from the hub").
+    const question = open.find(({ kind }) => kind === 'question')
+    expect(question?.user.standing).toBe('applied')
+    expect(question).toMatchObject({ repliedAt: expect.any(Date), repliedBy: { isAdmin: true } })
+    expect(feedback.filter(({ repliedAt }) => repliedAt)).toHaveLength(1)
     const announcement = await prisma.announcement.findUniqueOrThrow({ where: { id: 1 } })
     expect(announcement.lastDay.getTime()).toBeGreaterThan(Date.now())
     expect(announcement.text).toMatch(/^Workshop \w{3}, \w{3} \d+, 8 pm ET: /)

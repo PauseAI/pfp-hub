@@ -1,18 +1,24 @@
+import type { FeedbackReply } from '@/data/feedback'
 import type { Person } from '@/data/people'
-import { fromOf } from './email'
-import { greetingNameOf } from './format'
+import { FeedbackReplyEmail, feedbackReplySubject } from '@/emails/feedback'
+import { fromOf, sendEmail } from './email'
+import { dayOf, greetingNameOf } from './format'
 import { lines, refuse } from './text'
 
 // An email that an admin writes in the hub and sends from there, in their own name: the welcome
 // of whoever they accept into the hub (the vault's item `make the hub's acceptance email a
-// personal welcome from the admin who accepted`, Spec 2 and 3). Its page shows it as it goes
-// (`EmailDraft` in components/email-draft.tsx), its text is one field of plain text, and it goes
-// as an admin's email (`AdminEmail` in emails/layout.tsx), with what the hub adds below it.
+// personal welcome from the admin who accepted`, Spec 2 and 3; `tellOfAcceptance` in
+// lib/hub.ts, with the other emails of the way in), and the reply to a piece of feedback (the
+// vault's item `let admins reply to feedback by email from the hub`, whose Spec 5 asks for these
+// same parts; `tellOfReply`). Its page shows it as it goes (`EmailDraft` in
+// components/email-draft.tsx), its text is one field of plain text, and it goes as an admin's
+// email (`AdminEmail` in emails/layout.tsx), with what the hub adds below it.
 
 /**
- * Whom it comes from, and where replies go (Spec 3 there): from the admin by first name at the
- * hub's address, "Matilda from People for a Pause" (`greetingNameOf`; CLAUDE.md, rule 8), or as
- * the hub where their name gives none; replies to the address they sign in with.
+ * Whom it comes from, and where replies go (the welcome's Spec 3, the reply's Spec 2): from the
+ * admin by first name at the hub's address, "Matilda from People for a Pause" (`greetingNameOf`;
+ * CLAUDE.md, rule 8), or as the hub where their name gives none; replies to the address they
+ * sign in with.
  */
 export function senderOf(admin: Pick<Person, 'name' | 'email'>): { from: string; replyTo: string } {
   return { from: fromOf(greetingNameOf(admin.name)), replyTo: admin.email }
@@ -39,17 +45,59 @@ function named(slots: string[]): string {
 
 /**
  * Its text as its field sends it: plain, with its line breaks, at most one empty line in a row
- * (`lines`). Null where it is empty, and, with `slots`, where a slot in square brackets is left in
- * it, which an admin's own welcome text keeps for what differs per applicant, so that none
- * reaches a volunteer (Spec 3 there). `why` says why not.
+ * (`lines`). Null where it is empty, where it says no more than `draft`, what its page put in
+ * (a reply's greeting and the admin's name: `replyDraft`), and, with `slots`, where a slot in
+ * square brackets is left in it, which an admin's own welcome text keeps for what differs per
+ * applicant, so that none reaches a volunteer (the welcome's Spec 3). `why` says why not.
  */
-export function readEmailText(form: FormData, why: string[], slots = false): string | null {
+export function readEmailText(
+  form: FormData,
+  why: string[],
+  { slots = false, draft }: { slots?: boolean; draft?: string } = {},
+): string | null {
   const text = lines(form.get('text'))
   const left = slots ? [...new Set(text.match(SLOT) ?? [])] : []
   const refused = refuse(why, [
     text === '' && 'The text is empty.',
+    text !== '' &&
+      draft !== undefined &&
+      text === lines(draft) &&
+      'Nothing is written between the greeting and your name.',
     left.length > 0 &&
       `${left.length === 1 ? 'A slot is' : 'Slots are'} left to fill in or delete: ${named(left)}.`,
   ])
   return refused ? null : text
+}
+
+/**
+ * The field of a reply to a piece of feedback, as its page opens it (the reply's Spec 1): the
+ * greeting of whoever wrote it, room to write, and the admin's first name.
+ */
+export function replyDraft(writer: string, admin: string): string {
+  return [greetingOf(writer), '', greetingNameOf(admin) ?? ''].join('\n\n')
+}
+
+/**
+ * Sends an admin's reply to a piece of feedback (the reply's Spec 2): `text`, as they wrote it,
+ * and below it what the writer wrote, with its day; from the admin, replies to them. `key` is
+ * the one its form was opened with, so that a form sent twice sends one email (Resend's
+ * idempotency key). An email that fails is logged, and the reply stays noted.
+ */
+export async function tellOfReply(
+  { writer, text: wrote, createdAt }: FeedbackReply,
+  admin: Person,
+  text: string,
+  key: string,
+): Promise<void> {
+  try {
+    await sendEmail({
+      to: writer.email,
+      ...senderOf(admin),
+      subject: feedbackReplySubject,
+      body: FeedbackReplyEmail({ text, wrote, day: dayOf(createdAt) }),
+      idempotencyKey: `feedback-reply/${key}`,
+    })
+  } catch (error) {
+    console.error('[feedback] the reply could not be sent', error)
+  }
 }

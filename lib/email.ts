@@ -11,10 +11,10 @@ const ADDRESS = 'hello@peopleforapause.org'
 export const FROM = `People for a Pause <${ADDRESS}>`
 
 /**
- * From one of the core team at the hub's address, as the welcome of whoever an admin accepted
- * comes (the vault's item `make the hub's acceptance email a personal welcome from the admin
- * who accepted`, Spec 3): "Matilda from People for a Pause". `name` is `greetingNameOf` of
- * their name; null: the hub's own `FROM`.
+ * From one of the core team at the hub's address, as an email that an admin writes in the hub
+ * comes (`senderOf` in lib/admin-email.ts: the welcome of whoever they accepted, a reply to
+ * feedback): "Matilda from People for a Pause". `name` is `greetingNameOf` of their name; null:
+ * the hub's own `FROM`.
  */
 export function fromOf(name: string | null): string {
   return name ? `${name} from People for a Pause <${ADDRESS}>` : FROM

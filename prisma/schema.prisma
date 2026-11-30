@@ -192,6 +192,7 @@ model User {
   progress         StepProgress[]
   feedback         Feedback[]
   resolvedFeedback Feedback[]     @relation("FeedbackResolver")
+  repliedFeedback  Feedback[]     @relation("FeedbackReplier")
   requests         Request[]      @relation("RequestUser")
   sentRequests     Request[]      @relation("RequestSender")
   namedInRequests  Request[]      @relation("RequestLead")
@@ -660,6 +661,12 @@ model Feedback {
   /// before, and once that admin's account is deleted.
   resolvedById String?       @map("resolved_by_id")
   resolvedBy   User?         @relation("FeedbackResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  /// When an admin last replied to it by email (the vault's item `let admins reply to feedback by
+  /// email from the hub`, Spec 3): the last reply alone, without its text; none before.
+  repliedAt    DateTime?     @map("replied_at") @db.Timestamptz(3)
+  /// The admin who replied last; none before, and once that admin's account is deleted.
+  repliedById  String?       @map("replied_by_id")
+  repliedBy    User?         @relation("FeedbackReplier", fields: [repliedById], references: [id], onDelete: SetNull)
   /// The DM's message of an admin that answers it ("Reply in a DM": M 10).
   answers      Message[]     @relation("AboutFeedback")
 
