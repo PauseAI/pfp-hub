@@ -25,6 +25,18 @@ export const START_A_GROUP_SLUG = 'start-a-local-group'
 /** "Apply to lead a local group": its application, and what became of it once it is sent. */
 export const LEAD_PATH = '/teams/lead'
 
+/**
+ * The page that an admin's Accept of an application to the hub opens: the application, and the
+ * welcome that it sends (the vault's item `make the hub's acceptance email a personal welcome
+ * from the admin who accepted`, Spec 2). `id` is the request's.
+ */
+export function acceptPath(id: string): string {
+  return `/applications/accept?id=${encodeURIComponent(id)}`
+}
+
+/** "Your welcome email": the page of an admin's own text of it (Spec 4 there), from Applications. */
+export const WELCOME_PATH = '/applications/welcome'
+
 // A page of the hub, as the hub writes its addresses: /, /teams, /projects/town-halls/2,
 // /manage/town-halls/step?id=…. Nothing with dots, backslashes, empty segments or escapes,
 // which a browser may read as another site (//example.org, /..//example.org).

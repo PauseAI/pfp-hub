@@ -29,6 +29,7 @@ import {
   notListedSubject,
 } from '@/emails/hub'
 import { tellAdmins } from './admin-alarm'
+import { senderOf } from './admin-email'
 import { sendEmail } from './email'
 import { env } from './env'
 import { greetingNameOf } from './format'
@@ -38,9 +39,10 @@ import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 // The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9,
 // 14.3, 15, 19): what follows an application to the hub, a request to become a member, a
 // request to list a project and a community's application to become a local group, and a
-// decision on any of them; to every admin, a new local group; and to whoever an admin adds to
-// a team, that they are in it (since 2026-11-29). The actions send them after the response
-// (`after()`): an email that fails is logged and changes nothing that was saved.
+// decision on any of them, an acceptance into the hub as its admin's own welcome (since
+// 2026-11-30); to every admin, a new local group; and to whoever an admin adds to a team, that
+// they are in it (since 2026-11-29). The actions send them after the response (`after()`): an
+// email that fails is logged and changes nothing that was saved.
 
 /** Emails to the admins about one kind of request, hub-wide, in a day: a flood is read in the hub. */
 const REQUEST_MAILS_PER_DAY = 50
@@ -102,29 +104,49 @@ export async function tellOfAdding({ email, group }: Adding, admin: Person): Pro
 }
 
 /**
- * Tells the person what was decided (Spec 7, 9): accepted into the hub, with a link that
- * signs them in as the welcome email's does; rejected, that they may apply again; and the
- * answer to their request to become a member.
+ * Tells the person what was decided by one click (Spec 7, 9): rejected, that they may apply
+ * again; and the answer to their request to become a member. An acceptance into the hub is
+ * none of these: it is the admin's own welcome (`tellOfAcceptance`), sent from its page.
  */
 export async function tellOfDecision({ kind, status, person }: RequestDecision): Promise<void> {
   const hub = env.BETTER_AUTH_URL
+  const email =
+    kind === 'member'
+      ? status === 'accepted'
+        ? { subject: memberAcceptedSubject, body: MemberAcceptedEmail({ url: hub }) }
+        : { subject: memberDeclinedSubject, body: MemberDeclinedEmail({ url: hub }) }
+      : status === 'rejected'
+        ? { subject: hubRejectedSubject, body: HubRejectedEmail({ url: `${hub}/apply` }) }
+        : null
+  if (!email) return
   try {
-    if (kind === 'hub' && status === 'accepted') {
-      const url = await createSignInUrl(person.id, LINK_LIFETIME.welcome)
-      const body = HubAcceptedEmail({ url, name: greetingNameOf(person.name) })
-      await sendEmail({ to: person.email, subject: hubAcceptedSubject, body })
-    } else if (kind === 'hub') {
-      const body = HubRejectedEmail({ url: `${hub}/apply` })
-      await sendEmail({ to: person.email, subject: hubRejectedSubject, body })
-    } else if (status === 'accepted') {
-      const body = MemberAcceptedEmail({ url: hub })
-      await sendEmail({ to: person.email, subject: memberAcceptedSubject, body })
-    } else {
-      const body = MemberDeclinedEmail({ url: hub })
-      await sendEmail({ to: person.email, subject: memberDeclinedSubject, body })
-    }
+    await sendEmail({ to: person.email, ...email })
   } catch (error) {
     console.error(`[hub] the email about a ${kind} request could not be sent`, error)
+  }
+}
+
+/**
+ * Welcomes whoever an admin accepted into the hub (the vault's item `make the hub's acceptance
+ * email a personal welcome from the admin who accepted`, Spec 1 and 3): `text`, as the admin
+ * sent it from the page of their Accept, with a link that signs them in as the welcome email's
+ * does; from the admin, replies to them (`senderOf`).
+ */
+export async function tellOfAcceptance(
+  { person }: RequestDecision,
+  admin: Person,
+  text: string,
+): Promise<void> {
+  try {
+    const url = await createSignInUrl(person.id, LINK_LIFETIME.welcome)
+    await sendEmail({
+      to: person.email,
+      ...senderOf(admin),
+      subject: hubAcceptedSubject,
+      body: HubAcceptedEmail({ text, url }),
+    })
+  } catch (error) {
+    console.error('[hub] the welcome of whoever was accepted into the hub could not be sent', error)
   }
 }
 

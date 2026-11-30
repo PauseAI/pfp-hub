@@ -223,21 +223,27 @@ export type RequestDecision = {
 
 /**
  * Rules 23 and 26: an admin accepts or rejects an application to the hub, or a request to
- * become a member, that waits. Accepted, an applicant is a trial member from now, and a trial
- * member a member; rejected, an applicant is signed up again and a trial member stays one.
- * Returns what its email needs; null, changing nothing, for anybody else and for a request
- * that waits no more.
+ * become a member, that waits; of the kind `only` alone where it is given. An acceptance that
+ * names none is of a request to become a member: an application to the hub is accepted by its
+ * name alone, from the page that sends the admin's welcome with it, never by the one click
+ * (the vault's item `make the hub's acceptance email a personal welcome from the admin who
+ * accepted`, Spec 1 and 2). Accepted, an applicant is a trial member from now, and a trial member
+ * a member; rejected, an applicant is signed up again and a trial member stays one. Returns what
+ * its email needs; null, changing nothing, for anybody else and for a request that waits no
+ * more, or is of another kind.
  */
 export async function decideRequest(
   person: Person,
   requestId: string,
   status: 'accepted' | 'rejected',
+  only?: (typeof OF_PEOPLE)[number],
 ): Promise<RequestDecision | null> {
   if (!isAdmin(person)) return null
+  const kinds = only ?? (status === 'accepted' ? 'member' : { in: [...OF_PEOPLE] })
   return prisma.$transaction(async (tx) => {
     // Only the row that still waits: of two who decide at once, the first one's stands.
     const { count } = await tx.request.updateMany({
-      where: { id: requestId, kind: { in: [...OF_PEOPLE] }, status: 'pending' },
+      where: { id: requestId, kind: kinds, status: 'pending' },
       data: { status, decidedAt: new Date(), decidedById: person.id },
     })
     if (count === 0) return null
@@ -262,6 +268,22 @@ export async function decideRequest(
     }
     return { kind, status, person: user }
   })
+}
+
+/**
+ * Rule 23: an admin saves their own text of the welcome that their Accept of an application to
+ * the hub sends (the vault's item `make the hub's acceptance email a personal welcome from the
+ * admin who accepted`, Spec 4): on their own row, which only they read; null takes them back to
+ * the standard text. False, changing nothing, for anybody else.
+ */
+export async function setWelcomeText(person: Person, text: string | null): Promise<boolean> {
+  if (!isAdmin(person)) return false
+  // An admin still, as the statement runs.
+  const { count } = await prisma.user.updateMany({
+    where: { id: person.id, isAdmin: true, ...IN_HUB },
+    data: { welcomeText: text },
+  })
+  return count > 0
 }
 
 // Rule 27: whom nobody takes out of the hub: an admin, and who leads a group.

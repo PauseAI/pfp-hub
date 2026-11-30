@@ -247,7 +247,9 @@ function MarkdownHint() {
 /**
  * Several lines; it grows with its text where the browser can do that. `note` as above, or
  * a line the application names (P 11.3). `markdown`: its text is markdown, which the icon
- * beside its label says (`MarkdownHint`).
+ * beside its label says (`MarkdownHint`). `unlabelled`: the label is a screen reader's alone,
+ * where what stands around the field says what it is (an email's text below its sender and
+ * subject: components/email-draft.tsx).
  */
 export function TextArea({
   name,
@@ -258,22 +260,32 @@ export function TextArea({
   optional,
   kept,
   markdown,
+  unlabelled,
   testId,
   ...textarea
-}: Field & { rows?: number; note?: ReactNode; markdown?: boolean; testId?: string } & Pick<
-    ComponentProps<'textarea'>,
-    'required' | 'maxLength' | 'readOnly'
-  >) {
+}: Field & {
+  rows?: number
+  note?: ReactNode
+  markdown?: boolean
+  unlabelled?: boolean
+  testId?: string
+} & Pick<ComponentProps<'textarea'>, 'required' | 'maxLength' | 'readOnly'>) {
   const id = useId()
   return (
     <div className="flex flex-col gap-1.5" data-field={name}>
-      <div className="relative flex items-center gap-2">
-        <label htmlFor={id} className={LABEL}>
+      {unlabelled ? (
+        <label htmlFor={id} className="sr-only">
           {label}
-          {optional && <Optional />}
         </label>
-        {markdown && <MarkdownHint />}
-      </div>
+      ) : (
+        <div className="relative flex items-center gap-2">
+          <label htmlFor={id} className={LABEL}>
+            {label}
+            {optional && <Optional />}
+          </label>
+          {markdown && <MarkdownHint />}
+        </div>
+      )}
       {note && <Note of={name}>{note}</Note>}
       <textarea
         id={id}

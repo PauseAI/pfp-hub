@@ -428,10 +428,39 @@ async function main() {
       list.html.includes('The last deploy') &&
       list.html.includes('News, a podcast or a video · A deploy log'),
   )
-  const accepted = await post('/applications', formOf(list.html, 'accept-form'), { cookie: admin })
+  // Accept opens the page of the welcome it sends (the vault's item `make the hub's acceptance
+  // email a personal welcome from the admin who accepted`, Spec 2): the standard text with the
+  // admin's first name, below the greeting, from the admin; "Accept and send" decides.
+  const acceptAt = unescape(/href="(\/applications\/accept\?id=[^"]+)"/.exec(list.html)?.[1] ?? '')
+  const acceptPage = await pageAs(acceptAt, admin)
   check(
-    'Accept makes a trial member',
+    'Accept opens the page of its welcome: the text loaded, from the admin, and nothing decided yet',
+    acceptPage.status === 200 &&
+      acceptPage.html.includes(
+        'Hi Smoke,\n\nI’m Admin. On behalf of the People for a Pause team',
+      ) &&
+      acceptPage.html.includes('Admin from People for a Pause &lt;hello@peopleforapause.org&gt;') &&
+      acceptPage.html.includes('Accept and send') &&
+      sql('select status from requests') === 'pending',
+    acceptAt,
+  )
+  const welcome = formOf(acceptPage.html, 'welcome-form')
+  welcome.set('text', 'Hi Smoke,\n\nI’m Admin, [your role].')
+  const slotted = await post(acceptAt, welcome, { cookie: admin })
+  check(
+    'a text with a slot left in square brackets comes back, and nothing is decided or sent',
+    slotted.status === 303 &&
+      (slotted.headers.get('location') ?? '').startsWith(`${acceptAt}&kept=`) &&
+      sql('select status from requests') === 'pending' &&
+      !appLog().includes('Subject: Your application was accepted'),
+    slotted.headers.get('location'),
+  )
+  welcome.set('text', 'Hi Smoke,\n\nWelcome to the hub.\n\nAdmin')
+  const accepted = await post(acceptAt, welcome, { cookie: admin })
+  check(
+    'Accept and send makes a trial member',
     accepted.status === 303 &&
+      accepted.headers.get('location') === '/applications' &&
       sql(
         "select standing, accepted_at is not null from users where email = 'smoke@example.com'",
       ) === 'trial|t' &&

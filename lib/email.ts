@@ -7,7 +7,18 @@ import { env } from './env'
 // rendered here and handed to one transport.
 
 /** Replies go to this address too, unless a mail names its own Reply-To; it forwards to Felix. */
-export const FROM = 'People for a Pause <hello@peopleforapause.org>'
+const ADDRESS = 'hello@peopleforapause.org'
+export const FROM = `People for a Pause <${ADDRESS}>`
+
+/**
+ * From one of the core team at the hub's address, as the welcome of whoever an admin accepted
+ * comes (the vault's item `make the hub's acceptance email a personal welcome from the admin
+ * who accepted`, Spec 3): "Matilda from People for a Pause". `name` is `greetingNameOf` of
+ * their name; null: the hub's own `FROM`.
+ */
+export function fromOf(name: string | null): string {
+  return name ? `${name} from People for a Pause <${ADDRESS}>` : FROM
+}
 
 export type OutgoingEmail = {
   from: string

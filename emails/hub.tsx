@@ -1,4 +1,5 @@
-import { ActionButton, EmailLayout, Paragraph } from './layout'
+import { EVENTS_URL } from '@/lib/links'
+import { ActionButton, AdminEmail, EmailLayout, Paragraph } from './layout'
 
 // The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9, 14.3,
 // 15, 19): to the admins when an application to the hub, a request to become a member, a
@@ -43,21 +44,47 @@ export function NewRequestEmail({ kind, url }: { kind: keyof typeof NEW_REQUEST;
 
 export const hubAcceptedSubject = 'Your application was accepted'
 
+// The welcome of whoever an admin accepts into the hub (the vault's item `make the hub's
+// acceptance email a personal welcome from the admin who accepted`, Spec 1 to 5): the admin's
+// text (lib/admin-email.ts), which the page of their Accept loads below the hub's greeting and
+// sends as they edited it, and below it what the hub adds, the button and the line on the trial
+// month, which that page shows as they stand here (`WelcomeAdds` in
+// components/hub-application.tsx).
+
+/** The button below an admin's text, which signs in. */
+export const OPEN_THE_HUB = 'Open the volunteer hub'
+
+/** The line below it, on the trial month (Spec 9): the hub's, as the email said it before. */
+export const TRIAL_LINE =
+  'You start as a trial member, and after your first month the hub will ask whether you want to renew your commitment and become a permanent member.'
+
 /**
- * To the applicant, accepted (P 13): the hub is open to them, as a trial member. `url` signs
- * in, as the welcome email's link does; `name` is `greetingNameOf` of their name, or null.
+ * The standard text of an admin's welcome, theirs until they save their own (Spec 4 and 5
+ * there): Matilda's draft with its open slots closed, until Felix or Matilda have written the
+ * final one. `name` is `greetingNameOf` of the admin's name, which it says and signs with; null
+ * leaves out both.
  */
-export function HubAcceptedEmail({ url, name }: { url: string; name: string | null }) {
+export function welcomeText(name: string | null): string {
+  return [
+    `${name ? `I’m ${name}. ` : ''}On behalf of the People for a Pause team, welcome. I’m here to help you and our other volunteers to play to their strengths and build a movement unlike anything the world has seen before, because we both know the occasion calls for it.`,
+    'So what now? Please explore our Volunteer Hub. You’ll find resources and projects and teams you can apply to join.',
+    `We’re committed to building this movement as fast as possible, so we’re relying on the Hub to give you the interface you need with the community and the projects we’re all working on together, but you can reach out to our team if you need anything, of course. Just reply to this email. Our events are on our calendar: ${EVENTS_URL}`,
+    'I look forward to us playing our parts together to ensure humanity stays in control of AI.',
+    ...(name ? [name] : []),
+  ].join('\n\n')
+}
+
+/**
+ * To the applicant, accepted (P 13): the text the admin sent from the page of their Accept, as
+ * an admin's email has it (`AdminEmail`); then the button, `url`, which signs in as the welcome
+ * email's link does, and the line on the trial month.
+ */
+export function HubAcceptedEmail({ text, url }: { text: string; url: string }) {
   return (
-    <EmailLayout preview="You’re in.">
-      <Paragraph>{name ? `Hi ${name},` : 'Hi,'}</Paragraph>
-      <Paragraph>
-        You’re in! You start as a trial member, and after your first month the hub will ask whether
-        you want to renew your commitment and become a permanent member.
-      </Paragraph>
-      <ActionButton href={url}>Open the volunteer hub</ActionButton>
-      <Paragraph>The People for a Pause team</Paragraph>
-    </EmailLayout>
+    <AdminEmail text={text}>
+      <ActionButton href={url}>{OPEN_THE_HUB}</ActionButton>
+      <Paragraph>{TRIAL_LINE}</Paragraph>
+    </AdminEmail>
   )
 }
 

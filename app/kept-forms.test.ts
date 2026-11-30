@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { decideRequest } from '@/data/hub'
 import { setManager } from '@/data/memberships'
 import { prisma } from '@/data/prisma'
 import type { Person } from '@/data/people'
+import { welcomeText } from '@/emails/hub'
 import { answerField } from '@/lib/applications'
 import { keptFor, type Kept } from '@/lib/kept'
 import { mark } from '@/lib/manage'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
+import { outbox } from '@/test/outbox'
 
 // Every form whose action refuses what it was sent, or saves nothing where the data-access
 // module refuses it, gives back what was sent (lib/kept.ts): its action leads back to the form's
@@ -13,7 +16,8 @@ import { createGroup, createMembership, createPerson } from '@/test/factories'
 // stored; and so does a button beside a text that does not send it (since 2026-11-29). The
 // actions run here as a request would run them: as `current.person`, sent from `current.page`,
 // which proxy.ts names; Next's redirect is caught. Since 2026-11-29 also what Manage's Save does
-// with "Share with", which has no other test of an action.
+// with "Share with", and since 2026-11-30 what "Accept and send" sends, which have no other test
+// of an action.
 
 const current = vi.hoisted(() => ({ person: null as unknown, page: '/' }))
 vi.mock('@/lib/session', () => ({
@@ -33,10 +37,15 @@ vi.mock('next/navigation', async (original) => ({
   },
 }))
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
+// What an action leaves for after its response: a test that needs it runs it (`runLater`).
+const later = vi.hoisted(() => [] as (() => unknown)[])
 vi.mock('next/server', async (original) => ({
   ...(await original<typeof import('next/server')>()),
-  after: () => {},
+  after: (task: () => unknown) => {
+    later.push(task)
+  },
 }))
+const runLater = () => Promise.all(later.splice(0).map((task) => task()))
 
 const manage = await import('@/app/manage/[slug]/actions')
 const adding = await import('@/app/manage/actions')
@@ -49,6 +58,7 @@ const links = await import('@/app/direct-links/actions')
 const signIn = await import('@/app/sign-in/actions')
 const join = await import('@/app/join/actions')
 const feedback = await import('@/app/feedback/actions')
+const applications = await import('@/app/applications/actions')
 
 function form(fields: Record<string, string | string[]>): FormData {
   const data = new FormData()
@@ -94,6 +104,7 @@ let merch: { id: string; slug: string }
 let task: { id: string; title: string; body: string }
 
 beforeEach(async () => {
+  later.length = 0
   admin = await createPerson({ name: 'Admin', isAdmin: true })
   creator = await createPerson({ name: 'Creator' })
   member = await createPerson({ name: 'Member' })
@@ -718,6 +729,136 @@ describe('the forms of one’s own', () => {
       kind: 'problem',
       text: 'The sixth one.',
     })
+  })
+})
+
+// The vault's item `make the hub's acceptance email a personal welcome from the admin who
+// accepted`, Spec 2 to 4.
+describe('the welcome of an application to the hub, on the page of its Accept', () => {
+  let applicant: Person
+  let waiting: { id: string }
+  const page = () => `/applications/accept?id=${waiting.id}`
+  const stands = () => prisma.request.findUniqueOrThrow({ where: { id: waiting.id } })
+
+  beforeEach(async () => {
+    applicant = await createPerson({ name: 'Olivia Hartman', standing: 'applied' })
+    waiting = await prisma.request.create({
+      data: { kind: 'hub', userId: applicant.id, senderId: applicant.id },
+    })
+  })
+
+  it('accepts, and sends the text as it was typed, from the admin, once', async () => {
+    current.person = admin
+    current.page = page()
+    const sent = form({ request: waiting.id, text: 'Hi Olivia,\r\n\r\nWelcome!\r\n\r\nAdmin' })
+    const led = (send: FormData) =>
+      applications.acceptAndSend(send).then(
+        () => 'saved',
+        (error: Error) => error.message,
+      )
+    expect(await led(sent)).toBe('redirect /applications')
+    expect(await stands()).toMatchObject({ status: 'accepted', decidedById: admin.id })
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: applicant.id } })).toMatchObject({
+      standing: 'trial',
+    })
+    await runLater()
+    expect(
+      outbox.map(({ to, from, replyTo, subject }) => ({ to, from, replyTo, subject })),
+    ).toEqual([
+      {
+        to: applicant.email,
+        from: 'Admin from People for a Pause <hello@peopleforapause.org>',
+        replyTo: admin.email,
+        subject: 'Your application was accepted',
+      },
+    ])
+    expect(outbox[0].text).toContain('Hi Olivia,\n\nWelcome!\n\nAdmin\n\nOpen the volunteer hub')
+    // Sent twice, a press that arrives again: to the list as the first, and nothing more goes.
+    expect(await led(sent)).toBe('redirect /applications')
+    expect(later).toEqual([])
+  })
+
+  it('gives back an empty text, and one with a slot left, and decides and sends nothing', async () => {
+    const texts = [
+      [' \n ', 'The text is empty.'],
+      [
+        'Hi Olivia,\n\nI’m Admin, [your role].',
+        'A slot is left to fill in or delete: [your role].',
+      ],
+    ]
+    for (const [text, said] of texts) {
+      const sent = form({ request: waiting.id, text })
+      const { to, kept } = await refused(applications.acceptAndSend, sent, admin, page())
+      expect(to).toBe(`${page()}&kept=${new URL(to, 'http://hub').searchParams.get('kept')}`)
+      expectGivenBack(kept, sent)
+      expect(kept.said).toEqual([said])
+    }
+    expect(await stands()).toMatchObject({ status: 'pending', decidedById: null })
+    expect(later).toEqual([])
+  })
+
+  it('says so where the application no longer waits, and keeps the text to copy', async () => {
+    const other = await createPerson({ name: 'Other', isAdmin: true })
+    expect(await decideRequest(other, waiting.id, 'accepted', 'hub')).not.toBeNull()
+    const sent = form({ request: waiting.id, text: 'Hi Olivia,\n\nWelcome.' })
+    const { kept } = await refused(applications.acceptAndSend, sent, admin, page())
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['This application no longer waits.'])
+    // Whoever is no admin may no longer do it.
+    const { kept: theirs } = await refused(applications.acceptAndSend, sent, member, page())
+    expect(theirs.said).toEqual(['You can no longer change this.'])
+    expect(later).toEqual([])
+  })
+
+  it('an admin’s own text: saved as it was typed, slots and all, and back to the standard', async () => {
+    const page = '/applications/welcome'
+    const saved = (action: (data: FormData) => Promise<void>, send: FormData) => {
+      current.person = admin
+      current.page = page
+      return action(send).then(
+        () => 'saved',
+        (error: Error) => error.message,
+      )
+    }
+    const own = 'I’m Admin, [your role].\n\n[A line about them.]\n\nAdmin'
+    expect(await saved(applications.saveWelcomeText, form({ text: own }))).toBe(
+      `redirect ${page}?saved=1`,
+    )
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).welcomeText).toBe(own)
+    // The standard text as it stands is none of their own: theirs follows it as it changes.
+    const standard = form({ text: welcomeText('Admin').replaceAll('\n', '\r\n') })
+    expect(await saved(applications.saveWelcomeText, standard)).toBe(`redirect ${page}?saved=1`)
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).welcomeText,
+    ).toBeNull()
+    await saved(applications.saveWelcomeText, form({ text: own }))
+    expect(await saved(applications.toStandardText, form({ text: 'What was typed' }))).toBe(
+      `redirect ${page}?saved=1`,
+    )
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).welcomeText,
+    ).toBeNull()
+  })
+
+  it('an admin’s own text: gives back an empty one, and keeps one of whoever is no admin', async () => {
+    const empty = form({ text: '  ' })
+    const { kept } = await refused(
+      applications.saveWelcomeText,
+      empty,
+      admin,
+      '/applications/welcome',
+    )
+    expectGivenBack(kept, empty)
+    expect(kept.said).toEqual(['The text is empty.'])
+    const theirs = form({ text: 'Mine' })
+    for (const action of [applications.saveWelcomeText, applications.toStandardText]) {
+      const { kept: back } = await refused(action, theirs, member, '/applications/welcome')
+      expectGivenBack(back, theirs)
+      expect(back.said).toEqual(['You can no longer change this.'])
+    }
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).welcomeText,
+    ).toBeNull()
   })
 })
 

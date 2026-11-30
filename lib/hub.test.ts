@@ -6,9 +6,11 @@ import { redeemSignInToken } from '@/data/sign-in-links'
 import { createCommunity } from '@/data/teams'
 import { createPerson } from '@/test/factories'
 import { outbox } from '@/test/outbox'
+import { welcomeText } from '@/emails/hub'
 import {
   tellAdminsOfNewGroup,
   tellAdminsOfRequest,
+  tellOfAcceptance,
   tellOfAdding,
   tellOfDecision,
   tellOfGroupDecision,
@@ -220,16 +222,11 @@ describe('what a person hears of a decision', () => {
     return { person, email: outbox.at(-1)! }
   }
 
-  it('accepted into the hub: a link that signs them in, as the welcome email’s does', async () => {
-    const { person, email } = await decision('hub', 'accepted')
-    expect(email).toMatchObject({ to: person.email, subject: 'Your application was accepted' })
-    expect(email.text).toContain('Hi Jordan,')
-    expect(email.text).toContain('trial member')
-    expect(await redeemSignInToken(tokenIn(email.text))).toBe(person.id)
-    // The link signs in and nothing else: who is in the hub, the admins have decided.
-    expect((await getPerson(person.id))?.standing).toBe('signed_up')
-    const link = await prisma.signInLink.findFirstOrThrow()
-    expect(link.expiresAt.getTime() - Date.now()).toBeGreaterThan(13 * 86_400_000)
+  it('accepted into the hub: nothing of these, since it is the admin’s own welcome', async () => {
+    await createPerson({ name: 'jordan miller', standing: 'signed_up' }).then((person) =>
+      tellOfDecision({ kind: 'hub', status: 'accepted', person }),
+    )
+    expect(outbox).toEqual([])
   })
 
   it('rejected: that they may apply again, with the way to the application', async () => {
@@ -247,6 +244,71 @@ describe('what a person hears of a decision', () => {
     expect(declined.email.subject).toBe('Your request to become a permanent member')
     expect(declined.email.text).toContain('send the request again')
     for (const { email } of [accepted, declined]) expect(email.text).not.toContain('token=')
+  })
+})
+
+// The vault's item `make the hub's acceptance email a personal welcome from the admin who
+// accepted`, Spec 1 to 5.
+describe('the welcome of whoever an admin accepted into the hub', () => {
+  const accepted = async (text: string) => {
+    const admin = await createPerson({ name: 'Matilda Ström', email: 'matilda@example.org' })
+    const person = await createPerson({ name: 'jordan miller', standing: 'trial' })
+    await tellOfAcceptance({ kind: 'hub', status: 'accepted', person }, admin, text)
+    return { person, email: outbox.at(-1)! }
+  }
+
+  it('is the admin’s text from them, with replies to them, and a link that signs in', async () => {
+    const text = 'Hi Jordan,\n\nWelcome! Our calls:\nhttps://luma.com/pfp.\n\nMatilda'
+    const { person, email } = await accepted(text)
+    expect(outbox).toHaveLength(1)
+    expect(email).toMatchObject({
+      to: person.email,
+      from: 'Matilda from People for a Pause <hello@peopleforapause.org>',
+      replyTo: 'matilda@example.org',
+      subject: 'Your application was accepted',
+    })
+    // The text as plain paragraphs, its line break kept, then the button and the trial month.
+    expect(email.text).toContain(
+      'Hi Jordan,\n\nWelcome! Our calls:\nhttps://luma.com/pfp.\n\nMatilda\n\nOpen the volunteer hub https://hub.test/sign-in/link?token=',
+    )
+    expect(email.text).toMatch(
+      /\n\nYou start as a trial member, and after your first month the hub will ask whether you want to renew your commitment and become a permanent member\.$/,
+    )
+    // A web address is a link, without what closes the sentence; the rest is no markup.
+    expect(email.html).toContain('href="https://luma.com/pfp"')
+    expect(email.html).toMatch(/Our calls:<br\/>/)
+    expect(email.html).toContain('Hi Jordan, Welcome! Our calls: https://luma.com/pfp. Matilda')
+    expect(await redeemSignInToken(tokenIn(email.text))).toBe(person.id)
+    const link = await prisma.signInLink.findFirstOrThrow()
+    expect(link.expiresAt.getTime() - Date.now()).toBeGreaterThan(13 * 86_400_000)
+  })
+
+  it('renders what was typed as text, never as markup', async () => {
+    const { email } = await accepted('Hi,\n\n<b>bold</b> & javascript:alert(1) <a href="x">y</a>')
+    expect(email.html).not.toContain('<b>')
+    expect(email.html).toContain('&lt;b&gt;bold&lt;/b&gt; &amp; javascript:alert(1)')
+    expect(email.html).not.toContain('href="x"')
+  })
+
+  it('comes from the hub where the admin’s name has no plain first name', async () => {
+    const admin = await createPerson({ name: 'https://spam.example', email: 'odd@example.org' })
+    const person = await createPerson({ standing: 'trial' })
+    await tellOfAcceptance({ kind: 'hub', status: 'accepted', person }, admin, 'Hi,\n\nWelcome.')
+    expect(outbox[0]).toMatchObject({
+      from: 'People for a Pause <hello@peopleforapause.org>',
+      replyTo: 'odd@example.org',
+    })
+  })
+
+  it('has as its standard text Matilda’s draft, as the Spec has it, with each admin’s name', () => {
+    expect(welcomeText('Matilda')).toBe(
+      'I’m Matilda. On behalf of the People for a Pause team, welcome. I’m here to help you and our other volunteers to play to their strengths and build a movement unlike anything the world has seen before, because we both know the occasion calls for it.\n\nSo what now? Please explore our Volunteer Hub. You’ll find resources and projects and teams you can apply to join.\n\nWe’re committed to building this movement as fast as possible, so we’re relying on the Hub to give you the interface you need with the community and the projects we’re all working on together, but you can reach out to our team if you need anything, of course. Just reply to this email. Our events are on our calendar: https://luma.com/pfp\n\nI look forward to us playing our parts together to ensure humanity stays in control of AI.\n\nMatilda',
+    )
+    expect(welcomeText('Felix')).toMatch(/^I’m Felix\. On behalf .*\n\nFelix$/s)
+    // Without a first name it says none, and signs with none.
+    expect(welcomeText(null)).toMatch(/^On behalf .* in control of AI\.$/s)
+    // It has no slot: an admin who never saved a text of their own sends it as it is.
+    expect(welcomeText('Matilda')).not.toMatch(/[[\]]/)
   })
 })
 

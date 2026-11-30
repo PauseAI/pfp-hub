@@ -9,7 +9,14 @@ import { listRequests } from '@/data/hub'
 import { listLeadApplications, listWaiting } from '@/data/memberships'
 import { listGroupRequests } from '@/data/requests'
 import { dayOf, lineOf, membersLabel } from '@/lib/format'
-import { groupPath, managePath, profilePath, START_A_GROUP_SLUG } from '@/lib/links'
+import {
+  acceptPath,
+  groupPath,
+  managePath,
+  profilePath,
+  START_A_GROUP_SLUG,
+  WELCOME_PATH,
+} from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { stateName } from '@/lib/zip'
 import { acceptLead, acceptRequest, rejectLead, rejectRequest } from './actions'
@@ -21,7 +28,10 @@ type Action = (formData: FormData) => Promise<void>
 // Everything that waits for a decision, in one list (the project ",create hub v2", Spec 19),
 // from Projects, where only admins have it; anybody else finds nothing here. First what waits
 // for the core team, each decided here: the applications to the hub, with all they say (Spec
-// 7); the requests to become a member (Spec 9); the requests to list a project (Spec 14.3);
+// 7), whose Accept opens the page of the welcome it sends (./accept; the vault's item `make the
+// hub's acceptance email a personal welcome from the admin who accepted`, Spec 2), and beside
+// the title the way to one's own text of it (./welcome; Spec 4 there); the requests to become a
+// member (Spec 9); the requests to list a project (Spec 14.3);
 // the forming local groups' applications to become established, with the lead each names and
 // what it has done; and the applications to lead a local group, with their answers (Spec 15). Then
 // every application to a project, a team or another vacancy, by what was applied to, whichever
@@ -53,9 +63,14 @@ export default async function ApplicationsPage() {
       <PageHead
         title="Applications"
         action={
-          <Link href="/applications/past" className={button.tool} data-testid="past-applications">
-            Past applications to the hub
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href={WELCOME_PATH} className={button.tool} data-testid="own-welcome">
+              Your welcome email
+            </Link>
+            <Link href="/applications/past" className={button.tool} data-testid="past-applications">
+              Past applications to the hub
+            </Link>
+          </div>
         }
       />
       {nothing && <Empty testId="no-applications">No applications waiting.</Empty>}
@@ -126,7 +141,9 @@ export default async function ApplicationsPage() {
                   sender && `sent by ${sender.name}`,
                   `applied ${dayOf(createdAt)}`,
                 ]}
-                decide={<Decide id={id} reject="Decline" accept={leadStands} />}
+                decide={
+                  <Decide id={id} reject="Decline" accept={leadStands ? acceptRequest : null} />
+                }
               >
                 <dl>
                   <Answer question="Who would lead it">
@@ -268,7 +285,10 @@ function Waiting({
   )
 }
 
-/** Accept and Reject (or Decline), each a form of its own, of what waits by `name` and `id`. */
+/**
+ * Accept and Reject (or Decline), each a form of its own, of what waits by `name` and `id`; an
+ * Accept that is a page's address opens that page, which decides.
+ */
 function Buttons({
   name,
   id,
@@ -279,19 +299,25 @@ function Buttons({
   name: string
   id: string
   /** None: it cannot be accepted as it stands. */
-  accept: Action | null
+  accept: Action | string | null
   reject: Action
   rejectLabel: string
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {accept && (
-        <form action={accept} data-testid="accept-form">
-          <input type="hidden" name={name} value={id} />
-          <button className={button.ink} data-testid="accept">
-            Accept
-          </button>
-        </form>
+      {typeof accept === 'string' ? (
+        <Link href={accept} className={button.ink} data-testid="accept">
+          Accept
+        </Link>
+      ) : (
+        accept && (
+          <form action={accept} data-testid="accept-form">
+            <input type="hidden" name={name} value={id} />
+            <button className={button.ink} data-testid="accept">
+              Accept
+            </button>
+          </form>
+        )
       )}
       <form action={reject} data-testid="reject-form">
         <input type="hidden" name={name} value={id} />
@@ -304,26 +330,31 @@ function Buttons({
 }
 
 /** Accept and Reject (or Decline), of a request that waits. */
-function Decide({ id, reject, accept = true }: { id: string; reject: string; accept?: boolean }) {
+function Decide({
+  id,
+  reject,
+  accept = acceptRequest,
+}: {
+  id: string
+  reject: string
+  accept?: Action | string | null
+}) {
   return (
-    <Buttons
-      name="request"
-      id={id}
-      accept={accept ? acceptRequest : null}
-      reject={rejectRequest}
-      rejectLabel={reject}
-    />
+    <Buttons name="request" id={id} accept={accept} reject={rejectRequest} rejectLabel={reject} />
   )
 }
 
-/** An application to the hub, with all it says (Spec 7; P 11). */
+/**
+ * An application to the hub, with all it says (Spec 7; P 11). Its Accept opens the page of the
+ * welcome that it sends (./accept), and its Reject is one click.
+ */
 function HubApplication({ request: { id, user, createdAt } }: { request: Requests[number] }) {
   return (
     <Waiting
       testId="hub-application"
       of={<Who user={user} />}
       facts={[user.state && stateName(user.state), `applied ${dayOf(createdAt)}`]}
-      decide={<Decide id={id} reject="Reject" />}
+      decide={<Decide id={id} reject="Reject" accept={acceptPath(id)} />}
     >
       <HubAnswers user={user} />
     </Waiting>
