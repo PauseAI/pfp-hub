@@ -996,9 +996,9 @@ function HubLineItem({
  * tells the hub how far the reader has read (conversation.tsx).
  *
  * In a channel (`places`), and not in a thread's pane (`inThread`), it has "Reply", which opens
- * its thread (the prototype's Spec 7, its Uncertain choice 28): on a laptop in a bar on its
- * corner while the pointer is on it or the focus in it, on a phone always, at the end of its
- * first line; below it the thread's replies, and above its text, of a reply also sent to the
+ * its thread (the prototype's Spec 7, its Uncertain choice 28): on a phone (`pointer: coarse`)
+ * always, at the end of its first line, and else in a bar on its corner while the pointer is on
+ * it or the focus in it, also where the browser has no pointer at all; below it the thread's replies, and above its text, of a reply also sent to the
  * channel, the thread it answers. The first message of a task's thread is headed by the task,
  * which leads to its page (M 8). In a thread's pane a reply that was also sent to the channel
  * says so. One whose author has gone with its account stands as "Message deleted" (M 2.5, 6).
@@ -1034,7 +1034,7 @@ function MessageItem({
       <div className="min-w-0 flex-1">
         {thread && (
           <div
-            className="flex items-center gap-0.5 pointer-coarse:float-right pointer-coarse:-mt-1 pointer-coarse:-mr-2 pointer-coarse:-mb-2 pointer-coarse:ml-2 pointer-fine:absolute pointer-fine:top-1 pointer-fine:right-3 pointer-fine:z-10 pointer-fine:rounded-control pointer-fine:border pointer-fine:border-line pointer-fine:bg-paper pointer-fine:p-0.5 pointer-fine:opacity-0 pointer-fine:shadow-sm pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100"
+            className="absolute top-1 right-3 z-10 flex items-center gap-0.5 rounded-control border border-line bg-paper p-0.5 opacity-0 shadow-sm group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:static pointer-coarse:float-right pointer-coarse:-mt-1 pointer-coarse:-mr-2 pointer-coarse:-mb-2 pointer-coarse:ml-2 pointer-coarse:rounded-none pointer-coarse:border-0 pointer-coarse:bg-transparent pointer-coarse:p-0 pointer-coarse:opacity-100 pointer-coarse:shadow-none"
             data-testid="message-actions"
           >
             <Link
