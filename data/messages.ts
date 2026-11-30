@@ -2358,6 +2358,17 @@ const LEASE = 2 * 60_000
 /** An email that has not gone a day after it was claimed is given up (M 17.4). */
 const GIVE_UP = 86_400_000
 
+/**
+ * Has the rest of the transaction planned for its values. Prisma prepares each query, and from
+ * the sixth run of one on a connection Postgres may keep a plan made for any values, which for
+ * `candidatesOf` is a bad one: with 1,000 people in 83 groups and 4,000 messages a week, the
+ * loop's look at what is due took 3.5 s a minute so, against 0.4 s planned for its values
+ * (README, Messaging, 12).
+ */
+async function planForValues(tx: Db): Promise<void> {
+  await tx.$executeRaw`SET LOCAL plan_cache_mode = force_custom_plan`
+}
+
 /** A message that may go into an email of a person's (M 17), as `candidatesOf` finds it. */
 type Candidate = {
   userId: string
@@ -2398,12 +2409,22 @@ function candidatesOf(
   const wroteBefore = (before: Prisma.Sql) => Prisma.sql`EXISTS (
     SELECT FROM messages w WHERE x.thread_id IS NOT NULL AND w.author_id = p.id ${before}
       AND (w.id = x.thread_id OR w.thread_id = x.thread_id))`
+  // `recent` holds only what may reach one of them, as `reached` says it, so that the query for
+  // one person (each claim) reads that person's conversations and not every one of the week.
   return db.$queryRaw<Candidate[]>`
-    WITH recent AS (
+    WITH who AS (SELECT unnest(${people}::text[]) AS id),
+    recent AS (
       SELECT x.*, c.group_id, c.first_id, c.second_id FROM messages x
       JOIN conversations c ON c.id = x.conversation_id
       WHERE x.created_at > ${since}
         ${ids ? Prisma.sql`AND x.id = ANY(${ids}::text[])` : Prisma.empty}
+        AND (c.first_id IN (SELECT id FROM who) OR c.second_id IN (SELECT id FROM who)
+          OR c.group_id IN (SELECT m.group_id FROM memberships m
+            WHERE m.user_id IN (SELECT id FROM who) AND m.status = 'member')
+          OR c.group_id IN (SELECT g.id FROM groups g WHERE g.lead_id IN (SELECT id FROM who))
+          OR (x.thread_id IS NOT NULL AND EXISTS (SELECT FROM messages w
+            WHERE w.author_id IN (SELECT id FROM who)
+              AND (w.id = x.thread_id OR w.thread_id = x.thread_id))))
     ),
     reached AS (
       SELECT DISTINCT x.id AS message_id, u.user_id FROM recent x
@@ -2511,16 +2532,23 @@ export async function claimEmails(now = new Date()): Promise<number> {
   })
   if (people.length === 0) return 0
   const ids = people.map(({ id }) => id)
+  // The day of each zone's last morning, once per zone: a person's takes 0.2 ms (lib/days.ts).
+  const mornings = new Map<string, string>()
+  const morningOf = (person: { state: string | null }) => {
+    const zone = zoneFor(person)
+    if (!mornings.has(zone)) mornings.set(zone, lastMorning(now, zone))
+    return mornings.get(zone)!
+  }
   await prisma.emailState.createMany({
-    data: people.map((person) => ({
-      userId: person.id,
-      morningOn: new Date(lastMorning(now, zoneFor(person))),
-    })),
+    data: people.map((person) => ({ userId: person.id, morningOn: new Date(morningOf(person)) })),
     skipDuplicates: true,
   })
   let claimed = 0
   const since = new Date(now.getTime() - EMAILED_WITHIN)
-  const soon = await candidatesOf(prisma, ids, { since, kind: 'soon', unemailed: true })
+  const soon = await prisma.$transaction(async (tx) => {
+    await planForValues(tx)
+    return candidatesOf(tx, ids, { since, kind: 'soon', unemailed: true })
+  })
   const waited = new Set(
     soon
       .filter(({ createdAt }) => now.getTime() - createdAt.getTime() >= SOON_AFTER)
@@ -2533,7 +2561,7 @@ export async function claimEmails(now = new Date()): Promise<number> {
     if (waited.has(person.id) && spaced && (await claimFor(person.id, 'soon', now, null))) {
       claimed += 1
     }
-    const morning = lastMorning(now, zoneFor(person))
+    const morning = morningOf(person)
     if (state?.morningOn && dayOfDate(state.morningOn)! >= morning) continue
     if (await claimFor(person.id, 'daily', now, morning)) claimed += 1
   }
@@ -2553,6 +2581,7 @@ function claimFor(
   morning: string | null,
 ): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
+    await planForValues(tx)
     await tx.$executeRaw`INSERT INTO email_states (user_id) VALUES (${userId}) ON CONFLICT DO NOTHING`
     const [state] = await tx.$queryRaw<{ soonAt: Date | null; morningOn: Date | null }[]>`
       SELECT soon_at AS "soonAt", morning_on AS "morningOn" FROM email_states
@@ -2916,4 +2945,41 @@ export async function noteOverdue(now = new Date()): Promise<number> {
     await tell({ groupId, firstId: null, secondId: null }, thread || null)
   }
   return written
+}
+
+/** A week of messaging (M 32.5): from its Monday, by the hub's day. */
+export type WeekOfUse = { week: string; writers: number; messages: number; emails: number }
+
+/**
+ * M 32.5: per week, from its Monday by the hub's day (Pacific: lib/days.ts), how many people
+ * wrote in messaging, how many messages they wrote (in channels, threads and DMs), and how many
+ * of its emails went out, the oldest week first. It counts what stands: the hub's own lines are
+ * nobody's, and a message deleted, or of an account deleted, counts no more, nor an email to
+ * whoever was deleted. Numbers alone, no person and no text. No signed-in person runs it
+ * (`npm run messaging-use`).
+ */
+export async function weeklyUse(): Promise<WeekOfUse[]> {
+  const rows = await prisma.$queryRaw<
+    { week: Date; writers: bigint; messages: bigint; emails: bigint }[]
+  >`
+    WITH written AS (
+      SELECT date_trunc('week', created_at AT TIME ZONE 'America/Los_Angeles')::date AS week,
+        count(DISTINCT author_id) AS writers, count(*) AS messages
+      FROM messages WHERE author_id IS NOT NULL GROUP BY 1
+    ),
+    sent AS (
+      SELECT date_trunc('week', done_at AT TIME ZONE 'America/Los_Angeles')::date AS week,
+        count(*) AS emails
+      FROM message_emails WHERE outcome = 'sent' GROUP BY 1
+    )
+    SELECT coalesce(w.week, s.week) AS week, coalesce(w.writers, 0) AS writers,
+      coalesce(w.messages, 0) AS messages, coalesce(s.emails, 0) AS emails
+    FROM written w FULL JOIN sent s ON s.week = w.week
+    ORDER BY 1`
+  return rows.map(({ week, writers, messages, emails }) => ({
+    week: dayOfDate(week)!,
+    writers: Number(writers),
+    messages: Number(messages),
+    emails: Number(emails),
+  }))
 }

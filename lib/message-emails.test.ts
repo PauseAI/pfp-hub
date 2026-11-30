@@ -10,6 +10,7 @@ import {
   sendMessage,
   setEmailSetting,
   takeEmail,
+  weeklyUse,
 } from '@/data/messages'
 import type { Person } from '@/data/people'
 import { prisma } from '@/data/prisma'
@@ -25,6 +26,12 @@ import { GET, POST } from '@/app/api/messages/unsubscribe/route'
 // project of the group's that its creator manages. Time is the loop's `now`, which a test moves
 // ahead of the messages it wrote. The transport is Resend as its documentation has it: one email
 // per idempotency key, the same key with another body refused as already sent.
+//
+// `later` counts from the clock of the machine that runs the tests, and a morning can fall into
+// a test's minutes: 8 in the East is 13:00 UTC in winter, in the West 16:00. The loop then sends
+// the morning's email, rightly, to whoever has something of "Everything else" unread (Cora, Otto),
+// as it did in CI at 12:46 UTC on 2026-11-30. So a test that is not about the morning looks at
+// the emails of the person it is about alone (`to`), never at all that was delivered.
 
 let lead: Person, member: Person, other: Person, creator: Person
 let team: { id: string }, project: { id: string }
@@ -34,7 +41,8 @@ let delivered: OutgoingEmail[]
 let next: ('refuse' | 'lose-before' | 'lose-after')[]
 
 const MINUTE = 60_000
-const later = (minutes: number) => new Date(Date.now() + minutes * MINUTE)
+const BASE = process.env.LOOP_TEST_BASE ? Date.parse(process.env.LOOP_TEST_BASE) : null
+const later = (minutes: number) => new Date((BASE ?? Date.now()) + minutes * MINUTE)
 
 /** A channel's message as the database has it, written `seconds` ago. */
 async function wrote(person: Person, groupId: string, text: string, seconds = 0) {
@@ -249,7 +257,7 @@ describe('what an email holds as it leaves (Spec 17.3)', () => {
     await leave(member, 'asheville', 'member')
     expect(await readEmail(member, email.id)).toBeNull()
     await runMessaging(later(10))
-    expect(delivered).toEqual([])
+    expect(to(member)).toEqual([])
     expect((await prisma.messageEmail.findUniqueOrThrow({ where: { id: email.id } })).outcome).toBe(
       'empty',
     )
@@ -260,41 +268,44 @@ describe('each email once (Spec 17.4)', () => {
   it('sends an email whose process stopped between claiming and sending, once, when its hold is over', async () => {
     await sendMessage(lead, team.id, '@Mia one')
     expect(await claimEmails(later(10))).toBe(1)
-    const email = await prisma.messageEmail.findFirstOrThrow()
+    const email = await prisma.messageEmail.findFirstOrThrow({ where: { userId: member.id } })
     // A process takes it and stops before it sends.
     expect(await takeEmail(email.id, later(10))).toEqual({
       userId: member.id,
       key: `messages/${email.id}/1`,
     })
     await runMessaging(later(11))
-    expect(delivered).toEqual([])
+    expect(to(member)).toEqual([])
     await runMessaging(later(13))
-    expect(delivered).toHaveLength(1)
-    expect(delivered[0].idempotencyKey).toBe(`messages/${email.id}/1`)
+    expect(to(member).map(({ idempotencyKey }) => idempotencyKey)).toEqual([
+      `messages/${email.id}/1`,
+    ])
   })
 
   it('sends one that went while its answer was lost once: its next try goes under the same key', async () => {
     await sendMessage(lead, team.id, '@Mia one')
     next = ['lose-after']
     await runMessaging(later(10))
-    expect(delivered).toHaveLength(1)
+    expect(to(member)).toHaveLength(1)
     await runMessaging(later(13))
-    expect(delivered).toHaveLength(1)
-    expect((await prisma.messageEmail.findFirstOrThrow()).outcome).toBe('sent')
+    expect(to(member)).toHaveLength(1)
+    expect(
+      (await prisma.messageEmail.findFirstOrThrow({ where: { userId: member.id } })).outcome,
+    ).toBe('sent')
   })
 
   it('tries one that was refused again, under a new key, later; and one whose answer was lost before it went under the same', async () => {
     await sendMessage(lead, team.id, '@Mia one')
     next = ['refuse', 'lose-before']
     await runMessaging(later(10))
-    expect(delivered).toEqual([])
+    expect(to(member)).toEqual([])
     await runMessaging(later(10.5))
-    expect(delivered).toEqual([])
+    expect(to(member)).toEqual([])
     await runMessaging(later(11))
-    expect(delivered).toEqual([])
+    expect(to(member)).toEqual([])
     await runMessaging(later(14))
-    const email = await prisma.messageEmail.findFirstOrThrow()
-    expect(delivered.map(({ idempotencyKey }) => idempotencyKey)).toEqual([
+    const email = await prisma.messageEmail.findFirstOrThrow({ where: { userId: member.id } })
+    expect(to(member).map(({ idempotencyKey }) => idempotencyKey)).toEqual([
       `messages/${email.id}/2`,
     ])
   })
@@ -304,8 +315,8 @@ describe('each email once (Spec 17.4)', () => {
     await sendDm(other, member.id, 'Hello')
     await Promise.all([runMessaging(later(10)), runMessaging(later(10))])
     expect(to(member)).toHaveLength(1)
-    expect(await prisma.messageEmail.count()).toBe(1)
-    expect(await prisma.emailed.count()).toBe(2)
+    expect(await prisma.messageEmail.count({ where: { userId: member.id } })).toBe(1)
+    expect(await prisma.emailed.count({ where: { userId: member.id } })).toBe(2)
   })
 
   it('claims none where the hub has no key to send with, or no address to send from', async () => {
@@ -447,5 +458,36 @@ describe('what deleting an account keeps of the line of a task past its day (M 2
       personId: null,
     })
     expect(await prisma.message.count({ where: { threadId: line.id } })).toBe(1)
+  })
+})
+
+describe('the count of messaging’s use (Spec 32.5)', () => {
+  it('says per week how many people wrote, how many messages and how many emails went out, of what stands', async () => {
+    /** The Monday of a moment's week, by the hub's day (Pacific). */
+    const mondayOf = (at: Date) => {
+      const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(at)
+      return dayAfter(day, -((new Date(day).getUTCDay() + 6) % 7))
+    }
+    await wrote(lead, team.id, 'Eight days ago', 8 * 86_400)
+    await sendMessage(lead, team.id, '@Mia one')
+    await sendDm(other, member.id, 'Hello')
+    await sendMessage(other, team.id, 'Gone again')
+    const gone = await prisma.message.findFirstOrThrow({ where: { text: 'Gone again' } })
+    expect(await deleteMessage(other, gone.id)).toBe(true)
+    await runMessaging(later(10))
+    const weeks = await weeklyUse()
+    expect(weeks[0]).toEqual({
+      week: mondayOf(secondsAgo(8 * 86_400)),
+      writers: 1,
+      messages: 1,
+      emails: 0,
+    })
+    const now = weeks.find(({ week }) => week === mondayOf(new Date()))
+    expect(now).toMatchObject({ writers: 2, messages: 2 })
+    // The emails by the week they went in, which the loop's minutes may have moved on.
+    expect(weeks.reduce((sum, { emails }) => sum + emails, 0)).toBe(
+      await prisma.messageEmail.count({ where: { outcome: 'sent' } }),
+    )
+    expect(to(member)).toHaveLength(1)
   })
 })
