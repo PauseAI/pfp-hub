@@ -162,6 +162,11 @@ model User {
   /// Of an admin: is emailed about what waits for the core team, an application to the hub or
   /// a request (Spec 19). While no admin is marked, every admin is (data/people.ts).
   reviewer                 Boolean     @default(false)
+  /// Of an admin: their own text of the email that welcomes whoever they accept into the hub,
+  /// below the hub's greeting, as they saved it, slots in square brackets and all (the vault's
+  /// item `make the hub's acceptance email a personal welcome from the admin who accepted`,
+  /// Spec 4). None: the standard text with their first name (`welcomeText` in emails/hub.tsx).
+  welcomeText              String?     @map("welcome_text")
   discordUserId            String?     @unique @map("discord_user_id")
   discordName              String?     @map("discord_name")
   /// Set by MailerLite's unsubscribe webhook; empty = subscribed (Spec 25).
@@ -187,6 +192,7 @@ model User {
   progress         StepProgress[]
   feedback         Feedback[]
   resolvedFeedback Feedback[]     @relation("FeedbackResolver")
+  repliedFeedback  Feedback[]     @relation("FeedbackReplier")
   requests         Request[]      @relation("RequestUser")
   sentRequests     Request[]      @relation("RequestSender")
   namedInRequests  Request[]      @relation("RequestLead")
@@ -655,6 +661,12 @@ model Feedback {
   /// before, and once that admin's account is deleted.
   resolvedById String?       @map("resolved_by_id")
   resolvedBy   User?         @relation("FeedbackResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  /// When an admin last replied to it by email (the vault's item `let admins reply to feedback by
+  /// email from the hub`, Spec 3): the last reply alone, without its text; none before.
+  repliedAt    DateTime?     @map("replied_at") @db.Timestamptz(3)
+  /// The admin who replied last; none before, and once that admin's account is deleted.
+  repliedById  String?       @map("replied_by_id")
+  repliedBy    User?         @relation("FeedbackReplier", fields: [repliedById], references: [id], onDelete: SetNull)
   /// The DM's message of an admin that answers it ("Reply in a DM": M 10).
   answers      Message[]     @relation("AboutFeedback")
 

@@ -17,7 +17,13 @@ import {
   listLinks,
 } from './direct-links'
 import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
-import { countOpenFeedback, listFeedback, setFeedbackResolved } from './feedback'
+import {
+  countOpenFeedback,
+  feedbackToReply,
+  listFeedback,
+  noteReply,
+  setFeedbackResolved,
+} from './feedback'
 import { getGroup, inCommunity, listGroups } from './groups'
 import {
   acceptInvitation,
@@ -29,6 +35,7 @@ import {
   listRequests,
   monthOver,
   requestMembership,
+  setWelcomeText,
   takeOut,
   trialMonthOf,
 } from './hub'
@@ -246,6 +253,15 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     setStepDone: (person) => setStepDone(person, stepId, true, 'My report'),
     listFeedback: (person) => listFeedback(person),
     countOpenFeedback: (person) => countOpenFeedback(person),
+    // The applicant's feedback, which has no messaging: answered by email.
+    feedbackToReply: async (person) => {
+      const sent = await prisma.feedback.findFirstOrThrow()
+      return feedbackToReply(person, sent.id)
+    },
+    noteReply: async (person) => {
+      const sent = await prisma.feedback.findFirstOrThrow()
+      return noteReply(person, sent.id)
+    },
     // The feedback the applicant sent: one to resolve.
     setFeedbackResolved: async (person) => {
       const sent = await prisma.feedback.findFirstOrThrow()
@@ -304,9 +320,10 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     listRequests: (person) => listRequests(person),
     decideRequest: async (person, other) => {
       const waiting = await prisma.request.findFirstOrThrow({ where: { userId: other.id } })
-      return decideRequest(person, waiting.id, 'accepted')
+      return decideRequest(person, waiting.id, 'accepted', 'hub')
     },
     listPastApplications: (person) => listPastApplications(person),
+    setWelcomeText: (person) => setWelcomeText(person, 'Mine'),
     canTakeOut: (person) => canTakeOut(person, member.id),
     takeOut: (person) => takeOut(person, member.id),
     requestMembership: (person) => requestMembership(person),
@@ -767,13 +784,21 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
     await applyToHub(applicant)
     const { id } = (await request('hub', applicant))!
     for (const person of [lead, member, await fresh(applicant)]) {
-      expect(await decideRequest(person, id, 'accepted')).toBeNull()
+      expect(await decideRequest(person, id, 'accepted', 'hub')).toBeNull()
     }
+    // Never by the one click that accepts a request to become a member: by its name alone, from
+    // the page that sends the admin's welcome (the vault's item `make the hub's acceptance email
+    // a personal welcome from the admin who accepted`, Spec 1, 2).
+    expect(await decideRequest(admin, id, 'accepted')).toBeNull()
+    expect(await decideRequest(admin, id, 'accepted', 'member')).toBeNull()
     expect((await fresh(applicant)).standing).toBe('applied')
-    expect(await decideRequest(admin, id, 'accepted')).toEqual({
+    expect(await request('hub', applicant)).toMatchObject({ status: 'pending', decidedById: null })
+    expect(await decideRequest(admin, id, 'accepted', 'hub')).toEqual({
+      id,
       kind: 'hub',
       status: 'accepted',
       person: { id: applicant.id, email: applicant.email, name: 'Applicant' },
+      decidedAt: (await request('hub', applicant))!.decidedAt,
     })
     const accepted = await fresh(applicant)
     expect(accepted.standing).toBe('trial')
@@ -809,11 +834,29 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
     expect(await listPastApplications(admin)).toEqual([])
   })
 
+  it('lets each admin save a welcome text of their own, which nobody else changes', async () => {
+    const other = await createPerson({ name: 'Other admin', isAdmin: true })
+    for (const person of [lead, member, await fresh(applicant)]) {
+      expect(await setWelcomeText(person, 'Mine')).toBe(false)
+    }
+    expect(await setWelcomeText(admin, 'I’m Admin, [your role].')).toBe(true)
+    expect((await fresh(admin)).welcomeText).toBe('I’m Admin, [your role].')
+    expect((await fresh(other)).welcomeText).toBeNull()
+    // Null takes them back to the standard text.
+    expect(await setWelcomeText(await fresh(admin), null)).toBe(true)
+    expect((await fresh(admin)).welcomeText).toBeNull()
+    // An admin no more as the statement runs: nothing changes.
+    const stale = await fresh(other)
+    await prisma.user.update({ where: { id: other.id }, data: { isAdmin: false } })
+    expect(await setWelcomeText(stale, 'Mine')).toBe(false)
+    expect((await fresh(other)).welcomeText).toBeNull()
+  })
+
   it('takes a decision off the list: it stands among the past applications, newest first', async () => {
     await prisma.user.update({ where: { id: applicant.id }, data: { ...ANSWERS } })
     await applyToHub(applicant)
     const { id } = (await request('hub', applicant))!
-    await decideRequest(admin, id, 'accepted')
+    await decideRequest(admin, id, 'accepted', 'hub')
     // A second before the next decision (`secondsAgo`), which the list shows first.
     await prisma.request.update({ where: { id }, data: { decidedAt: secondsAgo(1) } })
     expect(await listRequests(admin)).toEqual([])
@@ -838,7 +881,7 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
     await prisma.user.update({ where: { id: applicant.id }, data: { ...ANSWERS } })
     await applyToHub(applicant)
     const { id } = (await request('hub', applicant))!
-    await decideRequest(admin, id, 'accepted')
+    await decideRequest(admin, id, 'accepted', 'hub')
     expect(await takeOut(admin, applicant.id)).toBe(true)
     expect(await listPastApplications(admin)).toMatchObject([{ id, status: 'rejected' }])
     await prisma.request.update({ where: { id }, data: { decidedAt: ago(31) } })

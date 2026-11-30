@@ -93,7 +93,10 @@ import type { Person } from './people'
  * 18. Anyone signed in, in the hub or before it (22), sends feedback, with its kind, up to five
  *     in 24 hours; admins alone read it, with who sent it (data/feedback.ts), count what is
  *     open, and mark it resolved, which sets it apart from what is open, with who resolved it,
- *     or open again, and answer it in a DM where its writer has messaging (62).
+ *     or open again, and answer it in a DM where its writer has messaging (62); where they do
+ *     not, as `writesTo` has it, an admin replies to it by email, as themselves, and the feedback
+ *     keeps who replied last and when, not what (since 2026-11-30; the vault's item "let admins
+ *     reply to feedback by email from the hub").
  * 19. The lead of a group and admins remove a member of a project or a team (of a local
  *     community, admins alone: 39): the membership ends as if there had been none, and whoever
  *     was removed may apply, or join, again. An admin removes anyone, themselves included;
@@ -122,7 +125,11 @@ import type { Person } from './people'
  *     applications, with all they say and the applicant's address, and decide them: Accept
  *     makes a trial member, Reject leaves them signed up, to apply again. A decision stands:
  *     whoever was let in by mistake is taken out (27). Admins read the past applications too,
- *     newest first.
+ *     newest first. An application to the hub is accepted only with the welcome its admin
+ *     sends, never by the one click that accepts a request to become a member (26), and each
+ *     admin saves a welcome text of their own, which nobody else reads or changes (since
+ *     2026-11-30; the vault's item "make the hub's acceptance email a personal welcome from
+ *     the admin who accepted").
  * 24. Whoever is invited lets themselves in with one click, a trial member at once: at the
  *     switch, whoever a lead had accepted or who leads a group; later, whoever a lead or an
  *     admin accepts into a project or a team, or names its lead, while they are outside the

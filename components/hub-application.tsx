@@ -1,11 +1,15 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { OPEN_THE_HUB, TRIAL_LINE } from '@/emails/hub'
 import type { Hours } from '@/generated/prisma/client'
 import { profilePath } from '@/lib/links'
 import { HEARD_FROM, HOURS, INTERESTS, type HeardFrom, type Interest } from '@/lib/profile'
+import { EmailButton } from './email-draft'
 
 // What the admins' pages show of an application to the hub (the project ",create hub v2",
-// Spec 7, 19): their one list, where it waits, and the past applications, where it is read.
+// Spec 7, 19): their one list, where it waits, and the past applications, where it is read;
+// and the welcome that its Accept sends, on its page and on an admin's own (the vault's item
+// `make the hub's acceptance email a personal welcome from the admin who accepted`, Spec 2, 4).
 
 /**
  * A name that opens a page, underlined in ink: what only admins get tips no screen's balance
@@ -86,5 +90,18 @@ export function HubAnswers({
           ),
       )}
     </dl>
+  )
+}
+
+/**
+ * What the hub adds below an admin's welcome, as it stands in the email (`HubAcceptedEmail` in
+ * emails/hub.tsx): the button, which signs in, and the line on the trial month (Spec 2.2 there).
+ */
+export function WelcomeAdds() {
+  return (
+    <>
+      <EmailButton>{OPEN_THE_HUB}</EmailButton>
+      <p data-testid="trial-line">{TRIAL_LINE}</p>
+    </>
   )
 }

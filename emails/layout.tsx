@@ -1,5 +1,6 @@
-import { Body, Button, Container, Head, Html, Preview, Text } from '@react-email/components'
-import type { ReactNode } from 'react'
+import { Body, Button, Container, Head, Html, Link, Preview, Text } from '@react-email/components'
+import { Fragment, type ReactNode } from 'react'
+import { partsOf } from '@/lib/messages'
 
 // The frame and the pieces every email of the hub is built from. Mail clients ignore
 // stylesheets, so the styles are inline.
@@ -35,6 +36,42 @@ export function EmailLayout({ preview, children }: { preview: string; children: 
 
 export function Paragraph({ children }: { children: ReactNode }) {
   return <Text style={text}>{children}</Text>
+}
+
+/**
+ * An email that an admin wrote in the hub and sends from there (lib/admin-email.ts): their text
+ * as plain paragraphs, its line breaks kept, a web address in it a link, as messaging finds one
+ * (`partsOf`) and as it stands in the text, then what the hub adds (`children`). Its preview in
+ * the inbox is the text's beginning, as a personal email's is.
+ */
+export function AdminEmail({ text, children }: { text: string; children: ReactNode }) {
+  return (
+    <EmailLayout preview={text.slice(0, 300).replace(/\s+/g, ' ')}>
+      {text.split('\n\n').map((paragraph, index) => (
+        <Paragraph key={index}>
+          {paragraph.split('\n').map((line, at) => (
+            <Fragment key={at}>
+              {at > 0 && <br />}
+              {partsOf(line, [], false).map((part, n) =>
+                part.kind === 'link' ? (
+                  <Link
+                    key={n}
+                    href={part.href}
+                    style={{ color: blue, textDecoration: 'underline' }}
+                  >
+                    {part.href}
+                  </Link>
+                ) : (
+                  <Fragment key={n}>{part.text}</Fragment>
+                ),
+              )}
+            </Fragment>
+          ))}
+        </Paragraph>
+      ))}
+      {children}
+    </EmailLayout>
+  )
 }
 
 /**

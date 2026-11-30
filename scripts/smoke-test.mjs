@@ -1,6 +1,7 @@
 // `npm run smoke`: builds the Docker image as Railway does and proves it against a throwaway
 // Postgres in Docker. The container has to migrate and start; then the health check, a signup,
-// a whole sign-in, the way into the hub (the application, an admin's Accept, a direct link),
+// a whole sign-in, the way into the hub (the application, an admin's Accept with its welcome, a
+// reply to the applicant's feedback by email, a direct link),
 // an admin filling the hub through Manage and a visit to it (a quest that anybody joins, a
 // step marked done, Get started), and Messages with its switch at some (a message sent, and
 // the signal that tells another page of it, "Open channel" and the tab's count on a project's
@@ -428,10 +429,39 @@ async function main() {
       list.html.includes('The last deploy') &&
       list.html.includes('News, a podcast or a video · A deploy log'),
   )
-  const accepted = await post('/applications', formOf(list.html, 'accept-form'), { cookie: admin })
+  // Accept opens the page of the welcome it sends (the vault's item `make the hub's acceptance
+  // email a personal welcome from the admin who accepted`, Spec 2): the standard text with the
+  // admin's first name, below the greeting, from the admin; "Accept and send" decides.
+  const acceptAt = unescape(/href="(\/applications\/accept\?id=[^"]+)"/.exec(list.html)?.[1] ?? '')
+  const acceptPage = await pageAs(acceptAt, admin)
   check(
-    'Accept makes a trial member',
+    'Accept opens the page of its welcome: the text loaded, from the admin, and nothing decided yet',
+    acceptPage.status === 200 &&
+      acceptPage.html.includes(
+        'Hi Smoke,\n\nI’m Admin. On behalf of the People for a Pause team',
+      ) &&
+      acceptPage.html.includes('Admin from People for a Pause &lt;hello@peopleforapause.org&gt;') &&
+      acceptPage.html.includes('Accept and send') &&
+      sql('select status from requests') === 'pending',
+    acceptAt,
+  )
+  const welcome = formOf(acceptPage.html, 'welcome-form')
+  welcome.set('text', 'Hi Smoke,\n\nI’m Admin, [your role].')
+  const slotted = await post(acceptAt, welcome, { cookie: admin })
+  check(
+    'a text with a slot left in square brackets comes back, and nothing is decided or sent',
+    slotted.status === 303 &&
+      (slotted.headers.get('location') ?? '').startsWith(`${acceptAt}&kept=`) &&
+      sql('select status from requests') === 'pending' &&
+      !appLog().includes('Subject: Your application was accepted'),
+    slotted.headers.get('location'),
+  )
+  welcome.set('text', 'Hi Smoke,\n\nWelcome to the hub.\n\nAdmin')
+  const accepted = await post(acceptAt, welcome, { cookie: admin })
+  check(
+    'Accept and send makes a trial member',
     accepted.status === 303 &&
+      accepted.headers.get('location') === '/applications' &&
       sql(
         "select standing, accepted_at is not null from users where email = 'smoke@example.com'",
       ) === 'trial|t' &&
@@ -468,6 +498,38 @@ async function main() {
       past.html.includes('smoke@example.com') &&
       past.html.includes('Accepted') &&
       !past.html.includes('undo'),
+  )
+  // The applicant's feedback, whose writer has no messaging at some (the vault's item `let admins
+  // reply to feedback by email from the hub`): "Reply by email", sent from its page.
+  const feedbackList = await pageAs('/feedback', admin)
+  const replyAt = unescape(
+    /href="(\/feedback\/reply\?id=[^"]+)"/.exec(feedbackList.html)?.[1] ?? '/feedback/reply',
+  )
+  const replyPage = await pageAs(replyAt, admin)
+  check(
+    'Feedback has "Reply by email", whose page opens with the greeting and the admin’s name',
+    replyPage.status === 200 &&
+      replyPage.html.includes('Hi Smoke,\n\n\n\nAdmin</textarea>') &&
+      replyPage.html.includes('Admin from People for a Pause &lt;hello@peopleforapause.org&gt;') &&
+      replyPage.html.includes('Smoke question'),
+    replyAt,
+  )
+  const replyForm = formOf(replyPage.html, 'reply-form')
+  replyForm.set('text', 'Hi Smoke,\n\nThe review takes a day or two.\n\nAdmin')
+  const sentReply = await post(replyAt, replyForm, { cookie: admin })
+  check(
+    'Send reply notes who replied, resolves nothing, and leads back to Feedback',
+    sentReply.status === 303 &&
+      sentReply.headers.get('location') === '/feedback' &&
+      sql(
+        "select replied_by_id is not null, resolved_at is null from feedback where text = 'Smoke question'",
+      ) === 't|t',
+    sentReply.headers.get('location'),
+  )
+  await until(
+    'the reply is handed to the transport',
+    () => appLog().includes('Subject: Your feedback on the volunteer hub'),
+    10,
   )
 
   console.log('Manage')

@@ -54,14 +54,25 @@ export function FormCard({
 }
 
 /**
- * Why a form came back unsaved (lib/kept.ts): "Nothing was saved.", and each reason in plain
- * words, which names the field ("The title is empty."). Marked in red, as a form's notice is.
+ * Why a form came back unsaved (lib/kept.ts): "Nothing was saved.", or what else `title` says
+ * where something was, and each reason in plain words, which names the field ("The title is
+ * empty."). Marked in red, as a form's notice is.
  */
-export function Refused({ kept, className = '' }: { kept?: Kept | null; className?: string }) {
+export function Refused({
+  kept,
+  className = '',
+  title = 'Nothing was saved.',
+}: {
+  kept?: Kept | null
+  className?: string
+  title?: string
+}) {
   if (!kept || kept.said.length === 0) return null
   return (
     <div role="status" className={`border-l-4 border-red pl-3 ${className}`} data-testid="notice">
-      <p className="font-bold">Nothing was saved.</p>
+      <p className="font-bold" data-testid="notice-title">
+        {title}
+      </p>
       {kept.said.map((line) => (
         <p key={line} data-testid="refused">
           {line}
@@ -73,13 +84,21 @@ export function Refused({ kept, className = '' }: { kept?: Kept | null; classNam
 
 /**
  * What a form that came back unsaved held, where its page can no longer show the form (whoever
- * sent it may no longer change it, or it is gone): why, and each of its texts (`fields`, by
- * name, with their labels), to copy.
+ * sent it may no longer change it, or it is gone): why, under `title` (`Refused`), and each of
+ * its texts (`fields`, by name, with their labels), to copy.
  */
-export function KeptTexts({ kept, fields }: { kept: Kept; fields: Record<string, string> }) {
+export function KeptTexts({
+  kept,
+  fields,
+  title,
+}: {
+  kept: Kept
+  fields: Record<string, string>
+  title?: string
+}) {
   return (
     <div className="flex flex-col gap-5 panel p-[18px] sm:p-6" data-testid="kept-texts">
-      <Refused kept={kept} />
+      <Refused kept={kept} title={title} />
       {Object.entries(fields).map(([name, label]) => {
         const text = kept.value(name)
         return text ? (
@@ -90,20 +109,27 @@ export function KeptTexts({ kept, fields }: { kept: Kept; fields: Record<string,
   )
 }
 
-/** A page that cannot show the form that came back to it: `KeptTexts` alone. */
+/**
+ * A page that cannot show the form that came back to it: `KeptTexts` alone, under the title
+ * "Not saved", or `heading` where something was (an acceptance whose welcome did not go).
+ */
 export function NotSaved({
   person,
   kept,
   fields,
+  heading = 'Not saved',
+  title,
 }: {
   person: Person
   kept: Kept
   fields: Record<string, string>
+  heading?: string
+  title?: string
 }) {
   return (
     <HubFrame person={person}>
-      <PageHead title="Not saved" />
-      <KeptTexts kept={kept} fields={fields} />
+      <PageHead title={heading} />
+      <KeptTexts kept={kept} fields={fields} title={title} />
     </HubFrame>
   )
 }
@@ -247,7 +273,9 @@ function MarkdownHint() {
 /**
  * Several lines; it grows with its text where the browser can do that. `note` as above, or
  * a line the application names (P 11.3). `markdown`: its text is markdown, which the icon
- * beside its label says (`MarkdownHint`).
+ * beside its label says (`MarkdownHint`). `unlabelled`: the label is a screen reader's alone,
+ * where what stands around the field says what it is (an email's text below its sender and
+ * subject: components/email-draft.tsx).
  */
 export function TextArea({
   name,
@@ -258,22 +286,32 @@ export function TextArea({
   optional,
   kept,
   markdown,
+  unlabelled,
   testId,
   ...textarea
-}: Field & { rows?: number; note?: ReactNode; markdown?: boolean; testId?: string } & Pick<
-    ComponentProps<'textarea'>,
-    'required' | 'maxLength' | 'readOnly'
-  >) {
+}: Field & {
+  rows?: number
+  note?: ReactNode
+  markdown?: boolean
+  unlabelled?: boolean
+  testId?: string
+} & Pick<ComponentProps<'textarea'>, 'required' | 'maxLength' | 'readOnly'>) {
   const id = useId()
   return (
     <div className="flex flex-col gap-1.5" data-field={name}>
-      <div className="relative flex items-center gap-2">
-        <label htmlFor={id} className={LABEL}>
+      {unlabelled ? (
+        <label htmlFor={id} className="sr-only">
           {label}
-          {optional && <Optional />}
         </label>
-        {markdown && <MarkdownHint />}
-      </div>
+      ) : (
+        <div className="relative flex items-center gap-2">
+          <label htmlFor={id} className={LABEL}>
+            {label}
+            {optional && <Optional />}
+          </label>
+          {markdown && <MarkdownHint />}
+        </div>
+      )}
       {note && <Note of={name}>{note}</Note>}
       <textarea
         id={id}
