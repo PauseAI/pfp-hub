@@ -14,6 +14,7 @@ import {
   removeRole,
   removeStep,
   removeTask,
+  setJoining,
   setLead,
   updateContent,
   updateRole,
@@ -65,7 +66,7 @@ import {
   readTask,
 } from '@/lib/manage'
 import { readSought } from '@/lib/profile'
-import { SHARE } from '@/lib/projects'
+import { readJoining, SHARE } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
@@ -82,10 +83,12 @@ import { oneLine } from '@/lib/text'
 
 /**
  * Saves Manage's form: the content (of a local community, for its member who does not manage
- * it, its description and resources: rule 39), and for admins the address, the Discord channel
- * and what they set of a project, "Share with" among it. A project's creator who is no admin
- * picks "Everyone (needs approval)" there to ask that it be listed (rule 34; since 2026-11-29,
- * in place of "List it for everyone" at the foot of its page). Returns where the group now is;
+ * it, its description and resources: rule 39), of a project how it is joined (rule 63; since
+ * 2026-11-30: picking "Anyone can join" accepts the applications that wait, and each applicant
+ * is told, as by Accept), and for admins the address, the Discord channel and what they set
+ * of a project, "Share with" among it. A project's creator who is no admin picks "Everyone
+ * (needs approval)" there to ask that it be listed (rule 34; since 2026-11-29, in place of
+ * "List it for everyone" at the foot of its page). Returns where the group now is;
  * a form that cannot be saved goes back to Manage, saying why: of what admins set, each value
  * that was not taken, in Admin (an address that is taken, a Discord channel, and since
  * 2026-11-29 Template of a project that somebody has a part in, which leaves all of Admin as
@@ -100,6 +103,13 @@ async function save(formData: FormData): Promise<GroupPlace> {
   if (!content) return sendBack(person, formData, why)
   if (!(await updateContent(person, group.id, changed(content, formData)))) {
     return sendBack(person, formData, [NO_LONGER])
+  }
+  const join = readJoining(formData)
+  if (join !== undefined && 'byApplication' in changed({ byApplication: join }, formData)) {
+    for (const decision of (await setJoining(person, group.id, join)) ?? []) {
+      after(() => notifyApplicant(decision))
+      after(() => syncRolesLogged(decision.applicant.id))
+    }
   }
   // The request waits for the admins, who are told (Spec 19); one that waits already is not
   // sent again (`requestListing`).

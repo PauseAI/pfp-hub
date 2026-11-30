@@ -52,6 +52,7 @@ import {
   removeRole,
   removeStep,
   removeTask,
+  setJoining,
   setLead,
   updateContent,
   updateRole,
@@ -311,6 +312,11 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     linkDiscord: (person) => linkDiscord(person, '333333333333333333', 'me'),
     getManaged: (person) => getManaged(person, { id: group.id }),
     updateContent: (person) => updateContent(person, group.id, { name: 'Mine now' }),
+    // Their own project, which they created and are in (rule 63).
+    setJoining: async (person) => {
+      const theirs = await prisma.group.findUniqueOrThrow({ where: { slug: 'theirs' } })
+      return setJoining(person, theirs.id, true)
+    },
     addStep: (person) => addStep(person, open.id, { ...STEP, title: 'Mine' }),
     updateStep: (person) => updateStep(person, stepId, { title: 'Mine' }),
     moveStep: (person) => moveStep(person, stepId, 1),

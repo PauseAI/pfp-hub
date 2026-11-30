@@ -1,6 +1,6 @@
 import { Prisma, type GroupKind } from '@/generated/prisma/client'
 import { dateOfDay, dayOfDate, hasPassed, hubToday } from '@/lib/days'
-import { hasLead, hasSteps, isProject, TEAMS } from '@/lib/kinds'
+import { hasLead, hasSteps, isProject, PROJECTS, TEAMS } from '@/lib/kinds'
 import {
   holdersOf,
   isSlug,
@@ -17,7 +17,7 @@ import {
   type TaskContent,
 } from '@/lib/manage'
 import { HOLDS, moved, roleOrder, stepOrder, taskOrder, taskStepOrder } from './groups'
-import { admit } from './memberships'
+import { admit, decide, type Decision } from './memberships'
 import { noteDone } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -25,11 +25,11 @@ import { canManage, editedBy, isAdmin, MANAGED, managedBy } from './rules'
 
 // What Manage reads and writes (the project ",create hub v2", Spec 14.1): rule 10 for whoever
 // manages a group (its content, a quest's steps), 45 and 46 for a collab's tasks and a quest's
-// reports, 53 for a team's roles, and rules 11, 47 and 48 for admins alone (its lead and
-// address, hiding it, taking it out; listing a project, its place among the recommended,
-// Template; making a community a local group). Each write carries its rule in its own
-// statement, so that it changes nothing for anybody else; the caller has checked the values
-// (lib/manage.ts).
+// reports, 53 for a team's roles, 63 for how a project is joined, and rules 11, 47 and 48 for
+// admins alone (its lead and address, hiding it, taking it out; listing a project, its place
+// among the recommended, Template; making a community a local group). Each write carries its
+// rule in its own statement, so that it changes nothing for anybody else; the caller has
+// checked the values (lib/manage.ts).
 
 /** The database, or a transaction on it. */
 type Db = Prisma.TransactionClient
@@ -286,6 +286,42 @@ export async function updateContent(
     ? await prisma.group.count({ where })
     : (await prisma.group.updateMany({ where, data })).count
   return count > 0
+}
+
+/**
+ * Rule 63: whoever manages a project changes how it is joined: by application (true) or with
+ * one click (false); not a template's, nor a quest's that nobody joins. Joined with one click,
+ * it has nobody waiting: each application that waits is accepted by the person, as by hand
+ * (13), oldest first. Returns those decisions, of which the caller tells each applicant
+ * (`notifyApplicant`); null, changing nothing, for anybody else and for anything else.
+ */
+export async function setJoining(
+  person: Person,
+  groupId: string,
+  byApplication: boolean,
+): Promise<Decision[] | null> {
+  const where = {
+    id: groupId,
+    kind: { in: [...PROJECTS] },
+    template: false,
+    enrolls: null,
+    AND: [managedBy(person)],
+  } satisfies Prisma.GroupWhereInput
+  const { count } = await prisma.group.updateMany({ where, data: { byApplication } })
+  if (count === 0) return null
+  if (byApplication) return []
+  // Only once nobody can apply any more: whoever applied in the meantime is among them.
+  const waiting = await prisma.membership.findMany({
+    where: { groupId, status: 'pending' },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true },
+  })
+  const decisions: Decision[] = []
+  for (const { id } of waiting) {
+    const decision = await decide(person, id, 'member')
+    if (decision) decisions.push(decision)
+  }
+  return decisions
 }
 
 // A step's own fields, of those it is given, and nothing else a caller may have put beside them;

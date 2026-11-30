@@ -7,6 +7,7 @@ import {
   listReports,
   moveTask,
   removeTask,
+  setJoining,
   setLead,
   updateSettings,
   updateStep,
@@ -22,6 +23,7 @@ import {
   listLeadApplications,
   listMembers,
   makeTeamMember,
+  setManager,
 } from './memberships'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -42,7 +44,7 @@ import {
 import { countAllWaiting, decideGroupRequest, listGroupRequests } from './requests'
 import { getTeam, requestLocalGroup } from './teams'
 
-// One test per rule of Manage and the admins' one list (data/rules.ts, 44 to 48 and 51, and
+// One test per rule of Manage and the admins' one list (data/rules.ts, 44 to 48, 51 and 63, and
 // what 13 and 35 got with them; the project ",create hub v2", Spec 14.1, 14.3, 15, 18, 19), on a small
 // world: an admin; a national team with its lead, a team member and a trial team member, and a
 // project of the team; a collab of its creator's with one member; a quest whose lead an admin
@@ -1079,5 +1081,83 @@ describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-
     expect(await addMember(admin, comms.id, stranger.id)).toBeNull()
     expect(await listAddable(admin, comms.id, 'Stranger')).toBeNull()
     expect(await prisma.membership.count()).toBe(before)
+  })
+})
+
+describe('rule 63: whoever manages a project changes how it is joined (since 2026-11-30)', () => {
+  it('lets its creator, its manager, its team’s lead, its lead and an admin', async () => {
+    expect(await setJoining(creator, merch.id, true)).toEqual([])
+    expect((await row(merch)).byApplication).toBe(true)
+    // By application, it takes applications, and nobody joins it at once (rules 7, 12).
+    expect(await applyTo(stranger, merch.id, 'Please')).not.toBeNull()
+    expect(await joinOpen(neighbor, 'merch')).toBeNull()
+    expect(await setManager(creator, merch.id, helper.id, true)).toBe(true)
+    expect(await setJoining(helper, merch.id, true)).toEqual([])
+    expect(await setJoining(lead, teamProject.id, true)).toEqual([])
+    expect((await row(teamProject)).byApplication).toBe(true)
+    expect(await setJoining(questLead, quest.id, true)).toEqual([])
+    expect(await setJoining(admin, quest.id, false)).toEqual([])
+    expect((await row(quest)).byApplication).toBe(false)
+  })
+
+  it('accepts, joined with one click, whoever waits, as by hand, keeping what they wrote', async () => {
+    await setJoining(creator, merch.id, true)
+    const answers = [{ question: 'Why?', answer: 'Because' }]
+    expect(await applyTo(stranger, merch.id, 'Please')).not.toBeNull()
+    expect(await applyTo(third, merch.id, null, answers)).not.toBeNull()
+    expect(await applyTo(neighbor, merch.id, 'Me too')).not.toBeNull()
+    await decide(creator, (await membership(neighbor, merch))!.id, 'rejected')
+
+    const decisions = await setJoining(creator, merch.id, false)
+    // Oldest first, each for its email (`notifyApplicant`), from whoever changed it.
+    expect(decisions?.map(({ applicant }) => applicant.id)).toEqual([stranger.id, third.id])
+    expect(decisions?.[0]).toMatchObject({
+      status: 'member',
+      group: { kind: 'collab', name: 'Merch', slug: 'merch' },
+      decider: { email: creator.email },
+    })
+    expect(await membership(stranger, merch)).toMatchObject({
+      status: 'member',
+      applicationText: 'Please',
+      decidedById: creator.id,
+    })
+    expect(await membership(third, merch)).toMatchObject({
+      status: 'member',
+      applicationAnswers: answers,
+    })
+    // A rejected application stays as it was; nothing waits, and whoever wishes joins at once.
+    expect(await membership(neighbor, merch)).toMatchObject({ status: 'rejected' })
+    expect(await prisma.membership.count({ where: { status: 'pending' } })).toBe(0)
+    expect(await applyTo(founder, merch.id, 'Please')).toBeNull()
+    expect(await joinOpen(founder, 'merch')).not.toBeNull()
+    // Once more: nothing waits to accept.
+    expect(await setJoining(creator, merch.id, false)).toEqual([])
+  })
+
+  it('lets nobody else, and changes nothing of a template, a quest nobody joins or a team', async () => {
+    await setJoining(creator, merch.id, true)
+    expect(await applyTo(stranger, merch.id, 'Please')).not.toBeNull()
+    for (const person of [helper, lead, questLead, reporter, founder, stranger]) {
+      expect(await setJoining(person, merch.id, false)).toBeNull()
+    }
+    expect((await row(merch)).byApplication).toBe(true)
+    expect(await membership(stranger, merch)).toMatchObject({ status: 'pending' })
+
+    const template = await createGroup({
+      kind: 'collab',
+      byApplication: false,
+      template: true,
+      creatorId: creator.id,
+    })
+    const everyone = await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone' })
+    for (const group of [template, everyone]) {
+      expect(await setJoining(admin, group.id, true)).toBeNull()
+      expect((await row(group)).byApplication).toBe(false)
+    }
+    expect(await setJoining(creator, template.id, true)).toBeNull()
+    expect(await setJoining(admin, comms.id, false)).toBeNull()
+    expect(await setJoining(admin, community.id, true)).toBeNull()
+    expect((await row(comms)).byApplication).toBe(true)
+    expect((await row(community)).byApplication).toBe(false)
   })
 })

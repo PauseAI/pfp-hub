@@ -36,8 +36,14 @@ export function forMembers(kind: GroupKind): readonly ContentField[] {
   return isProject(kind) ? ['instructions'] : ['resources']
 }
 
-/** Its kind, how it is joined and whether it is a template decide which fields a group has. */
-type Shaped = Pick<Joining, 'kind' | 'byApplication'> & { template?: boolean }
+/**
+ * Its kind, how it is joined, whether it is a template and whether it is a quest nobody joins
+ * (`enrolls`) decide which fields a group has.
+ */
+type Shaped = Pick<Joining, 'kind' | 'byApplication'> & {
+  template?: boolean
+  enrolls?: Joining['enrolls']
+}
 
 /**
  * A group's fields, in the order of its form: first what everyone reads, then the members'.
@@ -46,21 +52,26 @@ type Shaped = Pick<Joining, 'kind' | 'byApplication'> & { template?: boolean }
  * by application says what it expects of applicants and what it asks them, and a project what
  * it expects also where it is joined with one click, as its page shows that whatever its way
  * in (since 2026-11-30, when the quests that took applications stopped: their expectations
- * stay theirs to change); the vacancy has what its page says and asks, and keeps nothing for
- * members. Nor does a template, which nobody is in, joins or applies to, and whose copies get
- * no instructions, expectations or questions (since 2026-11-29: what one has stays stored, and
- * counts again once it is no template).
+ * stay theirs to change). A project that people join has its questions whatever its way in:
+ * its Manage shows them below "By application", which whoever manages it picks there (rule 63;
+ * since 2026-11-30), and its apply page asks them while it is joined by application. The
+ * vacancy has what its page says and asks, and keeps nothing for members. Nor does a template,
+ * which nobody is in, joins or applies to, and whose copies get no instructions, expectations
+ * or questions (since 2026-11-29: what one has stays stored, and counts again once it is no
+ * template).
  */
 export function fieldsOf({
   kind,
   byApplication,
   template = false,
+  enrolls = null,
 }: Shaped): readonly ContentField[] {
   if (kind === 'vacancy') return ['name', 'description', 'questions']
   const asked: ContentField[] = byApplication && !template ? ['expectations', 'questions'] : []
   if (isProject(kind)) {
     if (template) return ['name', 'commitment', 'description', 'resources']
-    const asks: ContentField[] = byApplication ? ['questions'] : []
+    // A quest nobody joins is applied to by nobody either (rule 7).
+    const asks: ContentField[] = enrolls === null ? ['questions'] : []
     return [
       'name',
       'commitment',

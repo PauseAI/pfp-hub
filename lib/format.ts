@@ -207,6 +207,16 @@ export function notTemplateLabel({ members, applications, tasks }: InIt): string
   return `Not made a template: it has ${AND.format(counts)}. For a new template, use “Create a template” on Resources.`
 }
 
+/**
+ * "Anyone can join", of a project's "Joining" (rule 63): in its Manage, while it is joined by
+ * application, with what picking it does to the applications that wait (since 2026-11-30):
+ * "Anyone can join (accepts 2 waiting applications)".
+ */
+export function openLabel(waiting: number): string {
+  const [accepts] = counted([[waiting, 'waiting application']])
+  return accepts ? `Anyone can join (accepts ${accepts})` : 'Anyone can join'
+}
+
 // Each count that is not 0, with its noun, made plural where it is more than one, and what
 // follows the noun: "3 members", "1 task that somebody has".
 function counted(counts: [number, string, string?][]): string[] {

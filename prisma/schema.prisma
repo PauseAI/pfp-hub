@@ -300,8 +300,8 @@ model Group {
   slug String    @unique
 
   /// Joined by an application that somebody accepts; otherwise with one click. A project's
-  /// creator sets it; a national team and a vacancy always have it, a local community and
-  /// (since 2026-11-28) a local group never.
+  /// creator sets it, and whoever manages it changes it (since 2026-11-30); a national team and
+  /// a vacancy always have it, a local community and (since 2026-11-28) a local group never.
   byApplication Boolean  @default(false) @map("by_application")
   /// A quest nobody joins (Spec 12): none for everything else.
   enrolls       Enrolls?
