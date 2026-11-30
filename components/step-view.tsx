@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { markDone, undoDone } from '@/app/projects/actions'
 import { progressOf } from '@/data/groups'
+import { getDiscussion } from '@/data/messages'
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectStep } from '@/data/projects'
 import { discordOn } from '@/lib/discord'
@@ -9,6 +10,7 @@ import { eventDayLabel, minutesLabel, webLink } from '@/lib/format'
 import type { Kept } from '@/lib/kept'
 import { groupPath, isHubPage, stepFormPath, stepPath } from '@/lib/links'
 import { ConnectDiscord, DiscordConsent, DiscordNotice } from './discord'
+import { zoneOf } from './messages/view'
 import { KeptTexts, Refused, TextArea } from './form'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
@@ -31,13 +33,19 @@ import { button, Crumb, DoneLine, MetaItem, MetaList, PageHead, quietAction } fr
 // that asks for a report has its question with a field, and "Send report" marks it done. The
 // step whose action is "Connect Discord" is done by connecting (where Discord is off, by Mark
 // done, like any step). A report that was not saved comes back in its field, or, where the
-// step can no longer be marked, to copy (`kept`, lib/kept.ts).
+// step can no longer be marked, to copy (`kept`, lib/kept.ts). A task's page has its
+// discussion for whoever opens its project's channel (data/messages.ts, `getDiscussion`),
+// which `discussion` opens and `edit` has a message of open to edit; `now` is the moment the
+// page was asked for, before anything was read, from which its signal asks what changed.
 export async function StepView({
   person,
   project,
   number,
   discord,
   kept,
+  now = new Date(),
+  discussion = false,
+  edit = null,
 }: {
   person: Person
   project: ProjectPage
@@ -45,10 +53,33 @@ export async function StepView({
   /** How "Connect Discord" ended, from the query. */
   discord?: string | string[]
   kept?: Kept | null
+  now?: Date
+  discussion?: boolean
+  edit?: string | null
 }) {
   const index = /^[1-9]\d{0,3}$/.test(number) ? Number(number) - 1 : -1
   const task = project.kind === 'collab' ? project.tasks[index] : null
-  if (task) return <TaskView person={person} project={project} task={task} kept={kept} />
+  if (task) {
+    const talk = project.template ? null : await getDiscussion(person, task.id)
+    return (
+      <TaskView
+        person={person}
+        project={project}
+        task={task}
+        kept={kept}
+        discussion={
+          talk && {
+            talk,
+            now,
+            zone: await zoneOf(person),
+            here: `${stepPath(project, index + 1)}?discussion`,
+            open: discussion,
+            edit,
+          }
+        }
+      />
+    )
+  }
   const step = project.steps[index]
   if (!step) notFound()
 

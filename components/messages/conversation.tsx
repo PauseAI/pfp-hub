@@ -56,17 +56,21 @@ const SHOWN = '[data-id][data-at]'
  * it), or a thread's (`thread`), whose reading is the thread's. `readUpTo`: up to when it
  * counts as read for the reader, as the page was rendered, by the hub's clock; none where
  * nothing in it counts for them (M 4.2, 4.5), who mark nothing. `newest`: its newest message,
- * whose coming has it look again at what shows.
+ * whose coming has it look again at what shows. `inline`: its messages stand in the page, which
+ * scrolls, and not in a pane of their own (a task's discussion on its page): it scrolls nothing
+ * itself, and what stands on the screen is what stands in the window.
  */
 export function Conversation({
   readUpTo,
   newest,
   thread = false,
+  inline = false,
   children,
 }: {
   readUpTo: number | null
   newest: string | null
   thread?: boolean
+  inline?: boolean
   children: ReactNode
 }) {
   const [since] = useState(readUpTo)
@@ -79,13 +83,14 @@ export function Conversation({
   // Opens at its end, as the page is laid out (view.tsx), or at its New line, where that would
   // stand above what shows: the first message the reader has not read.
   useLayoutEffect(() => {
-    const pane = panes(frame.current)
+    const pane = inline ? null : panes(frame.current)
     const line = pane?.querySelector<HTMLElement>('[data-testid="new-line"]')
     if (!pane || !line) return
     if (line.getBoundingClientRect().top < pane.getBoundingClientRect().top) {
       pane.scrollTop += line.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8
     }
-  }, [])
+    // As it opens: `inline` stays what it was.
+  }, [inline])
 
   // A reader who scrolled up stays where they are as messages come below (M 25): the first
   // message that shows keeps its place. Chromium and Firefox keep it themselves (scroll
@@ -94,7 +99,7 @@ export function Conversation({
   // the pane follows the newest message as it is laid out.
   const kept = useRef<{ id: string; top: number } | null>(null)
   useEffect(() => {
-    const pane = panes(frame.current)
+    const pane = inline ? null : panes(frame.current)
     if (!pane) return
     const note = () => {
       const top = pane.getBoundingClientRect().top
@@ -108,7 +113,7 @@ export function Conversation({
     }
     pane.addEventListener('scroll', note, { passive: true })
     return () => pane.removeEventListener('scroll', note)
-  }, [])
+  }, [inline])
   useLayoutEffect(() => {
     const pane = panes(frame.current)
     const place = kept.current
@@ -156,7 +161,8 @@ export function Conversation({
         for (const entry of entries) shows.set(entry.target as HTMLElement, entry.isIntersecting)
         later()
       },
-      { root: pane },
+      // Inline, the window is what shows; and while its <details> is closed, nothing does.
+      { root: inline ? null : pane },
     )
     for (const message of pane.querySelectorAll(SHOWN)) observer.observe(message)
     document.addEventListener('visibilitychange', later)
@@ -165,10 +171,10 @@ export function Conversation({
       document.removeEventListener('visibilitychange', later)
       window.clearTimeout(soon)
     }
-  }, [readUpTo, newest, thread])
+  }, [readUpTo, newest, thread, inline])
 
   const toEnd = () => {
-    const pane = panes(frame.current)
+    const pane = inline ? null : panes(frame.current)
     // Laid out from its end (view.tsx), the pane is at its end at 0.
     if (pane) pane.scrollTop = 0
   }

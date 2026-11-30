@@ -4,7 +4,7 @@ import type { Answers } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { IN_HUB, inHub, isAdmin, SHARED, visibleTo } from './rules'
+import { IN_HUB, inHub, isAdmin, SHARED, visibleTo, writesTo } from './rules'
 
 // The people of the hub and their profiles (rule 6; the project ",create hub v2", Spec 16; P 20).
 // The list of them is the map's (data/map.ts), which stands where the People page stood.
@@ -26,6 +26,11 @@ const shown = {
 export type PersonRow = Prisma.UserGetPayload<{ select: typeof shown }> & {
   /** The kind of team they lead, of those the reader may see: a local group first. */
   leads: TeamKind | null
+  /**
+   * "Message" stands beside them (rule 62; the vault's project ",implement messaging in the
+   * hub", Spec 31): the reader and they both have messaging, and they are somebody else.
+   */
+  messaging: boolean
 }
 
 /** The teams the viewer may see (rule 14). */
@@ -73,14 +78,19 @@ export async function listPeople(viewer: Person): Promise<PersonRow[] | null> {
   if (!inHub(viewer)) return null
   const people = await prisma.user.findMany({
     where: IN_HUB,
-    select: { ...shown, ledGroups: { where: teamsFor(viewer), select: { kind: true } } },
+    select: {
+      ...shown,
+      email: true,
+      ledGroups: { where: teamsFor(viewer), select: { kind: true } },
+    },
     orderBy: { name: 'asc' },
   })
   const discord = seesDiscord(viewer)
-  return people.map(({ ledGroups, discordName, ...person }) => ({
+  return people.map(({ ledGroups, discordName, email, ...person }) => ({
     ...person,
     discordName: discord ? discordName : null,
     leads: leadsOf(ledGroups),
+    messaging: writesTo(viewer, { ...person, email }),
   }))
 }
 
@@ -161,6 +171,7 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
     email: isAdmin(viewer) ? email : null,
     outside: isAdmin(viewer) && !inHub(rest) ? (rest.standing as Outside) : null,
     leads: leadsOf(ledGroups),
+    messaging: writesTo(viewer, { ...rest, email }),
     teams,
   }
 }

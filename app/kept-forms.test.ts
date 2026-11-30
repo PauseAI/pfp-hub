@@ -710,7 +710,9 @@ describe('the forms of one’s own', () => {
   it('feedback: gives back its kind and text beyond the day’s five', async () => {
     current.person = volunteer
     const sent = form({ kind: 'problem', text: 'The sixth one.', page: '/projects' })
-    for (let n = 0; n < 5; n++) expect(await feedback.sendFeedback(null, sent)).toBe('sent')
+    for (let n = 0; n < 5; n++) {
+      expect(await feedback.sendFeedback(null, sent)).toEqual({ sent: 'problem' })
+    }
     expect(await feedback.sendFeedback(null, sent)).toEqual({
       refused: 'limit',
       kind: 'problem',

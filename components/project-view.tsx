@@ -1,14 +1,17 @@
 import Link from 'next/link'
 import { endProject, join, joinAsAdmin, leaveGroup } from '@/app/projects/actions'
 import { progressOf } from '@/data/groups'
+import type { GroupMessaging, TaskTalk } from '@/data/messages'
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectTask } from '@/data/projects'
 import { discordOn } from '@/lib/discord'
 import { env } from '@/lib/env'
-import { dueLabel, eventDayLabel, firstNameOf, minutesLabel } from '@/lib/format'
+import { dueLabel, eventDayLabel, firstNameOf, membersLabel, minutesLabel } from '@/lib/format'
 import {
   allTasksPath,
   applyPath,
+  channelPath,
+  dmPath,
   groupPath,
   managePath,
   newProjectPath,
@@ -29,6 +32,7 @@ import {
   Block,
   button,
   Crumb,
+  Folded,
   HiddenBadge,
   MetaItem,
   MetaList,
@@ -52,16 +56,29 @@ import {
 // Whoever manages it gets Manage beside it, with the number of applications that wait, and
 // while it runs "Add a step" or "Add a task" below the list (Spec 14.1). Nothing here asks who
 // the person is.
+//
+// With messaging (the vault's project ",implement messaging in the hub", Spec 31.1 and 2.3;
+// its prototype's Spec 14 to 16, screens 16 and 17), from data/messages.ts: "Open channel"
+// beside the title for whoever opens its channel, "Ask a question" beside the way in for
+// anyone else, where there is whom to ask; on each task whose discussion has messages how many,
+// and how many are new, for whoever opens the channel; "Message" beside each member who has
+// messaging; and a quest's members too. Without it, the page is as it was.
 
 export function ProjectView({
   person,
   project,
   discord,
+  messaging = null,
+  talks = null,
 }: {
   person: Person
   project: ProjectPage
   /** How "Connect Discord" ended, from the query. */
   discord?: string | string[]
+  /** What the page offers of its channel (`groupMessaging`); none without messaging. */
+  messaging?: GroupMessaging | null
+  /** Of each task's discussion, by the task's id, how many messages (`listTaskTalks`). */
+  talks?: Record<string, TaskTalk> | null
 }) {
   const isMember = project.membership === 'member'
   const progress = progressOf(project.steps)
@@ -94,7 +111,7 @@ export function ProjectView({
             <HiddenBadge hidden={project.hidden} />
           </>
         }
-        action={<MainAction project={project} />}
+        action={<Actions project={project} messaging={messaging} />}
       >
         <MetaList>
           {/* A member of a quest reads how far they are here: their next step is named in the list alone. */}
@@ -164,7 +181,11 @@ export function ProjectView({
           <Markdown>{project.instructions}</Markdown>
         </Block>
       )}
-      {project.kind === 'quest' ? <Steps project={project} /> : <Tasks project={project} />}
+      {project.kind === 'quest' ? (
+        <Steps project={project} />
+      ) : (
+        <Tasks project={project} talks={talks} />
+      )}
       {project.resources && (
         <Block title="Resources" testId="resources">
           <Markdown>{project.resources}</Markdown>
@@ -172,12 +193,7 @@ export function ProjectView({
       )}
       {project.members && project.members.length > 0 && (
         <Block title="Members" testId="members">
-          <PersonList
-            people={project.members.map((member) => ({
-              ...member,
-              href: profilePath(member.id),
-            }))}
-          />
+          <Members members={project.members} />
         </Block>
       )}
 
@@ -215,6 +231,101 @@ export function ProjectView({
         </div>
       )}
     </HubFrame>
+  )
+}
+
+/**
+ * What stands beside the title: the main action (`MainAction`), and with messaging (Spec 31.1
+ * of the vault's project ",implement messaging in the hub"; its prototype's Uncertain choices
+ * 12 and 13) "Open channel", a link to the channel without any of its messages, for whoever
+ * opens it, or "Ask a question" for anyone else, a DM with whom the page names, whose first
+ * message carries the project's card.
+ */
+function Actions({
+  project,
+  messaging,
+}: {
+  project: ProjectPage
+  messaging: GroupMessaging | null
+}) {
+  // A plain function of the project, so that what stands beside it knows whether it stands.
+  const main = MainAction({ project })
+  const talk = messaging && (
+    <ChannelActions group={project} messaging={messaging} alone={main === null} />
+  )
+  return talk ? (
+    <div className="flex flex-wrap items-center gap-3">
+      {main}
+      {talk}
+    </div>
+  ) : (
+    main
+  )
+}
+
+/**
+ * "Open channel" or "Ask a question" (Spec 31.1 of the vault's project ",implement messaging in
+ * the hub"; screens 16 to 19 of its prototype), on a team's page too; nothing where neither is
+ * offered. "Open channel" is the page's one main action where it stands `alone`, red, as every
+ * page's is (a member's page), and blue beside another (an admin's Join, a creator's "Invite
+ * people"): blue alone tipped a phone's first screenful of a member's page past 3 to 1 (the
+ * look check). "Ask a question" stands beside the way in, blue.
+ */
+export function ChannelActions({
+  group,
+  messaging,
+  alone,
+}: {
+  group: { id: string }
+  messaging: GroupMessaging
+  alone: boolean
+}) {
+  if (messaging.opens) {
+    return (
+      <Link
+        href={channelPath(group.id)}
+        className={`${alone ? button.primary : button.secondary} min-w-[150px]`}
+        data-testid="open-channel"
+      >
+        <Icon name="message" /> Open channel
+      </Link>
+    )
+  }
+  return (
+    messaging.asks && (
+      <Link
+        href={dmPath(messaging.asks.id, { group: group.id })}
+        className={button.secondary}
+        data-testid="ask"
+      >
+        Ask a question
+      </Link>
+    )
+  )
+}
+
+/**
+ * A project's members, by name, each opening their profile, and beside each who has messaging
+ * "Message", its icon (Spec 31 and 2.3 of the vault's project ",implement messaging in the hub";
+ * its prototype's Uncertain choice 18): a list of 100 or more stands folded (its Notes 2.7).
+ */
+function Members({ members }: { members: NonNullable<ProjectPage['members']> }) {
+  const list = (
+    <PersonList
+      people={members.map((member) => ({
+        id: member.id,
+        name: member.name,
+        href: profilePath(member.id),
+        dm: member.messaging ? dmPath(member.id) : null,
+      }))}
+    />
+  )
+  return members.length >= 100 ? (
+    <Folded title={membersLabel(members.length)} testId="members-folded">
+      {list}
+    </Folded>
+  ) : (
+    list
   )
 }
 
@@ -419,7 +530,13 @@ function Steps({ project }: { project: ProjectPage }) {
  * (since 2026-11-28, the vault's project ",get protest project template live on the hub", Spec
  * 19: `allTasksPath`).
  */
-function Tasks({ project }: { project: ProjectPage }) {
+function Tasks({
+  project,
+  talks,
+}: {
+  project: ProjectPage
+  talks: Record<string, TaskTalk> | null
+}) {
   const add = addsTo(project) ? (
     <Add href={taskFormPath(project, undefined, true)} testId="add-task">
       Add a task
@@ -461,6 +578,7 @@ function Tasks({ project }: { project: ProjectPage }) {
                 </Link>
                 {!project.template && <TaskFacts task={task} />}
               </div>
+              {talks?.[task.id] && <TaskCount talk={talks[task.id]} />}
             </li>
           )
         })}
@@ -472,6 +590,30 @@ function Tasks({ project }: { project: ProjectPage }) {
         </Link>
       </div>
     </Block>
+  )
+}
+
+/**
+ * In a list of tasks, on a task whose discussion has messages (the vault's project ",create
+ * messaging prototype", Spec 15, its Uncertain choice 17; screen 16): how many, and how many of
+ * them are new, of a discussion the reader follows.
+ */
+function TaskCount({ talk }: { talk: TaskTalk }) {
+  return (
+    <span
+      className="flex flex-none flex-col items-end pt-[3px] text-sm font-bold"
+      title="Discussion"
+      data-testid="task-count"
+    >
+      <span className="flex items-center gap-1.5" data-testid="task-messages">
+        <Icon name="message" className="text-blue" /> {talk.count}
+      </span>
+      {talk.unread > 0 && (
+        <span className="text-[13px] text-red" data-testid="task-new">
+          {talk.unread} new
+        </span>
+      )}
+    </span>
   )
 }
 

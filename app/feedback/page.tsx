@@ -5,7 +5,7 @@ import { Crumb, Empty, PageHead, button, quietAction, textLink } from '@/compone
 import { listFeedback } from '@/data/feedback'
 import { dayOf } from '@/lib/format'
 import { FEEDBACK_KINDS } from '@/lib/feedback'
-import { profilePath } from '@/lib/links'
+import { dmPath, profilePath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { reopenFeedback, resolveFeedback } from './actions'
 
@@ -25,7 +25,11 @@ type Feedback = NonNullable<Awaited<ReturnType<typeof listFeedback>>>['open'][nu
 // what kind it is (none on what was sent before the form asked), who, from which page, when,
 // and Resolve; below it, folded, what an admin resolved, the last resolved first, with when, by
 // whom, and Reopen (since 2026-11-29). From the main page, where only admins have it, with the
-// number of what is open; anybody else finds nothing here.
+// number of what is open; anybody else finds nothing here. With messaging, "Reply in a DM" on
+// each whose writer has it too (the vault's project ",implement messaging in the hub", Spec
+// 31.2; its prototype's Spec 18 and Uncertain choice 36, screens 25 and 26): the DM with them,
+// whose first message carries the feedback as its card. It resolves nothing; feedback from
+// somebody outside the hub is answered by email, as before.
 export default async function FeedbackPage() {
   const person = await requireInHub()
   const feedback = await listFeedback(person)
@@ -61,9 +65,12 @@ export default async function FeedbackPage() {
   )
 }
 
-/** One feedback, with Resolve while it is open, and Reopen once it is resolved. */
+/**
+ * One feedback, with "Reply in a DM" where its writer has messaging, and Resolve while it is
+ * open, Reopen once it is resolved.
+ */
 function Item({ feedback }: { feedback: Feedback }) {
-  const { id, kind, text, page, createdAt, resolvedAt, resolvedBy, user } = feedback
+  const { id, kind, text, page, createdAt, resolvedAt, resolvedBy, user, dm } = feedback
   return (
     <li className="panel px-4 py-3" data-testid="feedback-item">
       {kind && (
@@ -90,8 +97,20 @@ function Item({ feedback }: { feedback: Feedback }) {
         )}
       </p>
       <p className="mt-2 whitespace-pre-line">{text}</p>
-      <form action={resolvedAt ? reopenFeedback : resolveFeedback} className="mt-3">
+      <form
+        action={resolvedAt ? reopenFeedback : resolveFeedback}
+        className="mt-3 flex flex-wrap gap-2"
+      >
         <input type="hidden" name="feedback" value={id} />
+        {dm && (
+          <Link
+            href={dmPath(user.id, { feedback: id })}
+            className={button.tool}
+            data-testid="reply-in-dm"
+          >
+            Reply in a DM
+          </Link>
+        )}
         <button className={button.tool} data-testid={resolvedAt ? 'reopen' : 'resolve'}>
           {resolvedAt ? 'Reopen' : 'Resolve'}
         </button>

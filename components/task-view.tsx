@@ -8,6 +8,7 @@ import {
   tickTaskStepOf,
   undoTaskDone,
 } from '@/app/projects/actions'
+import type { Discussion } from '@/data/messages'
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectTask } from '@/data/projects'
 import { dueLabel } from '@/lib/format'
@@ -17,6 +18,7 @@ import { KeptTexts, Refused, TextArea } from './form'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
 import { Markdown } from './markdown'
+import { TaskDiscussion } from './messages/view'
 import { SizeCheck } from './size-check'
 import { tabOf, TaskFacts } from './project-view'
 import {
@@ -49,21 +51,36 @@ import {
 // task's number among its project's tasks, from 1 (components/step-view.tsx). Where the result
 // is, if it was not saved, comes back in its field, or, where the task can no longer be marked
 // done, to copy (`kept`, lib/kept.ts); so does what was typed there when a step above it is
-// ticked, or the task given back (since 2026-11-29).
+// ticked, or the task given back (since 2026-11-29). At its foot, for whoever opens its
+// project's channel, its discussion (`discussion`; the vault's project ",implement messaging in
+// the hub", Spec 8 and 31: components/messages/view.tsx, `TaskDiscussion`), whose thread the
+// tab's count then leaves out, as the page shows it.
 
 /** The label of the field where whoever marks a task done says where its result is. */
 const WHERE = 'Where is the result?'
+
+/** A task's discussion, with what its page knows of it (components/messages/view.tsx). */
+type DiscussionOnPage = {
+  talk: Discussion
+  now: Date
+  zone: string
+  here: string
+  open: boolean
+  edit: string | null
+}
 
 export function TaskView({
   person,
   project,
   task,
   kept,
+  discussion = null,
 }: {
   person: Person
   project: ProjectPage
   task: ProjectTask
   kept?: Kept | null
+  discussion?: DiscussionOnPage | null
 }) {
   const runs = !project.ended
   const isMember = project.membership === 'member'
@@ -139,7 +156,11 @@ export function TaskView({
   )
 
   return (
-    <HubFrame person={person} tab={tabOf(project)}>
+    <HubFrame
+      person={person}
+      tab={tabOf(project)}
+      reading={discussion?.talk.thread?.first.id ?? null}
+    >
       <Crumb
         href={groupPath(project)}
         aside={
@@ -221,6 +242,18 @@ export function TaskView({
           )}
           {bar}
         </>
+      )}
+      {discussion && (
+        <TaskDiscussion
+          discussion={discussion.talk}
+          task={task}
+          person={person}
+          now={discussion.now}
+          zone={discussion.zone}
+          here={discussion.here}
+          open={discussion.open}
+          edit={discussion.edit}
+        />
       )}
     </HubFrame>
   )

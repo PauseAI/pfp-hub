@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { FeedbackEmail, feedbackSubject } from '@/emails/feedback'
+import type { FeedbackKind } from '@/generated/prisma/client'
 import { setFeedbackResolved, sendFeedback as store } from '@/data/feedback'
 import { tellAdmins } from '@/lib/admin-alarm'
 import { env } from '@/lib/env'
@@ -12,11 +13,12 @@ import { requireInHub, requirePerson } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
 /**
- * What the form says after Send: thanks, or why it was not sent (`refused`: no kind or no
- * text, or the day's five), with what was picked and written, which the form shows again.
+ * What the form says after Send: thanks, by the kind that was sent (`sent`), or why it was not
+ * sent (`refused`: no kind or no text, or the day's five), with what was picked and written,
+ * which the form shows again.
  */
 export type FeedbackState =
-  'sent' | { refused: 'error' | 'limit'; kind: string; text: string } | null
+  { sent: FeedbackKind } | { refused: 'error' | 'limit'; kind: string; text: string } | null
 
 /**
  * Send, of the feedback button (components/feedback.tsx), for whoever is signed in: stored by
@@ -44,7 +46,7 @@ export async function sendFeedback(_: FeedbackState, formData: FormData): Promis
       { limit: FEEDBACK_MAILS_PER_DAY, windowMs: 24 * 60 * 60 * 1000 },
     ),
   )
-  return 'sent'
+  return { sent: content.kind }
 }
 
 /**

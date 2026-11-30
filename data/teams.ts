@@ -9,7 +9,7 @@ import { countWaiting, HOLDS, roleOrder } from './groups'
 import { createAtFreeAddress } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { canManage, editsAsMember, IN_HUB, inHub, MANAGED, visibleTo } from './rules'
+import { canManage, editsAsMember, IN_HUB, inHub, MANAGED, visibleTo, writesTo } from './rules'
 
 // Teams (the project ",create hub v2", Spec 12, 14 and 15; P 17 to 19; rules 39 to 43 of
 // data/rules.ts): what the tab Teams lists, a team's page, with its roles (rule 53), a role's
@@ -138,6 +138,8 @@ export type TeamMember = {
   access: Exclude<TeamAccess, 'applied'>
   /** The roles they hold in the team, by name (rule 53). */
   roles: RoleName[]
+  /** "Message" stands beside them (rule 62): the reader and they both have messaging. */
+  messaging: boolean
 }
 
 export type TeamPage = TeamCard & {
@@ -210,7 +212,10 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
   const rows = await prisma.membership.findMany({
     where: { groupId: row.id, status: 'member', ...(inside || manages ? {} : { user: IN_HUB }) },
     orderBy: [{ user: { name: 'asc' } }, { userId: 'asc' }],
-    select: { trial: true, user: { select: { id: true, name: true } } },
+    select: {
+      trial: true,
+      user: { select: { id: true, name: true, standing: true, isAdmin: true, email: true } },
+    },
   })
   // Rule 53: a role stands beside each of its holders who shows here; one that nobody holds
   // is open, and one whose holders are all outside the hub stands nowhere for whoever is not
@@ -226,7 +231,13 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     .map(({ trial, user }): TeamMember => {
       const lead = user.id === row.leadId
       const held = roles.filter(({ holders }) => holders.some(({ userId }) => userId === user.id))
-      return { ...user, access: lead ? 'lead' : trial ? 'trial' : 'member', roles: named(held) }
+      return {
+        id: user.id,
+        name: user.name,
+        access: lead ? 'lead' : trial ? 'trial' : 'member',
+        roles: named(held),
+        messaging: writesTo(person, user),
+      }
     })
     .sort((a, b) => order.indexOf(a.access) - order.indexOf(b.access))
   return {

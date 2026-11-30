@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Fragment } from 'react'
 import { leaveGroup } from '@/app/projects/actions'
+import type { GroupMessaging } from '@/data/messages'
 import type { Person } from '@/data/people'
 import type { ProjectCard as Project } from '@/data/projects'
 import type { RoleName, TeamPage } from '@/data/teams'
@@ -9,6 +10,7 @@ import { firstNameOf, membersLabel, milesLabel } from '@/lib/format'
 import { isLocal, TEAM_KINDS } from '@/lib/kinds'
 import {
   becomeGroupPath,
+  dmPath,
   groupPath,
   managePath,
   profilePath,
@@ -20,6 +22,7 @@ import { HubFrame } from './hub-frame'
 import { DiscordBar, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
 import { ProjectCard } from './project-card'
+import { ChannelActions } from './project-view'
 import { GroupStatus, JoinTeam, AccessBadge } from './team-card'
 import {
   Block,
@@ -53,7 +56,10 @@ import {
 // link back, with the number of applications that wait, and so does a forming group's member,
 // who edits its description and resources there (rule 39). What differs follows from the data
 // (`TeamPage`): nothing here asks who the person is. No page shows its invite link (rule 52;
-// since 2026-11-29).
+// since 2026-11-29). With messaging (the vault's project ",implement messaging in the hub",
+// Spec 31.1; its prototype's screens 18 and 19): "Open channel" beside its name for whoever
+// opens its channel, "Ask a question" beside Join for anyone else, which goes to its lead, and
+// "Message" beside each member who has messaging.
 
 const NOTES = { lead: 'lead', member: undefined, trial: 'trial team member' }
 
@@ -74,12 +80,15 @@ export function TeamView({
   team,
   projects,
   discord,
+  messaging = null,
 }: {
   person: Person
   team: TeamPage
   projects: Project[]
   /** How "Connect Discord" ended, from the query. */
   discord?: string | string[]
+  /** What the page offers of its channel (data/messages.ts, `groupMessaging`). */
+  messaging?: GroupMessaging | null
 }) {
   // Its lead, team members and trial team members have the same rights (rule 41).
   const inside = team.leave !== null
@@ -121,7 +130,20 @@ export function TeamView({
             <HiddenBadge hidden={team.hidden} />
           </>
         }
-        action={!inside && <JoinTeam team={team} />}
+        action={
+          messaging ? (
+            <div className="flex flex-wrap items-center gap-3">
+              {!inside && <JoinTeam team={team} />}
+              <ChannelActions
+                group={team}
+                messaging={messaging}
+                alone={inside || team.way === null}
+              />
+            </div>
+          ) : (
+            !inside && <JoinTeam team={team} />
+          )
+        }
       >
         <MetaList>
           <MetaItem>{TEAM_KINDS[team.kind]}</MetaItem>
@@ -195,12 +217,13 @@ export function TeamView({
 
       <Block title="Members" testId="members">
         <PersonList
-          people={team.members.map(({ id, name, access, roles }) => ({
+          people={team.members.map(({ id, name, access, roles, messaging }) => ({
             id,
             name,
             href: profilePath(id),
             note: NOTES[access],
             more: roles.length > 0 && <RoleLinks team={team} roles={roles} />,
+            dm: messaging ? dmPath(id) : null,
           }))}
         />
         {team.openRoles.length > 0 && (

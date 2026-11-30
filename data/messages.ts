@@ -4,7 +4,7 @@ import { dayAfter, dayOfDate, lastMorning, MORNING, momentIn } from '@/lib/days'
 import { EMOJI } from '@/lib/emoji'
 import { env } from '@/lib/env'
 import { firstNameOf } from '@/lib/format'
-import { isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
+import { isProject, isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
 import { channelPath, dmPath, threadPath } from '@/lib/links'
 import { personTopic, signal } from '@/lib/live'
 import { timeZoneOf } from '@/lib/map'
@@ -21,7 +21,7 @@ import { placeOf } from '@/lib/zip'
 import { taskOrder } from './groups'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { hasMessaging, inHub, managedBy, visibleTo, withMessaging } from './rules'
+import { hasMessaging, inHub, managedBy, visibleTo, withMessaging, writesTo } from './rules'
 
 // Messaging (the vault's project ",implement messaging in the hub", whose Spec is "M N" here;
 // rules 55 to 60 of data/rules.ts): the channels of teams and projects, the direct messages
@@ -817,36 +817,54 @@ type Standing = {
  */
 function standingsOf(person: Person, which: Prisma.Sql): Promise<Standing[]> {
   const me = person.id
-  // Where none of them is known, all of it counts: from the beginning.
-  const read = Prisma.sql`coalesce(greatest(r.up_to, m.member_since, g.shown_at, t.shown_at, ${countsFrom(person)}::timestamptz), 'epoch')`
-  const stands = Prisma.sql`(x.thread_id IS NULL OR x.also_in_channel)`
   return prisma.$queryRaw<Standing[]>`
     SELECT c.id, c.group_id AS "groupId",
       CASE WHEN c.group_id IS NULL THEN
         CASE WHEN c.first_id = ${me} THEN c.second_id ELSE c.first_id END
       END AS "otherId",
-      ${read} AS "readUpTo",
-      (SELECT count(*)::int FROM messages x
-        WHERE x.conversation_id = c.id AND ${stands} AND x.created_at > ${read}
-          AND (x.author_id <> ${me}
-            OR (x.author_id IS NULL AND x.line <> 'joined'
-              AND (x.line = 'overdue' OR x.person_id <> ${me})))) AS unread,
+      ${readIn(person)} AS "readUpTo",
+      (SELECT count(*)::int FROM messages x WHERE ${unreadIn(person)}) AS unread,
       newest.text, newest.created_at AS at, newest.author_id AS "authorId", newest.name AS "authorName",
       newest.line::text, newest.person_name AS "personName"
-    FROM conversations c
-    LEFT JOIN groups g ON g.id = c.group_id
-    LEFT JOIN groups t ON t.id = g.team_id
-    LEFT JOIN memberships m ON m.group_id = c.group_id AND m.user_id = ${me} AND m.status = 'member'
-    LEFT JOIN read_marks r ON r.conversation_id = c.id AND r.user_id = ${me}
+    ${standingOf(person)}
     LEFT JOIN LATERAL (
       SELECT x.text, x.created_at, x.author_id, u.name, x.line, p.name AS person_name FROM messages x
       LEFT JOIN users u ON u.id = x.author_id
       LEFT JOIN users p ON p.id = x.person_id
-      WHERE x.conversation_id = c.id AND ${stands}
+      WHERE x.conversation_id = c.id AND ${STANDS}
       ORDER BY x.created_at DESC, x.id DESC LIMIT 1
     ) newest ON true
     WHERE ${which}`
 }
+
+/** Of a message `x` of a conversation `c`: it stands in it (`IN_CHANNEL`): no reply but one also sent there. */
+const STANDS = Prisma.sql`(x.thread_id IS NULL OR x.also_in_channel)`
+
+/**
+ * A conversation `c` of the person's, with what says how far it counts as read for them: their
+ * mark (`r`), their membership of its group (`m`), the group (`g`) and its team (`t`).
+ */
+const standingOf = (person: Person) => Prisma.sql`
+    FROM conversations c
+    LEFT JOIN groups g ON g.id = c.group_id
+    LEFT JOIN groups t ON t.id = g.team_id
+    LEFT JOIN memberships m ON m.group_id = c.group_id AND m.user_id = ${person.id} AND m.status = 'member'
+    LEFT JOIN read_marks r ON r.conversation_id = c.id AND r.user_id = ${person.id}`
+
+/**
+ * Up to when a conversation counts as read for the person (M 7, 12), of `standingOf`: the
+ * latest of their mark and the moments of the module's head; where none of them is known, all
+ * of it counts, from the beginning.
+ */
+const readIn = (person: Person) =>
+  Prisma.sql`coalesce(greatest(r.up_to, m.member_since, g.shown_at, t.shown_at, ${countsFrom(person)}::timestamptz), 'epoch')`
+
+/** Of a message `x`: it is unread for the person in the conversation `c` (`countsFor`, M 2.6). */
+const unreadIn = (person: Person) => Prisma.sql`x.conversation_id = c.id AND ${STANDS}
+  AND x.created_at > ${readIn(person)}
+  AND (x.author_id <> ${person.id}
+    OR (x.author_id IS NULL AND x.line <> 'joined'
+      AND (x.line = 'overdue' OR x.person_id <> ${person.id})))`
 
 /** A conversation's newest message, as a list shows it. */
 function lastOf(person: Person, standing: Standing | undefined): Row['last'] {
@@ -1045,9 +1063,210 @@ export async function getThread(
   }
 }
 
-/** Rule 57: whether the person may begin or go on with a DM with `other`: both have messaging. */
-function writesTo(person: Person, other: Pick<Person, 'id' | 'standing' | 'isAdmin' | 'email'>) {
-  return other.id !== person.id && hasMessaging(person) && hasMessaging(other)
+/** Rule 56: whether the person opens the channel of the group with this id (`opens`). */
+async function opensChannel(person: Person, groupId: string): Promise<boolean> {
+  return (await prisma.group.count({ where: { AND: [{ id: groupId }, opens(person)] } })) > 0
+}
+
+/** Who a page names as whom a question goes to, as `writesTo` asks of them. */
+const ASKED = { id: true, name: true, standing: true, isAdmin: true, email: true } as const
+
+/**
+ * What a team's or a project's page offers of messaging (rule 62; M 31.1; the prototype's Spec
+ * 14, screens 16 to 19): "Open channel" to whoever opens its channel (`opens`: rule 56, M 4.1 and
+ * 4.2), and to anyone else "Ask a question" (`asks`), a DM with whom its page names: its lead, of
+ * a project without one whoever started it, else its team's lead; none where that person has no
+ * messaging, and where there is nobody.
+ */
+export type GroupMessaging = { opens: boolean; asks: { id: string; name: string } | null }
+
+/**
+ * Rule 62: what the page of the team or project with this id offers the person of messaging
+ * (`GroupMessaging`). Null for whoever has no messaging (rule 55), and of a group that has no
+ * channel or that the person may not see.
+ */
+export async function groupMessaging(
+  person: Person,
+  groupId: string,
+): Promise<GroupMessaging | null> {
+  if (!hasMessaging(person)) return null
+  const group = await prisma.group.findFirst({
+    where: { AND: [{ id: groupId }, WITH_CHANNEL, visibleTo(person)] },
+    select: {
+      kind: true,
+      lead: { select: ASKED },
+      creator: { select: ASKED },
+      team: { select: { lead: { select: ASKED } } },
+    },
+  })
+  if (!group) return null
+  if (await opensChannel(person, groupId)) return { opens: true, asks: null }
+  const named = isProject(group.kind)
+    ? (group.lead ?? group.creator ?? group.team?.lead ?? null)
+    : group.lead
+  return {
+    opens: false,
+    asks: named && writesTo(person, named) ? { id: named.id, name: named.name } : null,
+  }
+}
+
+/** A task's discussion as a list of tasks shows it (the prototype's Spec 15, its Uncertain choice 17). */
+export type TaskTalk = {
+  /** How many messages its thread has: its first, its replies, the hub's line among them. */
+  count: number
+  /** How many of its replies the reader has not read, of a thread they follow (`followedOf`). */
+  unread: number
+}
+
+/**
+ * Rule 62 (M 8, 31; the prototype's Spec 15, screen 16): of the collab with this id, the task
+ * of each discussion, by its id, with how many messages it has and how many of them the reader
+ * has not read, where they follow it, as its channel shows them below its first message. For
+ * whoever opens its channel (rule 56) alone; null for anybody else, and without messaging (55).
+ */
+export async function listTaskTalks(
+  person: Person,
+  groupId: string,
+): Promise<Record<string, TaskTalk> | null> {
+  if (!hasMessaging(person) || !(await opensChannel(person, groupId))) return null
+  const firsts = await prisma.message.findMany({
+    where: { threadId: null, taskId: { not: null }, ...BEGINS, conversation: { groupId } },
+    select: { id: true, taskId: true, _count: { select: { replies: true } } },
+  })
+  if (firsts.length === 0) return {}
+  const followed = await followedOf(
+    person,
+    firsts.map(({ id }) => id),
+  )
+  const unread = new Map(followed.map(({ thread, unread }) => [thread.id, unread]))
+  return Object.fromEntries(
+    firsts.map(({ id, taskId, _count }) => [
+      taskId!,
+      { count: 1 + _count.replies, unread: unread.get(id) ?? 0 },
+    ]),
+  )
+}
+
+/**
+ * A task's discussion as its page shows it (M 8; the prototype's Spec 8 and 15, its Uncertain
+ * choices 15 to 17; screens 20 and 21): what its panes need of its project's channel, its thread
+ * where it has one, how many messages that has and how many of them the reader has not read,
+ * where they follow it (`TaskTalk`).
+ */
+export type Discussion = TaskTalk & {
+  channel: Pick<
+    ChannelPage,
+    'id' | 'name' | 'team' | 'kind' | 'slug' | 'people' | 'mentionable' | 'manages' | 'ended'
+  >
+  thread: ThreadPage | null
+}
+
+/**
+ * Rule 62 (M 8, 31): the discussion of the task with this id, for whoever opens its project's
+ * channel (rule 56), as its pane in the channel shows it (`getThread`); a task without one has
+ * none yet, which its first message begins. Null for anybody else, and without messaging (55).
+ */
+export async function getDiscussion(person: Person, taskId: string): Promise<Discussion | null> {
+  if (!hasMessaging(person)) return null
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { groupId: true } })
+  if (!task) return null
+  const group = await prisma.group.findFirst({
+    where: { AND: [{ id: task.groupId }, opens(person)] },
+    select: { id: true, kind: true, name: true, slug: true, ended: true },
+  })
+  if (!group) return null
+  const first = await prisma.message.findFirst({
+    where: { taskId, threadId: null, ...BEGINS, conversation: { groupId: group.id } },
+    select: { id: true },
+  })
+  const [people, manages, thread, followed] = await Promise.all([
+    peopleOf(group.id),
+    managesGroup(person, group.id),
+    first ? getThread(person, group.id, first.id) : null,
+    first ? followedOf(person, [first.id]) : [],
+  ])
+  return {
+    channel: {
+      id: group.id,
+      name: group.name,
+      team: false,
+      kind: group.kind,
+      slug: group.slug,
+      people: people.length,
+      mentionable: people
+        .filter((one) => one.id !== person.id)
+        .map((one) => ({ ...one, written: mentionText(one, people) })),
+      manages,
+      ended: group.ended !== null,
+    },
+    thread,
+    count: thread ? 1 + thread.replies.length : 0,
+    unread: followed[0]?.unread ?? 0,
+  }
+}
+
+/**
+ * Rule 62 (M 31.3): the count beside the tab on every page that is not Messages, as Messages
+ * counts it (`unreadCount` in components/messages/view.tsx): the conversations of the person's
+ * list with something unread (as `standingsOf` says) and the threads they follow with a reply
+ * they have not read (as `followedOf` says), each once; but the thread whose first message is
+ * `except`, which the page shows itself, a task's discussion. Two reads of the database, of
+ * whether anything is unread rather than how much, where the list's are six with all it shows:
+ * so that no page feels it (Purpose, success 4). Null without messaging (rule 55).
+ */
+export async function countUnread(
+  person: Person,
+  except: string | null = null,
+): Promise<number | null> {
+  if (!hasMessaging(person)) return null
+  const me = person.id
+  // The channels they open that run, which their threads may be in; those they are in stand in
+  // their list (`listed`).
+  const groups = await prisma.group.findMany({
+    where: { AND: [opens(person), { ended: null }] },
+    select: {
+      id: true,
+      leadId: true,
+      memberships: { where: { userId: me, status: 'member' }, select: { id: true } },
+    },
+  })
+  const open = groups.map(({ id }) => id)
+  const inList = groups
+    .filter(({ leadId, memberships }) => leadId === me || memberships.length > 0)
+    .map(({ id }) => id)
+  // Of their list, whether anything is unread, not how much (`standingsOf`); of the threads they
+  // follow, found from what is theirs (their messages, the mentions of them, the lines of their
+  // tasks past their day: each by an index), not from every channel's threads (`followedOf`).
+  const [{ conversations, threads }] = await prisma.$queryRaw<
+    { conversations: number; threads: number }[]
+  >`
+    WITH theirs AS (
+      SELECT coalesce(x.thread_id, x.id) AS id FROM messages x WHERE x.author_id = ${me}
+      UNION
+      SELECT coalesce(x.thread_id, x.id) FROM mentions n
+        JOIN messages x ON x.id = n.message_id WHERE n.user_id = ${me}
+      UNION
+      SELECT coalesce(x.thread_id, x.id) FROM messages x
+        WHERE x.line = 'overdue' AND x.person_id = ${me}
+    )
+    SELECT
+      (SELECT count(*)::int ${standingOf(person)}
+        WHERE (c.group_id = ANY(${inList}::text[]) OR c.first_id = ${me} OR c.second_id = ${me})
+          AND EXISTS (SELECT 1 FROM messages x WHERE ${unreadIn(person)})) AS conversations,
+      (SELECT count(*)::int FROM theirs
+        JOIN messages f ON f.id = theirs.id AND f.thread_id IS NULL
+        JOIN conversations c ON c.id = f.conversation_id
+        JOIN groups g ON g.id = c.group_id
+        LEFT JOIN groups t ON t.id = g.team_id
+        LEFT JOIN memberships m ON m.group_id = g.id AND m.user_id = ${me} AND m.status = 'member'
+        LEFT JOIN thread_reads r ON r.thread_id = f.id AND r.user_id = ${me}
+        WHERE c.group_id = ANY(${open}::text[]) AND f.id IS DISTINCT FROM ${except}
+          AND EXISTS (SELECT 1 FROM messages x WHERE x.thread_id = f.id
+            AND x.created_at > ${readIn(person)}
+            AND (x.author_id <> ${me}
+              OR (x.author_id IS NULL AND (x.line = 'overdue'
+                OR (x.line = 'done' AND x.person_id IS DISTINCT FROM ${me})))))) AS threads`
+  return conversations + threads
 }
 
 /**

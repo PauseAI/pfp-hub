@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { join, joinAsAdmin } from '@/app/projects/actions'
 import { dismissGroupInvite } from '@/app/teams/actions'
 import { currentAnnouncement, type Announcement } from '@/data/announcement'
+import { countUnread } from '@/data/messages'
 import type { Person } from '@/data/people'
 import { hasMessaging, inHub } from '@/data/rules'
 import { type Invitation, invitedTo } from '@/data/teams'
@@ -55,9 +56,12 @@ export type Tab = keyof typeof TABS
  * the page fills the window below the bar, up to 1280 px wide, and scrolls within itself; the
  * frame then has no foot and no feedback button, and the page places both itself
  * (components/messages/view.tsx), where they cover no box to write in, and gives the tab
- * Messages its count (`unread`). The bar keeps its width there, so that no tab moves when one
- * opens Messages. With the Messages tab the bar holds five, in smaller letters on a phone,
- * where five would not fit.
+ * Messages its count (`unread`), as it reads the list anyway. Every other page counts it here
+ * (`countUnread`; the vault's project ",implement messaging in the hub", Spec 31.3), as fresh
+ * as the page, but for the thread the page shows itself (`reading`: a task's discussion). The
+ * bar keeps its width there, so that no tab moves when one opens Messages. With the Messages
+ * tab the bar holds five, in smaller letters on a phone, where five would not fit; the
+ * feedback button is "Help & feedback" (components/feedback.tsx).
  */
 export async function HubFrame({
   person,
@@ -65,7 +69,8 @@ export async function HubFrame({
   wide = false,
   full = false,
   fill = false,
-  unread = 0,
+  unread,
+  reading = null,
   children,
 }: {
   person: Person | null
@@ -73,12 +78,18 @@ export async function HubFrame({
   wide?: boolean
   full?: boolean
   fill?: boolean
-  /** Beside the tab Messages, on its pages: how many conversations have something unread. */
+  /**
+   * Beside the tab Messages, on its pages: how many conversations and threads have something
+   * unread, which they count of what they read. Any other page leaves it out.
+   */
   unread?: number
+  /** The thread whose first message has this id, which the page shows itself: it counts not. */
+  reading?: string | null
   children: ReactNode
 }) {
   const inside = person !== null && inHub(person)
   const messaging = person !== null && hasMessaging(person)
+  const count = messaging ? (unread ?? (await countUnread(person!, reading)) ?? 0) : 0
   const tabs = Object.entries(TABS).filter(([page]) => page !== 'messages' || messaging)
   const announcement = inside ? await currentAnnouncement(person, hubToday()) : null
   const invite = inside ? await groupInvite() : null
@@ -119,7 +130,7 @@ export async function HubFrame({
                   data-testid={`tab-${page}`}
                 >
                   {label}
-                  {page === 'messages' && unread > 0 && <UnreadCount count={unread} />}
+                  {page === 'messages' && count > 0 && <UnreadCount count={count} />}
                 </Link>
               ))}
             </nav>
@@ -161,7 +172,7 @@ export async function HubFrame({
               <PrivacyLink />
             </div>
           </footer>
-          {person && <FeedbackButton compact={full} />}
+          {person && <FeedbackButton compact={full} messaging={messaging} />}
         </>
       )}
     </div>
@@ -170,8 +181,8 @@ export async function HubFrame({
 
 /**
  * The number beside the tab Messages, in red (the vault's project ",create messaging
- * prototype", Spec 9 and its Uncertain choices 2 and 5): the conversations with something
- * unread. So far on the pages of Messages alone, which render anew as messages come.
+ * prototype", Spec 9 and its Uncertain choices 2 and 5): the conversations and threads with
+ * something unread, on every page.
  */
 function UnreadCount({ count }: { count: number }) {
   return (

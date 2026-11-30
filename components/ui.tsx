@@ -438,30 +438,54 @@ export function Folded({
 
 /**
  * People by name, each opening their profile: a project's or a team's members. `note` says
- * what one of them is there: "lead"; `more` follows it: a team member's roles.
+ * what one of them is there: "lead"; `more` follows it: a team member's roles. `dm`: the DM
+ * with them, behind "Message", its icon alone beside the name (the vault's project ",create
+ * messaging prototype", Spec 16 and its Uncertain choice 18), where the reader may write to
+ * them (data/rules.ts, rule 62); the rows are then as tall as it.
  */
 export function PersonList({
   people,
 }: {
-  people: { id: string; name: string; href: string; note?: string; more?: ReactNode }[]
+  people: {
+    id: string
+    name: string
+    href: string
+    note?: string
+    more?: ReactNode
+    dm?: string | null
+  }[]
 }) {
+  const messages = people.some((person) => person.dm)
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-4 gap-y-2.5 text-[15px]">
+    <ul
+      className={`grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-4 text-[15px] ${messages ? 'gap-y-1' : 'gap-y-2.5'}`}
+    >
       {people.map((person) => (
-        <li key={person.id} className="flex items-center gap-2">
+        <li key={person.id} className={`flex items-center gap-2 ${messages ? 'min-h-10' : ''}`}>
           <span
             className="grid size-[26px] flex-none place-items-center rounded-full border border-line bg-paper text-[11px] font-extrabold"
             aria-hidden="true"
           >
             {initialsOf(person.name)}
           </span>
-          <span>
+          <span className={messages ? 'min-w-0 flex-1 sm:flex-none' : undefined}>
             <Link href={person.href} className="hover:underline">
               {person.name}
             </Link>
             {person.note && <span className="text-muted"> · {person.note}</span>}
             {person.more && <span className="text-muted"> · {person.more}</span>}
           </span>
+          {person.dm && (
+            <Link
+              href={person.dm}
+              className="grid size-10 flex-none place-items-center rounded-full text-lg text-blue hover:bg-blue-tint"
+              aria-label={`Message ${person.name}`}
+              title={`Message ${person.name}`}
+              data-testid="message-person"
+            >
+              <Icon name="message" />
+            </Link>
+          )}
         </li>
       ))}
     </ul>

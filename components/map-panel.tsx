@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { Counts, Dot, MapData, MapEvent, MapGroup, MapPerson, PointPanel } from '@/data/map'
 import { membersLabel, milesLabel } from '@/lib/format'
 import { LOCAL_STATUS } from '@/lib/kinds'
-import { groupPath, NEARBY_MILES, profilePath } from '@/lib/links'
+import { dmPath, groupPath, NEARBY_MILES, profilePath } from '@/lib/links'
 import { AT_LEAST, filters, passes, SHOWN, type PeopleFilter } from '@/lib/people-filter'
 import { INTERESTS } from '@/lib/profile'
 import { FilterForm, FilterMenu } from './filter-form'
@@ -259,6 +259,13 @@ function Events({ events, fromYou, to }: { events: MapEvent[]; fromYou: boolean;
   )
 }
 
+/**
+ * A person of the list: their initials, name, standing and town with their miles, all of it a
+ * link to their profile; and with messaging "Message", the DM with them, where they have it
+ * too (the vault's project ",implement messaging in the hub", Spec 31; its prototype's Spec 16,
+ * screen 22: the list that stood on People), its icon alone, as in a list of members: the
+ * panel's row is narrow (its Uncertain choice 18 has the word on People).
+ */
 function PersonRow({ person, fromYou }: { person: MapPerson; fromYou: boolean }) {
   // Their own miles from themself say nothing.
   const far = person.you && fromYou ? null : miles(person.miles, fromYou)
@@ -268,9 +275,13 @@ function PersonRow({ person, fromYou }: { person: MapPerson; fromYou: boolean })
       data-testid="map-person"
     >
       <Initials name={person.name} className="size-8 text-xs" />
-      <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         <span className="flex flex-wrap items-center gap-x-2">
-          <Link href={profilePath(person.id)} className="font-bold after:absolute after:inset-0">
+          <Link
+            href={profilePath(person.id)}
+            className="font-bold after:absolute after:inset-0"
+            data-testid="map-person-name"
+          >
             {person.name}
           </Link>
           {person.you && (
@@ -290,6 +301,17 @@ function PersonRow({ person, fromYou }: { person: MapPerson; fromYou: boolean })
           </span>
         )}
       </div>
+      {person.messaging && (
+        <Link
+          href={dmPath(person.id)}
+          className="relative grid size-10 flex-none place-items-center rounded-full text-lg text-blue hover:bg-blue-tint"
+          aria-label={`Message ${person.name}`}
+          title={`Message ${person.name}`}
+          data-testid="message-person"
+        >
+          <Icon name="message" />
+        </Link>
+      )}
     </li>
   )
 }

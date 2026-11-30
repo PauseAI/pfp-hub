@@ -6,6 +6,7 @@ import { changedSince, listen, personTopic, resetLive } from '@/lib/live'
 import { added } from '@/lib/manage'
 import { deleteOwnAccount, deletePersonRow, ownAccount } from './deletion'
 import { enterByLink } from './direct-links'
+import { listFeedback } from './feedback'
 import { takeOut } from './hub'
 import {
   addGroup,
@@ -29,16 +30,20 @@ import {
 import * as messaging from './messages'
 import {
   claimEmails,
+  countUnread,
   deleteMessage,
   dueEmails,
   editMessage,
   getChannel,
+  getDiscussion,
   getDm,
   getEmailSettings,
   getThread,
+  groupMessaging,
   LIMITS,
   listConversations,
   listEmailSettings,
+  listTaskTalks,
   listWatched,
   markRead,
   NEWEST,
@@ -55,9 +60,10 @@ import {
 } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { createProject, endProject, reopenProject, setTaskDone } from './projects'
+import { getProfile, listPeople } from './profiles'
+import { createProject, endProject, getProject, reopenProject, setTaskDone } from './projects'
 import { hasMessaging } from './rules'
-import { createCommunity } from './teams'
+import { createCommunity, getTeam } from './teams'
 
 // One test per rule of messaging (data/rules.ts, 55 to 60; the vault's project ",implement
 // messaging in the hub", Spec 2.5, 3 to 7, 9, 10, 12 to 14 and 34, with what Spec 6 and 27 ask of its
@@ -585,6 +591,12 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
       refuseEmail: async () => null,
       emailLinkKey: async () => null,
       noteOverdue: () => noteOverdue(),
+      // What the hub's other pages show of messaging (rule 62): of a group, of a task, the tab's
+      // count.
+      groupMessaging: (person, id) => groupMessaging(person, id),
+      listTaskTalks: (person, id) => listTaskTalks(person, id),
+      getDiscussion: (person, id) => getDiscussion(person, id),
+      countUnread: (person, id) => countUnread(person, id),
     }
     // The test knows every function of data/messages.ts.
     const exported = Object.entries(messaging)
@@ -1923,5 +1935,254 @@ describe('rule 61: what somebody is emailed of messaging is theirs to set (M 16 
     expect(await prisma.emailed.count()).toBe(0)
     expect(await historyNaming(member.id)).toBe(0)
     expect(await prisma.history.count({ where: { table: 'email_settings' } })).toBe(0)
+  })
+})
+
+describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34)', () => {
+  it('offers a team’s and a project’s channel to whoever opens it, and anyone else a question to whom the page names', async () => {
+    for (const person of [lead, member, creator, manager, admin]) {
+      expect(await groupMessaging(person, team.id), person.name).toEqual({
+        opens: true,
+        asks: null,
+      })
+    }
+    expect(await groupMessaging(stranger, team.id)).toEqual({
+      opens: false,
+      asks: { id: lead.id, name: 'Lead' },
+    })
+    // The project: its members, its creator, its team's lead and admins open it; anyone else
+    // asks its creator, who started it, as it has no lead.
+    for (const person of [member, creator, manager, lead, admin]) {
+      expect((await groupMessaging(person, project.id))?.opens, person.name).toBe(true)
+    }
+    expect(await groupMessaging(stranger, project.id)).toEqual({
+      opens: false,
+      asks: { id: creator.id, name: 'Creator' },
+    })
+    // A project with a lead asks its lead; one nobody started, its team's lead.
+    const led = await createGroup({ kind: 'collab', leadId: manager.id, creatorId: creator.id })
+    expect((await groupMessaging(stranger, led.id))?.asks?.id).toBe(manager.id)
+    const teams = await createGroup({ kind: 'collab', byApplication: false, teamId: team.id })
+    expect((await groupMessaging(stranger, teams.id))?.asks?.id).toBe(lead.id)
+    // A team without a lead (a forming group) and a project of nobody's: nobody to ask.
+    const forming = await createGroup({
+      kind: 'local_community',
+      byApplication: false,
+      creatorId: member.id,
+    })
+    expect(await groupMessaging(stranger, forming.id)).toEqual({ opens: false, asks: null })
+    const nobodys = await createGroup({ kind: 'collab', byApplication: false })
+    expect(await groupMessaging(stranger, nobodys.id)).toEqual({ opens: false, asks: null })
+    // Nothing of what has no channel, nor of what the person may not see.
+    const template = await createGroup({ kind: 'collab', template: true, creatorId: creator.id })
+    expect(await groupMessaging(stranger, template.id)).toBeNull()
+    expect(await groupMessaging(admin, quest.id)).toEqual({ opens: true, asks: null })
+    const everyone = await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone' })
+    expect(await groupMessaging(member, everyone.id)).toBeNull()
+    await prisma.group.update({ where: { id: team.id }, data: { hidden: true } })
+    expect(await groupMessaging(stranger, team.id)).toBeNull()
+    expect(await groupMessaging(lead, team.id)).toEqual({ opens: true, asks: null })
+  })
+
+  it('offers no question to whom has no messaging, and none of it to whoever has none', async () => {
+    vi.stubEnv('MESSAGING', 'some')
+    vi.stubEnv('MESSAGING_FOR', stranger.email)
+    // The lead has none: there is nobody to ask.
+    expect(await groupMessaging(stranger, team.id)).toEqual({ opens: false, asks: null })
+    expect(await groupMessaging(member, team.id)).toBeNull()
+    vi.stubEnv('MESSAGING_FOR', `${stranger.email},${lead.email}`)
+    expect((await groupMessaging(stranger, team.id))?.asks?.id).toBe(lead.id)
+    vi.stubEnv('MESSAGING', 'off')
+    for (const person of [admin, lead, stranger]) {
+      expect(await groupMessaging(person, team.id), person.name).toBeNull()
+    }
+  })
+
+  it('shows a task’s discussion, and how many messages it has, to whoever opens its channel, and to nobody else', async () => {
+    const room = await prisma.task.create({
+      data: { groupId: project.id, position: 1, title: 'Book a room' },
+    })
+    // A task without one has none yet: its first message begins it.
+    expect(await getDiscussion(member, room.id)).toMatchObject({
+      thread: null,
+      count: 0,
+      unread: 0,
+      channel: { id: project.id, name: 'Movie night', ended: false, manages: false },
+    })
+    expect(await listTaskTalks(member, project.id)).toEqual({})
+    const first = await sent(member, project.id, 'Two rooms to look at', { task: room.id })
+    await sent(creator, project.id, 'St. Mark’s has one', { thread: first })
+    await sent(manager, project.id, 'And the library', { thread: first, also: true })
+    // The member began it, and follows it: both replies are new to them.
+    expect(await listTaskTalks(member, project.id)).toEqual({ [room.id]: { count: 3, unread: 2 } })
+    const discussion = (await getDiscussion(member, room.id))!
+    expect(discussion).toMatchObject({ count: 3, unread: 2 })
+    expect(discussion.thread?.first.text).toBe('Two rooms to look at')
+    expect(discussion.thread?.replies.map(({ text }) => text)).toEqual([
+      'St. Mark’s has one',
+      'And the library',
+    ])
+    expect(discussion.channel.mentionable.map(({ name }) => name)).toEqual(['Creator', 'Manager'])
+    // Whoever only reads it, or manages the project without being in it, follows it not.
+    expect(await listTaskTalks(lead, project.id)).toEqual({ [room.id]: { count: 3, unread: 0 } })
+    expect((await getDiscussion(lead, room.id))?.channel.manages).toBe(true)
+    expect((await getDiscussion(admin, room.id))?.count).toBe(3)
+    // Nobody else reads it, nor anything of a task that is none.
+    expect(await listTaskTalks(stranger, project.id)).toBeNull()
+    expect(await getDiscussion(stranger, room.id)).toBeNull()
+    expect(await getDiscussion(member, 'gone')).toBeNull()
+    // Read, nothing of it is new.
+    await markRead(member, discussion.thread!.replies[1].id, true)
+    expect(await listTaskTalks(member, project.id)).toEqual({ [room.id]: { count: 3, unread: 0 } })
+    vi.stubEnv('MESSAGING', 'off')
+    expect(await listTaskTalks(member, project.id)).toBeNull()
+    expect(await getDiscussion(member, room.id)).toBeNull()
+  })
+
+  it('counts beside the tab on every page what Messages counts, but the thread the page shows itself', async () => {
+    const people = [admin, lead, member, creator, manager, stranger]
+    // What Messages counts beside its tab (unreadCount in components/messages/view.tsx).
+    const onMessages = async (person: Person) => {
+      const list = (await listConversations(person))!
+      const rows = [...list.teams, ...list.projects, ...list.dms]
+      return (
+        rows.filter(({ unread }) => unread > 0).length +
+        list.threads.filter(({ unread }) => unread > 0).length
+      )
+    }
+    const alike = async () => {
+      for (const person of people) {
+        expect(await countUnread(person), person.name).toBe(await onMessages(person))
+      }
+    }
+    await alike()
+    const asked = await wrote(member, team.id, 'Who has a projector?', 600)
+    await replied(lead, asked, 'Curtis does', 500)
+    await replied(creator, asked, 'I can ask him', 400, true)
+    await wroteTo(stranger, member, 'Hi', 300)
+    await wrote(creator, project.id, 'The poster draft is up', 200)
+    // A thread of the project, which the team's lead manages without being in it, and began.
+    const theirs = await wrote(lead, project.id, 'From the team’s lead', 150)
+    await replied(member, theirs, 'Answer to the lead', 100)
+    // One the manager was mentioned in, and one the hub's line of the manager's task past its day
+    // began, which somebody answered: theirs too (`followedOf`).
+    const cables = await sent(lead, team.id, '@Manager can you bring the cables?')
+    await replied(creator, { id: cables, conversationId: asked.conversationId }, 'I have some too')
+    const room = await prisma.task.create({
+      data: { groupId: project.id, position: 1, title: 'Book a room', assigneeId: manager.id },
+    })
+    const line = await prisma.message.create({
+      data: {
+        conversationId: (
+          await prisma.conversation.findUniqueOrThrow({ where: { groupId: project.id } })
+        ).id,
+        line: 'overdue',
+        personId: manager.id,
+        taskId: room.id,
+        text: 'Book a room',
+        day: new Date('2026-11-25'),
+        createdAt: secondsAgo(80),
+      },
+    })
+    await replied(member, line, 'I can call the library', 60)
+    await alike()
+    expect((await listConversations(manager))!.threads.map(({ unread }) => unread)).toEqual([1, 1])
+    // The member: the team's channel, the project's, the DM, and the thread they began.
+    expect(await countUnread(member)).toBe(4)
+    expect(await countUnread(member, asked.id)).toBe(3)
+    // The lead: the three threads they wrote in; their channel they read by writing in it.
+    expect(await countUnread(lead)).toBe(3)
+    // Read, it counts no more, there and on Messages alike.
+    await markRead(member, (await prisma.message.findFirstOrThrow({ where: { text: 'Hi' } })).id)
+    await markRead(lead, theirs.id, true)
+    const answer = await prisma.message.findFirstOrThrow({ where: { text: 'Answer to the lead' } })
+    await markRead(lead, answer.id, true)
+    await alike()
+    expect(await countUnread(member)).toBe(3)
+    expect(await countUnread(lead)).toBe(2)
+    vi.stubEnv('MESSAGING', 'off')
+    expect(await countUnread(member)).toBeNull()
+  })
+
+  it('offers "Message" beside whoever has messaging but the reader, wherever a page names them', async () => {
+    const offered = async (viewer: Person) => {
+      const names = (people: { name: string; messaging: boolean }[] | null | undefined) =>
+        (people ?? []).filter(({ messaging }) => messaging).map(({ name }) => name)
+      return {
+        people: names(await listPeople(viewer)),
+        team: names((await getTeam(viewer, team.slug))?.members),
+        project: names((await getProject(viewer, project.slug))?.members),
+        profile: (await getProfile(viewer, lead.id))?.messaging,
+      }
+    }
+    expect(await offered(member)).toEqual({
+      people: ['Admin', 'Creator', 'Lead', 'Manager', 'Stranger'],
+      team: ['Lead', 'Creator', 'Manager'],
+      project: ['Creator', 'Manager'],
+      profile: true,
+    })
+    // Nobody is offered somebody who has none, and whoever has none is offered nobody.
+    vi.stubEnv('MESSAGING', 'some')
+    vi.stubEnv('MESSAGING_FOR', member.email)
+    expect(await offered(member)).toEqual({
+      people: ['Admin'],
+      team: [],
+      project: [],
+      profile: false,
+    })
+    expect(await offered(lead)).toEqual({ people: [], team: [], project: [], profile: false })
+    vi.stubEnv('MESSAGING', 'off')
+    expect(await offered(admin)).toEqual({ people: [], team: [], project: [], profile: false })
+  })
+
+  it('lists a quest’s members who are in the hub to whoever has messaging, and a collab’s as before (M 2.3)', async () => {
+    const outside = await createPerson({ name: 'Outside', standing: 'invited' })
+    await createMembership(outside.id, quest.id, 'member')
+    await createMembership(lead.id, quest.id, 'member')
+    const listed = async (person: Person, slug: string) =>
+      (await getProject(person, slug))?.members?.map(({ name }) => name) ?? null
+    // Of the quest anybody joins, who is in it and in the hub, to anybody who opens it.
+    expect(await listed(stranger, quest.slug)).toEqual(['Lead', 'Member'])
+    // A collab lists its members, whoever is outside the hub too, as before.
+    await createMembership(outside.id, project.id, 'member')
+    expect(await listed(stranger, project.slug)).toEqual([
+      'Creator',
+      'Manager',
+      'Member',
+      'Outside',
+    ])
+    // Get started, which everyone is in without a membership, lists nobody.
+    await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone', slug: 'start' })
+    expect(await listed(member, 'start')).toBeNull()
+    // Without messaging, a quest lists nobody, as before.
+    vi.stubEnv('MESSAGING', 'off')
+    expect(await listed(stranger, quest.slug)).toBeNull()
+    expect(await listed(stranger, project.slug)).toHaveLength(4)
+  })
+
+  it('lets an admin answer feedback in a DM where its writer has messaging (rule 18)', async () => {
+    const applicant = await createPerson({ name: 'Applicant', standing: 'applied' })
+    for (const [userId, text, seconds] of [
+      [member.id, 'Somebody keeps writing to me', 30],
+      [applicant.id, 'How long does the review take?', 20],
+      [admin.id, 'My own', 10],
+    ] as const) {
+      await prisma.feedback.create({
+        data: { userId, kind: 'report', text, page: '/messages', createdAt: secondsAgo(seconds) },
+      })
+    }
+    const answers = async () => (await listFeedback(admin))?.open.map(({ text, dm }) => [text, dm])
+    expect(await answers()).toEqual([
+      ['My own', false],
+      ['How long does the review take?', false],
+      ['Somebody keeps writing to me', true],
+    ])
+    vi.stubEnv('MESSAGING', 'some')
+    vi.stubEnv('MESSAGING_FOR', '')
+    expect((await answers())?.map(([, dm]) => dm)).toEqual([false, false, false])
+    vi.stubEnv('MESSAGING_FOR', member.email)
+    expect((await answers())?.map(([, dm]) => dm)).toEqual([false, false, true])
+    vi.stubEnv('MESSAGING', 'off')
+    expect((await answers())?.map(([, dm]) => dm)).toEqual([false, false, false])
   })
 })

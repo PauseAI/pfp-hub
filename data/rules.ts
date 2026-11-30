@@ -37,9 +37,10 @@ import type { Person } from './people'
  *    a membership of their own, and nobody leaves it. Anyone signed in joins what is not
  *    joined by application at once, with one click, until it has ended: a project, a local
  *    community, a local group (since 2026-11-28). Everything else is joined by an application
- *    that its lead accepts, or by a direct link that leads to it (49). Being in Get started or
- *    in a project anybody joins shows nobody to anybody: not in a list of its members, not by
- *    opening a profile to those who are in it too.
+ *    that its lead accepts, or by a direct link that leads to it (49). Being in Get started
+ *    shows nobody to anybody, and being in a project anybody joins opens nobody's profile to
+ *    those who are in it too; but a project's page lists its members (31), also where anybody
+ *    joins it (since 2026-11-30, for whoever has messaging: 62).
  * 8. A member marks their own progress on the steps of their quest, and everyone on those of
  *    Get started: nobody else's, and not on the steps of a quest they are not a member of.
  * 9. A person changes their own profile, and of it only their name, ZIP code and the
@@ -90,7 +91,7 @@ import type { Person } from './people'
  * 18. Anyone signed in, in the hub or before it (22), sends feedback, with its kind, up to five
  *     in 24 hours; admins alone read it, with who sent it (data/feedback.ts), count what is
  *     open, and mark it resolved, which sets it apart from what is open, with who resolved it,
- *     or open again.
+ *     or open again, and answer it in a DM where its writer has messaging (62).
  * 19. The lead of a group and admins remove a member of a project or a team (of a local
  *     community, admins alone: 39): the membership ends as if there had been none, and whoever
  *     was removed may apply, or join, again. An admin removes anyone, themselves included;
@@ -175,7 +176,8 @@ import type { Person } from './people'
  *     in Get started (7), and nobody else sees it.
  * 31. Whoever opens a project reads all of it: its steps and its tasks, each with its how-to,
  *     whose each task is, its steps, ticked or not, and the day it is due (since 2026-11-28),
- *     a collab's members (whatever 7 says of a project anybody joins), its resources. Its
+ *     a collab's members (whatever 7 says of a project anybody joins), and those of a quest's
+ *     who are in the hub, to whoever has messaging (62), its resources. Its
  *     instructions, where each task's result is (36), its Discord channel and, of a team's
  *     project, its team's channel are its members'; the instructions and the results also
  *     whoever manages it. A template keeps nothing for members, which nobody reads there (30;
@@ -381,6 +383,17 @@ import type { Person } from './people'
  *     for them by the line of their setting it falls under, and leaves with what of it they may
  *     read at that moment (55 to 57), as their pages show it; nobody else's email is read by
  *     anybody, and whoever has no messaging is emailed nothing.
+ * 62. What messaging adds to the hub's other pages (M 31, 2.3, 34; since 2026-11-30) is for
+ *     whoever has messaging (55), and nobody else's: with the switch off they are as they were.
+ *     A team's or a project's page offers its channel to whoever opens it (56), and anyone else
+ *     a DM with whom the page names, with its card (60): its lead, of a project without one its
+ *     creator, else its team's lead, where that person has messaging. A task's discussion, and
+ *     how many messages it has in a list of tasks, show to whoever opens its channel. Wherever
+ *     a page names a person, it offers a DM with them where they have messaging and are not the
+ *     reader, and an admin answers a piece of feedback in one where its writer has messaging
+ *     (18): nobody is offered somebody to write to who has none (57). A project's page lists
+ *     the members of a quest too, who are in the hub (31). The tab's count stands on every page,
+ *     as Messages counts it.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
@@ -451,6 +464,18 @@ export function hasMessaging(person: Pick<Person, 'standing' | 'isAdmin' | 'emai
   const { messaging } = env
   if (messaging === 'some') return person.isAdmin || env.messagingFor.includes(person.email)
   return messaging === 'everyone'
+}
+
+/**
+ * Rules 57 and 62: whether the person writes to `other` in a DM, and is offered to: both have
+ * messaging, and `other` is somebody else. "Message" beside a person, wherever a page names
+ * them, asks it (M 34: nobody is offered somebody to write to who has no messaging).
+ */
+export function writesTo(
+  person: Pick<Person, 'id' | 'standing' | 'isAdmin' | 'email'>,
+  other: Pick<Person, 'id' | 'standing' | 'isAdmin' | 'email'>,
+): boolean {
+  return other.id !== person.id && hasMessaging(person) && hasMessaging(other)
 }
 
 /**

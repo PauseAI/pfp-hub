@@ -289,6 +289,8 @@ describe('the people of the map', () => {
       leads: null,
       interests: [],
       hours: null,
+      // "Message" beside them (rule 62): both have messaging, as everyone in the tests has.
+      messaging: true,
       town: 'Asheville, NC',
       // In steps of 5 from the viewer's own ZIP code too: 28806 is 3 miles from 28801.
       miles: 5,
