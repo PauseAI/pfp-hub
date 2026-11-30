@@ -798,8 +798,9 @@ function Scene({ scene }: { scene: MapScene }) {
                     />
                   )
                 }
+                // With the shading no fill fades (`is-faded` in globals.css).
                 const fade =
-                  moved && faded(state.code) !== wasFaded(state.code)
+                  moved && !shading && faded(state.code) !== wasFaded(state.code)
                     ? faded(state.code)
                       ? 'map-dim'
                       : 'map-undim'

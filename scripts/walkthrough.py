@@ -52,7 +52,7 @@ in its form. A local group's invite link is opened signed out, before acceptance
 hub, where it is declined and then joined from the bar below the top bar; a national team's leads from that bar to its
 application. Last, `the_map` goes over the map (the vault's task "add a events and groups map", Spec) with the mouse,
 the finger and the keyboard: what the mouse says over a shape, a click that zooms and Back, "Skip the map" and where
-the focus goes after a selection, the switch to the shading and back, a row of the panel and its crumbs, "Show more",
+the focus goes after a selection, the switch to the shading and back, a row of the panel and the map's crumbs, "Show more",
 the old address of People, a member without a ZIP code who adds one and joins the local group nearby from the map, and
 the page without scripts. And `messages`, which runs first, on the seed as it was written, goes through Messages (the
 vault's project ",implement messaging in the hub"): the list of one's channels and a channel with its messages, which
@@ -556,7 +556,7 @@ MILES = re.compile(r"([\d,]+) mi\b")
 
 # The parts of the map's panel that are there, by their test ids, in the order they stand in.
 PANEL_PARTS = """(panel) => {
-    const parts = ['crumbs', 'your-town', 'point-card', 'counts', 'signed-up', 'near-you', 'add-zip', 'map-groups-list',
+    const parts = ['your-town', 'point-card', 'counts', 'signed-up', 'near-you', 'add-zip', 'map-groups-list',
         'map-nothing', 'map-events-list', 'map-people', 'map-below', 'map-towns-list']
     return [...panel.querySelectorAll('[data-testid]')].map((part) => part.dataset.testid)
         .filter((id) => parts.includes(id))
@@ -607,11 +607,21 @@ def map_checks(w, state, path):
     # The map, 6: the ring of 50 miles in a point's view alone.
     point = view.startswith(("/map/you", "/map/places/", "/map/groups/", "/map/events/"))
     expect(w.tid("ring")).to_have_count(1 if point else 0)
+    # The crumbs (Simon, 2026-11-30): at the map's top left in every view but the US's, which lies in none: the views
+    # this one lies in, each a link, then its own name as the panel's title says it. The panel has none.
+    crumbs = w.tid("crumbs")
+    expect(panel.get_by_test_id("crumbs")).to_have_count(0)
+    if view == "/map":
+        expect(crumbs).to_have_count(0)
+    else:
+        expect(crumbs.locator("[aria-current=page]")).to_have_text(title.inner_text())
+        box, corner = crumbs.bounding_box(), chart.bounding_box()
+        assert abs(box["x"] - corner["x"] - 12) < 2 and abs(box["y"] - corner["y"] - 12) < 2, f"{path}: crumbs at {box}"
     # The map, 4: the switch, and with the shading the legend's scale with the value at each end.
     expect(w.tid("shade-toggle" if shaded else "show-dots")).to_have_attribute("aria-current", "true")
     expect(w.tid("shade-scale")).to_have_count(1 if shaded else 0)
     if shaded:
-        expect(w.tid("shade-scale")).to_have_text("0.0210+members per million residents")
+        expect(w.tid("shade-scale")).to_have_text("050+members per million residents")
     # Access and privacy, 4: a person's miles in steps of 5, and never under 5.
     rows = w.tid("map-person")
     for row in rows.all_inner_texts():
@@ -687,9 +697,9 @@ def map_checks(w, state, path):
             expect(chart.get_by_test_id("state-TX").locator("path")).not_to_have_attribute("style", re.compile("."))
             expect(chart.get_by_test_id("state-NC")).to_have_attribute("href", "/map/nc?shade=1")
     if view == "/map/nm":
-        # The panel, a state: its name under the crumb, the same numbers, then what is there: here one member.
+        # The panel, a state: its name, the same numbers, then what is there: here one member.
         expect(title).to_have_text("New Mexico")
-        parts("crumbs", "counts", "signed-up", "map-nothing", "map-people", "map-below", "map-towns-list")
+        parts("counts", "signed-up", "map-nothing", "map-people", "map-below", "map-towns-list")
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States"])
         numbers((1, "member"), (0, "local groups"))
         expect(w.tid("signed-up")).to_have_text("1 signed up")
@@ -701,7 +711,7 @@ def map_checks(w, state, path):
         expect(w.tid("map-towns-list").get_by_test_id("map-area")).to_have_text(["AlbuquerqueMembers: 1"])
     if view == "/map/nc":
         expect(title).to_have_text("North Carolina")
-        parts("crumbs", "counts", "signed-up", "map-groups-list", "map-nothing", "map-people", "map-below",
+        parts("counts", "signed-up", "map-groups-list", "map-nothing", "map-people", "map-below",
               "map-towns-list")  # fmt: skip
         numbers((6, "members"), (1, "local group"))
         expect(w.tid("map-nothing")).to_have_text("No events here yet.")
@@ -711,6 +721,9 @@ def map_checks(w, state, path):
             expect(rows).to_have_count(6)
             expect(chart.get_by_test_id("district-NC-11").locator("path")).to_have_attribute("style", re.compile("color-mix"))
             expect(chart.get_by_test_id("district-NC-1").locator("path")).not_to_have_attribute("style", re.compile("."))
+            # The views, 1: a neighbour is faded by its lines alone, so that its fill is its share, as in the US's view.
+            expect(chart.get_by_test_id("state-SC").locator("path")).to_have_attribute("style", re.compile("color-mix"))
+            expect(chart.get_by_test_id("state-SC").locator("path")).to_have_css("fill-opacity", "1")
             expect(w.tid("crumbs").locator("a")).to_have_attribute("href", "/map?shade=1")
         else:
             # People, 3: whoever has every interest picked, and at least the hours; both stay in the address, in
@@ -719,10 +732,11 @@ def map_checks(w, state, path):
             expect(w.tid("filter-hours")).to_have_value("from_2_to_5")
             expect(w.tid("filter-interests").locator("input:checked")).to_have_value("local_group")
             expect(w.tid("crumbs").locator("a")).to_have_attribute("href", "/map?interests=local_group&hours=from_2_to_5")
+            expect(chart.get_by_test_id("state-SC").locator("path")).to_have_css("fill-opacity", "0.6")
     if view == "/map/nc-11":
         # A district: no areas below it, and no towns.
         expect(title).to_have_text("NC-11")
-        parts("crumbs", "counts", "signed-up", "map-groups-list", "map-nothing", "map-people")
+        parts("counts", "signed-up", "map-groups-list", "map-nothing", "map-people")
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "North Carolina"])
         numbers((5, "members"), (1, "local group"))
         expect(w.tid("map-group").get_by_test_id("join")).to_have_count(1)
@@ -732,7 +746,7 @@ def map_checks(w, state, path):
         # groups there first, and where there is none "Create your local group", here alone; the events within 50
         # miles, or the nearest one, marked.
         expect(title).to_have_text("Near you")
-        parts("crumbs", "your-town", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people",
+        parts("your-town", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people",
               "map-towns-list")  # fmt: skip
         expect(rows.first).to_contain_text("You")
         expect(rows.first).not_to_have_text(MILES)
@@ -764,7 +778,7 @@ def map_checks(w, state, path):
     if view == "/map/places/asheville-nc":
         # A town area: its town and state; miles are from its centre here, the viewer's own too.
         expect(title).to_have_text("Asheville, NC")
-        parts("crumbs", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people", "map-towns-list")
+        parts("counts", "signed-up", "map-groups-list", "map-events-list", "map-people", "map-towns-list")
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "North Carolina"])
         numbers((6, "members within 50 miles"))
         expect(chart.get_by_test_id("dot-asheville-nc")).to_have_attribute("aria-current", "page")
@@ -777,7 +791,7 @@ def map_checks(w, state, path):
         # its description, Join; then the other groups within 50 miles.
         expect(w.tid("group-page")).to_have_text("Asheville for a Pause")
         expect(w.tid("group-page")).to_have_attribute("href", "/teams/asheville")
-        parts("crumbs", "point-card", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people",
+        parts("point-card", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people",
               "map-towns-list")  # fmt: skip
         card = w.tid("point-card")
         expect(card).to_contain_text("Forming · Asheville, NC")
@@ -790,7 +804,7 @@ def map_checks(w, state, path):
         # An event: title, day and time, venue, "RSVP on Luma"; then the other events within 50 miles, or the
         # nearest one.
         expect(title).to_have_text("Rally to Ban Recursive Self-Improvement")
-        parts("crumbs", "point-card", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people",
+        parts("point-card", "counts", "signed-up", "map-groups-list", "map-events-list", "map-people",
               "map-towns-list")  # fmt: skip
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "Washington, DC"])
         card = w.tid("point-card")
@@ -4148,7 +4162,8 @@ def the_map(browser, width, options, shots, errors, emails):
     lead.tid("show-dots").click()
     expect(lead.page).to_have_url(URL + "/map/you")
     expect(lead.tid("shade-scale")).to_have_count(0)
-    # The crumbs lead up, and a row of the panel's lists opens its view: a phone's way to what is too small to tap.
+    # The map's crumbs lead up, and a row of the panel's lists opens its view: a phone's way to what is too small to
+    # tap.
     lead.tid("crumbs").get_by_role("link", name="Arizona").click()
     expect(lead.page).to_have_url(URL + "/map/az")
     expect(title).to_have_text("Arizona")

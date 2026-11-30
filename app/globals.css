@@ -295,10 +295,15 @@ body {
     pointer-events: none;
   }
 
-  /* Around the state in view its neighbours are faded: still land, still to click. */
+  /* Around the state in view its neighbours are faded: still land, still to click. With the
+     shading only their lines are: a fill is its share on the scale, the same in every view. */
   .map-land.is-faded {
     fill-opacity: 0.6;
     stroke: var(--color-line-dashed);
+  }
+
+  .is-shaded .map-land.is-faded {
+    fill-opacity: 1;
   }
 
   .map-district {

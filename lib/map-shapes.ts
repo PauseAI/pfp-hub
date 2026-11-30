@@ -126,26 +126,25 @@ export function dotRadius(count: number, largest: number): number {
 // --- The shading (Spec, The map, 4.2) ---
 
 /**
- * The shading's scale: the shares (members per million residents) at its two ends. Fixed here,
- * not taken from the data, so that an area has the same fill in every view and on every day
- * its share is the same. Its ends are set for the hub's size on 2026-11-29, about 35 members,
- * so that the map looks alive now, and are raised by hand as the hub grows: `least` lies just
- * under the smallest share there can be, one member in California (0.025), so that a state
- * with a single member is already clearly shaded; `most`, from where on the fill is darkest,
- * is a district of 8 members, which no area of a hub of that size has.
+ * The shading's scale: the share (members per million residents) from which on the fill is
+ * darkest. Fixed here, not taken from the data, so that an area has the same fill in every view
+ * and on every day its share is the same, and the map darkens as PFP grows (Simon, 2026-11-30:
+ * a few members are to read light). 50 per million is a district of about 39 members, or
+ * 2,000 in California; on 2026-11-30, with 66 members, the fullest area was DC with 2 (2.9 per
+ * million), and a district with one member had 1.3. Until then the scale ran from 0.02 to 10
+ * by the logarithm, and so DC was 72% ink.
  */
-export const SCALE = { least: 0.02, most: 10 }
+export const SCALE = { most: 50 }
 
 /**
- * Where a share lies on the scale, from 0 (`SCALE.least`) to 1 (`SCALE.most` and anything
- * above), by its logarithm: twice the share is the same step darker wherever on the scale, so
- * that an area gets darker with every member it gains and large numbers still differ. Null for
- * an area without a member, which stays plain land.
+ * Where a share lies on the scale, from 0 to 1 (`SCALE.most` and anything above), by its
+ * square root: four times the share is twice as far up, so that a few members read light and
+ * still differ, and an area gets darker with every member it gains. Null for an area without a
+ * member, which stays plain land; a single member is the lightest shade (`SHADE.least`).
  */
 export function shadeOf(share: number): number | null {
   if (share <= 0) return null
-  const part = Math.log(share / SCALE.least) / Math.log(SCALE.most / SCALE.least)
-  return Math.min(1, Math.max(0, part))
+  return Math.min(1, Math.sqrt(share / SCALE.most))
 }
 
 /** How much of the fill is ink at each end of the scale, in hundredths: the rest is paper. */

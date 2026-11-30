@@ -5,8 +5,8 @@ import { SCALE, shadeFill, shareLabel } from '@/lib/map-shapes'
 // Below the map: what its marks are, and the switch between the two ways it shows the members
 // (the vault's task "add a events and groups map", Spec, The map, 4), dots or shading, which
 // the legend follows: with the shading it is the scale, which is fixed (lib/map-shapes.ts,
-// `SCALE`), with the value at each end; whatever has more than its upper end is as dark as
-// that, so it says "10+". On a desktop it stays at the foot of the window where an
+// `SCALE`), with the value at each end, from 0; whatever has more than its upper end is as dark
+// as that, so it says "50+". On a desktop it stays at the foot of the window where an
 // announcement above the map pushes the map's own foot below it.
 
 function Item({ mark, children }: { mark: ReactNode; children: ReactNode }) {
@@ -47,7 +47,7 @@ export function MapKey({
             className="inline-flex items-center gap-2 whitespace-nowrap"
             data-testid="shade-scale"
           >
-            <span data-testid="shade-least">{shareLabel(SCALE.least)}</span>
+            <span data-testid="shade-least">0</span>
             <span
               className="h-3.5 w-24 rounded-[3px] border border-line-strong"
               style={{
