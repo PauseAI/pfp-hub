@@ -74,9 +74,11 @@ import { getMap } from './map'
 import {
   getChannel,
   getDm,
+  getThread,
   listConversations,
   listWatched,
   markRead,
+  noteDone,
   sendDm,
   sendMessage,
 } from './messages'
@@ -395,6 +397,12 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       return markRead(person, written.id)
     },
     listWatched: (person) => listWatched(person, group.id),
+    getThread: async (person) => {
+      const written = await prisma.message.findFirstOrThrow({ where: { text: 'Written' } })
+      return getThread(person, group.id, written.id)
+    },
+    // The hub's line of a task done, of their own task, which they mark done below.
+    noteDone: (person) => noteDone(person, ownTaskId),
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
   // answers until they are sent (9), the feedback button (18), the way in (23 to 25), and the

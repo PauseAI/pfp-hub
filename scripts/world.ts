@@ -1232,13 +1232,19 @@ export const PROJECTS: readonly Project[] = [
  * A message in the channel of the team or project at `in` (the vault's project ",implement
  * messaging in the hub", Spec 29), by one of its people, or by somebody who manages it without
  * being in it. `at`: so many days ago, at that hour of the clock in the East; or, of what was
- * written today, so many minutes ago.
+ * written today, so many minutes ago. Of a thread's first message, `key` names it to its replies,
+ * and `task` is its project's task, by its title, whose discussion it begins (M 8); of a reply,
+ * `thread` is that key, and `also` says that it was sent to the channel too.
  */
 export type Message = {
   in: string
   by: PersonKey
   at: readonly [days: number, clock: string] | number
   text: string
+  key?: string
+  task?: string
+  thread?: string
+  also?: true
 }
 
 // The conversations (Spec 29): the messaging prototype's, written onto the seed's own people
@@ -1249,19 +1255,24 @@ export type Message = {
 // project anybody joins, for its week of calls. Written as four people plan an evening: short
 // and uneven. Each kind of thing a channel holds besides plain messages (a thread, a task's
 // discussion, the hub's own lines, mentions, reactions) comes with the item that builds it,
-// here and in scripts/seeding.ts, as the direct messages did (DIRECT_MESSAGES, below).
+// here and in scripts/seeding.ts, as the direct messages did (DIRECT_MESSAGES, below). Movie
+// night has two tasks' discussions, one of whose replies went to the channel too, as the
+// prototype's rally has; the hub's lines are LINES, below.
 export const MESSAGES: readonly Message[] = [
   // Movie night, the Asheville group's first event.
   {
     in: 'movie-night',
     by: 'hannah',
     at: [8, '19:42'],
+    key: 'film',
+    task: 'Pick the film and get the license to show it',
     text: 'Watched two of the films from the guide over the weekend. The documentary is the better one but it’s two hours. The other is 84 minutes and I think people will actually stay to talk after.',
   },
   {
     in: 'movie-night',
     by: 'laura',
     at: [8, '20:05'],
+    thread: 'film',
     text: '84 minutes. On a weeknight nobody stays for a discussion after two hours',
   },
   {
@@ -1306,24 +1317,30 @@ export const MESSAGES: readonly Message[] = [
     in: 'movie-night',
     by: 'priya',
     at: [2, '21:07'],
+    key: 'poster',
+    task: 'Design the poster',
     text: 'First go at the poster is in the folder. Two versions, one with a still from the film and one with just type. Tell me which before I spend more time on either',
   },
   {
     in: 'movie-night',
     by: 'laura',
     at: [2, '21:30'],
+    thread: 'poster',
     text: 'The type one. The still looks like a horror movie',
   },
   {
     in: 'movie-night',
     by: 'hannah',
     at: [1, '08:55'],
+    thread: 'poster',
     text: 'Agree with Laura. Can the time be bigger? I couldn’t read it from across my kitchen',
   },
   {
     in: 'movie-night',
     by: 'priya',
     at: [1, '09:20'],
+    thread: 'poster',
+    also: true,
     text: 'ha, fair. Bigger time, and the address on its own line',
   },
   {
@@ -1509,6 +1526,27 @@ export const MESSAGES: readonly Message[] = [
 ]
 
 /**
+ * A line the hub wrote itself (the vault's project ",implement messaging in the hub", Spec 11)
+ * in the channel of the team or project at `in`: that `by` joined it, or marked its task with
+ * the title `task` done; `at` as a message's.
+ */
+export type Line = { in: string; by: PersonKey; at: Message['at'] } & (
+  { line: 'joined' } | { line: 'done'; task: string }
+)
+
+// The prototype's rally has both kinds: somebody joined, from their town, and a task was done.
+export const LINES: readonly Line[] = [
+  { in: 'movie-night', line: 'joined', by: 'priya', at: [9, '18:20'] },
+  {
+    in: 'movie-night',
+    line: 'done',
+    by: 'hannah',
+    at: [6, '10:11'],
+    task: 'Pick the film and get the license to show it',
+  },
+]
+
+/**
  * A direct message (the vault's project ",implement messaging in the hub", Spec 5), by `by` to
  * `to`; `at` as a channel's message's.
  */
@@ -1568,16 +1606,21 @@ export const DIRECT_MESSAGES: readonly DirectMessage[] = [
 /**
  * How far one of the world's people has read a conversation (Spec 12), where that is not up to
  * their own newest message there, as for everybody else: up to the message written at `upTo`,
- * in the channel of the team or project at `in`, or in their DM `with` somebody.
+ * in the channel of the team or project at `in`, in its thread `thread` (a first message's
+ * key), or in their DM `with` somebody.
  */
-export type Read = { by: PersonKey; upTo: Message['at'] } & ({ in: string } | { with: PersonKey })
+export type Read = { by: PersonKey; upTo: Message['at'] } & (
+  { in: string; thread?: string } | { with: PersonKey }
+)
 
 // Hannah, for the prototype's Dana: the Asheville group's two newest messages are unread, as
-// Priya's DM is, whose question came after the last she wrote to anybody; Laura's answer she
-// has read. Laura, for its Keisha, has Isaac's question unread, and read Renee's answer, as
-// Renee read Hannah's thanks.
+// Priya's DM is, whose question came after the last she wrote to anybody, and Priya's newest
+// reply about the poster; Laura's answers she has read, about the film and in their DM. Laura,
+// for its Keisha, has Isaac's question unread, and read Renee's answer, as Renee read Hannah's
+// thanks.
 export const READ: readonly Read[] = [
   { by: 'hannah', in: 'asheville', upTo: [3, '09:20'] },
+  { by: 'hannah', in: 'movie-night', thread: 'film', upTo: [8, '20:05'] },
   { by: 'hannah', with: 'laura', upTo: [3, '18:33'] },
   { by: 'laura', with: 'renee', upTo: [3, '09:25'] },
   { by: 'renee', with: 'hannah', upTo: [17, '11:18'] },

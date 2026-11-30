@@ -7,6 +7,7 @@
 // vacancy of the one it is given, with their members and applications, and their channels with
 // what was written in them, every request and direct link, the announcement and the Resources
 // page; the seed's people go with what hangs on them, their feedback among it.
+import { noteSwitch } from '@/data/messages'
 import { prisma } from '@/data/prisma'
 import { COMMUNITY_QUESTION } from '@/lib/applications'
 import { dayOfDate, hubToday } from '@/lib/days'
@@ -17,6 +18,7 @@ import { stateOfZip } from '@/lib/zip'
 import {
   DIRECT_MESSAGES,
   LEADING,
+  LINES,
   MESSAGES,
   OLD_VACANCY,
   PEOPLE,
@@ -191,6 +193,12 @@ export async function seed(): Promise<void> {
   await prisma.directLink.deleteMany()
   await prisma.group.deleteMany()
   await prisma.user.deleteMany({ where: { email: { endsWith: `@${DOMAIN}` } } })
+  // The hub's line that somebody joined is the database's, which writes it as messaging's switch
+  // stood at the hub's last start (the trigger `joined` of the migration `threads_and_lines`):
+  // while the world's memberships are written, it stands nowhere, and its channels have the
+  // world's own lines (LINES); at the end, where it stands now, as the hub's next start would
+  // note it.
+  await prisma.messagingSwitch.deleteMany()
 
   // The announcement bar, in every screenshot: the workshop of Talk to friends, which is ahead,
   // until its day.
@@ -387,26 +395,53 @@ export async function seed(): Promise<void> {
   }
 
   // The conversations (the vault's project ",implement messaging in the hub", Spec 29): what
-  // was written in the channels of teams and projects, each in the order of the world, and in
-  // the DMs (Spec 5); and how far each person has read each (Spec 12): up to their own newest
-  // message there, but where `READ` says otherwise.
+  // was written in the channels of teams and projects, each in the order of the world, with its
+  // threads and its tasks' discussions (Spec 8), and the hub's own lines (Spec 11), and in the
+  // DMs (Spec 5); and how far each person has read each, and each thread (Spec 12): up to their
+  // own newest message there, but where `READ` says otherwise.
   const channels = { ...teams, ...projects }
   const conversations: Record<string, string> = {}
-  for (const slug of new Set(MESSAGES.map((message) => message.in))) {
+  for (const slug of new Set([...MESSAGES, ...LINES].map((message) => message.in))) {
     if (!channels[slug]) throw new Error(`No team or project at ${slug} to write in`)
-    const { id } = await prisma.conversation.create({
+    const { id } = await prisma.conversation.create({ data: { groupId: channels[slug] } })
+    conversations[slug] = id
+  }
+  /** A task of a project of the world, by its title. */
+  const taskOf = async (slug: string, title: string) =>
+    (
+      await prisma.task.findFirstOrThrow({
+        where: { groupId: channels[slug], title },
+        select: { id: true },
+      })
+    ).id
+  // A thread's first message, by its key: its replies come after it.
+  const firsts: Record<string, string> = {}
+  for (const { in: slug, by, at, text, key, task, thread, also } of MESSAGES) {
+    if (thread && !firsts[thread]) throw new Error(`No thread ${thread} before its reply`)
+    const { id } = await prisma.message.create({
       data: {
-        groupId: channels[slug],
-        messages: {
-          create: MESSAGES.filter((message) => message.in === slug).map(({ by, at, text }) => ({
-            authorId: people[by],
-            text,
-            createdAt: written(at),
-          })),
-        },
+        conversationId: conversations[slug],
+        authorId: people[by],
+        text,
+        createdAt: written(at),
+        threadId: thread && firsts[thread],
+        alsoInChannel: also === true,
+        taskId: task && (await taskOf(slug, task)),
       },
     })
-    conversations[slug] = id
+    if (key) firsts[key] = id
+  }
+  for (const line of LINES) {
+    await prisma.message.create({
+      data: {
+        conversationId: conversations[line.in],
+        text: line.line === 'done' ? line.task : '',
+        createdAt: written(line.at),
+        line: line.line,
+        personId: people[line.by],
+        taskId: line.line === 'done' ? await taskOf(line.in, line.task) : undefined,
+      },
+    })
   }
   const pairOf = (one: PersonKey, other: PersonKey) => [one, other].sort().join(' ')
   for (const pair of new Set(DIRECT_MESSAGES.map(({ by, to }) => pairOf(by, to)))) {
@@ -434,11 +469,21 @@ export async function seed(): Promise<void> {
       conversationId: conversations[conversation],
       upTo,
     })
-  for (const { in: slug, by, at } of MESSAGES) mark(by, slug, written(at))
+  const threadMarks = new Map<string, { userId: string; threadId: string; upTo: Date }>()
+  const markThread = (key: PersonKey, thread: string, upTo: Date) =>
+    threadMarks.set(`${key} ${thread}`, { userId: people[key], threadId: firsts[thread], upTo })
+  for (const { in: slug, by, at, key, thread, also } of MESSAGES) {
+    // What stands in the channel is read there, a reply in its thread.
+    if (!thread || also) mark(by, slug, written(at))
+    if (key ?? thread) markThread(by, (key ?? thread)!, written(at))
+  }
   for (const { by, to, at } of DIRECT_MESSAGES) mark(by, pairOf(by, to), written(at))
-  for (const read of READ)
-    mark(read.by, 'in' in read ? read.in : pairOf(read.by, read.with), written(read.upTo))
+  for (const read of READ) {
+    if ('in' in read && read.thread) markThread(read.by, read.thread, written(read.upTo))
+    else mark(read.by, 'in' in read ? read.in : pairOf(read.by, read.with), written(read.upTo))
+  }
   await prisma.readMark.createMany({ data: [...marks.values()] })
+  await prisma.threadRead.createMany({ data: [...threadMarks.values()] })
 
   // "Apply to lead a local group", and a vacancy of before v2 that the switch hid.
   await prisma.group.create({
@@ -612,4 +657,6 @@ export async function seed(): Promise<void> {
     where: { id: people.isaac },
     data: { directLinkId: workshop.id },
   })
+  // Messaging's switch, where it stands: from here on whoever joins something gets the hub's line.
+  await noteSwitch()
 }

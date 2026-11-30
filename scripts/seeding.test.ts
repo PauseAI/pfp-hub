@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { getChannel, getDm, listConversations } from '@/data/messages'
+import { getChannel, getDm, getThread, listConversations } from '@/data/messages'
 import { prisma } from '@/data/prisma'
 import { CAST, emailOf, roleId, seed } from './seeding'
-import { DIRECT_MESSAGES, MESSAGES, PEOPLE, type PersonKey } from './world'
+import { DIRECT_MESSAGES, LINES, MESSAGES, PEOPLE, type PersonKey } from './world'
 
 // The seed (the project ",create hub v2", Spec 22) has someone to sign in as for every state:
 // held here, so that an item that changes the schema or the world keeps each of them in theirs.
@@ -303,8 +303,8 @@ describe('the seed', () => {
     await seed()
     expect(
       await prisma.message.count({ where: { conversation: { groupId: { not: null } } } }),
-    ).toBe(MESSAGES.length)
-    const channels = new Set(MESSAGES.map((message) => message.in))
+    ).toBe(MESSAGES.length + LINES.length)
+    const channels = new Set([...MESSAGES, ...LINES].map((message) => message.in))
     expect(await prisma.conversation.count({ where: { groupId: { not: null } } })).toBe(
       channels.size,
     )
@@ -315,11 +315,33 @@ describe('the seed', () => {
         // Rule 56: in it, or managing its group.
         const channel = await getChannel(await person(key), id)
         expect(channel, `${key} in ${slug}`).not.toBeNull()
-        // In the order of the world, all of them in the past.
-        expect(channel!.messages.map(({ text }) => text)).toEqual(written.map(({ text }) => text))
+        // In the order of the world, all of them in the past: what stands in the channel, and
+        // in each thread its replies (the vault's project ",implement messaging in the hub",
+        // Spec 8).
+        const people = channel!.messages.filter(({ line }) => !line)
+        expect(people.map(({ text }) => text)).toEqual(
+          written.filter(({ thread, also }) => !thread || also).map(({ text }) => text),
+        )
         expect(channel!.messages.every(({ at }) => at.getTime() < Date.now())).toBe(true)
+        for (const first of written.filter(({ key }) => key)) {
+          const shown = people.find(({ text }) => text === first.text)!
+          const thread = await getThread(await person(key), id, shown.id)
+          expect(thread?.replies.map(({ text }) => text)).toEqual(
+            written.filter(({ thread }) => thread === first.key).map(({ text }) => text),
+          )
+          expect(shown.task?.title ?? null).toBe(first.task ?? null)
+        }
       }
     }
+    // The hub's lines: somebody joined, a task was done (Spec 11).
+    const movie = await prisma.group.findUniqueOrThrow({ where: { slug: 'movie-night' } })
+    const lines = (await getChannel(await person('laura'), movie.id))!.messages.filter(
+      ({ line }) => line,
+    )
+    expect(lines.map(({ line, task }) => [line?.kind, line?.about.name, task?.title])).toEqual([
+      ['joined', PEOPLE.priya.name, undefined],
+      ['done', PEOPLE.hannah.name, 'Pick the film and get the license to show it'],
+    ])
     // Laura, some weeks in: two teams and four projects (not the team she waits on); the
     // rally's lead of the prototype is her in Movie night, which she created.
     const laura = await person('laura')
@@ -344,8 +366,8 @@ describe('the seed', () => {
       }),
     ).toBe(1)
     // One message follows its author's own within minutes: it stands without their name.
-    const movie = MESSAGES.filter((message) => message.in === 'movie-night')
-    expect(movie.some(({ by }, index) => index > 0 && movie[index - 1].by === by)).toBe(true)
+    const inMovie = MESSAGES.filter((message) => message.in === 'movie-night')
+    expect(inMovie.some(({ by }, index) => index > 0 && inMovie[index - 1].by === by)).toBe(true)
   })
 
   it('has the prototype’s direct messages, and something unread of each kind for Hannah, its Dana', async () => {
@@ -382,6 +404,11 @@ describe('the seed', () => {
       'Priya Raman',
       'Laura Whitfield',
       'Renee Calloway',
+    ])
+    // Her threads: the poster's, with Priya's newest reply unread, then the film's, read.
+    expect(hannah.threads.map(({ title, unread }) => [title, unread])).toEqual([
+      ['Design the poster', 1],
+      ['Pick the film and get the license to show it', 0],
     ])
   })
 

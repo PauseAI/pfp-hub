@@ -18,6 +18,7 @@ import {
 } from '@/lib/manage'
 import { HOLDS, moved, roleOrder, stepOrder, taskOrder, taskStepOrder } from './groups'
 import { admit } from './memberships'
+import { noteDone } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { canManage, editedBy, isAdmin, MANAGED, managedBy } from './rules'
@@ -483,6 +484,7 @@ async function managedTaskPlace(person: Person, taskId: string) {
   const task = await prisma.task.findFirst({
     where: managedTask(person, taskId),
     select: {
+      done: true,
       steps: { orderBy: taskStepOrder, select: { id: true, title: true } },
       group: {
         select: { ...PLACE, id: true, tasks: { orderBy: taskOrder, select: { id: true } } },
@@ -492,7 +494,8 @@ async function managedTaskPlace(person: Person, taskId: string) {
   if (!task) return null
   const { tasks, id, ...group } = task.group
   const ids = tasks.map((one) => one.id)
-  return { group, groupId: id, ids, number: ids.indexOf(taskId) + 1, steps: task.steps }
+  const number = ids.indexOf(taskId) + 1
+  return { group, groupId: id, ids, number, steps: task.steps, done: task.done }
 }
 
 /**
@@ -548,6 +551,8 @@ export async function updateTask(
     if (isCode(error, 'P2025')) return null
     throw error
   }
+  // The hub's line in its project's channel, where it went from open to done (messaging's M 11).
+  if (done === true && !found.done) await noteDone(person, taskId)
   return { ...found.group, number: found.number }
 }
 

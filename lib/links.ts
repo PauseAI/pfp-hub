@@ -280,8 +280,21 @@ export function dmPath(personId: string): string {
  * messages". The query is the page's: a fresh render shows the same.
  */
 export function fromPath(path: string, messageId: string): string {
-  return `${path}?from=${encodeURIComponent(messageId)}`
+  return `${path}${path.includes('?') ? '&' : '?'}from=${encodeURIComponent(messageId)}`
 }
+
+/**
+ * A channel's page with the thread of its message with this id open (Spec 23): beside the
+ * channel on a laptop, a screen of its own on a phone. In the query, so that a link and a
+ * reload open the same, and `from` (`fromPath`) stays the channel's.
+ */
+export function threadPath(groupId: string, firstId: string, from?: string | null): string {
+  const path = `${channelPath(groupId)}?thread=${encodeURIComponent(firstId)}`
+  return from ? fromPath(path, from) : path
+}
+
+/** Threads: the threads one follows (the messaging prototype's Spec 9). */
+export const THREADS_PATH = `${MESSAGES_PATH}/threads`
 
 /** A direct link's page (Spec 8): what an admin copies and sends to whoever was vetted. */
 export function directLinkPath(token: string): string {
