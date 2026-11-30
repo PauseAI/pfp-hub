@@ -43,17 +43,19 @@ export type Interest = keyof typeof INTERESTS
  * How somebody heard about us (Simon, 2026-11-30), in the application's order: asked there
  * alone, and for the core team, on no profile, as whether they have been to an event is. At
  * least one is picked, "I don’t remember" if nothing else (`hasAnswers`). `users.heard_from`
- * holds the keys; "Other" opens a line of its own (`heardFromOther`). A key that is no longer
- * here shows nowhere.
+ * holds the keys, so a label changes without the answers given (`friend` was "A friend or
+ * someone I know" until the evening of 2026-11-30, when the tags came to stand in two rows on
+ * a laptop and five on a phone, in this order). "Other" opens a line of its own
+ * (`heardFromOther`). A key that is no longer here shows nowhere.
  */
 export const HEARD_FROM = {
-  friend: 'A friend or someone I know',
+  friend: 'Someone I know',
   event: 'A protest or event',
+  news: 'News, a podcast or a video',
+  social_media: 'Social media',
+  student_group: 'A student group',
   pauseai: 'PauseAI',
   organization: 'Another organization',
-  student_group: 'A student group',
-  social_media: 'Social media',
-  news: 'News, a podcast or a video',
   other: 'Other',
   dont_remember: 'I don’t remember',
 } as const
@@ -98,6 +100,22 @@ export function hasAnswers(
   const heard = person.heardFrom
   const told = heard.length > 0 && (!heard.includes('other') || person.heardFromOther !== null)
   return hasProfile(person) && person.beenToEvent !== null && told
+}
+
+/**
+ * What a form of the application's questions says when it comes back incomplete, read off the
+ * answers it saved (the profile: `sendAnswers`): of how they heard about us what is missing,
+ * where that alone is (Simon, 2026-11-30), else that each question needs its answer, which also
+ * covers the question for whoever is in the hub (`application` false), who is not asked it.
+ */
+export function answersNotice(person: Parameters<typeof hasAnswers>[0], application: boolean) {
+  if (application && hasProfile(person) && person.beenToEvent !== null) {
+    if (person.heardFrom.length === 0) return 'Pick how you heard about us.'
+    if (person.heardFrom.includes('other') && person.heardFromOther === null) {
+      return 'Say where you heard about us.'
+    }
+  }
+  return 'Answer each question, and pick at least one thing you’d like to help with.'
 }
 
 /**

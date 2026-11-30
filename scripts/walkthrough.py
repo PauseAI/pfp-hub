@@ -322,6 +322,10 @@ def checks(w, state, path):
         # How they heard about us needs an answer (Simon, 2026-11-30), and "I don’t remember" is one.
         expect(w.page.locator("fieldset:has([data-testid=heard]) > legend")).to_have_text("How did you hear about us?")
         expect(w.tid("heard").locator("label").last).to_have_text("I don’t remember")
+        # On a laptop its tags stand in two rows (Simon, 2026-11-30).
+        if w.width == "desktop":
+            rows = w.tid("heard").locator("label").evaluate_all("tags => [...new Set(tags.map((tag) => tag.offsetTop))]")
+            assert len(rows) == 2, f"How did you hear about us?: {len(rows)} rows of tags"
     if path == "/me/delete":
         # Spec 6: deleting one's account keeps one on the newsletter, which has its own way out.
         expect(w.tid("delete-newsletter")).to_contain_text("You stay on our newsletter")
@@ -1526,7 +1530,7 @@ def manage_checks(w, state, path):
         expect(w.tid("past-applications")).to_have_attribute("href", "/applications/past")
         expect(w.tid("decided")).to_have_count(0)
         expect(w.tid("hub-application")).to_have_count(1)
-        expect(w.tid("hub-application")).to_contain_text("A friend or someone I know · A protest or event")
+        expect(w.tid("hub-application")).to_contain_text("Someone I know · A protest or event")
         expect(w.tid("member-request")).to_have_count(1)
         expect(w.tid("listing-request")).to_contain_text("A talk for churches and civic clubs")
         expect(w.tid("listing-request")).to_contain_text("by Laura Whitfield")
@@ -2897,12 +2901,25 @@ def story(browser, width, options, shots, errors, emails):
     new.page.locator("input[name=heard-other]").fill("A flyer at the library")
     new.tid("commitment").check()
     new.tid("apply").click()
-    expect(new.tid("notice")).to_be_visible()
+    expect(new.tid("notice")).to_have_text("Answer each question, and pick at least one thing you’d like to help with.")
     expect(new.tid("about")).to_have_value("I teach music in Tulsa.")
     expect(new.tid("commitment")).to_be_checked()
     expect(new.page.locator("input[name=heard-other]")).to_have_value("A flyer at the library")
     new.shot("story-application-without-a-tag")
     new.tid("interests").get_by_text("Organizing events").click()
+    # Where only how she heard about us is missing, the notice names it (2026-11-30): no tag, then "Other" without
+    # its line, which went with the tag.
+    new.tid("heard").get_by_text("Other", exact=True).click()
+    new.tid("apply").click()
+    expect(new.tid("notice")).to_have_text("Pick how you heard about us.")
+    expect(new.tid("interests").get_by_role("checkbox", name="Organizing events")).to_be_checked()
+    new.shot("story-application-without-how-she-heard")
+    new.tid("heard").get_by_text("Other", exact=True).click()
+    expect(new.page.locator("input[name=heard-other]")).to_have_value("")
+    new.tid("apply").click()
+    expect(new.tid("notice")).to_have_text("Say where you heard about us.")
+    new.shot("story-application-without-where")
+    new.page.locator("input[name=heard-other]").fill("A flyer at the library")
     new.tid("apply").click()
     expect(new.tid("waiting-status")).to_be_visible()
 

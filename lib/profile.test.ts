@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasAnswers, hasProfile, readAnswers, readProfile } from './profile'
+import { answersNotice, hasAnswers, hasProfile, readAnswers, readProfile } from './profile'
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData()
@@ -155,6 +155,29 @@ describe('readAnswers', () => {
     expect(hasAnswers(alone)).toBe(true)
     const beside = readAnswers(applicationForm(application, undefined, ['dont_remember', 'news']))
     expect(beside).toMatchObject({ heardFrom: ['news'] })
+  })
+})
+
+describe('answersNotice', () => {
+  const answered = readAnswers(applicationForm(application))
+  const heard = (heardFrom: string[], heardFromOther: string | null = null) => ({
+    ...answered,
+    heardFrom,
+    heardFromOther,
+  })
+  const answer = 'Answer each question, and pick at least one thing you’d like to help with.'
+
+  it('names what is missing of how they heard about us where that alone is', () => {
+    expect(answersNotice(heard([]), true)).toBe('Pick how you heard about us.')
+    expect(answersNotice(heard(['friend', 'other']), true)).toBe('Say where you heard about us.')
+    expect(answersNotice(heard(['other'], 'Reddit'), true)).toBe(answer)
+  })
+
+  it('asks for every answer where more is missing, and of whoever is not asked how', () => {
+    expect(answersNotice({ ...heard([]), interests: [] }, true)).toBe(answer)
+    expect(answersNotice({ ...heard([]), beenToEvent: null }, true)).toBe(answer)
+    expect(answersNotice({ ...heard([]), interests: [] }, false)).toBe(answer)
+    expect(answersNotice(heard([]), false)).toBe(answer)
   })
 })
 
