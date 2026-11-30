@@ -27,6 +27,8 @@ async function toDelete(where: { email: string } | { id: string }) {
           dmsFirst: true,
           dmsSecond: true,
           readMarks: true,
+          threadReads: true,
+          linesAbout: true,
         },
       },
     },
@@ -48,7 +50,9 @@ async function toDelete(where: { email: string } | { id: string }) {
       // A DM goes whole, the other person's half too (the vault's project ",implement
       // messaging in the hub", Spec 6).
       directMessages: user._count.dmsFirst + user._count.dmsSecond,
-      readMarks: user._count.readMarks,
+      readMarks: user._count.readMarks + user._count.threadReads,
+      // The hub's lines that name them: that they joined, that they marked a task done (Spec 6).
+      hubLines: user._count.linesAbout,
     },
   }
 }
@@ -69,12 +73,15 @@ export function ownAccount(person: Person) {
 /**
  * For the command: deletes the person's row, and with it (the schema's cascades) their
  * applications and memberships, step progress, feedback, sessions, sign-in links, linked
- * accounts, the pages they opened, what they wrote in Messages and how far they read it, and
- * their direct messages whole, the other person's half too (the vault's project ",implement
- * messaging in the hub", Spec 6). A decision they made on someone's application stays, without
- * their name. What history has of them goes too, their messages and their DMs among it: the
- * database does that for whatever deletes the row (the migrations `history` and
- * `dms_and_reads`). False if the row was gone already.
+ * accounts, the pages they opened, what they wrote in Messages and how far they read it, the
+ * hub's lines that name them, and their direct messages whole, the other person's half too (the
+ * vault's project ",implement messaging in the hub", Spec 6); a message of theirs that somebody
+ * else answered in its thread stays, as "Message deleted", without its text or their name, and
+ * its replies with it (Spec 2.5: the trigger `keep_answered` of the migration
+ * `threads_and_lines`). A decision they made on someone's application stays, without their
+ * name. What history has of them goes too, their messages and their DMs among it: the database
+ * does that for whatever deletes the row (the migrations `history` and `dms_and_reads`). False
+ * if the row was gone already.
  */
 export async function deletePersonRow(id: string): Promise<boolean> {
   const { count } = await prisma.user.deleteMany({ where: { id } })

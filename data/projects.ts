@@ -12,6 +12,7 @@ import {
   taskStepOrder,
 } from './groups'
 import { createAtFreeAddress, PLACE, type GroupPlace } from './manage'
+import { noteDone } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import {
@@ -870,17 +871,21 @@ export async function setTaskDone(
   result: string | null = null,
 ): Promise<TaskPlace | null> {
   if (!inHub(person) || (done && !result)) return null
-  const { count } = await prisma.task.updateMany({
-    where: {
-      id: taskId,
-      assigneeId: person.id,
-      group: {
-        ...TASKS_CHANGE,
-        memberships: { some: { userId: person.id, status: 'member' } },
-      },
+  const where = {
+    id: taskId,
+    assigneeId: person.id,
+    group: {
+      ...TASKS_CHANGE,
+      memberships: { some: { userId: person.id, status: 'member' } },
     },
-    data: done ? { done, result: result ?? undefined } : { done },
-  })
+  } satisfies Prisma.TaskWhereInput
+  const data = done ? { done, result: result ?? undefined } : { done }
+  // Marked done from open: the hub's line in its project's channel (messaging's M 11).
+  const marked = done
+    ? await prisma.task.updateMany({ where: { ...where, done: false }, data })
+    : null
+  if (marked?.count) await noteDone(person, taskId)
+  const { count } = marked?.count ? marked : await prisma.task.updateMany({ where, data })
   return count > 0 ? placeOfTask(taskId) : null
 }
 

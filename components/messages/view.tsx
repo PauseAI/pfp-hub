@@ -1,16 +1,35 @@
 import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { Fragment, type ReactNode } from 'react'
-import type { ChannelPage, ConversationList, DmPage, Row, ShownMessage } from '@/data/messages'
+import type {
+  ChannelPage,
+  ConversationList,
+  DmPage,
+  Preview,
+  Row,
+  ShownMessage,
+  ThreadCard,
+  ThreadPage,
+} from '@/data/messages'
 import type { Person } from '@/data/people'
 import { clockLabel, dayIn, dayLine, firstNameOf, membersLabel, whenLabel } from '@/lib/format'
-import { channelPath, dmPath, fromPath, groupPath, MESSAGES_PATH, profilePath } from '@/lib/links'
+import {
+  channelPath,
+  dmPath,
+  fromPath,
+  groupPath,
+  MESSAGES_PATH,
+  profilePath,
+  stepPath,
+  threadPath,
+  THREADS_PATH,
+} from '@/lib/links'
 import { timeZoneOf } from '@/lib/map'
 import { ZONE_COOKIE, zoneIn } from '@/lib/zone'
 import { FeedbackButton } from '../feedback'
 import { PrivacyLink } from '../hub-frame'
-import { Icon } from '../icon'
-import { button, quietAction } from '../ui'
+import { Icon, type IconName } from '../icon'
+import { button, quietAction, Stamp } from '../ui'
 import { Composer } from './composer'
 import { Conversation, NewLine, PendingMessages } from './conversation'
 import { LiveSignal } from './live'
@@ -20,11 +39,11 @@ import { ZoneNote } from './zone'
 // Messages (the vault's project ",implement messaging in the hub", whose Spec is "M N" here;
 // its look is the prototype's, the vault's project ",create messaging prototype", whose markup
 // and styles these are: M 29). The page fills the window below the top bar (`fill` of
-// HubFrame): on a laptop the list of conversations on the left and the conversation beside
-// it; on a phone each a screen of its own. All of it is rendered on the server, with every
-// request (M 21); what runs in the browser is the signal (live.tsx), the box (composer.tsx),
-// what a conversation's pane keeps and tells (conversation.tsx) and the note of the browser's
-// time zone (zone.tsx).
+// HubFrame): on a laptop the list of conversations on the left, the conversation beside it,
+// and a thread beside that; on a phone each a screen of its own. All of it is rendered on the
+// server, with every request (M 21); what runs in the browser is the signal (live.tsx), the box
+// (composer.tsx), what a pane of messages keeps and tells (conversation.tsx) and the note of
+// the browser's time zone (zone.tsx).
 
 /**
  * The time zone a reader's times are said in (M 15): their browser's, once it has said it
@@ -35,29 +54,50 @@ export async function zoneOf(person: Person): Promise<string> {
   return noted ?? (person.state ? timeZoneOf(person.state) : 'America/New_York')
 }
 
-/** The conversation a page has open: a channel, or a DM. */
-export type Open = { channel: ChannelPage; dm?: never } | { dm: DmPage; channel?: never }
+/**
+ * What a page has open: a channel, with one of its threads where the address names one, a DM,
+ * or Threads, the threads the reader follows (the prototype's Spec 9).
+ */
+export type Open =
+  | { channel: ChannelPage; thread: ThreadPage | null; from?: string | null }
+  | { dm: DmPage }
+  | { threads: true }
 
 /** What names a conversation among a list's rows and on its page. */
 const keyOf = (row: Pick<Row, 'id' | 'kind'>) => `${row.kind === 'dm' ? 'dm' : 'channel'}:${row.id}`
 const openKey = (open: Open | null) =>
-  open?.channel ? `channel:${open.channel.id}` : open?.dm ? `dm:${open.dm.other.id}` : null
+  !open
+    ? null
+    : 'channel' in open
+      ? `channel:${open.channel.id}`
+      : 'dm' in open
+        ? `dm:${open.dm.other.id}`
+        : 'threads'
+
+/** The thread a page has open, by its first message's id. */
+const openThread = (open: Open | null) =>
+  open && 'channel' in open ? (open.thread?.first.id ?? null) : null
 
 /**
- * The count beside the tab (the prototype's Spec 9): the conversations of the list that have
- * something unread, but for the one the page has open, which its reader is reading.
+ * The count beside the tab (the prototype's Spec 9 and its Uncertain choice 2): the
+ * conversations of the list that have something unread, and the threads one follows that have
+ * a reply one has not read, each once, but for the conversation and the thread the page has
+ * open, which its reader is reading.
  */
 export function unreadCount(list: ConversationList, open: Open | null): number {
   const opened = openKey(open)
-  return [...list.teams, ...list.projects, ...list.dms].filter(
-    (row) => row.unread > 0 && keyOf(row) !== opened,
-  ).length
+  const thread = openThread(open)
+  return (
+    [...list.teams, ...list.projects, ...list.dms].filter(
+      (row) => row.unread > 0 && keyOf(row) !== opened,
+    ).length + list.threads.filter((card) => card.unread > 0 && card.id !== thread).length
+  )
 }
 
 /**
  * The whole of Messages: the list of the person's conversations and, where one is open, that
- * conversation. `now` is the moment the page was rendered at, before it read anything: the
- * signal asks the hub what changed since (live.tsx).
+ * conversation, and its thread. `now` is the moment the page was rendered at, before it read
+ * anything: the signal asks the hub what changed since (live.tsx).
  */
 export function MessagesView({
   person,
@@ -72,9 +112,11 @@ export function MessagesView({
   now: Date
   zone: string
 }) {
-  const rows = list.teams.length + list.projects.length + list.dms.length
+  const rows = list.teams.length + list.projects.length + list.dms.length + list.threads.length
   // Nothing to list and nothing open: the list's pane alone, at every width.
   const nothing = rows === 0 && !open
+  const channel = open && 'channel' in open ? open : null
+  const thread = channel?.thread ?? null
   return (
     <div
       className="flex min-h-0 w-full flex-1 border-line bg-paper lg:border-x"
@@ -87,16 +129,20 @@ export function MessagesView({
         <ConversationsList list={list} open={openKey(open)} now={now} zone={zone} wide={nothing} />
       </aside>
       {!nothing && (
-        <section className={`${open ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-1 flex-col lg:flex`}>
-          {open?.channel ? (
+        <section
+          className={`${open && !thread ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-1 flex-col lg:flex`}
+        >
+          {channel ? (
             <ChannelPane
-              key={keyOf({ kind: 'team', id: open.channel.id })}
-              channel={open.channel}
+              key={keyOf({ kind: 'team', id: channel.channel.id })}
+              channel={channel.channel}
+              thread={thread?.first.id ?? null}
+              from={channel.from ?? null}
               person={person}
               now={now}
               zone={zone}
             />
-          ) : open?.dm ? (
+          ) : open && 'dm' in open ? (
             <DmPane
               key={keyOf({ kind: 'dm', id: open.dm.other.id })}
               dm={open.dm}
@@ -104,6 +150,8 @@ export function MessagesView({
               now={now}
               zone={zone}
             />
+          ) : open ? (
+            <ThreadsPane threads={list.threads} now={now} zone={zone} />
           ) : (
             <div className="grid flex-1 place-items-center text-muted" data-testid="placeholder">
               <p className="flex flex-col items-center gap-3 text-[17px] font-semibold">
@@ -114,7 +162,20 @@ export function MessagesView({
           )}
         </section>
       )}
-      <LiveSignal open={open?.channel?.id ?? null} renderedAt={now.getTime()} />
+      {channel && thread && (
+        <aside className="flex min-h-0 w-full flex-col border-line lg:w-[390px] lg:flex-none lg:border-l">
+          <ThreadPane
+            key={thread.first.id}
+            channel={channel.channel}
+            thread={thread}
+            from={channel.from ?? null}
+            person={person}
+            now={now}
+            zone={zone}
+          />
+        </aside>
+      )}
+      <LiveSignal open={channel?.channel.id ?? null} renderedAt={now.getTime()} />
       <ZoneNote zone={zone} />
       <FeedbackButton messages offPhone={open !== null} />
     </div>
@@ -123,12 +184,12 @@ export function MessagesView({
 
 /**
  * The left pane on a laptop, Messages' first screen on a phone (the prototype's Spec 9): the
- * person's teams', projects' and direct messages' conversations, each with its newest message
- * and when it was written, an unread one bold, with its count in blue. For whoever is in no
- * team or project, at its top, what gets them a channel (its Spec 17), also once they have a
- * DM (its Uncertain choice 27). `wide`: Messages holds nothing, and the list is all there is.
- * At its foot, on the line of the feedback button and at the other end, the privacy page,
- * which the frame's foot has on every other page.
+ * threads one follows, behind one row at the top, then one's teams', projects' and direct
+ * messages' conversations, each with its newest message and when it was written, an unread one
+ * bold, with its count in blue. For whoever is in no team or project, at its top, what gets them
+ * a channel (its Spec 17), also once they have a DM (its Uncertain choice 27). `wide`: Messages
+ * holds nothing, and the list is all there is. At its foot, on the line of the feedback button
+ * and at the other end, the privacy page, which the frame's foot has on every other page.
  */
 function ConversationsList({
   list,
@@ -148,6 +209,7 @@ function ConversationsList({
     ['Projects', list.projects],
     ['Direct messages', list.dms],
   ]
+  const unreadThreads = list.threads.filter((card) => card.unread > 0).length
   return (
     <>
       <nav
@@ -160,6 +222,26 @@ function ConversationsList({
           </h1>
         </div>
         {list.teams.length + list.projects.length === 0 && <NoChannels />}
+        {list.threads.length > 0 && (
+          <div className="mt-2">
+            <Link
+              href={THREADS_PATH}
+              aria-current={open === 'threads' ? 'page' : undefined}
+              className={`flex items-center gap-3 px-4 py-2.5 lg:mx-2 lg:rounded-control lg:px-3 lg:py-2 ${open === 'threads' ? 'bg-blue-tint' : 'hover:bg-paper'}`}
+              data-testid="row-threads"
+            >
+              <span className="grid size-9 flex-none place-items-center rounded-full bg-paper text-lg text-blue ring-1 ring-line">
+                <Icon name="threads" />
+              </span>
+              <span
+                className={`min-w-0 flex-1 truncate ${unreadThreads > 0 ? 'font-extrabold' : 'font-semibold'}`}
+              >
+                Threads
+              </span>
+              <Count count={unreadThreads} />
+            </Link>
+          </div>
+        )}
         {sections.map(
           ([title, rows]) =>
             rows.length > 0 && (
@@ -198,6 +280,9 @@ function Count({ count }: { count: number }) {
     </span>
   ) : null
 }
+
+/** A message as one line of a list: "Laura: …", "You: …", or the hub's own words. */
+const previewLine = ({ by, text }: Preview) => (by ? `${by}: ${text}` : text)
 
 /**
  * A row of the list: the conversation's mark and name, when its newest message was written and
@@ -250,7 +335,7 @@ function ConversationRow({
               className={`min-w-0 flex-1 truncate text-sm ${bold ? 'text-ink' : 'text-muted'}`}
               data-testid="row-line"
             >
-              {last.mine ? 'You' : firstNameOf(last.author)}: {last.text.replace(/\s+/g, ' ')}
+              {previewLine(last)}
             </span>
             <Count count={count} />
           </span>
@@ -283,11 +368,11 @@ function NoChannels() {
   )
 }
 
-/** The way back to the list, on a phone, where the list and a conversation are a screen each. */
-function Back() {
+/** The way back, on a phone, where the list, a conversation and a thread are a screen each. */
+function Back({ to = MESSAGES_PATH }: { to?: string }) {
   return (
     <Link
-      href={MESSAGES_PATH}
+      href={to}
       className="-ml-2 grid size-10 flex-none place-items-center rounded-full text-xl hover:bg-paper-2 lg:hidden"
       aria-label="Back"
       data-testid="back"
@@ -298,16 +383,39 @@ function Back() {
 }
 
 /**
- * The middle pane on a laptop, a screen of its own on a phone: a channel's head, its messages
- * and the box to write in, or in a project that has ended a line where the box stood.
+ * Where a message of a channel leads: its thread, its task's page, and its author's profile,
+ * for the pieces that a message is drawn of (`MessageItem`). `from`: where "Show earlier
+ * messages" led the channel, which its thread's address keeps.
+ */
+type Places = {
+  thread: (firstId: string) => string
+  task: (number: number) => string
+}
+
+/** A channel's places, of its group, and of the channel's page as its address has it. */
+function placesOf(channel: ChannelPage, from: string | null): Places {
+  return {
+    thread: (firstId) => threadPath(channel.id, firstId, from),
+    task: (number) => stepPath(channel, number),
+  }
+}
+
+/**
+ * The middle pane on a laptop, a screen of its own on a phone: a channel's head, what stands in
+ * it, and the box to write in, or in a project that has ended a line where the box stood.
  */
 function ChannelPane({
   channel,
+  thread,
+  from,
   person,
   now,
   zone,
 }: {
   channel: ChannelPage
+  /** The thread the page has open beside it, which "Show earlier messages" keeps open. */
+  thread: string | null
+  from: string | null
   person: Person
   now: Date
   zone: string
@@ -332,7 +440,14 @@ function ChannelPane({
           </p>
         </div>
       </PaneHead>
-      <MessagesPane shown={channel} path={path} person={person} now={now} zone={zone} />
+      <MessagesPane
+        shown={channel}
+        earlier={(id) => (thread ? threadPath(channel.id, thread, id) : fromPath(path, id))}
+        person={person}
+        now={now}
+        zone={zone}
+        places={placesOf(channel, from)}
+      />
       {channel.ended ? (
         <ClosedLine testId="channel-ended">This project has ended.</ClosedLine>
       ) : (
@@ -341,6 +456,7 @@ function ChannelPane({
           path={path}
           placeholder={`Message ${channel.name}`}
           sentAs={crypto.randomUUID()}
+          tasks={channel.tasks}
         />
       )}
     </Conversation>
@@ -348,10 +464,169 @@ function ChannelPane({
 }
 
 /**
+ * A thread (the prototype's Spec 7; screen 3): its head, which names its channel and closes it
+ * on a laptop, where it stands beside the channel, or leads back to the channel on a phone,
+ * where it is a screen of its own; its first message, its replies, and the box to reply, with
+ * "Also send to" the channel; in a project that has ended a line where the box stood.
+ */
+function ThreadPane({
+  channel,
+  thread,
+  from,
+  person,
+  now,
+  zone,
+}: {
+  channel: ChannelPage
+  thread: ThreadPage
+  from: string | null
+  person: Person
+  now: Date
+  zone: string
+}) {
+  const back = from ? fromPath(channelPath(channel.id), from) : channelPath(channel.id)
+  const places = placesOf(channel, from)
+  const { first, replies } = thread
+  return (
+    <Conversation
+      readUpTo={thread.readUpTo?.getTime() ?? null}
+      newest={replies.at(-1)?.id ?? null}
+      thread
+    >
+      <PaneHead>
+        <Back to={back} />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg leading-tight font-extrabold">Thread</h2>
+          <p className="truncate text-[13px] text-muted" data-testid="thread-channel">
+            {channel.name}
+          </p>
+        </div>
+        <Link
+          href={back}
+          className="hidden size-9 place-items-center rounded-full text-lg hover:bg-paper-2 lg:grid"
+          aria-label="Close the thread"
+          data-testid="close-thread"
+        >
+          <Icon name="close" />
+        </Link>
+      </PaneHead>
+      <div
+        className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto"
+        data-pane
+        data-testid="thread"
+      >
+        {/* A short thread stands at the pane's top, its first message first; a long one opens at its end. */}
+        <div className="flex-1 pt-1 pb-3">
+          <MessageItem
+            message={first}
+            follows={false}
+            own={person.id}
+            zone={zone}
+            places={places}
+            inThread
+          />
+          {replies.length > 0 && (
+            <p className="my-2 flex items-center gap-3 px-4 text-[13px] font-bold text-muted sm:px-5">
+              {replies.length} {replies.length === 1 ? 'reply' : 'replies'}
+              <span className="h-px flex-1 bg-line" />
+            </p>
+          )}
+          <MessageRun
+            messages={replies}
+            counts={thread.readUpTo !== null}
+            person={person}
+            now={now}
+            zone={zone}
+            places={places}
+            inThread
+          />
+          <PendingMessages name={person.name} />
+        </div>
+      </div>
+      {channel.ended ? (
+        <ClosedLine testId="channel-ended">This project has ended.</ClosedLine>
+      ) : (
+        <Composer
+          to={{ channel: channel.id, thread: first.id }}
+          path={threadPath(channel.id, first.id)}
+          placeholder="Reply"
+          sentAs={crypto.randomUUID()}
+          alsoTo={channel.name}
+        />
+      )}
+    </Conversation>
+  )
+}
+
+/**
+ * Threads (the prototype's Spec 9 and its Uncertain choice 26; screen 4): a card for each
+ * thread one follows, unread first, with its channel, what it is about, its newest reply, how
+ * many replies it has and when the newest came, and how many one has not read.
+ */
+function ThreadsPane({ threads, now, zone }: { threads: ThreadCard[]; now: Date; zone: string }) {
+  return (
+    <>
+      <PaneHead>
+        <Back />
+        <span className="grid size-9 flex-none place-items-center rounded-full bg-blue-tint text-lg text-blue">
+          <Icon name="threads" />
+        </span>
+        <h1 className="flex-1 text-xl font-extrabold">Threads</h1>
+      </PaneHead>
+      <div className="min-h-0 flex-1 overflow-y-auto bg-paper-2 p-3 sm:p-5" data-testid="threads">
+        {threads.length === 0 ? (
+          <p className="text-center text-muted" data-testid="no-threads">
+            No threads yet.
+          </p>
+        ) : (
+          <ul className="mx-auto flex max-w-[680px] flex-col gap-3">
+            {threads.map((card) => (
+              <li key={card.id}>
+                <Link
+                  href={threadPath(card.groupId, card.id)}
+                  className="block panel px-4 py-3.5 hover:border-line-strong hover:shadow-md"
+                  data-testid="thread-card"
+                >
+                  <span className="flex items-center gap-2 text-[13px] text-muted">
+                    <span className="min-w-0 flex-1 truncate font-bold">{card.channel}</span>
+                    {card.unread > 0 && (
+                      <span
+                        className="flex-none rounded-full bg-blue px-2 text-xs leading-5 font-extrabold text-paper"
+                        data-testid="new-pill"
+                      >
+                        {card.unread} new
+                      </span>
+                    )}
+                  </span>
+                  <span className="mt-1 block truncate font-extrabold" data-testid="thread-title">
+                    {card.title}
+                  </span>
+                  <span
+                    className={`mt-1 line-clamp-2 ${card.unread > 0 ? 'font-semibold' : 'text-muted'}`}
+                    data-testid="thread-last"
+                  >
+                    {previewLine(card.last)}
+                  </span>
+                  <span className="mt-2 flex items-center gap-2 text-sm text-muted">
+                    <Icon name="threads" className="text-blue" />
+                    {card.replies} {card.replies === 1 ? 'reply' : 'replies'} ·{' '}
+                    {whenLabel(card.last.at, now, zone)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
+  )
+}
+
+/**
  * A DM (M 5; the prototype's Spec 5.2 and its Uncertain choice 39): its head names the other
  * person alone, whose profile it opens while they are in the hub; without a message it shows
  * their circle, name and town; and the box, or a line where it stood once the other has no
- * messaging (rule 57).
+ * messaging (rule 57). A DM has no threads.
  */
 function DmPane({
   dm,
@@ -381,7 +656,14 @@ function DmPane({
           )}
         </h1>
       </PaneHead>
-      <MessagesPane shown={dm} path={path} person={person} now={now} zone={zone}>
+      <MessagesPane
+        shown={dm}
+        earlier={(id) => fromPath(path, id)}
+        person={person}
+        now={now}
+        zone={zone}
+        places={null}
+      >
         {dm.messages.length === 0 && (
           <div
             className="flex flex-col items-center gap-2 px-6 pt-14 text-center"
@@ -433,32 +715,40 @@ function PaneHead({ children }: { children: ReactNode }) {
  * led, with the way to earlier ones above them, and below them what its box is sending. The
  * pane is laid out from its end (`flex-col-reverse` around the messages, which stand in the
  * order written): it opens at its newest message and stays there as messages come while the
- * reader is at its end, with or without scripts; one scrolled up stays where it is.
+ * reader is at its end, with or without scripts; one scrolled up stays where it is. `earlier`:
+ * the page that shows from an earlier message on. `places`: of a channel, where its messages
+ * lead (`Places`); a DM has no threads.
  */
 function MessagesPane({
   shown,
-  path,
+  earlier,
   person,
   now,
   zone,
+  places,
   children,
 }: {
   shown: Pick<ChannelPage, 'messages' | 'earlier' | 'readUpTo'>
-  path: string
+  earlier: (messageId: string) => string
   person: Person
   now: Date
   zone: string
+  places: Places | null
   children?: ReactNode
 }) {
   // Without a message, what stands in its place (a DM's other person) stands at the top.
   const none = shown.messages.length === 0
   return (
-    <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto" data-testid="messages">
+    <div
+      className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto"
+      data-pane
+      data-testid="messages"
+    >
       <div className={none ? 'flex-1 pb-3' : 'pb-3'}>
         {shown.earlier && (
           <p className="flex justify-center px-4 pt-4 pb-1">
             <Link
-              href={fromPath(path, shown.earlier)}
+              href={earlier(shown.earlier)}
               replace
               scroll={false}
               prefetch={false}
@@ -476,6 +766,7 @@ function MessagesPane({
           person={person}
           now={now}
           zone={zone}
+          places={places}
         />
         <PendingMessages name={person.name} />
       </div>
@@ -484,11 +775,21 @@ function MessagesPane({
 }
 
 /**
+ * Whether a message counts as unread for the reader who has not read it (M 2.6, 12): one that
+ * somebody else wrote, and the hub's line that somebody else marked a task done; not the line
+ * that somebody joined, nor a message whose author has gone.
+ */
+const counted = (message: ShownMessage, own: string) =>
+  message.author
+    ? message.author.id !== own
+    : message.line?.kind === 'done' && message.line.about.id !== own
+
+/**
  * Messages in the order written, with a line above each day, by the reader's clock, and the
- * New line above the first one that somebody else wrote after what was read as the
- * conversation opened (M 12; conversation.tsx keeps where), where anything counts for the
- * reader (`counts`). One that follows its author's own within ten minutes stands without
- * their name, but below the New line.
+ * New line above the first one that counts for the reader (`counted`) after what was read as
+ * the conversation opened (M 12; conversation.tsx keeps where), where anything counts for them
+ * (`counts`). One that follows its author's own within ten minutes stands without their name,
+ * but below the New line, and but where it heads something: a task, a thread it answers.
  */
 function MessageRun({
   messages,
@@ -496,12 +797,16 @@ function MessageRun({
   person,
   now,
   zone,
+  places,
+  inThread = false,
 }: {
   messages: ShownMessage[]
   counts: boolean
   person: Person
   now: Date
   zone: string
+  places: Places | null
+  inThread?: boolean
 }) {
   const today = dayIn(now, zone)
   let others: ShownMessage | null = null
@@ -511,11 +816,15 @@ function MessageRun({
     const first = !before || dayIn(before.at, zone) !== day
     const follows =
       !first &&
+      before.author !== null &&
+      message.author !== null &&
       before.author.id === message.author.id &&
+      !message.task &&
+      !message.repliedTo &&
       message.at.getTime() - before.at.getTime() < 10 * 60_000
-    const mine = message.author.id === person.id
     const after = others
-    if (!mine) others = message
+    const theirs = counted(message, person.id)
+    if (theirs) others = message
     return (
       <Fragment key={message.id}>
         {first && (
@@ -528,26 +837,33 @@ function MessageRun({
             <span className="h-px flex-1 bg-line" />
           </p>
         )}
-        {counts && !mine && (
+        {counts && theirs && (
           <NewLine at={message.at.getTime()} after={after?.at.getTime() ?? null}>
             {follows && <AuthorLine message={message} own={person.id} zone={zone} />}
           </NewLine>
         )}
-        <MessageItem message={message} follows={follows} own={person.id} zone={zone} />
+        <MessageItem
+          message={message}
+          follows={follows}
+          own={person.id}
+          zone={zone}
+          places={places}
+          inThread={inThread}
+        />
       </Fragment>
     )
   })
 }
 
 /** Where a message's author opens: one's own profile, another's while they are in the hub. */
-function profileOf(author: ShownMessage['author'], own: string): string | null {
+function profileOf(author: { id: string; inHub: boolean }, own: string): string | null {
   return author.id === own ? '/me' : author.inHub ? profilePath(author.id) : null
 }
 
 /** A message's author and hour, as its first line. */
 function Byline({ message, own, zone }: { message: ShownMessage; own: string; zone: string }) {
   const { author } = message
-  const profile = profileOf(author, own)
+  const profile = author && profileOf(author, own)
   return (
     <p className="flex flex-wrap items-baseline gap-x-2">
       {profile ? (
@@ -561,7 +877,7 @@ function Byline({ message, own, zone }: { message: ShownMessage; own: string; zo
         </Link>
       ) : (
         <span className="font-extrabold" data-testid="author">
-          {author.name}
+          {author?.name}
         </span>
       )}
       <time dateTime={message.at.toISOString()} className="text-[13px] text-muted">
@@ -572,7 +888,7 @@ function Byline({ message, own, zone }: { message: ShownMessage; own: string; zo
 }
 
 /** A person's circle beside their message, which opens their profile, as the name does. */
-function AuthorMark({ author, own }: { author: ShownMessage['author']; own: string }) {
+function AuthorMark({ author, own }: { author: NonNullable<ShownMessage['author']>; own: string }) {
   const profile = profileOf(author, own)
   // The name beside it is the link a keyboard and a screen reader get.
   return profile ? (
@@ -586,6 +902,7 @@ function AuthorMark({ author, own }: { author: ShownMessage['author']; own: stri
 
 /** The author's circle, name and hour above a message that stands without them, below the New line. */
 function AuthorLine({ message, own, zone }: { message: ShownMessage; own: string; zone: string }) {
+  if (!message.author) return null
   return (
     <div className="flex gap-3 px-4 pt-2.5 sm:px-5">
       <div className="w-9 flex-none">
@@ -599,22 +916,111 @@ function AuthorLine({ message, own, zone }: { message: ShownMessage; own: string
 }
 
 /**
+ * What the hub wrote itself (M 11; the prototype's Spec 11, its HubLine): that somebody joined,
+ * from their town, or marked a task done, which leads to the task's page while it is there, with
+ * its hour. It takes no reply (the prototype's Uncertain choice 29). Its id and moment are for
+ * the browser, as a message's are (conversation.tsx).
+ */
+function HubLineItem({
+  message,
+  own,
+  zone,
+  places,
+}: {
+  message: ShownMessage
+  own: string
+  zone: string
+  places: Places | null
+}) {
+  const { line, task } = message
+  if (!line) return null
+  const { about } = line
+  const profile = profileOf(about, own)
+  const name = profile ? (
+    <Link href={profile} prefetch={false} className="font-bold hover:underline">
+      {about.name}
+    </Link>
+  ) : (
+    <span className="font-bold">{about.name}</span>
+  )
+  const [icon, words]: [IconName, ReactNode] =
+    line.kind === 'joined'
+      ? [
+          'join',
+          <>
+            {name} joined{about.town ? ` from ${about.town}` : ''}.
+          </>,
+        ]
+      : [
+          'check',
+          <>
+            {name} marked{' '}
+            {task?.number && places ? (
+              <Link
+                href={places.task(task.number)}
+                prefetch={false}
+                className="font-bold hover:underline"
+              >
+                {task.title}
+              </Link>
+            ) : (
+              <span className="font-bold">{task?.title}</span>
+            )}{' '}
+            done.
+          </>,
+        ]
+  return (
+    <div
+      className="flex items-start gap-3 px-4 py-2 text-[15px] text-muted sm:px-5"
+      data-testid={`hub-${line.kind}`}
+      data-id={message.id}
+      data-at={message.at.getTime()}
+    >
+      <span className="grid w-9 flex-none place-items-center pt-0.5 text-lg text-ink">
+        <Icon name={icon} />
+      </span>
+      <p className="min-w-0">
+        {words}{' '}
+        <time dateTime={message.at.toISOString()} className="ml-1 text-[13px] whitespace-nowrap">
+          {clockLabel(message.at, zone)}
+        </time>
+      </p>
+    </div>
+  )
+}
+
+/**
  * One message: its author, who opens their profile, and its hour, both left out where it
  * follows the same author's, and its text, with its line breaks. No profile is fetched ahead:
  * a channel names its authors many times over. Its id and moment are for the browser, which
  * tells the hub how far the reader has read (conversation.tsx).
+ *
+ * In a channel (`places`), and not in a thread's pane (`inThread`), it has "Reply", which opens
+ * its thread (the prototype's Spec 7, its Uncertain choice 28): on a laptop in a bar on its
+ * corner while the pointer is on it or the focus in it, on a phone always, at the end of its
+ * first line; below it the thread's replies, and above its text, of a reply also sent to the
+ * channel, the thread it answers. The first message of a task's thread is headed by the task,
+ * which leads to its page (M 8). In a thread's pane a reply that was also sent to the channel
+ * says so. One whose author has gone with its account stands as "Message deleted" (M 2.5, 6).
  */
 function MessageItem({
   message,
   follows,
   own,
   zone,
+  places,
+  inThread = false,
 }: {
   message: ShownMessage
   follows: boolean
   own: string
   zone: string
+  places: Places | null
+  inThread?: boolean
 }) {
+  if (message.line) return <HubLineItem message={message} own={own} zone={zone} places={places} />
+  const { author, task, repliedTo, replies } = message
+  const thread = places && !inThread ? places.thread(repliedTo?.id ?? message.id) : null
   return (
     <div
       className={`group relative flex gap-3 px-4 hover:bg-paper-2/60 sm:px-5 ${follows ? 'py-0.5' : 'pt-2.5 pb-1'}`}
@@ -623,13 +1029,95 @@ function MessageItem({
       data-at={message.at.getTime()}
     >
       <div className="w-9 flex-none">
-        {!follows && <AuthorMark author={message.author} own={own} />}
+        {!follows && author && <AuthorMark author={author} own={own} />}
       </div>
       <div className="min-w-0 flex-1">
-        {!follows && <Byline message={message} own={own} zone={zone} />}
-        <p className="whitespace-pre-wrap" data-testid="message-text">
-          {message.text}
-        </p>
+        {thread && (
+          <div
+            className="flex items-center gap-0.5 pointer-coarse:float-right pointer-coarse:-mt-1 pointer-coarse:-mr-2 pointer-coarse:-mb-2 pointer-coarse:ml-2 pointer-fine:absolute pointer-fine:top-1 pointer-fine:right-3 pointer-fine:z-10 pointer-fine:rounded-control pointer-fine:border pointer-fine:border-line pointer-fine:bg-paper pointer-fine:p-0.5 pointer-fine:opacity-0 pointer-fine:shadow-sm pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100"
+            data-testid="message-actions"
+          >
+            <Link
+              href={thread}
+              scroll={false}
+              prefetch={false}
+              className="flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[14px] font-bold hover:bg-paper-2 pointer-coarse:font-semibold pointer-coarse:text-muted"
+              data-testid="reply"
+            >
+              <Icon name="threads" className="text-blue pointer-coarse:hidden" /> Reply
+            </Link>
+          </div>
+        )}
+        {!follows && author && <Byline message={message} own={own} zone={zone} />}
+        {thread && repliedTo && (
+          <Link
+            href={thread}
+            scroll={false}
+            prefetch={false}
+            className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-[13px] text-muted hover:text-ink"
+            data-testid="replied-to"
+          >
+            <span className="flex-none">replied to a thread:</span>
+            <span className="truncate font-semibold text-ink hover:underline">
+              {repliedTo.title}
+            </span>
+          </Link>
+        )}
+        {task && (
+          <p className="mt-1 mb-1 text-[15px]" data-testid="task-head">
+            <span className="relative -top-px mr-2">
+              <Stamp tone="blue">Task</Stamp>
+            </span>
+            {task.number && places ? (
+              <Link
+                href={places.task(task.number)}
+                prefetch={false}
+                className="font-extrabold hover:underline"
+              >
+                {task.title}
+              </Link>
+            ) : (
+              <span className="font-extrabold">{task.title}</span>
+            )}
+          </p>
+        )}
+        {author ? (
+          <p className="whitespace-pre-wrap" data-testid="message-text">
+            {message.text}
+          </p>
+        ) : (
+          <p className="pt-1 text-muted italic" data-testid="message-deleted">
+            Message deleted
+          </p>
+        )}
+        {inThread && message.alsoInChannel && (
+          <p className="mt-0.5 text-[13px] text-muted" data-testid="also-sent">
+            Also sent to the channel
+          </p>
+        )}
+        {thread && replies && (
+          <Link
+            href={thread}
+            scroll={false}
+            prefetch={false}
+            className="mt-1.5 -ml-1.5 flex w-fit max-w-full items-center gap-2 rounded-control px-1.5 py-1 text-sm hover:bg-paper hover:ring-1 hover:ring-line"
+            data-testid="replies"
+          >
+            <span className="flex -space-x-1.5">
+              {replies.who.map((name) => (
+                <Avatar key={name} name={name} size={22} />
+              ))}
+            </span>
+            <span className="font-bold text-blue">
+              {replies.count} {replies.count === 1 ? 'reply' : 'replies'}
+            </span>
+            {replies.unread > 0 ? (
+              <span className="font-bold text-red">{replies.unread} new</span>
+            ) : (
+              <span className="truncate text-muted">Last: {replies.last}</span>
+            )}
+          </Link>
+        )}
       </div>
     </div>
   )

@@ -67,6 +67,7 @@ describe('the accounts of a check', () => {
       teams: [],
       projects: [{ id: project.id, kind: 'project', name: 'TEST project', last: null, unread: 0 }],
       dms: [],
+      threads: [],
     })
     expect(await sendMessage(one, project.id, 'Hello')).toBe('sent')
     expect((await getChannel(two, project.id))?.messages).toMatchObject([{ text: 'Hello' }])

@@ -61,7 +61,10 @@ which shows it by itself, with what they had half typed still in their box; a ch
 opens without being in it, one that nobody else opens, and one of a project that has ended; reading and sending
 without scripts, a DM among it; and `direct`: what is unread, with its New line, read on one device and so on the
 other, a DM answered, which the other's list shows by itself, a DM begun, the box's Enter, the message shown while it is
-sent, what was typed kept across a reload and a failed send, and a time by the browser's own time zone. Fails (exit 1)
+sent, what was typed kept across a reload and a failed send, and a time by the browser's own time zone; and `threads`:
+Threads, a thread beside its channel or as a screen of its own, read, a reply also sent to the channel, which another's
+Threads shows by itself, Reply on a message, a message linked to a task, which begins its thread or answers it, and the
+same without scripts (`projects` checks the hub's own lines of the project it creates). Fails (exit 1)
 on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
 the device's light or dark mode until someone presses its switch: run it once with --dark as well.
@@ -479,8 +482,10 @@ def messages_checks(w, state, path):
             re.compile(r"^Isaac: Hi, I’m in Greenville")
         )
         expect(rows.nth(7).get_by_test_id("row-line")).to_have_text("You: perfect, Curtis can do Facebook")
-        expect(counts).to_have_text(["1", "1", "1"])
-        expect(w.tid("unread-count")).to_have_text("3")
+        # Threads at the top (the prototype's Spec 9): the poster's has Hannah's and Priya's newest replies unread.
+        expect(w.tid("row-threads").get_by_test_id("row-count")).to_have_text("1")
+        expect(counts).to_have_text(["1", "1", "1", "1"])
+        expect(w.tid("unread-count")).to_have_text("4")
     if state == "month-end":
         # Hannah, the prototype's Dana: the Asheville group's two newest messages and Priya's question are unread.
         expect(names).to_have_text(
@@ -497,11 +502,14 @@ def messages_checks(w, state, path):
         expect(rows.nth(3).get_by_test_id("row-count")).to_have_text("1")
         expect(rows.nth(3).get_by_test_id("row-line")).to_have_text(re.compile(r"^Priya: also, do you have"))
         expect(rows.nth(5).get_by_test_id("row-line")).to_have_text("You: thank you!!")
-        expect(w.tid("unread-count")).to_have_text("2")
+        # And Priya's newest reply about the poster, in a thread she wrote in (the prototype's Uncertain choice 2).
+        expect(w.tid("row-threads").get_by_test_id("row-count")).to_have_text("1")
+        expect(w.tid("unread-count")).to_have_text("3")
     if state == "group-lead":
         # Walt: the group he leads and its project; not his project that has ended (M 4.5).
         expect(names).to_have_text(["Greenville for a Pause", "Saturday market table"])
         expect(w.tid("unread-count")).to_have_count(0)
+        expect(w.tid("row-threads")).to_have_count(0)
     if state in ("accepted-nearby", "admin"):
         # In no team or project: what gets them a channel, also once they have a DM (the prototype's Uncertain
         # choice 27). An admin opens every channel, and has those in their list that they are in (M 4.2).
@@ -1754,7 +1762,8 @@ def messages(browser, width, options, shots, errors, emails):
     expect(laura.tid("channel-name")).to_have_text("Movie night")
     expect(laura.tid("channel-name")).to_have_attribute("href", "/projects/movie-night")
     expect(laura.tid("channel-line")).to_have_text("Project · 3 members")
-    expect(laura.tid("message")).to_have_count(16)
+    # What stands in it (the prototype's Spec 7): of its 16 messages, the threads' replies but one also sent there.
+    expect(laura.tid("message")).to_have_count(13)
     expect(laura.tid("message-text").first).to_contain_text("Watched two of the films from the guide")
     expect(laura.tid("message-text").last).to_have_text("Curtis has one from his shop, I’ll ask him tonight")
     at_its_end(laura)
@@ -1763,10 +1772,10 @@ def messages(browser, width, options, shots, errors, emails):
     authors = laura.tid("author")
     expect(authors.first).to_have_text("Hannah Brandt")
     expect(authors.first).to_have_attribute("href", re.compile(r"^/people/[\w-]+$"))
-    expect(authors.nth(1)).to_have_attribute("href", "/me")
-    expect(authors).to_have_count(15)
+    expect(authors.filter(has_text="Laura Whitfield").first).to_have_attribute("href", "/me")
+    expect(authors).to_have_count(12)
     # A text keeps its line breaks.
-    assert "\n" in laura.tid("message-text").nth(14).inner_text()
+    assert "\n" in laura.tid("message-text").filter(has_text="Who can bring a projector").inner_text()
     if desktop:
         # The list stays beside it, its row marked.
         expect(laura.tid("row").filter(has=laura.tid("row-name").get_by_text("Movie night", exact=True))).to_have_attribute("aria-current", "page")
@@ -1785,19 +1794,19 @@ def messages(browser, width, options, shots, errors, emails):
     hannah = Walk(browser, width, options, shots, errors)
     hannah.sign_in(emails["month-end"])
     hannah.goto(movie)
-    expect(hannah.tid("message")).to_have_count(16)
+    expect(hannah.tid("message")).to_have_count(13)
     hannah.tid("composer-text").fill("I can bring the")
 
     # M 22: Laura sends: her message stands in the channel, the box is empty, and the page stayed as it was.
     laura.tid("composer-text").fill("Popcorn is on me.\nAnyone allergic to anything?")
     laura.tid("send").click()
-    expect(laura.tid("message")).to_have_count(17)
+    expect(laura.tid("message")).to_have_count(14)
     expect(laura.tid("message-text").last).to_have_text("Popcorn is on me.\nAnyone allergic to anything?")
     expect(laura.tid("composer-text")).to_have_value("")
     expect(laura.page).to_have_url(URL + movie)
     at_its_end(laura)
     # M 24: Hannah's page shows it by itself, and keeps what she had typed.
-    expect(hannah.tid("message")).to_have_count(17, timeout=10_000)
+    expect(hannah.tid("message")).to_have_count(14, timeout=10_000)
     expect(hannah.tid("message-text").last).to_have_text("Popcorn is on me.\nAnyone allergic to anything?")
     expect(hannah.tid("composer-text")).to_have_value("I can bring the")
     at_its_end(hannah)
@@ -1809,7 +1818,7 @@ def messages(browser, width, options, shots, errors, emails):
     hannah.tid("composer-text").fill("   ")
     hannah.tid("send").click()
     hannah.page.wait_for_timeout(500)
-    expect(hannah.tid("message")).to_have_count(18)
+    expect(hannah.tid("message")).to_have_count(15)
     hannah.shot("month-end-messages-channel")
     hannah.close()
     laura.close()
@@ -1861,12 +1870,12 @@ def messages(browser, width, options, shots, errors, emails):
     )
     plain.tid("row").filter(has=plain.tid("row-name").get_by_text("Movie night", exact=True)).click()
     expect(plain.page).to_have_url(URL + movie)
-    expect(plain.tid("message")).to_have_count(18)
+    expect(plain.tid("message")).to_have_count(15)
     at_its_end(plain)
     plain.tid("composer-text").fill("Poster is at the printer.")
     plain.tid("send").click()
     expect(plain.page).to_have_url(URL + movie)
-    expect(plain.tid("message")).to_have_count(19)
+    expect(plain.tid("message")).to_have_count(16)
     expect(plain.tid("message-text").last).to_have_text("Poster is at the printer.")
     expect(plain.tid("composer-text")).to_have_value("")
     at_its_end(plain)
@@ -1891,6 +1900,7 @@ def messages(browser, width, options, shots, errors, emails):
     plain.close()
 
     direct(browser, width, options, shots, errors, emails)
+    threads(browser, width, options, shots, errors, emails)
 
 
 def direct(browser, width, options, shots, errors, emails):
@@ -1908,10 +1918,10 @@ def direct(browser, width, options, shots, errors, emails):
     expect(from_hannah.get_by_test_id("row-count")).to_have_count(0)
 
     # The Asheville group's two newest messages are unread (and so, since `messages`, are Movie night's newest and
-    # what Priya sent her): the New line stands above the first of them, and once it stood on her screen, the
-    # conversation counts as read on her other devices too (M 12).
+    # what Priya sent her, and Priya's reply about the poster): the New line stands above the first of them, and once
+    # it stood on her screen, the conversation counts as read on her other devices too (M 12).
     hannah.goto("/messages")
-    expect(hannah.tid("unread-count")).to_have_text("3")
+    expect(hannah.tid("unread-count")).to_have_text("4")
     asheville = hannah.tid("row").filter(has=hannah.tid("row-name").get_by_text("Asheville for a Pause", exact=True))
     expect(asheville.get_by_test_id("row-count")).to_have_text("2")
     asheville.click()
@@ -1924,7 +1934,7 @@ def direct(browser, width, options, shots, errors, emails):
     )
     at_its_end(hannah)
     # The one open counts nothing: it is being read.
-    expect(hannah.tid("unread-count")).to_have_text("2")
+    expect(hannah.tid("unread-count")).to_have_text("3")
     if desktop:
         expect(asheville.get_by_test_id("row-count")).to_have_count(0)
     hannah.shot("month-end-messages-new-line")
@@ -1938,7 +1948,7 @@ def direct(browser, width, options, shots, errors, emails):
         other.page.wait_for_timeout(250)
         other.goto("/messages")
     expect(mine.get_by_test_id("row-count")).to_have_count(0)
-    expect(other.tid("unread-count")).to_have_text("2")
+    expect(other.tid("unread-count")).to_have_text("3")
     other.close()
 
     # Priya's question (M 5): its New line; Hannah answers, by Enter on a keyboard, by the button on a phone, where
@@ -1954,7 +1964,7 @@ def direct(browser, width, options, shots, errors, emails):
         re.compile(r"^also, do you have a really big piece of cardboard")
     )
     expect(hannah.tid("composer-text")).to_have_attribute("placeholder", "Message Priya")
-    expect(hannah.tid("unread-count")).to_have_text("1")
+    expect(hannah.tid("unread-count")).to_have_text("2")
     box = hannah.tid("composer-text")
     box.click()
     box.press_sequentially("I have one from the move")
@@ -2034,6 +2044,188 @@ def direct(browser, width, options, shots, errors, emails):
     message = west.tid("message").filter(has_text="The paper has a piece today")
     expect(message.locator("time")).to_have_text("6:14 PM", timeout=10_000)
     west.close()
+
+
+def threads(browser, width, options, shots, errors, emails):
+    """Messages' threads and a task's discussion (the prototype's Spec 7 and 8; M 8, 12, 22, 23), on the seed as
+    `direct` left it: Threads, a thread beside its channel or as a screen of its own, read; a reply also sent to the
+    channel, which another's Threads shows by itself; Reply on a message; a message linked to a task, which begins its
+    thread, and one linked to a task that has one, which answers it there; and the same without scripts."""
+    desktop = width == "desktop"
+    movie = CHANNELS["movie-night"]
+    hannah = Walk(browser, width, options, shots, errors)
+    hannah.sign_in(emails["month-end"])
+    laura = Walk(browser, width, options, shots, errors)
+    laura.sign_in(emails["active"])
+    laura.goto("/messages/threads")
+
+    # Threads (the prototype's screen 4): the threads Hannah wrote in, unread first, each with its newest reply.
+    hannah.goto("/messages")
+    expect(hannah.tid("row-threads").get_by_test_id("row-count")).to_have_text("1")
+    hannah.tid("row-threads").click()
+    expect(hannah.page).to_have_url(URL + "/messages/threads")
+    hydrated(hannah.page)
+    cards = hannah.tid("thread-card")
+    expect(cards.get_by_test_id("thread-title")).to_have_text(
+        ["Design the poster", "Pick the film and get the license to show it"]
+    )
+    expect(cards.first.get_by_test_id("new-pill")).to_have_text("1 new")
+    expect(cards.nth(1).get_by_test_id("new-pill")).to_have_count(0)
+    expect(cards.first.get_by_test_id("thread-last")).to_have_text(
+        "Priya: ha, fair. Bigger time, and the address on its own line"
+    )
+    expect(cards.first).to_contain_text("3 replies")
+    if not desktop:
+        expect(hannah.tid("conversation-list")).to_be_hidden()
+        expect(hannah.tid("back")).to_have_attribute("href", "/messages")
+    hannah.shot("month-end-messages-threads")
+
+    # A thread at its address (M 23): beside the channel on a laptop, a screen of its own on a phone, with its first
+    # message headed by its task, its replies, the New line, and "Also sent to the channel" (the prototype's screen 3).
+    cards.first.click()
+    expect(hannah.page).to_have_url(re.compile(re.escape(URL + movie) + r"\?thread=[\w-]+$"))
+    hydrated(hannah.page)
+    thread = hannah.tid("thread")
+    pane = hannah.page.locator("aside").filter(has=thread)
+    expect(hannah.tid("thread-channel")).to_have_text("Movie night")
+    expect(thread.get_by_test_id("task-head")).to_contain_text("Design the poster")
+    expect(thread.get_by_test_id("message")).to_have_count(4)
+    expect(thread.get_by_test_id("new-line").locator("xpath=following::*[@data-testid='message-text'][1]")).to_have_text(
+        "ha, fair. Bigger time, and the address on its own line"
+    )
+    expect(thread.get_by_test_id("also-sent")).to_have_text(["Also sent to the channel"])
+    expect(thread.get_by_test_id("reply")).to_have_count(0)
+    expect(pane.get_by_test_id("composer-text")).to_have_attribute("placeholder", "Reply")
+    expect(pane.get_by_test_id("composer-plus")).to_have_count(0)
+    if desktop:
+        expect(hannah.tid("messages")).to_be_visible()
+        expect(hannah.tid("close-thread")).to_have_attribute("href", movie)
+    else:
+        expect(hannah.tid("messages")).to_be_hidden()
+        expect(pane.get_by_test_id("back")).to_have_attribute("href", movie)
+    # Read once it stood on the screen (M 12): Threads counts it no more, and the tab nothing, as the channel that is
+    # open, which is being read, and what she had read is all there was.
+    expect(hannah.tid("row-threads").get_by_test_id("row-count")).to_have_count(0)
+    expect(hannah.tid("unread-count")).to_have_count(0)
+    hannah.shot("month-end-messages-thread")
+
+    # A reply also sent to the channel: in the thread, saying so, and in the channel, under "replied to a thread".
+    # Laura, who follows the thread, has it on Threads by itself (M 24).
+    pane.get_by_test_id("composer-text").fill("Bigger time works. I’ll print 30 on Thursday")
+    pane.get_by_test_id("also-send").check()
+    pane.get_by_test_id("send").click()
+    expect(thread.get_by_test_id("message-text").last).to_have_text("Bigger time works. I’ll print 30 on Thursday")
+    expect(thread.get_by_test_id("also-sent")).to_have_count(2)
+    expect(pane.get_by_test_id("also-send")).not_to_be_checked()
+    expect(pane.get_by_test_id("composer-text")).to_have_value("")
+    expect(hannah.page).to_have_url(re.compile(r"\?thread="))
+    if desktop:
+        sent = hannah.tid("messages").get_by_test_id("message").last
+        expect(sent.get_by_test_id("replied-to")).to_have_text(re.compile(r"^replied to a thread:\s*Design the poster$"))
+        expect(sent.get_by_test_id("message-text")).to_have_text("Bigger time works. I’ll print 30 on Thursday")
+    poster = laura.tid("thread-card").filter(has=laura.tid("thread-title").get_by_text("Design the poster", exact=True))
+    expect(poster.get_by_test_id("thread-last")).to_have_text(
+        "Hannah: Bigger time works. I’ll print 30 on Thursday", timeout=10_000
+    )
+    expect(poster).to_contain_text("4 replies")
+    laura.shot("active-messages-threads")
+    laura.close()
+
+    # Reply on a message of the channel (the prototype's Uncertain choice 28): on a laptop in a bar on its corner while
+    # the pointer is on it, on a phone at the end of its first line. Its thread begins with the first reply, which the
+    # channel then shows below the message.
+    hannah.goto(movie)
+    asked = hannah.tid("message").filter(has_text="Who can bring a projector")
+    if desktop:
+        asked.hover()
+    asked.get_by_test_id("reply").click()
+    expect(hannah.page).to_have_url(re.compile(re.escape(URL + movie) + r"\?thread=[\w-]+$"))
+    hydrated(hannah.page)
+    pane = hannah.page.locator("aside").filter(has=hannah.tid("thread"))
+    expect(hannah.tid("thread").get_by_test_id("message")).to_have_count(1)
+    box = pane.get_by_test_id("composer-text")
+    box.fill("Curtis says yes, I’ll pick it up Wednesday")
+    if desktop:
+        box.press("Enter")
+    else:
+        pane.get_by_test_id("send").click()
+    expect(hannah.tid("thread").get_by_test_id("message-text").last).to_have_text(
+        "Curtis says yes, I’ll pick it up Wednesday"
+    )
+    if desktop:
+        hannah.tid("close-thread").click()
+    else:
+        pane.get_by_test_id("back").click()
+    expect(hannah.page).to_have_url(URL + movie)
+    expect(hannah.tid("thread")).to_have_count(0)
+    expect(asked.get_by_test_id("replies")).to_contain_text("1 reply")
+    expect(asked.get_by_test_id("replies")).to_contain_text("Last: Hannah")
+
+    # A message linked to a task (the prototype's Spec 8, its screen 7): "+" in a project's channel, "Link to a task",
+    # every task of the project, done ones grey; the first one linked to a task begins its thread, headed by the task;
+    # one linked to a task that has a thread answers it there, and stands in the channel too.
+    hydrated(hannah.page)
+    hannah.tid("composer-plus").locator("summary").click()
+    expect(hannah.tid("task-picker")).to_be_visible()
+    expect(hannah.tid("task-option")).to_have_count(5)
+    expect(hannah.tid("task-option").first).to_contain_text("Pick the film and get the license to show it")
+    expect(hannah.tid("task-option").first).to_contain_text("Hannah Brandt · Done")
+    hannah.shot("month-end-messages-link-task")
+    hannah.tid("task-option").filter(has_text="Book a room").click()
+    expect(hannah.tid("task-picker")).to_be_hidden()
+    expect(hannah.tid("linked-task")).to_have_text("Book a room")
+    hannah.tid("composer-text").fill("St. Mark’s is booked for Thursday")
+    hannah.tid("send").click()
+    expect(hannah.tid("linked-task")).to_have_count(0)
+    last = hannah.tid("message").last
+    expect(last.get_by_test_id("message-text")).to_have_text("St. Mark’s is booked for Thursday")
+    expect(last.get_by_test_id("task-head")).to_have_text("TaskBook a room")
+    expect(last.get_by_test_id("task-head").get_by_role("link")).to_have_attribute("href", "/projects/movie-night/2")
+    hannah.tid("composer-plus").locator("summary").click()
+    hannah.tid("task-option").filter(has_text="Design the poster").click()
+    hannah.tid("composer-text").fill("The proof is at the printer")
+    hannah.tid("send").click()
+    last = hannah.tid("message").last
+    expect(last.get_by_test_id("message-text")).to_have_text("The proof is at the printer")
+    expect(last.get_by_test_id("replied-to")).to_have_text(re.compile(r"^replied to a thread:\s*Design the poster$"))
+    expect(last.get_by_test_id("task-head")).to_have_count(0)
+    # The hub's own lines (M 11), from the seed: Priya joined, from her town; Hannah marked the film's task done.
+    expect(hannah.tid("hub-joined").first).to_have_text(re.compile(r"^Priya Raman joined from Hendersonville, NC\. "))
+    expect(hannah.tid("hub-done").first).to_have_text(
+        re.compile(r"^Hannah Brandt marked Pick the film and get the license to show it done\. ")
+    )
+    expect(hannah.tid("hub-done").first.get_by_role("link", name="Pick the film and get the license to show it")).to_have_attribute(
+        "href", "/projects/movie-night/1"
+    )
+    hannah.close()
+
+    # Without scripts (M 22): Reply opens the thread, a reply goes into it and, ticked, into the channel; "+" opens, and
+    # a task picked there goes with the message.
+    plain = Walk(browser, width, {**options, "java_script_enabled": False}, shots, errors)
+    link = npm("sign-in-link", "--", emails["manager"])
+    plain.page.goto(URL + link[link.index("/sign-in/link") :])
+    plain.tid("sign-in").click()
+    plain.page.goto(URL + movie)
+    plain.tid("message").filter(has_text="Who can bring a projector").get_by_test_id("reply").click()
+    expect(plain.page).to_have_url(re.compile(r"\?thread="))
+    pane = plain.page.locator("aside").filter(has=plain.tid("thread"))
+    pane.get_by_test_id("composer-text").fill("I’ll bring the extension cord")
+    pane.get_by_test_id("also-send").check()
+    pane.get_by_test_id("send").click()
+    expect(plain.page).to_have_url(re.compile(re.escape(URL + movie) + r"\?thread=[\w-]+$"))
+    expect(plain.tid("thread").get_by_test_id("message-text").last).to_have_text("I’ll bring the extension cord")
+    expect(plain.tid("thread").get_by_test_id("also-sent")).to_have_count(1)
+    plain.page.goto(URL + movie)
+    expect(plain.tid("message").last.get_by_test_id("replied-to")).to_have_text(
+        re.compile(r"^replied to a thread:\s*Talked to her")
+    )
+    plain.tid("composer-plus").locator("summary").click()
+    plain.tid("task-option").filter(has_text="Bring a projector and snacks").click()
+    plain.tid("composer-text").fill("Snacks are on me")
+    plain.tid("send").click()
+    expect(plain.page).to_have_url(URL + movie)
+    expect(plain.tid("message").last.get_by_test_id("task-head")).to_have_text("TaskBring a projector and snacks")
+    plain.close()
 
 
 def story(browser, width, options, shots, errors, emails):
@@ -2527,6 +2719,22 @@ def projects(browser, width, options, shots, errors, emails):
     expect(other.tid("task-actions")).to_have_count(0)
     other.shot("projects-task-done-left")
     other.close()
+    # The hub's own lines in its channel (M 11), in the order they came: its creator joined as she created it, and
+    # marked a task done, which "Undo" leaves; he joined, and marked his done, which leads to its page; leaving is
+    # none.
+    new.goto("/messages")
+    new.tid("row").filter(has=new.tid("row-name").get_by_text("Flyers at the farmers market", exact=True)).click()
+    hydrated(new.page)
+    lines = new.page.locator("[data-testid=hub-joined], [data-testid=hub-done]")
+    expect(lines).to_have_count(4)
+    expect(lines.nth(0)).to_have_text(re.compile(r"^Carmen Ortiz joined from Albuquerque, NM\. "))
+    expect(lines.nth(1)).to_have_text(re.compile(r"^Carmen Ortiz marked Pick a place and a time done\. "))
+    expect(lines.nth(2)).to_have_text(re.compile(r" joined( from [^.]+)?\. "))
+    expect(lines.nth(3)).to_have_text(re.compile(r" marked Make the flyer and print 50 done\. "))
+    expect(lines.nth(3).get_by_role("link", name="Make the flyer and print 50")).to_have_attribute(
+        "href", "/projects/flyers-at-the-farmers-market/2"
+    )
+    new.shot("projects-messages-lines")
     # Its request to be listed, from "Share with" in its Manage (since 2026-11-29, in place of "List it for everyone"
     # at the foot of its page, which has none); then "End project": a past project.
     new.goto("/projects/flyers-at-the-farmers-market")

@@ -1030,6 +1030,26 @@ async function main() {
       (await pageAs('/messages', admin)).html.includes('A direct one'),
     `${sentDm.status} ${sentDm.headers.get('location')}`,
   )
+  // A reply in a thread (the messaging prototype's Spec 7), sent without JavaScript and also to
+  // the channel: it answers the admin's message, the answer leads back to the thread, and the
+  // channel shows it under "replied to a thread".
+  const firstId = sql("select id from messages where text = 'From the admin'")
+  const threadPath = `${channelPath}?thread=${firstId}`
+  const replyBox = formOf((await pageAs(threadPath, second)).html, 'composer')
+  replyBox.set('thread', firstId)
+  replyBox.set('also', 'on')
+  replyBox.set('text', 'A reply in its thread')
+  const replied = await post(threadPath, replyBox, { cookie: second })
+  check(
+    'a reply goes into its thread without JavaScript, and to the channel too, and the answer leads back to the thread',
+    replied.status === 303 &&
+      replied.headers.get('location') === threadPath &&
+      sql(
+        "select thread_id, also_in_channel from messages where text = 'A reply in its thread'",
+      ) === `${firstId}|t` &&
+      (await pageAs(channelPath, admin)).html.includes('replied to a thread:'),
+    `${replied.status} ${replied.headers.get('location')}`,
+  )
 
   // The checks below count on one person and one session.
   sql("delete from users where email <> 'smoke@example.com'")

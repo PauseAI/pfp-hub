@@ -13,14 +13,16 @@ import {
 import { read } from '@/app/messages/actions'
 import { Avatar } from './parts'
 
-// What a conversation's pane does in the browser (the vault's project ",implement messaging in
-// the hub", Spec 12, 13 and 25): the page renders it on the server, with every message, and
-// this keeps beside it what a script alone can: where its New line stood when it opened, which
-// stays there while it is open, though the page renders anew with every message; that it opens
-// there, where that line would stand above what shows, and else at its end; how far the reader
-// has read it, which it tells the hub (`read`); and the messages its box sent, shown at its
-// end until the hub's answer has them. Without scripts the page opens at its end, with its New
-// line as the server put it, and marks nothing read.
+// What a pane of messages does in the browser, a conversation's or a thread's (the vault's
+// project ",implement messaging in the hub", Spec 12, 13 and 25): the page renders it on the
+// server, with every message, and this keeps beside it what a script alone can: where its New
+// line stood when it opened, which stays there while it is open, though the page renders anew
+// with every message; that it opens there, where that line would stand above what shows, and
+// else at its end; how far the reader has read it, which it tells the hub (`read`); and the
+// messages its box sent, shown at its end until the hub's answer has them. Without scripts the
+// page opens at its end, with its New line as the server put it, and marks nothing read. What
+// it reads of the page: the pane (`data-pane`), and in it what the server drew with an id and a
+// moment (`data-id`, `data-at`), a message or the hub's line.
 
 /** A message that its box sent and the hub has not answered yet (M 25). */
 export type Pending = { key: string; text: string }
@@ -42,23 +44,29 @@ export function useConversation(): Shared {
   return use(Shared)
 }
 
-/** The pane that holds a conversation's messages (view.tsx). */
+/** The pane that holds its messages (view.tsx): a conversation's, or a thread's. */
 const panes = (frame: HTMLElement | null) =>
-  frame?.parentElement?.querySelector<HTMLElement>('[data-testid="messages"]') ?? null
+  frame?.parentElement?.querySelector<HTMLElement>('[data-pane]') ?? null
+
+/** What stands in a pane with its moment: a message, the hub's line. */
+const SHOWN = '[data-id][data-at]'
 
 /**
  * Around a conversation's head, messages and box, once for each conversation (its page keys
- * it). `readUpTo`: up to when it counts as read for the reader, as the page was rendered, by
- * the hub's clock; none where nothing in it counts for them (M 4.2, 4.5), who mark nothing.
- * `newest`: its newest message, whose coming has it look again at what shows.
+ * it), or a thread's (`thread`), whose reading is the thread's. `readUpTo`: up to when it
+ * counts as read for the reader, as the page was rendered, by the hub's clock; none where
+ * nothing in it counts for them (M 4.2, 4.5), who mark nothing. `newest`: its newest message,
+ * whose coming has it look again at what shows.
  */
 export function Conversation({
   readUpTo,
   newest,
+  thread = false,
   children,
 }: {
   readUpTo: number | null
   newest: string | null
+  thread?: boolean
   children: ReactNode
 }) {
   const [since] = useState(readUpTo)
@@ -90,7 +98,7 @@ export function Conversation({
     if (!pane) return
     const note = () => {
       const top = pane.getBoundingClientRect().top
-      const first = [...pane.querySelectorAll<HTMLElement>('[data-testid="message"]')].find(
+      const first = [...pane.querySelectorAll<HTMLElement>(SHOWN)].find(
         (message) => message.getBoundingClientRect().bottom > top,
       )
       kept.current =
@@ -126,8 +134,8 @@ export function Conversation({
       soon = undefined
       if (document.visibilityState !== 'visible') return
       // The messages stand in the order written: the last of those that show is the newest.
-      const showing = [...pane.querySelectorAll<HTMLElement>('[data-testid="message"]')].filter(
-        (message) => shows.get(message),
+      const showing = [...pane.querySelectorAll<HTMLElement>(SHOWN)].filter((message) =>
+        shows.get(message),
       )
       const newest = showing.at(-1)
       const at = Number(newest?.dataset.at)
@@ -135,7 +143,7 @@ export function Conversation({
       if (!id || !(at > marked.current)) return
       const before = marked.current
       marked.current = at
-      read(id).catch(() => {
+      read(id, thread).catch(() => {
         // Not noted: the next look tries again.
         if (marked.current === at) marked.current = before
       })
@@ -150,15 +158,14 @@ export function Conversation({
       },
       { root: pane },
     )
-    for (const message of pane.querySelectorAll('[data-testid="message"]'))
-      observer.observe(message)
+    for (const message of pane.querySelectorAll(SHOWN)) observer.observe(message)
     document.addEventListener('visibilitychange', later)
     return () => {
       observer.disconnect()
       document.removeEventListener('visibilitychange', later)
       window.clearTimeout(soon)
     }
-  }, [readUpTo, newest])
+  }, [readUpTo, newest, thread])
 
   const toEnd = () => {
     const pane = panes(frame.current)

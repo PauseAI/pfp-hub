@@ -193,6 +193,9 @@ model User {
   dmsFirst         Conversation[] @relation("DmFirst")
   dmsSecond        Conversation[] @relation("DmSecond")
   readMarks        ReadMark[]
+  threadReads      ThreadRead[]
+  /// The hub's lines that name them (M 11): that they joined, that they marked a task done.
+  linesAbout       Message[]      @relation("LineAbout")
 
   @@map("users")
 }
@@ -408,6 +411,8 @@ model Task {
   /// Nothing is sent for it. Since 2026-11-28.
   due        DateTime?  @db.Date
   steps      TaskStep[]
+  /// Its discussion, a thread in its project's channel, and the hub's lines that it was done.
+  messages   Message[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -721,19 +726,69 @@ model MessagingSwitch {
 
 /// A message: plain text with its line breaks, as its author sent it. It goes with its
 /// conversation, and with its author's account (M 6); whoever only leaves the group or is taken
-/// out of the hub leaves what they wrote, under their name (M 4.4).
+/// out of the hub leaves what they wrote, under their name (M 4.4). Without an author it is the
+/// hub's own line (`line`), or, without a line too, a message whose author deleted their account
+/// while somebody else had answered it in its thread: it stands as "Message deleted", and its
+/// replies stay (M 2.5, 6; the trigger `keep_answered` of the migration `threads_and_lines`).
 model Message {
   id             String       @id @default(uuid())
   conversationId String       @map("conversation_id")
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  authorId       String       @map("author_id")
-  author         User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  authorId       String?      @map("author_id")
+  author         User?        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  /// What it says; of the hub's line that a task was done, the task's title as it was then.
   text           String
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Of a reply in a channel: the thread's first message, which it answers. A DM has no threads.
+  threadId       String?      @map("thread_id")
+  thread         Message?     @relation("Thread", fields: [threadId], references: [id], onDelete: Cascade)
+  replies        Message[]    @relation("Thread")
+  /// A reply that was also sent to the channel ("Also send to"), where it stands as well.
+  alsoInChannel  Boolean      @default(false) @map("also_in_channel")
+  /// Of a thread's first message: the task whose discussion the thread is, one at most (M 8); of
+  /// the hub's line that a task was done, that task. None once the task is removed: its thread
+  /// stays, as a plain one.
+  taskId         String?      @map("task_id")
+  task           Task?        @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  /// The hub's own line (M 11), which nobody wrote.
+  line           HubLine?
+  /// Whom the hub's line names: who joined, who marked the task done. It goes with them (M 6).
+  personId       String?      @map("person_id")
+  person         User?        @relation("LineAbout", fields: [personId], references: [id], onDelete: Cascade)
+  threadReads    ThreadRead[]
 
   @@index([conversationId, createdAt])
   @@index([authorId, createdAt])
+  @@index([threadId, createdAt])
+  @@index([taskId])
+  @@index([personId])
   @@map("messages")
+}
+
+/// What the hub writes into a channel itself (M 11): that somebody who is in the hub became a
+/// member of its group (written by the database, the trigger `joined` of the migration
+/// `threads_and_lines`), and that a task was marked done (data/messages.ts, `noteDone`).
+enum HubLine {
+  joined
+  done
+
+  @@map("hub_line")
+}
+
+/// How far a person has read a thread (M 12), as `ReadMark` of a conversation: everything up to
+/// `up_to`, the moment of the newest message that stood on their screen in its pane. Not
+/// recorded in `history`, for the same reason. It goes with them and with the thread.
+model ThreadRead {
+  userId   String   @map("user_id")
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The thread's first message.
+  threadId String   @map("thread_id")
+  thread   Message  @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  upTo     DateTime @map("up_to") @db.Timestamptz(3)
+
+  @@id([userId, threadId])
+  @@index([threadId])
+  @@map("thread_reads")
 }
 
 /// What changed in the hub, and when: a row for every row that was added, changed or removed
