@@ -4,9 +4,9 @@
 //
 // For the local stack only (all of it is invented; none of it may reach production): it
 // refuses a database that is not on this machine, and it replaces every project, team and
-// vacancy of the one it is given, with their members and applications, every request and
-// direct link, the announcement and the Resources page; the seed's people go with what hangs
-// on them, their feedback among it.
+// vacancy of the one it is given, with their members and applications, and their channels with
+// what was written in them, every request and direct link, the announcement and the Resources
+// page; the seed's people go with what hangs on them, their feedback among it.
 import { prisma } from '@/data/prisma'
 import { COMMUNITY_QUESTION } from '@/lib/applications'
 import { dayOfDate, hubToday } from '@/lib/days'
@@ -16,11 +16,13 @@ import { INTERESTS } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
 import {
   LEADING,
+  MESSAGES,
   OLD_VACANCY,
   PEOPLE,
   PROJECTS,
   RESOURCE_SECTIONS,
   TEAMS,
+  type Message,
   type Person,
   type PersonKey,
 } from './world'
@@ -116,6 +118,17 @@ const day = (offset: number) => new Date(Date.parse(hubToday()) + offset * DAY)
 
 /** `days` days ago, and an hour: whoever got in 30 days ago is past their month. */
 const ago = (days: number) => new Date(Date.now() - days * DAY - 3_600_000)
+
+/**
+ * When a message of the world was written: so many days before today at that hour, by the
+ * clock of the East in winter, or so many minutes ago.
+ */
+function written(at: Message['at'], now = new Date()): Date {
+  if (typeof at === 'number') return new Date(now.getTime() - at * 60_000)
+  const [days, clock] = at
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(now)
+  return new Date(Date.parse(`${today}T${clock}:00-05:00`) - days * DAY)
+}
 
 // Made-up ids, in Discord's shape: its links show with any DISCORD_* values.
 let discordIds = 0
@@ -360,6 +373,25 @@ export async function seed(): Promise<void> {
         }),
       })
     }
+  }
+
+  // The conversations (the vault's project ",implement messaging in the hub", Spec 29): what
+  // was written in the channels of teams and projects, each in the order of the world.
+  const channels = { ...teams, ...projects }
+  for (const slug of new Set(MESSAGES.map((message) => message.in))) {
+    if (!channels[slug]) throw new Error(`No team or project at ${slug} to write in`)
+    await prisma.conversation.create({
+      data: {
+        groupId: channels[slug],
+        messages: {
+          create: MESSAGES.filter((message) => message.in === slug).map(({ by, at, text }) => ({
+            authorId: people[by],
+            text,
+            createdAt: written(at),
+          })),
+        },
+      },
+    })
   }
 
   // "Apply to lead a local group", and a vacancy of before v2 that the switch hid.

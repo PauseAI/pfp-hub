@@ -54,7 +54,12 @@ application. Last, `the_map` goes over the map (the vault's task "add a events a
 the finger and the keyboard: what the mouse says over a shape, a click that zooms and Back, "Skip the map" and where
 the focus goes after a selection, the switch to the shading and back, a row of the panel and its crumbs, "Show more",
 the old address of People, a member without a ZIP code who adds one and joins the local group nearby from the map, and
-the page without scripts. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
+the page without scripts. And `messages`, which runs first, on the seed as it was written, goes through Messages (the
+vault's project ",implement messaging in the hub"): the list of one's channels and a channel with its messages, which
+opens at its newest; a message sent, which stands in the channel while the page stays as it is; another person's page,
+which shows it by itself, with what they had half typed still in their box; a channel that whoever manages its group
+opens without being in it, one that nobody else opens, and one of a project that has ended; and reading and sending
+without scripts. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
 the device's light or dark mode until someone presses its switch: run it once with --dark as well.
 """
@@ -125,6 +130,7 @@ PAGES = {
         "/teams/lead",
     ],
     "accepted-nearby": [
+        "/messages",
         "/projects/talk-to-friends/1",
         "/projects/movie-night",
         "/projects/movie-night/1",
@@ -137,6 +143,7 @@ PAGES = {
         "/map/nc-11",
     ],
     "active": [
+        "/messages",
         "/me",
         "/me/edit",
         "/teams",
@@ -206,10 +213,11 @@ PAGES = {
         "/teams/boise",
         "/manage/boise",
     ],
-    "group-lead": ["/me", "/teams/greenville", "/manage/greenville"],
+    "group-lead": ["/messages", "/me", "/teams/greenville", "/manage/greenville"],
     "manager": ["/projects/movie-night", "/manage/movie-night", "/projects/movie-night/tasks"],
     "no-zip": ["/map"],
     "admin": [
+        "/messages",
         "/map",
         "/map/you",
         f"/map/events/{RALLY_DC}",
@@ -250,6 +258,10 @@ PAGES = {
     ],
 }
 
+
+# Where the channel of each team and project is, by its group's address: `run` fills it in from the seeding, since a
+# channel's address holds its group's id (lib/links.ts, `channelPath`).
+CHANNELS = {}
 
 # What `/` shows to each state that the way in has something for: the test id that has to be there.
 WAY_IN = {
@@ -303,6 +315,9 @@ def checks(w, state, path):
         expect(w.tid("answers-callout")).to_have_count(0)
     if state == "active" and path == "/":
         expect(w.tid("month-end")).to_have_count(0)
+    # Messaging (rule 55): whoever is in the hub has the Messages tab, the last of five, on every page.
+    expect(w.tid("tab-messages")).to_have_count(0 if state in OUTSIDE else 1)
+    messages_checks(w, state, path)
     projects_checks(w, state, path)
     teams_checks(w, state, path)
     manage_checks(w, state, path)
@@ -421,6 +436,54 @@ def checks(w, state, path):
         frame.wait_for_function(
             "Math.abs(innerHeight - Math.ceil(document.body.getBoundingClientRect().height)) <= 1"
         )
+
+
+def messages_checks(w, state, path):
+    """Messages (the vault's project ",implement messaging in the hub", Spec 23; rule 56), as the seed's people meet
+    it: the list of one's channels, their teams' and then their projects', each by name."""
+    if path != "/messages":
+        return
+    expect(w.tid("tab-messages")).to_have_attribute("aria-current", "page")
+    expect(w.page.locator("h1")).to_have_text("Messages")
+    rows = w.tid("row")
+    if state == "active":
+        # Laura: two teams and four projects; not the project she waits on, nor a team she applied to.
+        expect(w.tid("conversation-list").locator("h2")).to_have_text(["Teams", "Projects"])
+        expect(rows).to_have_text(
+            [
+                "Asheville for a Pause",
+                "Comms team",
+                "A talk for churches and civic clubs",
+                "Meet your representative",
+                "Movie night",
+                "Newsletter",
+            ]
+        )
+        expect(rows.nth(4)).to_have_attribute("href", CHANNELS["movie-night"])
+    if state == "group-lead":
+        # Walt: the group he leads and its project; not his project that has ended (M 4.5).
+        expect(rows).to_have_text(["Greenville for a Pause", "Saturday market table"])
+    if state in ("accepted-nearby", "admin"):
+        # In no team or project: what gets them a channel. An admin opens every channel, and has those in their
+        # list that they are in (M 4.2).
+        expect(rows).to_have_count(0)
+        expect(w.tid("empty")).to_contain_text("No channels yet")
+        expect(w.tid("empty").get_by_role("link", name="Find a project")).to_have_attribute("href", "/projects")
+        expect(w.tid("empty").get_by_role("link", name="Find a local group")).to_have_attribute("href", "/teams")
+        expect(w.tid("placeholder")).to_have_count(0)
+    elif w.width == "desktop":
+        # Beside the list, until one is picked.
+        expect(w.tid("placeholder")).to_have_text("Pick a conversation")
+    else:
+        expect(w.tid("placeholder")).to_be_hidden()
+    # No box to write in on this page: the feedback button stands on it, on a laptop at the left.
+    expect(w.tid("composer")).to_have_count(0)
+    expect(w.tid("feedback-button")).to_be_visible()
+    button = w.tid("feedback-button").bounding_box()
+    if w.width == "desktop":
+        assert button["x"] < 100, "the feedback button is not at the left of Messages"
+    # The page fills the window and scrolls within itself.
+    assert w.page.evaluate("document.documentElement.scrollHeight <= innerHeight"), "Messages is taller than the window"
 
 
 # So many miles, as the map's panel says them: "1,650 mi".
@@ -1618,6 +1681,146 @@ class Walk:
 
     def close(self):
         self.context.close()
+
+
+def at_its_end(walk):
+    """Whether a conversation's pane stands at its newest message: its last one is in view."""
+    last = walk.tid("message").last
+    expect(last).to_be_in_viewport()
+
+
+def messages(browser, width, options, shots, errors, emails):
+    """Messages (the vault's project ",implement messaging in the hub", whose Spec is "M N"; rules 55 and 56), on the
+    seed as it was written: a channel with its messages, sending, the signal, who opens what, and the pages without
+    scripts."""
+    desktop = width == "desktop"
+    movie = CHANNELS["movie-night"]
+
+    # Laura, who created Movie night: its channel from her list, at its group's id (M 23), with its messages in the
+    # order written, the newest in view, a line above each day, and the box.
+    laura = Walk(browser, width, options, shots, errors)
+    laura.sign_in(emails["active"])
+    laura.goto("/messages")
+    laura.tid("row").filter(has_text="Movie night").click()
+    expect(laura.page).to_have_url(URL + movie)
+    hydrated(laura.page)
+    expect(laura.tid("tab-messages")).to_have_attribute("aria-current", "page")
+    expect(laura.tid("channel-name")).to_have_text("Movie night")
+    expect(laura.tid("channel-name")).to_have_attribute("href", "/projects/movie-night")
+    expect(laura.tid("channel-line")).to_have_text("Project · 3 members")
+    expect(laura.tid("message")).to_have_count(16)
+    expect(laura.tid("message-text").first).to_contain_text("Watched two of the films from the guide")
+    expect(laura.tid("message-text").last).to_have_text("Curtis has one from his shop, I’ll ask him tonight")
+    at_its_end(laura)
+    expect(laura.tid("day-line").last).to_have_text(re.compile("Today|Yesterday"))
+    # Who wrote it opens their profile, one's own at /me; a message that follows its author's own has no name.
+    authors = laura.tid("author")
+    expect(authors.first).to_have_text("Hannah Brandt")
+    expect(authors.first).to_have_attribute("href", re.compile(r"^/people/[\w-]+$"))
+    expect(authors.nth(1)).to_have_attribute("href", "/me")
+    expect(authors).to_have_count(15)
+    # A text keeps its line breaks.
+    assert "\n" in laura.tid("message-text").nth(14).inner_text()
+    if desktop:
+        # The list stays beside it, its row marked.
+        expect(laura.tid("row").filter(has_text="Movie night")).to_have_attribute("aria-current", "page")
+        expect(laura.tid("back")).to_be_hidden()
+        # The feedback button at the left, clear of the box (the prototype's Uncertain choice 35).
+        assert laura.tid("feedback-button").bounding_box()["x"] < 100
+    else:
+        # A screen of its own: no list, the way back to it, and no feedback button over the box.
+        expect(laura.tid("conversation-list")).to_be_hidden()
+        expect(laura.tid("back")).to_have_attribute("href", "/messages")
+        expect(laura.tid("feedback-button")).to_be_hidden()
+    assert laura.page.evaluate("document.documentElement.scrollHeight <= innerHeight"), "the channel is taller than the window"
+    laura.shot("active-messages-channel")
+
+    # Hannah, a member of it, has it open too, with half a message typed.
+    hannah = Walk(browser, width, options, shots, errors)
+    hannah.sign_in(emails["month-end"])
+    hannah.goto(movie)
+    expect(hannah.tid("message")).to_have_count(16)
+    hannah.tid("composer-text").fill("I can bring the")
+
+    # M 22: Laura sends: her message stands in the channel, the box is empty, and the page stayed as it was.
+    laura.tid("composer-text").fill("Popcorn is on me.\nAnyone allergic to anything?")
+    laura.tid("send").click()
+    expect(laura.tid("message")).to_have_count(17)
+    expect(laura.tid("message-text").last).to_have_text("Popcorn is on me.\nAnyone allergic to anything?")
+    expect(laura.tid("composer-text")).to_have_value("")
+    expect(laura.page).to_have_url(URL + movie)
+    at_its_end(laura)
+    # M 24: Hannah's page shows it by itself, and keeps what she had typed.
+    expect(hannah.tid("message")).to_have_count(17, timeout=10_000)
+    expect(hannah.tid("message-text").last).to_have_text("Popcorn is on me.\nAnyone allergic to anything?")
+    expect(hannah.tid("composer-text")).to_have_value("I can bring the")
+    at_its_end(hannah)
+    hannah.tid("composer-text").fill("I can bring the lemonade")
+    hannah.tid("send").click()
+    expect(laura.tid("message-text").last).to_have_text("I can bring the lemonade", timeout=10_000)
+    expect(laura.tid("author").last).to_have_text("Hannah Brandt")
+    # Only spaces: nothing is sent.
+    hannah.tid("composer-text").fill("   ")
+    hannah.tid("send").click()
+    hannah.page.wait_for_timeout(500)
+    expect(hannah.tid("message")).to_have_count(18)
+    hannah.shot("month-end-messages-channel")
+    hannah.close()
+    laura.close()
+
+    # Rule 56: Renee, an admin, is in no channel; she opens the Greenville group's at its address, reads and writes
+    # there, and it stays out of her list (M 4.2).
+    admin = Walk(browser, width, options, shots, errors)
+    admin.sign_in(emails["admin"])
+    admin.goto(CHANNELS["greenville"])
+    expect(admin.tid("channel-line")).to_have_text("Team · 3 members")
+    expect(admin.tid("message")).to_have_count(4)
+    admin.tid("composer-text").fill("The new flyers are at the print shop from Thursday.")
+    admin.tid("send").click()
+    expect(admin.tid("message")).to_have_count(5)
+    expect(admin.tid("author").last).to_have_text("Renee Calloway")
+    expect(admin.tid("row")).to_have_count(0)
+    admin.shot("admin-messages-channel")
+    # A template, a vacancy and a quest nobody joins have none (asked without the page, whose console would report
+    # the 404).
+    for slug in ("template-flyering", "start-a-local-group", "get-started"):
+        assert admin.context.request.get(URL + CHANNELS[slug]).status == 404, f"{slug} has a channel"
+    admin.close()
+
+    # Walt, who leads that group, finds her message in its channel. His project that has ended is in no list of his;
+    # it opens at its address, and takes no message (M 4.5).
+    walt = Walk(browser, width, options, shots, errors)
+    walt.sign_in(emails["group-lead"])
+    walt.goto(CHANNELS["greenville"])
+    expect(walt.tid("message-text").last).to_have_text("The new flyers are at the print shop from Thursday.")
+    walt.goto(CHANNELS["a-flyer-for-county-fairs"])
+    expect(walt.tid("channel-name")).to_have_text("A flyer for county fairs")
+    expect(walt.tid("channel-ended")).to_have_text("This project has ended.")
+    expect(walt.tid("composer")).to_have_count(0)
+    walt.shot("group-lead-messages-ended")
+    # Not his: the Asheville group's, which he is not in.
+    assert walt.context.request.get(URL + CHANNELS["asheville"]).status == 404, "a channel opened for somebody who is not in it"
+    walt.close()
+
+    # M 22: without scripts the pages show, and the box sends: Priya, a manager of Movie night.
+    plain = Walk(browser, width, {**options, "java_script_enabled": False}, shots, errors)
+    link = npm("sign-in-link", "--", emails["manager"])
+    plain.page.goto(URL + link[link.index("/sign-in/link") :])
+    plain.tid("sign-in").click()
+    plain.page.goto(URL + "/messages")
+    expect(plain.tid("row")).to_have_text(["Asheville for a Pause", "Movie night", "T-shirts and stickers"])
+    plain.tid("row").filter(has_text="Movie night").click()
+    expect(plain.page).to_have_url(URL + movie)
+    expect(plain.tid("message")).to_have_count(18)
+    at_its_end(plain)
+    plain.tid("composer-text").fill("Poster is at the printer.")
+    plain.tid("send").click()
+    expect(plain.page).to_have_url(URL + movie)
+    expect(plain.tid("message")).to_have_count(19)
+    expect(plain.tid("message-text").last).to_have_text("Poster is at the printer.")
+    expect(plain.tid("composer-text")).to_have_value("")
+    at_its_end(plain)
+    plain.close()
 
 
 def story(browser, width, options, shots, errors, emails):
@@ -3237,7 +3440,9 @@ def the_map(browser, width, options, shots, errors, emails):
 
 
 def run(browser, width, options):
-    cast = json.loads(npm("seed", "--", "--json"))
+    seeded = json.loads(npm("seed", "--", "--json"))
+    cast = seeded["cast"]
+    CHANNELS.update(seeded["channels"])
     unknown = set(PAGES) - {"*"} - {person["state"] for person in cast}
     assert not unknown, f"PAGES names states the seed has not: {unknown}"
     shots, errors = [0], []
@@ -3286,7 +3491,9 @@ def run(browser, width, options):
         w.close()
 
     emails = {person["state"]: person["email"] for person in cast}
-    # Teams first: the way in then takes out of the hub who joins a local group here.
+    # Messages first, on the seed as it was written: the others change who is in what.
+    messages(browser, width, options, shots, errors, emails)
+    # Teams next: the way in then takes out of the hub who joins a local group here.
     teams(browser, width, options, shots, errors, emails)
     story(browser, width, options, shots, errors, emails)
     people(browser, width, options, shots, errors, emails)

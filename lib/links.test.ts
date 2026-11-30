@@ -7,6 +7,7 @@ import {
   groupPath,
   isNoted,
   pageAfterSignIn,
+  rendersAgain,
   roleFormPath,
   rolePath,
   stepFormPath,
@@ -217,6 +218,22 @@ describe('the pages whose opening is noted', () => {
   it('are not a direct link’s page, whose address is its secret', () => {
     expect(isNoted(directLinkPath('uLq3mTn0c4Jx7yPz2aBd9eWf'))).toBe(false)
     expect(isNoted('/join/uLq3mTn0c4Jx7yPz2aBd9eWf/more')).toBe(false)
+  })
+
+  it('are not a page that renders again where it stands: its own script asks for it', () => {
+    const page = '/messages/0b0e7c0a-6d0c-4d2e-9a53-2f5d7c1b9e11'
+    const from = (address: string) => `https://hub.test${address}`
+    expect(rendersAgain(page, from(page), true)).toBe(true)
+    expect(rendersAgain('/map?shade=1', from('/map?shade=1'), true)).toBe(true)
+    // A page that is loaded again, and one that a sent form leads back to: the browser asks.
+    expect(rendersAgain(page, from(page), false)).toBe(false)
+    // A link from another page, and one that changes the query alone.
+    expect(rendersAgain(page, from('/messages'), true)).toBe(false)
+    expect(rendersAgain(`${page}?thread=1`, from(page), true)).toBe(false)
+    expect(rendersAgain('/map?shade=1', from('/map'), true)).toBe(false)
+    // Whatever says nothing of where it comes from is read.
+    expect(rendersAgain(page, null, true)).toBe(false)
+    expect(rendersAgain(page, 'no address', true)).toBe(false)
   })
 
   it('are nothing of signing in or below /api, and nothing with a query', () => {

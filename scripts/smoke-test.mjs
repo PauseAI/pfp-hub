@@ -2,8 +2,9 @@
 // Postgres in Docker. The container has to migrate and start; then the health check, a signup,
 // a whole sign-in, the way into the hub (the application, an admin's Accept, a direct link),
 // an admin filling the hub through Manage and a visit to it (a quest that anybody joins, a
-// step marked done, Get started) are run against it over HTTP, as a browser without
-// JavaScript would. Needs Docker and Node, nothing installed.
+// step marked done, Get started), and Messages with its switch at some (a message sent, and
+// the signal that tells another page of it) are run against it over HTTP, as a browser
+// without JavaScript would. Needs Docker and Node, nothing installed.
 // Every item ends with this passing (CLAUDE.md, rule 7).
 import { execFileSync, spawnSync } from 'node:child_process'
 
@@ -100,6 +101,8 @@ async function main() {
     ...['-e', 'BETTER_AUTH_URL=http://localhost:3000'],
     ...['-e', 'BETTER_AUTH_SECRET=only-for-the-smoke-test'],
     ...['-e', 'CRON_SECRET=only-for-the-smoke-test'],
+    // Messaging at some: for the admins, and for the one account it names (below, Messages).
+    ...['-e', 'MESSAGING=some', '-e', 'MESSAGING_FOR=second@example.com'],
     ...['-e', `RAILWAY_GIT_COMMIT_SHA=${commit}`, image],
   )
   const base = `http://${docker('port', app, '3000')}`
@@ -919,6 +922,99 @@ async function main() {
     refusedNext.headers.get('location'),
   )
 
+  console.log('Messages')
+  // The switch stands at some and names second@example.com (the container's MESSAGING and
+  // MESSAGING_FOR; README, Messaging): that account and the admins have messaging, and the
+  // first person, a member of the same project whom it does not name, has none of it.
+  const channelId = sql("select id from groups where slug = 'social-media'")
+  const channelPath = `/messages/${channelId}`
+  const livePath = `/api/messages/live?open=${channelId}`
+  const GONE = 'event: gone\ndata:\n\n'
+  check(
+    'a member the switch does not name has no Messages: no tab, no page, no channel, no signal',
+    !(await page('/projects')).html.includes('data-testid="tab-messages"') &&
+      (await page('/messages')).status === 404 &&
+      (await page(channelPath)).status === 404 &&
+      (await (await get(livePath, { cookie })).text()) === GONE,
+  )
+  check('nor has a visitor who is signed out', (await (await get(livePath)).text()) === GONE)
+  const ownList = await pageAs('/messages', second)
+  check(
+    'an account it names has the tab, and the channels of what they are in in their list',
+    ownList.status === 200 &&
+      ownList.html.includes('data-testid="tab-messages"') &&
+      ownList.html.includes(`href="${channelPath}"`) &&
+      ownList.html.includes('Social media'),
+  )
+  const adminList = await pageAs('/messages', inHub)
+  check(
+    'an admin has it too: in no team or project, they have no channel in their list, and open one at its address',
+    adminList.status === 200 &&
+      adminList.html.includes('No channels yet') &&
+      !adminList.html.includes(`href="${channelPath}"`) &&
+      (await pageAs(channelPath, inHub)).status === 200,
+  )
+  const box = formOf((await pageAs(channelPath, second)).html, 'composer')
+  box.set('text', 'A smoke message\nwith a second line')
+  const sentMessage = await post(channelPath, box, { cookie: second })
+  check(
+    'a message sent without JavaScript is stored, and the answer leads back to its channel',
+    sentMessage.status === 303 &&
+      sentMessage.headers.get('location') === channelPath &&
+      sql('select m.text, u.email from messages m join users u on u.id = m.author_id') ===
+        'A smoke message\nwith a second line|second@example.com',
+    `${sentMessage.status} ${sentMessage.headers.get('location')}`,
+  )
+  const written = (await pageAs(channelPath, admin)).html
+  check(
+    'and stands in the channel for whoever is in it, under its author’s name',
+    written.includes('A smoke message\nwith a second line') && written.includes('Second Person'),
+  )
+  // The signal (lib/live.ts): a connection says first whether anything changed since the page
+  // was rendered, then that something did, as it happens, and never what.
+  const listening = new AbortController()
+  const connection = await fetch(`${base}${livePath}&since=${Date.now()}`, {
+    headers: { cookie: second },
+    signal: listening.signal,
+  })
+  const words = connection.body.getReader()
+  const said = async () => {
+    const next = await Promise.race([words.read(), sleep(5000).then(() => null)])
+    return next ? new TextDecoder().decode(next.value) : 'nothing within 5 seconds'
+  }
+  const firstWord = await said()
+  check(
+    'the signal answers as server-sent events that nothing compresses, and says first that nothing changed',
+    connection.headers.get('content-type') === 'text/event-stream; charset=utf-8' &&
+      connection.headers.get('content-encoding') === null &&
+      firstWord === 'event: beat\ndata:\n\n',
+    `${connection.headers.get('content-type')} ${connection.headers.get('content-encoding')} ${firstWord}`,
+  )
+  const adminBox = formOf(written, 'composer')
+  adminBox.set('text', 'From the admin')
+  await post(channelPath, adminBox, { cookie: admin })
+  const then = await said()
+  check(
+    'then that something changed, the moment somebody else writes there',
+    then === 'event: changed\ndata:\n\n',
+    then,
+  )
+  const rendered = await fetch(`${base}${livePath}&since=1`, { headers: { cookie: second } })
+  const renderedWords = rendered.body.getReader()
+  const missed = new TextDecoder().decode((await renderedWords.read()).value)
+  await renderedWords.cancel()
+  check(
+    'a page that was rendered before a change hears of it as it connects',
+    missed === 'event: changed\ndata:\n\n',
+    missed,
+  )
+  listening.abort()
+  await until(
+    'the hub lets go of a connection whose browser went',
+    () => /\[live\] closed after \d+ s: the browser went; 0 open/.test(appLog()),
+    10,
+  )
+
   // The checks below count on one person and one session.
   sql("delete from users where email <> 'smoke@example.com'")
 
@@ -974,10 +1070,15 @@ async function main() {
       opening === '200 text/x-component' && noted() === '/projects/social-media/1 /projects',
     10,
   )
-  // What leaves no note: a page fetched ahead, a form that is sent, a route below /api, a
-  // direct link's page (its address is its secret), the file that a page frames, and a page
-  // that nobody is signed in for.
+  // What leaves no note: a page fetched ahead, a page that renders again where it stands (its
+  // own script asks for it, from its own address: Messages' signal), a form that is sent, a
+  // route below /api, a direct link's page (its address is its secret), the file that a page
+  // frames, and a page that nobody is signed in for.
   const ahead = await asData('/teams', { 'next-router-prefetch': '1' })
+  const inPlace = await asData('/projects', {
+    referer: `${base}/projects`,
+    'sec-fetch-dest': 'empty',
+  })
   const silent = [
     await post('/projects/social-media/1', formOf(step.html), { cookie }),
     await get('/api/health', { cookie }),
@@ -989,11 +1090,12 @@ async function main() {
   await get('/me', { cookie })
   await until('the next page read is noted', async () => noted().endsWith(' /me'), 10)
   check(
-    'nothing else is: no page fetched ahead, no form that is sent, no route below /api, no direct link’s page, no file a page frames, no page signed out',
+    'nothing else is: no page fetched ahead, no page rendered again in place, no form that is sent, no route below /api, no direct link’s page, no file a page frames, no page signed out',
     ahead === '200 text/x-component' &&
+      inPlace === '200 text/x-component' &&
       silent.join() === '303,200,307,200,307' &&
       noted() === '/projects/social-media/1 /projects /me',
-    `${ahead} ${silent} ${noted()}`,
+    `${ahead} ${inPlace} ${silent} ${noted()}`,
   )
 
   console.log('Feedback')

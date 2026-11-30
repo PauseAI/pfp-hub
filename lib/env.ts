@@ -57,6 +57,28 @@ export const env = {
   get LUMA_CALENDAR_ICS(): string | undefined {
     return process.env.LUMA_CALENDAR_ICS || undefined
   },
+  /**
+   * Messaging's switch (the vault's project ",implement messaging in the hub", Spec 34; README,
+   * Environment): `off`, nothing of it shows or happens; `some`, it is there for the admins and
+   * for whom `MESSAGING_FOR` names; `everyone`, for whoever is in the hub. Unset, it is off in
+   * production, and on for everyone anywhere else: local work, the seed and the tests. Anything
+   * else is off. data/rules.ts asks it (`hasMessaging`), and nothing else does.
+   */
+  get messaging(): 'off' | 'some' | 'everyone' {
+    const value = process.env.MESSAGING
+    if (!value) return env.isProduction ? 'off' : 'everyone'
+    return value === 'some' || value === 'everyone' ? value : 'off'
+  },
+  /**
+   * Who has messaging at `some` besides the admins: their addresses, with commas between them.
+   * The accounts a check on production makes for itself, and whoever tries it as a member.
+   */
+  get messagingFor(): string[] {
+    return (process.env.MESSAGING_FOR ?? '')
+      .split(',')
+      .map((address) => address.trim().toLowerCase())
+      .filter(Boolean)
+  },
   /** The hub is public: `join` welcomes each new signup (Spec 5). Set only by the launch. */
   get HUB_LIVE(): boolean {
     return process.env.HUB_LIVE === 'true'
@@ -87,6 +109,8 @@ export function validateEnv(): void {
   if (!env.discord) console.warn('[env] a DISCORD_* variable is not set: Discord is off')
   if (!env.LUMA_CALENDAR_ICS)
     console.warn('[env] LUMA_CALENDAR_ICS is not set: the map shows no events')
+  if (!['off', 'some', 'everyone'].includes(process.env.MESSAGING || 'off'))
+    console.warn('[env] MESSAGING is not off, some or everyone: messaging is off')
   if (!process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) {
     console.warn(
       '[env] NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is not set: each deploy breaks the forms open at that moment',

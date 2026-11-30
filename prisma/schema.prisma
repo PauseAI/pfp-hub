@@ -1,8 +1,8 @@
 // The hub's whole schema: Better Auth's four tables, the profile on the user row, one table
 // for everything joinable (projects, teams, a vacancy), one for applications and memberships
 // alike (the project `,create hub v2`, Spec 12), one for what waits for the core team, the
-// direct links, a collab's tasks, and the Resources page. What each of the hub's kinds before
-// v2 became: CLAUDE.md, The data.
+// direct links, a collab's tasks, the Resources page, and messaging's conversations and
+// messages. What each of the hub's kinds before v2 became: CLAUDE.md, The data.
 // Tables and columns are snake_case in Postgres; text fields shown on pages are markdown.
 // What this file cannot express (the ZIP format, lower-cased emails) is checked in server code.
 
@@ -183,6 +183,7 @@ model User {
   requestDecisions Request[]      @relation("RequestDecider")
   directLinks      DirectLink[]   @relation("DirectLinkCreator")
   pageViews        PageView[]
+  messages         Message[]
 
   @@map("users")
 }
@@ -325,15 +326,17 @@ model Group {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  steps       Step[]
-  tasks       Task[]
-  memberships Membership[]
+  steps        Step[]
+  tasks        Task[]
+  memberships  Membership[]
   /// Of a project: the members whom whoever manages it made its managers. Since 2026-11-28.
-  managers    Manager[]
+  managers     Manager[]
   /// Of a team: its roles (`Role`). Since 2026-11-29.
-  roles       Role[]
-  requests    Request[]
-  directLinks DirectLink[]
+  roles        Role[]
+  requests     Request[]
+  directLinks  DirectLink[]
+  /// Of a team or a project: its channel, once something was written in it (`Conversation`).
+  conversation Conversation?
 
   @@index([teamId])
   @@map("groups")
@@ -640,6 +643,39 @@ model Resource {
 
   @@index([sectionId])
   @@map("resources")
+}
+
+/// A conversation of messaging (the vault's project ",implement messaging in the hub", whose
+/// Spec is "M N" here and in messaging's code; M 4): the channel of a team or a project, which
+/// goes with it. Its row is made with the first message: a channel that nobody has written in
+/// has none, and opens all the same, at its group's id (lib/links.ts, `channelPath`). Who reads
+/// and writes in it follows from the group alone (data/rules.ts, rule 56): nothing here says
+/// who is in it.
+model Conversation {
+  id        String    @id @default(uuid())
+  groupId   String    @unique @map("group_id")
+  group     Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  messages  Message[]
+
+  @@map("conversations")
+}
+
+/// A message: plain text with its line breaks, as its author sent it. It goes with its
+/// conversation, and with its author's account (M 6); whoever only leaves the group or is taken
+/// out of the hub leaves what they wrote, under their name (M 4.4).
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String       @map("conversation_id")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  authorId       String       @map("author_id")
+  author         User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  text           String
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([conversationId, createdAt])
+  @@index([authorId, createdAt])
+  @@map("messages")
 }
 
 /// What changed in the hub, and when: a row for every row that was added, changed or removed

@@ -92,6 +92,36 @@ export function eventStartLabels(
   return { day: eventDayLabel(day, today), time }
 }
 
+/** The day of a moment by the clock of `timeZone`, YYYY-MM-DD. */
+export function dayIn(at: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone }).format(at)
+}
+
+/** The hour of a moment by the clock of `timeZone`, as a message says when it was written: "4:30 PM". */
+export function clockLabel(at: Date, timeZone: string): string {
+  return at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone })
+}
+
+/**
+ * The line above a day's messages, given the reader's `today`: "Today", "Yesterday", within a
+ * week the weekday, "Friday", then the day, "Nov 12", with its year where that is another.
+ */
+export function dayLine(day: string, today: string): string {
+  const days = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000)
+  if (days === 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  const date = new Date(day)
+  if (days > 1 && days < 7) {
+    return date.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })
+  }
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(day.slice(0, 4) !== today.slice(0, 4) && { year: 'numeric' }),
+    timeZone: 'UTC',
+  })
+}
+
 /**
  * When a task is due (the vault's project ",get protest project template live on the hub",
  * Spec 18), as an event's day is said: "Due Thu, Dec 3".

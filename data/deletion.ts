@@ -23,6 +23,7 @@ async function toDelete(where: { email: string } | { id: string }) {
           sessions: true,
           signInLinks: true,
           feedback: true,
+          messages: true,
         },
       },
     },
@@ -40,6 +41,7 @@ async function toDelete(where: { email: string } | { id: string }) {
       sessions: user._count.sessions,
       signInLinks: user._count.signInLinks,
       feedback: user._count.feedback,
+      messages: user._count.messages,
     },
   }
 }
@@ -60,9 +62,11 @@ export function ownAccount(person: Person) {
 /**
  * For the command: deletes the person's row, and with it (the schema's cascades) their
  * applications and memberships, step progress, feedback, sessions, sign-in links, linked
- * accounts and the pages they opened. A decision they made on someone's application stays,
- * without their name. What history has of them goes too: the database does that for whatever
- * deletes the row (the migration `history`). False if the row was gone already.
+ * accounts, the pages they opened and what they wrote in Messages (the vault's project
+ * ",implement messaging in the hub", Spec 6). A decision they made on someone's application
+ * stays, without their name. What history has of them goes too, their messages among it: the
+ * database does that for whatever deletes the row (the migration `history`). False if the row
+ * was gone already.
  */
 export async function deletePersonRow(id: string): Promise<boolean> {
   const { count } = await prisma.user.deleteMany({ where: { id } })

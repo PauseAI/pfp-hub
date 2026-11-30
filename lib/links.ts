@@ -63,6 +63,22 @@ export function isNoted(path: string): boolean {
 }
 
 /**
+ * Whether a request asks again for the very page it comes from, for the page that stands
+ * there: a fresh render in place (`router.refresh()`), which Messages' signal asks for with
+ * every message (components/messages/live.tsx). Nobody opened a page then, and proxy.ts names
+ * none as read. `asked` is the address that is asked for, its path and query; `from` where the
+ * request says it comes from (its `Referer`); `fetched` whether a script of the page asks (its
+ * `Sec-Fetch-Dest` is `empty`), as a link within the hub and a fresh render do, and a page
+ * that is loaded does not. A link that changes the query alone comes from another address,
+ * and is read like any page.
+ */
+export function rendersAgain(asked: string, from: string | null, fetched: boolean): boolean {
+  if (!fetched || !from || !URL.canParse(from)) return false
+  const { pathname, search } = new URL(from)
+  return pathname + search === asked
+}
+
+/**
  * Where signing in leads, and the onboarding after it: `next`, the page somebody asked for
  * before they were signed in, carried there by the sign-in page, its email's link and their
  * forms. Anybody can write a link with a `next` of their own, so it counts only as a page of
@@ -235,6 +251,20 @@ function formPath(group: { slug: string }, of: string, id = '', fromPage = false
   if (fromPage) query.set('from', 'page')
   const search = String(query)
   return `${managePath(group)}/${of}${search && `?${search}`}`
+}
+
+/**
+ * Messages (the vault's project ",implement messaging in the hub", Spec 23): the tab, with the
+ * list of one's conversations.
+ */
+export const MESSAGES_PATH = '/messages'
+
+/**
+ * A channel's page, below Messages: its group's id, not its address, so that a link still opens
+ * after an admin changed that (Spec 23).
+ */
+export function channelPath(groupId: string): string {
+  return `${MESSAGES_PATH}/${encodeURIComponent(groupId)}`
 }
 
 /** A direct link's page (Spec 8): what an admin copies and sends to whoever was vetted. */

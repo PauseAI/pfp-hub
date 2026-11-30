@@ -28,16 +28,29 @@ const FEEDBACK =
 /**
  * `compact`: its mark alone at every width, as on a phone. For the page that fills the window
  * (the map), whose panel reaches the corner: the word would lie over the panel's buttons.
+ * `messages`: on Messages, where a box to write in fills the foot of a conversation (the
+ * vault's project ",create messaging prototype", Uncertain choice 35): on a laptop it stands
+ * bottom left, below the list of conversations, and on a phone on that list alone
+ * (`offPhone`: a conversation is open, and the phone shows no list).
  */
-export function FeedbackButton({ compact = false }: { compact?: boolean }) {
+export function FeedbackButton({
+  compact = false,
+  messages = false,
+  offPhone = false,
+}: {
+  compact?: boolean
+  messages?: boolean
+  offPhone?: boolean
+}) {
   // A new form each time it is closed: what was sent or said is gone when it opens again.
   const [round, setRound] = useState(0)
+  const side = messages ? 'right-3 sm:right-5 lg:right-auto lg:left-5' : 'right-3 sm:right-5'
   return (
     <>
       <button
         type="button"
         popoverTarget="feedback"
-        className={`${FEEDBACK} fixed right-3 bottom-3 z-20 px-3 shadow-[0_2px_8px_rgba(14,17,22,0.18)] sm:right-5 sm:bottom-5 ${compact ? '' : 'sm:px-[18px]'}`}
+        className={`${FEEDBACK} fixed bottom-3 z-20 px-3 shadow-[0_2px_8px_rgba(14,17,22,0.18)] sm:bottom-5 ${side} ${compact ? '' : 'sm:px-[18px]'} ${offPhone ? 'max-lg:hidden' : ''}`}
         aria-label="Feedback"
         data-testid="feedback-button"
       >
@@ -50,7 +63,7 @@ export function FeedbackButton({ compact = false }: { compact?: boolean }) {
         onToggle={(event) => {
           if (event.newState === 'closed') setRound((n) => n + 1)
         }}
-        className="fixed inset-auto right-3 bottom-[64px] m-0 w-[min(380px,calc(100vw-24px))] panel p-[18px] shadow-lg sm:right-5 sm:bottom-[76px]"
+        className={`fixed inset-auto bottom-[64px] m-0 w-[min(380px,calc(100vw-24px))] panel p-[18px] shadow-lg sm:bottom-[76px] ${side}`}
         data-testid="feedback"
       >
         <FeedbackForm key={round} />

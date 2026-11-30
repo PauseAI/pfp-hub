@@ -71,6 +71,7 @@ import {
   undoDecision,
 } from './memberships'
 import { getMap } from './map'
+import { getChannel, listChannels, listWatched, sendMessage } from './messages'
 import { getPerson, markActive, noteOpened, type Person } from './people'
 import { prisma } from './prisma'
 import { getProfile, listPeople, updateOwnProfile } from './profiles'
@@ -374,6 +375,11 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       const waiting = await prisma.request.findFirstOrThrow({ where: { kind: 'listing' } })
       return decideGroupRequest(person, waiting.id, 'accepted')
     },
+    // Messaging (rules 55 and 56): the channel of the group they lead and are a member of.
+    listChannels: (person) => listChannels(person),
+    getChannel: (person) => getChannel(person, group.id),
+    sendMessage: (person) => sendMessage(person, group.id, 'Mine'),
+    listWatched: (person) => listWatched(person, group.id),
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
   // answers until they are sent (9), the feedback button (18), the way in (23 to 25), and the
