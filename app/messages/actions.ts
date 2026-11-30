@@ -3,9 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { sendMessage } from '@/data/messages'
-import { channelPath } from '@/lib/links'
-import { readMessage } from '@/lib/messages'
+import { markRead, sendDm, sendMessage } from '@/data/messages'
+import { channelPath, dmPath } from '@/lib/links'
+import { readKey, readMessage } from '@/lib/messages'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
@@ -25,26 +25,42 @@ async function inPlace(): Promise<boolean> {
 }
 
 /**
- * What the box says after Send: nothing, or why its message was not sent (`ended`: its project
- * has ended meanwhile; `gone`: the person may no longer write there), with the text, which
- * stays in the box.
+ * What the box says after Send: nothing, or why its message was not sent, with the text, which
+ * stays in the box: `ended`, its project has ended meanwhile; `gone`, the person may no longer
+ * write there; `minute` and `day`, a limit of M 14.
  */
-export type SendState = { refused: 'ended' | 'gone'; text: string } | null
+export type SendState = { refused: 'ended' | 'gone' | 'minute' | 'day'; text: string } | null
 
 /**
- * Send, of a channel's box (components/messages/composer.tsx): the message is written by rule
- * 56 (data/messages.ts), which tells whoever has the channel on a page. An empty box sends
- * nothing.
+ * Send, of a conversation's box (components/messages/composer.tsx): the message is written by
+ * rule 56 into a channel (`channel`, its group's id) or by rule 57 into a DM (`dm`, the other
+ * person's id), under the id its box made (`key`; M 14), and data/messages.ts tells whoever has
+ * it on a page. An empty box sends nothing.
  */
 export async function send(_: SendState, formData: FormData): Promise<SendState> {
   const person = await requireInHub()
+  const dm = oneLine(formData.get('dm'))
   const channel = oneLine(formData.get('channel'))
   const text = readMessage(formData.get('text'))
   if (text) {
-    const sent = await sendMessage(person, channel, text)
+    const key = readKey(formData.get('key'))
+    const sent = dm
+      ? await sendDm(person, dm, text, key)
+      : await sendMessage(person, channel, text, key)
     if (sent !== 'sent') return { refused: sent ?? 'gone', text }
     revalidatePath('/', 'layout')
   }
-  if (!(await inPlace())) redirect(channelPath(channel))
+  if (!(await inPlace())) redirect(dm ? dmPath(dm) : channelPath(channel))
   return null
+}
+
+/**
+ * The person has read a conversation up to the message with this id, the newest that stood on
+ * their screen while the page was in front (M 12): their browser says so
+ * (components/messages/conversation.tsx), never a page as it renders. The page renders again in
+ * place, and every other page afresh, with its counts.
+ */
+export async function read(messageId: string): Promise<void> {
+  const person = await requireInHub()
+  if (await markRead(person, oneLine(messageId))) revalidatePath('/', 'layout')
 }

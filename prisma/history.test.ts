@@ -20,6 +20,7 @@ const UNRECORDED: Record<string, string> = {
   verifications: 'Better Auth’s short-lived values',
   sign_in_links: 'the emailed links that sign somebody in',
   page_views: 'a log itself: the pages somebody opened, a row with every page that is read',
+  read_marks: 'how far somebody has read a conversation, written with every message they read',
 }
 
 /**

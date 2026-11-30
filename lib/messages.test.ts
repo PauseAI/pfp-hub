@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readMessage } from './messages'
+import { readKey, readMessage } from './messages'
 
 describe('what the box held, as a message', () => {
   it('stays as it was typed: its line breaks, its empty lines and its spaces', () => {
@@ -27,5 +27,18 @@ describe('what the box held, as a message', () => {
     const started = Date.now()
     expect(readMessage(long)).toBe(long)
     expect(Date.now() - started).toBeLessThan(1000)
+  })
+})
+
+describe('the id the box made for a message', () => {
+  it('is the box’s where it is a UUID, and one of its own where it is not', () => {
+    const key = crypto.randomUUID()
+    expect(readKey(key)).toBe(key)
+    expect(readKey(key.toUpperCase())).toBe(key)
+    for (const none of ['', 'mine', `${key}x`, null, undefined, {}, new Blob([key])]) {
+      const made = readKey(none)
+      expect(made).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+      expect(made).not.toBe(readKey(none))
+    }
   })
 })

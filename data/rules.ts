@@ -352,6 +352,13 @@ import type { Person } from './people'
  *     as it does of whoever is taken out of the hub (M 4.4). In the channel of a project that
  *     has ended nobody sends: it leaves the lists, and still opens (M 4.5). A channel goes with
  *     its group (11), and what somebody wrote with their account (20; M 6).
+ * 57. A direct message (DM) is between two people (M 5): any two who have messaging (55), and
+ *     two people have one, which begins with its first message. It is read by its two people
+ *     and by nobody else: no function of data/ gives it to anybody else, an admin included, and
+ *     no page shows it to anybody else. When one of them has no messaging any more (taken out
+ *     of the hub, or the switch), the other still reads it and writes there no more, and nobody
+ *     is offered a DM with someone who has none. It goes with either of them, the other's half
+ *     too, from history as well (20; M 6).
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
@@ -424,12 +431,18 @@ export function hasMessaging(person: Pick<Person, 'standing' | 'isAdmin' | 'emai
   return messaging === 'everyone'
 }
 
-/** The same as a filter on people: nobody passes it while messaging is off. */
-export function withMessaging(): Prisma.UserWhereInput {
-  const { messaging } = env
-  if (messaging === 'everyone') return IN_HUB
-  if (messaging === 'off') return { id: { in: [] } }
-  return { ...IN_HUB, OR: [{ isAdmin: true }, { email: { in: env.messagingFor } }] }
+/**
+ * The same as a filter on people: nobody passes it while messaging is off. Of another position
+ * of the switch than the one it stands at, where `position` and `named` say one (`noteSwitch`
+ * in data/messages.ts: where it stood when the hub last started).
+ */
+export function withMessaging(
+  position: string = env.messaging,
+  named: string[] = env.messagingFor,
+): Prisma.UserWhereInput {
+  if (position === 'everyone') return IN_HUB
+  if (position !== 'some') return { id: { in: [] } }
+  return { ...IN_HUB, OR: [{ isAdmin: true }, { email: { in: named } }] }
 }
 
 /** Rule 14: a group that is not hidden, nor a project of a team that is. */

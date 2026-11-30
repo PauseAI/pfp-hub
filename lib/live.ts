@@ -14,9 +14,17 @@
 // One server process (Spec 28): a second one would not hear what the first is told. README,
 // Messaging, says what it would need.
 
-/** What changes: a channel, by its group's id. */
+/** What changes: a channel, by its group's id, or what is one person's (`personTopic`). */
 type Topic = string
 type Listener = () => void
+
+/**
+ * What is one person's alone, as a topic: their DMs, whatever changes their list or its counts
+ * (data/messages.ts, `listWatched`). Every page of theirs listens for it.
+ */
+export function personTopic(personId: string): Topic {
+  return `person:${personId}`
+}
 
 type Live = {
   listeners: Map<Topic, Set<Listener>>

@@ -4,19 +4,29 @@
 // walkthrough (scripts/walkthrough.py) signs in as each of them in a browser.
 import './load-env'
 import { prisma } from '@/data/prisma'
-import { channelPath } from '@/lib/links'
+import { channelPath, dmPath } from '@/lib/links'
 import { CAST, emailOf, seed } from './seeding'
 import { PEOPLE } from './world'
 
 async function main() {
   await seed()
-  // `-- --json`: for scripts/walkthrough.py, the cast, and where the channel of each team and
-  // project is: its address holds its group's id, which every seeding makes anew.
+  // `-- --json`: for scripts/walkthrough.py, the cast, where the channel of each team and
+  // project is, and where a DM with each person is: their addresses hold a group's or a
+  // person's id, which every seeding makes anew.
   if (process.argv.includes('--json')) {
     const cast = CAST.map(([state, key]) => ({ state, email: emailOf(key) }))
     const groups = await prisma.group.findMany({ select: { id: true, slug: true } })
     const channels = Object.fromEntries(groups.map(({ id, slug }) => [slug, channelPath(id)]))
-    console.log(JSON.stringify({ cast, channels }))
+    const people = await prisma.user.findMany({
+      where: {
+        email: { in: Object.keys(PEOPLE).map((key) => emailOf(key as keyof typeof PEOPLE)) },
+      },
+      select: { id: true, email: true },
+    })
+    const dms = Object.fromEntries(
+      people.map(({ id, email }) => [email.slice(0, email.indexOf('@')), dmPath(id)]),
+    )
+    console.log(JSON.stringify({ cast, channels, dms }))
     return
   }
   console.log(`Seeded the invented world: ${Object.keys(PEOPLE).length} people.\n`)

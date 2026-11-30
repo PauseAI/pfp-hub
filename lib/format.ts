@@ -123,6 +123,21 @@ export function dayLine(day: string, today: string): string {
 }
 
 /**
+ * When a conversation's newest message was written, as Messages' list says it beside its name
+ * (the vault's project ",create messaging prototype", Spec 9), by the reader's clock: the hour
+ * today, "4:30 PM", then "Yesterday", within a week the weekday, "Thu", then the day, "Nov 12",
+ * with its year where that is another.
+ */
+export function whenLabel(at: Date, now: Date, timeZone: string): string {
+  const day = dayIn(at, timeZone)
+  const today = dayIn(now, timeZone)
+  const days = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000)
+  if (days <= 0) return clockLabel(at, timeZone)
+  const line = dayLine(day, today)
+  return days > 1 && days < 7 ? line.slice(0, 3) : line
+}
+
+/**
  * When a task is due (the vault's project ",get protest project template live on the hub",
  * Spec 18), as an event's day is said: "Due Thu, Dec 3".
  */

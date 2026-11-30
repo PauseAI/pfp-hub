@@ -71,7 +71,15 @@ import {
   undoDecision,
 } from './memberships'
 import { getMap } from './map'
-import { getChannel, listChannels, listWatched, sendMessage } from './messages'
+import {
+  getChannel,
+  getDm,
+  listConversations,
+  listWatched,
+  markRead,
+  sendDm,
+  sendMessage,
+} from './messages'
 import { getPerson, markActive, noteOpened, type Person } from './people'
 import { prisma } from './prisma'
 import { getProfile, listPeople, updateOwnProfile } from './profiles'
@@ -375,10 +383,17 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       const waiting = await prisma.request.findFirstOrThrow({ where: { kind: 'listing' } })
       return decideGroupRequest(person, waiting.id, 'accepted')
     },
-    // Messaging (rules 55 and 56): the channel of the group they lead and are a member of.
-    listChannels: (person) => listChannels(person),
+    // Messaging (rules 55 to 57): the channel of the group they lead and are a member of, in
+    // which somebody wrote, and a DM with the applicant.
+    listConversations: (person) => listConversations(person),
     getChannel: (person) => getChannel(person, group.id),
     sendMessage: (person) => sendMessage(person, group.id, 'Mine'),
+    getDm: (person) => getDm(person, member.id),
+    sendDm: (person) => sendDm(person, member.id, 'Mine'),
+    markRead: async (person) => {
+      const written = await prisma.message.findFirstOrThrow({ where: { text: 'Written' } })
+      return markRead(person, written.id)
+    },
     listWatched: (person) => listWatched(person, group.id),
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
@@ -433,6 +448,15 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       })
       await prisma.announcement.create({
         data: { id: 1, text: 'For the hub', lastDay: new Date('2030-01-01') },
+      })
+      // What messaging acts on: a message in the channel of the group they lead, and their DM
+      // with a member of the hub.
+      await prisma.conversation.create({
+        data: { groupId: group.id, messages: { create: { authorId: member.id, text: 'Written' } } },
+      })
+      const [firstId, secondId] = [outsider.id, member.id].sort()
+      await prisma.conversation.create({
+        data: { firstId, secondId, messages: { create: { authorId: member.id, text: 'To you' } } },
       })
       await prisma.feedback.create({
         data: { userId: other.id, kind: 'problem', text: 'It broke', page: '/apply' },

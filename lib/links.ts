@@ -267,6 +267,22 @@ export function channelPath(groupId: string): string {
   return `${MESSAGES_PATH}/${encodeURIComponent(groupId)}`
 }
 
+/**
+ * A DM's page, below Messages: the other person's id, so that each of its two people has it at
+ * an address of their own, and it opens before its first message (Spec 5, 23).
+ */
+export function dmPath(personId: string): string {
+  return `${MESSAGES_PATH}/dm/${encodeURIComponent(personId)}`
+}
+
+/**
+ * A conversation's page with its messages from the one with this id on (Spec 13): "Show earlier
+ * messages". The query is the page's: a fresh render shows the same.
+ */
+export function fromPath(path: string, messageId: string): string {
+  return `${path}?from=${encodeURIComponent(messageId)}`
+}
+
 /** A direct link's page (Spec 8): what an admin copies and sends to whoever was vetted. */
 export function directLinkPath(token: string): string {
   return `/join/${encodeURIComponent(token)}`

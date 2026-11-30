@@ -14,6 +14,7 @@ import {
   notTemplateLabel,
   removalLabel,
   webLink,
+  whenLabel,
 } from './format'
 
 describe('names', () => {
@@ -228,5 +229,19 @@ describe('when a message was written (the vault\'s project ",implement messaging
     // Across the night in which the clocks change, a day is a day.
     expect(dayLine('2026-11-01', '2026-11-02')).toBe('Yesterday')
     expect(dayLine('2026-03-07', '2026-03-09')).toBe('Saturday')
+  })
+
+  it('says in a list when a conversation’s newest message came: the hour today, then the day, by the reader’s clock', () => {
+    const now = new Date('2026-11-30T18:00:00Z')
+    const east = 'America/New_York'
+    expect(whenLabel(new Date('2026-11-30T14:30:00Z'), now, east)).toMatch(/^9:30\sAM$/)
+    expect(whenLabel(new Date('2026-11-29T20:00:00Z'), now, east)).toBe('Yesterday')
+    expect(whenLabel(new Date('2026-11-27T20:00:00Z'), now, east)).toBe('Fri')
+    expect(whenLabel(new Date('2026-11-12T20:00:00Z'), now, east)).toBe('Nov 12')
+    expect(whenLabel(new Date('2025-11-12T20:00:00Z'), now, east)).toBe('Nov 12, 2025')
+    // 1:30 AM in the East is yesterday evening in the West.
+    const night = new Date('2026-11-30T06:30:00Z')
+    expect(whenLabel(night, now, east)).toMatch(/^1:30\sAM$/)
+    expect(whenLabel(night, now, 'America/Los_Angeles')).toBe('Yesterday')
   })
 })

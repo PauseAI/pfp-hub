@@ -58,8 +58,11 @@ the page without scripts. And `messages`, which runs first, on the seed as it wa
 vault's project ",implement messaging in the hub"): the list of one's channels and a channel with its messages, which
 opens at its newest; a message sent, which stands in the channel while the page stays as it is; another person's page,
 which shows it by itself, with what they had half typed still in their box; a channel that whoever manages its group
-opens without being in it, one that nobody else opens, and one of a project that has ended; and reading and sending
-without scripts. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
+opens without being in it, one that nobody else opens, and one of a project that has ended; reading and sending
+without scripts, a DM among it; and `direct`: what is unread, with its New line, read on one device and so on the
+other, a DM answered, which the other's list shows by itself, a DM begun, the box's Enter, the message shown while it is
+sent, what was typed kept across a reload and a failed send, and a time by the browser's own time zone. Fails (exit 1)
+on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
 the device's light or dark mode until someone presses its switch: run it once with --dark as well.
 """
@@ -186,6 +189,7 @@ PAGES = {
         "/teams/community-engagement",
     ],
     "month-end": [
+        "/messages",
         "/projects/t-shirts-and-stickers",
         "/projects/t-shirts-and-stickers/apply",
         "/teams/asheville",
@@ -260,8 +264,10 @@ PAGES = {
 
 
 # Where the channel of each team and project is, by its group's address: `run` fills it in from the seeding, since a
-# channel's address holds its group's id (lib/links.ts, `channelPath`).
+# channel's address holds its group's id (lib/links.ts, `channelPath`). And where a DM with each of the seed's people
+# is, by the part of their address before the @, which holds their id (`dmPath`).
 CHANNELS = {}
+DMS = {}
 
 # What `/` shows to each state that the way in has something for: the test id that has to be there.
 WAY_IN = {
@@ -439,17 +445,22 @@ def checks(w, state, path):
 
 
 def messages_checks(w, state, path):
-    """Messages (the vault's project ",implement messaging in the hub", Spec 23; rule 56), as the seed's people meet
-    it: the list of one's channels, their teams' and then their projects', each by name."""
+    """Messages (the vault's project ",implement messaging in the hub", Spec 23; rules 56 and 57), as the seed's people
+    meet it: the list of their conversations, their teams', their projects' and their DMs', each with its newest message,
+    and the unread ones with their count, which the tab adds up (M 7, 12)."""
     if path != "/messages":
         return
     expect(w.tid("tab-messages")).to_have_attribute("aria-current", "page")
     expect(w.page.locator("h1")).to_have_text("Messages")
     rows = w.tid("row")
+    names = w.tid("row-name")
+    counts = w.tid("row-count")
+    sections = w.tid("conversation-list").locator("h2")
     if state == "active":
-        # Laura: two teams and four projects; not the project she waits on, nor a team she applied to.
-        expect(w.tid("conversation-list").locator("h2")).to_have_text(["Teams", "Projects"])
-        expect(rows).to_have_text(
+        # Laura: two teams and four projects, not the project she waits on, nor a team she applied to; and her DMs,
+        # the newest first: Isaac's question, which she has not read, Hannah's, Renee's.
+        expect(sections).to_have_text(["Teams", "Projects", "Direct messages"])
+        expect(names).to_have_text(
             [
                 "Asheville for a Pause",
                 "Comms team",
@@ -457,25 +468,60 @@ def messages_checks(w, state, path):
                 "Meet your representative",
                 "Movie night",
                 "Newsletter",
+                "Isaac Brennan",
+                "Hannah Brandt",
+                "Renee Calloway",
             ]
         )
         expect(rows.nth(4)).to_have_attribute("href", CHANNELS["movie-night"])
+        expect(rows.nth(6)).to_have_attribute("href", DMS["isaac"])
+        expect(rows.nth(6).get_by_test_id("row-line")).to_have_text(
+            re.compile(r"^Isaac: Hi, I’m in Greenville")
+        )
+        expect(rows.nth(7).get_by_test_id("row-line")).to_have_text("You: perfect, Curtis can do Facebook")
+        expect(counts).to_have_text(["1", "1", "1"])
+        expect(w.tid("unread-count")).to_have_text("3")
+    if state == "month-end":
+        # Hannah, the prototype's Dana: the Asheville group's two newest messages and Priya's question are unread.
+        expect(names).to_have_text(
+            [
+                "Asheville for a Pause",
+                "A talk for churches and civic clubs",
+                "Movie night",
+                "Priya Raman",
+                "Laura Whitfield",
+                "Renee Calloway",
+            ]
+        )
+        expect(rows.nth(0).get_by_test_id("row-count")).to_have_text("2")
+        expect(rows.nth(3).get_by_test_id("row-count")).to_have_text("1")
+        expect(rows.nth(3).get_by_test_id("row-line")).to_have_text(re.compile(r"^Priya: also, do you have"))
+        expect(rows.nth(5).get_by_test_id("row-line")).to_have_text("You: thank you!!")
+        expect(w.tid("unread-count")).to_have_text("2")
     if state == "group-lead":
         # Walt: the group he leads and its project; not his project that has ended (M 4.5).
-        expect(rows).to_have_text(["Greenville for a Pause", "Saturday market table"])
+        expect(names).to_have_text(["Greenville for a Pause", "Saturday market table"])
+        expect(w.tid("unread-count")).to_have_count(0)
     if state in ("accepted-nearby", "admin"):
-        # In no team or project: what gets them a channel. An admin opens every channel, and has those in their
-        # list that they are in (M 4.2).
-        expect(rows).to_have_count(0)
+        # In no team or project: what gets them a channel, also once they have a DM (the prototype's Uncertain
+        # choice 27). An admin opens every channel, and has those in their list that they are in (M 4.2).
         expect(w.tid("empty")).to_contain_text("No channels yet")
         expect(w.tid("empty").get_by_role("link", name="Find a project")).to_have_attribute("href", "/projects")
         expect(w.tid("empty").get_by_role("link", name="Find a local group")).to_have_attribute("href", "/teams")
+    if state == "accepted-nearby":
+        expect(rows).to_have_count(0)
         expect(w.tid("placeholder")).to_have_count(0)
-    elif w.width == "desktop":
-        # Beside the list, until one is picked.
-        expect(w.tid("placeholder")).to_have_text("Pick a conversation")
-    else:
-        expect(w.tid("placeholder")).to_be_hidden()
+    elif state == "admin":
+        # Renee: her DMs with Laura and Hannah, below what gets her a channel.
+        expect(sections).to_have_text(["Direct messages"])
+        expect(names).to_have_text(["Laura Whitfield", "Hannah Brandt"])
+        expect(counts).to_have_count(0)
+    if state != "accepted-nearby":
+        if w.width == "desktop":
+            # Beside the list, until one is picked.
+            expect(w.tid("placeholder")).to_have_text("Pick a conversation")
+        else:
+            expect(w.tid("placeholder")).to_be_hidden()
     # No box to write in on this page: the feedback button stands on it, on a laptop at the left.
     expect(w.tid("composer")).to_have_count(0)
     expect(w.tid("feedback-button")).to_be_visible()
@@ -1701,7 +1747,7 @@ def messages(browser, width, options, shots, errors, emails):
     laura = Walk(browser, width, options, shots, errors)
     laura.sign_in(emails["active"])
     laura.goto("/messages")
-    laura.tid("row").filter(has_text="Movie night").click()
+    laura.tid("row").filter(has=laura.tid("row-name").get_by_text("Movie night", exact=True)).click()
     expect(laura.page).to_have_url(URL + movie)
     hydrated(laura.page)
     expect(laura.tid("tab-messages")).to_have_attribute("aria-current", "page")
@@ -1723,7 +1769,7 @@ def messages(browser, width, options, shots, errors, emails):
     assert "\n" in laura.tid("message-text").nth(14).inner_text()
     if desktop:
         # The list stays beside it, its row marked.
-        expect(laura.tid("row").filter(has_text="Movie night")).to_have_attribute("aria-current", "page")
+        expect(laura.tid("row").filter(has=laura.tid("row-name").get_by_text("Movie night", exact=True))).to_have_attribute("aria-current", "page")
         expect(laura.tid("back")).to_be_hidden()
         # The feedback button at the left, clear of the box (the prototype's Uncertain choice 35).
         assert laura.tid("feedback-button").bounding_box()["x"] < 100
@@ -1779,7 +1825,9 @@ def messages(browser, width, options, shots, errors, emails):
     admin.tid("send").click()
     expect(admin.tid("message")).to_have_count(5)
     expect(admin.tid("author").last).to_have_text("Renee Calloway")
-    expect(admin.tid("row")).to_have_count(0)
+    expect(admin.tid("row-name")).to_have_text(["Laura Whitfield", "Hannah Brandt"])
+    # Nothing in it counts for her: no New line, and nothing it holds is marked read (M 4.2).
+    expect(admin.tid("new-line")).to_have_count(0)
     admin.shot("admin-messages-channel")
     # A template, a vacancy and a quest nobody joins have none (asked without the page, whose console would report
     # the 404).
@@ -1808,8 +1856,10 @@ def messages(browser, width, options, shots, errors, emails):
     plain.page.goto(URL + link[link.index("/sign-in/link") :])
     plain.tid("sign-in").click()
     plain.page.goto(URL + "/messages")
-    expect(plain.tid("row")).to_have_text(["Asheville for a Pause", "Movie night", "T-shirts and stickers"])
-    plain.tid("row").filter(has_text="Movie night").click()
+    expect(plain.tid("row-name")).to_have_text(
+        ["Asheville for a Pause", "Movie night", "T-shirts and stickers", "Hannah Brandt"]
+    )
+    plain.tid("row").filter(has=plain.tid("row-name").get_by_text("Movie night", exact=True)).click()
     expect(plain.page).to_have_url(URL + movie)
     expect(plain.tid("message")).to_have_count(18)
     at_its_end(plain)
@@ -1820,7 +1870,170 @@ def messages(browser, width, options, shots, errors, emails):
     expect(plain.tid("message-text").last).to_have_text("Poster is at the printer.")
     expect(plain.tid("composer-text")).to_have_value("")
     at_its_end(plain)
+    # A DM, from her list, and a first one, which begins it (M 5).
+    plain.page.goto(URL + "/messages")
+    plain.tid("row").filter(has=plain.tid("row-name").get_by_text("Hannah Brandt", exact=True)).click()
+    expect(plain.page).to_have_url(URL + DMS["hannah"])
+    plain.tid("composer-text").fill("I’ll pick up the cardboard at 5.")
+    plain.tid("send").click()
+    expect(plain.page).to_have_url(URL + DMS["hannah"])
+    expect(plain.tid("message-text").last).to_have_text("I’ll pick up the cardboard at 5.")
+    plain.page.goto(URL + DMS["curtis"])
+    expect(plain.tid("dm-start")).to_contain_text("Curtis Odom")
+    plain.tid("composer-text").fill("Do you still have the projector from your shop?")
+    plain.tid("send").click()
+    expect(plain.page).to_have_url(URL + DMS["curtis"])
+    expect(plain.tid("message-text")).to_have_text(["Do you still have the projector from your shop?"])
+    plain.page.goto(URL + "/messages")
+    expect(plain.tid("row-name")).to_have_text(
+        ["Asheville for a Pause", "Movie night", "T-shirts and stickers", "Curtis Odom", "Hannah Brandt"]
+    )
     plain.close()
+
+    direct(browser, width, options, shots, errors, emails)
+
+
+def direct(browser, width, options, shots, errors, emails):
+    """Messages' direct messages (M 5; rule 57) and what is unread (M 7, 12), and its box as a script makes it (M 14,
+    25), on the seed as `messages` left it: Hannah's unread messages and their New line, read on one device and so on
+    the others, Priya's question answered, which Priya's list shows by itself, a DM begun, and the box's Enter, the
+    message shown while it is sent, and what was typed kept across a reload and a failed send."""
+    desktop = width == "desktop"
+    hannah = Walk(browser, width, options, shots, errors)
+    hannah.sign_in(emails["month-end"])
+    priya = Walk(browser, width, options, shots, errors)
+    priya.sign_in(emails["manager"])
+    priya.goto("/messages")
+    from_hannah = priya.tid("row").filter(has=priya.tid("row-name").get_by_text("Hannah Brandt", exact=True))
+    expect(from_hannah.get_by_test_id("row-count")).to_have_count(0)
+
+    # The Asheville group's two newest messages are unread (and so, since `messages`, are Movie night's newest and
+    # what Priya sent her): the New line stands above the first of them, and once it stood on her screen, the
+    # conversation counts as read on her other devices too (M 12).
+    hannah.goto("/messages")
+    expect(hannah.tid("unread-count")).to_have_text("3")
+    asheville = hannah.tid("row").filter(has=hannah.tid("row-name").get_by_text("Asheville for a Pause", exact=True))
+    expect(asheville.get_by_test_id("row-count")).to_have_text("2")
+    asheville.click()
+    expect(hannah.page).to_have_url(URL + CHANNELS["asheville"])
+    hydrated(hannah.page)
+    line = hannah.tid("new-line")
+    expect(line).to_have_text("New")
+    expect(line.locator("xpath=following::*[@data-testid='message-text'][1]")).to_have_text(
+        re.compile(r"^Gave the conversation guide to a customer")
+    )
+    at_its_end(hannah)
+    # The one open counts nothing: it is being read.
+    expect(hannah.tid("unread-count")).to_have_text("2")
+    if desktop:
+        expect(asheville.get_by_test_id("row-count")).to_have_count(0)
+    hannah.shot("month-end-messages-new-line")
+    other = Walk(browser, width, options, shots, errors)
+    other.sign_in(emails["month-end"])
+    other.goto("/messages")
+    mine = other.tid("row").filter(has=other.tid("row-name").get_by_text("Asheville for a Pause", exact=True))
+    for _ in range(20):
+        if mine.get_by_test_id("row-count").count() == 0:
+            break
+        other.page.wait_for_timeout(250)
+        other.goto("/messages")
+    expect(mine.get_by_test_id("row-count")).to_have_count(0)
+    expect(other.tid("unread-count")).to_have_text("2")
+    other.close()
+
+    # Priya's question (M 5): its New line; Hannah answers, by Enter on a keyboard, by the button on a phone, where
+    # Enter is a new line (the prototype's Uncertain choice 6). Priya's list shows it by itself, bold with its count.
+    hannah.goto("/messages")
+    hannah.tid("row").filter(has=hannah.tid("row-name").get_by_text("Priya Raman", exact=True)).click()
+    expect(hannah.page).to_have_url(URL + DMS["priya"])
+    hydrated(hannah.page)
+    expect(hannah.tid("dm-name")).to_have_text("Priya Raman")
+    expect(hannah.tid("dm-name")).to_have_attribute("href", re.compile(r"^/people/[\w-]+$"))
+    expect(hannah.tid("channel-line")).to_have_count(0)
+    expect(hannah.tid("new-line").locator("xpath=following::*[@data-testid='message-text'][1]")).to_have_text(
+        re.compile(r"^also, do you have a really big piece of cardboard")
+    )
+    expect(hannah.tid("composer-text")).to_have_attribute("placeholder", "Message Priya")
+    expect(hannah.tid("unread-count")).to_have_text("1")
+    box = hannah.tid("composer-text")
+    box.click()
+    box.press_sequentially("I have one from the move")
+    box.press("Shift+Enter")
+    box.press_sequentially("it’s on the porch")
+    if desktop:
+        box.press("Enter")
+    else:
+        box.press("Enter")
+        expect(box).to_have_value("I have one from the move\nit’s on the porch\n")
+        hannah.tid("send").click()
+    expect(hannah.tid("message-text").last).to_have_text("I have one from the move\nit’s on the porch")
+    expect(box).to_have_value("")
+    expect(from_hannah.get_by_test_id("row-count")).to_have_text("1", timeout=10_000)
+    expect(from_hannah.get_by_test_id("row-line")).to_have_text("Hannah: I have one from the move it’s on the porch")
+    expect(priya.tid("unread-count")).to_have_text(re.compile(r"\d"))
+    hannah.shot("month-end-messages-dm")
+
+    # What was typed is kept across a reload, as across a deploy (M 25); a send that fails puts it back with why.
+    box.fill("See you at 5")
+    hannah.page.reload()
+    hydrated(hannah.page)
+    expect(hannah.tid("composer-text")).to_have_value("See you at 5")
+    if desktop:
+        # Held back: the message stands at its end, faded, until the answer comes (M 25).
+        sending = re.compile(".*/messages/dm/.*")
+
+        def slowly(route):
+            if route.request.method == "POST":
+                hannah.page.wait_for_timeout(1500)
+            route.continue_()
+
+        hannah.page.route(sending, slowly)
+        hannah.tid("send").click()
+        expect(hannah.tid("pending")).to_contain_text("See you at 5")
+        expect(hannah.tid("composer-text")).to_have_value("")
+        expect(hannah.tid("pending")).to_have_count(0, timeout=10_000)
+        expect(hannah.tid("message-text").last).to_have_text("See you at 5")
+        hannah.page.unroute(sending)
+        # Lost on its way: back in the box, with why; sent again, it is one message.
+        hannah.page.route(sending, lambda route: route.abort() if route.request.method == "POST" else route.continue_())
+        hannah.tid("composer-text").fill("Or at 6")
+        hannah.tid("send").click()
+        expect(hannah.tid("notice")).to_have_text("Not sent: the hub couldn’t be reached. Try again.")
+        expect(hannah.tid("composer-text")).to_have_value("Or at 6")
+        hannah.page.unroute(sending)
+        hannah.tid("send").click()
+        expect(hannah.tid("message-text").last).to_have_text("Or at 6")
+        expect(hannah.tid("notice")).to_have_count(0)
+        errors[:] = [error for error in errors if "ERR_FAILED" not in error]
+    else:
+        hannah.tid("send").click()
+        expect(hannah.tid("message-text").last).to_have_text("See you at 5")
+
+    # A DM with somebody she has none with: their circle, name and town, and a first message, which begins it.
+    hannah.goto(DMS["curtis"])
+    expect(hannah.tid("dm-start")).to_contain_text("Curtis Odom")
+    expect(hannah.tid("dm-start")).to_contain_text("Black Mountain, NC")
+    expect(hannah.tid("message")).to_have_count(0)
+    hannah.shot("month-end-messages-new-dm")
+    hannah.tid("composer-text").fill("Hi Curtis! Laura says you have a projector?")
+    hannah.tid("send").click()
+    expect(hannah.tid("message-text")).to_have_text(["Hi Curtis! Laura says you have a projector?"])
+    expect(hannah.tid("dm-start")).to_have_count(0)
+    hannah.goto("/messages")
+    expect(hannah.tid("row-name").nth(3)).to_have_text("Curtis Odom")
+    # None with oneself.
+    assert priya.context.request.get(URL + DMS["priya"]).status == 404, "a DM with oneself"
+    hannah.close()
+    priya.close()
+
+    # Times by the reader's own clock (M 15): the browser's time zone, which the hub notes and words every time in.
+    west = Walk(browser, width, {**options, "timezone_id": "America/Los_Angeles"}, shots, errors)
+    west.sign_in(emails["month-end"])
+    west.goto(CHANNELS["asheville"])
+    # Priya wrote at 9:14 PM in the East, four days ago.
+    message = west.tid("message").filter(has_text="The paper has a piece today")
+    expect(message.locator("time")).to_have_text("6:14 PM", timeout=10_000)
+    west.close()
 
 
 def story(browser, width, options, shots, errors, emails):
@@ -3443,6 +3656,7 @@ def run(browser, width, options):
     seeded = json.loads(npm("seed", "--", "--json"))
     cast = seeded["cast"]
     CHANNELS.update(seeded["channels"])
+    DMS.update(seeded["dms"])
     unknown = set(PAGES) - {"*"} - {person["state"] for person in cast}
     assert not unknown, f"PAGES names states the seed has not: {unknown}"
     shots, errors = [0], []
