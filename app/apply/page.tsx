@@ -3,11 +3,11 @@ import { CheckBox, FormActions, FormCard, Note } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
 import { button, Crumb, PageHead, PrivacyLink } from '@/components/ui'
-import { AccountFoot, ANSWERS_NOTICE, ApplicationFields, WhoSees } from '@/components/way-in'
+import { AccountFoot, ApplicationFields, WhoSees } from '@/components/way-in'
 import type { Person } from '@/data/people'
 import { entersWithoutApplying, inHub } from '@/data/rules'
 import { EVENTS_URL } from '@/lib/links'
-import { hasProfile } from '@/lib/profile'
+import { answersNotice, hasProfile } from '@/lib/profile'
 import { requirePerson } from '@/lib/session'
 import { sendAnswers } from './actions'
 
@@ -22,7 +22,8 @@ import { sendAnswers } from './actions'
 // the same questions but the one on events are behind the callout on Projects, as "Tell us
 // about yourself", until they are answered (since 2026-11-29: before, the one on events too).
 //
-// A form that comes back keeps the box to commit as it was sent (`committed`).
+// A form that comes back keeps the box to commit as it was sent (`committed`), and its notice
+// names what is missing of how they heard about us where that alone is (`answersNotice`).
 export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
   const person = await requirePerson()
   const { error, committed } = await searchParams
@@ -37,7 +38,7 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
       {inside ? <PageHead title="Tell us about yourself" /> : <PageHead title="Apply to join" />}
       <FormCard
         action={sendAnswers}
-        notice={error ? ANSWERS_NOTICE : undefined}
+        notice={error ? answersNotice(person, !inside) : undefined}
         testId="application"
       >
         <ApplicationFields person={person} application={!inside} />
