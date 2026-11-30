@@ -45,14 +45,15 @@ async function goBack(formData: FormData): Promise<void> {
 export type SendState = { refused: 'ended' | 'gone' | 'minute' | 'day'; text: string } | null
 
 /**
- * Send, of a conversation's box or a thread's (components/messages/composer.tsx): the message
- * is written by rule 56 into a channel (`channel`, its group's id), in reply to its message
- * `thread` where the box is a thread's, and then into the channel too where `also` is ticked,
- * or linked to its project's `task`, mentioning whom the box's suggestions put in (`mention`,
- * each by id: M 9); or by rule 57 into a DM (`dm`, the other person's id), with the card its
- * address named (`about`, a team's or project's id, or `feedback`: M 10). Under the id its box
- * made (`key`; M 14); data/messages.ts tells whoever has it on a page. An empty box sends
- * nothing.
+ * Send, of a conversation's box or a thread's (components/messages/composer.tsx), or of a task's
+ * discussion on its page: the message is written by rule 56 into a channel (`channel`, its
+ * group's id), in reply to its message `thread` where the box is a thread's, and then into the
+ * channel too where `also` is ticked, or linked to its project's `task`, mentioning whom the
+ * box's suggestions put in (`mention`, each by id: M 9); or by rule 57 into a DM (`dm`, the
+ * other person's id), with the card its address named (`about`, a team's or project's id, or
+ * `feedback`: M 10). Under the id its box made (`key`; M 14); data/messages.ts tells whoever
+ * has it on a page. An empty box sends nothing. Without scripts the page comes back: the
+ * conversation's, or the one the form names (`back`).
  */
 export async function send(_: SendState, formData: FormData): Promise<SendState> {
   const person = await requireInHub()
@@ -77,7 +78,17 @@ export async function send(_: SendState, formData: FormData): Promise<SendState>
     revalidatePath('/', 'layout')
   }
   if (!(await inPlace())) {
-    redirect(dm ? dmPath(dm) : thread ? threadPath(channel, thread) : channelPath(channel))
+    // From a task's page, back there (`back`); else to the conversation's own.
+    const back = formData.get('back')
+    redirect(
+      back
+        ? pageAfterSignIn(oneLine(back))
+        : dm
+          ? dmPath(dm)
+          : thread
+            ? threadPath(channel, thread)
+            : channelPath(channel),
+    )
   }
   return null
 }

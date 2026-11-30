@@ -6,6 +6,7 @@ import type {
   Card,
   ChannelPage,
   ConversationList,
+  Discussion,
   DmPage,
   Preview,
   Row,
@@ -42,7 +43,7 @@ import { timeZoneOf } from '@/lib/map'
 import { partsOf, QUICK_REACTIONS } from '@/lib/messages'
 import { ZONE_COOKIE, zoneIn } from '@/lib/zone'
 import { EmailChoices } from '../email-settings'
-import { FeedbackButton } from '../feedback'
+import { AskTheTeam, FeedbackButton } from '../feedback'
 import { PrivacyLink } from '../hub-frame'
 import { Icon, type IconName } from '../icon'
 import { button, quietAction, Stamp, textLink } from '../ui'
@@ -238,7 +239,7 @@ export function MessagesView({
       )}
       <LiveSignal open={channel?.channel.id ?? null} renderedAt={now.getTime()} />
       <ZoneNote zone={zone} />
-      <FeedbackButton messages offPhone={open !== null} />
+      <FeedbackButton messages offPhone={open !== null} messaging />
     </div>
   )
 }
@@ -407,7 +408,11 @@ function ConversationRow({
   )
 }
 
-/** Messages for whoever is in no team or project: what gets them a channel. */
+/**
+ * Messages for whoever is in no team or project (the prototype's Spec 17; screens 13 to 15): what
+ * gets them a channel, and "Ask the PFP team", which opens Help & feedback with Question picked,
+ * also once they have a DM (its Uncertain choice 27).
+ */
 function NoChannels() {
   return (
     <div className="px-4 pt-3 lg:px-5" data-testid="empty">
@@ -424,6 +429,10 @@ function NoChannels() {
             Find a local group
           </Link>
         </div>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 panel p-5 sm:p-6">
+        <p className="min-w-0 flex-1 basis-48 font-bold">A question about anything?</p>
+        <AskTheTeam />
       </div>
     </div>
   )
@@ -454,7 +463,7 @@ type Places = {
 }
 
 /** A channel's places, of its group, and of the channel's page as its address has it. */
-function placesOf(channel: ChannelPage, from: string | null): Places {
+function placesOf(channel: Pick<ChannelPage, 'id' | 'kind' | 'slug'>, from: string | null): Places {
   return {
     thread: (firstId) => threadPath(channel.id, firstId, from),
     task: (number) => stepPath(channel, number),
@@ -643,6 +652,127 @@ function ThreadPane({
         />
       )}
     </Conversation>
+  )
+}
+
+/**
+ * A task's discussion on its page (M 8, 31; the prototype's Spec 8 and 15, its Uncertain
+ * choices 15 to 17; screens 20 and 21), for whoever opens its project's channel: a blue bar at
+ * the page's foot, "Discussion (n)", with how many of it the reader has not read where they
+ * follow it, which opens the thread as the channel's pane has it, without the task's name above
+ * its first message, which the page names; the box to reply, with "Also send to" the channel,
+ * or, of a task that has none yet, to begin it; and "Open in channel". A `<details>`, closed
+ * until it is opened, which opens without scripts too, and stands open at the address that
+ * names it (`open`: `here`, where its forms lead back to without scripts). Its messages stand in
+ * the page (`inline`): what the window shows of them is read. The page keeps the signal's
+ * connection (M 24), and renders anew where something changed in its channel.
+ */
+export function TaskDiscussion({
+  discussion,
+  task,
+  person,
+  now,
+  zone,
+  here,
+  open,
+  edit,
+}: {
+  discussion: Discussion
+  task: { id: string }
+  person: Person
+  now: Date
+  zone: string
+  /** The task's page with its discussion open, as its address names it. */
+  here: string
+  open: boolean
+  /** The message the page has open to edit, by its id (`editPath`). */
+  edit: string | null
+}) {
+  const { channel, thread, count, unread } = discussion
+  const places = placesOf(channel, null)
+  const acts = actsOf(channel, person, here, edit)
+  const box = thread ? threadPath(channel.id, thread.first.id) : here
+  return (
+    <>
+      <details
+        id="discussion"
+        open={open}
+        // A group of its own: a message's bar shows while the pointer is on the message (`group`), not on the discussion.
+        className="group/discussion mt-8 rounded-box border border-blue bg-paper"
+        data-testid="discussion"
+      >
+        <summary
+          className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-3 text-[17px] font-bold text-blue [&::-webkit-details-marker]:hidden"
+          data-testid="discussion-toggle"
+        >
+          <Icon name="message" className="text-lg" />
+          <span data-testid="discussion-count">Discussion ({count})</span>
+          {unread > 0 && (
+            <span className="text-sm text-red" data-testid="discussion-new">
+              {unread} new
+            </span>
+          )}
+          <Icon name="down" className="ml-auto group-open/discussion:rotate-180" />
+        </summary>
+        <div className="border-t border-line pt-1">
+          <Conversation
+            readUpTo={thread?.readUpTo?.getTime() ?? null}
+            newest={thread?.replies.at(-1)?.id ?? thread?.first.id ?? null}
+            thread
+            inline
+          >
+            <div className="pb-2" data-pane data-testid="thread">
+              {thread && (
+                <MessageRun
+                  messages={[thread.first, ...thread.replies]}
+                  counts={thread.readUpTo !== null}
+                  person={person}
+                  now={now}
+                  zone={zone}
+                  places={places}
+                  acts={acts}
+                  inThread
+                  onTask
+                />
+              )}
+              <PendingMessages name={person.name} />
+            </div>
+            {channel.ended ? (
+              <ClosedLine testId="channel-ended">This project has ended.</ClosedLine>
+            ) : (
+              <Composer
+                to={
+                  thread
+                    ? { channel: channel.id, thread: thread.first.id }
+                    : { channel: channel.id, task: task.id }
+                }
+                path={box}
+                back={here}
+                placeholder={thread ? 'Reply' : 'Write about this task'}
+                sentAs={crypto.randomUUID()}
+                alsoTo={thread ? channel.name : undefined}
+                mentionable={channel.mentionable}
+                everyone={channel.manages ? channel.people : null}
+              />
+            )}
+            {thread && (
+              <p className="px-4 pb-3.5 text-[15px]">
+                <Link
+                  href={threadPath(channel.id, thread.first.id)}
+                  className={textLink}
+                  data-testid="open-in-channel"
+                >
+                  Open in channel
+                </Link>
+              </p>
+            )}
+          </Conversation>
+        </div>
+      </details>
+      <LiveSignal open={channel.id} renderedAt={now.getTime()} />
+      {/* A fresh render as the page opens would throw away a form of the page sent meanwhile. */}
+      <ZoneNote zone={zone} again={false} />
+    </>
   )
 }
 
@@ -927,6 +1057,7 @@ function MessageRun({
   places,
   acts,
   inThread = false,
+  onTask = false,
 }: {
   messages: ShownMessage[]
   counts: boolean
@@ -936,6 +1067,8 @@ function MessageRun({
   places: Places | null
   acts: Acts
   inThread?: boolean
+  /** A task's discussion on its page, its first message among them (`MessageItem`). */
+  onTask?: boolean
 }) {
   const today = dayIn(now, zone)
   let others: ShownMessage | null = null
@@ -979,6 +1112,7 @@ function MessageRun({
           places={places}
           acts={acts}
           inThread={inThread}
+          onTask={onTask}
         />
       </Fragment>
     )
@@ -1175,7 +1309,12 @@ function HubLineItem({
 }
 
 /** What the reader may do in a channel's panes (rule 58): where it runs they write there. */
-function actsOf(channel: ChannelPage, person: Person, here: string, edit: string | null): Acts {
+function actsOf(
+  channel: Pick<ChannelPage, 'ended' | 'manages'>,
+  person: Person,
+  here: string,
+  edit: string | null,
+): Acts {
   return {
     me: person.id,
     writes: !channel.ended,
@@ -1214,6 +1353,7 @@ function MessageItem({
   acts,
   inThread = false,
   first = false,
+  onTask = false,
 }: {
   message: ShownMessage
   follows: boolean
@@ -1224,13 +1364,16 @@ function MessageItem({
   inThread?: boolean
   /** In a thread's pane, its first message. */
   first?: boolean
+  /** On its task's page, where the page names the task: the first message has no head. */
+  onTask?: boolean
 }) {
-  const { author, task, repliedTo, replies, card } = message
+  const { author, repliedTo, replies, card } = message
+  const task = onTask ? null : message.task
   const thread = places && !inThread ? places.thread(repliedTo?.id ?? message.id) : null
   if (message.line) {
     // The line of a task past its day begins the task's thread where it had none (M 11): in the
     // channel, where nothing else of a thread stands, and as a thread's pane's first.
-    const begins = message.line.kind === 'overdue' && (!inThread || first)
+    const begins = message.line.kind === 'overdue' && (!inThread || first) && !onTask
     return (
       <HubLineItem
         message={message}

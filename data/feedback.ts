@@ -1,7 +1,7 @@
 import { FEEDBACK_PER_DAY, type FeedbackContent } from '@/lib/feedback'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { isAdmin } from './rules'
+import { isAdmin, writesTo } from './rules'
 
 // The feedback button (rule 18): anyone signed in sends, in the hub or before it (the project
 // ",create hub v2", Spec 6); admins alone read it, and since 2026-11-29 resolve it, which keeps
@@ -32,14 +32,16 @@ const SHOWN = {
   page: true,
   createdAt: true,
   resolvedAt: true,
-  user: { select: { id: true, name: true, email: true } },
+  user: { select: { id: true, name: true, email: true, standing: true, isAdmin: true } },
   resolvedBy: { select: { name: true, email: true } },
 } as const
 
 /**
  * Rule 18: every feedback, with who sent it: what is open, newest first, and what an admin
  * resolved, the last resolved first, with who resolved it (nobody on what was resolved before
- * that was recorded, or by an account deleted since). Null for anybody but admins.
+ * that was recorded, or by an account deleted since), and whether the admin answers it in a
+ * DM with its writer (`dm`: both have messaging, rule 62; "Reply in a DM"). Null for anybody
+ * but admins.
  */
 export async function listFeedback(person: Person) {
   if (!isAdmin(person)) return null
@@ -55,7 +57,9 @@ export async function listFeedback(person: Person) {
       select: SHOWN,
     }),
   ])
-  return { open, resolved }
+  const answered = (list: typeof open) =>
+    list.map((one) => ({ ...one, dm: writesTo(person, one.user) }))
+  return { open: answered(open), resolved: answered(resolved) }
 }
 
 /**

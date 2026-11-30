@@ -3,8 +3,9 @@
 // a whole sign-in, the way into the hub (the application, an admin's Accept, a direct link),
 // an admin filling the hub through Manage and a visit to it (a quest that anybody joins, a
 // step marked done, Get started), and Messages with its switch at some (a message sent, and
-// the signal that tells another page of it, a DM, a reply in a thread, a reaction, an edit and a
-// deletion) are run against it over HTTP, as a browser without JavaScript would. Needs Docker and Node, nothing installed.
+// the signal that tells another page of it, "Open channel" and the tab's count on a project's
+// page, a DM, a reply in a thread, a reaction, an edit and a deletion) are run against it over
+// HTTP, as a browser without JavaScript would. Needs Docker and Node, nothing installed.
 // Every item ends with this passing (CLAUDE.md, rule 7).
 import { execFileSync, spawnSync } from 'node:child_process'
 
@@ -1022,6 +1023,17 @@ async function main() {
     'then that something changed, the moment somebody else writes there',
     then === 'event: changed\ndata:\n\n',
     then,
+  )
+  // The pages around Messages (the vault's project ",implement messaging in the hub", Spec 31):
+  // the project's page offers its channel to whoever has messaging and is in it, and nothing
+  // of it to whoever has none; the tab's count stands on every page.
+  const around = (await pageAs('/projects/social-media', second)).html
+  check(
+    'a project’s page offers its channel to whoever is in it and has messaging, and the tab counts what is unread there too',
+    around.includes('data-testid="open-channel"') &&
+      around.includes(`href="${channelPath}"`) &&
+      around.includes('data-testid="unread-count"') &&
+      !(await page('/projects/social-media')).html.includes('data-testid="open-channel"'),
   )
   const rendered = await fetch(`${base}${livePath}&since=1`, { headers: { cookie: second } })
   const renderedWords = rendered.body.getReader()

@@ -470,12 +470,12 @@ describe('the seed', () => {
       orderBy: { createdAt: 'desc' },
     })
     expect(new Set(feedback.map(({ kind }) => kind))).toEqual(
-      new Set(['question', 'problem', 'other', null]),
+      new Set(['question', 'problem', 'report', 'other', null]),
     )
     // Of every kind among what is open; and two an admin resolved (rule 18), one of them by
     // answering it in a DM (the messaging prototype's Uncertain choice 36).
     const open = feedback.filter(({ resolvedAt }) => !resolvedAt)
-    expect(new Set(open.map(({ kind }) => kind)).size).toBe(4)
+    expect(new Set(open.map(({ kind }) => kind)).size).toBe(5)
     expect(feedback.filter(({ resolvedAt }) => resolvedAt)).toMatchObject([
       { resolvedBy: { isAdmin: true } },
       { resolvedBy: { isAdmin: true }, user: { email: emailOf('hannah') } },

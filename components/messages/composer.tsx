@@ -71,15 +71,19 @@ function keep(path: string, text: string) {
 
 /**
  * `to`: the conversation, as its form names it to the action, a channel by its group's id,
- * with its thread's first message in a thread's box, or a DM by the other person's; `path`, its
- * page's address. `sentAs`: the id the page made for a message sent without scripts. `alsoTo`:
- * of a thread's box, the channel's name. `tasks`: of a project's channel, its tasks.
- * `mentionable`: of a channel, whom an @ offers; `everyone`: how many `@channel` reaches, where
- * the reader may write it. `about`: of a DM, the card its next message carries.
+ * with its thread's first message in a thread's box, or the task whose discussion its message
+ * begins in the box of a task's page that has none yet, or a DM by the other person's; `path`,
+ * the address its draft is kept by, its page's. `back`: where a form sent without scripts
+ * leads back to, where that is not the conversation's own page (a task's). `sentAs`: the id
+ * the page made for a message sent without scripts. `alsoTo`: of a thread's box, the channel's
+ * name. `tasks`: of a project's channel, its tasks. `mentionable`: of a channel, whom an @
+ * offers; `everyone`: how many `@channel` reaches, where the reader may write it. `about`: of a
+ * DM, the card its next message carries.
  */
 export function Composer({
   to,
   path,
+  back,
   placeholder,
   sentAs,
   alsoTo,
@@ -88,8 +92,9 @@ export function Composer({
   everyone = null,
   about = null,
 }: {
-  to: { channel: string; thread?: string } | { dm: string }
+  to: { channel: string; thread?: string; task?: string } | { dm: string }
   path: string
+  back?: string
   placeholder: string
   sentAs: string
   alsoTo?: string
@@ -217,11 +222,13 @@ export function Composer({
         <>
           <input type="hidden" name="channel" value={to.channel} />
           {to.thread && <input type="hidden" name="thread" value={to.thread} />}
+          {to.task && <input type="hidden" name="task" value={to.task} />}
         </>
       ) : (
         <input type="hidden" name="dm" value={to.dm} />
       )}
       <input type="hidden" name="key" value={sentAs} />
+      {back && <input type="hidden" name="back" value={back} />}
       {mentions.map((id) => (
         <input key={id} type="hidden" name="mention" value={id} />
       ))}

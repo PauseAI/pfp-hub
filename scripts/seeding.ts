@@ -648,7 +648,9 @@ export async function seed(): Promise<void> {
   })
 
   // Feedback (/feedback, for admins): one of each kind, one of them from an applicant, one
-  // sent before the form asked its kind (Spec 21.1), and one the admin resolved (rule 18).
+  // sent before the form asked its kind (Spec 21.1), and one the admin resolved (rule 18); a
+  // report of somebody (since 2026-11-30: messaging has no "Report" of its own), and all but
+  // the applicant's answered with "Reply in a DM" where the admin has messaging.
   await prisma.feedback.createMany({
     data: [
       {
@@ -671,6 +673,13 @@ export async function seed(): Promise<void> {
         text: 'Could Movie night have a list of films that went over well with other groups?',
         page: '/projects/movie-night',
         createdAt: ago(2),
+      },
+      {
+        userId: people.tasha,
+        kind: 'report',
+        text: 'Someone from another group keeps sending me links to his podcast. Five times since Friday, and I asked him to stop on Saturday.',
+        page: '/messages',
+        createdAt: ago(3),
       },
       {
         userId: people.walt,

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
 import { hubToday } from '@/lib/days'
 import { inCommunity, listGroups } from './groups'
@@ -648,7 +648,7 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
     expect(await results(inTeam, 'newsletter')).toEqual([null])
   })
 
-  it('shows a quest’s steps with their how-tos, and no list of members', async () => {
+  it('shows a quest’s steps with their how-tos, and its members to whoever has messaging alone', async () => {
     await prisma.step.create({
       data: {
         groupId: quest.id,
@@ -658,11 +658,16 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
       },
     })
     expect(await getProject(stranger, 'meet')).toMatchObject({
-      members: null,
+      members: [],
       steps: [
         { title: 'Read', body: 'How to: [a doc](https://example.org)', done: false, report: null },
       ],
     })
+    // Without messaging, as before 2026-11-30 (the vault's project ",implement messaging in the
+    // hub", Spec 2.3 and 34; data/messages.test.ts, rule 62, says who stands there).
+    vi.stubEnv('MESSAGING', 'off')
+    expect((await getProject(stranger, 'meet'))?.members).toBeNull()
+    vi.unstubAllEnvs()
   })
 
   it('gives a member the Discord channel: its own where it is listed, else its team’s', async () => {

@@ -629,6 +629,9 @@ enum FeedbackKind {
   question
   /// A bug, or something that doesn't work as it should.
   problem
+  /// Somebody to report, such as for what they wrote in Messages, which has no report of its
+  /// own (the vault's project ",implement messaging in the hub", Spec 31; since 2026-11-30).
+  report
   other
 
   @@map("feedback_kind")

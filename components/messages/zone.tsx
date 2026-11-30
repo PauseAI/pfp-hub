@@ -8,8 +8,12 @@ import { ZONE_COOKIE } from '@/lib/zone'
 // lib/zone.ts): the browser's own, noted in a cookie as the theme is, which the server words
 // every time in. A page worded in another asks once to be worded again.
 
-/** `zone`: the time zone the server worded this page's times in. */
-export function ZoneNote({ zone }: { zone: string }) {
+/**
+ * `zone`: the time zone the server worded this page's times in. `again`: the page asks to be
+ * worded again at once, as Messages does; a page whose own forms a fresh render could meet
+ * halfway (a task's, with its discussion) notes it for its next render alone.
+ */
+export function ZoneNote({ zone, again = true }: { zone: string; again?: boolean }) {
   const router = useRouter()
   useEffect(() => {
     const own = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -22,7 +26,7 @@ export function ZoneNote({ zone }: { zone: string }) {
     document.cookie = `${ZONE_COOKIE}=${own}; path=/; max-age=31536000; samesite=lax`
     // Noted already, and worded in another all the same: the server knows no such zone, and
     // asking again would change nothing.
-    if (noted !== own) router.refresh()
-  }, [zone, router])
+    if (again && noted !== own) router.refresh()
+  }, [zone, again, router])
   return null
 }

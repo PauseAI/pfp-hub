@@ -19,13 +19,16 @@ import {
   canManage,
   FOR_COMMUNITIES,
   FOR_EVERYONE,
+  hasMessaging,
   IN_COMMUNITY,
+  IN_HUB,
   inHub,
   isAdmin,
   MANAGED,
   managedBy,
   statusIn,
   visibleTo,
+  writesTo,
 } from './rules'
 
 // Projects (the project ",create hub v2", Spec 12 and 14; P 14 to 16; rules 29 to 37 of
@@ -313,10 +316,13 @@ export type ProjectPage = Omit<ProjectCard, 'steps'> &
     steps: ProjectStep[]
     tasks: ProjectTask[]
     /**
-     * A collab's members, by name; null for a quest, whose members go through it alone, and
-     * for a template, which nobody is in (rule 30).
+     * Its members, by name (rule 31): a collab's, and a quest's who are in the hub for whoever
+     * has messaging (rule 62; the vault's project ",implement messaging in the hub", Spec 2.3);
+     * null for any other quest, whose members go through it alone, for a quest nobody joins,
+     * which has no members, and for a template, which nobody is in (rule 30). `messaging`:
+     * "Message" stands beside them (rule 62).
      */
-    members: { id: string; name: string }[] | null
+    members: { id: string; name: string; messaging: boolean }[] | null
     /**
      * Null unless the person is a member or manages it (rule 31), and of a template, which
      * keeps nothing for members (since 2026-11-29).
@@ -391,14 +397,23 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
   const inTeam = team !== null && team.memberships.length > 0
   const takes = row.enrolls === null && !row.ended && !template && !isMember
   const stands = !row.listed && team === null && row.enrolls === null && !template && !row.ended
-  const members =
-    row.kind === 'collab' && !template
-      ? await prisma.membership.findMany({
-          where: { groupId: row.id, status: 'member' },
-          orderBy: { user: { name: 'asc' } },
-          select: { user: { select: { id: true, name: true } } },
-        })
-      : null
+  // A quest's members who are in the hub, for whoever has messaging (M 2.3, 34): what people
+  // outside the hub show stays as it was.
+  const lists =
+    !template && (row.kind === 'collab' || (row.enrolls === null && hasMessaging(person)))
+  const members = lists
+    ? await prisma.membership.findMany({
+        where: {
+          groupId: row.id,
+          status: 'member',
+          ...(row.kind === 'collab' ? {} : { user: IN_HUB }),
+        },
+        orderBy: { user: { name: 'asc' } },
+        select: {
+          user: { select: { id: true, name: true, standing: true, isAdmin: true, email: true } },
+        },
+      })
+    : null
   let way: ProjectPage['way'] = null
   if (takes && person.isAdmin && row.byApplication) way = 'admin'
   else if (takes && membership === null && !row.hidden) {
@@ -424,7 +439,13 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
     task: own[0]?.title ?? null,
     mine: membership !== null || leadId === person.id || creatorId === person.id || own.length > 0,
     waiting: manages ? ((await countWaiting([row.id])).get(row.id) ?? 0) : null,
-    members: members && members.map(({ user }) => user),
+    members:
+      members &&
+      members.map(({ user }) => ({
+        id: user.id,
+        name: user.name,
+        messaging: writesTo(person, user),
+      })),
     instructions: !template && (isMember || manages) ? instructions : null,
     discord: !joined
       ? null

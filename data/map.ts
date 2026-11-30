@@ -127,7 +127,7 @@ export type MapEvent = {
  */
 export type MapPerson = Pick<
   PersonRow,
-  'id' | 'name' | 'standing' | 'isAdmin' | 'leads' | 'interests' | 'hours'
+  'id' | 'name' | 'standing' | 'isAdmin' | 'leads' | 'interests' | 'hours' | 'messaging'
 > & {
   /** "Asheville, NC". */
   town: string | null
@@ -406,11 +406,11 @@ export async function getMap(
   // ZIP code too; none without a spot of their own. The viewer is 0 miles from their own.
   const personFrom = (from: Spot | null) =>
     function row({ one, spot }: Member): MapPerson {
-      const { id, name, standing, isAdmin, leads, interests, hours } = one
+      const { id, name, standing, isAdmin, leads, interests, hours, messaging } = one
       const you = id === person.id
       const miles = spot && from ? personMiles([from.lat, from.lon], one.zip) : null
       return {
-        ...{ id, name, standing, isAdmin, leads, interests, hours },
+        ...{ id, name, standing, isAdmin, leads, interests, hours, messaging },
         town: placeOf(one),
         miles: you && from === own && spot ? 0 : miles,
         you,

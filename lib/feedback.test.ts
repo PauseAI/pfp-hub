@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readFeedback } from './feedback'
+import { kindsFor, readFeedback } from './feedback'
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData()
@@ -35,9 +35,19 @@ describe('readFeedback', () => {
     for (const kind of ['', 'praise', 'toString', 'Question']) {
       expect(readFeedback(form({ kind, text: 'Hi', page: '/' })), kind).toBeNull()
     }
-    for (const kind of ['question', 'problem', 'other']) {
+    for (const kind of ['question', 'problem', 'report', 'other']) {
       expect(readFeedback(form({ kind, text: 'Hi', page: '/' }))?.kind).toBe(kind)
     }
+  })
+
+  it('offers "Report someone" to whoever has messaging, and the kinds of before to anybody else (M 31, 34)', () => {
+    expect(kindsFor(true)).toEqual([
+      ['question', 'Question'],
+      ['problem', 'Bug or problem'],
+      ['report', 'Report someone'],
+      ['other', 'Other feedback'],
+    ])
+    expect(kindsFor(false).map(([kind]) => kind)).toEqual(['question', 'problem', 'other'])
   })
 
   it('stores anything but a path of the hub as the main page', () => {

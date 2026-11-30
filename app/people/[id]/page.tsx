@@ -4,10 +4,12 @@ import type { ReactNode } from 'react'
 import { inkLink } from '@/components/hub-application'
 import { HubFrame } from '@/components/hub-frame'
 import { ProfileView } from '@/components/profile'
+import { Icon } from '@/components/icon'
 import { button, Crumb, quietAction } from '@/components/ui'
 import { canTakeOut } from '@/data/hub'
 import { getProfile, type Outside } from '@/data/profiles'
 import { hubToday } from '@/lib/days'
+import { dmPath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { personMiles, pointOfZip } from '@/lib/zip'
 import { takeOutOfHub } from './actions'
@@ -18,7 +20,9 @@ import { takeOutOfHub } from './actions'
 // 6; any other is not found. For admins it shows the email address, where somebody outside the
 // hub stands (on no list but the admins' of what waits, they are found nowhere else), and has
 // "Take out of the hub" at its foot (Spec 10; rule 27), which opens the button that does it:
-// not on an admin's or a lead's profile.
+// not on an admin's or a lead's profile. With messaging, "Message" beside the name, the DM with
+// them, where they have it too (the vault's project ",implement messaging in the hub", Spec 31;
+// its prototype's Spec 16, screen 23; data/rules.ts, rule 62).
 export default async function ProfilePage({ params, searchParams }: PageProps<'/people/[id]'>) {
   const person = await requireInHub()
   const { id } = await params
@@ -37,6 +41,17 @@ export default async function ProfilePage({ params, searchParams }: PageProps<'/
         own={false}
         miles={miles}
         today={hubToday()}
+        action={
+          profile.messaging && (
+            <Link
+              href={dmPath(profile.id)}
+              className={`${button.secondary} min-w-[150px]`}
+              data-testid="message-person"
+            >
+              <Icon name="message" /> Message
+            </Link>
+          )
+        }
         notice={
           out ? (
             <p

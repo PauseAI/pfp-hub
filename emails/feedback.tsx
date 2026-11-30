@@ -14,6 +14,10 @@ const SAID: Record<FeedbackKind, { subject: string; line: string }> = {
     subject: 'New bug or problem in the hub',
     line: 'Someone reported a bug or problem in the hub.',
   },
+  report: {
+    subject: 'New report of someone in the hub',
+    line: 'Someone reported a person through the hub.',
+  },
   other: { subject: 'New feedback in the hub', line: 'Someone sent feedback through the hub.' },
 }
 

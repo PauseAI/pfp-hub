@@ -16,13 +16,28 @@ const PATH = /^\/(?![/\\])[\w\-.~%/]*$/
 
 /**
  * What kind of feedback it is (the project ",create hub v2", Spec 21.1), in the form's order,
- * as the form, /feedback and the admins' email name it.
+ * as the form, /feedback and the admins' email name it. "Report someone" (the vault's project
+ * ",implement messaging in the hub", Spec 31; its prototype's Spec 18, since 2026-11-30) is
+ * where a message is reported, which has no "Report" of its own: the form offers it to whoever
+ * has messaging (`kindsFor`).
  */
 export const FEEDBACK_KINDS = {
   question: 'Question',
   problem: 'Bug or problem',
+  report: 'Report someone',
   other: 'Other feedback',
 } as const satisfies Record<FeedbackKind, string>
+
+/**
+ * The kinds the form offers: with messaging all four, without it the three it had before (the
+ * vault's project ",implement messaging in the hub", Spec 34: with the switch off every page is
+ * as it was).
+ */
+export function kindsFor(messaging: boolean): [FeedbackKind, string][] {
+  return (Object.entries(FEEDBACK_KINDS) as [FeedbackKind, string][]).filter(
+    ([kind]) => messaging || kind !== 'report',
+  )
+}
 
 export type FeedbackContent = { kind: FeedbackKind; text: string; page: string }
 

@@ -5,15 +5,20 @@ import { requireInHub } from '@/lib/session'
 
 // A quest's step's page, or a collab's task's (components/step-view.tsx): its number among
 // them, from 1. A template's are below /templates/ (lib/project-page.ts), where this leads. A
-// report or a result that was not saved comes back to it (`?kept=`, lib/kept.ts).
+// report or a result that was not saved comes back to it (`?kept=`, lib/kept.ts). A task's
+// discussion stands open at `?discussion`, where its forms lead back to without scripts, and
+// with `edit` a message of it open to edit (the vault's project ",implement messaging in the
+// hub", Spec 8, 22 and 31).
 export default async function StepPage({
   params,
   searchParams,
 }: PageProps<'/projects/[slug]/[step]'>) {
+  // Before anything is read: what is written from here on, the signal tells.
+  const now = new Date()
   const person = await requireInHub()
   const { slug, step } = await params
   const project = await projectAt(person, slug, 'projects', `/${encodeURIComponent(step)}`)
-  const { discord, kept } = await searchParams
+  const { discord, kept, discussion, edit } = await searchParams
   return (
     <StepView
       person={person}
@@ -21,6 +26,9 @@ export default async function StepPage({
       number={step}
       discord={discord}
       kept={keptFor(person, kept)}
+      now={now}
+      discussion={discussion !== undefined}
+      edit={typeof edit === 'string' ? edit : null}
     />
   )
 }

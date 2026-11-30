@@ -72,14 +72,18 @@ import {
 } from './memberships'
 import { getMap } from './map'
 import {
+  countUnread,
   getChannel,
   deleteMessage,
   editMessage,
+  getDiscussion,
   getDm,
   getEmailSettings,
   getThread,
+  groupMessaging,
   listConversations,
   listEmailSettings,
+  listTaskTalks,
   listWatched,
   markRead,
   noteDone,
@@ -441,6 +445,15 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     },
     setEmailSetting: (person) => setEmailSetting(person, { channel: group.id }, 'rest', 'never'),
     readEmail: (person) => readEmail(person, 'their-email'),
+    // What the hub's other pages show of it (rule 62): of the group they lead, of the collab they
+    // created and of their task there, and the tab's count.
+    groupMessaging: (person) => groupMessaging(person, group.id),
+    listTaskTalks: async (person) => {
+      const theirs = await prisma.group.findUniqueOrThrow({ where: { slug: 'theirs' } })
+      return listTaskTalks(person, theirs.id)
+    },
+    getDiscussion: (person) => getDiscussion(person, ownTaskId),
+    countUnread: (person) => countUnread(person),
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
   // answers until they are sent (9), the feedback button (18), the way in (23 to 25), and the

@@ -142,8 +142,10 @@ PAGES = {
         "/projects/movie-night/1",
         "/projects/movie-night/4",
         "/projects/movie-night/tasks",
+        "/projects/meet-your-representative",
         "/teams",
         "/teams/asheville",
+        "/teams/greenville",
         "/map/you",
         "/map/groups/asheville",
         "/map/nc-11",
@@ -193,6 +195,8 @@ PAGES = {
     ],
     "month-end": [
         "/messages",
+        "/projects/movie-night",
+        "/projects/movie-night/3",
         "/projects/t-shirts-and-stickers",
         "/projects/t-shirts-and-stickers/apply",
         "/teams/asheville",
@@ -312,13 +316,21 @@ def checks(w, state, path):
         # Spec 6: deleting one's account keeps one on the newsletter, which has its own way out.
         expect(w.tid("delete-newsletter")).to_contain_text("You stay on our newsletter")
     if state == "admin" and path == "/feedback":
-        # Spec 21.1: what kind each is, but on what was sent before the form asked; an applicant's among them. What an
-        # admin resolved stands below, folded (rule 18): Hannah's question among it, which Renee answered in a DM.
+        # Spec 21.1: what kind each is, but on what was sent before the form asked; an applicant's among them, and a
+        # report of somebody (M 31). What an admin resolved stands below, folded (rule 18): Hannah's question among it,
+        # which Renee answered in a DM. "Reply in a DM" on each whose writer has messaging: not the applicant's (M 31.2).
         open_ = w.tid("open-feedback").get_by_test_id("feedback-item")
-        expect(open_).to_have_count(4)
-        expect(open_.get_by_test_id("feedback-kind")).to_have_text(["Question", "Bug or problem", "Other feedback"])
+        expect(open_).to_have_count(5)
+        expect(open_.get_by_test_id("feedback-kind")).to_have_text(
+            ["Question", "Bug or problem", "Other feedback", "Report someone"]
+        )
         expect(open_.first).to_contain_text("Theo Lindgren")
-        expect(open_.get_by_test_id("resolve")).to_have_count(4)
+        expect(open_.get_by_test_id("resolve")).to_have_count(5)
+        expect(open_.first.get_by_test_id("reply-in-dm")).to_have_count(0)
+        expect(open_.get_by_test_id("reply-in-dm")).to_have_count(4)
+        expect(open_.nth(1).get_by_test_id("reply-in-dm")).to_have_attribute(
+            "href", re.compile("^" + re.escape(DMS["curtis"]) + r"\?feedback=")
+        )
         resolved = w.tid("resolved-feedback").get_by_test_id("feedback-item")
         expect(resolved).to_have_count(2)
         expect(resolved.get_by_test_id("resolved-on")).to_contain_text(["by Renee Calloway", "by Renee Calloway"])
@@ -337,6 +349,7 @@ def checks(w, state, path):
     # Messaging (rule 55): whoever is in the hub has the Messages tab, the last of five, on every page.
     expect(w.tid("tab-messages")).to_have_count(0 if state in OUTSIDE else 1)
     messages_checks(w, state, path)
+    around_checks(w, state, path)
     projects_checks(w, state, path)
     teams_checks(w, state, path)
     manage_checks(w, state, path)
@@ -551,6 +564,72 @@ def messages_checks(w, state, path):
     assert w.page.evaluate("document.documentElement.scrollHeight <= innerHeight"), "Messages is taller than the window"
 
 
+def around_checks(w, state, path):
+    """The pages around Messages (the vault's project ",implement messaging in the hub", Spec 31 and 2.3; its prototype's
+    Spec 14 to 18, screens 13 to 27), as the seed's people meet them: "Open channel" and "Ask a question" on a team's and
+    a project's page, a list of tasks with how many messages each discussion has, a task's discussion at its page's foot,
+    "Message" beside a person, a quest's members, "Ask the PFP team", and the tab's count on every page."""
+    if state not in OUTSIDE:
+        # Whoever has messaging, everyone here: "Help & feedback", the speech bubble being Messages' (Uncertain choice 35).
+        expect(w.tid("feedback-button")).to_have_accessible_name("Help & feedback")
+    of = lambda slug: CHANNELS[slug].rsplit("/", 1)[1]
+    if state == "month-end" and path == "/projects/movie-night":
+        # Hannah, a member: "Open channel", the page's action; on each task whose discussion has messages how many, of
+        # the poster's, which she wrote in, Priya's newest reply new; "Message" beside the two others; the tab's count,
+        # as Messages has it.
+        expect(w.tid("open-channel")).to_have_attribute("href", CHANNELS["movie-night"])
+        expect(w.tid("ask")).to_have_count(0)
+        expect(w.tid("task-messages")).to_have_text(["2", "1", "4"])
+        expect(w.tid("task-new")).to_have_text(["1 new"])
+        expect(w.tid("members").get_by_test_id("message-person")).to_have_count(2)
+        expect(w.tid("unread-count")).to_have_text("3")
+    if state == "accepted-nearby" and path == "/projects/movie-night":
+        # Marcus, in no team: the way in, and "Ask a question", the DM with Laura, who started it, with its card (M 10).
+        expect(w.tid("ask")).to_have_attribute("href", f"{DMS['laura']}?about={of('movie-night')}")
+        expect(w.tid("open-channel")).to_have_count(0)
+        expect(w.tid("task-count")).to_have_count(0)
+        expect(w.tid("members").get_by_test_id("message-person")).to_have_count(3)
+    if state == "month-end" and path == "/projects/movie-night/3":
+        # The poster's task: its discussion at the foot, closed until it is opened, with how many messages it has and how
+        # many of them she has not read; the tab's count leaves out what the page shows itself.
+        expect(w.tid("discussion-count")).to_have_text("Discussion (4)")
+        expect(w.tid("discussion-new")).to_have_text("1 new")
+        expect(w.tid("discussion").get_by_test_id("message").first).to_be_hidden()
+        expect(w.tid("unread-count")).to_have_text("2")
+        # Closed, nothing of it stood on her screen: it is read no further (M 12), also after a while.
+        w.page.wait_for_timeout(1500)
+        w.goto(path)
+        expect(w.tid("discussion-new")).to_have_text("1 new")
+    if state == "accepted-nearby" and path in ("/projects/movie-night/1", "/projects/movie-night/4"):
+        # Whoever is not in its channel has no discussion (Uncertain choice 15).
+        expect(w.tid("discussion")).to_have_count(0)
+    if state == "accepted-nearby" and path == "/projects/meet-your-representative":
+        # A quest's members who are in the hub, also where anybody joins it (M 2.3), with "Message" beside each.
+        expect(w.tid("members").locator("li")).to_have_count(5)
+        expect(w.tid("members").get_by_test_id("message-person")).to_have_count(5)
+    if state == "month-end" and path == "/teams/asheville":
+        expect(w.tid("open-channel")).to_have_attribute("href", CHANNELS["asheville"])
+        expect(w.tid("members").get_by_test_id("message-person")).to_have_count(3)
+    if state == "accepted-nearby" and path == "/teams/asheville":
+        # A forming group has no lead: nobody to ask (M 31.1).
+        expect(w.tid("join")).to_be_visible()
+        expect(w.tid("ask")).to_have_count(0)
+        expect(w.tid("open-channel")).to_have_count(0)
+    if state == "accepted-nearby" and path == "/teams/greenville":
+        # An established one: Join, and "Ask a question" of Walt, its lead (the prototype's screen 19).
+        expect(w.tid("join")).to_be_visible()
+        expect(w.tid("ask")).to_have_attribute("href", f"{DMS['walt']}?about={of('greenville')}")
+    if state == "accepted-nearby" and path == "/map/you":
+        # The map's list of people, where People stood: "Message" beside each but himself (the prototype's screen 22).
+        people = w.tid("map-people").get_by_test_id("map-person")
+        expect(people.first.get_by_test_id("message-person")).to_have_count(0)
+        expect(people.nth(1).get_by_test_id("message-person")).to_have_attribute("href", DMS["laura"])
+    if state == "accepted-nearby" and path == "/messages":
+        # In no team or project: "Ask the PFP team" below what gets him a channel (the prototype's screen 13).
+        expect(w.tid("empty")).to_contain_text("A question about anything?")
+        expect(w.tid("ask-team")).to_have_text("Ask the PFP team")
+
+
 # So many miles, as the map's panel says them: "1,650 mi".
 MILES = re.compile(r"([\d,]+) mi\b")
 
@@ -728,7 +807,7 @@ def map_checks(w, state, path):
         else:
             # People, 3: whoever has every interest picked, and at least the hours; both stay in the address, in
             # the form and on every link of the page.
-            expect(rows.locator("a")).to_have_text(["Laura Whitfield", "Marcus Ellery", "Priya Raman"])
+            expect(rows.get_by_test_id("map-person-name")).to_have_text(["Laura Whitfield", "Marcus Ellery", "Priya Raman"])
             expect(w.tid("filter-hours")).to_have_value("from_2_to_5")
             expect(w.tid("filter-interests").locator("input:checked")).to_have_value("local_group")
             expect(w.tid("crumbs").locator("a")).to_have_attribute("href", "/map?interests=local_group&hours=from_2_to_5")
@@ -1411,7 +1490,7 @@ def manage_checks(w, state, path):
         # Spec 19: the count of all that waits: eight applications, and one request of each of the four kinds.
         expect(w.tid("applications-link").get_by_test_id("waiting")).to_have_text("12")
         # Rule 18: the count of the feedback that is open.
-        expect(w.tid("feedback-link").get_by_test_id("waiting")).to_have_text("4")
+        expect(w.tid("feedback-link").get_by_test_id("waiting")).to_have_text("5")
     if state == "admin" and path == "/applications":
         # Spec 19: first what waits for the core team, each decided here; then the rest, by what was applied to.
         expect(w.page.locator("h2")).to_have_text(
@@ -1949,6 +2028,7 @@ def messages(browser, width, options, shots, errors, emails):
     threads(browser, width, options, shots, errors, emails)
     doings(browser, width, options, shots, errors, emails)
     emailing(browser, width, options, shots, errors, emails)
+    around(browser, width, options, shots, errors, emails)
 
 
 def direct(browser, width, options, shots, errors, emails):
@@ -2610,6 +2690,146 @@ def emailing(browser, width, options, shots, errors, emails):
     plain.close()
 
 
+def around(browser, width, options, shots, errors, emails):
+    """The pages around Messages (the vault's project ",implement messaging in the hub", Spec 31; its prototype's Spec 14
+    to 18, screens 13 to 27), after the other flows of Messages: "Ask a question" on a project's page, which begins a DM
+    with its card; "Message" on a profile; "Open channel" on a team's page; a task's discussion opened on its page,
+    answered also to the channel, and begun on a task that had none, with scripts and without; "Ask the PFP team", a
+    question and a report sent through Help & feedback, which an admin answers with "Reply in a DM" and resolves."""
+    of = lambda slug: CHANNELS[slug].rsplit("/", 1)[1]
+
+    # Marcus, in no team: "Ask a question" on the Greenville group's page opens his DM with Walt, its lead, with the
+    # group's card, which his first message after it carries (M 10, 31.1; the prototype's screens 15 and 19). Movie
+    # night's he asked in `doings`, from its DM's address, which offers its card no more.
+    marcus = Walk(browser, width, options, shots, errors)
+    marcus.sign_in(emails["accepted-nearby"])
+    marcus.goto("/teams/greenville")
+    marcus.tid("ask").click()
+    expect(marcus.page).to_have_url(f"{URL}{DMS['walt']}?about={of('greenville')}")
+    # The card stands below Walt's town where their DM has no message yet, else at its end.
+    offered = marcus.tid("dm-start").or_(marcus.tid("offered-card")).get_by_test_id("question-card")
+    expect(offered).to_contain_text("Question about")
+    expect(offered).to_contain_text("Greenville for a Pause")
+    marcus.tid("composer-text").fill("Does the Greenville group ever meet on a weekend?")
+    marcus.tid("send").click()
+    asked = marcus.tid("message").filter(has_text="Does the Greenville group ever meet")
+    expect(asked.get_by_test_id("question-card")).to_contain_text("Greenville for a Pause")
+    marcus.shot("accepted-nearby-asked-a-question")
+    # "Message" on Laura's profile opens their DM, without a card.
+    marcus.goto(DMS["laura"].replace("/messages/dm/", "/people/"))
+    marcus.tid("message-person").click()
+    expect(marcus.page).to_have_url(URL + DMS["laura"])
+    expect(marcus.tid("offered-card")).to_have_count(0)
+    # "Ask the PFP team", on Messages for whoever is in no team or project: Help & feedback with Question picked, and
+    # after it is sent, where the answer comes (the prototype's screen 14, its Uncertain choice 35).
+    marcus.goto("/messages")
+    marcus.tid("ask-team").click()
+    expect(marcus.tid("feedback-form")).to_be_visible()
+    expect(marcus.tid("feedback-form").locator("legend")).to_have_text("Write to the PFP team")
+    expect(marcus.tid("feedback-kinds").locator("label")).to_have_text(
+        ["Question", "Bug or problem", "Report someone", "Other feedback"]
+    )
+    expect(marcus.tid("feedback-question")).to_be_checked()
+    marcus.tid("feedback-text").fill("Is there a group I could join near Asheville that meets on weekends?")
+    marcus.shot("accepted-nearby-ask-the-team", blur=False)
+    marcus.tid("feedback-send").click()
+    expect(marcus.tid("feedback-sent")).to_have_text("Thanks! The answer comes in Messages.")
+    marcus.close()
+
+    # Hannah reports somebody: "Report someone" in Help & feedback (the prototype's Spec 18).
+    hannah = Walk(browser, width, options, shots, errors)
+    hannah.sign_in(emails["month-end"])
+    hannah.goto("/teams/asheville")
+    hannah.tid("feedback-button").click()
+    hannah.tid("feedback-report").check()
+    hannah.tid("feedback-text").fill("Somebody I don’t know keeps sending me the same link in a DM.")
+    hannah.tid("feedback-send").click()
+    expect(hannah.tid("feedback-sent")).to_have_text("Thanks. An admin will look into it.")
+    hannah.page.keyboard.press("Escape")
+    # "Open channel" on her group's page leads to its channel.
+    hannah.tid("open-channel").click()
+    expect(hannah.page).to_have_url(URL + CHANNELS["asheville"])
+
+    # Renee answers Marcus's question with "Reply in a DM": the DM with him, its first message carrying the feedback
+    # (the prototype's screens 25 and 26); then she resolves both, which "Reply in a DM" does not.
+    renee = Walk(browser, width, options, shots, errors)
+    renee.sign_in(emails["admin"])
+    renee.goto("/feedback")
+    question = renee.tid("open-feedback").get_by_test_id("feedback-item").filter(has_text="meets on weekends")
+    report = renee.tid("open-feedback").get_by_test_id("feedback-item").filter(has_text="the same link in a DM")
+    expect(report.get_by_test_id("feedback-kind")).to_have_text("Report someone")
+    renee.shot("admin-feedback-reply")
+    question.get_by_test_id("reply-in-dm").click()
+    expect(renee.page).to_have_url(re.compile("^" + re.escape(URL + DMS["marcus"]) + r"\?feedback="))
+    offered = renee.tid("dm-start").or_(renee.tid("offered-card")).get_by_test_id("feedback-card")
+    expect(offered).to_contain_text("Feedback · Question")
+    renee.tid("composer-text").fill("Hi Marcus, the Asheville group meets on Saturdays now and then. Laura knows more.")
+    renee.tid("send").click()
+    answer = renee.tid("message").filter(has_text="Laura knows more")
+    expect(answer.get_by_test_id("feedback-card")).to_contain_text("meets on weekends")
+    renee.shot("admin-replied-in-a-dm")
+    renee.goto("/feedback")
+    for item in (question, report):
+        item.get_by_test_id("resolve").click()
+        expect(item).to_have_count(0)
+    renee.close()
+
+    # A task's discussion on its page (M 8, 31; the prototype's screens 20 and 21): Hannah opens it, and answers in it,
+    # also to the channel, where the answer stands too.
+    poster = "/projects/movie-night/3"
+    hannah.goto(poster)
+    discussion = hannah.tid("discussion")
+    expect(discussion.get_by_test_id("message").first).to_be_hidden()
+    hannah.tid("discussion-toggle").click()
+    expect(discussion.get_by_test_id("message").first).to_be_visible()
+    expect(discussion.get_by_test_id("task-head")).to_have_count(0)
+    hannah.shot("month-end-task-discussion", blur=False)
+    discussion.get_by_test_id("composer-text").fill("I can print a test copy at the library tomorrow")
+    discussion.get_by_test_id("also-send").check()
+    discussion.get_by_test_id("send").click()
+    mine = discussion.get_by_test_id("message").filter(has_text="print a test copy at the library")
+    expect(mine.get_by_test_id("also-sent")).to_be_visible()
+    # Read: nothing of it counts as new, here or beside the tab.
+    expect(hannah.tid("discussion-new")).to_have_count(0)
+    discussion.get_by_test_id("open-in-channel").click()
+    expect(hannah.page).to_have_url(re.compile(re.escape(URL + CHANNELS["movie-night"]) + r"\?thread="))
+    # The thread, beside the channel on a laptop and a screen of its own on a phone, with her answer; the channel has
+    # it too.
+    expect(hannah.tid("thread").get_by_test_id("message").filter(has_text="print a test copy")).to_be_visible()
+    expect(hannah.tid("messages").get_by_test_id("message").filter(has_text="print a test copy")).to_have_count(1)
+    hannah.close()
+
+    # Laura begins the discussion of a task that has none, on its page; the list of tasks then counts it.
+    laura = Walk(browser, width, options, shots, errors)
+    laura.sign_in(emails["active"])
+    laura.goto("/projects/a-talk-for-churches-and-civic-clubs/3")
+    expect(laura.tid("discussion-count")).to_have_text("Discussion (0)")
+    laura.tid("discussion-toggle").click()
+    box = laura.tid("discussion").get_by_test_id("composer-text")
+    expect(box).to_have_attribute("placeholder", "Write about this task")
+    box.fill("A handout: one page, both sides, with the QR code to the website")
+    laura.tid("discussion").get_by_test_id("send").click()
+    expect(laura.tid("discussion-count")).to_have_text("Discussion (1)")
+    expect(laura.tid("discussion").get_by_test_id("also-send")).to_be_visible()
+    laura.goto("/projects/a-talk-for-churches-and-civic-clubs")
+    expect(laura.tid("task-count").get_by_test_id("task-messages")).to_have_text(["1"])
+    laura.close()
+
+    # Without scripts: the discussion opens, and a reply is sent from it; the page comes back with it open (M 22).
+    plain = Walk(browser, width, {**options, "java_script_enabled": False}, shots, errors)
+    link = npm("sign-in-link", "--", emails["month-end"])
+    plain.page.goto(URL + link[link.index("/sign-in/link") :])
+    plain.tid("sign-in").click()
+    plain.page.goto(URL + "/projects/movie-night/1")
+    plain.tid("discussion-toggle").click()
+    plain.tid("discussion").get_by_test_id("composer-text").fill("Without scripts, from the film’s page")
+    plain.tid("discussion").get_by_test_id("send").click()
+    expect(plain.page).to_have_url(URL + "/projects/movie-night/1?discussion")
+    expect(plain.tid("discussion").get_by_test_id("message").filter(has_text="Without scripts, from the film")).to_be_visible()
+    plain.shot("month-end-task-discussion-without-scripts")
+    plain.close()
+
+
 def story(browser, width, options, shots, errors, emails):
     """The way into the hub, saved for real (Spec 6 to 11), on the seed as the pages above left it."""
 
@@ -2786,7 +3006,7 @@ def story(browser, width, options, shots, errors, emails):
     expect(admin.tid("hub-application").filter(has_text="Marcus Ellery")).to_have_count(0)
     # The feedback from the waiting page, first, with its kind, from "Feedback" on Projects, with what is open counted.
     admin.goto("/")
-    expect(admin.tid("feedback-link").get_by_test_id("waiting")).to_have_text("5")
+    expect(admin.tid("feedback-link").get_by_test_id("waiting")).to_have_text("6")
     admin.tid("feedback-link").click()
     expect(admin.page).to_have_url(URL + "/feedback")
     sent = "Can I come to an event before I'm accepted?"
@@ -2797,7 +3017,8 @@ def story(browser, width, options, shots, errors, emails):
     # Resolved, it leaves what is open for "Resolved", folded, first there; Reopen puts it back (rule 18).
     first.get_by_test_id("resolve").click()
     expect(admin.tid("open-feedback")).not_to_contain_text(sent)
-    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (3)")
+    # Besides the two of the seed, the question and the report that `around` sent, answered and resolved.
+    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (5)")
     admin.tid("resolved-feedback").locator("summary").click()
     resolved = admin.tid("resolved-feedback").get_by_test_id("feedback-item").first
     expect(resolved).to_contain_text(sent)
@@ -2805,7 +3026,7 @@ def story(browser, width, options, shots, errors, emails):
     admin.shot("story-feedback-resolved")
     resolved.get_by_test_id("reopen").click()
     expect(admin.tid("open-feedback").get_by_test_id("feedback-item").first).to_contain_text(sent)
-    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (2)")
+    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (4)")
     admin.close()
 
 
@@ -2861,7 +3082,7 @@ def people(browser, width, options, shots, errors, emails):
     expect(listed("Priya Raman")).to_have_count(1)
     active.shot("story-map-people-filtered")
     # A row opens the profile, under the tab Map, with the miles from the reader, in steps of 5, and no email address.
-    listed("Priya Raman").get_by_role("link").click()
+    listed("Priya Raman").get_by_test_id("map-person-name").click()
     expect(active.page).to_have_url(re.compile(r"/people/[0-9a-f-]{36}$"))
     expect(active.tid("tab-map")).to_have_attribute("aria-current", "page")
     expect(active.tid("back")).to_have_attribute("href", "/map")
@@ -2871,7 +3092,7 @@ def people(browser, width, options, shots, errors, emails):
     active.shot("story-profile")
     # An admin's profile says so beside the name, in place of "Member" (Spec 16).
     active.goto("/map?people=58")
-    listed("Renee Calloway").get_by_role("link").click()
+    listed("Renee Calloway").get_by_test_id("map-person-name").click()
     expect(active.tid("page-head")).to_contain_text("Renee Calloway")
     expect(active.tid("standing")).to_have_text("Admin")
     active.shot("story-profile-of-an-admin")
@@ -2904,7 +3125,7 @@ def people(browser, width, options, shots, errors, emails):
     # An admin: the email address on a profile, and the way out of the hub; the old address leads there.
     admin = walk("admin")
     admin.goto("/map?people=58")
-    admin.tid("map-person").filter(has_text="Carmen Ortiz").get_by_role("link").click()
+    admin.tid("map-person").filter(has_text="Carmen Ortiz").get_by_test_id("map-person-name").click()
     expect(admin.tid("email")).to_have_text("carmen@seed.example")
     expect(admin.tid("take-out")).to_be_visible()
     admin.shot("story-admin-profile")
@@ -4077,7 +4298,7 @@ def journey(browser, width, options, shots, errors, emails):
     olivia.goto("/people")
     expect(olivia.page).to_have_url(URL + "/map")
     expect(olivia.tid("map-person").first.get_by_test_id("you-row")).to_have_text("You")
-    olivia.tid("map-person").nth(1).get_by_role("link").click()
+    olivia.tid("map-person").nth(1).get_by_test_id("map-person-name").click()
     expect(olivia.page).to_have_url(re.compile(r"/people/[0-9a-f-]{36}$"))
     # A national team: her application, which its lead accepts.
     olivia.goto("/teams/community-engagement")
@@ -4222,7 +4443,7 @@ def the_map(browser, width, options, shots, errors, emails):
     expect(rows).to_have_count(8)
     lead.tid("show-more").click()
     expect(lead.page).to_have_url(URL + "/map?people=58")
-    expect(rows.nth(8).get_by_role("link")).to_be_focused()
+    expect(rows.nth(8).get_by_test_id("map-person-name")).to_be_focused()
     expect(lead.tid("show-more")).to_have_count(0)
     # Tabs and pages, 1: what was People's address leads here, with its filters.
     lead.goto("/people?interests=events&hours=from_5_to_10")
