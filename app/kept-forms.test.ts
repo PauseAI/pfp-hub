@@ -496,6 +496,41 @@ describe('“Share with” in a project’s Manage (since 2026-11-29)', () => {
     await saved(admin, manageForm({ slug: 'merch', share: 'private' }))
     expect(await merchRow()).toMatchObject({ listed: false })
   })
+
+  it('takes “Joining” below it as an admin lists it, and joins it with one click unlisted', async () => {
+    // Rule 63 (since 2026-11-30): the list shows it while it says "Everyone", picked as a
+    // listed collab is joined, by application.
+    const listing = manageForm({
+      slug: 'merch',
+      share: 'listed',
+      join: 'application',
+      questions: 'Why?',
+    })
+    expect(await saved(admin, listing)).toBe('redirect /projects/merch')
+    expect(await merchRow()).toMatchObject({ listed: true, byApplication: true, questions: 'Why?' })
+    // Unlisted, it is joined with one click, whatever "Joining", hidden then, still sends.
+    const unlisting = manageForm({
+      slug: 'merch',
+      share: 'private',
+      join: 'application',
+      questions: 'Why?',
+    })
+    await saved(admin, unlisting)
+    expect(await merchRow()).toMatchObject({
+      listed: false,
+      byApplication: false,
+      questions: 'Why?',
+    })
+  })
+
+  it('takes “Joining” of whoever manages it once it is listed, and of nobody before', async () => {
+    await saved(creator, manageForm({ join: 'application' }))
+    expect(await merchRow()).toMatchObject({ byApplication: false })
+    await prisma.group.update({ where: { id: merch.id }, data: { listed: true } })
+    await setManager(creator, merch.id, member.id, true)
+    await saved(member, manageForm({ join: 'application' }))
+    expect(await merchRow()).toMatchObject({ byApplication: true })
+  })
 })
 
 describe('the forms that create', () => {
@@ -505,8 +540,6 @@ describe('the forms that create', () => {
       name: '',
       kind: 'collab',
       description: 'Stickers for everyone.',
-      join: 'application',
-      questions: 'Why?',
       share: 'private',
     })
     const { kept } = await refused(projects.createProject, sent, volunteer, '/projects/new')
@@ -521,7 +554,6 @@ describe('the forms that create', () => {
       name: 'Newsletter',
       kind: 'collab',
       description: '',
-      join: 'open',
       share: `team:${team.slug}`,
     })
     const page = '/teams/comms/new-project'

@@ -94,6 +94,15 @@ export function hasLead({ kind, byApplication }: Pick<Joining, 'kind' | 'byAppli
 }
 
 /**
+ * How a project is joined once it is listed for everyone, until whoever manages it picks the
+ * other way in its Manage (data/rules.ts, rule 63; Simon, 2026-11-30): a collab by
+ * application, a quest with one click. Shared with fewer, it is joined with one click.
+ */
+export function listedByApplication(kind: GroupKind): boolean {
+  return kind === 'collab'
+}
+
+/**
  * Whether it carries a Discord role and a private channel (Spec 17): a national team, and a
  * project that is listed for everyone. A team's project is talked about in its team's channel,
  * an unlisted one has none, and for a quest nobody joins the server's open channels are there.

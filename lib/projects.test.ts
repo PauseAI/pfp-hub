@@ -7,7 +7,7 @@ const form = (fields: Record<string, string>) => {
   return data
 }
 
-const FILLED = { name: 'Flyers', kind: 'collab', description: 'One page.', join: 'open' }
+const FILLED = { name: 'Flyers', kind: 'collab', description: 'One page.' }
 
 describe('the form that creates a project', () => {
   it('shares it privately, lists it for everyone, or makes it a team’s, by one field', () => {
@@ -26,17 +26,17 @@ describe('the form that creates a project', () => {
     })
   })
 
-  it('is joined with one click or by application, as "Joining" says, and by nothing else', () => {
-    const shared = { ...FILLED, share: 'private' }
-    expect(readProject(form(shared))).toMatchObject({ byApplication: false })
-    expect(readProject(form({ ...shared, join: 'application' }))).toMatchObject({
-      byApplication: true,
-    })
-    for (const join of ['', 'closed', 'Application']) {
-      expect(readProject(form({ ...shared, join }))).toBeNull()
-    }
-    // What a project's Manage reads of it too (rule 63; since 2026-11-30): nothing, where the
-    // form has no "Joining".
+  it('asks nothing of how it is joined, which follows from whom it is shared with', () => {
+    // Rule 63 (since 2026-11-30, when "Joining" went from the form): what a form from before
+    // sends of it is not read.
+    const read = readProject(
+      form({ ...FILLED, share: 'private', join: 'application', questions: 'Why?' }),
+    )
+    expect(read).not.toBeNull()
+    expect(read).not.toHaveProperty('byApplication')
+    expect(read).not.toHaveProperty('questions')
+    // What a project's Manage reads below "Share with" while that is "Everyone": nothing, where
+    // the form has no "Joining".
     expect(readJoining(form({ join: 'open' }))).toBe(false)
     expect(readJoining(form({ join: 'application' }))).toBe(true)
     expect(readJoining(form({}))).toBeUndefined()

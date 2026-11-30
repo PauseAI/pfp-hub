@@ -1,5 +1,5 @@
 import type { NewProject, NewTemplate } from '@/data/projects'
-import { lines, markdown, oneLine, refuse } from './text'
+import { markdown, oneLine, refuse } from './text'
 
 // "Create a project" (P 15.4) and "Create a template" (since 2026-11-29): what their forms may
 // hold. The forms tell the browser the same (components/project-form.tsx), so only a request no
@@ -29,9 +29,9 @@ function readStart(form: FormData, refused: (string | false)[]) {
 }
 
 /**
- * How a project is joined, as its form's "Joining" says, in "Create a project" and in its
- * Manage (data/rules.ts, rule 63; since 2026-11-30): by application (true) or with one click
- * (false); undefined where neither is picked, or the form has no "Joining".
+ * How a project is joined, as "Joining" in its Manage says, below "Share with" while that is
+ * "Everyone" (data/rules.ts, rule 63; since 2026-11-30): by application (true) or with one
+ * click (false); undefined where neither is picked, or the form has no "Joining".
  */
 export function readJoining(form: FormData): boolean | undefined {
   const join = oneLine(form.get('join'))
@@ -39,23 +39,20 @@ export function readJoining(form: FormData): boolean | undefined {
 }
 
 /**
- * The form that creates a project: a name; Quest or Collab; a description; how it is joined,
- * and for one joined by application the questions its apply page asks, a question to a line;
- * who it is shared with: privately, asking that it be listed for everyone, or as a project of
- * one of the person's teams, by its address; the template it is filled in from, by its
- * address. Null unless all of it is sound; `why` says why not.
+ * The form that creates a project: a name; Quest or Collab; a description; who it is shared
+ * with: privately, asking that it be listed for everyone, or as a project of one of the
+ * person's teams, by its address; the template it is filled in from, by its address. How it
+ * is joined it does not ask: that follows from whom it is shared with (data/rules.ts, rule 63;
+ * since 2026-11-30, when its "Joining" went). Null unless all of it is sound; `why` says why
+ * not.
  */
 export function readProject(form: FormData, why: string[] = []): NewProject | null {
   const refused: (string | false)[] = []
   const { name, kind, description } = readStart(form, refused)
-  const byApplication = readJoining(form)
-  // A question to a line: no line is empty.
-  const questions = lines(form.get('questions')).replace(/\n+/g, '\n')
   const template = oneLine(form.get('template'))
   const share = oneLine(form.get('share'))
   const team = share.startsWith(SHARE.team) ? share.slice(SHARE.team.length) : ''
   refused.push(
-    byApplication === undefined && 'Joining is not picked.',
     share !== SHARE.private && share !== SHARE.listed && !team && 'Share with is not picked.',
   )
   if (refuse(why, refused) || !kind) return null
@@ -63,8 +60,6 @@ export function readProject(form: FormData, why: string[] = []): NewProject | nu
     name,
     kind,
     description,
-    byApplication: byApplication === true,
-    questions,
     list: share === SHARE.listed,
     template: template || null,
     team: team || null,

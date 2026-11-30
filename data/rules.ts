@@ -202,9 +202,11 @@ import type { Person } from './people'
  *     since 2026-11-29), and expects and asks nothing of applicants, as nobody applies to it
  *     (since 2026-11-29): its instructions, expectations and questions stay stored, and count
  *     again once it is no template.
- * 32. A team's project is joined, or applied to, by the members of its team alone (7, 12).
- * 33. Anyone in the hub creates a project: a quest or a collab, joined with one click or by
- *     application with their questions (which whoever manages it changes later: 63), on its
+ * 32. A team's project is joined by the members of its team alone (7), with one click: its
+ *     team is the way in, and nobody applies to it (63; since 2026-11-30, before which a
+ *     team's project could be applied to as well, by its team's members alone).
+ * 33. Anyone in the hub creates a project: a quest or a collab, joined with one click (63;
+ *     since 2026-11-30, before which its creator picked one click or application), on its
  *     own or as a project of a team they are a member of and may see, from nothing or from a
  *     template that shows to them (30), whose kind, time, resources and steps or tasks, with
  *     their how-tos, it copies, a task with its steps, none ticked, and no due date (since
@@ -275,8 +277,10 @@ import type { Person } from './people'
  *     (since 2026-11-29), and so do the applications it rejected. Admins alone also create a
  *     template, on Resources (since 2026-11-29): hidden, until they show it, and with nobody
  *     in it, its creator no member. They decide a request to list one (34): Accept lists it,
- *     Decline leaves it as it is, to be asked again, and whoever asked is told. No decision of
- *     their one list is undone: a project that was listed is unlisted in its Manage.
+ *     a collab joined by application and a quest with one click (63), Decline leaves it as it
+ *     is, to be asked again, and whoever asked is told. No decision of their one list is
+ *     undone: a project that was listed is unlisted in its Manage, which makes it one that is
+ *     joined with one click (63).
  * 48. Admins alone make a local community a local group: by accepting its application (43)
  *     with the lead it names, while that lead is in it and in the hub, or by making one of its
  *     members its lead in Manage (11). It is joined with one click as before, its members stay
@@ -421,13 +425,20 @@ import type { Person } from './people'
  *
  * How a project is joined (data/manage.ts; since 2026-11-30), tested in managing.test.ts:
  *
- * 63. Whoever manages a project changes how it is joined, with one click or by application
- *     (Simon's word in the vault's item "let people join quest projects with one click instead
- *     of applying"; before, its creator picked it once, and only a migration changed it): not
- *     a template's, which nobody joins (30), nor a quest's that nobody joins (7). Joined with
- *     one click, nothing waits: the applications that wait are accepted by whoever changed it,
- *     as by hand (13), and each applicant is emailed. Its questions stay stored whatever its
- *     way in, and the applications it had show in its Manage.
+ * 63. How a project is joined follows from whom it is shared with (Simon's word of the
+ *     evening of 2026-11-30 in the vault's item "let people join quest projects with one click
+ *     instead of applying"; before, its creator picked it as they created it, and from that
+ *     afternoon on whoever managed it changed it): a team's project through its team, with
+ *     one click (32); one shared with only the people its creator invites with one click, by
+ *     whoever they send it to (30); one listed for everyone, a collab by application and a
+ *     quest with one click, as it is listed (47), until whoever manages it picks the other way,
+ *     which nobody else does. Nobody picks it as they create a project, which is unlisted
+ *     then (33). Not a template, which nobody joins (30), nor a quest that nobody joins (7).
+ *     Made joined with one click, a project listed for everyone has nothing waiting: the
+ *     applications that wait are accepted by whoever picked it, as by hand (13), and each
+ *     applicant is emailed; unlisted, it keeps them waiting, for whoever manages it to decide.
+ *     Its questions stay stored whatever its way in, and the applications it had show in its
+ *     Manage.
  *
  * The email of a local group established near a member (data/teams.ts; since 2026-11-30, the
  * vault's item "alert members when a local group starts near them"), tested in teams.test.ts:

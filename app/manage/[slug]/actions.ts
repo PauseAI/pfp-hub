@@ -83,16 +83,17 @@ import { oneLine } from '@/lib/text'
 
 /**
  * Saves Manage's form: the content (of a local community, for its member who does not manage
- * it, its description and resources: rule 39), of a project how it is joined (rule 63; since
- * 2026-11-30: picking "Anyone can join" accepts the applications that wait, and each applicant
- * is told, as by Accept), and for admins the address, the Discord channel and what they set
- * of a project, "Share with" among it. A project's creator who is no admin picks "Everyone
- * (needs approval)" there to ask that it be listed (rule 34; since 2026-11-29, in place of
- * "List it for everyone" at the foot of its page). Returns where the group now is;
- * a form that cannot be saved goes back to Manage, saying why: of what admins set, each value
- * that was not taken, in Admin (an address that is taken, a Discord channel, and since
- * 2026-11-29 Template of a project that somebody has a part in, which leaves all of Admin as
- * it was: rule 47).
+ * it, its description and resources: rule 39), for admins the address, the Discord channel
+ * and what they set of a project, "Share with" among it, and then of a project listed for
+ * everyone how it is joined, its "Joining" below "Share with" (rule 63; since 2026-11-30:
+ * picking "Anyone can join" accepts the applications that wait, and each applicant is told,
+ * as by Accept; an admin who lists a project there picks it in the same Save, after which it
+ * is listed). A project's creator who is no admin picks "Everyone (needs approval)" there to
+ * ask that it be listed (rule 34; since 2026-11-29, in place of "List it for everyone" at the
+ * foot of its page). Returns where the group now is; a form that cannot be saved goes back to
+ * Manage, saying why: of what admins set, each value that was not taken, in Admin (an address
+ * that is taken, a Discord channel, and since 2026-11-29 Template of a project that somebody
+ * has a part in, which leaves all of Admin as it was: rule 47).
  */
 async function save(formData: FormData): Promise<GroupPlace> {
   const person = await requireInHub()
@@ -103,6 +104,23 @@ async function save(formData: FormData): Promise<GroupPlace> {
   if (!content) return sendBack(person, formData, why)
   if (!(await updateContent(person, group.id, changed(content, formData)))) {
     return sendBack(person, formData, [NO_LONGER])
+  }
+  let place: GroupPlace = group
+  let refused: string | null = null
+  if (person.isAdmin) {
+    const settings = readSettings(group, formData)
+    const set = settings ? changed(settings, formData) : {}
+    const saved = settings ? await updateSettings(person, group.id, set) : 'invalid'
+    if (!saved) redirect('/')
+    if (typeof saved === 'string') refused = saved
+    else {
+      place = saved
+      // Listed, a project carries a Discord role and channel; unlisted, or made a template, no
+      // more (Spec 17).
+      if (set.listed !== undefined || set.template !== undefined) {
+        after(() => syncGroupLogged(group.id))
+      }
+    }
   }
   const join = readJoining(formData)
   if (join !== undefined && 'byApplication' in changed({ byApplication: join }, formData)) {
@@ -117,23 +135,9 @@ async function save(formData: FormData): Promise<GroupPlace> {
   if (asks && (await requestListing(person, group.slug))) {
     after(() => tellAdminsOfRequest('listing'))
   }
-  let place: GroupPlace = group
   if (person.isAdmin) {
-    const settings = readSettings(group, formData)
-    const set = settings ? changed(settings, formData) : {}
-    const saved = settings ? await updateSettings(person, group.id, set) : 'invalid'
-    if (!saved) redirect('/')
-    if (typeof saved !== 'string') {
-      place = saved
-      // Listed, a project carries a Discord role and channel; unlisted, or made a template, no
-      // more (Spec 17).
-      if (set.listed !== undefined || set.template !== undefined) {
-        after(() => syncGroupLogged(group.id))
-      }
-    }
     // The channel that was named, if any: the bot ties it to the group (Spec 23).
     const channel = await tieTypedChannel(group.id, oneLine(formData.get('discordChannel')))
-    const refused = typeof saved === 'string' ? saved : null
     const errors = [refused, channel].filter((error) => error !== null)
     if (errors.length > 0) {
       revalidatePath('/', 'layout')

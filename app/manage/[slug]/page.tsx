@@ -11,6 +11,7 @@ import { Icon } from '@/components/icon'
 import {
   AdminFields,
   ContentBlocks,
+  JoiningChoice,
   LABELS,
   Notice,
   noticeOf,
@@ -42,7 +43,7 @@ import {
   removalLabel,
 } from '@/lib/format'
 import { keptFor, type Kept } from '@/lib/kept'
-import { hasLead, hasSteps, isProject, isTeam } from '@/lib/kinds'
+import { hasLead, hasSteps, isProject, isTeam, listedByApplication } from '@/lib/kinds'
 import { groupPath, profilePath } from '@/lib/links'
 import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
@@ -81,12 +82,13 @@ import {
 // and below a team's, for admins, "Add a member" (rule 51; since 2026-11-29), and beside each
 // but the lead, for admins, "Make lead" (rules 11, 48; since 2026-11-29); a team's roles as a
 // list, each with who holds it (rule 53; since 2026-11-29); what the group's pages show, first
-// what everyone reads, of a project with how it is joined (rule 63; since 2026-11-30), then
-// what is kept for members; a quest's steps as a list, and the reports its members sent; a
-// collab's tasks as a list, each with whose it is, whether it is done or else its due date,
-// and its way up and down (since 2026-11-28); a project's resources, below its steps or tasks
-// as on its page (since 2026-11-28; the vault's project ",get protest project template live
-// on the hub", Spec 21); "End project", or the way back for one that has ended; and for
+// what everyone reads, of a project last who it is shared with and below that, while that is
+// everyone, how it is joined (rule 63; since 2026-11-30), then what is kept for members; a
+// quest's steps as a list, and the reports its members sent; a collab's tasks as a list,
+// each with whose it is, whether it is done or else its due date, and its way up and down
+// (since 2026-11-28); a project's resources, below its steps or tasks as on its page (since
+// 2026-11-28; the vault's project ",get protest project template live on the hub", Spec 21);
+// "End project", or the way back for one that has ended; and for
 // admins alone the page's address, of a project whether it is listed, its place among the
 // recommended ones and Template, and the way out of the hub. A quest nobody joins has no
 // members to list, and stays in the hub. A template, which nobody is in (rule 30), has no
@@ -148,13 +150,6 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   const reports =
     hasSteps(group.kind) && !group.template ? await listReports(person, group.id) : null
   const fields = editedFieldsOf(group)
-  // How a project that people join is joined, which its "Joining" changes, around its
-  // questions (rule 63; since 2026-11-30): "Anyone can join" says how many applications wait,
-  // which it accepts.
-  const joins = isProject(group.kind) && fields.includes('questions')
-  const waiting = group.byApplication
-    ? (applications?.filter(({ status }) => status === 'pending').length ?? 0)
-    : 0
   // A project's resources stand below its steps or tasks, as on its page (Spec 21 there).
   const resourcesBelow = isProject(group.kind) && fields.includes('resources')
   // What admins set of a project: Template with its line, and of one that is no team's and no
@@ -170,6 +165,19 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   // Who a project is shared with: not a template's, which everyone finds on Resources, nor a
   // quest's that nobody joins (since 2026-11-29).
   const shared = isProject(group.kind) && group.enrolls === null && !group.template
+  // How it is joined, below that, of a project that is no team's (rule 63; since 2026-11-30):
+  // for an admin, who lists it and unlists it there, while "Share with" says "Everyone", picked
+  // as a listed one of its kind is joined where it is not listed yet; for whoever else manages
+  // it, once it is listed. Its questions stand below "By application", and "Anyone can join"
+  // says how many applications wait, which it accepts.
+  const joins = shared && !group.team && (person.isAdmin || group.listed)
+  const waiting = group.byApplication
+    ? (applications?.filter(({ status }) => status === 'pending').length ?? 0)
+    : 0
+  // What stands elsewhere than among the content's fields: a project's questions, below
+  // "Joining", and its resources, below its steps or tasks.
+  const elsewhere: string[] = isProject(group.kind) ? ['questions'] : []
+  if (resourcesBelow) elsewhere.push('resources')
   const settings: Record<string, string | number | boolean | null> = person.isAdmin
     ? { slug: group.slug, hidden: group.hidden, ...project }
     : {}
@@ -250,10 +258,26 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
 
         <ContentBlocks
           group={group}
-          fields={resourcesBelow ? fields.filter((field) => field !== 'resources') : fields}
+          fields={fields.filter((field) => !elsewhere.includes(field))}
           kept={keptContent}
-          share={shared && <Sharing group={group} person={person} kept={kept} />}
-          waiting={waiting}
+          share={
+            shared && (
+              <div className="group/share flex flex-col gap-5">
+                <Sharing group={group} person={person} kept={kept} />
+                {joins && (
+                  <JoiningChoice
+                    group={group}
+                    byApplication={
+                      group.listed ? group.byApplication : listedByApplication(group.kind)
+                    }
+                    waiting={waiting}
+                    toggled={person.isAdmin}
+                    kept={keptContent}
+                  />
+                )}
+              </div>
+            )
+          }
         />
 
         {hasSteps(group.kind) && <Steps group={group} />}
