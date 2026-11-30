@@ -17,8 +17,9 @@ import { takeOutOfHub } from './actions'
 // Somebody's profile (the project ",create hub v2", Spec 16; P 20), from the map's list of
 // people or their name on a page: view only, with the miles from you, under the tab Map, which
 // stands where People stood. Whose profile a person may open is the data-access module's rule
-// 6; any other is not found. For admins it shows the email address, where somebody outside the
-// hub stands (on no list but the admins' of what waits, they are found nowhere else), and has
+// 6; any other is not found. For admins it shows the email address, how they heard about us
+// (since 2026-11-30), where somebody outside the hub stands (on no list but the admins' of what
+// waits, they are found nowhere else), and has
 // "Take out of the hub" at its foot (Spec 10; rule 27), which opens the button that does it:
 // not on an admin's or a lead's profile. With messaging, "Message" beside the name, the DM with
 // them, where they have it too (the vault's project ",implement messaging in the hub", Spec 31;

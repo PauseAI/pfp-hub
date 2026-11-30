@@ -29,6 +29,7 @@ import {
   acceptInvitation,
   applyToHub,
   canTakeOut,
+  countHeardFrom,
   decideRequest,
   forgetRejected,
   listPastApplications,
@@ -330,6 +331,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       return decideRequest(person, waiting.id, 'accepted', 'hub')
     },
     listPastApplications: (person) => listPastApplications(person),
+    countHeardFrom: (person) => countHeardFrom(person),
     setWelcomeText: (person) => setWelcomeText(person, 'Mine'),
     canTakeOut: (person) => canTakeOut(person, member.id),
     takeOut: (person) => takeOut(person, member.id),
@@ -887,6 +889,56 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
     await prisma.request.create({ data: { kind: 'member', userId: member.id, status: 'accepted' } })
     expect(await applyToHub(await fresh(other))).toBe(true)
     expect((await listPastApplications(admin))?.map(({ id }) => id)).toEqual([id])
+  })
+
+  it('counts for admins how people heard about us, with what "Other" says, newest first', async () => {
+    const someone = await createPerson({ name: 'Someone', heardFrom: ['friend', 'event'] })
+    const before = await createPerson({
+      name: 'Before',
+      standing: 'applied',
+      heardFrom: ['friend', 'other'],
+      heardFromOther: 'A flyer',
+    })
+    await prisma.request.create({
+      data: { kind: 'hub', userId: before.id, createdAt: secondsAgo(2) },
+    })
+    await prisma.request.create({
+      data: { kind: 'hub', userId: someone.id, createdAt: secondsAgo(1) },
+    })
+    const after = await createPerson({
+      name: 'After',
+      standing: 'applied',
+      heardFrom: ['other'],
+      heardFromOther: 'A podcast',
+    })
+    await prisma.request.create({ data: { kind: 'hub', userId: after.id } })
+    // Through a direct link, which asks none of it.
+    const link = await prisma.directLink.create({
+      data: { token: 'counted', label: 'Workshop', lastDay: new Date('2030-01-01') },
+    })
+    await createPerson({ directLink: { connect: { id: link.id } } })
+    for (const person of [lead, member, applicant]) {
+      expect(await countHeardFrom(person)).toBeNull()
+    }
+    const counted = (await countHeardFrom(admin))!
+    expect(counted.answered).toBe(3)
+    expect(counted.byLink).toBe(1)
+    // Every answer, in the application's order, how many picked it.
+    expect(Object.fromEntries(counted.picked.map(({ key, count }) => [key, count]))).toEqual({
+      friend: 2,
+      event: 1,
+      news: 0,
+      social_media: 0,
+      student_group: 0,
+      pauseai: 0,
+      organization: 0,
+      other: 2,
+      dont_remember: 0,
+    })
+    expect(counted.other).toMatchObject([
+      { id: after.id, name: 'After', text: 'A podcast' },
+      { id: before.id, name: 'Before', text: 'A flyer' },
+    ])
   })
 
   it('names whoever an admin took out among them, as rejected, until what they wrote goes', async () => {

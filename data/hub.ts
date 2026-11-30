@@ -1,4 +1,5 @@
 import type { Prisma } from '@/generated/prisma/client'
+import { HEARD_FROM, type HeardFrom } from '@/lib/profile'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { IN_HUB, isAdmin } from './rules'
@@ -213,6 +214,43 @@ export async function listPastApplications(person: Person) {
     },
   })
   return rows.flatMap(({ user, ...request }) => (user ? [{ ...request, user }] : []))
+}
+
+/**
+ * Rule 23: how people heard about us (since 2026-11-30, the vault's item "add how did you hear
+ * about us after signup"), for admins: how many answered; how many picked each answer, in the
+ * application's order, where one may pick several; what those who picked "Other" wrote, with
+ * who and the day they applied, newest first; and how many came in through a direct link, which
+ * asks none of it. Of what stands: a rejected applicant's answers go after `KEPT_DAYS` (rule
+ * 28). Null for anybody else.
+ */
+export async function countHeardFrom(person: Person) {
+  if (!isAdmin(person)) return null
+  const [answers, byLink] = await Promise.all([
+    prisma.user.findMany({
+      where: { heardFrom: { isEmpty: false } },
+      select: {
+        id: true,
+        name: true,
+        heardFrom: true,
+        heardFromOther: true,
+        requests: { where: { kind: 'hub' }, select: { createdAt: true } },
+      },
+    }),
+    prisma.user.count({ where: { directLinkId: { not: null } } }),
+  ])
+  const picked = (Object.keys(HEARD_FROM) as HeardFrom[]).map((key) => ({
+    key,
+    count: answers.filter(({ heardFrom }) => heardFrom.includes(key)).length,
+  }))
+  const other = answers
+    .flatMap(({ id, name, heardFrom, heardFromOther, requests }) =>
+      heardFrom.includes('other') && heardFromOther
+        ? [{ id, name, text: heardFromOther, appliedAt: requests[0]?.createdAt ?? null }]
+        : [],
+    )
+    .sort((a, b) => (b.appliedAt?.getTime() ?? 0) - (a.appliedAt?.getTime() ?? 0))
+  return { answered: answers.length, picked, other, byLink }
 }
 
 export type RequestDecision = {

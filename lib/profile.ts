@@ -41,7 +41,8 @@ export type Interest = keyof typeof INTERESTS
 
 /**
  * How somebody heard about us (Simon, 2026-11-30), in the application's order: asked there
- * alone, and for the core team, on no profile, as whether they have been to an event is. At
+ * alone, and for the core team alone: on the application, on the profile for admins, and
+ * counted on its page of Applications (`heardLabels`; data/hub.ts, `countHeardFrom`). At
  * least one is picked, "I don’t remember" if nothing else (`hasAnswers`). `users.heard_from`
  * holds the keys, so a label changes without the answers given (`friend` was "A friend or
  * someone I know" until the evening of 2026-11-30, when the tags came to stand in two rows on
@@ -60,6 +61,20 @@ export const HEARD_FROM = {
   dont_remember: 'I don’t remember',
 } as const
 export type HeardFrom = keyof typeof HEARD_FROM
+
+/**
+ * How somebody heard about us as the admins read it, on an application and a profile: what
+ * they picked, in the application's order, "Other" as what they wrote below it where they
+ * wrote anything.
+ */
+export function heardLabels(person: {
+  heardFrom: readonly string[]
+  heardFromOther: string | null
+}): string[] {
+  return (Object.keys(HEARD_FROM) as HeardFrom[])
+    .filter((key) => person.heardFrom.includes(key))
+    .map((key) => (key === 'other' ? person.heardFromOther || HEARD_FROM.other : HEARD_FROM[key]))
+}
 
 /** The hours the application offers (P 11.4): all but "Under 1 hour". */
 export const HOURS_OFFERED = Object.fromEntries(

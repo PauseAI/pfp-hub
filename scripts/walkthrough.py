@@ -239,6 +239,7 @@ PAGES = {
         "/applications",
         "/applications/past",
         "/applications/welcome",
+        "/applications/heard",
         "/direct-links",
         "/manage",
         "/manage?kind=national_team",
@@ -1573,6 +1574,33 @@ def manage_checks(w, state, path):
         expect(hub.get_by_test_id("reject-form")).to_have_count(1)
         expect(w.tid("member-request").get_by_test_id("accept-form")).to_have_count(1)
         expect(w.tid("own-welcome")).to_have_attribute("href", "/applications/welcome")
+        expect(w.tid("heard-about-us")).to_have_attribute("href", "/applications/heard")
+    if state == "admin" and path == "/applications/heard":
+        # How people heard about us, for admins (the vault's item "add how did you hear about us after signup",
+        # 2026-11-30): the seed's four who answered, each answer counted in the application's order, what "Other"
+        # says with who wrote it, and the one who came in through a direct link, which asks none of it.
+        expect(w.tid("answered")).to_have_text("4 people answered")
+        expect(w.tid("by-link")).to_have_text("1 came in through a direct link")
+        expect(w.tid("by-link")).to_have_attribute("href", "/direct-links")
+        expect(w.tid("heard-count")).to_have_text(
+            [
+                "Someone I know2",
+                "A protest or event1",
+                "News, a podcast or a video0",
+                "Social media1",
+                "A student group0",
+                "PauseAI1",
+                "Another organization0",
+                "Other1",
+                "I don’t remember0",
+            ]
+        )
+        other = w.tid("heard-other-answer")
+        expect(other).to_have_count(1)
+        expect(other).to_contain_text("A trading forum")
+        victor = other.get_by_role("link", name="Victor Hale")
+        expect(victor).to_have_attribute("href", re.compile(r"^/people/[\w-]+$"))
+        expect(other).to_contain_text("applied")
     if state == "admin" and path == "/applications/welcome":
         # Spec 4 and 5 there: her own text in one field, the standard text with her first name until she saves one, as
         # the email goes: from her, replies to her, its subject, the hub's greeting above the field, which is no part
@@ -2810,6 +2838,8 @@ def around(browser, width, options, shots, errors, emails):
     marcus.shot("accepted-nearby-asked-a-question")
     # "Message" on Laura's profile opens their DM, without a card.
     marcus.goto(DMS["laura"].replace("/messages/dm/", "/people/"))
+    # How she heard about us is for admins alone (2026-11-30).
+    expect(marcus.tid("heard-from")).to_have_count(0)
     marcus.tid("message-person").click()
     expect(marcus.page).to_have_url(URL + DMS["laura"])
     expect(marcus.tid("offered-card")).to_have_count(0)
@@ -3320,6 +3350,11 @@ def story(browser, width, options, shots, errors, emails):
     # then stands among the past ones as rejected.
     admin.goto("/applications/past")
     admin.shot("story-admin-past-applications")
+    # How he heard about us stands among the facts of his profile, for admins alone (2026-11-30).
+    admin.tid("past-application").filter(has_text="Victor Hale").get_by_role("link", name="Victor Hale").click()
+    expect(admin.tid("heard-from")).to_have_text("Heard about us through: Social media · A trading forum")
+    admin.shot("story-admin-profile-heard")
+    admin.goto("/applications/past")
     past = admin.tid("past-application").filter(has_text="Marcus Ellery")
     past.get_by_role("link", name="Marcus Ellery").click()
     admin.tid("take-out").locator("summary").click()

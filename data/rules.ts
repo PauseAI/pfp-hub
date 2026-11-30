@@ -31,7 +31,8 @@ import type { Person } from './people'
  *    application, that the person is a member of; by the lead of a group they are in or applied
  *    to. A profile shows the teams the person is in, of those the reader may see (14). The
  *    email address reaches admins alone, and so does where somebody outside the hub stands
- *    (since 2026-11-29); a Discord name, whoever has connected Discord.
+ *    (since 2026-11-29) and how somebody else heard about us (since 2026-11-30); a Discord
+ *    name, whoever has connected Discord.
  *
  * 7. Everyone signed in is a member of Get started (`enrolls`), without joining it and without
  *    a membership of their own, and nobody leaves it. Anyone signed in joins what is not
@@ -127,7 +128,7 @@ import type { Person } from './people'
  *     applications, with all they say and the applicant's address, and decide them: Accept
  *     makes a trial member, Reject leaves them signed up, to apply again. A decision stands:
  *     whoever was let in by mistake is taken out (27). Admins read the past applications too,
- *     newest first. An application to the hub is accepted only with the welcome its admin
+ *     newest first, and how people heard about us, counted (since 2026-11-30). An application to the hub is accepted only with the welcome its admin
  *     sends, never by the one click that accepts a request to become a member (26), and each
  *     admin saves a welcome text of their own, which nobody else reads or changes (since
  *     2026-11-30; the vault's item "make the hub's acceptance email a personal welcome from

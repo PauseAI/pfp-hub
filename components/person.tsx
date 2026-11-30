@@ -33,18 +33,21 @@ function Fact({ icon, children }: { icon: IconName; children: ReactNode }) {
 /**
  * The facts below a name, for a list to hold: where they live, with the miles from the reader
  * where there are some; hours a week; when they were last active; the Discord name of whoever
- * has connected, in bold ink: it is how to reach them. `email` only for admins, on a profile.
+ * has connected, in bold ink: it is how to reach them. `email` only for admins, on a profile,
+ * and `heard`, how somebody else heard about us (`heardLabels` in lib/profile.ts), too.
  */
 export function Facts({
   person,
   miles,
   today,
   email = null,
+  heard = [],
 }: {
   person: PersonRow
   miles: number | null
   today: string
   email?: string | null
+  heard?: string[]
 }) {
   const place = placeOf(person)
   const active = dayOfDate(person.lastActiveOn)
@@ -74,6 +77,11 @@ export function Facts({
       {email && (
         <Fact icon="mail">
           <span data-testid="email">{email}</span>
+        </Fact>
+      )}
+      {heard.length > 0 && (
+        <Fact icon="join">
+          <span data-testid="heard-from">Heard about us through: {heard.join(' · ')}</span>
         </Fact>
       )}
     </>
