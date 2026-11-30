@@ -12,6 +12,7 @@ import {
   milesLabel,
   minutesLabel,
   notTemplateLabel,
+  openLabel,
   removalLabel,
   webLink,
   whenLabel,
@@ -162,6 +163,14 @@ describe('notTemplateLabel (since 2026-11-29)', () => {
       'Not made a template: it has 1 task that somebody has. For a new template, use “Create a template” on Resources.',
     )
     expect(notTemplateLabel({ members: 0, applications: 0, tasks: 0 })).toBeNull()
+  })
+})
+
+describe('openLabel (since 2026-11-30)', () => {
+  it('says how many waiting applications "Anyone can join" accepts in a project’s Manage', () => {
+    expect(openLabel(0)).toBe('Anyone can join')
+    expect(openLabel(1)).toBe('Anyone can join (accepts 1 waiting application)')
+    expect(openLabel(3)).toBe('Anyone can join (accepts 3 waiting applications)')
   })
 })
 

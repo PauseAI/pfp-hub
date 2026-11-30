@@ -15,6 +15,7 @@ import type { Kept } from '@/lib/kept'
 import { groupPath } from '@/lib/links'
 import { CheckBox, NOT_BLANK, TextArea, TextField } from './form'
 import { KIND } from './group-cards'
+import { JoiningChoice } from './project-form'
 import { Block, MarkdownLink } from './ui'
 
 // What the form of Manage and the form that adds a group are both built from (app/manage/):
@@ -94,25 +95,34 @@ export function blank(joining: Joining): Shown {
 
 /**
  * A group's content (`fieldsOf`, or of them `fields`: what a community's member edits), first
- * what everyone reads, with a project's "Share with" last (`share`; since 2026-11-29), then
- * what is kept for members; as it was typed, of a form that came back unsaved (`kept`).
+ * what everyone reads, with a project's "Joining" around its questions (rule 63; since
+ * 2026-11-30), where `waiting` counts the applications that wait, and its "Share with" last
+ * (`share`; since 2026-11-29), then what is kept for members; as it was typed, of a form that
+ * came back unsaved (`kept`).
  */
 export function ContentBlocks({
   group,
   fields = fieldsOf(group),
   kept,
   share,
+  waiting,
 }: {
   group: Shown
   fields?: readonly ContentField[]
   kept?: Kept | null
   share?: ReactNode
+  waiting?: number
 }) {
   const isForMembers = (field: ContentField) => forMembers(group.kind).includes(field)
   return (
     <>
       <Block title="Content" testId="content">
-        <Fields group={group} fields={fields.filter((field) => !isForMembers(field))} kept={kept}>
+        <Fields
+          group={group}
+          fields={fields.filter((field) => !isForMembers(field))}
+          kept={kept}
+          waiting={waiting}
+        >
           {share}
         </Fields>
       </Block>
@@ -143,24 +153,36 @@ function Fields({
   group,
   fields,
   kept,
+  waiting,
   children,
 }: {
   group: Shown
   fields: ContentField[]
   kept?: Kept | null
+  waiting?: number
   children?: ReactNode
 }) {
   return (
     <div className={CARD}>
       {fields.map((field) => (
-        <Field key={field} group={group} field={field} kept={kept} />
+        <Field key={field} group={group} field={field} kept={kept} waiting={waiting} />
       ))}
       {children}
     </div>
   )
 }
 
-function Field({ group, field, kept }: { group: Shown; field: ContentField; kept?: Kept | null }) {
+function Field({
+  group,
+  field,
+  kept,
+  waiting,
+}: {
+  group: Shown
+  field: ContentField
+  kept?: Kept | null
+  waiting?: number
+}) {
   const shared = { name: field, label: LABELS[field], defaultValue: group[field] ?? '', kept }
   switch (field) {
     case 'name':
@@ -170,14 +192,22 @@ function Field({ group, field, kept }: { group: Shown; field: ContentField; kept
     case 'commitment':
     case 'place':
       return <TextField {...shared} />
-    case 'questions':
-      return (
+    case 'questions': {
+      const questions = (
         <TextArea
           {...shared}
           rows={4}
           note={`One to a line. A question with “(optional)” in it may be left unanswered. With none, the apply page asks “${soleQuestion(group.kind)}”`}
         />
       )
+      // A project's, below "By application" (rule 63).
+      if (!isProject(group.kind)) return questions
+      return (
+        <JoiningChoice byApplication={group.byApplication} waiting={waiting} kept={kept}>
+          {questions}
+        </JoiningChoice>
+      )
+    }
     default:
       return <TextArea {...shared} rows={ROWS[field]} markdown />
   }

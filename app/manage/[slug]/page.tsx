@@ -80,17 +80,17 @@ import {
 // and below a team's, for admins, "Add a member" (rule 51; since 2026-11-29), and beside each
 // but the lead, for admins, "Make lead" (rules 11, 48; since 2026-11-29); a team's roles as a
 // list, each with who holds it (rule 53; since 2026-11-29); what the group's pages show, first
-// what everyone reads, then what is kept for members; a
-// quest's steps as a list, and the reports its members sent; a collab's tasks as a list, each
-// with whose it is, whether it is done or else its due date, and its way up and down (since
-// 2026-11-28); a project's resources, below its steps or tasks as on its page (since
-// 2026-11-28; the vault's project ",get protest project template live on the hub", Spec 21);
-// "End project", or the way back for one that has ended; and for admins alone the page's
-// address, of a project whether it is listed, its place among the recommended ones and
-// Template, and the way out of the hub. A quest nobody joins has no members to list, and stays
-// in the hub. A template, which nobody is in (rule 30), has no applications, members or reports,
-// keeps nothing for members and asks nothing of applicants (since 2026-11-29). Anybody else
-// finds nothing here.
+// what everyone reads, of a project with how it is joined (rule 63; since 2026-11-30), then
+// what is kept for members; a quest's steps as a list, and the reports its members sent; a
+// collab's tasks as a list, each with whose it is, whether it is done or else its due date,
+// and its way up and down (since 2026-11-28); a project's resources, below its steps or tasks
+// as on its page (since 2026-11-28; the vault's project ",get protest project template live
+// on the hub", Spec 21); "End project", or the way back for one that has ended; and for
+// admins alone the page's address, of a project whether it is listed, its place among the
+// recommended ones and Template, and the way out of the hub. A quest nobody joins has no
+// members to list, and stays in the hub. A template, which nobody is in (rule 30), has no
+// applications, members or reports, keeps nothing for members and asks nothing of applicants
+// (since 2026-11-29). Anybody else finds nothing here.
 //
 // The whole page is one form with one Save at its foot. Every other button in it (a step's or
 // a task's arrows, its line, a role's line, "Add a step", "Add a task", "Add a role", "Make
@@ -147,6 +147,13 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   const reports =
     hasSteps(group.kind) && !group.template ? await listReports(person, group.id) : null
   const fields = editedFieldsOf(group)
+  // How a project that people join is joined, which its "Joining" changes, around its
+  // questions (rule 63; since 2026-11-30): "Anyone can join" says how many applications wait,
+  // which it accepts.
+  const joins = isProject(group.kind) && fields.includes('questions')
+  const waiting = group.byApplication
+    ? (applications?.filter(({ status }) => status === 'pending').length ?? 0)
+    : 0
   // A project's resources stand below its steps or tasks, as on its page (Spec 21 there).
   const resourcesBelow = isProject(group.kind) && fields.includes('resources')
   // What admins set of a project: Template with its line, and of one that is no team's and no
@@ -196,7 +203,10 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         <button className="sr-only" tabIndex={-1} aria-hidden="true" />
         <Marks
           kept={keptContent}
-          of={Object.fromEntries(fields.map((field) => [field, group[field]]))}
+          of={{
+            ...Object.fromEntries(fields.map((field) => [field, group[field]])),
+            ...(joins && { byApplication: group.byApplication }),
+          }}
         />
         <Marks kept={kept} of={settings} />
         <Refused kept={keptContent} className="mb-5" />
@@ -241,6 +251,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           fields={resourcesBelow ? fields.filter((field) => field !== 'resources') : fields}
           kept={keptContent}
           share={shared && <Sharing group={group} person={person} kept={kept} />}
+          waiting={waiting}
         />
 
         {hasSteps(group.kind) && <Steps group={group} />}

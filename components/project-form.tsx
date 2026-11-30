@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { createProject, createTemplate } from '@/app/projects/actions'
 import type { Template } from '@/data/projects'
+import { openLabel } from '@/lib/format'
 import type { Kept } from '@/lib/kept'
 import { SHARE } from '@/lib/projects'
 import { Choice, FormActions, NOT_BLANK, Refused, TextArea, TextField } from './form'
@@ -75,27 +76,17 @@ export function ProjectForm({
         />
       )}
       <Start template={start} kept={kept} />
-      <div className="group flex flex-col gap-5">
-        <Choice
-          name="join"
-          legend="Joining"
-          options={{ open: 'Anyone can join', application: 'By application' }}
-          defaultValue="open"
+      <JoiningChoice byApplication={false} kept={kept}>
+        <TextArea
+          name="questions"
+          label={PROJECT_TEXTS.questions}
+          defaultValue=""
           kept={kept}
-          testId="join"
+          optional
+          rows={3}
+          testId="questions"
         />
-        <div className="hidden group-has-[[value=application]:checked]:block">
-          <TextArea
-            name="questions"
-            label={PROJECT_TEXTS.questions}
-            defaultValue=""
-            kept={kept}
-            optional
-            rows={3}
-            testId="questions"
-          />
-        </div>
-      </div>
+      </JoiningChoice>
       <Share teams={teams} team={team} kept={kept} />
       <FormActions>
         <button className={button.primary} data-testid="create">
@@ -106,6 +97,39 @@ export function ProjectForm({
         </Link>
       </FormActions>
     </form>
+  )
+}
+
+/**
+ * How a project is joined (`join`, lib/projects.ts: `readJoining`): "Anyone can join" or "By
+ * application", below which the questions an applicant answers show while it is picked (the
+ * form's own field: `children`). In "Create a project", and in a project's Manage (rule 63;
+ * since 2026-11-30), where "Anyone can join" says how many applications wait (`waiting`),
+ * which picking it accepts.
+ */
+export function JoiningChoice({
+  byApplication,
+  waiting = 0,
+  kept,
+  children,
+}: {
+  byApplication: boolean
+  waiting?: number
+  kept?: Kept | null
+  children: ReactNode
+}) {
+  return (
+    <div className="group flex flex-col gap-5">
+      <Choice
+        name="join"
+        legend="Joining"
+        options={{ open: openLabel(waiting), application: 'By application' }}
+        defaultValue={byApplication ? 'application' : 'open'}
+        kept={kept}
+        testId="join"
+      />
+      <div className="hidden group-has-[[value=application]:checked]:block">{children}</div>
+    </div>
   )
 }
 

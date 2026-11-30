@@ -197,11 +197,12 @@ import type { Person } from './people'
  *     again once it is no template.
  * 32. A team's project is joined, or applied to, by the members of its team alone (7, 12).
  * 33. Anyone in the hub creates a project: a quest or a collab, joined with one click or by
- *     application with their questions, on its own or as a project of a team they are a
- *     member of and may see, from nothing or from a template that shows to them (30), whose
- *     kind, time, resources and steps or tasks, with their how-tos, it copies, a task with its
- *     steps, none ticked, and no due date (since 2026-11-28). They are its creator and a
- *     member, and it is unlisted. It is no template, from a template neither (47).
+ *     application with their questions (which whoever manages it changes later: 63), on its
+ *     own or as a project of a team they are a member of and may see, from nothing or from a
+ *     template that shows to them (30), whose kind, time, resources and steps or tasks, with
+ *     their how-tos, it copies, a task with its steps, none ticked, and no due date (since
+ *     2026-11-28). They are its creator and a member, and it is unlisted. It is no template,
+ *     from a template neither (47).
  * 34. The creator of a project outside a team asks to list it for everyone, when creating it
  *     or later (in its Manage, since 2026-11-29), and again after a refusal: the request waits
  *     for the admins.
@@ -407,6 +408,16 @@ import type { Person } from './people'
  *     (18): nobody is offered somebody to write to who has none (57). A project's page lists
  *     the members of a quest too, who are in the hub (31). The tab's count stands on every page,
  *     as Messages counts it.
+ *
+ * How a project is joined (data/manage.ts; since 2026-11-30), tested in managing.test.ts:
+ *
+ * 63. Whoever manages a project changes how it is joined, with one click or by application
+ *     (Simon's word in the vault's item "let people join quest projects with one click instead
+ *     of applying"; before, its creator picked it once, and only a migration changed it): not
+ *     a template's, which nobody joins (30), nor a quest's that nobody joins (7). Joined with
+ *     one click, nothing waits: the applications that wait are accepted by whoever changed it,
+ *     as by hand (13), and each applicant is emailed. Its questions stay stored whatever its
+ *     way in, and the applications it had show in its Manage.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

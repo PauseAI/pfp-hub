@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readProject, readTemplate } from './projects'
+import { readJoining, readProject, readTemplate } from './projects'
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData()
@@ -24,6 +24,23 @@ describe('the form that creates a project', () => {
       list: false,
       team: 'asheville',
     })
+  })
+
+  it('is joined with one click or by application, as "Joining" says, and by nothing else', () => {
+    const shared = { ...FILLED, share: 'private' }
+    expect(readProject(form(shared))).toMatchObject({ byApplication: false })
+    expect(readProject(form({ ...shared, join: 'application' }))).toMatchObject({
+      byApplication: true,
+    })
+    for (const join of ['', 'closed', 'Application']) {
+      expect(readProject(form({ ...shared, join }))).toBeNull()
+    }
+    // What a project's Manage reads of it too (rule 63; since 2026-11-30): nothing, where the
+    // form has no "Joining".
+    expect(readJoining(form({ join: 'open' }))).toBe(false)
+    expect(readJoining(form({ join: 'application' }))).toBe(true)
+    expect(readJoining(form({}))).toBeUndefined()
+    expect(readJoining(form({ join: 'closed' }))).toBeUndefined()
   })
 
   it('takes none without it, as a form from before it sends, or with what no form sends', () => {

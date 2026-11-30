@@ -88,9 +88,14 @@ describe('readContent', () => {
     // What anybody joins takes no application, so it asks nothing: a local group, forming or
     // established, among it (since 2026-11-28). A project says what it expects all the same, as
     // its page shows that whatever its way in (since 2026-11-30, when the quests that took
-    // applications came to be joined with one click).
-    for (const group of [OPEN_QUEST, COMMUNITY, LOCAL_GROUP, added('collab', true)]) {
+    // applications came to be joined with one click), and keeps its questions, which its
+    // Manage shows below "By application", there to pick (rule 63; since 2026-11-30); a quest
+    // nobody joins has none, as nobody applies to it.
+    for (const group of [COMMUNITY, LOCAL_GROUP, { ...OPEN_QUEST, enrolls: 'everyone' as const }]) {
       expect(fieldsOf(group)).not.toContain('questions')
+    }
+    for (const group of [OPEN_QUEST, added('collab', true)]) {
+      expect(fieldsOf(group)).toContain('questions')
     }
     for (const group of [COMMUNITY, LOCAL_GROUP]) {
       expect(fieldsOf(group)).not.toContain('expectations')

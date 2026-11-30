@@ -29,6 +29,16 @@ function readStart(form: FormData, refused: (string | false)[]) {
 }
 
 /**
+ * How a project is joined, as its form's "Joining" says, in "Create a project" and in its
+ * Manage (data/rules.ts, rule 63; since 2026-11-30): by application (true) or with one click
+ * (false); undefined where neither is picked, or the form has no "Joining".
+ */
+export function readJoining(form: FormData): boolean | undefined {
+  const join = oneLine(form.get('join'))
+  return join === 'application' ? true : join === 'open' ? false : undefined
+}
+
+/**
  * The form that creates a project: a name; Quest or Collab; a description; how it is joined,
  * and for one joined by application the questions its apply page asks, a question to a line;
  * who it is shared with: privately, asking that it be listed for everyone, or as a project of
@@ -38,14 +48,14 @@ function readStart(form: FormData, refused: (string | false)[]) {
 export function readProject(form: FormData, why: string[] = []): NewProject | null {
   const refused: (string | false)[] = []
   const { name, kind, description } = readStart(form, refused)
-  const join = oneLine(form.get('join'))
+  const byApplication = readJoining(form)
   // A question to a line: no line is empty.
   const questions = lines(form.get('questions')).replace(/\n+/g, '\n')
   const template = oneLine(form.get('template'))
   const share = oneLine(form.get('share'))
   const team = share.startsWith(SHARE.team) ? share.slice(SHARE.team.length) : ''
   refused.push(
-    join !== 'open' && join !== 'application' && 'Joining is not picked.',
+    byApplication === undefined && 'Joining is not picked.',
     share !== SHARE.private && share !== SHARE.listed && !team && 'Share with is not picked.',
   )
   if (refuse(why, refused) || !kind) return null
@@ -53,7 +63,7 @@ export function readProject(form: FormData, why: string[] = []): NewProject | nu
     name,
     kind,
     description,
-    byApplication: join === 'application',
+    byApplication: byApplication === true,
     questions,
     list: share === SHARE.listed,
     template: template || null,
