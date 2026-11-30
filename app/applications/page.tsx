@@ -40,7 +40,8 @@ type Action = (formData: FormData) => Promise<void>
 // and decided. What is decided leaves the list, and nothing here is undone: the past
 // applications to the hub are a page of their own (./past), from beside the title, and a
 // project's or a team's stand in its Manage. Beside the title too, how people heard about us,
-// counted (./heard).
+// counted (./heard), and below it the application to the hub as applicants see it (/apply,
+// which shows it to whoever is in the hub; since 2026-11-30).
 export default async function ApplicationsPage({ searchParams }: PageProps<'/applications'>) {
   const person = await requireInHub()
   const [waiting, requests, groupRequests, leads] = await Promise.all([
@@ -77,7 +78,13 @@ export default async function ApplicationsPage({ searchParams }: PageProps<'/app
             </Link>
           </div>
         }
-      />
+      >
+        <p className="mt-3.5 text-[15px]">
+          <Link href="/apply" className={inkLink} data-testid="application-form">
+            The application form
+          </Link>
+        </p>
+      </PageHead>
       <EmailedNearby count={(await searchParams).emailed} className="mb-6" />
       {nothing && <Empty testId="no-applications">No applications waiting.</Empty>}
 

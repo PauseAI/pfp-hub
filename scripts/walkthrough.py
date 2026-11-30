@@ -206,6 +206,7 @@ PAGES = {
         "/manage/asheville",
     ],
     "member": [
+        "/apply",
         "/projects/browse",
         "/projects/talk-to-friends",
         "/projects/talk-to-friends/4",
@@ -243,6 +244,7 @@ PAGES = {
         "/applications/past",
         "/applications/welcome",
         "/applications/heard",
+        "/apply",
         "/direct-links",
         "/manage",
         "/manage?kind=national_team",
@@ -378,6 +380,24 @@ def checks(w, state, path):
         expect(in_dm).to_have_text(re.compile(r"^Renee Calloway replied in a DM \w{3} \d{1,2}$"))
         expect(in_dm.locator("details")).to_have_count(0)
         expect(w.tid("reply")).to_have_count(2)
+    if path == "/apply" and state in ("member", "admin"):
+        # Whoever is in the hub with their answers, and every admin, finds the application as applicants see it, filled
+        # in with their own answers, from which nothing is sent: no form holds it, and its Apply is disabled (Simon,
+        # 2026-11-30, in the vault's item "add how did you hear about us after signup").
+        expect(w.page.locator("h1")).to_have_text("Apply to join")
+        expect(w.tid("back")).to_have_attribute("href", "/applications" if state == "admin" else "/")
+        expect(w.tid("in-hub")).to_have_text("You’re already in the hub. Edit your profile")
+        expect(w.tid("edit-profile")).to_have_attribute("href", "/me/edit")
+        expect(w.tid("application")).to_be_visible()
+        expect(w.page.locator("form:has([data-testid=about])")).to_have_count(0)
+        expect(w.tid("about")).not_to_have_value("")
+        expect(w.tid("commitment")).to_be_visible()
+        expect(w.tid("apply")).to_be_disabled()
+        # Its questions can be tried: "Other" opens its line.
+        where = w.page.locator("input[name=heard-other]")
+        expect(where).to_be_hidden()
+        w.tid("heard").get_by_text("Other", exact=True).click()
+        expect(where).to_be_visible()
     if path == "/" and state in WAY_IN:
         expect(w.tid(WAY_IN[state])).to_be_visible()
     if path == "/" and state == "rejected":
@@ -1602,6 +1622,7 @@ def manage_checks(w, state, path):
         expect(w.tid("member-request").get_by_test_id("accept-form")).to_have_count(1)
         expect(w.tid("own-welcome")).to_have_attribute("href", "/applications/welcome")
         expect(w.tid("heard-about-us")).to_have_attribute("href", "/applications/heard")
+        expect(w.tid("application-form")).to_have_attribute("href", "/apply")
     if state == "admin" and path == "/applications/heard":
         # How people heard about us, for admins (the vault's item "add how did you hear about us after signup",
         # 2026-11-30): the seed's four who answered, each answer counted in the application's order, what "Other"
