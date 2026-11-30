@@ -1,4 +1,4 @@
-import { firstNameOf, webLink } from './format'
+import { firstNameOf, shortNameOf, webLink } from './format'
 import { markdown } from './text'
 
 // Messages (the vault's project ",implement messaging in the hub", whose Spec is "M N" here): what
@@ -184,17 +184,19 @@ export function saysChannel(text: string): boolean {
   return atsOf(text).some((at) => standsAt(text, lower, at, CHANNEL))
 }
 
-/** A person's names as a mention writes them, the longest first: their full name, their first. */
+/**
+ * A person's names as a mention writes them: their name, its short form ("jane d.", which is
+ * what an @ puts in for whoever does not read it whole: rule 6 of data/rules.ts), their first.
+ */
 function namesOf(name: string): string[] {
   const full = name.trim().replace(/\s+/g, ' ').toLowerCase()
-  const first = firstNameOf(full)
-  return first && first !== full ? [full, first] : [full]
+  return [...new Set([full, shortNameOf(full).toLowerCase(), firstNameOf(full)])]
 }
 
 /**
  * M 9: whom a text mentions of `people`: an @ that begins a word and a name that only one of
- * them has, their full name or their first, whatever the case, the longest that fits ("@Dana
- * Ruiz" where two are called Dana); and of `picked`, the people the box's suggestions put in,
+ * them has, one of `namesOf`, whatever the case, the longest that fits ("@Dana R." where two
+ * are called Dana); and of `picked`, the people the box's suggestions put in,
  * where the text still says @ and one of their names, which tells two of the same name apart.
  * Nobody else: not whoever is not among `people`, not `@channel` (`saysChannel`).
  */
@@ -318,7 +320,9 @@ export function partsOf(text: string, mentioned: string[], atChannel: boolean): 
 
 /**
  * What the box puts in for a person picked from its suggestions (M 9): their first name, where
- * nobody else of `people` has it, else their full name, so that the text says whom it means.
+ * nobody else of `people` has it, else their name, so that the text says whom it means. Their
+ * names are given as everyone in the channel reads them, "Jane D." (data/messages.ts, rule 6):
+ * the text is everyone's to read.
  */
 export function mentionText(person: Mentionable, people: Mentionable[]): string {
   const first = firstNameOf(person.name)

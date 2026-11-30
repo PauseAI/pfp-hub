@@ -15,6 +15,7 @@ import { createAtFreeAddress, PLACE, type GroupPlace } from './manage'
 import { noteDone } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
+import { byName, namesFor } from './profiles'
 import {
   canManage,
   FOR_COMMUNITIES,
@@ -401,6 +402,7 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
   // outside the hub show stays as it was.
   const lists =
     !template && (row.kind === 'collab' || (row.enrolls === null && hasMessaging(person)))
+  const named = await namesFor(person)
   const members = lists
     ? await prisma.membership.findMany({
         where: {
@@ -408,7 +410,6 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
           status: 'member',
           ...(row.kind === 'collab' ? {} : { user: IN_HUB }),
         },
-        orderBy: { user: { name: 'asc' } },
         select: {
           user: { select: { id: true, name: true, standing: true, isAdmin: true, email: true } },
         },
@@ -421,8 +422,11 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
     else if (!row.byApplication) way = 'join'
     else if (leadId !== person.id) way = 'apply'
   }
+  const { creator, lead } = shownPage
   return {
     ...shownPage,
+    creator: creator && { id: creator.id, name: named(creator) },
+    lead: lead && { id: lead.id, name: named(lead) },
     expectations,
     questions,
     team: team && { name: team.name, slug: team.slug, kind: team.kind as Team['kind'] },
@@ -430,22 +434,25 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
     listing: requests.length > 0,
     nextEvent: nextEventOf(shown, today),
     steps: shown,
-    tasks: tasks.map(({ result, due, ...task }) => ({
+    tasks: tasks.map(({ result, due, assignee, ...task }) => ({
       ...task,
+      assignee: assignee && { id: assignee.id, name: named(assignee) },
       result: isMember || manages ? result : null,
       due: dayOfDate(due),
-      mine: isMine(task),
+      mine: isMine({ assignee }),
     })),
     task: own[0]?.title ?? null,
     mine: membership !== null || leadId === person.id || creatorId === person.id || own.length > 0,
     waiting: manages ? ((await countWaiting([row.id])).get(row.id) ?? 0) : null,
     members:
       members &&
-      members.map(({ user }) => ({
-        id: user.id,
-        name: user.name,
-        messaging: writesTo(person, user),
-      })),
+      members
+        .map(({ user }) => ({
+          id: user.id,
+          name: named(user),
+          messaging: writesTo(person, user),
+        }))
+        .sort(byName),
     instructions: !template && (isMember || manages) ? instructions : null,
     discord: !joined
       ? null

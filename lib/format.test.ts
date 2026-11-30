@@ -14,6 +14,7 @@ import {
   notTemplateLabel,
   openLabel,
   removalLabel,
+  shortNameOf,
   webLink,
   whenLabel,
 } from './format'
@@ -45,6 +46,20 @@ describe('names', () => {
     expect(initialsOf('jordan')).toBe('J')
     expect(initialsOf('', 'jordan@example.com')).toBe('J')
     expect(initialsOf('  ', '')).toBe('?')
+  })
+
+  it('shortens a name to its first word and the initial of its last, which it keeps as it is', () => {
+    expect(shortNameOf(' Jordan  Lee Miller ')).toBe('Jordan M.')
+    expect(shortNameOf('jordan miller')).toBe('jordan M.')
+    expect(shortNameOf('Ludwig van Beethoven')).toBe('Ludwig B.')
+    expect(shortNameOf('Chloé Émond')).toBe('Chloé É.')
+    expect(shortNameOf('Jordan')).toBe('Jordan')
+    expect(shortNameOf('')).toBe('')
+    for (const name of ['Jordan Lee Miller', 'Jordan', 'Ludwig van Beethoven', 'Mei 赵']) {
+      expect(shortNameOf(shortNameOf(name))).toBe(shortNameOf(name))
+      expect(firstNameOf(shortNameOf(name))).toBe(firstNameOf(name))
+      expect(initialsOf(shortNameOf(name))).toBe(initialsOf(name))
+    }
   })
 })
 

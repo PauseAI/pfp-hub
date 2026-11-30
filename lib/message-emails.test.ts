@@ -162,8 +162,11 @@ describe('the email within 10 minutes (Spec 17.1)', () => {
     await runMessaging(later(10))
     const [email] = to(member)
     expect(email.subject).toBe('3 new messages in the volunteer hub')
-    expect(words(email)).toContain('Otto Other wrote to you')
-    expect(words(email)).toContain('Otto Other replied in Asheville, in a thread')
+    // Each as Mia reads them (rule 6): Otto, a member, by his first name and initial, nowhere
+    // whole; Laura, the lead, whole.
+    expect(words(email)).toContain('Otto O. wrote to you')
+    expect(words(email)).toContain('Otto O. replied in Asheville, in a thread')
+    expect(words(email)).not.toContain('Other')
     expect(words(email)).toContain('Laura Lead wrote to everyone in Asheville')
     expect(words(email)).not.toContain('Who brings snacks?')
     // Each button goes through one sign-in link, on to its page.

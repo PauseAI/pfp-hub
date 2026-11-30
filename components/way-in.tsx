@@ -137,8 +137,9 @@ export function WhoSees({ answers }: { answers: string }) {
   return (
     <div className="border-l-4 border-blue pl-3">
       <Note of="visibility">
-        Members of the hub see your name, town and Discord name, the teams and projects you join,
-        when you were last active, and {answers}. Only our team sees your email address.
+        Members of the hub see your first name and last initial, your town, the teams and projects
+        you join, when you were last active, and {answers}. Our team and the leads of your groups
+        see your full name, and only our team your email address and Discord name.
       </Note>
     </div>
   )

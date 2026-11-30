@@ -443,19 +443,16 @@ describe('the seed', () => {
         unread,
       ]),
     )
+    // Each by name as she reads it (rule 6): she manages nothing, and Renee is an admin.
     expect(unread).toMatchObject({
       'Asheville for a Pause': 2,
       'Movie night': 0,
-      'Priya Raman': 1,
-      'Laura Whitfield': 0,
+      'Priya R.': 1,
+      'Laura W.': 0,
       'Renee Calloway': 0,
     })
     // Her DMs, the newest first.
-    expect(hannah.dms.map(({ name }) => name)).toEqual([
-      'Priya Raman',
-      'Laura Whitfield',
-      'Renee Calloway',
-    ])
+    expect(hannah.dms.map(({ name }) => name)).toEqual(['Priya R.', 'Laura W.', 'Renee Calloway'])
     // Her threads: the poster's, with Priya's newest reply unread, then the film's, read.
     expect(hannah.threads.map(({ title, unread }) => [title, unread])).toEqual([
       ['Design the poster', 1],

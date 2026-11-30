@@ -1,10 +1,11 @@
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
 import { TEAMS, type TeamKind, type TeamAccess } from '@/lib/kinds'
+import { shortNameOf } from '@/lib/format'
 import type { Answers } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { IN_HUB, inHub, isAdmin, SHARED, visibleTo, writesTo } from './rules'
+import { IN_HUB, inHub, isAdmin, managedBy, SHARED, visibleTo, writesTo } from './rules'
 
 // The people of the hub and their profiles (rule 6; the project ",create hub v2", Spec 16; P 20).
 // The list of them is the map's (data/map.ts), which stands where the People page stood.
@@ -72,34 +73,66 @@ export type Profile = PersonRow & {
 /** Where somebody stands who is not in the hub (rule 6). */
 export type Outside = Exclude<Person['standing'], 'trial' | 'member'>
 
-/** Rule 6: Discord names show to whoever has connected Discord themselves, and to admins. */
-function seesDiscord(viewer: Person): boolean {
-  return isAdmin(viewer) || viewer.discordUserId !== null
+/** Rule 6: a person's name as somebody reads it. */
+export type Names = (person: { id: string; name: string }) => string
+
+/**
+ * Rule 6: how `reader` reads people's names: whole their own, an admin's and a lead's (the
+ * contact persons), and of a group they manage its members' and applicants'; an admin reads
+ * every name whole. Anybody else's as its first word and the initial of its last, "Jane D."
+ * (`shortNameOf`). Without a reader, as everyone in the hub reads them: what a mention writes
+ * into a text that all of a channel reads (rule 59). Every function of data/ that gives a
+ * person's name to a reader gives it so, and orders by it as it gives it (`byName`).
+ */
+export async function namesFor(reader: Person | null): Promise<Names> {
+  if (reader && isAdmin(reader)) return ({ name }) => name
+  const ofReader: Prisma.UserWhereInput[] = reader
+    ? [{ id: reader.id }, { memberships: { some: { group: managedBy(reader) } } }]
+    : []
+  const whole = await prisma.user.findMany({
+    where: { OR: [{ isAdmin: true }, { ledGroups: { some: {} } }, ...ofReader] },
+    select: { id: true },
+  })
+  const ids = new Set(whole.map(({ id }) => id))
+  return (person) => (ids.has(person.id) ? person.name : shortNameOf(person.name))
 }
+
+/** Rule 6: people in the order of their names as they are read, then of their ids. */
+export const byName = <T extends { id: string; name: string }>(a: T, b: T) =>
+  a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 /**
  * Rule 6: everyone in the hub, the person among them, by name, for the map's lists of people
- * (data/map.ts), which mark the person "You": what a row shows of each, the Discord name as on
- * a profile. Null for whoever is not in the hub.
+ * (data/map.ts), which mark the person "You": what a row shows of each, the name and the
+ * Discord name as on a profile. Null for whoever is not in the hub.
  */
 export async function listPeople(viewer: Person): Promise<PersonRow[] | null> {
   if (!inHub(viewer)) return null
-  const people = await prisma.user.findMany({
-    where: IN_HUB,
-    select: {
-      ...shown,
-      email: true,
-      ledGroups: { where: teamsFor(viewer), select: { kind: true } },
-    },
-    orderBy: { name: 'asc' },
-  })
-  const discord = seesDiscord(viewer)
-  return people.map(({ ledGroups, discordName, email, ...person }) => ({
-    ...person,
-    discordName: discord ? discordName : null,
-    leads: leadsOf(ledGroups),
-    messaging: writesTo(viewer, { ...person, email }),
-  }))
+  const [people, named] = await Promise.all([
+    prisma.user.findMany({
+      where: IN_HUB,
+      select: {
+        ...shown,
+        email: true,
+        ledGroups: { where: teamsFor(viewer), select: { kind: true } },
+      },
+    }),
+    namesFor(viewer),
+  ])
+  return people
+    .map(({ ledGroups, discordName, email, ...person }) => ({
+      ...person,
+      name: named(person),
+      discordName: seesDiscordOf(viewer, person.id) ? discordName : null,
+      leads: leadsOf(ledGroups),
+      messaging: writesTo(viewer, { ...person, email }),
+    }))
+    .sort(byName)
+}
+
+/** Rule 6: a Discord name reaches admins alone, and the person themself. */
+function seesDiscordOf(viewer: Person, userId: string): boolean {
+  return isAdmin(viewer) || viewer.id === userId
 }
 
 /**
@@ -130,6 +163,7 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
     { memberships: { some: { group: { leadId: viewer.id } } } },
   ]
   const team = teamsFor(viewer)
+  const named = await namesFor(viewer)
   const profile = await prisma.user.findFirst({
     where: own || isAdmin(viewer) ? { id: userId } : { id: userId, OR: visible },
     select: {
@@ -179,7 +213,8 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
   )
   return {
     ...rest,
-    discordName: own || seesDiscord(viewer) ? discordName : null,
+    name: named(rest),
+    discordName: seesDiscordOf(viewer, userId) ? discordName : null,
     email: isAdmin(viewer) ? email : null,
     outside: isAdmin(viewer) && !inHub(rest) ? (rest.standing as Outside) : null,
     heardFrom: reviews ? heardFrom : [],
