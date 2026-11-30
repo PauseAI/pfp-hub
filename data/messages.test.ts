@@ -1630,7 +1630,13 @@ describe('rule 59: a mention is of one person in the channel, and `@channel` com
       lead.id,
       creator.id,
     ])
-    // Two Danas: by the first name, nobody; by the full name, or picked by the box, the one.
+    // Two Danas: the box puts in the full name, for each of them as for anybody else; by the
+    // first name, nobody; by the full name, or picked by the box, the one.
+    for (const reader of [member, dana]) {
+      const offered = (await getChannel(reader, team.id))?.mentionable
+      expect(offered?.find(({ id }) => id === other.id)?.written).toBe('Dana Brooks')
+      expect(offered?.find(({ id }) => id === lead.id)?.written).toBe('Lead')
+    }
     expect(await mentioned(await sent(member, team.id, '@Dana can you?'))).toEqual([])
     expect(await mentioned(await sent(member, team.id, '@Dana Ruiz can you?'))).toEqual([dana.id])
     expect(

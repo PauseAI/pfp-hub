@@ -5,7 +5,7 @@ import { env } from '@/lib/env'
 import { firstNameOf } from '@/lib/format'
 import { isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
 import { personTopic, signal } from '@/lib/live'
-import { mentionsIn, saysChannel, type Mentionable } from '@/lib/messages'
+import { mentionsIn, mentionText, saysChannel, type Mentionable } from '@/lib/messages'
 import { placeOf } from '@/lib/zip'
 import { taskOrder } from './groups'
 import type { Person } from './people'
@@ -270,9 +270,11 @@ export type ChannelPage = Channel &
     people: number
     /**
      * Whom the reader may mention there (M 9): the channel's people (M 4.1) who have messaging,
-     * but the reader, by name; what the box offers after an @.
+     * but the reader, by name; what the box offers after an @, each with what it puts into the
+     * text (`written`: their first name, or their full name where somebody else in the channel,
+     * the reader too, has that first name).
      */
-    mentionable: Mentionable[]
+    mentionable: (Mentionable & { written: string })[]
     /**
      * The reader manages its group (rules 29, 39): they delete any message in it and write
      * `@channel` (M 4.3).
@@ -902,7 +904,9 @@ export async function getChannel(
     kind: group.kind,
     slug: group.slug,
     people: people.length,
-    mentionable: people.filter((one) => one.id !== person.id),
+    mentionable: people
+      .filter((one) => one.id !== person.id)
+      .map((one) => ({ ...one, written: mentionText(one, people) })),
     manages,
     ended: group.ended !== null,
     tasks,

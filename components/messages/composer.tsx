@@ -12,7 +12,7 @@ import {
 import { send, type SendState } from '@/app/messages/actions'
 import type { About, ChannelTask } from '@/data/messages'
 import { dueLabel, membersLabel } from '@/lib/format'
-import { mentionText, type Mentionable } from '@/lib/messages'
+import type { Mentionable } from '@/lib/messages'
 import { Icon } from '../icon'
 import { SizeCheck } from '../size-check'
 import { button } from '../ui'
@@ -45,6 +45,9 @@ import { Avatar } from './parts'
 // (lib/messages.ts, `mentionsIn`). A DM's box carries the card its address named (`about`: M 10).
 
 type Refusal = NonNullable<SendState>['refused'] | 'failed'
+
+/** One whom an @ offers, with what picking them puts into the text (data/messages.ts). */
+type Picked = Mentionable & { written: string }
 
 const NOTICE: Record<Refusal, string> = {
   ended: 'Not sent: this project has ended.',
@@ -91,7 +94,7 @@ export function Composer({
   sentAs: string
   alsoTo?: string
   tasks?: ChannelTask[]
-  mentionable?: Mentionable[]
+  mentionable?: Picked[]
   everyone?: number | null
   about?: About | null
 }) {
@@ -187,10 +190,10 @@ export function Composer({
   }
 
   // The one picked: its name in place of what was typed after the @, and a space after it.
-  const mention = (who: Mentionable | 'channel') => {
+  const mention = (who: Picked | 'channel') => {
     const field = box.current
     if (!field || !typed) return
-    const name = who === 'channel' ? 'channel' : mentionText(who, mentionable)
+    const name = who === 'channel' ? 'channel' : who.written
     const end = typed.start + 1 + typed.text.length
     field.value = `${field.value.slice(0, typed.start)}@${name} ${field.value.slice(end)}`
     const caret = typed.start + name.length + 2
@@ -425,9 +428,9 @@ const OFFERED_AT_MOST = 20
  */
 function offeredFor(
   typed: string | null,
-  people: Mentionable[],
+  people: Picked[],
   everyone: number | null,
-): (Mentionable | 'channel')[] {
+): (Picked | 'channel')[] {
   if (typed === null) return []
   const start = typed.toLowerCase()
   const fits = (name: string) =>
@@ -452,10 +455,10 @@ function Suggestions({
   everyone,
   pick,
 }: {
-  offered: (Mentionable | 'channel')[]
+  offered: (Picked | 'channel')[]
   active: number
   everyone: number | null
-  pick: (who: Mentionable | 'channel') => void
+  pick: (who: Picked | 'channel') => void
 }) {
   return (
     <ul
