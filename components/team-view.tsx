@@ -194,15 +194,20 @@ export function TeamView({
       </Block>
 
       <Block title="Members" testId="members">
-        <PersonList
-          people={team.members.map(({ id, name, access, roles }) => ({
-            id,
-            name,
-            href: profilePath(id),
-            note: NOTES[access],
-            more: roles.length > 0 && <RoleLinks team={team} roles={roles} />,
-          }))}
-        />
+        {/* A forming group that an admin added has nobody in it yet (since 2026-11-30). */}
+        {team.size === 0 ? (
+          <Empty testId="no-members">No members yet.</Empty>
+        ) : (
+          <PersonList
+            people={team.members.map(({ id, name, access, roles }) => ({
+              id,
+              name,
+              href: profilePath(id),
+              note: NOTES[access],
+              more: roles.length > 0 && <RoleLinks team={team} roles={roles} />,
+            }))}
+          />
+        )}
         {team.openRoles.length > 0 && (
           <p className="mt-4 text-[15px] text-muted" data-testid="open-roles">
             Open roles: <RoleLinks team={team} roles={team.openRoles} />

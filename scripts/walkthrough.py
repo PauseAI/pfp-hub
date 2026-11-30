@@ -3745,6 +3745,7 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("page-head").get_by_test_id("status")).to_have_text("Forming")
     expect(admin.tid("lead")).to_have_count(0)
     expect(admin.tid("size")).to_have_text("0 members")
+    expect(admin.tid("members").get_by_test_id("no-members")).to_have_text("No members yet.")
     expect(admin.tid("place")).to_contain_text("Austin, TX")
     expect(admin.tid("join")).to_be_visible()
     # A lead nobody has signed up as: forming all the same, and its Manage says so.
