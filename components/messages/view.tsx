@@ -770,7 +770,8 @@ export function TaskDiscussion({
         </div>
       </details>
       <LiveSignal open={channel.id} renderedAt={now.getTime()} />
-      <ZoneNote zone={zone} />
+      {/* A fresh render as the page opens would throw away a form of the page sent meanwhile. */}
+      <ZoneNote zone={zone} again={false} />
     </>
   )
 }
