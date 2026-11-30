@@ -28,6 +28,7 @@ import {
   Block,
   button,
   Crumb,
+  EmailedNearby,
   Empty,
   Folded,
   FootLink,
@@ -80,6 +81,7 @@ export function TeamView({
   team,
   projects,
   discord,
+  emailed,
   messaging = null,
 }: {
   person: Person
@@ -87,6 +89,8 @@ export function TeamView({
   projects: Project[]
   /** How "Connect Discord" ended, from the query. */
   discord?: string | string[]
+  /** To how many members near it an admin's adding it emailed it (rule 64), from the query. */
+  emailed?: string | string[]
   /** What the page offers of its channel (data/messages.ts, `groupMessaging`). */
   messaging?: GroupMessaging | null
 }) {
@@ -170,6 +174,7 @@ export function TeamView({
         </MetaList>
         {team.access === 'applied' && <Pending slug={team.slug} reviewer={team.lead?.name} />}
         <DiscordNotice status={discord} />
+        <EmailedNearby count={emailed} className="mt-4" />
       </PageHead>
 
       {inside ? (

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { EmailRow, EmailSetting, Of } from '@/data/messages'
 import {
   EMAIL_DEFAULTS,
@@ -16,7 +17,9 @@ import { Avatar, GroupMark } from './messages/parts'
 // conversation's head the choices are the buttons of one form (`EmailChoices`), which the bell
 // opens (components/messages/notify.tsx): one press sets one, with scripts and without. On the
 // profile, and on the page an email's link opens without signing in, every conversation is a row
-// of selects, saved with one Save (`EmailList`), which sends only what was changed.
+// of selects, saved with one Save (`EmailList`), which sends only what was changed. The page an
+// email's link opens has, for the email of a local group near its reader, one more row: whether
+// such emails come (rule 64; since 2026-11-30).
 
 const ORDER = Object.keys(FREQUENCIES) as Frequency[]
 
@@ -95,18 +98,87 @@ export function EmailChoices({
 /** The name of a select of `EmailList`: the conversation and the line it sets (`readEmailChanges`). */
 const selectName = (of: Of, line: EmailLine) => `email:${writeOf(of)}:${line}`
 
+/** A row of `EmailList`: its mark, its name, and a select of each of its lines. */
+function Row({
+  id,
+  mark,
+  name,
+  children,
+}: {
+  id: string
+  mark: ReactNode
+  name: string
+  children: ReactNode
+}) {
+  return (
+    <li
+      // A screen reader names each select by its line and the row's name with it.
+      role="group"
+      aria-labelledby={`notify-${id}`}
+      className="flex flex-wrap items-start gap-x-4 gap-y-2.5 border-line px-4 py-3.5 not-first:border-t"
+      data-testid="notify-row"
+    >
+      <span className="flex min-w-0 flex-1 basis-[220px] items-center gap-3 pt-1.5 font-bold">
+        {mark}
+        <span id={`notify-${id}`} className="min-w-0" data-testid="notify-name">
+          {name}
+        </span>
+      </span>
+      <span className="flex w-full flex-col gap-2 sm:w-[420px]">{children}</span>
+    </li>
+  )
+}
+
+/** A line of a row: its label, and the select of what it is set to, with what it showed (`was:…`). */
+function Line({
+  label,
+  name,
+  value,
+  options,
+  testId,
+}: {
+  label: string
+  name: string
+  value: string
+  options: [value: string, words: string][]
+  testId: string
+}) {
+  return (
+    <label className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <span className="text-[15px] text-muted">{label}</span>
+      <input type="hidden" name={`was:${name}`} value={value} />
+      <select
+        name={name}
+        defaultValue={value}
+        className="input-box w-full cursor-pointer px-3 py-2 leading-[1.45] sm:w-[250px]"
+        data-testid={testId}
+      >
+        {options.map(([option, words]) => (
+          <option key={option} value={option}>
+            {words}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 /**
  * The profile's list of what comes by email (the prototype's `NotifyList`), and the page an
  * email's link opens: each conversation with its mark, its name and a select of each line, and
- * one Save. Each select carries what it showed (`was:…`), so that its action stores only what
- * was changed (M 16: a setting is stored only where somebody chose it).
+ * one Save; there also, where `groups` is given, whether a local group established within 50
+ * miles is emailed. Each select carries what it showed (`was:…`), so that its action stores
+ * only what was changed (M 16: a setting is stored only where somebody chose it).
  */
 export function EmailList({
   rows,
+  groups = null,
   action,
   hidden,
 }: {
   rows: EmailRow[]
+  /** Whether a local group established near the reader is emailed (rule 64); null: no such row. */
+  groups?: boolean | null
   action: (formData: FormData) => Promise<void>
   /** What the form sends besides (the page of an email's link: what that names). */
   hidden?: Record<string, string>
@@ -118,54 +190,47 @@ export function EmailList({
       ))}
       <ul className="panel overflow-hidden" data-testid="notify-list">
         {rows.map((row) => (
-          <li
+          <Row
             key={writeOf(row.of)}
-            // A screen reader names each select by its line and the conversation's name with it.
-            role="group"
-            aria-labelledby={`notify-${writeOf(row.of)}`}
-            className="flex flex-wrap items-start gap-x-4 gap-y-2.5 border-line px-4 py-3.5 not-first:border-t"
-            data-testid="notify-row"
-          >
-            <span className="flex min-w-0 flex-1 basis-[220px] items-center gap-3 pt-1.5 font-bold">
-              {row.kind === 'dm' ? (
+            id={writeOf(row.of)}
+            mark={
+              row.kind === 'dm' ? (
                 <Avatar name={row.name} size={32} />
               ) : (
                 <GroupMark team={row.kind === 'team'} size={32} />
-              )}
-              <span id={`notify-${writeOf(row.of)}`} className="min-w-0" data-testid="notify-name">
-                {row.name}
-              </span>
-            </span>
-            <span className="flex w-full flex-col gap-2 sm:w-[420px]">
-              {linesOf(row.email).map(([line, label]) => {
-                const name = selectName(row.of, line)
-                const value = frequencyOf(row.email, line)
-                return (
-                  <label
-                    key={line}
-                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
-                  >
-                    <span className="text-[15px] text-muted">{label}</span>
-                    <input type="hidden" name={`was:${name}`} value={value} />
-                    <select
-                      name={name}
-                      defaultValue={value}
-                      className="input-box w-full cursor-pointer px-3 py-2 leading-[1.45] sm:w-[250px]"
-                      data-testid={`notify-select-${line}`}
-                    >
-                      {ORDER.map((option) => (
-                        <option key={option} value={option}>
-                          {FREQUENCIES[option]}
-                          {EMAIL_DEFAULTS[line] === option ? ' (default)' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )
-              })}
-            </span>
-          </li>
+              )
+            }
+            name={row.name}
+          >
+            {linesOf(row.email).map(([line, label]) => (
+              <Line
+                key={line}
+                label={label}
+                name={selectName(row.of, line)}
+                value={frequencyOf(row.email, line)}
+                options={ORDER.map((option) => [
+                  option,
+                  `${FREQUENCIES[option]}${EMAIL_DEFAULTS[line] === option ? ' (default)' : ''}`,
+                ])}
+                testId={`notify-select-${line}`}
+              />
+            ))}
+          </Row>
         ))}
+        {groups !== null && (
+          <Row id="groups" mark={<GroupMark team size={32} />} name="Local groups within 50 miles">
+            <Line
+              label="Newly established"
+              name="groups"
+              value={groups ? 'on' : 'never'}
+              options={[
+                ['on', 'Email me (default)'],
+                ['never', 'Never'],
+              ]}
+              testId="notify-select-groups"
+            />
+          </Row>
+        )}
       </ul>
       <div className="mt-4">
         {/* Blue: on the profile it stands right above the red Edit (the look check). */}

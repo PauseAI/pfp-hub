@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { addGroup } from '@/data/manage'
 import { ensureGroupDiscordLogged, tieTypedChannel } from '@/lib/discord'
+import { emailNearby } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
 import { adminErrorsPath, groupPath } from '@/lib/links'
 import { addedBy, readContent, readNewSettings } from '@/lib/manage'
@@ -16,7 +17,9 @@ import { oneLine } from '@/lib/text'
  * ",create hub v2", Spec 18): an admin's, by the data-access module's rule 11. Nothing of it
  * is there before; then on to its page. Where the lead or the Discord channel that was named
  * could not be taken, it is there all the same, and its Manage says so, where both are set,
- * with what was typed. A form that is not saved comes back as it was sent (lib/kept.ts).
+ * with what was typed. A form that is not saved comes back as it was sent (lib/kept.ts). A local
+ * group added with its lead, established, is emailed to the members within 50 miles (rule 64),
+ * which its page then says.
  */
 export async function create(formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -32,8 +35,9 @@ export async function create(formData: FormData): Promise<void> {
   // Discord role and channel (Spec 17), and gives the role to its lead.
   const channel = await tieTypedChannel(group.id, oneLine(formData.get('discordChannel')))
   after(() => ensureGroupDiscordLogged(group.id))
+  const emailed = await emailNearby(person, group.id)
   revalidatePath('/', 'layout')
   const errors = [group.leadUnknown ? 'new-lead' : null, channel].filter((error) => error !== null)
   if (errors.length > 0) return sendBack(person, formData, [], adminErrorsPath(group, errors))
-  redirect(groupPath(group))
+  redirect(`${groupPath(group)}${emailed > 0 ? `?emailed=${emailed}` : ''}`)
 }

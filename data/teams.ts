@@ -1,6 +1,7 @@
 import type { Prisma } from '@/generated/prisma/client'
 import { carriesDiscord, isLocal, TEAMS, type TeamKind, type TeamAccess } from '@/lib/kinds'
 import { NEARBY_MILES } from '@/lib/links'
+import { milesWithin, placeName, placeOfZip } from '@/lib/map'
 import { pointOfTown } from '@/lib/places'
 import { communityName } from '@/lib/teams'
 import { milesBetween, nearestZip } from '@/lib/zip'
@@ -9,7 +10,16 @@ import { countWaiting, HOLDS, roleOrder } from './groups'
 import { createAtFreeAddress } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import { canManage, editsAsMember, IN_HUB, inHub, MANAGED, visibleTo, writesTo } from './rules'
+import {
+  canManage,
+  editsAsMember,
+  IN_HUB,
+  inHub,
+  isAdmin,
+  MANAGED,
+  visibleTo,
+  writesTo,
+} from './rules'
 
 // Teams (the project ",create hub v2", Spec 12, 14 and 15; P 17 to 19; rules 39 to 43 of
 // data/rules.ts): what the tab Teams lists, a team's page, with its roles (rule 53), a role's
@@ -460,4 +470,74 @@ export async function requestLocalGroup(
     data: { ...sent, status: 'pending', createdAt: new Date(), decidedAt: null, decidedById: null },
   })
   return again.count > 0
+}
+
+/** The email of a local group established near a member (rule 64): of the group, and to whom. */
+export type NearbyEmails = {
+  group: NewGroup
+  /** Its town, as its page says it, or its town area's. */
+  town: string
+  to: { id: string; email: string; miles: number }[]
+}
+
+/**
+ * Rule 64: claims, once ever, the email that a local group is established, to whoever is in
+ * the hub with a ZIP code on the map within 50 miles of its town area's centre, as the map
+ * counts them (`milesWithin` of lib/map.ts), but those in it and those who turned it off
+ * (`localGroupEmails`). The action that made it established (rules 11, 43, 48: an accepted
+ * application, "Make … lead", a group added with its lead) calls it right after, and sends
+ * them after its response. Null, claiming nothing, for anybody but an admin, for anything but
+ * a local group, for a hidden one, and for one that was claimed before (so the groups
+ * established before 2026-11-30, which the migration `nearby_emails` marked): it emails
+ * nobody, then or later.
+ */
+export async function claimNearbyEmails(
+  person: Person,
+  groupId: string,
+): Promise<NearbyEmails | null> {
+  if (!isAdmin(person)) return null
+  const { count } = await prisma.group.updateMany({
+    where: { id: groupId, kind: 'local_group', hidden: false, nearbyEmailed: false },
+    data: { nearbyEmailed: true },
+  })
+  if (count === 0) return null
+  const { zip, ...group } = await prisma.group.findUniqueOrThrow({
+    where: { id: groupId },
+    select: { ...NEW_GROUP, zip: true },
+  })
+  const area = zip ? placeOfZip(zip) : null
+  if (!area) return { group, town: group.place, to: [] }
+  const people = await prisma.user.findMany({
+    where: {
+      ...IN_HUB,
+      zip: { not: null },
+      localGroupEmails: true,
+      memberships: { none: { groupId, status: 'member' } },
+    },
+    select: { id: true, email: true, zip: true },
+  })
+  const to = people.flatMap(({ id, email, zip }) => {
+    const miles = zip ? milesWithin(zip, area) : null
+    return miles === null ? [] : [{ id, email, miles }]
+  })
+  return { group, town: group.place || placeName(area), to }
+}
+
+/**
+ * Rule 64: whether the person is emailed of a local group established within 50 miles, for the
+ * page that such an email's link opens; null for whoever is not in the hub.
+ */
+export function localGroupEmailsOf(person: Person): boolean | null {
+  return inHub(person) ? person.localGroupEmails : null
+}
+
+/**
+ * Rule 64: sets whether the person is emailed of a local group established within 50 miles, as
+ * the page that such an email's link opens, and its one click, do for them. False, changing
+ * nothing, for whoever is not in the hub.
+ */
+export async function setLocalGroupEmails(person: Person, on: boolean): Promise<boolean> {
+  if (!inHub(person)) return false
+  await prisma.user.update({ where: { id: person.id }, data: { localGroupEmails: on } })
+  return true
 }

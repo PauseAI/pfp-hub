@@ -1,9 +1,10 @@
+import { after } from 'next/server'
 import type { RequestDecision } from '@/data/hub'
 import type { Adding } from '@/data/memberships'
 import { listReviewerEmails } from '@/data/people'
 import type { Person } from '@/data/people'
 import type { GroupDecision } from '@/data/requests'
-import type { NewGroup } from '@/data/teams'
+import { claimNearbyEmails, type NearbyEmails, type NewGroup } from '@/data/teams'
 import {
   AddedEmail,
   addedSubject,
@@ -19,6 +20,8 @@ import {
   memberAcceptedSubject,
   MemberDeclinedEmail,
   memberDeclinedSubject,
+  NearbyGroupEmail,
+  nearbyGroupSubject,
   NEW_REQUEST,
   NewLocalGroupEmail,
   newLocalGroupSubject,
@@ -31,6 +34,7 @@ import {
 import { tellAdmins } from './admin-alarm'
 import { handOver, type Outcome, senderOf } from './admin-email'
 import { sendEmail } from './email'
+import { stopLinks } from './email-links'
 import { env } from './env'
 import { greetingNameOf } from './format'
 import { groupPath } from './links'
@@ -41,7 +45,9 @@ import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 // request to list a project and a community's application to become a local group, and a
 // decision on any of them, an acceptance into the hub as its admin's own welcome (since
 // 2026-11-30); to every admin, a new local group; and to whoever an admin adds to a team, that
-// they are in it (since 2026-11-29). The actions send them after the response (`after()`): an
+// they are in it (since 2026-11-29); and to the members within 50 miles of a local group that
+// an admin made established (rule 64; since 2026-11-30). The actions send them after the
+// response (`after()`): an
 // email that fails is logged and changes nothing that was saved. All but the welcome, which an
 // admin wrote and is told of (`tellOfAcceptance`; lib/admin-email.ts).
 
@@ -178,6 +184,60 @@ export async function tellOfGroupDecision(decision: GroupDecision): Promise<void
       await sendEmail({ to: address, ...email })
     } catch (error) {
       console.error(`[hub] the email about a ${kind} request could not be sent`, error)
+    }
+  }
+}
+
+/** Between two emails of a local group near its members: Resend takes 10 a second of the team's. */
+const NEARBY_PAUSE_MS = 300
+
+/**
+ * Rule 64: right after an admin's action that may have made a local group established (an
+ * accepted application, "Make … lead", a group added with its lead), claims the email of it to
+ * the members within 50 miles (`claimNearbyEmails`, which does so once per group, ever) and
+ * sends it after the response (`tellNearby`). Returns to how many it goes, for the page's
+ * status line: 0 where nothing was claimed, and where the claim failed, which is logged and
+ * fails nothing.
+ */
+export async function emailNearby(person: Person, groupId: string): Promise<number> {
+  try {
+    const claimed = await claimNearbyEmails(person, groupId)
+    if (!claimed || claimed.to.length === 0) return 0
+    after(() => tellNearby(claimed))
+    return claimed.to.length
+  } catch (error) {
+    console.error('[hub] the email of a local group to the members near it was not claimed', error)
+    return 0
+  }
+}
+
+/**
+ * Rule 64: emails each member near a local group that it is established, one by one: their
+ * own email, with the link that stops these emails (lib/email-links.ts, `groups`) and its one
+ * click; a failure is logged, and the others go all the same. A restart meanwhile loses the
+ * rest: nothing tries them again.
+ */
+export async function tellNearby(
+  { group, town, to }: NearbyEmails,
+  pauseMs = NEARBY_PAUSE_MS,
+): Promise<void> {
+  const url = `${env.BETTER_AUTH_URL}${groupPath(group)}`
+  for (const [index, { id, email, miles }] of to.entries()) {
+    if (index > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs))
+    try {
+      const { settings, unsubscribe } = await stopLinks({ person: id, lines: [], groups: true })
+      await sendEmail({
+        to: email,
+        subject: nearbyGroupSubject(group.name),
+        body: NearbyGroupEmail({ group: group.name, town, miles, url, settings }),
+        idempotencyKey: `nearby/${group.id}/${id}`,
+        headers: {
+          'List-Unsubscribe': `<${unsubscribe}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        },
+      })
+    } catch (error) {
+      console.error('[hub] the email of a local group to a member near it could not be sent', error)
     }
   }
 }
