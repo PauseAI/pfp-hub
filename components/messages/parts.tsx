@@ -2,8 +2,10 @@ import { initialsOf } from '@/lib/format'
 import { Icon } from '../icon'
 
 // What the pages of Messages (view.tsx, on the server) and their pieces in the browser
-// (conversation.tsx) draw alike: a person's circle and a group's mark, the prototype's (the
-// vault's project ",create messaging prototype", its components/messages/parts.tsx).
+// (conversation.tsx, menu.tsx, emoji-picker.tsx) draw alike: a person's circle and a group's
+// mark, and the looks of a message's tools, the prototype's (the vault's project ",create
+// messaging prototype", its components/messages/parts.tsx). Nothing here runs in the browser:
+// a string that a module of `'use client'` exports reaches the server as a reference, no string.
 
 /** A person's circle, with their initials. */
 export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
@@ -30,3 +32,11 @@ export function GroupMark({ team, size = 36 }: { team: boolean; size?: number })
     </span>
   )
 }
+
+/** A tool on a message: an icon button, framed in the laptop's bar (the prototype's `TOOL`). */
+export const TOOL =
+  'grid size-8 cursor-pointer place-items-center rounded-[6px] text-lg hover:bg-paper-2 pointer-coarse:text-muted'
+
+/** An item of a message's menu (menu.tsx): a link or a button of a form, with its icon. */
+export const MENU_ITEM =
+  'flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-[15px] font-semibold hover:bg-paper-2'

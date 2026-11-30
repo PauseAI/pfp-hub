@@ -1,9 +1,11 @@
-import { Prisma, type GroupKind } from '@/generated/prisma/client'
+import { Prisma, type FeedbackKind, type GroupKind } from '@/generated/prisma/client'
 import { dayOfDate } from '@/lib/days'
+import { EMOJI } from '@/lib/emoji'
 import { env } from '@/lib/env'
 import { firstNameOf } from '@/lib/format'
 import { isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
 import { personTopic, signal } from '@/lib/live'
+import { mentionsIn, saysChannel, type Mentionable } from '@/lib/messages'
 import { placeOf } from '@/lib/zip'
 import { taskOrder } from './groups'
 import type { Person } from './people'
@@ -11,7 +13,7 @@ import { prisma } from './prisma'
 import { hasMessaging, inHub, managedBy, visibleTo, withMessaging } from './rules'
 
 // Messaging (the vault's project ",implement messaging in the hub", whose Spec is "M N" here;
-// rules 55 to 57 of data/rules.ts): the channels of teams and projects, the direct messages
+// rules 55 to 60 of data/rules.ts): the channels of teams and projects, the direct messages
 // (DMs) between two people, what is written in them, and how far each person has read each.
 // Every function asks first whether the person has messaging (rule 55: in the hub, and its
 // switch), a channel only by its group, as the person stands to it at that moment (rule 56),
@@ -48,8 +50,18 @@ import { hasMessaging, inHub, managedBy, visibleTo, withMessaging } from './rule
 // lines for everyone but whom they name, as a message does but for its author.
 //
 // The threads somebody follows, which stand under Threads and in the tab's count (the
-// prototype's Spec 9 and its Uncertain choice 2), are those they wrote in, its first message or
-// a reply, that have a reply, in a channel they open and that runs; mentions will add theirs.
+// prototype's Spec 9 and its Uncertain choices 2 and 34), are those they wrote in, its first
+// message or a reply, or were mentioned in, that have a reply, in a channel they open and that
+// runs; `@channel` adds none.
+//
+// What is done to a message (rules 58 to 60): a message of a channel mentions some of the
+// channel's people (M 9, `mentions`), and says `@channel` to all of them where whoever manages
+// its group wrote it (M 4.3), both fixed when it is sent; people react to it with an emoji
+// (`reactions`); its author edits it where they write, and deletes it, as whoever manages the
+// channel's group deletes any message there (M 4.3, 4.5); a message that somebody answered in
+// its thread leaves "Message deleted" in its place (M 2.5). A DM's message may carry a card, what
+// the DM was begun from (M 10): a team or project the sender asks about, or the feedback an admin
+// answers its writer about.
 
 /** M 4: what has a channel: a team or a project that people are members of. */
 const WITH_CHANNEL = {
@@ -149,8 +161,36 @@ export type ThreadCard = {
  */
 export type ConversationList = { teams: Row[]; projects: Row[]; dms: Row[]; threads: ThreadCard[] }
 
-/** Who wrote a message, or whom the hub's line names. `inHub`: their profile opens (rule 6). */
-type Who = { id: string; name: string; inHub: boolean }
+/**
+ * Who wrote a message, or whom the hub's line names. `inHub`: their profile opens (rule 6);
+ * `messaging`: a DM with them is offered (rule 57).
+ */
+type Who = { id: string; name: string; inHub: boolean; messaging: boolean }
+
+/**
+ * A reaction as a message shows it (the prototype's Spec 10): the emoji, how many put it there,
+ * whether the reader did, and who, by name, in the order they reacted.
+ */
+export type ShownReaction = { emoji: string; count: number; mine: boolean; who: string[] }
+
+/**
+ * A DM's card (M 10; the prototype's Spec 14 and 18, its Uncertain choice 13): the team or
+ * project its sender asks about, with its page's address where it opens for the reader (`opens`),
+ * or the feedback an admin answers, with its kind, when it was sent and what it says.
+ */
+export type Card =
+  | {
+      kind: 'group'
+      group: { name: string; kind: GroupKind; slug: string; template: boolean }
+      opens: boolean
+    }
+  | { kind: 'feedback'; feedback: FeedbackKind | null; at: Date; text: string }
+
+/**
+ * What a DM's box carries for its card (M 10), from its address: the id of a team or project
+ * (`group`), or of a piece of feedback (`feedback`).
+ */
+export type About = { group?: string | null; feedback?: string | null }
 
 /** A message as a page shows it. */
 export type ShownMessage = {
@@ -185,6 +225,16 @@ export type ShownMessage = {
   alsoInChannel: boolean
   /** In a channel, of a thread's first message: its replies; none while it has none. */
   replies: Replies | null
+  /** Its author changed its text since it was sent: "(edited)". */
+  edited: boolean
+  /** The names of whom it mentions (M 9), which its text shows as mentions (lib/messages.ts, `partsOf`). */
+  mentions: string[]
+  /** It says `@channel` to everyone in it, from whoever manages its group (M 4.3). */
+  atChannel: boolean
+  /** Its reactions, in the order they were first put there. */
+  reactions: ShownReaction[]
+  /** Of a DM's message, its card (M 10). */
+  card: Card | null
 }
 
 /**
@@ -218,7 +268,17 @@ export type ChannelPage = Channel &
     slug: string
     /** How many are in it (M 4.1): of its group's members and its lead, whoever has messaging. */
     people: number
-    /** Its project has ended: nobody sends (M 4.5). */
+    /**
+     * Whom the reader may mention there (M 9): the channel's people (M 4.1) who have messaging,
+     * but the reader, by name; what the box offers after an @.
+     */
+    mentionable: Mentionable[]
+    /**
+     * The reader manages its group (rules 29, 39): they delete any message in it and write
+     * `@channel` (M 4.3).
+     */
+    manages: boolean
+    /** Its project has ended: nobody sends, edits or reacts (M 4.5). */
     ended: boolean
     /**
      * Of a collab, its tasks, in their order, which its box links a message to (M 8; the
@@ -255,6 +315,11 @@ export type DmPage = Shown & {
   other: { id: string; name: string; town: string | null; inHub: boolean }
   /** Whether the person may write here: the other has messaging (rule 57). */
   writes: boolean
+  /**
+   * The card that the reader's next message carries (M 10), from what the page's address names
+   * (`About`), as `about` names it to the box: where it may carry it, and has not yet.
+   */
+  offered: { card: Card; about: About } | null
 }
 
 /**
@@ -266,7 +331,9 @@ export const NEWEST = 100
 const FROM_AT_MOST = 1000
 
 /** Who a message is by, or whom a line names, as it is read with. */
-const WHO = { select: { id: true, name: true, standing: true } } as const
+const WHO = {
+  select: { id: true, name: true, standing: true, isAdmin: true, email: true },
+} as const
 
 /** What a message is read with. */
 const SHOWN = {
@@ -278,10 +345,29 @@ const SHOWN = {
   taskId: true,
   threadId: true,
   alsoInChannel: true,
+  editedAt: true,
+  atChannel: true,
   author: WHO,
-  person: { select: { id: true, name: true, standing: true, zip: true, state: true } },
+  person: {
+    select: {
+      id: true,
+      name: true,
+      standing: true,
+      isAdmin: true,
+      email: true,
+      zip: true,
+      state: true,
+    },
+  },
   task: { select: { title: true } },
   thread: { select: { id: true, text: true, task: { select: { title: true } } } },
+  mentions: { select: { user: { select: { name: true } } } },
+  reactions: {
+    orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
+    select: { emoji: true, userId: true, user: { select: { name: true } } },
+  },
+  aboutGroup: { select: { id: true, name: true, kind: true, slug: true, template: true } },
+  aboutFeedback: { select: { kind: true, createdAt: true, text: true } },
 } satisfies Prisma.MessageSelect
 
 type Selected = Prisma.MessageGetPayload<{ select: typeof SHOWN }>
@@ -301,15 +387,38 @@ const NEWEST_FIRST = [
 type Numbers = Map<string, number>
 
 /** Whom a message or a line names, as a page shows them. */
-const whoOf = (one: { id: string; name: string; standing: Person['standing'] }): Who => ({
+const whoOf = (one: Pick<Person, 'id' | 'name' | 'standing' | 'isAdmin' | 'email'>): Who => ({
   id: one.id,
   name: one.name,
   inHub: inHub(one),
+  messaging: hasMessaging(one),
 })
 
-/** A message as the database has it, as a page shows it; `numbers`: of its project's tasks. */
-function shownMessage(message: Selected, numbers: Numbers): ShownMessage {
-  const { author, person, task, thread, line } = message
+/** A message's reactions, one for each emoji, in the order it was first put there. */
+function reactionsOf(reactions: Selected['reactions'], me: string): ShownReaction[] {
+  const shown = new Map<string, ShownReaction>()
+  for (const { emoji, userId, user } of reactions) {
+    const one = shown.get(emoji) ?? { emoji, count: 0, mine: false, who: [] }
+    one.count += 1
+    one.mine ||= userId === me
+    one.who.push(user.name)
+    shown.set(emoji, one)
+  }
+  return [...shown.values()]
+}
+
+/**
+ * A message as the database has it, as a page shows it to the reader `me`; `numbers`: of its
+ * project's tasks; `opens`: the ids of the groups whose page opens for the reader, of what the
+ * cards of a DM ask about.
+ */
+function shownMessage(
+  message: Selected,
+  me: string,
+  numbers: Numbers,
+  opens: Set<string> = new Set(),
+): ShownMessage {
+  const { author, person, task, thread, line, aboutGroup, aboutFeedback } = message
   const about = person && {
     ...whoOf(person),
     town: inHub(person) ? placeOf(person) : null,
@@ -332,6 +441,20 @@ function shownMessage(message: Selected, numbers: Numbers): ShownMessage {
         : null,
     alsoInChannel: message.alsoInChannel,
     replies: null,
+    edited: message.editedAt !== null,
+    mentions: message.mentions.map(({ user }) => user.name),
+    atChannel: message.atChannel,
+    reactions: reactionsOf(message.reactions, me),
+    card: aboutGroup
+      ? { kind: 'group', group: aboutGroup, opens: opens.has(aboutGroup.id) }
+      : aboutFeedback
+        ? {
+            kind: 'feedback',
+            feedback: aboutFeedback.kind,
+            at: aboutFeedback.createdAt,
+            text: aboutFeedback.text,
+          }
+        : null,
   }
 }
 
@@ -341,6 +464,7 @@ function shownMessage(message: Selected, numbers: Numbers): ShownMessage {
  * "Show earlier messages" would show from.
  */
 async function shownOf(
+  person: Person,
   conversationId: string | null,
   from: string | null,
   numbers: Numbers = new Map(),
@@ -356,6 +480,10 @@ async function shownOf(
     take: start ? FROM_AT_MOST : NEWEST,
     select: SHOWN,
   })
+  const opens = await opening(
+    person,
+    newest.flatMap(({ aboutGroup }) => (aboutGroup ? [aboutGroup.id] : [])),
+  )
   const first = newest.at(-1)
   const before = first
     ? await prisma.message.findMany({
@@ -376,9 +504,19 @@ async function shownOf(
       })
     : []
   return {
-    messages: newest.reverse().map((message) => shownMessage(message, numbers)),
+    messages: newest.reverse().map((message) => shownMessage(message, person.id, numbers, opens)),
     earlier: before.at(-1)?.id ?? null,
   }
+}
+
+/** Of these groups, those whose page opens for the person (rule 14): what a card links to. */
+async function opening(person: Person, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set()
+  const groups = await prisma.group.findMany({
+    where: { AND: [{ id: { in: ids } }, visibleTo(person)] },
+    select: { id: true },
+  })
+  return new Set(groups.map(({ id }) => id))
 }
 
 /** Whether a reply counts as unread for the person, written after what they read (M 2.6, 12). */
@@ -427,17 +565,23 @@ const firstName = (reply: Reply) => (reply.author ? firstNameOf(reply.author.nam
 /**
  * The person's threads (the module's head), of those whose first message is one of `roots` where
  * that is given, with their replies, the newest first, and up to when each counts as read for
- * them (M 7, 12): a thread is theirs where they wrote in it, it has a reply, and its channel is
- * one they open and that runs.
+ * them (M 7, 12): a thread is theirs where they wrote in it or were mentioned in it (not by
+ * `@channel`: the prototype's Uncertain choice 34), it has a reply, and its channel is one they
+ * open and that runs.
  */
 async function followedOf(person: Person, roots?: string[]) {
+  const mentioned = { mentions: { some: { userId: person.id } } } satisfies Prisma.MessageWhereInput
   const wrote = await prisma.message.findMany({
     where: {
       threadId: null,
       ...(roots && { id: { in: roots } }),
       conversation: { groupId: { not: null } },
       replies: { some: {} },
-      OR: [{ authorId: person.id }, { replies: { some: { authorId: person.id } } }],
+      OR: [
+        { authorId: person.id },
+        mentioned,
+        { replies: { some: { OR: [{ authorId: person.id }, mentioned] } } },
+      ],
     },
     select: {
       ...SHOWN,
@@ -745,22 +889,11 @@ export async function getChannel(
     conversationId !== null &&
     (await prisma.group.count({ where: { AND: [{ id }, listed(person)] } })) > 0
   const { tasks, numbers } = await tasksOf(group.id, group.kind)
-  const [people, shown, standings] = await Promise.all([
-    prisma.user.count({
-      where: {
-        AND: [
-          withMessaging(),
-          {
-            OR: [
-              { memberships: { some: { groupId: id, status: 'member' } } },
-              { ledGroups: { some: { id } } },
-            ],
-          },
-        ],
-      },
-    }),
-    shownOf(conversationId, from, numbers),
+  const [people, shown, standings, manages] = await Promise.all([
+    peopleOf(group.id),
+    shownOf(person, conversationId, from, numbers),
     inList ? standingsOf(person, Prisma.sql`c.id = ${conversationId}`) : [],
+    managesGroup(person, group.id),
   ])
   return {
     id: group.id,
@@ -768,13 +901,44 @@ export async function getChannel(
     team: isTeam(group.kind),
     kind: group.kind,
     slug: group.slug,
-    people,
+    people: people.length,
+    mentionable: people.filter((one) => one.id !== person.id),
+    manages,
     ended: group.ended !== null,
     tasks,
     ...shown,
     messages: await withReplies(person, shown.messages),
     readUpTo: standings[0]?.readUpTo ?? null,
   }
+}
+
+/**
+ * M 4.1: who is in the channel of the group with this id: of its members and its lead, whoever
+ * has messaging (rule 55), by name. They read it, an @ offers them (M 9), `@channel` reaches them.
+ */
+function peopleOf(groupId: string): Promise<Mentionable[]> {
+  return prisma.user.findMany({
+    where: {
+      AND: [
+        withMessaging(),
+        {
+          OR: [
+            { memberships: { some: { groupId, status: 'member' } } },
+            { ledGroups: { some: { id: groupId } } },
+          ],
+        },
+      ],
+    },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    select: { id: true, name: true },
+  })
+}
+
+/** Rules 29 and 39: whether the person manages the group with this id (M 4.3). */
+async function managesGroup(person: Person, groupId: string): Promise<boolean> {
+  // An admin's `managedBy` is the empty filter, which Prisma would pass among others (fact 64).
+  if (person.isAdmin) return inHub(person)
+  return (await prisma.group.count({ where: { AND: [{ id: groupId }, managedBy(person)] } })) > 0
 }
 
 /**
@@ -819,9 +983,9 @@ export async function getThread(
   const counts = group.ended === null && (inList > 0 || followed.length > 0)
   const counted = from.get(group.id) ?? new Date(0)
   return {
-    first: shownMessage(root, numbers),
+    first: shownMessage(root, person.id, numbers),
     replies: replies.reverse().map((reply) => ({
-      ...shownMessage(reply, numbers),
+      ...shownMessage(reply, person.id, numbers),
       // In its thread's pane a reply names no thread: it stands in it.
       repliedTo: null,
     })),
@@ -839,12 +1003,14 @@ function writesTo(person: Person, other: Pick<Person, 'id' | 'standing' | 'isAdm
  * those from the message `from` on (M 13), and up to when it counts as read for them (M 7,
  * 12). A DM without a message opens with anybody who has messaging, for its first; one that
  * has messages opens for either of its two people who has messaging, who writes there while
- * the other has it too. Null for anybody else, and for oneself.
+ * the other has it too. Null for anybody else, and for oneself. `about`: what the page's address
+ * names for a card (M 10), which the reader's next message carries where `cardOf` allows it.
  */
 export async function getDm(
   person: Person,
   otherId: string,
   from: string | null = null,
+  about: About = {},
 ): Promise<DmPage | null> {
   if (!hasMessaging(person) || otherId === person.id) return null
   const other = await prisma.user.findUnique({
@@ -866,9 +1032,10 @@ export async function getDm(
   })
   const writes = writesTo(person, other)
   if (!conversation && !writes) return null
-  const [shown, standings] = await Promise.all([
-    shownOf(conversation?.id ?? null, from),
+  const [shown, standings, card] = await Promise.all([
+    shownOf(person, conversation?.id ?? null, from),
     conversation ? standingsOf(person, Prisma.sql`c.id = ${conversation.id}`) : [],
+    writes ? cardOf(person, other.id, conversation?.id ?? null, about) : null,
   ])
   return {
     other: {
@@ -881,7 +1048,64 @@ export async function getDm(
     writes,
     ...shown,
     readUpTo: standings[0]?.readUpTo ?? null,
+    offered: card && { card: card.shown, about: card.about },
   }
+}
+
+/**
+ * Rule 60 (M 10): the card that the person's next message in their DM with `otherId` carries,
+ * from what the DM's address names: a team or project whose page shows to the person (rule 14:
+ * "Ask a question"), or a piece of feedback of `otherId`'s where the person is an admin ("Reply
+ * in a DM"). Only the first message sent after it carries it (the prototype's Uncertain choice
+ * 13): none where they sent one with it there already. What the message stores (`stored`), what
+ * a page shows of it (`shown`), and what names it to the box (`about`).
+ */
+async function cardOf(
+  person: Person,
+  otherId: string,
+  conversationId: string | null,
+  about: About,
+): Promise<{
+  stored: { aboutGroupId: string } | { aboutFeedbackId: string }
+  shown: Card
+  about: About
+} | null> {
+  const sent = (where: Prisma.MessageWhereInput) =>
+    conversationId
+      ? prisma.message.count({ where: { conversationId, authorId: person.id, ...where } })
+      : Promise.resolve(0)
+  if (about.group) {
+    const group = await prisma.group.findFirst({
+      where: {
+        AND: [{ id: about.group, kind: { in: [...PROJECTS, ...TEAMS] } }, visibleTo(person)],
+      },
+      select: { id: true, name: true, kind: true, slug: true, template: true },
+    })
+    if (!group || (await sent({ aboutGroupId: group.id })) > 0) return null
+    return {
+      stored: { aboutGroupId: group.id },
+      shown: { kind: 'group', group, opens: true },
+      about: { group: group.id },
+    }
+  }
+  if (about.feedback && person.isAdmin) {
+    const feedback = await prisma.feedback.findFirst({
+      where: { id: about.feedback, userId: otherId },
+      select: { id: true, kind: true, createdAt: true, text: true },
+    })
+    if (!feedback || (await sent({ aboutFeedbackId: feedback.id })) > 0) return null
+    return {
+      stored: { aboutFeedbackId: feedback.id },
+      shown: {
+        kind: 'feedback',
+        feedback: feedback.kind,
+        at: feedback.createdAt,
+        text: feedback.text,
+      },
+      about: { feedback: feedback.id },
+    }
+  }
+  return null
 }
 
 /**
@@ -906,11 +1130,33 @@ export const LIMITS = { perMinute: 30, dmsPerDay: 50 }
 type Placed = { threadId?: string; alsoInChannel?: boolean; taskId?: string }
 
 /**
+ * What a message carries besides its text, fixed as it is sent: whom it mentions (M 9) and its
+ * `@channel` (M 4.3), of a channel; its card, of a DM (M 10).
+ */
+type Carried = {
+  mentions?: string[]
+  atChannel?: boolean
+  aboutGroupId?: string
+  aboutFeedbackId?: string
+}
+
+/** A thread's first message that is gone while a reply to it was being written. */
+class Gone extends Error {}
+
+/**
+ * Holds a thread (its first message's id) for the rest of the transaction: a reply and the
+ * deletion of its first message wait for each other, so that neither takes the other's away.
+ */
+async function lockThread(tx: Prisma.TransactionClient, first: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`thread ${first}`}))`
+}
+
+/**
  * Writes a message into the conversation with this id (or the one `make` makes, for a first
  * message), by the person, under the id `key` that its box made (M 14: a message that arrives
  * twice is stored once), as read by them up to it, since they see where they wrote it (M 12):
  * its thread, and the conversation where it stands there. `place` says where it goes in a
- * channel, from within the transaction that writes it.
+ * channel, from within the transaction that writes it; `carried`, what it carries besides.
  */
 async function write(
   person: Person,
@@ -918,6 +1164,7 @@ async function write(
   text: string,
   key: string,
   place: (tx: Prisma.TransactionClient) => Promise<Placed> = async () => ({}),
+  carried: Carried = {},
 ): Promise<'sent' | 'minute' | null> {
   const sent = await prisma.message.findUnique({
     where: { id: key },
@@ -932,6 +1179,7 @@ async function write(
   try {
     await prisma.$transaction(async (tx) => {
       const { threadId, alsoInChannel = false, taskId } = await place(tx)
+      const { mentions = [], ...card } = carried
       const message = await tx.message.create({
         data: {
           id: key,
@@ -941,15 +1189,23 @@ async function write(
           threadId,
           alsoInChannel,
           taskId,
+          ...card,
         },
         select: { createdAt: true },
       })
+      if (mentions.length > 0) {
+        await tx.mention.createMany({
+          data: mentions.map((userId) => ({ messageId: key, userId })),
+        })
+      }
       if (threadId) await readThreadUpTo(tx, person.id, threadId, message.createdAt)
       if (!threadId || alsoInChannel) {
         await readUpTo(tx, person.id, conversationId, message.createdAt)
       }
     })
   } catch (error) {
+    // The thread it answers was deleted meanwhile: there is nowhere to write it.
+    if (error instanceof Gone) return null
     // Twice at one moment: the other one stored it.
     if (!isTaken(error)) throw error
     const there = await prisma.message.findUnique({
@@ -969,9 +1225,15 @@ function isTaken(error: unknown): boolean {
 /**
  * Where in a channel a message goes (the prototype's Spec 7 and 8): `thread`, the first message
  * of the thread it answers, and `also`, that it goes into the channel too; or `task`, one of the
- * channel's project's tasks that it is linked to.
+ * channel's project's tasks that it is linked to. `mentions`: the people that the box's
+ * suggestions put into its text (M 9), by their ids.
  */
-export type To = { thread?: string | null; also?: boolean; task?: string | null }
+export type To = {
+  thread?: string | null
+  also?: boolean
+  task?: string | null
+  mentions?: string[]
+}
 
 /**
  * Rule 56: writes the person's message into the channel of the group with this id, and says so
@@ -982,7 +1244,10 @@ export type To = { thread?: string | null; also?: boolean; task?: string | null 
  * hub's: its Uncertain choice 29), also sent to the channel where `also` says so; or, linked to
  * the project's `task`, the first message of the task's thread, or, where it has one, a reply
  * there that is also sent to the channel (one thread per task: M 8). A task that is gone leaves
- * a plain message. What came of it: `Sent`.
+ * a plain message. Whom it mentions is fixed here (rule 59; M 9): of the channel's people, but
+ * the sender, those its text names by @ and a name only one of them has, and those of
+ * `to.mentions` whose name it says; and `@channel` where the sender manages the group (M 4.3).
+ * What came of it: `Sent`.
  */
 export async function sendMessage(
   person: Person,
@@ -1008,7 +1273,13 @@ export async function sendMessage(
     })
     if (!first) return null
     thread = first.id
-    place = async () => ({ threadId: first.id, alsoInChannel: to.also === true })
+    place = async (tx) => {
+      // Its first message may have been deleted meanwhile, which waits for a reply that is
+      // being written, as a reply waits for it (deleteMessage).
+      await lockThread(tx, first.id)
+      if (!(await tx.message.count({ where: { id: first.id } }))) throw new Gone()
+      return { threadId: first.id, alsoInChannel: to.also === true }
+    }
   } else if (to.task) {
     const task = await prisma.task.findFirst({
       where: { id: to.task, groupId: group.id },
@@ -1024,24 +1295,50 @@ export async function sendMessage(
           select: { id: true },
         })
         thread = first?.id ?? null
+        if (first) await lockThread(tx, first.id)
+        if (first && !(await tx.message.count({ where: { id: first.id } }))) throw new Gone()
         return first ? { threadId: first.id, alsoInChannel: true } : { taskId: task.id }
       }
     }
   }
-  const sent = await write(person, () => conversationOf({ groupId: group.id }), text, key, place)
-  if (sent !== 'sent') return sent
-  signal(group.id)
-  if (thread) {
-    // Whoever follows it, also in a channel they only manage, which their pages listen to by
-    // their own topic alone (listWatched).
-    const writers = await prisma.message.findMany({
-      where: { OR: [{ id: thread }, { threadId: thread }], authorId: { not: null } },
-      distinct: ['authorId'],
-      select: { authorId: true },
-    })
-    for (const { authorId } of writers) signal(personTopic(authorId!))
+  const [people, manages] = await Promise.all([peopleOf(group.id), managesGroup(person, group.id)])
+  const mentionable = people.filter(({ id }) => id !== person.id)
+  const carried = {
+    mentions: mentionsIn(text, mentionable, to.mentions ?? []),
+    atChannel: manages && saysChannel(text),
   }
+  const sent = await write(
+    person,
+    () => conversationOf({ groupId: group.id }),
+    text,
+    key,
+    place,
+    carried,
+  )
+  if (sent !== 'sent') return sent
+  await tell({ groupId: group.id, firstId: null, secondId: null }, thread)
   return sent
+}
+
+/**
+ * Says to whoever has the conversation on a page that something changed in it (lib/live.ts,
+ * M 24): a channel by its group, a DM to both of its people; and of a thread (`thread`, its first
+ * message), to whoever follows it, also in a channel they only manage, which their pages listen
+ * to by their own topic alone (listWatched).
+ */
+async function tell(
+  conversation: { groupId: string | null; firstId: string | null; secondId: string | null },
+  thread: string | null,
+): Promise<void> {
+  if (conversation.groupId) signal(conversation.groupId)
+  for (const id of [conversation.firstId, conversation.secondId]) if (id) signal(personTopic(id))
+  if (!thread) return
+  const writers = await prisma.message.findMany({
+    where: { OR: [{ id: thread }, { threadId: thread }], authorId: { not: null } },
+    distinct: ['authorId'],
+    select: { authorId: true },
+  })
+  for (const { authorId } of writers) signal(personTopic(authorId!))
 }
 
 /**
@@ -1067,13 +1364,16 @@ export async function noteDone(person: Person, taskId: string): Promise<void> {
 /**
  * Rule 57: writes the person's message into their DM with the person whose id this is, which
  * its first message begins, and says so to both. As `sendMessage`; null where either has no
- * messaging. Beginning a DM counts against the person's limit of a day (M 14).
+ * messaging. Beginning a DM counts against the person's limit of a day (M 14). `about`: what
+ * the DM's address named for a card, which the message carries where `cardOf` allows it
+ * (rule 60; M 10).
  */
 export async function sendDm(
   person: Person,
   otherId: string,
   text: string,
   key: string = crypto.randomUUID(),
+  about: About = {},
 ): Promise<Sent> {
   if (!hasMessaging(person) || !text) return null
   const other = await prisma.user.findUnique({
@@ -1087,13 +1387,16 @@ export async function sendDm(
     select: { id: true },
   })
   if (!there && (await dmsBegunToday(person)) >= LIMITS.dmsPerDay) return 'day'
+  const card = await cardOf(person, other.id, there?.id ?? null, about)
   const sent = await write(
     person,
     () => (there ? Promise.resolve(there) : conversationOf(pair)),
     text,
     key,
+    undefined,
+    card?.stored,
   )
-  if (sent === 'sent') for (const id of [person.id, other.id]) signal(personTopic(id))
+  if (sent === 'sent') await tell({ groupId: null, ...pair }, null)
   return sent
 }
 
@@ -1126,6 +1429,140 @@ async function conversationOf(
     if (!isTaken(error)) throw error
     return prisma.conversation.findUniqueOrThrow({ where: unique, select })
   }
+}
+
+/** What a message is read with to act on it. */
+const ACTED_ON = {
+  id: true,
+  authorId: true,
+  threadId: true,
+  text: true,
+  conversation: {
+    select: { groupId: true, firstId: true, secondId: true, group: { select: { ended: true } } },
+  },
+} satisfies Prisma.MessageSelect
+
+/**
+ * Rules 56 to 58: the message with this id, which somebody wrote, where the person reads it (a
+ * channel they open, their own DM), with whether they write in its conversation (`writes`: a
+ * channel whose project runs, a DM whose other person has messaging: M 4.5, rule 57) and
+ * manage its channel's group (`manages`). Null for the hub's line, a message deleted, and
+ * anything the person does not read.
+ */
+async function actedOn(person: Person, messageId: string) {
+  const message = await prisma.message.findFirst({
+    where: {
+      id: messageId,
+      line: null,
+      authorId: { not: null },
+      conversation: { OR: [{ group: opens(person) }, ...dmsOf(person).OR] },
+    },
+    select: ACTED_ON,
+  })
+  if (!message) return null
+  const { groupId, firstId, secondId, group } = message.conversation
+  if (groupId) {
+    return { message, writes: group?.ended === null, manages: await managesGroup(person, groupId) }
+  }
+  const other = await prisma.user.findUnique({
+    where: { id: firstId === person.id ? secondId! : firstId! },
+    select: { id: true, standing: true, isAdmin: true, email: true },
+  })
+  return { message, writes: other !== null && writesTo(person, other), manages: false }
+}
+
+/**
+ * What came of an edit: `edited` (also where the text was the same), `ended` in a project that
+ * has ended (M 4.5), and null where the person may not edit it: not theirs, or a conversation
+ * they no longer write in (rules 56 to 58).
+ */
+export type Edited = 'edited' | 'ended' | null
+
+/**
+ * Rule 58: the person's own message with this id now says `text` (read by `readMessage`; empty
+ * is nothing), where they write (the prototype's Spec 10): marked "(edited)", and said to whoever
+ * has it on a page. It mentions and emails nobody anew (M 9): whom it mentioned stays as it was
+ * sent, and so does its `@channel`.
+ */
+export async function editMessage(
+  person: Person,
+  messageId: string,
+  text: string,
+): Promise<Edited> {
+  if (!hasMessaging(person) || !text) return null
+  const found = await actedOn(person, messageId)
+  if (!found || found.message.authorId !== person.id) return null
+  if (!found.writes) return found.message.conversation.groupId ? 'ended' : null
+  if (found.message.text === text) return 'edited'
+  await prisma.message.update({ where: { id: messageId }, data: { text, editedAt: new Date() } })
+  await tell(found.message.conversation, found.message.threadId)
+  return 'edited'
+}
+
+/**
+ * Rule 58: deletes the message with this id, the person's own, or any in the channel of a group
+ * they manage (M 4.3), also in a project that has ended (M 4.5), and says so to whoever has it on
+ * a page. A thread's first message that has replies leaves "Message deleted" in its place, with
+ * its replies (M 2.5): its text, its author, whom it mentioned and its reactions go, its task
+ * stays. A message without replies goes whole, and so does such a "Message deleted" with its
+ * last reply. What it said stays in history until its author's account is deleted (M 27).
+ * False where nothing was deleted.
+ */
+export async function deleteMessage(person: Person, messageId: string): Promise<boolean> {
+  if (!hasMessaging(person)) return false
+  const found = await actedOn(person, messageId)
+  if (!found || (found.message.authorId !== person.id && !found.manages)) return false
+  const { threadId, conversation } = found.message
+  await prisma.$transaction(async (tx) => {
+    await lockThread(tx, threadId ?? messageId)
+    const answered =
+      threadId === null && (await tx.message.count({ where: { threadId: messageId } })) > 0
+    if (answered) {
+      await tx.mention.deleteMany({ where: { messageId } })
+      await tx.reaction.deleteMany({ where: { messageId } })
+      await tx.message.update({
+        where: { id: messageId },
+        data: { authorId: null, text: '', atChannel: false, editedAt: null },
+      })
+      return
+    }
+    await tx.message.deleteMany({ where: { id: messageId } })
+    if (threadId) {
+      await tx.message.deleteMany({
+        where: { id: threadId, authorId: null, line: null, replies: { none: {} } },
+      })
+    }
+  })
+  await tell(conversation, threadId ?? messageId)
+  return true
+}
+
+/** Every emoji a reaction may be (lib/emoji.ts). */
+const REACTIONS = new Set(EMOJI.flatMap(([, emoji]) => emoji.map(([one]) => one)))
+
+/**
+ * Rule 58: the person's reaction `emoji` (one of lib/emoji.ts) on the message with this id is
+ * there (`on`) or not, where they write (the prototype's Spec 10; M 4.5), and whoever has it on
+ * a page is told. The same twice changes nothing the second time. False where the person may
+ * not react there.
+ */
+export async function react(
+  person: Person,
+  messageId: string,
+  emoji: string,
+  on: boolean,
+): Promise<boolean> {
+  if (!hasMessaging(person) || !REACTIONS.has(emoji)) return false
+  const found = await actedOn(person, messageId)
+  if (!found?.writes) return false
+  const theirs = { messageId, userId: person.id, emoji }
+  if (on) {
+    await prisma.reaction.createMany({ data: [theirs], skipDuplicates: true })
+  } else {
+    await prisma.reaction.deleteMany({ where: theirs })
+  }
+  await tell(found.message.conversation, found.message.threadId)
+  return true
 }
 
 /** Notes that the person has read the conversation up to `upTo`, never back (M 12). */

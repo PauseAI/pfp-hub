@@ -271,8 +271,23 @@ export function channelPath(groupId: string): string {
  * A DM's page, below Messages: the other person's id, so that each of its two people has it at
  * an address of their own, and it opens before its first message (Spec 5, 23).
  */
-export function dmPath(personId: string): string {
-  return `${MESSAGES_PATH}/dm/${encodeURIComponent(personId)}`
+export function dmPath(personId: string, about?: { group: string } | { feedback: string }): string {
+  const path = `${MESSAGES_PATH}/dm/${encodeURIComponent(personId)}`
+  if (!about) return path
+  // With the card of what it is begun from (Spec 10), which the next message of the one who
+  // opens it carries: "Ask a question" on a team's or project's page names its id, "Reply in a
+  // DM" on a piece of feedback the feedback's.
+  return 'group' in about
+    ? `${path}?about=${encodeURIComponent(about.group)}`
+    : `${path}?feedback=${encodeURIComponent(about.feedback)}`
+}
+
+/**
+ * A conversation's page with its message of this id open to edit (the prototype's Spec 10), in
+ * the query, so that it works without scripts too; `path` is the page as it stands.
+ */
+export function editPath(path: string, messageId: string): string {
+  return `${path}${path.includes('?') ? '&' : '?'}edit=${encodeURIComponent(messageId)}`
 }
 
 /**

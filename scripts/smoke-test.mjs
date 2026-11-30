@@ -3,8 +3,8 @@
 // a whole sign-in, the way into the hub (the application, an admin's Accept, a direct link),
 // an admin filling the hub through Manage and a visit to it (a quest that anybody joins, a
 // step marked done, Get started), and Messages with its switch at some (a message sent, and
-// the signal that tells another page of it) are run against it over HTTP, as a browser
-// without JavaScript would. Needs Docker and Node, nothing installed.
+// the signal that tells another page of it, a DM, a reply in a thread, a reaction, an edit and a
+// deletion) are run against it over HTTP, as a browser without JavaScript would. Needs Docker and Node, nothing installed.
 // Every item ends with this passing (CLAUDE.md, rule 7).
 import { execFileSync, spawnSync } from 'node:child_process'
 
@@ -1049,6 +1049,47 @@ async function main() {
       ) === `${firstId}|t` &&
       (await pageAs(channelPath, admin)).html.includes('replied to a thread:'),
     `${replied.status} ${replied.headers.get('location')}`,
+  )
+
+  // What is done to a message (rule 58), without JavaScript: a reaction from the menu of the
+  // admin's message, an edit of one's own at its address, and its deletion; each answer leads
+  // back to the channel.
+  const mineId = sql("select id from messages where text like 'A smoke message%'")
+  const from = (html, id) => html.slice(html.indexOf(`data-id="${id}"`))
+  const reaction = formOf(
+    from((await pageAs(channelPath, second)).html, firstId),
+    'quick-reactions',
+  )
+  reaction.set('add', '👍')
+  const reacted = await post(channelPath, reaction, { cookie: second })
+  check(
+    'a reaction from a message’s menu is stored without JavaScript, and the answer leads back to the channel',
+    reacted.status === 303 &&
+      reacted.headers.get('location') === channelPath &&
+      sql(`select emoji from reactions where message_id = '${firstId}'`) === '👍',
+    `${reacted.status} ${reacted.headers.get('location')}`,
+  )
+  const editing = `${channelPath}?edit=${mineId}`
+  const edit = formOf((await pageAs(editing, second)).html, 'edit-form')
+  edit.set('text', 'A smoke message, edited')
+  const edited = await post(editing, edit, { cookie: second })
+  check(
+    'an edit at its address is saved without JavaScript, marked so, and the answer leads back to the channel',
+    edited.status === 303 &&
+      edited.headers.get('location') === channelPath &&
+      sql(`select text, edited_at is not null from messages where id = '${mineId}'`) ===
+        'A smoke message, edited|t' &&
+      (await pageAs(channelPath, admin)).html.includes('(edited)'),
+    `${edited.status} ${edited.headers.get('location')}`,
+  )
+  const deletion = formOf(from((await pageAs(channelPath, second)).html, mineId), 'delete-form')
+  const deleted = await post(channelPath, deletion, { cookie: second })
+  check(
+    'a message of one’s own is deleted without JavaScript',
+    deleted.status === 303 &&
+      deleted.headers.get('location') === channelPath &&
+      sql(`select count(*) from messages where id = '${mineId}'`) === '0',
+    `${deleted.status} ${deleted.headers.get('location')}`,
   )
 
   // The checks below count on one person and one session.

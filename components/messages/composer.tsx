@@ -10,12 +10,14 @@ import {
   type RefObject,
 } from 'react'
 import { send, type SendState } from '@/app/messages/actions'
-import type { ChannelTask } from '@/data/messages'
-import { dueLabel } from '@/lib/format'
+import type { About, ChannelTask } from '@/data/messages'
+import { dueLabel, membersLabel } from '@/lib/format'
+import { mentionText, type Mentionable } from '@/lib/messages'
 import { Icon } from '../icon'
 import { SizeCheck } from '../size-check'
 import { button } from '../ui'
 import { useConversation } from './conversation'
+import { Avatar } from './parts'
 
 // The box to write in, at the foot of a conversation (the vault's project ",implement
 // messaging in the hub", Spec 14, 22, 25; the prototype's Uncertain choice 6). Without
@@ -34,6 +36,13 @@ import { useConversation } from './conversation'
 // choice 30; no "Attach a file": M 2.1): a `<details>` whose choices are the form's own, so that
 // both work without scripts too. With scripts the task picked stands in the box, and goes with
 // the message, as the tick does.
+//
+// In a channel, an @ offers its people (M 9; the prototype's screen 10), and `@channel` first to
+// whoever manages its group (M 4.3): picked, the name stands in the text, the first one where
+// nobody else there has it, and the person goes with the message (`mention`), which tells two of
+// the same name apart; the arrows move through what is offered, Enter and Tab pick, Escape
+// closes it. Without scripts, @ and a name that only one of them has mentions them all the same
+// (lib/messages.ts, `mentionsIn`). A DM's box carries the card its address named (`about`: M 10).
 
 type Refusal = NonNullable<SendState>['refused'] | 'failed'
 
@@ -62,6 +71,8 @@ function keep(path: string, text: string) {
  * with its thread's first message in a thread's box, or a DM by the other person's; `path`, its
  * page's address. `sentAs`: the id the page made for a message sent without scripts. `alsoTo`:
  * of a thread's box, the channel's name. `tasks`: of a project's channel, its tasks.
+ * `mentionable`: of a channel, whom an @ offers; `everyone`: how many `@channel` reaches, where
+ * the reader may write it. `about`: of a DM, the card its next message carries.
  */
 export function Composer({
   to,
@@ -70,6 +81,9 @@ export function Composer({
   sentAs,
   alsoTo,
   tasks = [],
+  mentionable = [],
+  everyone = null,
+  about = null,
 }: {
   to: { channel: string; thread?: string } | { dm: string }
   path: string
@@ -77,6 +91,9 @@ export function Composer({
   sentAs: string
   alsoTo?: string
   tasks?: ChannelTask[]
+  mentionable?: Mentionable[]
+  everyone?: number | null
+  about?: About | null
 }) {
   // The page's answer to a form that was sent without scripts (`useActionState`).
   const [state, action] = useActionState(send, null)
@@ -90,6 +107,11 @@ export function Composer({
   const [also, setAlso] = useState(false)
   const picker = useRef<HTMLDetailsElement>(null)
   const picked = tasks.find(({ id }) => id === task)
+  // The people the suggestions put in, and what is typed after an @ before the caret.
+  const [mentions, setMentions] = useState<string[]>([])
+  const [typed, setTyped] = useState<{ start: number; text: string } | null>(null)
+  const [active, setActive] = useState(0)
+  const offered = offeredFor(typed?.text ?? null, mentionable, everyone)
 
   // As tall as what it holds, up to a few lines.
   const fit = () => {
@@ -120,12 +142,14 @@ export function Composer({
     const form = new FormData(event.currentTarget)
     form.set('text', text)
     form.set('key', key)
-    const linked = { task, also }
+    const linked = { task, also, mentions }
     field.value = ''
     fit()
     keep(path, '')
     setTask(null)
     setAlso(false)
+    setMentions([])
+    setTyped(null)
     setNotice(null)
     toEnd()
     startTransition(async () => {
@@ -146,8 +170,36 @@ export function Composer({
       fit()
       setTask(linked.task)
       setAlso(linked.also)
+      setMentions(linked.mentions)
       setNotice(answer === 'failed' ? 'failed' : answer.refused)
     })
+  }
+
+  // What is typed after an @ that begins a word, up to the caret: what the suggestions match.
+  const look = () => {
+    const field = box.current
+    if (!field || mentionable.length + (everyone === null ? 0 : 1) === 0) return
+    const before = field.value.slice(0, field.selectionStart ?? 0)
+    const at = /(?:^|[^\p{L}\p{M}\p{N}_])@(\p{L}*)$/u.exec(before)
+    const next = at ? { start: before.length - at[1].length - 1, text: at[1] } : null
+    if (next?.start !== typed?.start || next?.text !== typed?.text) setActive(0)
+    setTyped(next)
+  }
+
+  // The one picked: its name in place of what was typed after the @, and a space after it.
+  const mention = (who: Mentionable | 'channel') => {
+    const field = box.current
+    if (!field || !typed) return
+    const name = who === 'channel' ? 'channel' : mentionText(who, mentionable)
+    const end = typed.start + 1 + typed.text.length
+    field.value = `${field.value.slice(0, typed.start)}@${name} ${field.value.slice(end)}`
+    const caret = typed.start + name.length + 2
+    field.setSelectionRange(caret, caret)
+    field.focus()
+    fit()
+    keep(path, field.value)
+    if (who !== 'channel' && !mentions.includes(who.id)) setMentions([...mentions, who.id])
+    setTyped(null)
   }
 
   return (
@@ -167,6 +219,14 @@ export function Composer({
         <input type="hidden" name="dm" value={to.dm} />
       )}
       <input type="hidden" name="key" value={sentAs} />
+      {mentions.map((id) => (
+        <input key={id} type="hidden" name="mention" value={id} />
+      ))}
+      {about?.group && <input type="hidden" name="about" value={about.group} />}
+      {about?.feedback && <input type="hidden" name="feedback" value={about.feedback} />}
+      {offered.length > 0 && typed && (
+        <Suggestions offered={offered} active={active} everyone={everyone} pick={mention} />
+      )}
       {notice && (
         <p role="status" className="mb-2 border-l-4 border-red pl-3 font-bold" data-testid="notice">
           {NOTICE[notice]}
@@ -215,8 +275,29 @@ export function Composer({
             onInput={(event) => {
               fit()
               keep(path, event.currentTarget.value)
+              look()
+            }}
+            onClick={look}
+            onBlur={() => setTyped(null)}
+            onKeyUp={(event) => {
+              if (event.key.startsWith('Arrow') && !offered.length) look()
             }}
             onKeyDown={(event) => {
+              if (offered.length > 0 && typed && !event.nativeEvent.isComposing) {
+                const keys: Record<string, () => void> = {
+                  ArrowDown: () => setActive((active + 1) % offered.length),
+                  ArrowUp: () => setActive((active + offered.length - 1) % offered.length),
+                  Enter: () => mention(offered[active] ?? offered[0]),
+                  Tab: () => mention(offered[active] ?? offered[0]),
+                  Escape: () => setTyped(null),
+                }
+                const key = !event.shiftKey ? keys[event.key] : undefined
+                if (key) {
+                  event.preventDefault()
+                  key()
+                  return
+                }
+              }
               if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
               // A phone's Enter is a new line: its button sends.
               if (!matchMedia('(pointer: fine)').matches) return
@@ -327,5 +408,85 @@ function TaskPicker({
         </ul>
       </div>
     </details>
+  )
+}
+
+/** How many people an @ offers at most: the first of those whose name fits what is typed. */
+const OFFERED_AT_MOST = 20
+
+/**
+ * What an @ offers for what is typed after it (`typed`; none: nothing is typed after an @):
+ * `@channel` first, where the reader may write it (`everyone`), and the channel's people
+ * whose name, or a word of it, begins with it.
+ */
+function offeredFor(
+  typed: string | null,
+  people: Mentionable[],
+  everyone: number | null,
+): (Mentionable | 'channel')[] {
+  if (typed === null) return []
+  const start = typed.toLowerCase()
+  const fits = (name: string) =>
+    name.toLowerCase().startsWith(start) ||
+    name
+      .toLowerCase()
+      .split(/\s+/)
+      .some((word) => word.startsWith(start))
+  return [
+    ...(everyone !== null && 'channel'.startsWith(start) ? ['channel' as const] : []),
+    ...people.filter(({ name }) => fits(name)).slice(0, OFFERED_AT_MOST),
+  ]
+}
+
+/**
+ * The suggestions above the box (the prototype's screen 10): `@channel` with how many it reaches,
+ * then each person with their circle; the one the arrows stand on is `active`.
+ */
+function Suggestions({
+  offered,
+  active,
+  everyone,
+  pick,
+}: {
+  offered: (Mentionable | 'channel')[]
+  active: number
+  everyone: number | null
+  pick: (who: Mentionable | 'channel') => void
+}) {
+  return (
+    <ul
+      className="absolute right-3 bottom-full left-3 z-10 mb-1 max-h-56 overflow-y-auto panel py-1.5 shadow-lg sm:right-auto sm:w-72"
+      role="listbox"
+      aria-label="Mention"
+      data-testid="suggestions"
+    >
+      {offered.map((who, index) => (
+        <li key={who === 'channel' ? who : who.id} role="option" aria-selected={index === active}>
+          <button
+            type="button"
+            // The box keeps the focus, and with it the caret.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => pick(who)}
+            className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-1.5 text-left hover:bg-paper-2 ${index === active ? 'bg-paper-2' : ''}`}
+            data-testid="suggestion"
+          >
+            {who === 'channel' ? (
+              <>
+                <span className="grid size-[26px] flex-none place-items-center rounded-full bg-blue-tint text-[13px] font-extrabold text-blue">
+                  @
+                </span>
+                <span className="font-semibold">channel</span>
+                <span className="text-[14px] text-muted">all {membersLabel(everyone ?? 0)}</span>
+              </>
+            ) : (
+              <>
+                <Avatar name={who.name} size={26} />
+                <span className="truncate font-semibold">{who.name}</span>
+              </>
+            )}
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }

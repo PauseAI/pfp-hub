@@ -1234,7 +1234,10 @@ export const PROJECTS: readonly Project[] = [
  * being in it. `at`: so many days ago, at that hour of the clock in the East; or, of what was
  * written today, so many minutes ago. Of a thread's first message, `key` names it to its replies,
  * and `task` is its project's task, by its title, whose discussion it begins (M 8); of a reply,
- * `thread` is that key, and `also` says that it was sent to the channel too.
+ * `thread` is that key, and `also` says that it was sent to the channel too. Whom it mentions is
+ * its text's, as the hub reads it (M 9: @ and a name only one of the channel's people has), and
+ * so is its `@channel`, which only whoever manages its group writes here (M 4.3); `reactions`,
+ * who put which emoji on it, in that order.
  */
 export type Message = {
   in: string
@@ -1245,6 +1248,7 @@ export type Message = {
   task?: string
   thread?: string
   also?: true
+  reactions?: Readonly<Record<string, readonly PersonKey[]>>
 }
 
 // The conversations (Spec 29): the messaging prototype's, written onto the seed's own people
@@ -1253,11 +1257,12 @@ export type Message = {
 // it, for Keisha, who leads the rally; Hannah for Dana, a member of both; Marcus, just accepted
 // and in no team, for Tom; Renee for Renee, the admin), and Meet your representative's, a
 // project anybody joins, for its week of calls. Written as four people plan an evening: short
-// and uneven. Each kind of thing a channel holds besides plain messages (a thread, a task's
-// discussion, the hub's own lines, mentions, reactions) comes with the item that builds it,
-// here and in scripts/seeding.ts, as the direct messages did (DIRECT_MESSAGES, below). Movie
-// night has two tasks' discussions, one of whose replies went to the channel too, as the
-// prototype's rally has; the hub's lines are LINES, below.
+// and uneven. Each kind of thing a channel holds besides plain messages comes with the item that
+// builds it, here and in scripts/seeding.ts. Movie night has two tasks' discussions, one of whose
+// replies went to the channel too, as the prototype's rally has, and Laura's `@channel`, as its
+// lead's; the Asheville group's newest asks Hannah by name, and a link stands in its oldest;
+// Renee, the admin, writes `@channel` where she manages without being in it; some messages have
+// reactions. The hub's lines are LINES, below.
 export const MESSAGES: readonly Message[] = [
   // Movie night, the Asheville group's first event.
   {
@@ -1280,6 +1285,7 @@ export const MESSAGES: readonly Message[] = [
     by: 'hannah',
     at: [6, '10:12'],
     text: 'License is done, $115 for one public showing, good through January. The file and the receipt are in our folder.',
+    reactions: { '🙏': ['laura', 'priya'] },
   },
   {
     in: 'movie-night',
@@ -1312,7 +1318,13 @@ export const MESSAGES: readonly Message[] = [
     at: [3, '12:15'],
     text: 'She can give us the Thursday after next or the Tuesday after that. She needs to know by Friday.',
   },
-  { in: 'movie-night', by: 'laura', at: [3, '12:40'], text: 'Thursday. I’ll call her tomorrow' },
+  {
+    in: 'movie-night',
+    by: 'laura',
+    at: [3, '12:40'],
+    text: 'Thursday. I’ll call her tomorrow',
+    reactions: { '👍': ['hannah', 'priya'] },
+  },
   {
     in: 'movie-night',
     by: 'priya',
@@ -1347,7 +1359,8 @@ export const MESSAGES: readonly Message[] = [
     in: 'movie-night',
     by: 'laura',
     at: 95,
-    text: 'Talked to her, Thursday is ours if I drop off the $40 by Friday.\n\nWho can bring a projector? Mine died in June',
+    text: '@channel Talked to her, Thursday is ours if I drop off the $40 by Friday.\n\nWho can bring a projector? Mine died in June',
+    reactions: { '🎉': ['priya', 'hannah'] },
   },
   {
     in: 'movie-night',
@@ -1361,7 +1374,7 @@ export const MESSAGES: readonly Message[] = [
     in: 'asheville',
     by: 'laura',
     at: [9, '20:10'],
-    text: 'Notes from Tuesday are in the doc. Short version: movie night is our first event, and we meet again in two weeks at my place',
+    text: 'Notes from Tuesday are in the doc: https://docs.google.com/document/d/1mBq7Ashev1lle/edit\n\nShort version: movie night is our first event, and we meet again in two weeks at my place',
   },
   {
     in: 'asheville',
@@ -1370,7 +1383,13 @@ export const MESSAGES: readonly Message[] = [
     text: 'Can’t do Tuesdays in December, service calls run late. Any other night works',
   },
   { in: 'asheville', by: 'laura', at: [9, '20:40'], text: 'Wednesday then?' },
-  { in: 'asheville', by: 'curtis', at: [9, '20:44'], text: 'Wednesday’s good' },
+  {
+    in: 'asheville',
+    by: 'curtis',
+    at: [9, '20:44'],
+    text: 'Wednesday’s good',
+    reactions: { '👍': ['laura', 'priya'] },
+  },
   {
     in: 'asheville',
     by: 'priya',
@@ -1400,7 +1419,7 @@ export const MESSAGES: readonly Message[] = [
     in: 'asheville',
     by: 'laura',
     at: 180,
-    text: 'Tell him Wednesday at 7! And could somebody bring the sign-up sheet? I lost ours',
+    text: 'Tell him Wednesday at 7! @Hannah could you bring the sign-up sheet? I lost ours',
   },
 
   // Meet your representative, which anybody joins: Renee manages it without being in it.
@@ -1408,7 +1427,8 @@ export const MESSAGES: readonly Message[] = [
     in: 'meet-your-representative',
     by: 'renee',
     at: [10, '12:00'],
-    text: 'The handout has a new version, with a line on the US–China talks. If you printed the old one it still works, the ask is the same.',
+    text: '@channel The handout has a new version, with a line on the US–China talks. If you printed the old one it still works, the ask is the same.',
+    reactions: { '👍': ['darnell', 'rob', 'laura'] },
   },
   {
     in: 'meet-your-representative',
@@ -1548,20 +1568,35 @@ export const LINES: readonly Line[] = [
 
 /**
  * A direct message (the vault's project ",implement messaging in the hub", Spec 5), by `by` to
- * `to`; `at` as a channel's message's.
+ * `to`; `at` as a channel's message's. Its card (Spec 10): `about`, the team or project at that
+ * address it asks about ("Ask a question"); or `answers`, the feedback of `to`'s that an admin
+ * answers with it ("Reply in a DM"), sent an hour before and resolved by them as they answered.
  */
-export type DirectMessage = { by: PersonKey; to: PersonKey; at: Message['at']; text: string }
+export type DirectMessage = {
+  by: PersonKey
+  to: PersonKey
+  at: Message['at']
+  text: string
+  about?: string
+  answers?: { kind: 'question' | 'problem' | 'other'; text: string; page: string }
+}
 
 // The prototype's DMs, on the seed's people as its channels are (MESSAGES): Hannah's with
-// Laura, with Priya, whose question she has not read yet, and with Renee, who answered what
-// she had asked the team; Laura's with Renee; and the question of Isaac, who is in no team
-// nearby, about Movie night, for the prototype's Jamal's about the rally.
+// Laura, with Priya, whose question she has not read yet, and with Renee, who answered with
+// "Reply in a DM" what she had asked the team; Laura's with Renee; and the question of Isaac,
+// who is in no team nearby, about Movie night, from its "Ask a question", for the prototype's
+// Jamal's about the rally.
 export const DIRECT_MESSAGES: readonly DirectMessage[] = [
   {
     by: 'renee',
     to: 'hannah',
     at: [17, '11:15'],
-    text: 'About your question on posting in local groups: there is a guide, Social media basics, under Resources. Short version: post once, only in groups you’re actually in, and say who you are.',
+    answers: {
+      kind: 'question',
+      text: 'Is it ok to post our events in local Facebook and Reddit groups, or is that spam?',
+      page: '/resources',
+    },
+    text: 'There is a guide, Social media basics, under Resources. Short version: post once, only in groups you’re actually in, and say who you are.',
   },
   { by: 'hannah', to: 'renee', at: [17, '11:18'], text: 'thank you!!' },
   {
@@ -1593,6 +1628,7 @@ export const DIRECT_MESSAGES: readonly DirectMessage[] = [
     by: 'isaac',
     to: 'laura',
     at: 70,
+    about: 'movie-night',
     text: 'Hi, I’m in Greenville and might drive up for the movie night. Is it ok to bring my kids (8 and 11)? And is there parking near St. Mark’s?',
   },
   {

@@ -10,3 +10,4 @@ lib/map/
 lib/places.json
 *.md
 app/resources/comms-strategy/comms-strategy.html
+lib/emoji.ts

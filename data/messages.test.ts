@@ -28,6 +28,8 @@ import {
 } from './memberships'
 import * as messaging from './messages'
 import {
+  deleteMessage,
+  editMessage,
   getChannel,
   getDm,
   getThread,
@@ -38,6 +40,7 @@ import {
   NEWEST,
   noteDone,
   noteSwitch,
+  react,
   sendDm,
   sendMessage,
   type ConversationList,
@@ -48,8 +51,8 @@ import { createProject, endProject, reopenProject, setTaskDone } from './project
 import { hasMessaging } from './rules'
 import { createCommunity } from './teams'
 
-// One test per rule of messaging (data/rules.ts, 55 to 57; the vault's project ",implement
-// messaging in the hub", Spec 3 to 7, 12 to 14 and 34, with what Spec 6 and 27 ask of its
+// One test per rule of messaging (data/rules.ts, 55 to 60; the vault's project ",implement
+// messaging in the hub", Spec 2.5, 3 to 7, 9, 10, 12 to 14 and 34, with what Spec 6 and 27 ask of its
 // tables), on a small world: a local group with its lead and a member; a project of that
 // group, which its creator and a manager manage; a quest that anybody joins; an admin, who is
 // in none of them; and a stranger, who is in the hub and in nothing. Everyone of them is a
@@ -306,7 +309,12 @@ describe('rule 56: a team and a project have a channel, for whoever is in it or 
       ['Member', 'Second'],
       ['Member', 'Third\nwith a second line'],
     ])
-    expect(channel.messages[2].author).toEqual({ id: member.id, name: 'Member', inHub: true })
+    expect(channel.messages[2].author).toEqual({
+      id: member.id,
+      name: 'Member',
+      inHub: true,
+      messaging: true,
+    })
     expect(Date.now() - channel.messages[2].at.getTime()).toBeLessThan(5000)
     expect((await getChannel(member, project.id))?.team).toBe(false)
     // Nothing to send is not sent.
@@ -473,6 +481,7 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
       messages: [],
       earlier: null,
       readUpTo: null,
+      offered: null,
     })
     expect(await prisma.conversation.count()).toBe(0)
     expect(await sendDm(member, stranger.id, 'Hi, are you coming Thursday?')).toBe('sent')
@@ -550,6 +559,9 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
       noteSwitch: () => noteSwitch(),
       getThread: (person, id) => getThread(person, team.id, id),
       noteDone: (person, id) => noteDone(person, id),
+      editMessage: (person, id) => editMessage(person, id, 'Mine'),
+      deleteMessage: (person, id) => deleteMessage(person, id),
+      react: (person, id) => react(person, id, '👍', true),
     }
     // The test knows every function of data/messages.ts.
     const exported = Object.entries(messaging)
@@ -564,14 +576,16 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
         }
       }
     }
-    // What they sent went nowhere near it.
+    // What they sent went nowhere near it, and they changed nothing of it.
     expect(await dmTexts(member, stranger)).toEqual(['Between the two of us'])
     expect(await prisma.readMark.count({ where: { conversationId: dm.id } })).toBe(1)
+    expect(await prisma.reaction.count()).toBe(0)
+    expect((await prisma.message.findUniqueOrThrow({ where: { id: said.id } })).editedAt).toBeNull()
     // No other module of data/ reads a table of messaging: deletion counts a person's own rows.
     const reading = readdirSync('data')
       .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
       .filter((file) =>
-        /prisma\.(message|conversation|readMark|threadRead)\b|FROM (messages|conversations|read_marks|thread_reads)\b/.test(
+        /prisma\.(message|conversation|readMark|threadRead|mention|reaction)\b|FROM (messages|conversations|read_marks|thread_reads|mentions|reactions)\b/.test(
           readFileSync(`data/${file}`, 'utf8'),
         ),
       )
@@ -1427,5 +1441,373 @@ describe('what deleting an account keeps of a thread (M 2.5, 6)', () => {
     const said = await prisma.$queryRaw<{ count: number }[]>`
       SELECT count(*)::int AS count FROM history WHERE before::text LIKE '%Answered%' OR after::text LIKE '%Answered%'`
     expect(said).toEqual([{ count: 0 }])
+  })
+})
+
+/** A message of the person's, sent through the hub, by its id: what the box made for it. */
+async function sent(
+  person: Person,
+  groupId: string,
+  text: string,
+  to: Parameters<typeof sendMessage>[4] = {},
+) {
+  const key = crypto.randomUUID()
+  expect(await sendMessage(person, groupId, text, key, to)).toBe('sent')
+  return key
+}
+
+/** The message with this id as the person's page of the channel shows it. */
+const shown = async (person: Person, groupId: string, id: string) =>
+  (await getChannel(person, groupId))?.messages.find((message) => message.id === id) ?? null
+
+describe('rule 58: a message is edited by its author, deleted by its author and whoever manages the channel, and reacted to', () => {
+  it('lets its author edit it where they write, as "(edited)", and nobody else; the same text or none changes nothing', async () => {
+    const id = await sent(member, team.id, 'Thursday at 7')
+    expect(await editMessage(member, id, 'Thursday at 7:30')).toBe('edited')
+    expect(await shown(lead, team.id, id)).toMatchObject({ text: 'Thursday at 7:30', edited: true })
+    // Whoever manages the channel deletes, and edits nothing of anybody's (M 4.3).
+    for (const person of [lead, creator, admin, stranger]) {
+      expect(await editMessage(person, id, 'Changed'), person.name).toBeNull()
+    }
+    expect(await editMessage(member, id, '')).toBeNull()
+    expect(await editMessage(member, id, 'Thursday at 7:30')).toBe('edited')
+    expect((await shown(member, team.id, id))?.text).toBe('Thursday at 7:30')
+    // Nobody edits in a project that has ended (M 4.5), nor in a DM whose other has no messaging.
+    const there = await sent(member, project.id, 'Before the end')
+    expect(await endProject(creator, project.slug, 'done')).toBeTruthy()
+    expect(await editMessage(member, there, 'After the end')).toBe('ended')
+    expect(await sendDm(member, stranger.id, 'To you')).toBe('sent')
+    const [dm] = await prisma.message.findMany({ where: { text: 'To you' } })
+    expect(await editMessage(stranger, dm.id, 'Not mine')).toBeNull()
+    expect(await editMessage(member, dm.id, 'To you, again')).toBe('edited')
+    await prisma.user.update({ where: { id: stranger.id }, data: { standing: 'signed_up' } })
+    expect(await editMessage(member, dm.id, 'Too late')).toBeNull()
+    expect(await dmTexts(member, stranger)).toEqual(['To you, again'])
+    // History keeps what it said before (M 27).
+    const said = await prisma.$queryRaw<{ text: string }[]>`
+      SELECT before->>'text' AS text FROM history WHERE table_name = 'messages' AND op = 'UPDATE'
+      ORDER BY id`
+    expect(said.map(({ text }) => text)).toEqual(['Thursday at 7', 'To you'])
+  })
+
+  it('lets its author delete it, and whoever manages the channel’s group anybody’s there, also in a project that has ended', async () => {
+    const mine = await sent(member, team.id, 'Mine')
+    const theirs = await sent(creator, team.id, 'Theirs')
+    const lead_s = await sent(lead, team.id, 'The lead’s')
+    // A member deletes their own and nobody else's; the lead manages the team, and an admin
+    // every group, without being in it (M 2.8).
+    expect(await deleteMessage(member, lead_s)).toBe(false)
+    expect(await deleteMessage(stranger, mine)).toBe(false)
+    expect(await deleteMessage(member, mine)).toBe(true)
+    expect(await deleteMessage(lead, theirs)).toBe(true)
+    expect(await deleteMessage(admin, lead_s)).toBe(true)
+    expect(await texts(member, team.id)).toEqual([])
+    // A project's manager and its team's lead, who is not in it, in a project that has ended.
+    const ended = await sent(member, project.id, 'In the project')
+    const other = await sent(creator, project.id, 'By its creator')
+    await endProject(creator, project.slug, 'done')
+    expect(await deleteMessage(manager, ended)).toBe(true)
+    expect(await deleteMessage(lead, other)).toBe(true)
+    expect(await texts(member, project.id)).toEqual([])
+    // A DM: its author's alone, also once the other has no messaging.
+    expect(await sendDm(member, stranger.id, 'Between us')).toBe('sent')
+    const [dm] = await prisma.message.findMany({ where: { text: 'Between us' } })
+    expect(await deleteMessage(stranger, dm.id)).toBe(false)
+    await prisma.user.update({ where: { id: stranger.id }, data: { standing: 'signed_up' } })
+    expect(await deleteMessage(member, dm.id)).toBe(true)
+    expect(await prisma.message.count({ where: { conversation: { groupId: null } } })).toBe(0)
+    // The hub's own lines are nobody's to delete.
+    await noteSwitch()
+    await joinOpen(stranger, quest.slug)
+    await prisma.user.update({ where: { id: stranger.id }, data: { standing: 'member' } })
+    const line = await prisma.message.findFirst({ where: { line: { not: null } } })
+    if (line) expect(await deleteMessage(admin, line.id)).toBe(false)
+  })
+
+  it('leaves "Message deleted" where a thread’s first message had replies, with its replies and its task, and nothing of what it said or who reacted', async () => {
+    const [task] = await prisma.task.createManyAndReturn({
+      data: [{ groupId: project.id, position: 1, title: 'Book a room' }],
+    })
+    const first = await sent(member, project.id, '@Creator could you call St. Mark’s?', {
+      task: task.id,
+    })
+    expect(await react(creator, first, '👍', true)).toBe(true)
+    const reply = await sent(creator, project.id, 'Will do', { thread: first })
+    expect(await deleteMessage(member, first)).toBe(true)
+    const kept = await shown(creator, project.id, first)
+    expect(kept).toMatchObject({
+      author: null,
+      text: '',
+      mentions: [],
+      reactions: [],
+      edited: false,
+      task: { title: 'Book a room' },
+      replies: { count: 1 },
+    })
+    expect(await thread(creator, project.id, first)).toEqual(['Will do'])
+    expect(await prisma.mention.count()).toBe(0)
+    // Its author's no more: nobody edits or reacts to it, and it can be deleted no more.
+    expect(await editMessage(member, first, 'Back')).toBeNull()
+    expect(await react(creator, first, '🎉', true)).toBe(false)
+    // With its last reply it goes whole, and its thread with it.
+    expect(await deleteMessage(creator, reply)).toBe(true)
+    expect(await prisma.message.count({ where: { conversation: { groupId: project.id } } })).toBe(0)
+    // A reply deleted leaves a first message that is there as it is.
+    const root = await sent(member, project.id, 'Who brings snacks?')
+    const one = await sent(creator, project.id, 'Me', { thread: root })
+    expect(await deleteMessage(creator, one)).toBe(true)
+    expect(await shown(member, project.id, root)).toMatchObject({
+      text: 'Who brings snacks?',
+      replies: null,
+    })
+    // A first message without replies goes whole; what it said stays in history (M 27).
+    expect(await deleteMessage(member, root)).toBe(true)
+    expect(await texts(member, project.id)).toEqual([])
+    const removed = await prisma.$queryRaw<{ text: string }[]>`
+      SELECT before->>'text' AS text FROM history WHERE table_name = 'messages' AND op = 'DELETE'
+      ORDER BY id`
+    expect(removed.map(({ text }) => text)).toContain('Who brings snacks?')
+  })
+
+  it('takes reactions of the standard emoji from whoever writes there, once each, which the message shows with who', async () => {
+    const id = await sent(lead, team.id, 'Wednesday at 7, at my place')
+    expect(await react(member, id, '👍', true)).toBe(true)
+    expect(await react(member, id, '👍', true)).toBe(true)
+    expect(await react(creator, id, '👍', true)).toBe(true)
+    expect(await react(creator, id, '🎉', true)).toBe(true)
+    expect((await shown(member, team.id, id))?.reactions).toEqual([
+      { emoji: '👍', count: 2, mine: true, who: ['Member', 'Creator'] },
+      { emoji: '🎉', count: 1, mine: false, who: ['Creator'] },
+    ])
+    expect(await react(member, id, '👍', false)).toBe(true)
+    expect((await shown(member, team.id, id))?.reactions).toEqual([
+      { emoji: '👍', count: 1, mine: false, who: ['Creator'] },
+      { emoji: '🎉', count: 1, mine: false, who: ['Creator'] },
+    ])
+    // Not an emoji of the picker's (a skin tone, a flag, a word), nor from whoever does not write
+    // there: somebody outside the channel, a project that has ended (M 4.5).
+    for (const emoji of ['👍🏽', '🇺🇸', 'yes', ''])
+      expect(await react(member, id, emoji, true)).toBe(false)
+    expect(await react(stranger, id, '👍', true)).toBe(false)
+    const there = await sent(member, project.id, 'In the project')
+    await endProject(creator, project.slug, 'done')
+    expect(await react(creator, there, '👍', true)).toBe(false)
+    expect(await prisma.reaction.count()).toBe(2)
+    // In a DM, its two people; a reaction is in history (M 27).
+    expect(await sendDm(member, stranger.id, 'Hi')).toBe('sent')
+    const [dm] = await prisma.message.findMany({ where: { text: 'Hi' } })
+    expect(await react(stranger, dm.id, '❤️', true)).toBe(true)
+    expect((await getDm(member, stranger.id))?.messages[0].reactions).toEqual([
+      { emoji: '❤️', count: 1, mine: false, who: ['Stranger'] },
+    ])
+    // Four added, one taken away; the second 👍 of the same person added nothing.
+    expect(await prisma.history.count({ where: { table: 'reactions' } })).toBe(5)
+  })
+
+  it('tells whoever has the conversation on a page of an edit, a deletion and a reaction', async () => {
+    const id = await sent(lead, team.id, 'Wednesday')
+    const heard: string[] = []
+    for (const person of [member, stranger]) {
+      listen(person.id, (await listWatched(person, null))!, () => heard.push(person.name))
+    }
+    await react(member, id, '👍', true)
+    await editMessage(lead, id, 'Wednesday at 7')
+    await deleteMessage(lead, id)
+    expect(heard).toEqual(['Member', 'Member', 'Member'])
+  })
+})
+
+describe('rule 59: a mention is of one person in the channel, and `@channel` comes from whoever manages its group', () => {
+  it('mentions by @ and a name only one of them has, or as the box picked it, fixed when it is sent', async () => {
+    const dana = await createPerson({ name: 'Dana Ruiz' })
+    const other = await createPerson({ name: 'Dana Brooks' })
+    for (const person of [dana, other]) await createMembership(person.id, team.id, 'member')
+    const mentioned = async (id: string) =>
+      (await prisma.mention.findMany({ where: { messageId: id }, select: { userId: true } })).map(
+        ({ userId }) => userId,
+      )
+    expect(await mentioned(await sent(member, team.id, '@Lead and @creator, Wednesday?'))).toEqual([
+      lead.id,
+      creator.id,
+    ])
+    // Two Danas: by the first name, nobody; by the full name, or picked by the box, the one.
+    expect(await mentioned(await sent(member, team.id, '@Dana can you?'))).toEqual([])
+    expect(await mentioned(await sent(member, team.id, '@Dana Ruiz can you?'))).toEqual([dana.id])
+    expect(
+      await mentioned(await sent(member, team.id, '@Dana can you?', { mentions: [other.id] })),
+    ).toEqual([other.id])
+    // Not whoever the text does not name, nor somebody outside the channel, nor the writer, nor
+    // an address, nor a word that goes on ("@Leader").
+    const nobody = await sent(
+      member,
+      team.id,
+      'Ask lead@example.org, @Leader, @Member, @Stranger',
+      {
+        mentions: [stranger.id, admin.id, dana.id],
+      },
+    )
+    expect(await mentioned(nobody)).toEqual([])
+    // An edit mentions nobody anew (M 9).
+    const id = await sent(member, team.id, '@Lead, the key')
+    await editMessage(member, id, '@Creator, the key')
+    expect(await mentioned(id)).toEqual([lead.id])
+    expect(await shown(member, team.id, id)).toMatchObject({ mentions: ['Lead'], atChannel: false })
+    // A DM mentions nobody.
+    expect(await sendDm(member, lead.id, '@Lead hi')).toBe('sent')
+    expect(
+      await prisma.mention.count({ where: { message: { conversation: { groupId: null } } } }),
+    ).toBe(0)
+  })
+
+  it('takes `@channel` from whoever manages the group, also without being in it, and from anybody else as plain text', async () => {
+    const lead_s = await sent(lead, team.id, '@channel Wednesday at 7')
+    const member_s = await sent(member, team.id, '@channel me too')
+    const admin_s = await sent(admin, team.id, 'Thanks @Channel')
+    const creator_s = await sent(creator, project.id, '@channel the poster is in')
+    const flags = await prisma.message.findMany({
+      where: { id: { in: [lead_s, member_s, admin_s, creator_s] } },
+      select: { id: true, atChannel: true },
+    })
+    expect(Object.fromEntries(flags.map(({ id, atChannel }) => [id, atChannel]))).toEqual({
+      [lead_s]: true,
+      [member_s]: false,
+      [admin_s]: true,
+      [creator_s]: true,
+    })
+    expect((await shown(member, team.id, lead_s))?.atChannel).toBe(true)
+  })
+
+  it('offers whoever is in the channel and has messaging, but the reader, and tells the reader whether they write `@channel`', async () => {
+    const page = await getChannel(member, team.id)
+    expect(page?.mentionable.map(({ name }) => name)).toEqual(['Creator', 'Lead', 'Manager'])
+    expect(page?.manages).toBe(false)
+    expect((await getChannel(lead, team.id))?.manages).toBe(true)
+    expect((await getChannel(admin, team.id))?.manages).toBe(true)
+    expect((await getChannel(admin, team.id))?.mentionable.map(({ name }) => name)).toEqual([
+      'Creator',
+      'Lead',
+      'Manager',
+      'Member',
+    ])
+    // At some, whoever has no messaging is offered to nobody (M 34).
+    vi.stubEnv('MESSAGING', 'some')
+    vi.stubEnv('MESSAGING_FOR', member.email)
+    expect((await getChannel(admin, team.id))?.mentionable.map(({ name }) => name)).toEqual([
+      'Member',
+    ])
+  })
+
+  it('puts the threads somebody was mentioned in under Threads, but not by `@channel`', async () => {
+    const first = await sent(lead, team.id, 'Who can bring the sign-up sheet?')
+    await sent(member, team.id, '@Creator you have it, right?', { thread: first })
+    const everyone = await sent(lead, team.id, '@channel Wednesday')
+    await sent(member, team.id, 'I’ll be there', { thread: everyone })
+    expect(await threadsOf(creator)).toEqual([['Lead: Who can bring the sign-up sheet?', 1]])
+    // A mention in a thread's first message counts too, once the thread has a reply.
+    const asked = await sent(member, team.id, '@Manager could you?')
+    expect(await threadsOf(manager)).toEqual([])
+    await sent(lead, team.id, 'Thanks', { thread: asked })
+    expect(await threadsOf(manager)).toEqual([['Member: @Manager could you?', 1]])
+  })
+})
+
+describe('rule 60: a DM’s card says what it was begun from, as the server decides it', () => {
+  it('carries a team or project whose page shows to the sender on their first message after it, and only that one', async () => {
+    const about = { group: project.id }
+    const page = await getDm(stranger, creator.id, null, about)
+    expect(page?.offered).toEqual({
+      card: {
+        kind: 'group',
+        group: {
+          id: project.id,
+          name: 'Movie night',
+          kind: 'collab',
+          slug: 'movie-night',
+          template: false,
+        },
+        opens: true,
+      },
+      about,
+    })
+    expect(await sendDm(stranger, creator.id, 'Can I bring my kids?', undefined, about)).toBe(
+      'sent',
+    )
+    expect(await sendDm(stranger, creator.id, 'And parking?', undefined, about)).toBe('sent')
+    const [first, second] = (await getDm(creator, stranger.id))!.messages
+    expect(first.card).toMatchObject({ kind: 'group', group: { name: 'Movie night' }, opens: true })
+    expect(second.card).toBeNull()
+    // It is offered no more, and the other person's own first message may carry it.
+    expect((await getDm(stranger, creator.id, null, about))?.offered).toBeNull()
+    expect((await getDm(creator, stranger.id, null, about))?.offered).not.toBeNull()
+    // Not a group that the sender's page does not show (a hidden one, of which they manage
+    // nothing), nor one that has no page of a team or project (a vacancy).
+    await prisma.group.update({ where: { id: team.id }, data: { hidden: true } })
+    expect((await getDm(stranger, lead.id, null, { group: team.id }))?.offered).toBeNull()
+    expect(await sendDm(stranger, lead.id, 'About your group', undefined, { group: team.id })).toBe(
+      'sent',
+    )
+    expect((await getDm(lead, stranger.id))?.messages[0].card).toBeNull()
+    const vacancy = await createGroup({ kind: 'vacancy', slug: 'lead-a-group' })
+    expect((await getDm(stranger, lead.id, null, { group: vacancy.id }))?.offered).toBeNull()
+    // A card that names what the reader no longer opens names it without its page.
+    expect((await getDm(creator, stranger.id))?.messages[0].card).toMatchObject({ opens: true })
+    await prisma.group.update({ where: { id: project.id }, data: { hidden: true } })
+    expect((await getDm(stranger, creator.id))?.messages[0].card).toMatchObject({ opens: false })
+  })
+
+  it('carries a piece of feedback for an admin who writes to its writer, and for nobody else', async () => {
+    const feedback = await prisma.feedback.create({
+      data: {
+        userId: member.id,
+        kind: 'question',
+        text: 'Can I post in local groups?',
+        page: '/projects',
+      },
+    })
+    const about = { feedback: feedback.id }
+    expect((await getDm(lead, member.id, null, about))?.offered).toBeNull()
+    expect((await getDm(admin, stranger.id, null, about))?.offered).toBeNull()
+    expect((await getDm(admin, member.id, null, about))?.offered).toMatchObject({
+      card: { kind: 'feedback', feedback: 'question', text: 'Can I post in local groups?' },
+      about,
+    })
+    expect(await sendDm(lead, member.id, 'Answer', undefined, about)).toBe('sent')
+    expect(await sendDm(admin, member.id, 'There is a guide', undefined, about)).toBe('sent')
+    const cards = async (person: Person, other: Person) =>
+      (await getDm(person, other.id))?.messages.map(({ card }) => card?.kind ?? null)
+    expect(await cards(member, lead)).toEqual([null])
+    expect(await cards(member, admin)).toEqual(['feedback'])
+    // Its writer deletes it: the card goes, the message stays.
+    await prisma.feedback.delete({ where: { id: feedback.id } })
+    expect(await cards(member, admin)).toEqual([null])
+  })
+})
+
+describe('what deleting an account takes of mentions and reactions (M 6, 27)', () => {
+  it('takes their reactions, whom their messages mentioned, and their mentions, also from history', async () => {
+    const theirs = await sent(member, team.id, '@Lead and @Creator, Wednesday?')
+    const lead_s = await sent(lead, team.id, '@Member yes')
+    await react(member, lead_s, '👍', true)
+    await react(lead, theirs, '🎉', true)
+    // A message of theirs that somebody answered stays as "Message deleted", without its mentions and reactions.
+    const answered = await sent(member, team.id, '@Manager could you bring it?')
+    await react(lead, answered, '👀', true)
+    await sent(manager, team.id, 'Yes', { thread: answered })
+    expect((await ownAccount(member))?.rows).toMatchObject({ reactions: 1, mentions: 1 })
+    expect(await deleteOwnAccount(member)).toBe(true)
+    expect(await prisma.reaction.findMany({ select: { emoji: true } })).toEqual([])
+    expect(await prisma.mention.findMany({ select: { messageId: true } })).toEqual([])
+    expect(await shown(lead, team.id, answered)).toMatchObject({
+      author: null,
+      reactions: [],
+      mentions: [],
+    })
+    expect(await historyNaming(member.id)).toBe(0)
+    const kept = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT coalesce(after, before)->>'message_id' AS id FROM history WHERE table_name = 'mentions'`
+    expect(kept).toEqual([])
+    // What the others did stays theirs: the lead's message, and their reactions' history.
+    expect(await texts(lead, team.id)).toEqual(['@Member yes', ''])
+    expect(await prisma.history.count({ where: { table: 'reactions', op: 'INSERT' } })).toBe(2)
   })
 })

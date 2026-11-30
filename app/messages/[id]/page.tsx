@@ -7,15 +7,16 @@ import { requireInHub } from '@/lib/session'
 // A channel (the vault's project ",implement messaging in the hub", Spec 13, 23): at its
 // group's id, with its messages, from the one `from` names where "Show earlier messages" led,
 // and the box to write in; on a laptop beside the list; and the thread whose first message
-// `thread` names, beside it on a laptop and a screen of its own on a phone. For whoever may open
-// it (rule 56): for anybody else there is no such page. A thread that is not there leaves the
-// channel alone.
+// `thread` names, beside it on a laptop and a screen of its own on a phone, and the message
+// `edit` names open to edit (the prototype's Spec 10). For whoever may open it (rule 56): for
+// anybody else there is no such page. A thread that is not there leaves the channel alone.
 export default async function ChannelPage({ params, searchParams }: PageProps<'/messages/[id]'>) {
   const person = await requireInHub()
   const { id } = await params
   const query = await searchParams
   const from = typeof query.from === 'string' ? query.from : null
   const first = typeof query.thread === 'string' ? query.thread : null
+  const edit = typeof query.edit === 'string' ? query.edit : null
   // Before anything is read: what is written from here on, the signal tells (components/messages/live.tsx).
   const now = new Date()
   const [channel, thread, list, zone] = await Promise.all([
@@ -28,7 +29,7 @@ export default async function ChannelPage({ params, searchParams }: PageProps<'/
   const open = { channel, thread, from }
   return (
     <HubFrame person={person} tab="messages" fill unread={unreadCount(list, open)}>
-      <MessagesView person={person} list={list} open={open} now={now} zone={zone} />
+      <MessagesView person={person} list={list} open={open} now={now} zone={zone} edit={edit} />
     </HubFrame>
   )
 }

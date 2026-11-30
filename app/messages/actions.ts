@@ -3,8 +3,15 @@
 import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { markRead, sendDm, sendMessage } from '@/data/messages'
-import { channelPath, dmPath, threadPath } from '@/lib/links'
+import {
+  deleteMessage,
+  editMessage,
+  markRead,
+  react as setReaction,
+  sendDm,
+  sendMessage,
+} from '@/data/messages'
+import { channelPath, dmPath, pageAfterSignIn, threadPath } from '@/lib/links'
 import { readKey, readMessage } from '@/lib/messages'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
@@ -24,6 +31,11 @@ async function inPlace(): Promise<boolean> {
   return (await headers()).has('next-action')
 }
 
+/** Without scripts, back to the page the form was sent from (`back`, a page of the hub). */
+async function goBack(formData: FormData): Promise<void> {
+  if (!(await inPlace())) redirect(pageAfterSignIn(oneLine(formData.get('back'))))
+}
+
 /**
  * What the box says after Send: nothing, or why its message was not sent, with the text, which
  * stays in the box: `ended`, its project has ended meanwhile; `gone`, the person may no longer
@@ -35,9 +47,11 @@ export type SendState = { refused: 'ended' | 'gone' | 'minute' | 'day'; text: st
  * Send, of a conversation's box or a thread's (components/messages/composer.tsx): the message
  * is written by rule 56 into a channel (`channel`, its group's id), in reply to its message
  * `thread` where the box is a thread's, and then into the channel too where `also` is ticked,
- * or linked to its project's `task`; or by rule 57 into a DM (`dm`, the other person's id).
- * Under the id its box made (`key`; M 14); data/messages.ts tells whoever has it on a page. An
- * empty box sends nothing.
+ * or linked to its project's `task`, mentioning whom the box's suggestions put in (`mention`,
+ * each by id: M 9); or by rule 57 into a DM (`dm`, the other person's id), with the card its
+ * address named (`about`, a team's or project's id, or `feedback`: M 10). Under the id its box
+ * made (`key`; M 14); data/messages.ts tells whoever has it on a page. An empty box sends
+ * nothing.
  */
 export async function send(_: SendState, formData: FormData): Promise<SendState> {
   const person = await requireInHub()
@@ -48,11 +62,15 @@ export async function send(_: SendState, formData: FormData): Promise<SendState>
   if (text) {
     const key = readKey(formData.get('key'))
     const sent = dm
-      ? await sendDm(person, dm, text, key)
+      ? await sendDm(person, dm, text, key, {
+          group: oneLine(formData.get('about')) || null,
+          feedback: oneLine(formData.get('feedback')) || null,
+        })
       : await sendMessage(person, channel, text, key, {
           thread,
           also: formData.get('also') === 'on',
           task: oneLine(formData.get('task')) || null,
+          mentions: formData.getAll('mention').map(oneLine).filter(Boolean),
         })
     if (sent !== 'sent') return { refused: sent ?? 'gone', text }
     revalidatePath('/', 'layout')
@@ -61,6 +79,56 @@ export async function send(_: SendState, formData: FormData): Promise<SendState>
     redirect(dm ? dmPath(dm) : thread ? threadPath(channel, thread) : channelPath(channel))
   }
   return null
+}
+
+/**
+ * What an edit's form says after Save: nothing, or why it was not saved, with the text, which
+ * stays in the form: `ended`, its project has ended meanwhile; `gone`, the person may no longer
+ * write there.
+ */
+export type EditState = { refused: 'ended' | 'gone'; text: string } | null
+
+/**
+ * Save, of a message's edit (components/messages/edit.tsx): the person's own message `message`
+ * says `text` from now on (rule 58), and the page shows it; an empty text changes nothing.
+ * Without scripts, back to the page without the edit (`back`).
+ */
+export async function edit(_: EditState, formData: FormData): Promise<EditState> {
+  const person = await requireInHub()
+  const text = readMessage(formData.get('text'))
+  if (text) {
+    const edited = await editMessage(person, oneLine(formData.get('message')), text)
+    if (edited !== 'edited') return { refused: edited ?? 'gone', text }
+    revalidatePath('/', 'layout')
+  }
+  await goBack(formData)
+  return null
+}
+
+/**
+ * Delete, of a message's menu: the message `message` goes, the person's own, or any in a channel
+ * whose group they manage (rule 58; M 2.5, 4.3).
+ */
+export async function remove(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  if (await deleteMessage(person, oneLine(formData.get('message')))) revalidatePath('/', 'layout')
+  await goBack(formData)
+}
+
+/**
+ * A reaction (rule 58; the prototype's Spec 10), from the reactions below a message, its menu or
+ * the picker: the person's emoji on the message `message` is there (`add`, the emoji) or no
+ * longer (`drop`), as the button pressed names it; the same twice changes nothing more.
+ */
+export async function react(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const add = formData.get('add')
+  const drop = formData.get('drop')
+  const emoji = typeof add === 'string' ? add : typeof drop === 'string' ? drop : ''
+  if (await setReaction(person, oneLine(formData.get('message')), emoji, typeof add === 'string')) {
+    revalidatePath('/', 'layout')
+  }
+  await goBack(formData)
 }
 
 /**
