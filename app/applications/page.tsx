@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { KIND, kindLine } from '@/components/group-cards'
 import { Answer, HubAnswers, inkLink, Who } from '@/components/hub-application'
 import { HubFrame } from '@/components/hub-frame'
-import { Block, button, Crumb, Empty, PageHead, WaitingCount } from '@/components/ui'
+import { Block, button, Crumb, EmailedNearby, Empty, PageHead, WaitingCount } from '@/components/ui'
 import { listRequests } from '@/data/hub'
 import { listLeadApplications, listWaiting } from '@/data/memberships'
 import { listGroupRequests } from '@/data/requests'
@@ -41,7 +41,7 @@ type Action = (formData: FormData) => Promise<void>
 // applications to the hub are a page of their own (./past), from beside the title, and a
 // project's or a team's stand in its Manage. Beside the title too, how people heard about us,
 // counted (./heard).
-export default async function ApplicationsPage() {
+export default async function ApplicationsPage({ searchParams }: PageProps<'/applications'>) {
   const person = await requireInHub()
   const [waiting, requests, groupRequests, leads] = await Promise.all([
     listWaiting(person),
@@ -78,6 +78,7 @@ export default async function ApplicationsPage() {
           </div>
         }
       />
+      <EmailedNearby count={(await searchParams).emailed} className="mb-6" />
       {nothing && <Empty testId="no-applications">No applications waiting.</Empty>}
 
       {toHub.length > 0 && (

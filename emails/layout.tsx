@@ -8,6 +8,7 @@ import { partsOf } from '@/lib/messages'
 const ink = '#0e1116'
 const blue = '#173a8f'
 const red = '#d7263d'
+const muted = '#5b6370'
 
 const text = { margin: '0 0 16px', fontSize: '16px', lineHeight: '24px', color: ink }
 
@@ -102,5 +103,30 @@ export function ActionButton({
     >
       {children}
     </Button>
+  )
+}
+
+/**
+ * The line at an email's foot: why it came, and the page that changes what we email its reader,
+ * without signing in (`settings`, lib/email-links.ts): messaging's (M 19), and that of a local
+ * group established near them (rule 64).
+ */
+export function Foot({ settings, children }: { settings: string; children: string }) {
+  return (
+    <Text
+      style={{
+        margin: '32px 0 0',
+        paddingTop: '16px',
+        borderTop: '1px solid #d6dae0',
+        fontSize: '14px',
+        lineHeight: '20px',
+        color: muted,
+      }}
+    >
+      {children}{' '}
+      <Link href={settings} style={{ color: muted, textDecoration: 'underline' }}>
+        Change what we email you
+      </Link>
+    </Text>
   )
 }

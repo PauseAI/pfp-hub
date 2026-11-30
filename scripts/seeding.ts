@@ -263,6 +263,9 @@ export async function seed(): Promise<void> {
         // made since (lib/kinds.ts).
         discordChannelId: team.kind === 'local_community' ? null : discordId(1),
         discordRoleId: team.kind === 'local_community' ? null : discordId(3),
+        // An established one was emailed to the members near it, as each on production was
+        // marked so (rule 64): only one made established in the hub emails anybody.
+        nearbyEmailed: team.kind === 'local_group',
         memberships: {
           create: [
             ...team.members.map((key) => ({

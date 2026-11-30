@@ -9,6 +9,7 @@ import {
   DISTRICTS,
   isState,
   mapPath,
+  milesWithin,
   placeById,
   placeName,
   placeOfZip,
@@ -28,7 +29,7 @@ import {
   type Spot,
   type ViewBox,
 } from '@/lib/map'
-import { milesApart, personMiles, placeOf, pointOfZip, stateOfZip } from '@/lib/zip'
+import { milesApart, personMiles, placeOf, stateOfZip } from '@/lib/zip'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { listPeople, type PersonRow } from './profiles'
@@ -272,17 +273,11 @@ async function countPeople() {
   return { us, states, districts, towns, zips }
 }
 
-/** Whether a ZIP code's centre lies within 50 miles of a spot (Spec, Terms, 6). */
-function near(zip: string, spot: Spot): boolean {
-  const point = pointOfZip(zip)
-  return point !== null && milesApart([spot.lat, spot.lon], point) <= NEARBY_MILES
-}
-
 /** The numbers within 50 miles of a spot: of every ZIP code whose centre lies there. */
 function countsNear(spot: Spot, zips: Tally): Counts {
   let sum = NONE
   for (const [zip, counts] of zips) {
-    if (!near(zip, spot)) continue
+    if (milesWithin(zip, spot) === null) continue
     sum = { members: sum.members + counts.members, newsletter: sum.newsletter + counts.newsletter }
   }
   return sum
@@ -582,7 +577,7 @@ export async function getMap(
     events: eventsNear,
     nearestEvent: eventsNear.length > 0 ? null : ([...eventsFrom].sort(byMiles)[0] ?? null),
     people: peopleOf(
-      members.filter(({ one, spot }) => spot && near(one.zip!, from)),
+      members.filter(({ one, spot }) => spot && milesWithin(one.zip!, from) !== null),
       from,
     ),
     towns: base.dots.filter(({ id }) => around.has(id)).sort(byMembers),

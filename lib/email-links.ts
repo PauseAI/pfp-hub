@@ -11,10 +11,19 @@ import type { EmailLine } from './messages'
 // are signed by a key of the database's (`emailLinkKey`), not by `BETTER_AUTH_SECRET`: a new one
 // of that leaves them working. They change nothing else and open nothing else. A link names the
 // first conversations of its email, as many as it may (`NAMED`): what an email holds of more is
-// set in the hub.
+// set in the hub. The email of a local group established near its reader (rule 64 of
+// data/rules.ts; since 2026-11-30) has the same two, which name `groups` in place of
+// conversations: whether such emails come, for whoever is in the hub, with messaging or without.
 
-/** What a link of an email names: its reader, and of each conversation the lines that put it there. */
-export type Stops = { person: string; lines: [conversation: string, lines: EmailLine[]][] }
+/**
+ * What a link of an email names: its reader, of each conversation the lines that put it there,
+ * and of the email of a local group near them, `groups`.
+ */
+export type Stops = {
+  person: string
+  lines: [conversation: string, lines: EmailLine[]][]
+  groups?: true
+}
 
 /** The page that opens the email settings of an email's conversations without signing in (M 19). */
 export const EMAILS_PATH = '/emails'
@@ -25,10 +34,12 @@ export const UNSUBSCRIBE_PATH = '/api/messages/unsubscribe'
 // A conversation and its lines, as a link writes them: "<id>.m", "<id>.r", "<id>.mr".
 const LETTER: Record<EmailLine, string> = { mentions: 'm', rest: 'r' }
 const PART = /^([A-Za-z0-9-]{1,64})\.(m|r|mr)$/
+/** The part that names the emails of a local group near the reader (rule 64). */
+const GROUPS = 'groups'
 
 /**
  * How many conversations a link names at most, the first of its email: the page of its settings
- * as many as a link that is read may be long (`readStops`: 2,000 characters, a conversation 40),
+ * as many as a link that is read may be long (`readStops`: 2,048 characters, a conversation 40),
  * the one click fewer, since its address goes into a header of the email, whose lines a mail
  * server takes up to 998 characters long (RFC 5322, 2.1.1). An email that held more than 50
  * conversations had links that named them all, and that opened and stopped nothing (2026-11-30).
@@ -53,13 +64,15 @@ async function signatureOf(person: string, lines: string): Promise<string> {
 
 /**
  * What a link carries in its query: the reader, the first `atMost` conversations with their
- * lines, the signature.
+ * lines, `groups` where it names that, and the signature.
  */
-async function queryOf({ person, lines }: Stops, atMost: number): Promise<string> {
-  const written = lines
-    .slice(0, atMost)
-    .map(([id, of]) => `${id}.${of.map((line) => LETTER[line]).join('')}`)
-    .join(',')
+async function queryOf({ person, lines, groups }: Stops, atMost: number): Promise<string> {
+  const written = [
+    ...lines
+      .slice(0, atMost)
+      .map(([id, of]) => `${id}.${of.map((line) => LETTER[line]).join('')}`),
+    ...(groups ? [GROUPS] : []),
+  ].join(',')
   const params = new URLSearchParams({
     for: person,
     c: written,
@@ -86,12 +99,17 @@ export async function readStops(query: {
   if (typeof person !== 'string' || typeof written !== 'string' || typeof sig !== 'string') {
     return null
   }
-  if (person.length > 64 || written.length > 2000) return null
+  if (person.length > 64 || written.length > 2048) return null
   const expected = Buffer.from(await signatureOf(person, written))
   const given = Buffer.from(sig)
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
   const lines: Stops['lines'] = []
+  let groups = false
   for (const part of written.split(',')) {
+    if (part === GROUPS) {
+      groups = true
+      continue
+    }
     const match = PART.exec(part)
     if (!match) return null
     const [, id, letters] = match
@@ -100,7 +118,7 @@ export async function readStops(query: {
       letters === 'm' ? ['mentions'] : letters === 'r' ? ['rest'] : ['mentions', 'rest'],
     ])
   }
-  return { person, lines }
+  return { person, lines, ...(groups && { groups: true }) }
 }
 
 /** Forgets the key the process holds (tests, which empty the database before each). */

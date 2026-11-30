@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { initialsOf } from '@/lib/format'
-import { managePath, MARKDOWN_URL, PRIVACY_URL } from '@/lib/links'
+import { managePath, MARKDOWN_URL, NEARBY_MILES, PRIVACY_URL } from '@/lib/links'
 import { Icon, type IconName } from './icon'
 
 // The pieces the pages are built from. Colors follow the roles in app/globals.css.
@@ -235,6 +235,32 @@ export function FootLink({ href, testId, label }: { href: string; testId: string
         {label}
       </Link>
     </div>
+  )
+}
+
+/**
+ * After an admin's click that made a local group established (rule 64; since 2026-11-30): to
+ * how many members within 50 miles its email goes, from the query's `emailed`, which its
+ * action sets where that is any. Nothing for anything else.
+ */
+export function EmailedNearby({
+  count,
+  className = '',
+}: {
+  count: string | string[] | undefined
+  className?: string
+}) {
+  const emailed = typeof count === 'string' && /^[1-9]\d{0,5}$/.test(count) ? Number(count) : 0
+  if (emailed === 0) return null
+  return (
+    <p
+      role="status"
+      className={`border-l-4 border-ink pl-3 font-bold ${className}`}
+      data-testid="emailed-nearby"
+    >
+      Emailed {emailed} {emailed === 1 ? 'member' : 'members'} within {NEARBY_MILES} miles that the
+      group is established.
+    </p>
   )
 }
 

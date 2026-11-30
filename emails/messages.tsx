@@ -1,8 +1,8 @@
-import { Link, Text } from '@react-email/components'
+import { Text } from '@react-email/components'
 import { Fragment } from 'react'
 import type { EmailContent, EmailedConversation, EmailedMessage } from '@/data/messages'
 import { clockLabel, dayIn, eventDayLabel, firstNameOf } from '@/lib/format'
-import { ActionButton, EmailLayout, Paragraph } from './layout'
+import { ActionButton, EmailLayout, Foot, Paragraph } from './layout'
 
 // Messaging's two emails, by which a message reaches somebody who doesn't have the hub open (the
 // vault's project ",implement messaging in the hub", Spec 17 to 19; its prototype's
@@ -115,27 +115,6 @@ function Quote({ text }: { text: string }) {
           {part}
         </Fragment>
       ))}
-    </Text>
-  )
-}
-
-/** The line at an email's foot: why it came, and the setting of each conversation in it (M 19). */
-function Foot({ settings, children }: { settings: string; children: string }) {
-  return (
-    <Text
-      style={{
-        margin: '32px 0 0',
-        paddingTop: '16px',
-        borderTop: '1px solid #d6dae0',
-        fontSize: '14px',
-        lineHeight: '20px',
-        color: muted,
-      }}
-    >
-      {children}{' '}
-      <Link href={settings} style={{ color: muted, textDecoration: 'underline' }}>
-        Change what we email you
-      </Link>
     </Text>
   )
 }

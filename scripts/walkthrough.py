@@ -2775,7 +2775,25 @@ def emailing(browser, width, options, shots, errors, emails):
     out.goto(EMAIL_LINK["hannah"].replace("sig=", "sig=x"))
     expect(out.tid("emails-gone")).to_have_text("This link no longer works.")
     expect(out.tid("notify-row")).to_have_count(0)
+    # The same page of the email of a local group near Marcus (rule 64; since 2026-11-30): one row, whether such emails
+    # come, which needs no messaging; turned off.
+    out.goto(EMAIL_LINK["groups"])
+    expect(out.tid("notify-name")).to_have_text(["Local groups within 50 miles"])
+    near = out.tid("notify-select-groups")
+    expect(near).to_have_value("on")
+    near.select_option("never")
+    out.tid("notify-save").click()
+    expect(out.tid("emails-saved")).to_have_text("Saved.")
+    expect(near).to_have_value("never")
+    out.shot("signed-out-local-group-emails")
     out.close()
+    # What an admin's page says once a click made a local group established and emailed the members near it.
+    renee = Walk(browser, width, options, shots, errors)
+    renee.sign_in(emails["admin"])
+    renee.goto("/manage/asheville?emailed=2#members")
+    expect(renee.tid("emailed-nearby")).to_have_text("Emailed 2 members within 50 miles that the group is established.")
+    renee.shot("manage-emailed-nearby")
+    renee.close()
 
     # Laura: the hub's line that her task is past its day begins its thread, under the task's name, in Movie night.
     laura = Walk(browser, width, options, shots, errors)
@@ -4961,6 +4979,7 @@ def run(browser, width, options):
     CHANNELS.update(seeded["channels"])
     DMS.update(seeded["dms"])
     EMAIL_LINK["hannah"] = seeded["emailLink"]
+    EMAIL_LINK["groups"] = seeded["groupsLink"]
     unknown = set(PAGES) - {"*"} - {person["state"] for person in cast}
     assert not unknown, f"PAGES names states the seed has not: {unknown}"
     shots, errors = [0], []

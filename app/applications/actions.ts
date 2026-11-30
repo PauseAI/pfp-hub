@@ -16,7 +16,7 @@ import { readEmailText } from '@/lib/admin-email'
 import { notifyApplicant } from '@/lib/applications'
 import { syncGroupLogged, syncRolesLogged } from '@/lib/discord'
 import { greetingNameOf } from '@/lib/format'
-import { tellOfAcceptance, tellOfDecision, tellOfGroupDecision } from '@/lib/hub'
+import { emailNearby, tellOfAcceptance, tellOfDecision, tellOfGroupDecision } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
 import { acceptPath, WELCOME_PATH } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
@@ -35,7 +35,9 @@ import { oneLine } from '@/lib/text'
  * Accept or Reject (Decline) of a request, of a person's or of a project's or a team's: its
  * id says which. A project that is listed gets its Discord role and channel (Spec 17). An
  * application to the hub is accepted from the page of its welcome alone (`acceptAndSend`):
- * this Accept takes none (`decideRequest`), and leads back to the list, where it waits.
+ * this Accept takes none (`decideRequest`), and leads back to the list, where it waits. A
+ * community made a local group is emailed to the members within 50 miles (rule 64), which the
+ * list then says.
  */
 async function decide(formData: FormData, status: 'accepted' | 'rejected'): Promise<never> {
   const person = await requireInHub()
@@ -45,8 +47,12 @@ async function decide(formData: FormData, status: 'accepted' | 'rejected'): Prom
   const ofGroup = decision ? null : await decideGroupRequest(person, id, status)
   if (ofGroup) after(() => tellOfGroupDecision(ofGroup))
   if (ofGroup && status === 'accepted') after(() => syncGroupLogged(ofGroup.group.id))
+  const emailed =
+    ofGroup?.status === 'accepted' && ofGroup.kind === 'local_group'
+      ? await emailNearby(person, ofGroup.group.id)
+      : 0
   revalidatePath('/', 'layout')
-  redirect('/applications')
+  redirect(emailed > 0 ? `/applications?emailed=${emailed}` : '/applications')
 }
 
 /** Accept: a trial member is a member; a project is listed; a community is a local group. */

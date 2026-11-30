@@ -17,12 +17,14 @@ export default async function TeamPage({ params, searchParams }: PageProps<'/tea
     listTeamProjects(person, slug),
     groupMessaging(person, team.id),
   ])
+  const { discord, emailed } = await searchParams
   return (
     <TeamView
       person={person}
       team={team}
       projects={projects}
-      discord={(await searchParams).discord}
+      discord={discord}
+      emailed={emailed}
       messaging={messaging}
     />
   )
