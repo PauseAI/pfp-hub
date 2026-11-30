@@ -5,27 +5,29 @@ import { NotSaved, Refused } from '@/components/form'
 import { SizeCheck } from '@/components/size-check'
 import { HubFrame } from '@/components/hub-frame'
 import { AdminFields, blank, ContentBlocks, LABELS, SaveBar } from '@/components/manage-form'
-import { GroupStatus } from '@/components/team-card'
 import { Block, button, Crumb, ManageRow, ManageRows, PageHead } from '@/components/ui'
 import type { Person } from '@/data/people'
 import { listEnrolling } from '@/data/projects'
 import { discordFor } from '@/lib/discord'
 import { keptFor, type Kept } from '@/lib/kept'
-import { added, KINDS, readKind, type Added } from '@/lib/manage'
+import { added, readKind, type Added } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { create } from './actions'
 
 // "Add to the hub" (the project ",create hub v2", Spec 18), from Projects, where only admins
-// have it; anybody else finds nothing here. What an admin adds: a national team or a local
-// group, each opening its form at `?kind=`; a direct link (Spec 8) and the announcement bar,
-// which have their own pages. Nothing is added before the form's "Create …": whoever leaves it
-// leaves nothing behind. A local group is added for whoever will lead it (Spec 15): the form
-// names its lead. A project is not added here: an admin creates one like anyone, with "Create
-// a project", and lists it, recommends it or makes it a template in its Manage. Below stand
-// the quests nobody joins (Spec 12), Get started and the quest that comes with a local
-// community, which no list of Projects has for an admin, each with the way to its Manage. The
-// templates stand on Resources since 2026-11-28 (the project ",get protest project template
-// live on the hub", Spec 14), and "Create a template" below them since 2026-11-29.
+// have it; anybody else finds nothing here. What an admin adds here: a direct link (Spec 8)
+// and the announcement bar, which have their own pages. A team's form is here too, at
+// `?kind=`, which "New national team" and "New local group" beside the title of Teams open
+// (since 2026-11-30, the vault's task "let admins create national teams and local groups
+// anywhere from Teams"; before, this page had them). Nothing is added before the form's
+// "Create …": whoever leaves it leaves nothing behind. A local group is added for whoever will
+// lead it (Spec 15), and without a lead as a forming one. A project is not added here: an
+// admin creates one like anyone, with "Create a project", and lists it, recommends it or makes
+// it a template in its Manage. Below stand the quests nobody joins (Spec 12), Get started and
+// the quest that comes with a local community, which no list of Projects has for an admin,
+// each with the way to its Manage. The templates stand on Resources since 2026-11-28 (the
+// project ",get protest project template live on the hub", Spec 14), and "Create a template"
+// below them since 2026-11-29.
 
 const ENROLLS = {
   everyone: 'everyone in the hub',
@@ -49,16 +51,6 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
       <Crumb href="/">Projects</Crumb>
       <PageHead title="Add to the hub" />
       <div className="flex flex-wrap gap-3">
-        {KINDS.map((kind) => (
-          <Link
-            key={kind}
-            href={`/manage?kind=${kind}`}
-            className={button.tool}
-            data-testid={`add-${kind}`}
-          >
-            {KIND[kind]}
-          </Link>
-        ))}
         <Link href="/direct-links" className={button.tool} data-testid="direct-links-link">
           Direct link
         </Link>
@@ -85,10 +77,12 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
 }
 
 /**
- * The form of what is added: Manage's fields for it, empty, and what admins set of it. Its
- * lead is the admin who fills it in, unless they name another. The bot makes a national team's
- * Discord role and channel once it is created; a local group gets none, and its form has no
- * "Discord channel" (Spec 17). One that was not saved comes back as it was sent (`kept`).
+ * The form of what is added, from Teams: Manage's fields for it, empty, and what admins set of
+ * it. A national team's lead is the admin who fills it in, unless they name another; a local
+ * group's lead field is empty, and the group is forming without one (since 2026-11-30). The
+ * bot makes a national team's Discord role and channel once it is created; a local group gets
+ * none, and its form has no "Discord channel" (Spec 17). One that was not saved comes back as
+ * it was sent (`kept`).
  */
 function NewForm({ person, group, kept }: { person: Person; group: Added; kept: Kept | null }) {
   const { kind } = group
@@ -108,12 +102,9 @@ function NewForm({ person, group, kept }: { person: Person; group: Added; kept: 
     </>
   )
   return (
-    <HubFrame person={person}>
-      <Crumb href="/manage">Add to the hub</Crumb>
-      <PageHead
-        title={`New ${word}`}
-        badge={kind === 'local_group' && <GroupStatus kind={kind} />}
-      />
+    <HubFrame person={person} tab="teams">
+      <Crumb href="/teams">Teams</Crumb>
+      <PageHead title={`New ${word}`} />
       <form action={create} data-testid="new-form">
         <input type="hidden" name="kind" value={kind} />
         <Refused kept={kept} className="mb-5" />
@@ -122,7 +113,7 @@ function NewForm({ person, group, kept }: { person: Person; group: Added; kept: 
         <Block title="Admin" testId="admin">
           <AdminFields
             group={group}
-            leadEmail={person.email}
+            leadEmail={kind === 'local_group' ? '' : person.email}
             discord={discord}
             hidden={false}
             kept={kept}
