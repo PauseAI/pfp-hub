@@ -55,7 +55,9 @@ async function toDelete(where: { email: string } | { id: string }) {
       // messaging in the hub", Spec 6).
       directMessages: user._count.dmsFirst + user._count.dmsSecond,
       readMarks: user._count.readMarks + user._count.threadReads,
-      // The hub's lines that name them: that they joined, that they marked a task done (Spec 6).
+      // The hub's lines that name them: that they joined, that they marked a task done, that a
+      // task of theirs is past its day; this one stays without their name where it begins a
+      // thread that somebody else answered (Spec 2.5, 6).
       hubLines: user._count.linesAbout,
       // Their reactions, and the messages that mention them (Spec 6, 9).
       reactions: user._count.reactions,

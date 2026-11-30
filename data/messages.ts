@@ -24,7 +24,7 @@ import { prisma } from './prisma'
 import { hasMessaging, inHub, managedBy, visibleTo, withMessaging, writesTo } from './rules'
 
 // Messaging (the vault's project ",implement messaging in the hub", whose Spec is "M N" here;
-// rules 55 to 60 of data/rules.ts): the channels of teams and projects, the direct messages
+// rules 55 to 62 of data/rules.ts): the channels of teams and projects, the direct messages
 // (DMs) between two people, what is written in them, and how far each person has read each.
 // Every function asks first whether the person has messaging (rule 55: in the hub, and its
 // switch), a channel only by its group, as the person stands to it at that moment (rule 56),
@@ -724,7 +724,13 @@ async function unreadReplies(person: Person, roots: string[]): Promise<Map<strin
   return unread
 }
 
-/** A message, or a reply, as a list shows it (the prototype's `preview`). */
+/**
+ * How much of a message a list shows, at most: its row and a thread's card show a line or two
+ * of it, and a message may be a megabyte long, which every page of Messages would else carry.
+ */
+const PREVIEWED = 200
+
+/** A message, or a reply, as a list shows it (the prototype's `preview`), its first `PREVIEWED` characters. */
 function previewOf(
   person: Person,
   message: {
@@ -752,7 +758,13 @@ function previewOf(
   }
   if (!author) return { by: null, text: 'Message deleted', at }
   const by = message.authorId === person.id ? 'You' : firstNameOf(author.name)
-  return { by, text: text.replace(/\s+/g, ' '), at }
+  return { by, text: cut(cut(text, PREVIEWED * 2).replace(/\s+/g, ' '), PREVIEWED), at }
+}
+
+/** The first `length` characters of a text, without half of an emoji at the end. */
+function cut(text: string, length: number): string {
+  const part = text.slice(0, length)
+  return /[\uD800-\uDBFF]$/.test(part) ? part.slice(0, -1) : part
 }
 
 /** A preview as one line of text: "Laura: Thursday.", "Priya Raman joined". */
@@ -887,7 +899,8 @@ function standingsOf(person: Person, which: Prisma.Sql): Promise<Standing[]> {
       newest.line::text, newest.person_name AS "personName"
     ${standingOf(person)}
     LEFT JOIN LATERAL (
-      SELECT x.text, x.created_at, x.author_id, u.name, x.line, p.name AS person_name FROM messages x
+      SELECT left(x.text, ${Prisma.raw(String(PREVIEWED * 2))}) AS text,
+        x.created_at, x.author_id, u.name, x.line, p.name AS person_name FROM messages x
       LEFT JOIN users u ON u.id = x.author_id
       LEFT JOIN users p ON p.id = x.person_id
       WHERE x.conversation_id = c.id AND ${STANDS}
@@ -1491,12 +1504,26 @@ async function lockThread(tx: Prisma.TransactionClient, first: string): Promise<
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`thread ${first}`}))`
 }
 
+/** A limit of M 14 that refuses a message, found in the transaction that would have written it. */
+class Limited extends Error {
+  constructor(readonly limit: 'minute' | 'day') {
+    super(limit)
+  }
+}
+
+/** M 14: how many messages the person wrote in the last minute. */
+const lately = (db: Db, person: Person) =>
+  db.message.count({
+    where: { authorId: person.id, createdAt: { gt: new Date(Date.now() - 60_000) } },
+  })
+
 /**
  * Writes a message into the conversation with this id (or the one `make` makes, for a first
  * message), by the person, under the id `key` that its box made (M 14: a message that arrives
  * twice is stored once), as read by them up to it, since they see where they wrote it (M 12):
  * its thread, and the conversation where it stands there. `place` says where it goes in a
- * channel, from within the transaction that writes it; `carried`, what it carries besides.
+ * channel, from within the transaction that writes it; `carried`, what it carries besides; `dm`,
+ * that it is a DM's, which its first message begins, against the limit of a day (M 14).
  */
 async function write(
   person: Person,
@@ -1505,19 +1532,32 @@ async function write(
   key: string,
   place: (tx: Prisma.TransactionClient) => Promise<Placed> = async () => ({}),
   carried: Carried = {},
-): Promise<'sent' | 'minute' | null> {
+  dm = false,
+): Promise<'sent' | 'minute' | 'day' | null> {
   const sent = await prisma.message.findUnique({
     where: { id: key },
     select: { authorId: true },
   })
   if (sent) return sent.authorId === person.id ? 'sent' : null
-  const lately = await prisma.message.count({
-    where: { authorId: person.id, createdAt: { gt: new Date(Date.now() - 60_000) } },
-  })
-  if (lately >= LIMITS.perMinute) return 'minute'
+  // Before a conversation's row is made for it; the transaction asks again, for what was sent
+  // meanwhile.
+  if ((await lately(prisma, person)) >= LIMITS.perMinute) return 'minute'
   const { id: conversationId } = await conversation()
   try {
     await prisma.$transaction(async (tx) => {
+      // M 14: one person's messages are counted and written one after the other, so that those
+      // sent at once count each other: a script sends them so, which a browser does not. A send
+      // that waits longer is refused as one too many.
+      await tx.$executeRaw`SET LOCAL lock_timeout = '2s'`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sends ${person.id}`}))`
+      // The same message twice at once: the second stores nothing (below), and counts nothing.
+      if ((await tx.message.count({ where: { id: key } })) === 0) {
+        if ((await lately(tx, person)) >= LIMITS.perMinute) throw new Limited('minute')
+        const begins = dm && (await tx.message.count({ where: { conversationId } })) === 0
+        if (begins && (await dmsBegunToday(tx, person)) >= LIMITS.dmsPerDay) {
+          throw new Limited('day')
+        }
+      }
       const { threadId, alsoInChannel = false, taskId } = await place(tx)
       const { mentions = [], ...card } = carried
       const message = await tx.message.create({
@@ -1546,6 +1586,9 @@ async function write(
   } catch (error) {
     // The thread it answers was deleted meanwhile: there is nowhere to write it.
     if (error instanceof Gone) return null
+    if (error instanceof Limited) return error.limit
+    // Waited too long behind the person's other messages, which a script sent at once.
+    if (isLocked(error)) return 'minute'
     // Twice at one moment: the other one stored it.
     if (!isTaken(error)) throw error
     const there = await prisma.message.findUnique({
@@ -1560,6 +1603,15 @@ async function write(
 /** A unique value that somebody else wrote at the same moment (Prisma's P2002). */
 function isTaken(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'
+}
+
+/** A lock that was not had within `lock_timeout`: Postgres's 55P03, which Prisma's raw query passes on (P2010). */
+function isLocked(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2010' &&
+    error.meta?.code === '55P03'
+  )
 }
 
 /**
@@ -1724,9 +1776,12 @@ export async function sendDm(
   const pair = pairOf(person.id, other.id)
   const there = await prisma.conversation.findUnique({
     where: { firstId_secondId: pair },
-    select: { id: true },
+    select: { id: true, messages: { take: 1, select: { id: true } } },
   })
-  if (!there && (await dmsBegunToday(person)) >= LIMITS.dmsPerDay) return 'day'
+  // A DM is begun by its first message, also where its row stands without one (its email
+  // setting makes it: `setEmailSetting`); `write` asks again as it writes.
+  const begins = !there || there.messages.length === 0
+  if (begins && (await dmsBegunToday(prisma, person)) >= LIMITS.dmsPerDay) return 'day'
   const card = await cardOf(person, other.id, there?.id ?? null, about)
   const sent = await write(
     person,
@@ -1735,19 +1790,25 @@ export async function sendDm(
     key,
     undefined,
     card?.stored,
+    true,
   )
   if (sent === 'sent') await tell({ groupId: null, ...pair }, null)
   return sent
 }
 
-/** M 14: how many DMs the person began in the last 24 hours: whose first message is theirs. */
-async function dmsBegunToday(person: Person): Promise<number> {
-  const [{ count }] = await prisma.$queryRaw<{ count: number }[]>`
+/**
+ * M 14: how many DMs the person began in the last 24 hours: whose first message is theirs and
+ * was written then.
+ */
+async function dmsBegunToday(db: Db, person: Person): Promise<number> {
+  const [{ count }] = await db.$queryRaw<{ count: number }[]>`
     SELECT count(*)::int AS count FROM conversations c
+    CROSS JOIN LATERAL (
+      SELECT x.author_id, x.created_at FROM messages x WHERE x.conversation_id = c.id
+      ORDER BY x.created_at, x.id LIMIT 1
+    ) f
     WHERE c.group_id IS NULL AND (c.first_id = ${person.id} OR c.second_id = ${person.id})
-      AND c.created_at > now() - interval '1 day'
-      AND (SELECT author_id FROM messages x WHERE x.conversation_id = c.id
-           ORDER BY x.created_at, x.id LIMIT 1) = ${person.id}`
+      AND f.author_id = ${person.id} AND f.created_at > now() - interval '1 day'`
   return count
 }
 

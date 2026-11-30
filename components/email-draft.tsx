@@ -4,7 +4,8 @@ import type { ReactNode } from 'react'
 // whom it is from, where replies go and its subject, as its email has them; then its field
 // (`children`), and below it what the hub adds to the text (`adds`), as it stands in the email,
 // and a hairline that sets it apart from the buttons of the form. So nothing on the page has to
-// say what the field is for (CLAUDE.md, rule 5).
+// say what the field is for (CLAUDE.md, rule 5). A reply to feedback gives no `adds`: what its
+// email quotes below the text is the feedback, which stands above its form already.
 
 export function EmailDraft({
   sender,
@@ -14,7 +15,7 @@ export function EmailDraft({
 }: {
   sender: { from: string; replyTo: string }
   subject: string
-  adds: ReactNode
+  adds?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -32,9 +33,11 @@ export function EmailDraft({
         <dd data-testid="email-subject">{subject}</dd>
       </dl>
       {children}
-      <div className="flex flex-col items-start gap-3" data-testid="email-adds">
-        {adds}
-      </div>
+      {adds && (
+        <div className="flex flex-col items-start gap-3" data-testid="email-adds">
+          {adds}
+        </div>
+      )}
     </div>
   )
 }

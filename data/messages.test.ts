@@ -65,7 +65,7 @@ import { createProject, endProject, getProject, reopenProject, setTaskDone } fro
 import { hasMessaging } from './rules'
 import { createCommunity, getTeam } from './teams'
 
-// One test per rule of messaging (data/rules.ts, 55 to 60; the vault's project ",implement
+// One test per rule of messaging (data/rules.ts, 55 to 62; the vault's project ",implement
 // messaging in the hub", Spec 2.5, 3 to 7, 9, 10, 12 to 14 and 34, with what Spec 6 and 27 ask of its
 // tables), on a small world: a local group with its lead and a member; a project of that
 // group, which its creator and a manager manage; a quest that anybody joins; an admin, who is
@@ -922,8 +922,50 @@ describe('what one person sends (Spec 14)', () => {
     expect(await sendDm(member, people[0].id, 'Hello again')).toBe('sent')
     expect(await sendDm(lead, member.id, 'Hello')).toBe('sent')
     expect(await sendDm(member, lead.id, 'Hello back')).toBe('sent')
-    await prisma.conversation.updateMany({ data: { createdAt: secondsAgo(86_401) } })
+    // A DM's row that its email setting made, without a message, is begun by its first one.
+    expect(await setEmailSetting(member, { dm: admin.id }, 'mentions', 'never')).toBe(true)
+    expect(await sendDm(member, admin.id, 'Hello')).toBe('day')
+    await prisma.message.updateMany({ data: { createdAt: secondsAgo(86_401) } })
     expect(await sendDm(member, admin.id, 'Hello')).toBe('sent')
+  })
+
+  it('counts what is sent at once against the limits too, as a script sends it', async () => {
+    // Room for five more in this minute, and ten sent at once.
+    for (let index = 0; index < LIMITS.perMinute - 5; index++) {
+      await wrote(member, team.id, `Fast ${index}`, 30)
+    }
+    const sent = await Promise.all(
+      Array.from({ length: 10 }, (_, index) => sendMessage(member, team.id, `At once ${index}`)),
+    )
+    expect(sent.sort()).toEqual([...Array(5).fill('minute'), ...Array(5).fill('sent')])
+    expect(await prisma.message.count({ where: { authorId: member.id } })).toBe(LIMITS.perMinute)
+    // DMs begun at once, of which one more than the day's limit has room for.
+    await prisma.message.updateMany({ data: { createdAt: secondsAgo(120) } })
+    const people = await Promise.all(
+      Array.from({ length: LIMITS.dmsPerDay + 2 }, () => createPerson({ name: 'Somebody' })),
+    )
+    for (const other of people.slice(0, LIMITS.dmsPerDay - 1)) {
+      await wroteTo(member, other, 'Hi', 120)
+    }
+    const begun = await Promise.all(
+      people.slice(LIMITS.dmsPerDay - 1).map((other) => sendDm(member, other.id, 'Hello')),
+    )
+    expect(begun.sort()).toEqual(['day', 'day', 'sent'])
+  })
+
+  it('shows a long message whole where it stands, and its first line in a list', async () => {
+    const long = `${'A long message. '.repeat(20_000)}The end.`
+    const key = crypto.randomUUID()
+    expect(await sendMessage(member, team.id, long, key)).toBe('sent')
+    expect(await sendMessage(lead, team.id, 'A reply', undefined, { thread: key })).toBe('sent')
+    expect(await sendDm(member, stranger.id, long)).toBe('sent')
+    expect(await texts(lead, team.id)).toEqual([long])
+    const list = (await listConversations(member))!
+    const [row] = list.teams
+    expect(row.last).toMatchObject({ by: 'You', text: 'A long message. '.repeat(13).slice(0, 200) })
+    expect(list.dms[0].last?.text).toHaveLength(200)
+    expect(list.threads[0].title).toHaveLength(205)
+    expect(JSON.stringify(list).length).toBeLessThan(5000)
   })
 })
 
@@ -1919,6 +1961,31 @@ describe('rule 61: what somebody is emailed of messaging is theirs to set (M 16 
     for (const person of [admin, lead, manager, stranger]) {
       expect(await readEmail(person, email.id)).toBeNull()
     }
+  })
+
+  it('holds, as it leaves, nothing of a project ended or a group hidden since, nor for whoever lost messaging (M 17.3)', async () => {
+    await sendMessage(lead, team.id, '@Member in the team')
+    await sendMessage(creator, project.id, '@Member in the project')
+    await sendDm(stranger, member.id, 'In a DM')
+    expect(await claimEmails(new Date(Date.now() + 10 * 60_000))).toBe(1)
+    const email = await prisma.messageEmail.findFirstOrThrow()
+    const holds = async (person: Person) =>
+      (await readEmail(person, email.id))?.messages.map(({ text }) => text) ?? null
+    expect(await holds(member)).toEqual([
+      '@Member in the team',
+      '@Member in the project',
+      'In a DM',
+    ])
+    expect(await endProject(creator, project.slug, 'done')).not.toBeNull()
+    expect(await holds(member)).toEqual(['@Member in the team', 'In a DM'])
+    await updateSettings(admin, team.id, { hidden: true })
+    expect(await holds(member)).toEqual(['In a DM'])
+    vi.stubEnv('MESSAGING', 'some')
+    expect(await holds(member)).toBeNull()
+    vi.unstubAllEnvs()
+    expect(await holds(member)).toEqual(['In a DM'])
+    expect(await takeOut(admin, member.id)).toBe(true)
+    expect(await holds(await fresh(member))).toBeNull()
   })
 
   it('goes with the person’s account, a DM’s with the DM, also from history (M 6, 27)', async () => {

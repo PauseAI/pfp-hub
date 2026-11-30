@@ -43,11 +43,13 @@ type Shaped = Pick<Joining, 'kind' | 'byApplication'> & { template?: boolean }
  * A group's fields, in the order of its form: first what everyone reads, then the members'.
  * Only what a page of v2 shows: a project has the time it takes (`commitment`), a local team
  * its town (`place`) and its ZIP code, from which its distances are measured. What is joined
- * by application says what it expects of applicants and what it asks them; the vacancy has
- * what its page says and asks, and keeps nothing for members. Nor does a template, which
- * nobody is in, joins or applies to, and whose copies get no instructions, expectations or
- * questions (since 2026-11-29: what one has stays stored, and counts again once it is no
- * template).
+ * by application says what it expects of applicants and what it asks them, and a project what
+ * it expects also where it is joined with one click, as its page shows that whatever its way
+ * in (since 2026-11-30, when the quests that took applications stopped: their expectations
+ * stay theirs to change); the vacancy has what its page says and asks, and keeps nothing for
+ * members. Nor does a template, which nobody is in, joins or applies to, and whose copies get
+ * no instructions, expectations or questions (since 2026-11-29: what one has stays stored, and
+ * counts again once it is no template).
  */
 export function fieldsOf({
   kind,
@@ -57,8 +59,17 @@ export function fieldsOf({
   if (kind === 'vacancy') return ['name', 'description', 'questions']
   const asked: ContentField[] = byApplication && !template ? ['expectations', 'questions'] : []
   if (isProject(kind)) {
-    const ofMembers: ContentField[] = template ? [] : ['instructions']
-    return ['name', 'commitment', 'description', ...asked, 'resources', ...ofMembers]
+    if (template) return ['name', 'commitment', 'description', 'resources']
+    const asks: ContentField[] = byApplication ? ['questions'] : []
+    return [
+      'name',
+      'commitment',
+      'description',
+      'expectations',
+      ...asks,
+      'resources',
+      'instructions',
+    ]
   }
   const where: ContentField[] = isLocal(kind) ? ['place', 'zip'] : []
   return ['name', ...where, 'description', ...asked, 'resources']

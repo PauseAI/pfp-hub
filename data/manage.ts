@@ -840,9 +840,10 @@ export function makeLocalGroup(
 /**
  * Rules 11, 48: an admin makes a member of a group its lead, beside them in Manage ("Make
  * lead"; since 2026-11-29, in place of the lead's email in Admin): of what has a lead
- * (lib/kinds.ts, `hasLead`: a local group, a national team, a project joined by application),
- * its lead from then on, the one before staying a member; of a local community, which has none,
- * its lead, which makes it a local group (`makeLocalGroup`). A trial team member is a team
+ * (lib/kinds.ts, `hasLead`: a local group, a national team, a project joined by application;
+ * and a project that kept its lead when it came to be joined with one click, the quests of
+ * 2026-11-30), its lead from then on, the one before staying a member; of a local community,
+ * which has none, its lead, which makes it a local group (`makeLocalGroup`). A trial team member is a team
  * member with that, and whoever is outside the hub is invited (`admit`; rules 24, 41). Not in a
  * template, which nobody is in (rule 30). True; false, changing nothing, for anybody but an
  * admin, for whoever is no member of it or leads it already, and for anything else. The action
@@ -858,11 +859,11 @@ export async function setLead(person: Person, groupId: string, userId: string): 
         OR: [{ leadId: null }, { leadId: { not: userId } }],
         memberships: { some: { userId, status: 'member' } },
       },
-      select: { kind: true, byApplication: true },
+      select: { kind: true, byApplication: true, leadId: true },
     })
     if (!group) return false
     const forming = group.kind === 'local_community'
-    if (!forming && !hasLead(group)) return false
+    if (!forming && !hasLead(group) && group.leadId === null) return false
     const statements = forming
       ? makeLocalGroup(groupId, userId, person.id, tx)
       : [

@@ -144,7 +144,9 @@ describe('the switch to v2', () => {
     // 14.2: a step's link, which stands in its how-to, but of Get started and of an event.
     steps: ['body', 'action_url'],
     // An application to a local group that waits, which is a team member's since anyone joins
-    // one with one click (`local_groups_joined_with_one_click`, 2026-11-28).
+    // one with one click (`local_groups_joined_with_one_click`, 2026-11-28), and one to a
+    // quest, a member's since quests are joined so too (`quests_joined_with_one_click`,
+    // 2026-11-30).
     memberships: ['status'],
   }
   // The columns the switch takes away: a stream's days (13.2), and what moved (13.3).
@@ -280,14 +282,16 @@ describe('the switch to v2', () => {
     expect(start.memberships).toHaveLength(0)
   })
 
-  it('makes a stream a quest, listed, joined as before, with its lead (13.2)', async () => {
+  it('makes a stream a quest, listed, with its lead, joined with one click since 2026-11-30 (13.2)', async () => {
+    // One that was joined by application was joined so until every quest came to be joined
+    // with one click (`quests_joined_with_one_click`, 2026-11-30: below).
     const applied = await db.group.findUniqueOrThrow({
       where: { slug: 'op-eds' },
       include: { lead: true, steps: true, memberships: true },
     })
     expect(applied).toMatchObject({
       kind: 'quest',
-      byApplication: true,
+      byApplication: false,
       listed: true,
       enrolls: null,
       ended: null,
@@ -405,18 +409,20 @@ describe('the switch to v2', () => {
   })
 
   it('keeps every application with what was written, and makes nobody a trial team member', async () => {
-    const waiting = await db.membership.findMany({
-      where: { status: 'pending' },
-      include: { user: true, group: true },
-    })
-    // Nine, of which the three to a local group are team members' since 2026-11-28 (below).
-    expect(waiting).toHaveLength(6)
-    const answered = waiting.find((one) => one.user.email === 'lee.park@fixture.example')
+    const memberships = await db.membership.findMany({ include: { user: true, group: true } })
+    // Nine waited, of which the three to a local group are team members' since 2026-11-28 and
+    // the five to a quest members' since 2026-11-30 (below): the vacancy's waits.
+    const waiting = memberships.filter((one) => one.status === 'pending')
+    expect(waiting.map((one) => one.group.kind)).toEqual(['vacancy'])
+    const answered = memberships.find(
+      (one) =>
+        one.user.email === 'lee.park@fixture.example' && one.group.slug === 'local-organizing',
+    )
     expect(answered?.applicationAnswers).toEqual([
       { question: 'Where do you live?', answer: 'Portland' },
       { question: 'A link to a public profile of yours (optional)', answer: '' },
     ])
-    const written = waiting.find(
+    const written = memberships.find(
       (one) => one.user.email === 'applicant@seed.example' && one.group.slug === 'town-halls',
     )
     expect(written?.applicationText).toBe('I’m signed up for the workshop on Nov 10.')
@@ -448,12 +454,51 @@ describe('the switch to v2', () => {
         expect(['trial', 'member'], one.user.email).not.toContain(one.user.standing)
       }
     }
-    // Nothing else changed status: the applications to the streams and the vacancies wait.
-    const moved = [...after.memberships].filter(
-      ([id, row]) => row.status !== before.memberships.get(id)!.status,
-    )
-    expect(moved.map(([id]) => id).sort()).toEqual(waited.map(({ id }) => id).sort())
     const pending = { status: 'pending', group: { kind: 'local_group' } } as const
     expect(await db.membership.count({ where: pending })).toBe(0)
+  })
+
+  it('makes every quest one that is joined with one click, whoever waited on one a member (2026-11-30)', async () => {
+    // The vault's item "let people join quest projects with one click instead of applying".
+    const quests = await db.group.findMany({
+      where: { kind: 'quest' },
+      include: { lead: true, memberships: { include: { user: true } } },
+    })
+    for (const one of quests) expect(one.byApplication, one.slug).toBe(false)
+    // A quest keeps its lead.
+    expect(quests.find((one) => one.slug === 'op-eds')?.lead?.email).toBe('sam.okafor@seed.example')
+    const waited = quests
+      .flatMap(({ memberships }) => memberships)
+      .filter(({ id }) => before.memberships.get(id)?.status === 'pending')
+    // Three on Town halls, one on Calls to Congress, one on Local organizing.
+    expect(waited).toHaveLength(5)
+    for (const one of waited) {
+      // A member, as whoever joins now; nobody decided it, and what they wrote stays, for
+      // Manage to show.
+      expect(one).toMatchObject({ status: 'member', trial: false, decidedAt: null })
+      const was = before.memberships.get(one.id)!
+      expect(one.applicationText).toBe(was.application_text)
+      expect(one.applicationAnswers).toEqual(was.application_answers)
+      // Being in a quest lets nobody into the hub: each stands where the switch put them, but
+      // whoever answered the onboarding, whom `nobody_onboarded` let in (2026-11-29).
+      if (ONBOARDED.includes(one.user.email)) {
+        expect(one.user.standing, one.user.email).toBe('trial')
+      } else {
+        expect(['trial', 'member'], one.user.email).not.toContain(one.user.standing)
+      }
+    }
+    // Nothing else changed status but the applications that waited on a local group
+    // (2026-11-28, above): the vacancy's waits, and every rejection stands.
+    const local = await db.membership.findMany({
+      where: { group: { kind: 'local_group' } },
+      select: { id: true },
+    })
+    const localWaited = local
+      .map(({ id }) => id)
+      .filter((id) => before.memberships.get(id)?.status === 'pending')
+    const moved = [...after.memberships]
+      .filter(([id, row]) => row.status !== before.memberships.get(id)?.status)
+      .map(([id]) => id)
+    expect(moved.sort()).toEqual([...localWaited, ...waited.map(({ id }) => id)].sort())
   })
 })

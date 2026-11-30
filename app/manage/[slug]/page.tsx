@@ -102,7 +102,9 @@ import {
 // First come the applications that wait, with Accept and Reject, and the decided ones with
 // Undo: buttons of this form like the arrows. Each shows what its applicant wrote: their
 // answers under the questions as they were asked, or the one text; a decided one behind
-// "Application". What anybody joins and a quest nobody joins take none.
+// "Application". What anybody joins takes none, but keeps showing those it had, without Undo
+// (since 2026-11-30, when the quests that took applications stopped); a quest nobody joins has
+// none.
 //
 // Discord: Admin names the channel the group has, and takes the link or id of one that exists
 // already to use in its place (lib/discord.ts). Why a form came back stands where its fields
@@ -136,8 +138,12 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
     !group.manages || group.kind === 'vacancy' || group.enrolls !== null || group.template
       ? null
       : await listMembers(person, group.id)
+  // The lead's own membership is no application.
   const applications =
-    group.byApplication && !group.template ? await listApplications(person, group.id) : null
+    group.template || group.enrolls !== null
+      ? null
+      : (await listApplications(person, group.id))?.filter(({ user }) => user.id !== group.leadId)
+  const applied = applications?.filter((one) => one.status === 'pending' || wrote(one)) ?? []
   const reports =
     hasSteps(group.kind) && !group.template ? await listReports(person, group.id) : null
   const fields = editedFieldsOf(group)
@@ -175,9 +181,10 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   // Admins add people to a team that is not hidden (rule 51).
   const adds = person.isAdmin && isTeam(group.kind) && !group.hidden
   // Admins make a member the lead of what has one, and of a forming local group, which that
-  // establishes (rules 11, 48; since 2026-11-29).
+  // establishes (rules 11, 48; since 2026-11-29); of a project that kept its lead when it came
+  // to be joined with one click too (the quests of 2026-11-30).
   const forming = group.kind === 'local_community'
-  const leads = person.isAdmin && (hasLead(group) || forming)
+  const leads = person.isAdmin && (hasLead(group) || forming || group.leadId !== null)
 
   return (
     <HubFrame person={person}>
@@ -195,11 +202,12 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         <Refused kept={keptContent} className="mb-5" />
         <SizeCheck className="mb-5" />
 
-        {applications && (
-          <Applications
-            applications={applications.filter(({ user }) => user.id !== group.leadId)}
-          />
-        )}
+        {applications &&
+          (group.byApplication ? (
+            <Applications applications={applications} open={false} />
+          ) : (
+            applied.length > 0 && <Applications applications={applied} open />
+          ))}
 
         {members && (
           <Block title="Members" id="members" testId="manage-members">
@@ -790,16 +798,23 @@ function Members({
 
 type ApplicationRows = NonNullable<Awaited<ReturnType<typeof listApplications>>>
 
+/** Whether the applicant wrote something: answers, or the one text of before v2. */
+const wrote = ({ answers, applicationText }: ApplicationRows[number]) =>
+  answers.length > 0 || Boolean(applicationText)
+
 /**
  * The applications (Spec 17, 18): those that wait, oldest first, each with what the applicant
  * wrote and what a lead reviews of them, Accept and Reject; below, the decided ones, newest
  * first, with Undo, which makes one wait again, and what they wrote behind "Application" (a
- * call follows an accepted vacancy). The lead's own membership is none of them.
+ * call follows an accepted vacancy). The lead's own membership is none of them. Of what is
+ * joined with one click (`open`; since 2026-11-30) the applications it had before: who wrote
+ * something, whether or not anybody decided it (a local group's that waited on 2026-11-28 were
+ * accepted by a migration), without Undo, as nothing waits there.
  */
-function Applications({ applications }: { applications: ApplicationRows }) {
+function Applications({ applications, open }: { applications: ApplicationRows; open: boolean }) {
   const waiting = applications.filter(({ status }) => status === 'pending')
   const decided = applications
-    .filter(({ status, decidedAt }) => status !== 'pending' && decidedAt)
+    .filter((one) => one.status !== 'pending' && (open ? wrote(one) : one.decidedAt))
     .sort((a, b) => Number(b.decidedAt) - Number(a.decidedAt))
   return (
     <Block title="Applications" id="applications" testId="applications">
@@ -810,7 +825,7 @@ function Applications({ applications }: { applications: ApplicationRows }) {
           ))}
         </ul>
       ) : (
-        <Empty testId="no-applications">No applications waiting.</Empty>
+        !open && <Empty testId="no-applications">No applications waiting.</Empty>
       )}
       {decided.length > 0 && (
         <>
@@ -834,15 +849,17 @@ function Applications({ applications }: { applications: ApplicationRows }) {
                     {application.decidedBy && ` by ${application.decidedBy.name}`}
                     {application.decidedAt && `, ${dayOf(application.decidedAt)}`}
                   </span>
-                  <button
-                    formAction={undoApplication.bind(null, application.id)}
-                    className={`${quietAction} ml-auto`}
-                    data-testid="undo-decision"
-                  >
-                    Undo
-                  </button>
+                  {!open && (
+                    <button
+                      formAction={undoApplication.bind(null, application.id)}
+                      className={`${quietAction} ml-auto`}
+                      data-testid="undo-decision"
+                    >
+                      Undo
+                    </button>
+                  )}
                 </div>
-                {(application.answers.length > 0 || application.applicationText) && (
+                {wrote(application) && (
                   <details data-testid="decided-written">
                     <summary className={`${quietAction} text-muted`}>Application</summary>
                     <div className="mt-2">

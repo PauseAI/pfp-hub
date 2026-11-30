@@ -116,6 +116,25 @@ describe('what a page shows of a message’s text', () => {
     expect(partsOf('javascript:alert(1) ftp://x.org', [], false)).toEqual([
       { kind: 'text', text: 'javascript:alert(1) ftp://x.org' },
     ])
+    expect(partsOf('[https://x.org/a_(b)], or {https://x.org/c}?', [], false)).toEqual([
+      { kind: 'text', text: '[' },
+      { kind: 'link', text: 'x.org/a_(b)', href: 'https://x.org/a_(b)' },
+      { kind: 'text', text: '], or {' },
+      { kind: 'link', text: 'x.org/c', href: 'https://x.org/c' },
+      { kind: 'text', text: '}?' },
+    ])
+  })
+
+  it('reads a long link once, also of brackets that close it: one message holds up no page', () => {
+    // Before 2026-11-30 a link that ended in a run of closing brackets took the square of its
+    // length: 8,000 of them took a second, and a message of a megabyte would have stopped the
+    // server for an hour at every page that showed it.
+    const started = Date.now()
+    const opened = `https://x.org/${'('.repeat(200_000)}${')'.repeat(200_000)}`
+    expect(partsOf(opened, [], false)[0]).toMatchObject({ kind: 'link' })
+    const closing = `https://x.org/${')'.repeat(400_000)}x${'.'.repeat(400_000)}`
+    expect(partsOf(closing, [], false).at(-1)).toEqual({ kind: 'text', text: '.'.repeat(400_000) })
+    expect(Date.now() - started).toBeLessThan(1000)
   })
 
   it('shows whom it mentions, as it was written, and `@channel` where it said that to everyone', () => {
