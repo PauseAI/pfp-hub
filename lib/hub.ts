@@ -29,7 +29,7 @@ import {
   notListedSubject,
 } from '@/emails/hub'
 import { tellAdmins } from './admin-alarm'
-import { senderOf } from './admin-email'
+import { handOver, type Outcome, senderOf } from './admin-email'
 import { sendEmail } from './email'
 import { env } from './env'
 import { greetingNameOf } from './format'
@@ -42,7 +42,8 @@ import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 // decision on any of them, an acceptance into the hub as its admin's own welcome (since
 // 2026-11-30); to every admin, a new local group; and to whoever an admin adds to a team, that
 // they are in it (since 2026-11-29). The actions send them after the response (`after()`): an
-// email that fails is logged and changes nothing that was saved.
+// email that fails is logged and changes nothing that was saved. All but the welcome, which an
+// admin wrote and is told of (`tellOfAcceptance`; lib/admin-email.ts).
 
 /** Emails to the admins about one kind of request, hub-wide, in a day: a flood is read in the hub. */
 const REQUEST_MAILS_PER_DAY = 50
@@ -130,24 +131,26 @@ export async function tellOfDecision({ kind, status, person }: RequestDecision):
  * Welcomes whoever an admin accepted into the hub (the vault's item `make the hub's acceptance
  * email a personal welcome from the admin who accepted`, Spec 1 and 3): `text`, as the admin
  * sent it from the page of their Accept, with a link that signs them in as the welcome email's
- * does; from the admin, replies to them (`senderOf`).
+ * does; from the admin, replies to them (`senderOf`). Sent before the response, under the key of
+ * that acceptance (its request and the moment it was decided), so that its "Accept and send"
+ * sent again tries it again and Resend sends it once; says what became of it (`handOver`),
+ * which the admin is told.
  */
-export async function tellOfAcceptance(
-  { person }: RequestDecision,
+export function tellOfAcceptance(
+  { id, person, decidedAt }: RequestDecision,
   admin: Person,
   text: string,
-): Promise<void> {
-  try {
+): Promise<Outcome> {
+  return handOver('[hub] the welcome of whoever was accepted into the hub', async () => {
     const url = await createSignInUrl(person.id, LINK_LIFETIME.welcome)
     await sendEmail({
       to: person.email,
       ...senderOf(admin),
       subject: hubAcceptedSubject,
       body: HubAcceptedEmail({ text, url }),
+      idempotencyKey: `accepted/${id}/${decidedAt.getTime()}`,
     })
-  } catch (error) {
-    console.error('[hub] the welcome of whoever was accepted into the hub could not be sent', error)
-  }
+  })
 }
 
 /**

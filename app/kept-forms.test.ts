@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decideRequest } from '@/data/hub'
 import { setManager } from '@/data/memberships'
 import { prisma } from '@/data/prisma'
 import type { Person } from '@/data/people'
 import { welcomeText } from '@/emails/hub'
 import { answerField } from '@/lib/applications'
+import { EmailError, setEmailTransport } from '@/lib/email'
 import { keptFor, type Kept } from '@/lib/kept'
 import { mark } from '@/lib/manage'
 import { createGroup, createMembership, createPerson } from '@/test/factories'
@@ -37,7 +38,8 @@ vi.mock('next/navigation', async (original) => ({
   },
 }))
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
-// What an action leaves for after its response: a test that needs it runs it (`runLater`).
+// What an action leaves for after its response, which no test here runs: a test holds that an
+// action that saves nothing leaves nothing either.
 const later = vi.hoisted(() => [] as (() => unknown)[])
 vi.mock('next/server', async (original) => ({
   ...(await original<typeof import('next/server')>()),
@@ -45,7 +47,31 @@ vi.mock('next/server', async (original) => ({
     later.push(task)
   },
 }))
-const runLater = () => Promise.all(later.splice(0).map((task) => task()))
+
+// Resend as the emails that an admin writes need it (lib/admin-email.ts): one email per
+// idempotency key, which it answers as before for the same body and refuses as sent before for
+// another (`sent`), and what `resend.next` says it does to the next email it is handed: refuse
+// it, or send it and lose the answer. What it sends lands in `outbox`.
+const resend = { next: [] as ('refuse' | 'lose')[], keys: new Map<string, string>() }
+const fakeResend = () =>
+  setEmailTransport({
+    async send(email) {
+      const known = email.idempotencyKey && resend.keys.get(email.idempotencyKey)
+      if (known === email.html) return
+      if (known) throw new EmailError('sent', 'invalid_idempotent_request')
+      const doing = resend.next.shift()
+      if (doing === 'refuse') throw new EmailError('refused', 'validation_error')
+      if (email.idempotencyKey) resend.keys.set(email.idempotencyKey, email.html)
+      outbox.push(email)
+      if (doing === 'lose') throw new EmailError('unknown', 'no answer came')
+    },
+  })
+const plainOutbox = () =>
+  setEmailTransport({
+    async send(email) {
+      outbox.push(email)
+    },
+  })
 
 const manage = await import('@/app/manage/[slug]/actions')
 const adding = await import('@/app/manage/actions')
@@ -746,26 +772,33 @@ describe('the welcome of an application to the hub, on the page of its Accept', 
     waiting = await prisma.request.create({
       data: { kind: 'hub', userId: applicant.id, senderId: applicant.id },
     })
+    resend.next = []
+    resend.keys.clear()
+    fakeResend()
   })
+  afterEach(plainOutbox)
 
-  it('accepts, and sends the text as it was typed, from the admin, once', async () => {
+  const pressed = (send: FormData) => {
     current.person = admin
     current.page = page()
+    return applications.acceptAndSend(send).then(
+      () => 'saved',
+      (error: Error) => error.message,
+    )
+  }
+  const welcomes = () =>
+    outbox.map(({ to, from, replyTo, subject }) => ({ to, from, replyTo, subject }))
+  const accepts = () =>
+    stands().then((request) => expect(request).toMatchObject({ status: 'accepted' }))
+
+  it('accepts, and sends the text as it was typed, from the admin, before it answers, once', async () => {
     const sent = form({ request: waiting.id, text: 'Hi Olivia,\r\n\r\nWelcome!\r\n\r\nAdmin' })
-    const led = (send: FormData) =>
-      applications.acceptAndSend(send).then(
-        () => 'saved',
-        (error: Error) => error.message,
-      )
-    expect(await led(sent)).toBe('redirect /applications')
+    expect(await pressed(sent)).toBe('redirect /applications')
     expect(await stands()).toMatchObject({ status: 'accepted', decidedById: admin.id })
     expect(await prisma.user.findUniqueOrThrow({ where: { id: applicant.id } })).toMatchObject({
       standing: 'trial',
     })
-    await runLater()
-    expect(
-      outbox.map(({ to, from, replyTo, subject }) => ({ to, from, replyTo, subject })),
-    ).toEqual([
+    expect(welcomes()).toEqual([
       {
         to: applicant.email,
         from: 'Admin from People for a Pause <hello@peopleforapause.org>',
@@ -774,9 +807,42 @@ describe('the welcome of an application to the hub, on the page of its Accept', 
       },
     ])
     expect(outbox[0].text).toContain('Hi Olivia,\n\nWelcome!\n\nAdmin\n\nOpen the volunteer hub')
-    // Sent twice, a press that arrives again: to the list as the first, and nothing more goes.
-    expect(await led(sent)).toBe('redirect /applications')
-    expect(later).toEqual([])
+    // Sent twice, a press that arrives again or a tab that stood open: tried again under the
+    // key of that acceptance, which Resend has sent (with another sign-in link), so that
+    // nothing more goes, and to the list as the first.
+    expect(await pressed(sent)).toBe('redirect /applications')
+    expect(outbox).toHaveLength(1)
+  })
+
+  it('where its welcome is refused, the acceptance stands, and the page has the text and the address', async () => {
+    resend.next = ['refuse']
+    const sent = form({ request: waiting.id, text: 'Hi Olivia,\n\nWelcome!\n\nAdmin' })
+    const { to, kept } = await refused(applications.acceptAndSend, sent, admin, page())
+    expect(to).toMatch(new RegExp(`^/applications/accept\\?id=${waiting.id}&unsent=refused&kept=`))
+    expect(kept.said).toEqual([
+      `Olivia Hartman is accepted. Send it yourself to ${applicant.email}:`,
+    ])
+    expect(kept.value('text')).toBe('Hi Olivia,\n\nWelcome!\n\nAdmin')
+    await accepts()
+    expect(outbox).toEqual([])
+    // Pressed again, from the page it came from: tried again, and this time it goes.
+    expect(await pressed(sent)).toBe('redirect /applications')
+    expect(welcomes()).toHaveLength(1)
+  })
+
+  it('where nothing says whether its welcome went, the page says so; sent again, it goes once', async () => {
+    resend.next = ['lose']
+    const sent = form({ request: waiting.id, text: 'Hi Olivia,\n\nWelcome!\n\nAdmin' })
+    const { to, kept } = await refused(applications.acceptAndSend, sent, admin, page())
+    expect(to).toMatch(/&unsent=unknown&kept=/)
+    expect(kept.said).toEqual([
+      `Olivia Hartman is accepted. If they don’t have it, send it yourself to ${applicant.email}:`,
+    ])
+    await accepts()
+    // It went, as Resend knows by its key: pressed again, nothing more goes.
+    expect(outbox).toHaveLength(1)
+    expect(await pressed(sent)).toBe('redirect /applications')
+    expect(outbox).toHaveLength(1)
   })
 
   it('gives back an empty text, and one with a slot left, and decides and sends nothing', async () => {
@@ -876,9 +942,15 @@ describe('the reply to a piece of feedback, by email', () => {
     feedback = await prisma.feedback.create({
       data: { userId: writer.id, kind: 'question', text: 'How long does it take?', page: '/apply' },
     })
+    resend.next = []
+    resend.keys.clear()
+    fakeResend()
   })
+  afterEach(plainOutbox)
+  const replied = () =>
+    prisma.feedback.findUniqueOrThrow({ where: { id: feedback.id } }).then((one) => one.repliedAt)
 
-  it('sends the text from the admin, with what was written, once, and notes who replied', async () => {
+  it('sends the text from the admin, with what was written, once, and then notes who replied', async () => {
     current.person = admin
     current.page = page()
     const sent = form({ feedback: feedback.id, key, text: 'Hi Theo,\n\nA day or two.\n\nAdmin' })
@@ -892,7 +964,6 @@ describe('the reply to a piece of feedback, by email', () => {
       repliedById: admin.id,
       resolvedAt: null,
     })
-    await runLater()
     expect(outbox).toMatchObject([
       {
         to: writer.email,
@@ -906,8 +977,45 @@ describe('the reply to a piece of feedback, by email', () => {
     expect(outbox[0].text).toContain('you wrote:\n\nHow long does it take?')
     // Sent twice, the same key: Resend sends one email.
     expect(await led()).toBe('redirect /feedback')
-    await runLater()
-    expect(new Set(outbox.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(1)
+    expect(outbox).toHaveLength(1)
+    expect(later).toEqual([])
+  })
+
+  it('notes nothing where its email is refused, and comes back for a new try under a new key', async () => {
+    resend.next = ['refuse']
+    const text = 'Hi Theo,\n\nA day or two.\n\nAdmin'
+    const sent = form({ feedback: feedback.id, key, text })
+    const { to, kept } = await refused(replying.sendReply, sent, admin, page())
+    expect(to).toBe(`${page()}&kept=${new URL(to, 'http://hub').searchParams.get('kept')}`)
+    expect(kept.said).toEqual(['The email could not be sent.'])
+    expect(kept.value('text')).toBe(text)
+    // The page makes the form a key of its own: whatever the refusal left of this one.
+    expect(kept.value('key')).toBeUndefined()
+    expect(await replied()).toBeNull()
+    expect(outbox).toEqual([])
+  })
+
+  it('notes nothing where nothing says whether its email went, and keeps its key: sent again as it is, it goes once', async () => {
+    resend.next = ['lose']
+    const sent = form({ feedback: feedback.id, key, text: 'Hi Theo,\n\nA day or two.\n\nAdmin' })
+    const { kept } = await refused(replying.sendReply, sent, admin, page())
+    expect(kept.said).toEqual([
+      'The hub could not tell whether the email went. Sent again as it is, it goes once.',
+    ])
+    expect(kept.value('key')).toBe(key)
+    expect(await replied()).toBeNull()
+    expect(outbox).toHaveLength(1)
+    // The form as it came back, sent again: Resend answers as it did, and the reply is noted.
+    current.person = admin
+    current.page = page()
+    const again = form({
+      feedback: feedback.id,
+      key: kept.value('key')!,
+      text: kept.value('text')!,
+    })
+    await expect(replying.sendReply(again)).rejects.toThrow('redirect /feedback')
+    expect(await replied()).not.toBeNull()
+    expect(outbox).toHaveLength(1)
   })
 
   it('gives back an empty text, and one that says no more than its page put in', async () => {

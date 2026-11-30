@@ -1,7 +1,7 @@
 import type { FeedbackReply } from '@/data/feedback'
 import type { Person } from '@/data/people'
 import { FeedbackReplyEmail, feedbackReplySubject } from '@/emails/feedback'
-import { fromOf, sendEmail } from './email'
+import { EmailError, fromOf, sendEmail } from './email'
 import { dayOf, greetingNameOf } from './format'
 import { lines, refuse } from './text'
 
@@ -12,7 +12,34 @@ import { lines, refuse } from './text'
 // vault's item `let admins reply to feedback by email from the hub`, whose Spec 5 asks for these
 // same parts; `tellOfReply`). Its page shows it as it goes (`EmailDraft` in
 // components/email-draft.tsx), its text is one field of plain text, and it goes as an admin's
-// email (`AdminEmail` in emails/layout.tsx), with what the hub adds below it.
+// email (`AdminEmail` in emails/layout.tsx), with what the hub adds below it. Unlike every other
+// email of the hub it is sent before the response, and its page says what became of it
+// (`handOver`; CLAUDE.md, Manage and the admins' one list, 6).
+
+/**
+ * What became of an email that an admin wrote, handed to the transport: it went (`sent`, also
+ * where Resend sent under its key before, with another body: an earlier press of the same
+ * form, or of the same acceptance), it did not (`refused`), or nothing says whether it did
+ * (`unknown`: no answer came, or its key was being sent at that moment).
+ */
+export type Outcome = 'sent' | 'refused' | 'unknown'
+
+/**
+ * Builds and hands over an admin's email (`send`) and says what became of it, by `EmailError`'s
+ * outcome: whatever fails before the transport has it, or what the transport throws without
+ * saying how, did not go (`EmailTransport`). Logged, by `what`, where it did not plainly go.
+ */
+export async function handOver(what: string, send: () => Promise<void>): Promise<Outcome> {
+  try {
+    await send()
+    return 'sent'
+  } catch (error) {
+    const outcome = error instanceof EmailError ? error.outcome : 'refused'
+    if (outcome === 'sent') return 'sent'
+    console.error(`${what} could not be sent (${outcome})`, error)
+    return outcome === 'refused' ? 'refused' : 'unknown'
+  }
+}
 
 /**
  * Whom it comes from, and where replies go (the welcome's Spec 3, the reply's Spec 2): from the
@@ -81,23 +108,22 @@ export function replyDraft(writer: string, admin: string): string {
  * Sends an admin's reply to a piece of feedback (the reply's Spec 2): `text`, as they wrote it,
  * and below it what the writer wrote, with its day; from the admin, replies to them. `key` is
  * the one its form was opened with, so that a form sent twice sends one email (Resend's
- * idempotency key). An email that fails is logged, and the reply stays noted.
+ * idempotency key). Says what became of it (`handOver`): the action notes the reply only where
+ * it went.
  */
-export async function tellOfReply(
+export function tellOfReply(
   { writer, text: wrote, createdAt }: FeedbackReply,
   admin: Person,
   text: string,
   key: string,
-): Promise<void> {
-  try {
-    await sendEmail({
+): Promise<Outcome> {
+  return handOver('[feedback] the reply', () =>
+    sendEmail({
       to: writer.email,
       ...senderOf(admin),
       subject: feedbackReplySubject,
       body: FeedbackReplyEmail({ text, wrote, day: dayOf(createdAt) }),
       idempotencyKey: `feedback-reply/${key}`,
-    })
-  } catch (error) {
-    console.error('[feedback] the reply could not be sent', error)
-  }
+    }),
+  )
 }

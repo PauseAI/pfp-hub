@@ -22,16 +22,32 @@ import { acceptAndSend } from '../actions'
 // own text, or the standard one with their first name (Spec 4, 5); and below the field what the
 // hub adds. Cancel leads back to the list. A form that was not sent comes back as it was typed
 // (`?kept=`, lib/kept.ts), saying why; where the application no longer waits, what was typed
-// stands to copy (`NotSaved`). For anybody else, and for an application that waits no more,
-// there is nothing here.
+// stands to copy (`NotSaved`), and so it does where "Accept and send" accepted and its welcome
+// did not go, or may not have (`?unsent=`, `UNSENT`), with the applicant's address. For anybody
+// else, and for an application that waits no more, there is nothing here.
 const TEXTS = { text: 'Text' }
+
+/** What became of the welcome of an acceptance that stands, where it did not plainly go. */
+const UNSENT = {
+  refused: 'The welcome email could not be sent.',
+  unknown: 'The hub could not tell whether the welcome email went.',
+}
 
 export default async function AcceptPage({ searchParams }: PageProps<'/applications/accept'>) {
   const person = await requireInHub()
-  const [requests, { id, kept: keptId }] = await Promise.all([listRequests(person), searchParams])
+  const [requests, { id, kept: keptId, unsent }] = await Promise.all([
+    listRequests(person),
+    searchParams,
+  ])
   const kept = keptFor(person, keptId)
   const application = requests?.find((request) => request.id === id && request.kind === 'hub')
   if (!application) {
+    if (kept && (unsent === 'refused' || unsent === 'unknown')) {
+      const title = UNSENT[unsent]
+      return (
+        <NotSaved person={person} kept={kept} fields={TEXTS} heading="Accepted" title={title} />
+      )
+    }
     if (kept) return <NotSaved person={person} kept={kept} fields={TEXTS} />
     notFound()
   }

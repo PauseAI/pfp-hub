@@ -3,7 +3,12 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
-import { decideRequest, listPastApplications, setWelcomeText } from '@/data/hub'
+import {
+  decideRequest,
+  listPastApplications,
+  setWelcomeText,
+  type RequestDecision,
+} from '@/data/hub'
 import { decide as decideApplication } from '@/data/memberships'
 import { decideGroupRequest } from '@/data/requests'
 import { welcomeText } from '@/emails/hub'
@@ -13,7 +18,7 @@ import { syncGroupLogged, syncRolesLogged } from '@/lib/discord'
 import { greetingNameOf } from '@/lib/format'
 import { tellOfAcceptance, tellOfDecision, tellOfGroupDecision } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
-import { WELCOME_PATH } from '@/lib/links'
+import { acceptPath, WELCOME_PATH } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
@@ -23,7 +28,8 @@ import { oneLine } from '@/lib/text'
 // to become a local group; and on applications to lead a local group; and an admin's own text of
 // that welcome. Who may decide is the data-access module's (rules 13, 23, 26, 47 and 48): for
 // anybody else nothing changes, and the list is not found. Each decision is told to the person
-// after the response, and none is undone here (Spec 19).
+// after the response, but an acceptance into the hub, whose welcome goes before it and whose
+// admin is told what became of it; none is undone here (Spec 19).
 
 /**
  * Accept or Reject (Decline) of a request, of a person's or of a project's or a team's: its
@@ -52,12 +58,30 @@ export async function acceptRequest(formData: FormData): Promise<void> {
 const DECIDED = 'This application no longer waits.'
 
 /**
+ * What the page of an Accept says below its headline (`UNSENT` there) where the acceptance stands
+ * and its welcome did not go, or may not have: whom to send it to, by hand.
+ */
+function sendItYourself(
+  outcome: 'refused' | 'unknown',
+  { name, email }: RequestDecision['person'],
+) {
+  const accepted = `${name || email} is accepted.`
+  return outcome === 'refused'
+    ? `${accepted} Send it yourself to ${email}:`
+    : `${accepted} If they don’t have it, send it yourself to ${email}:`
+}
+
+/**
  * "Accept and send", of the page that Accept of an application to the hub opens (the vault's
  * item `make the hub's acceptance email a personal welcome from the admin who accepted`, Spec 2
  * and 3): it accepts as Accept did, a trial member from now, and sends them the text as the admin
- * typed it, from that admin. A text that is empty, or that has a slot in square brackets left,
- * comes back as it was typed, with why (`readEmailText`), and so does one whose application
- * waits no more; sent twice, it leads to the list as the first did, which sent it.
+ * typed it, from that admin, before it answers (`tellOfAcceptance`). A text that is empty, or that
+ * has a slot in square brackets left, comes back as it was typed, with why (`readEmailText`), and
+ * so does one whose application waits no more. Sent again by the admin whose acceptance stands
+ * (a press that arrives twice, a tab that stood open), it tries the welcome again under that
+ * acceptance's key, which Resend sends once. Where it did not go, or may not have, the
+ * acceptance stands all the same (Spec 7, 19: nothing is undone), and the page says so, with
+ * the text to copy and the applicant's address (`?unsent=`).
  */
 export async function acceptAndSend(formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -65,17 +89,24 @@ export async function acceptAndSend(formData: FormData): Promise<void> {
   const text = readEmailText(formData, why, { slots: true })
   if (text === null) return sendBack(person, formData, why)
   const id = oneLine(formData.get('request'))
-  const decision = await decideRequest(person, id, 'accepted', 'hub')
+  let decision = await decideRequest(person, id, 'accepted', 'hub')
   if (!decision) {
     const past = await listPastApplications(person)
     const own = past?.find((one) => one.id === id && one.decidedBy?.id === person.id)
-    if (own?.status !== 'accepted') return sendBack(person, formData, [past ? DECIDED : NO_LONGER])
-    redirect('/applications')
+    if (own?.status !== 'accepted' || !own.decidedAt) {
+      return sendBack(person, formData, [past ? DECIDED : NO_LONGER])
+    }
+    decision = { id, kind: 'hub', status: 'accepted', person: own.user, decidedAt: own.decidedAt }
   }
-  after(() => tellOfAcceptance(decision, person, text))
+  const { person: applicant } = decision
   // In the hub from here on: the Discord roles of what they were in before it begin (rule 15).
-  after(() => syncRolesLogged(decision.person.id))
+  after(() => syncRolesLogged(applicant.id))
   revalidatePath('/', 'layout')
+  const outcome = await tellOfAcceptance(decision, person, text)
+  if (outcome !== 'sent') {
+    const said = [sendItYourself(outcome, applicant)]
+    return sendBack(person, formData, said, `${acceptPath(id)}&unsent=${outcome}`)
+  }
   redirect('/applications')
 }
 

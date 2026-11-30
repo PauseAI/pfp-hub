@@ -216,9 +216,13 @@ export async function listPastApplications(person: Person) {
 }
 
 export type RequestDecision = {
+  /** The request's. */
+  id: string
   kind: (typeof OF_PEOPLE)[number]
   status: 'accepted' | 'rejected'
   person: { id: string; email: string; name: string }
+  /** When it was decided: of an acceptance into the hub, the key of its welcome with the id. */
+  decidedAt: Date
 }
 
 /**
@@ -240,11 +244,12 @@ export async function decideRequest(
 ): Promise<RequestDecision | null> {
   if (!isAdmin(person)) return null
   const kinds = only ?? (status === 'accepted' ? 'member' : { in: [...OF_PEOPLE] })
+  const decidedAt = new Date()
   return prisma.$transaction(async (tx) => {
     // Only the row that still waits: of two who decide at once, the first one's stands.
     const { count } = await tx.request.updateMany({
       where: { id: requestId, kind: kinds, status: 'pending' },
-      data: { status, decidedAt: new Date(), decidedById: person.id },
+      data: { status, decidedAt, decidedById: person.id },
     })
     if (count === 0) return null
     const { kind, user } = await tx.request.findUniqueOrThrow({
@@ -266,7 +271,7 @@ export async function decideRequest(
         data: { standing: 'member' },
       })
     }
-    return { kind, status, person: user }
+    return { id: requestId, kind, status, person: user, decidedAt }
   })
 }
 

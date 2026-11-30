@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { createLink } from '@/data/direct-links'
 import { getPerson } from '@/data/people'
 import { prisma } from '@/data/prisma'
@@ -7,6 +7,7 @@ import { createCommunity } from '@/data/teams'
 import { createPerson } from '@/test/factories'
 import { outbox } from '@/test/outbox'
 import { welcomeText } from '@/emails/hub'
+import { EmailError, setEmailTransport, type EmailTransport } from './email'
 import {
   tellAdminsOfNewGroup,
   tellAdminsOfRequest,
@@ -218,13 +219,19 @@ describe('what whoever an admin adds to a team hears (since 2026-11-29)', () => 
 describe('what a person hears of a decision', () => {
   const decision = async (kind: 'hub' | 'member', status: 'accepted' | 'rejected') => {
     const person = await createPerson({ name: 'jordan miller', standing: 'signed_up' })
-    await tellOfDecision({ kind, status, person })
+    await tellOfDecision({ id: 'a-request', kind, status, person, decidedAt: new Date() })
     return { person, email: outbox.at(-1)! }
   }
 
   it('accepted into the hub: nothing of these, since it is the admin’s own welcome', async () => {
     await createPerson({ name: 'jordan miller', standing: 'signed_up' }).then((person) =>
-      tellOfDecision({ kind: 'hub', status: 'accepted', person }),
+      tellOfDecision({
+        id: 'a-request',
+        kind: 'hub',
+        status: 'accepted',
+        person,
+        decidedAt: new Date(),
+      }),
     )
     expect(outbox).toEqual([])
   })
@@ -250,12 +257,23 @@ describe('what a person hears of a decision', () => {
 // The vault's item `make the hub's acceptance email a personal welcome from the admin who
 // accepted`, Spec 1 to 5.
 describe('the welcome of whoever an admin accepted into the hub', () => {
+  const decidedAt = new Date('2026-11-30T12:00:00Z')
+  const acceptanceOf = (person: { id: string; email: string; name: string }) =>
+    ({ id: 'the-request', kind: 'hub', status: 'accepted', person, decidedAt }) as const
   const accepted = async (text: string) => {
     const admin = await createPerson({ name: 'Matilda Ström', email: 'matilda@example.org' })
     const person = await createPerson({ name: 'jordan miller', standing: 'trial' })
-    await tellOfAcceptance({ kind: 'hub', status: 'accepted', person }, admin, text)
+    expect(await tellOfAcceptance(acceptanceOf(person), admin, text)).toBe('sent')
     return { person, email: outbox.at(-1)! }
   }
+
+  afterEach(() =>
+    setEmailTransport({
+      async send(email) {
+        outbox.push(email)
+      },
+    }),
+  )
 
   it('is the admin’s text from them, with replies to them, and a link that signs in', async () => {
     const text = 'Hi Jordan,\n\nWelcome! Our calls:\nhttps://luma.com/pfp.\n\nMatilda'
@@ -266,6 +284,8 @@ describe('the welcome of whoever an admin accepted into the hub', () => {
       from: 'Matilda from People for a Pause <hello@peopleforapause.org>',
       replyTo: 'matilda@example.org',
       subject: 'Your application was accepted',
+      // The key of that acceptance: sent again, Resend sends it once.
+      idempotencyKey: `accepted/the-request/${decidedAt.getTime()}`,
     })
     // The text as plain paragraphs, its line break kept, then the button and the trial month.
     expect(email.text).toContain(
@@ -293,11 +313,34 @@ describe('the welcome of whoever an admin accepted into the hub', () => {
   it('comes from the hub where the admin’s name has no plain first name', async () => {
     const admin = await createPerson({ name: 'https://spam.example', email: 'odd@example.org' })
     const person = await createPerson({ standing: 'trial' })
-    await tellOfAcceptance({ kind: 'hub', status: 'accepted', person }, admin, 'Hi,\n\nWelcome.')
+    await tellOfAcceptance(acceptanceOf(person), admin, 'Hi,\n\nWelcome.')
     expect(outbox[0]).toMatchObject({
       from: 'People for a Pause <hello@peopleforapause.org>',
       replyTo: 'odd@example.org',
     })
+  })
+
+  it('says what became of it, before anything is answered: refused, sent before, or not known', async () => {
+    const admin = await createPerson({ name: 'Matilda Ström', email: 'matilda@example.org' })
+    const person = await createPerson({ name: 'jordan miller', standing: 'trial' })
+    const failing = (error: Error): EmailTransport => ({
+      async send() {
+        throw error
+      },
+    })
+    const outcomes = [
+      [new EmailError('refused', 'validation_error'), 'refused'],
+      // A key that went before with another body (a fresh sign-in link): it went.
+      [new EmailError('sent', 'invalid_idempotent_request'), 'sent'],
+      [new EmailError('unknown', 'no answer came'), 'unknown'],
+      [new EmailError('busy', 'concurrent_idempotent_requests'), 'unknown'],
+      // A transport that throws without saying how did not take it (`EmailTransport`).
+      [new Error('down'), 'refused'],
+    ] as const
+    for (const [error, outcome] of outcomes) {
+      setEmailTransport(failing(error))
+      expect(await tellOfAcceptance(acceptanceOf(person), admin, 'Hi,\n\nWelcome.')).toBe(outcome)
+    }
   })
 
   it('has as its standard text Matilda’s draft, as the Spec has it, with each admin’s name', () => {

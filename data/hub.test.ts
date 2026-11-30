@@ -17,7 +17,13 @@ import {
   listLinks,
 } from './direct-links'
 import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
-import { countOpenFeedback, listFeedback, replyToFeedback, setFeedbackResolved } from './feedback'
+import {
+  countOpenFeedback,
+  feedbackToReply,
+  listFeedback,
+  noteReply,
+  setFeedbackResolved,
+} from './feedback'
 import { getGroup, inCommunity, listGroups } from './groups'
 import {
   acceptInvitation,
@@ -248,9 +254,13 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     listFeedback: (person) => listFeedback(person),
     countOpenFeedback: (person) => countOpenFeedback(person),
     // The applicant's feedback, which has no messaging: answered by email.
-    replyToFeedback: async (person) => {
+    feedbackToReply: async (person) => {
       const sent = await prisma.feedback.findFirstOrThrow()
-      return replyToFeedback(person, sent.id)
+      return feedbackToReply(person, sent.id)
+    },
+    noteReply: async (person) => {
+      const sent = await prisma.feedback.findFirstOrThrow()
+      return noteReply(person, sent.id)
     },
     // The feedback the applicant sent: one to resolve.
     setFeedbackResolved: async (person) => {
@@ -784,9 +794,11 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
     expect((await fresh(applicant)).standing).toBe('applied')
     expect(await request('hub', applicant)).toMatchObject({ status: 'pending', decidedById: null })
     expect(await decideRequest(admin, id, 'accepted', 'hub')).toEqual({
+      id,
       kind: 'hub',
       status: 'accepted',
       person: { id: applicant.id, email: applicant.email, name: 'Applicant' },
+      decidedAt: (await request('hub', applicant))!.decidedAt,
     })
     const accepted = await fresh(applicant)
     expect(accepted.standing).toBe('trial')

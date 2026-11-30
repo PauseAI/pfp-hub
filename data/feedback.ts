@@ -6,7 +6,8 @@ import { isAdmin, writesTo } from './rules'
 // The feedback button (rule 18): anyone signed in sends, in the hub or before it (the project
 // ",create hub v2", Spec 6); admins alone read it, and since 2026-11-29 resolve it, which keeps
 // who did, and count what is open; since 2026-11-30 they reply to it by email, which keeps who
-// replied last and when (the vault's item `let admins reply to feedback by email from the hub`).
+// replied last and when, once the email went (the vault's item `let admins reply to feedback by
+// email from the hub`).
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -74,27 +75,36 @@ export type FeedbackReply = {
 }
 
 /**
- * Rule 18: an admin replies to a piece of feedback by email, now: it keeps that they did, the last
- * reply alone, without its text, and resolves nothing (the vault's item `let admins reply to
- * feedback by email from the hub`, Spec 3). Returns what the email needs; null, changing
- * nothing, for anybody but admins, a feedback that is not there, and one they answer in a DM
- * (`writesTo`: "Reply in a DM", Spec 4 there).
+ * Rule 18: what an admin's reply by email to a piece of feedback needs (the vault's item `let
+ * admins reply to feedback by email from the hub`, Spec 2): whom it goes to, and what they
+ * wrote, when. Null for anybody but admins, a feedback that is not there, and one they answer
+ * in a DM (`writesTo`: "Reply in a DM", Spec 4 there). It notes nothing: `noteReply` does, once
+ * the email was handed over.
  */
-export async function replyToFeedback(person: Person, id: string): Promise<FeedbackReply | null> {
+export async function feedbackToReply(person: Person, id: string): Promise<FeedbackReply | null> {
   if (!isAdmin(person)) return null
   const feedback = await prisma.feedback.findUnique({
     where: { id },
     select: { text: true, createdAt: true, user: { select: SHOWN.user.select } },
   })
   if (!feedback || writesTo(person, feedback.user)) return null
-  // Gone meanwhile, with its writer's account: nothing to reply to.
+  const { name, email } = feedback.user
+  return { writer: { name, email }, text: feedback.text, createdAt: feedback.createdAt }
+}
+
+/**
+ * Rule 18: an admin replied to a piece of feedback by email, now, its email handed over
+ * (`feedbackToReply` said whom to): it keeps that they did, the last reply alone, without its
+ * text, and resolves nothing (Spec 3 there). False, changing nothing, for anybody but admins
+ * and a feedback that is gone meanwhile, with its writer's account.
+ */
+export async function noteReply(person: Person, id: string): Promise<boolean> {
+  if (!isAdmin(person)) return false
   const { count } = await prisma.feedback.updateMany({
     where: { id },
     data: { repliedAt: new Date(), repliedById: person.id },
   })
-  if (count === 0) return null
-  const { name, email } = feedback.user
-  return { writer: { name, email }, text: feedback.text, createdAt: feedback.createdAt }
+  return count > 0
 }
 
 /**

@@ -109,7 +109,7 @@ describe('the reply to a piece of feedback', () => {
       createdAt: new Date('2026-11-28T15:00:00Z'),
     }
     const text = 'Hi Laura,\n\nFixed, see https://hub.example/projects.\n\nRenee'
-    await tellOfReply(reply, admin, text, 'a-key')
+    expect(await tellOfReply(reply, admin, text, 'a-key')).toBe('sent')
     expect(outbox).toHaveLength(1)
     const [email] = outbox
     expect(email).toMatchObject({
