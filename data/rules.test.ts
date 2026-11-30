@@ -708,6 +708,82 @@ describe('rule 6: who reads a profile', () => {
     expect(await getProfile(member, stranger.id)).toMatchObject({ about: 'About the stranger' })
   })
 
+  it('gives a name whole to its owner, admins, and whoever manages what its person is in or applied to, and an admin’s and a lead’s to everyone; anybody else reads its first word and initial (since 2026-11-30)', async () => {
+    const names = {
+      member: 'Mia Member',
+      applicant: 'Abe Applicant',
+      rejected: 'Rex Rejected',
+      stranger: 'Sue Stranger',
+      lead: 'Lea Lead',
+      otherLead: 'Ola Other',
+      admin: 'Ada Admin',
+    }
+    const people = { member, applicant, rejected, stranger, lead, otherLead, admin }
+    for (const [key, name] of Object.entries(names)) {
+      await prisma.user.update({
+        where: { id: people[key as keyof typeof people].id },
+        data: { name },
+      })
+    }
+    const nameOf = async (viewer: Person, person: Person) =>
+      (await getProfile(viewer, person.id))?.name
+    // Admins and leads, whole to everyone, the stranger who shares nothing with them too.
+    expect(await nameOf(stranger, admin)).toBe('Ada Admin')
+    expect(await nameOf(stranger, lead)).toBe('Lea Lead')
+    expect(await nameOf(stranger, otherLead)).toBe('Ola Other')
+    // Anybody else's to whoever shares nothing with them, a member of the same stream too.
+    expect(await nameOf(stranger, member)).toBe('Mia M.')
+    expect(await nameOf(member, applicant)).toBe('Abe A.')
+    expect(await nameOf(applicant, member)).toBe('Mia M.')
+    // One's own, and to admins every name.
+    expect(await nameOf(member, member)).toBe('Mia Member')
+    for (const [key, person] of Object.entries(people)) {
+      expect(await nameOf(admin, person)).toBe(names[key as keyof typeof names])
+    }
+    // The lead of the stream reads its member's, applicant's and rejected applicant's whole,
+    // and the stranger's not; Iowa City's lead its member's alone.
+    expect(await nameOf(lead, member)).toBe('Mia Member')
+    expect(await nameOf(lead, applicant)).toBe('Abe Applicant')
+    expect(await nameOf(lead, rejected)).toBe('Rex Rejected')
+    expect(await nameOf(lead, stranger)).toBe('Sue S.')
+    expect(await nameOf(otherLead, member)).toBe('Mia Member')
+    expect(await nameOf(otherLead, applicant)).toBe('Abe A.')
+    // Whoever manages a project reads its members' whole, without being shown whole for it:
+    // its creator is no lead.
+    const project = await createGroup({
+      kind: 'collab',
+      byApplication: false,
+      creatorId: stranger.id,
+    })
+    await createMembership(member.id, project.id, 'member')
+    expect(await nameOf(stranger, member)).toBe('Mia Member')
+    expect(await nameOf(member, stranger)).toBe('Sue S.')
+    // The list of people, in the order of the names as they are read, holds no other last name.
+    const listed = await listPeople(applicant)
+    expect(listed?.map(({ name }) => name)).toEqual([
+      'Abe Applicant',
+      'Ada Admin',
+      'Lea Lead',
+      'Mia M.',
+      'Ola Other',
+      'Rex R.',
+      'Sue S.',
+    ])
+    for (const last of ['Member', 'Rejected', 'Stranger']) {
+      expect(JSON.stringify(listed)).not.toContain(last)
+    }
+    // A stream's list of members, which its members read, as its lead and a member read it.
+    await createMembership(rejected.id, localGroup.id, 'member')
+    expect((await listMembers(member, localGroup.id))?.map(({ name }) => name)).toEqual([
+      'Mia Member',
+      'Rex R.',
+    ])
+    expect((await listMembers(otherLead, localGroup.id))?.map(({ name }) => name)).toEqual([
+      'Mia Member',
+      'Rex Rejected',
+    ])
+  })
+
   it('shows whoever is not in the hub as before v2: a lead’s to anyone', async () => {
     await prisma.user.update({ where: { id: lead.id }, data: { standing: 'invited' } })
     expect(await getProfile(stranger, lead.id)).toMatchObject({ name: 'Lead' })
@@ -811,24 +887,26 @@ describe('rule 6: who reads a profile', () => {
     })
   })
 
-  it('shows the Discord name only to those who have connected Discord themselves', async () => {
+  it('shows the Discord name to admins alone, and to the person themself (since 2026-11-30)', async () => {
     const withDiscord = (person: Person, n: number) =>
       prisma.user.update({
         where: { id: person.id },
         data: { discordUserId: `id-${n}`, discordName: `discord-${n}` },
       })
-    await withDiscord(lead, 1)
-    const connected = await withDiscord(member, 2)
+    const own = await withDiscord(member, 1)
+    // Not whoever has connected Discord themselves, nor the lead of the stream it is in.
+    const connected = await withDiscord(applicant, 2)
 
-    expect((await getProfile(connected, lead.id))?.discordName).toBe('discord-1')
-    expect((await getProfile(stranger, lead.id))?.discordName).toBeNull()
-    expect((await getProfile(admin, lead.id))?.discordName).toBe('discord-1')
-    expect((await getProfile(await withDiscord(lead, 1), lead.id))?.discordName).toBe('discord-1')
+    expect((await getProfile(admin, member.id))?.discordName).toBe('discord-1')
+    expect((await getProfile(own, member.id))?.discordName).toBe('discord-1')
+    for (const viewer of [connected, lead, stranger]) {
+      expect((await getProfile(viewer, member.id))?.discordName).toBeNull()
+    }
     const named = async (viewer: Person) =>
-      (await listPeople(viewer))?.find((person) => person.id === lead.id)?.discordName
-    expect(await named(connected)).toBe('discord-1')
+      (await listPeople(viewer))?.find((person) => person.id === member.id)?.discordName
     expect(await named(admin)).toBe('discord-1')
-    expect(await named(stranger)).toBeNull()
+    expect(await named(own)).toBe('discord-1')
+    for (const viewer of [connected, lead, stranger]) expect(await named(viewer)).toBeNull()
   })
 
   it('says who is an admin, and what kind of team someone leads, of the teams the reader may see', async () => {

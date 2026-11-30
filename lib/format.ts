@@ -7,6 +7,17 @@ export function firstNameOf(name: string): string {
   return name.trim().split(/\s+/)[0] ?? ''
 }
 
+/**
+ * A name as whoever may not read it whole reads it (rule 6 of data/rules.ts): its first word and
+ * the first letter of its last, "Jane D." ("Mary Ann van Dyke" is "Mary D."); a name of one word
+ * as it is. Its first name is the name's (`firstNameOf`), and it is its own short name.
+ */
+export function shortNameOf(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  if (words.length < 2) return words[0] ?? ''
+  return `${words[0]} ${Array.from(words[words.length - 1])[0].toUpperCase()}.`
+}
+
 // Letters, with hyphens or apostrophes between them: "Mary-Jane", "O'Brien", "D’Angelo".
 const NAME_WORD = /^\p{L}\p{M}*(?:[-'’]?\p{L}\p{M}*)*$/u
 

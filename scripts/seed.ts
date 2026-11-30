@@ -4,6 +4,7 @@
 // walkthrough (scripts/walkthrough.py) signs in as each of them in a browser.
 import './load-env'
 import { prisma } from '@/data/prisma'
+import { inHub, managedBy } from '@/data/rules'
 import { stopLinks } from '@/lib/email-links'
 import { channelPath, dmPath } from '@/lib/links'
 import { CAST, emailOf, seed } from './seeding'
@@ -13,7 +14,9 @@ async function main() {
   await seed()
   // `-- --json`: for scripts/walkthrough.py, the cast, where the channel of each team and
   // project is, and where a DM with each person is: their addresses hold a group's or a
-  // person's id, which every seeding makes anew.
+  // person's id, which every seeding makes anew. And each person as rule 6 has them (`people`):
+  // their name and Discord name, whether everyone reads their name whole (an admin's, a
+  // lead's), and whether they manage a group, and so read more of others'.
   if (process.argv.includes('--json')) {
     const cast = CAST.map(([state, key]) => ({ state, email: emailOf(key) }))
     const groups = await prisma.group.findMany({ select: { id: true, slug: true } })
@@ -22,7 +25,7 @@ async function main() {
       where: {
         email: { in: Object.keys(PEOPLE).map((key) => emailOf(key as keyof typeof PEOPLE)) },
       },
-      select: { id: true, email: true },
+      include: { _count: { select: { ledGroups: true } } },
     })
     const dms = Object.fromEntries(
       people.map(({ id, email }) => [email.slice(0, email.indexOf('@')), dmPath(id)]),
@@ -51,7 +54,18 @@ async function main() {
     const marcus = people.find(({ email }) => email === emailOf('marcus'))!
     const near = (await stopLinks({ person: marcus.id, lines: [], groups: true })).settings
     const groupsLink = near.slice(near.indexOf('/emails'))
-    console.log(JSON.stringify({ cast, channels, dms, emailLink, groupsLink }))
+    const ruled = await Promise.all(
+      people.map(async (person) => ({
+        id: person.id,
+        email: person.email,
+        name: person.name,
+        discord: person.discordName,
+        inHub: inHub(person),
+        whole: person.isAdmin || person._count.ledGroups > 0,
+        manages: (await prisma.group.count({ where: managedBy(person) })) > 0,
+      })),
+    )
+    console.log(JSON.stringify({ cast, channels, dms, emailLink, groupsLink, people: ruled }))
     return
   }
   console.log(`Seeded the invented world: ${Object.keys(PEOPLE).length} people.\n`)
