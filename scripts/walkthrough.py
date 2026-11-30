@@ -2087,6 +2087,7 @@ def messages(browser, width, options, shots, errors, emails):
     around(browser, width, options, shots, errors, emails)
     keys(browser, width, options, shots, errors, emails)
     busy(browser, width, options, shots, errors, emails)
+    away(browser, width, options, shots, errors, emails)
 
 
 def direct(browser, width, options, shots, errors, emails):
@@ -3108,6 +3109,45 @@ def busy(browser, width, options, shots, errors, emails):
         expect(laura.tid("message").filter(has_text=f"One a second, number {max(newest - 30, 8)}")).to_be_visible(timeout=10_000)
     finally:
         priya.page.evaluate("() => clearInterval(window.stream)")
+    laura.close()
+    priya.close()
+
+
+def away(browser, width, options, shots, errors, emails):
+    """A page of Messages whose tab comes to the front while the network is away, as a phone that is taken out where it
+    has no signal (the vault's item "check messaging in the hub a second time with fresh eyes"): it stays as it is,
+    with what was typed in its box, and shows what came meanwhile once the hub is there again. Until 2026-11-30 it
+    asked for a fresh render at once: Next, which the network failed, loaded the address anew, and the browser's own
+    error page stood in the conversation's place."""
+    if width != "phone":
+        return
+    priya = Walk(browser, width, options, shots, errors)
+    priya.sign_in(emails["manager"])
+    priya.goto(CHANNELS["movie-night"])
+    # Errors of its own: the browser logs each request that the network fails.
+    laura = Walk(browser, width, options, shots, [])
+    laura.sign_in(emails["active"])
+    # The page's connection to the hub is gone, as a phone's that slept: the browser this runs in keeps one that
+    # stands open through `set_offline`, over which the hub would go on saying that it is there.
+    live = "**/api/messages/live*"
+    laura.context.route(live, lambda route: route.abort())
+    laura.goto(CHANNELS["movie-night"])
+    laura.tid("composer-text").fill("Typed before the tunnel")
+    shown = laura.tid("message").count()
+    laura.context.set_offline(True)
+    priya.tid("composer-text").fill("Written while Laura was away")
+    priya.tid("send").click()
+    # Longer than the hub is ever silent: it says a word every 20 seconds (components/messages/live.tsx, `THERE`).
+    laura.page.wait_for_timeout(26_000)
+    laura.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    laura.page.wait_for_timeout(3_000)
+    expect(laura.page).to_have_url(URL + CHANNELS["movie-night"])
+    expect(laura.tid("message")).to_have_count(shown)
+    expect(laura.tid("composer-text")).to_have_value("Typed before the tunnel")
+    laura.context.unroute(live)
+    laura.context.set_offline(False)
+    expect(laura.tid("message").filter(has_text="Written while Laura was away")).to_be_visible(timeout=40_000)
+    expect(laura.tid("composer-text")).to_have_value("Typed before the tunnel")
     laura.close()
     priya.close()
 

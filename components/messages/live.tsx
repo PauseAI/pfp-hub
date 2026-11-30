@@ -9,7 +9,9 @@ import { useEffect, useRef } from 'react'
 // a fresh render (`router.refresh()`, which keeps what is typed, the place it is scrolled to
 // and the focus). It also does so when its tab comes to the front, and, where something
 // changed meanwhile, when the connection is back and when the page is returned to: the hub
-// says so as a connection opens, from the moment the page was rendered at.
+// says so as a connection opens, from the moment the page was rendered at. It asks for a fresh
+// render only while the hub is there, which a word over the connection says: one that the
+// network fails takes the page away, to the browser's own error page.
 
 /** Fresh renders are this far apart at least: five messages in a second are two renders. */
 const SPACING = 1000
@@ -19,6 +21,8 @@ const STUCK = 20_000
 const QUIET = 50_000
 /** A connection that ended is opened again after this long or up to twice that, twice as long with every try, up to `most`. */
 const RETRY = { first: 500, most: 30_000 }
+/** The hub is there while its last word is no older than this: one comes every 20 seconds. */
+const THERE = 25_000
 
 /**
  * `open`: the conversation the page has open, by its address's id, if any. `renderedAt`: the
@@ -49,6 +53,10 @@ export function LiveSignal({ open, renderedAt }: { open: string | null; rendered
     // The hub answered `gone`: this page gets no signal (signed out, or without messaging).
     let over = false
     let heard = Date.now()
+    // When the hub last said a word: it rendered this page a moment ago.
+    let spoke = Date.now()
+    // The tab came to the front while the hub was silent: its next word has the page rendered anew.
+    let wanted = false
     let tries = 0
     let again: number | undefined
     let last = 0
@@ -86,11 +94,18 @@ export function LiveSignal({ open, renderedAt }: { open: string | null; rendered
       heard = Date.now()
       const word = () => {
         heard = Date.now()
+        spoke = heard
         tries = 0
       }
-      opened.addEventListener('beat', word)
+      opened.addEventListener('beat', () => {
+        word()
+        if (!wanted) return
+        wanted = false
+        refresh()
+      })
       opened.addEventListener('changed', () => {
         word()
+        wanted = false
         refresh()
       })
       opened.addEventListener('gone', () => {
@@ -114,16 +129,24 @@ export function LiveSignal({ open, renderedAt }: { open: string | null; rendered
     const watch = window.setInterval(() => {
       if (!over && !again && Date.now() - heard > QUIET) connect()
     }, 10_000)
+    // A fresh render that the network fails is no page that stays: Next then loads the address
+    // anew, and without a network the browser shows its own error page in the conversation's
+    // place (a phone that is taken out where it has no signal; seen 2026-11-30). So where the
+    // hub has been silent, the page asks it first, over a new connection, whose first word has
+    // it rendered anew; until one comes, the page stays as it is.
+    const ask = () => {
+      if (over) return
+      wanted = true
+      connect()
+    }
     const front = () => {
       if (document.visibilityState !== 'visible') return
-      refresh()
-      if (!again && Date.now() - heard > QUIET) connect()
+      if (Date.now() - spoke < THERE) refresh()
+      else ask()
     }
     // Shown again as the browser kept it (its back and forward): its connection is gone.
     const shown = (event: PageTransitionEvent) => {
-      if (!event.persisted) return
-      refresh()
-      connect()
+      if (event.persisted) ask()
     }
 
     connect()
