@@ -11,7 +11,7 @@ import { filterOf, filterQuery, shownOf } from '@/lib/people-filter'
 import { insetOf, insetOfState } from '@/lib/projection'
 import { requireInHub } from '@/lib/session'
 
-/** What the map draws of a state or a district: how many signed up stays in the panel. */
+/** What the map draws of a state or a district: how many are on the newsletter stays in the panel. */
 const areaOf = ({ code, name, path, members, share }: AreaRow): MapArea => ({
   ...{ code, name, path, members, share },
 })
