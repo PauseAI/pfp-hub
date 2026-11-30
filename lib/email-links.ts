@@ -68,9 +68,7 @@ async function signatureOf(person: string, lines: string): Promise<string> {
  */
 async function queryOf({ person, lines, groups }: Stops, atMost: number): Promise<string> {
   const written = [
-    ...lines
-      .slice(0, atMost)
-      .map(([id, of]) => `${id}.${of.map((line) => LETTER[line]).join('')}`),
+    ...lines.slice(0, atMost).map(([id, of]) => `${id}.${of.map((line) => LETTER[line]).join('')}`),
     ...(groups ? [GROUPS] : []),
   ].join(',')
   const params = new URLSearchParams({
