@@ -1794,15 +1794,21 @@ describe('rule 59: a mention is of one person in the channel, and `@channel` com
       lead.id,
       creator.id,
     ])
-    // Two Danas: the box puts in the full name, for each of them as for anybody else; by the
-    // first name, nobody; by the full name, or picked by the box, the one.
-    for (const reader of [member, dana]) {
+    // Two Danas: the box puts in the name as everyone reads it (rule 6), "Dana B.", for each of
+    // them as for anybody else, the team's lead too, who reads it whole; by the first name,
+    // nobody; by that name, or picked by the box, the one. Their last names typed in mention
+    // nobody, so that no text tells whether a last name is right.
+    for (const reader of [member, dana, lead]) {
       const offered = (await getChannel(reader, team.id))?.mentionable
-      expect(offered?.find(({ id }) => id === other.id)?.written).toBe('Dana Brooks')
-      expect(offered?.find(({ id }) => id === lead.id)?.written).toBe('Lead')
+      expect(offered?.find(({ id }) => id === other.id)).toMatchObject({
+        name: 'Dana B.',
+        written: 'Dana B.',
+      })
+      expect(offered?.find(({ id }) => id === creator.id)?.written).toBe('Creator')
     }
     expect(await mentioned(await sent(member, team.id, '@Dana can you?'))).toEqual([])
-    expect(await mentioned(await sent(member, team.id, '@Dana Ruiz can you?'))).toEqual([dana.id])
+    expect(await mentioned(await sent(member, team.id, '@Dana R. can you?'))).toEqual([dana.id])
+    expect(await mentioned(await sent(member, team.id, '@Dana Ruiz can you?'))).toEqual([])
     expect(
       await mentioned(await sent(member, team.id, '@Dana can you?', { mentions: [other.id] })),
     ).toEqual([other.id])
@@ -1878,6 +1884,46 @@ describe('rule 59: a mention is of one person in the channel, and `@channel` com
     expect(await threadsOf(manager)).toEqual([])
     await sent(lead, team.id, 'Thanks', { thread: asked })
     expect(await threadsOf(manager)).toEqual([['Member: @Manager could you?', 1]])
+  })
+})
+
+describe('rule 6 in messaging: a person’s name as its reader reads it (since 2026-11-30)', () => {
+  it('names authors, reactions, mentions, DMs and the list as the reader reads them: a member’s whole to the lead and admins, else its first word and initial', async () => {
+    member = await prisma.user.update({ where: { id: member.id }, data: { name: 'Mia Member' } })
+    creator = await prisma.user.update({
+      where: { id: creator.id },
+      data: { name: 'Cora Creator' },
+    })
+    const id = await sent(creator, team.id, 'The poster?')
+    expect(await react(creator, id, '👍', true)).toBe(true)
+    const answer = await sent(member, team.id, '@Cora C. yes', { mentions: [creator.id] })
+    expect(await sendDm(creator, member.id, 'Hi')).toBe('sent')
+    // The team's lead and an admin read Cora whole; Mia, a member as Cora is, does not.
+    for (const [reader, cora] of [
+      [lead, 'Cora Creator'],
+      [admin, 'Cora Creator'],
+      [member, 'Cora C.'],
+    ] as const) {
+      expect(await shown(reader, team.id, id), reader.name).toMatchObject({
+        author: { name: cora },
+        reactions: [{ who: [cora] }],
+      })
+    }
+    // A mention, which the box wrote as everyone reads it, is the reader's to find in the text.
+    expect((await shown(lead, team.id, answer))?.mentions).toEqual(['Cora Creator'])
+    expect((await shown(member, team.id, answer))?.mentions).toEqual(['Cora C.'])
+    expect((await getDm(member, creator.id))?.other.name).toBe('Cora C.')
+    const list = await listConversations(member)
+    expect(list?.dms.map(({ name }) => name)).toEqual(['Cora C.'])
+    // Nothing that Mia's pages are given holds Cora's last name.
+    for (const read of [
+      getChannel(member, team.id),
+      getDm(member, creator.id),
+      listConversations(member),
+      listEmailSettings(member),
+    ]) {
+      expect(JSON.stringify(await read)).not.toContain('Creator')
+    }
   })
 })
 

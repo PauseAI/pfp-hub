@@ -21,6 +21,7 @@ import { admit, decide, type Decision } from './memberships'
 import { noteDone } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
+import { namesFor } from './profiles'
 import { canManage, editedBy, isAdmin, MANAGED, managedBy } from './rules'
 
 // What Manage reads and writes (the project ",create hub v2", Spec 14.1): rule 10 for whoever
@@ -750,7 +751,14 @@ export async function listReports(person: Person, groupId: string) {
     },
   })
   if (!group) return null
-  return group.steps.map(({ progress, ...step }) => ({ ...step, reports: progress }))
+  const named = await namesFor(person)
+  return group.steps.map(({ progress, ...step }) => ({
+    ...step,
+    reports: progress.map(({ user, ...report }) => ({
+      ...report,
+      user: { id: user.id, name: named(user) },
+    })),
+  }))
 }
 
 // What a page is called when its name holds no letter or digit to make an address of.

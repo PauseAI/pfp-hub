@@ -149,17 +149,18 @@ describe('rule 54: anyone in the hub reads how many members there are, and how m
       map.states.reduce((sum, row) => sum + row[key], 0)
     expect([states('members'), states('newsletter')]).toEqual([4, 1])
     expect(map.dots.reduce((sum, dot) => sum + dot.members, 0)).toBe(4)
-    // Last in the US's list, as listPeople orders them, for a viewer without a ZIP code too.
-    const last = ['Al Nowhere', 'Pia Rico', 'Zed Nozip']
+    // Last in the US's list, as listPeople orders them, for a viewer without a ZIP code too:
+    // by their names as the viewer reads them (rule 6), one's own whole.
     for (const person of [viewer, noZip]) {
       const people = area(await us(person)).people
+      const last = ['Al N.', 'Pia R.', person === noZip ? 'Zed Nozip' : 'Zed N.']
       expect(names(people.slice(-3)), person.name!).toEqual(last)
       expect(people.slice(-3).every(({ miles }) => miles === null)).toBe(true)
       expect(people).toHaveLength(7)
     }
     expect(area(await us(noZip)).people.at(-1)).toMatchObject({ name: 'Zed Nozip', you: true })
     // Where they live, as People said it; in no state's, district's or point's list.
-    expect(area(map).people.find(({ name }) => name === 'Pia Rico')!.town).toBe('San Juan, PR')
+    expect(area(map).people.find(({ name }) => name === 'Pia R.')!.town).toBe('San Juan, PR')
     for (const selection of [
       { kind: 'state', state: 'NC' },
       { kind: 'district', district: 'NC-11' },
@@ -167,7 +168,9 @@ describe('rule 54: anyone in the hub reads how many members there are, and how m
       { kind: 'place', id: 'new-york-ny' },
     ] as const) {
       const people = names((await getMap(viewer, selection, NOW))!.panel.people)
-      for (const name of last) expect(people, selection.kind).not.toContain(name)
+      for (const name of ['Al N.', 'Pia R.', 'Zed N.']) {
+        expect(people, selection.kind).not.toContain(name)
+      }
     }
   })
 
@@ -273,7 +276,7 @@ describe('within 50 miles of a point', () => {
     await createPerson({ zip: '28607', state: 'NC', standing: 'signed_up', emailVerified: true })
     const after = (await getMap(viewer, { kind: 'you' }, NOW))!
     expect(point(after).near).toEqual({ members: 3, newsletter: 1 })
-    expect(names(point(after).people)).toEqual(['Vera Viewer', 'Nell Near', 'Ruth Rutherfordton'])
+    expect(names(point(after).people)).toEqual(['Vera Viewer', 'Nell N.', 'Ruth R.'])
     // Her town area's dot stands at its centre, outside the ring: no town of the ring's list.
     expect(point(after).towns.map(({ id }) => id)).toEqual(['asheville-nc'])
     // From Boone, the others are the ones who are far.
@@ -295,13 +298,13 @@ describe('the people of the map', () => {
   it('lists the members, the viewer among them and marked, nearest the viewer first', async () => {
     const people = area(await us()).people
     // Zed, who has no ZIP code, last.
-    expect(names(people)).toEqual(['Vera Viewer', 'Nell Near', 'Cy Cago', 'Nat York', 'Zed Nozip'])
+    expect(names(people)).toEqual(['Vera Viewer', 'Nell N.', 'Cy C.', 'Nat Y.', 'Zed N.'])
     expect(people.map(({ you }) => you)).toEqual([true, false, false, false, false])
     expect(people[4]).toMatchObject({ town: null, miles: null })
     expect(people[0]).toMatchObject({ id: viewer.id, town: 'Asheville, NC', miles: 0 })
     expect(people[1]).toEqual({
       id: near.id,
-      name: 'Nell Near',
+      name: 'Nell N.',
       standing: 'trial',
       isAdmin: false,
       leads: null,
@@ -326,19 +329,19 @@ describe('the people of the map', () => {
       interests: ['design', 'writing'],
       hours: 'from_5_to_10',
     })
-    const ida = area(await us()).people.find(({ name }) => name === 'Ida Interested')!
+    const ida = area(await us()).people.find(({ name }) => name === 'Ida I.')!
     expect(ida).toMatchObject({ interests: ['design', 'writing'], hours: 'from_5_to_10' })
   })
 
   it('lists those who live in a state, or in a district', async () => {
     const inState = async (state: string) =>
       names(area((await getMap(viewer, { kind: 'state', state }, NOW))!).people)
-    expect(await inState('NC')).toEqual(['Vera Viewer', 'Nell Near'])
-    expect(await inState('NY')).toEqual(['Nat York'])
+    expect(await inState('NC')).toEqual(['Vera Viewer', 'Nell N.'])
+    expect(await inState('NY')).toEqual(['Nat Y.'])
     expect(await inState('CA')).toEqual([])
     const inDistrict = async (district: string) =>
       names(area((await getMap(viewer, { kind: 'district', district }, NOW))!).people)
-    expect(await inDistrict('NC-11')).toEqual(['Vera Viewer', 'Nell Near'])
+    expect(await inDistrict('NC-11')).toEqual(['Vera Viewer', 'Nell N.'])
     expect(await inDistrict('NC-1')).toEqual([])
   })
 
@@ -347,13 +350,13 @@ describe('the people of the map', () => {
       point((await getMap(person, selection, NOW))!).people
     // Around Asheville's centre: the two of Asheville, not Chicago's or New York's.
     const ofPlace = await from({ kind: 'place', id: 'asheville-nc' })
-    expect(names(ofPlace).sort()).toEqual(['Nell Near', 'Vera Viewer'])
+    expect(names(ofPlace).sort()).toEqual(['Nell N.', 'Vera Viewer'])
     expect(ofPlace.find(({ you }) => you)!.name).toBe('Vera Viewer')
     // Around New York's, the one of New York, who is the viewer there.
     const york = await from({ kind: 'place', id: 'new-york-ny' }, inNewYork)
     expect(york.map(({ name, you }) => [name, you])).toEqual([['Nat York', true]])
     expect(await from({ kind: 'place', id: 'new-york-ny' })).toMatchObject([
-      { name: 'Nat York', you: false },
+      { name: 'Nat Y.', you: false },
     ])
     // As many as the ring's members.
     const map = (await getMap(viewer, { kind: 'group', slug: 'asheville' }, NOW))!
@@ -370,14 +373,14 @@ describe('the people of the map', () => {
       5, 5,
     ])
     expect((await from({ kind: 'event', id: RALLY }, near))[0]).toMatchObject({
-      name: 'Nat York',
+      name: 'Nat Y.',
       miles: 5,
     })
     // From the viewer's own ZIP code too: the viewer first, whose own row says no miles.
     const ofOwn = await from({ kind: 'you' })
     expect(ofOwn.map(({ name, miles }) => [name, miles])).toEqual([
       ['Vera Viewer', 0],
-      ['Nell Near', 5],
+      ['Nell N.', 5],
     ])
     // Of an area's people as well: Chicago's and New York's are whole steps of 5 away.
     const all = area(await us()).people
@@ -387,11 +390,7 @@ describe('the people of the map', () => {
     // Nell 3.7.
     await createPerson({ name: 'Abe Also', zip: '28803', state: 'NC' })
     expect(milesBetween('28801', '28803')).toBeGreaterThan(milesBetween('28801', '28806')!)
-    expect(names(area(await us()).people).slice(0, 3)).toEqual([
-      'Vera Viewer',
-      'Abe Also',
-      'Nell Near',
-    ])
+    expect(names(area(await us()).people).slice(0, 3)).toEqual(['Vera Viewer', 'Abe A.', 'Nell N.'])
   })
 })
 
@@ -432,7 +431,7 @@ describe('the viewer’s own position', () => {
     // Everything else is theirs all the same, without miles; they are last in the US's list.
     const people = area(await us(noZip)).people
     expect(people.every(({ miles }) => miles === null)).toBe(true)
-    expect(names(people)).toEqual(['Cy Cago', 'Nat York', 'Nell Near', 'Vera Viewer', 'Zed Nozip'])
+    expect(names(people)).toEqual(['Cy C.', 'Nat Y.', 'Nell N.', 'Vera V.', 'Zed Nozip'])
     expect(people.map(({ you }) => you)).toEqual([false, false, false, false, true])
     // The page asks for a ZIP code of whoever has none, or one of no region; not of whoever
     // has one that is on no map (Puerto Rico's): they have told us.

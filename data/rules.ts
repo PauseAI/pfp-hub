@@ -29,10 +29,16 @@ import type { Person } from './people'
  *    invited, an application of before v2), as before v2: by anyone if it is a lead's, whose
  *    name stands on public pages; by the members of a team, or of a project joined by
  *    application, that the person is a member of; by the lead of a group they are in or applied
- *    to. A profile shows the teams the person is in, of those the reader may see (14). The
- *    email address reaches admins alone, and so does where somebody outside the hub stands
- *    (since 2026-11-29) and how somebody else heard about us (since 2026-11-30); a Discord
- *    name, whoever has connected Discord.
+ *    to. A profile shows the teams the person is in, of those the reader may see (14). The email
+ *    address reaches admins alone, and so does where somebody outside the hub stands (since
+ *    2026-11-29) and how somebody else heard about us (since 2026-11-30), and a Discord name,
+ *    which its person reads too (since 2026-11-30; before, whoever had connected Discord read it).
+ *    A name is read whole by its person, by admins, and by whoever manages a group the person is
+ *    in or applied to (4, 29, 39), and an admin's and a lead's by everyone: they are the contact
+ *    persons. Anybody else reads its first word and the initial of its last, "Jane D.", wherever
+ *    the hub gives it, in the order of a list and in an email too, and so does what an @ writes
+ *    into a message (59; since 2026-11-30, Simon's word in the vault's item "show volunteers only
+ *    each other's first name and last initial"; `namesFor` in data/profiles.ts).
  *
  * 7. Everyone signed in is a member of Get started (`enrolls`), without joining it and without
  *    a membership of their own, and nobody leaves it. Anyone signed in joins what is not
@@ -386,8 +392,9 @@ import type { Person } from './people'
  *     messages with the standard emoji, once each. A thread's first message that has replies
  *     leaves "Message deleted", with its replies; the hub's own lines are nobody's to change.
  * 59. A mention is of one person in the channel (M 9, 4.1), but its writer: picked from what the
- *     box offers after an @, or written as @ and a name that only one of them has, and fixed
- *     when the message is sent. `@channel` comes from whoever manages the channel's group alone
+ *     box offers after an @, which writes their name as everyone reads it (6), or written as @
+ *     and a name that only one of them has, so read or the first, and fixed when the message is
+ *     sent. `@channel` comes from whoever manages the channel's group alone
  *     (M 4.3), and from anybody else is plain text. A DM mentions nobody.
  * 60. A DM's message carries a card of what the DM was begun from (M 10), as the hub decides it
  *     from its address: a team or project whose page shows to its sender (14), or a piece of

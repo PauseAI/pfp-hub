@@ -10,6 +10,7 @@ import { countWaiting, HOLDS, roleOrder } from './groups'
 import { createAtFreeAddress } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
+import { byName, namesFor } from './profiles'
 import {
   canManage,
   editsAsMember,
@@ -219,14 +220,16 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
   const inside = isIn(access)
   // Whoever is outside the hub (invited at the switch) shows as before v2: to the team's own
   // people alone (rules 6 and 40).
-  const rows = await prisma.membership.findMany({
-    where: { groupId: row.id, status: 'member', ...(inside || manages ? {} : { user: IN_HUB }) },
-    orderBy: [{ user: { name: 'asc' } }, { userId: 'asc' }],
-    select: {
-      trial: true,
-      user: { select: { id: true, name: true, standing: true, isAdmin: true, email: true } },
-    },
-  })
+  const [rows, names] = await Promise.all([
+    prisma.membership.findMany({
+      where: { groupId: row.id, status: 'member', ...(inside || manages ? {} : { user: IN_HUB }) },
+      select: {
+        trial: true,
+        user: { select: { id: true, name: true, standing: true, isAdmin: true, email: true } },
+      },
+    }),
+    namesFor(person),
+  ])
   // Rule 53: a role stands beside each of its holders who shows here; one that nobody holds
   // is open, and one whose holders are all outside the hub stands nowhere for whoever is not
   // of the team, as they do.
@@ -243,13 +246,13 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
       const held = roles.filter(({ holders }) => holders.some(({ userId }) => userId === user.id))
       return {
         id: user.id,
-        name: user.name,
+        name: names(user),
         access: lead ? 'lead' : trial ? 'trial' : 'member',
         roles: named(held),
         messaging: writesTo(person, user),
       }
     })
-    .sort((a, b) => order.indexOf(a.access) - order.indexOf(b.access))
+    .sort((a, b) => order.indexOf(a.access) - order.indexOf(b.access) || byName(a, b))
   return {
     ...card,
     expectations,
@@ -300,7 +303,6 @@ export async function getRole(
       group: { select: cardFields(person) },
       holders: {
         where: HOLDS,
-        orderBy: [{ membership: { user: { name: 'asc' } } }, { userId: 'asc' }],
         select: {
           membership: { select: { user: { select: { id: true, name: true, standing: true } } } },
         },
@@ -311,6 +313,7 @@ export async function getRole(
   const { group, holders, ...page } = role
   const manages = canManage(person, group)
   const own = manages || isIn(accessOf(person, group))
+  const named = await namesFor(person)
   return {
     ...page,
     // Of the kinds of a team alone, which the query asked for.
@@ -318,7 +321,8 @@ export async function getRole(
     holders: holders
       .map(({ membership }) => membership.user)
       .filter((user) => own || inHub(user))
-      .map(({ id, name }) => ({ id, name })),
+      .map((user) => ({ id: user.id, name: named(user) }))
+      .sort(byName),
     open: holders.length === 0,
     canManage: manages,
   }

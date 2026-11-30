@@ -3,6 +3,7 @@ import { isProject, isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
 import { START_A_GROUP_SLUG } from '@/lib/links'
 import { listReviewerEmails, type Person } from './people'
 import { prisma } from './prisma'
+import { byName, namesFor } from './profiles'
 import {
   canManage,
   IN_HUB,
@@ -123,22 +124,27 @@ export async function listMembers(person: Person, groupId: string) {
   if (!group || group.enrolls !== null) return null
   if (!seesMemberContent(person, group, group.membership)) return null
   if (!shares(group) && !canManage(person, group)) return null
-  const members = await prisma.membership.findMany({
-    where: { groupId, status: 'member' },
-    orderBy: { user: { name: 'asc' } },
-    select: {
-      trial: true,
-      manager: { select: { userId: true } },
-      user: { select: { id: true, name: true } },
-    },
-  })
-  return members.map(({ trial, manager, user }) => ({
-    ...user,
-    /** A team's trial team member (rule 41). */
-    trial,
-    /** A project's manager (rule 29). */
-    manager: manager !== null,
-  }))
+  const [members, named] = await Promise.all([
+    prisma.membership.findMany({
+      where: { groupId, status: 'member' },
+      select: {
+        trial: true,
+        manager: { select: { userId: true } },
+        user: { select: { id: true, name: true } },
+      },
+    }),
+    namesFor(person),
+  ])
+  return members
+    .map(({ trial, manager, user }) => ({
+      id: user.id,
+      name: named(user),
+      /** A team's trial team member (rule 41). */
+      trial,
+      /** A project's manager (rule 29). */
+      manager: manager !== null,
+    }))
+    .sort(byName)
 }
 
 /**
@@ -271,34 +277,38 @@ export async function setManager(
 export async function listApplications(person: Person, groupId: string) {
   const group = await standing(person, groupId)
   if (!group || !canManage(person, group)) return null
-  const applications = await prisma.membership.findMany({
-    where: { groupId },
-    orderBy: { createdAt: 'asc' },
-    select: {
-      id: true,
-      status: true,
-      applicationText: true,
-      applicationAnswers: true,
-      createdAt: true,
-      decidedAt: true,
-      decidedBy: { select: { id: true, name: true } },
-      user: {
-        select: {
-          id: true,
-          name: true,
-          zip: true,
-          state: true,
-          hours: true,
-          about: true,
-          whyAiRisk: true,
-          wantedWork: true,
-          discordName: true,
+  const [applications, named] = await Promise.all([
+    prisma.membership.findMany({
+      where: { groupId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        status: true,
+        applicationText: true,
+        applicationAnswers: true,
+        createdAt: true,
+        decidedAt: true,
+        decidedBy: { select: { id: true, name: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            zip: true,
+            state: true,
+            hours: true,
+            about: true,
+            whyAiRisk: true,
+            wantedWork: true,
+          },
         },
       },
-    },
-  })
-  return applications.map(({ applicationAnswers, ...application }) => ({
+    }),
+    namesFor(person),
+  ])
+  return applications.map(({ applicationAnswers, decidedBy, user, ...application }) => ({
     ...application,
+    decidedBy: decidedBy && { id: decidedBy.id, name: named(decidedBy) },
+    user: { ...user, name: named(user) },
     answers: answersOf(applicationAnswers),
   }))
 }

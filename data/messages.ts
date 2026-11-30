@@ -23,6 +23,7 @@ import { placeOf } from '@/lib/zip'
 import { taskOrder } from './groups'
 import type { Person } from './people'
 import { prisma } from './prisma'
+import { byName, namesFor, type Names } from './profiles'
 import { hasMessaging, inHub, managedBy, visibleTo, withMessaging, writesTo } from './rules'
 
 // Messaging (the vault's project ",implement messaging in the hub", whose Spec is "M N" here;
@@ -385,10 +386,10 @@ const SHOWN = {
   },
   task: { select: { title: true } },
   thread: { select: { id: true, text: true, task: { select: { title: true } } } },
-  mentions: { select: { user: { select: { name: true } } } },
+  mentions: { select: { user: { select: { id: true, name: true } } } },
   reactions: {
     orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
-    select: { emoji: true, userId: true, user: { select: { name: true } } },
+    select: { emoji: true, userId: true, user: { select: { id: true, name: true } } },
   },
   aboutGroup: { select: { id: true, name: true, kind: true, slug: true, template: true } },
   aboutFeedback: { select: { kind: true, createdAt: true, text: true } },
@@ -417,48 +418,52 @@ const NEWEST_FIRST = [
 /** Of a channel's project, where each task's page is: its number among them, by its id. */
 type Numbers = Map<string, number>
 
-/** Whom a message or a line names, as a page shows them. */
-const whoOf = (one: Pick<Person, 'id' | 'name' | 'standing' | 'isAdmin' | 'email'>): Who => ({
+/** Whom a message or a line names, as a page shows them, by the reader's `named` (rule 6). */
+const whoOf = (
+  one: Pick<Person, 'id' | 'name' | 'standing' | 'isAdmin' | 'email'>,
+  named: Names,
+): Who => ({
   id: one.id,
-  name: one.name,
+  name: named(one),
   inHub: inHub(one),
   messaging: hasMessaging(one),
 })
 
 /** A message's reactions, one for each emoji, in the order it was first put there. */
-function reactionsOf(reactions: Selected['reactions'], me: string): ShownReaction[] {
+function reactionsOf(reactions: Selected['reactions'], me: string, named: Names): ShownReaction[] {
   const shown = new Map<string, ShownReaction>()
   for (const { emoji, userId, user } of reactions) {
     const one = shown.get(emoji) ?? { emoji, count: 0, mine: false, who: [] }
     one.count += 1
     one.mine ||= userId === me
-    one.who.push(user.name)
+    one.who.push(named(user))
     shown.set(emoji, one)
   }
   return [...shown.values()]
 }
 
 /**
- * A message as the database has it, as a page shows it to the reader `me`; `numbers`: of its
- * project's tasks; `opens`: the ids of the groups whose page opens for the reader, of what the
- * cards of a DM ask about.
+ * A message as the database has it, as a page shows it to the reader `me`, who reads names as
+ * `named` (rule 6); `numbers`: of its project's tasks; `opens`: the ids of the groups whose page
+ * opens for the reader, of what the cards of a DM ask about.
  */
 function shownMessage(
   message: Selected,
   me: string,
+  named: Names,
   numbers: Numbers,
   opens: Set<string> = new Set(),
 ): ShownMessage {
   const { author, person, task, thread, line, aboutGroup, aboutFeedback } = message
   const about = person && {
-    ...whoOf(person),
+    ...whoOf(person, named),
     town: inHub(person) ? placeOf(person) : null,
   }
   return {
     id: message.id,
     text: message.text,
     at: message.createdAt,
-    author: author && whoOf(author),
+    author: author && whoOf(author, named),
     line:
       line === 'overdue'
         ? { kind: line, about, day: dayOfDate(message.day) ?? '' }
@@ -478,9 +483,9 @@ function shownMessage(
     alsoInChannel: message.alsoInChannel,
     replies: null,
     edited: message.editedAt !== null,
-    mentions: message.mentions.map(({ user }) => user.name),
+    mentions: message.mentions.map(({ user }) => named(user)),
     atChannel: message.atChannel,
-    reactions: reactionsOf(message.reactions, me),
+    reactions: reactionsOf(message.reactions, me, named),
     card: aboutGroup
       ? { kind: 'group', group: aboutGroup, opens: opens.has(aboutGroup.id) }
       : aboutFeedback
@@ -516,10 +521,13 @@ async function shownOf(
     take: start ? FROM_AT_MOST : NEWEST,
     select: SHOWN,
   })
-  const opens = await opening(
-    person,
-    newest.flatMap(({ aboutGroup }) => (aboutGroup ? [aboutGroup.id] : [])),
-  )
+  const [opens, named] = await Promise.all([
+    opening(
+      person,
+      newest.flatMap(({ aboutGroup }) => (aboutGroup ? [aboutGroup.id] : [])),
+    ),
+    namesFor(person),
+  ])
   const first = newest.at(-1)
   const before = first
     ? await prisma.message.findMany({
@@ -540,7 +548,9 @@ async function shownOf(
       })
     : []
   return {
-    messages: newest.reverse().map((message) => shownMessage(message, person.id, numbers, opens)),
+    messages: newest
+      .reverse()
+      .map((message) => shownMessage(message, person.id, named, numbers, opens)),
     earlier: before.at(-1)?.id ?? null,
   }
 }
@@ -625,7 +635,7 @@ async function followedOf(person: Person, roots?: string[]) {
           createdAt: true,
           text: true,
           author: { select: { name: true } },
-          person: { select: { name: true } },
+          person: { select: { id: true, name: true } },
         },
       },
       threadReads: { where: { userId: person.id }, select: { upTo: true } },
@@ -733,21 +743,25 @@ async function unreadReplies(person: Person, roots: string[]): Promise<Map<strin
  */
 const PREVIEWED = 200
 
-/** A message, or a reply, as a list shows it (the prototype's `preview`), its first `PREVIEWED` characters. */
+/**
+ * A message, or a reply, as a list shows it (the prototype's `preview`), its first `PREVIEWED`
+ * characters, to a reader who reads names as `named` (rule 6).
+ */
 function previewOf(
   person: Person,
+  named: Names,
   message: {
     authorId: string | null
     author: { name: string } | null
     line: string | null
-    person: { name: string } | null
+    person: { id: string; name: string } | null
     text: string
     createdAt: Date
   },
 ): Preview {
   const { author, line, text, createdAt: at } = message
   if (line) {
-    const name = message.person?.name ?? ''
+    const name = message.person ? named(message.person) : ''
     return {
       by: null,
       text:
@@ -777,7 +791,7 @@ const lineOf = ({ by, text }: Preview) => (by ? `${by}: ${text}` : text)
  * The person's threads as Threads shows them (the prototype's Spec 9, its Uncertain choice
  * 26): unread first, then by their newest reply, the newest first.
  */
-async function threadsOf(person: Person): Promise<ThreadCard[]> {
+async function threadsOf(person: Person, named: Names): Promise<ThreadCard[]> {
   const threads = await followedOf(person)
   return threads
     .map(({ thread, groupId, unread }) => {
@@ -786,8 +800,8 @@ async function threadsOf(person: Person): Promise<ThreadCard[]> {
         id: thread.id,
         groupId,
         channel: thread.conversation.group?.name ?? '',
-        title: thread.task?.title ?? lineOf(previewOf(person, thread)),
-        last: previewOf(person, newest),
+        title: thread.task?.title ?? lineOf(previewOf(person, named, thread)),
+        last: previewOf(person, named, newest),
         replies: thread.replies.length,
         unread,
       }
@@ -819,16 +833,17 @@ async function withReplies(person: Person, messages: ShownMessage[]): Promise<Sh
         line: true,
         personId: true,
         createdAt: true,
-        author: { select: { name: true } },
+        author: { select: { id: true, name: true } },
       },
     }),
     followedOf(person, ids),
   ])
+  const named = await namesFor(person)
   const unread = new Map(followed.map(({ thread, unread }) => [thread.id, unread]))
   return messages.map((message) => {
     const own = replies.filter(({ threadId }) => threadId === message.id)
     if (own.length === 0) return message
-    const who = [...new Set(own.flatMap(({ author }) => (author ? [author.name] : [])))]
+    const who = [...new Set(own.flatMap(({ author }) => (author ? [named(author)] : [])))]
     return {
       ...message,
       replies: {
@@ -841,8 +856,11 @@ async function withReplies(person: Person, messages: ShownMessage[]): Promise<Sh
   })
 }
 
-/** Of a collab, its tasks in their order, and where each one's page is among them. */
-async function tasksOf(groupId: string, kind: GroupKind) {
+/**
+ * Of a collab, its tasks in their order, whose each is as a reader reads names (`named`: rule
+ * 6), and where each one's page is among them.
+ */
+async function tasksOf(groupId: string, kind: GroupKind, named: Names) {
   const tasks =
     kind === 'collab'
       ? await prisma.task.findMany({
@@ -853,14 +871,14 @@ async function tasksOf(groupId: string, kind: GroupKind) {
             title: true,
             done: true,
             due: true,
-            assignee: { select: { name: true } },
+            assignee: { select: { id: true, name: true } },
           },
         })
       : []
   const listed: ChannelTask[] = tasks.map(({ id, title, done, due, assignee }) => ({
     id,
     title,
-    who: assignee?.name ?? null,
+    who: assignee ? named(assignee) : null,
     done,
     due: dayOfDate(due),
   }))
@@ -879,6 +897,7 @@ type Standing = {
   authorId: string | null
   authorName: string | null
   line: string | null
+  personId: string | null
   personName: string | null
 }
 
@@ -899,11 +918,11 @@ function standingsOf(person: Person, which: Prisma.Sql): Promise<Standing[]> {
       ${readIn(person)} AS "readUpTo",
       (SELECT count(*)::int FROM messages x WHERE ${unreadIn(person)}) AS unread,
       newest.text, newest.created_at AS at, newest.author_id AS "authorId", newest.name AS "authorName",
-      newest.line::text, newest.person_name AS "personName"
+      newest.line::text, newest.person_id AS "personId", newest.person_name AS "personName"
     ${standingOf(person)}
     LEFT JOIN LATERAL (
       SELECT left(x.text, ${Prisma.raw(String(PREVIEWED * 2))}) AS text,
-        x.created_at, x.author_id, u.name, x.line, p.name AS person_name FROM messages x
+        x.created_at, x.author_id, u.name, x.line, x.person_id, p.name AS person_name FROM messages x
       LEFT JOIN users u ON u.id = x.author_id
       LEFT JOIN users p ON p.id = x.person_id
       WHERE x.conversation_id = c.id AND ${STANDS}
@@ -941,14 +960,17 @@ const unreadIn = (person: Person) => Prisma.sql`x.conversation_id = c.id AND ${S
     OR (x.author_id IS NULL AND x.line <> 'joined'
       AND (x.line = 'overdue' OR x.person_id <> ${person.id})))`
 
-/** A conversation's newest message, as a list shows it. */
-function lastOf(person: Person, standing: Standing | undefined): Row['last'] {
+/** A conversation's newest message, as a list shows it to a reader who reads names as `named`. */
+function lastOf(person: Person, named: Names, standing: Standing | undefined): Row['last'] {
   if (!standing?.at || standing.text === null) return null
-  return previewOf(person, {
+  return previewOf(person, named, {
     authorId: standing.authorId,
     author: standing.authorName === null ? null : { name: standing.authorName },
     line: standing.line,
-    person: standing.personName === null ? null : { name: standing.personName },
+    person:
+      standing.personId === null || standing.personName === null
+        ? null
+        : { id: standing.personId, name: standing.personName },
     text: standing.text,
     createdAt: standing.at,
   })
@@ -963,7 +985,8 @@ function lastOf(person: Person, standing: Standing | undefined): Row['last'] {
 export async function listConversations(person: Person): Promise<ConversationList | null> {
   if (!hasMessaging(person)) return null
   const list: ConversationList = { teams: [], projects: [], dms: [], threads: [] }
-  list.threads = await threadsOf(person)
+  const named = await namesFor(person)
+  list.threads = await threadsOf(person, named)
   const groups = await prisma.group.findMany({
     where: listed(person),
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
@@ -981,7 +1004,7 @@ export async function listConversations(person: Person): Promise<ConversationLis
       id,
       kind: isTeam(kind) ? 'team' : 'project',
       name,
-      last: lastOf(person, standing),
+      last: lastOf(person, named, standing),
       unread: standing?.unread ?? 0,
     }
     ;(row.kind === 'team' ? list.teams : list.projects).push(row)
@@ -991,14 +1014,14 @@ export async function listConversations(person: Person): Promise<ConversationLis
     where: { id: { in: dms.map(({ otherId }) => otherId!) } },
     select: { id: true, name: true },
   })
-  const names = new Map(others.map(({ id, name }) => [id, name]))
+  const names = new Map(others.map((other) => [other.id, named(other)]))
   list.dms = dms
     .sort((a, b) => b.at!.getTime() - a.at!.getTime())
     .map((standing) => ({
       id: standing.otherId!,
       kind: 'dm' as const,
       name: names.get(standing.otherId!) ?? '',
-      last: lastOf(person, standing),
+      last: lastOf(person, named, standing),
       unread: standing.unread,
     }))
   return list
@@ -1029,7 +1052,7 @@ export async function getChannel(
   if (!group) return null
   const conversationId = group.conversation?.id ?? null
   const inList = (await prisma.group.count({ where: { AND: [{ id }, listed(person)] } })) > 0
-  const { tasks, numbers } = await tasksOf(group.id, group.kind)
+  const { tasks, numbers } = await tasksOf(group.id, group.kind, await namesFor(person))
   const [people, shown, standings, manages, email] = await Promise.all([
     peopleOf(group.id),
     shownOf(person, conversationId, from, numbers),
@@ -1059,24 +1082,28 @@ export async function getChannel(
 
 /**
  * M 4.1: who is in the channel of the group with this id: of its members and its lead, whoever
- * has messaging (rule 55), by name. They read it, an @ offers them (M 9), `@channel` reaches them.
+ * has messaging (rule 55), by name as everyone reads it (rule 6), since what an @ puts into a
+ * text everyone there reads. They read it, an @ offers them (M 9), `@channel` reaches them.
  */
-function peopleOf(groupId: string): Promise<Mentionable[]> {
-  return prisma.user.findMany({
-    where: {
-      AND: [
-        withMessaging(),
-        {
-          OR: [
-            { memberships: { some: { groupId, status: 'member' } } },
-            { ledGroups: { some: { id: groupId } } },
-          ],
-        },
-      ],
-    },
-    orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    select: { id: true, name: true },
-  })
+async function peopleOf(groupId: string): Promise<Mentionable[]> {
+  const [people, named] = await Promise.all([
+    prisma.user.findMany({
+      where: {
+        AND: [
+          withMessaging(),
+          {
+            OR: [
+              { memberships: { some: { groupId, status: 'member' } } },
+              { ledGroups: { some: { id: groupId } } },
+            ],
+          },
+        ],
+      },
+      select: { id: true, name: true },
+    }),
+    namesFor(null),
+  ])
+  return people.map((one) => ({ id: one.id, name: named(one) })).sort(byName)
 }
 
 /** Rules 29 and 39: whether the person manages the group with this id (M 4.3). */
@@ -1109,8 +1136,9 @@ export async function getThread(
     select: SHOWN,
   })
   if (!root) return null
+  const named = await namesFor(person)
   const [{ numbers }, replies, inList, followed, from, mark] = await Promise.all([
-    tasksOf(group.id, group.kind),
+    tasksOf(group.id, group.kind, named),
     prisma.message.findMany({
       where: { threadId: root.id },
       orderBy: NEWEST_FIRST,
@@ -1128,9 +1156,9 @@ export async function getThread(
   const counts = group.ended === null && (inList > 0 || followed.length > 0)
   const counted = from.get(group.id) ?? new Date(0)
   return {
-    first: shownMessage(root, person.id, numbers),
+    first: shownMessage(root, person.id, named, numbers),
     replies: replies.reverse().map((reply) => ({
-      ...shownMessage(reply, person.id, numbers),
+      ...shownMessage(reply, person.id, named, numbers),
       // In its thread's pane a reply names no thread: it stands in it.
       repliedTo: null,
     })),
@@ -1181,7 +1209,10 @@ export async function groupMessaging(
     : group.lead
   return {
     opens: false,
-    asks: named && writesTo(person, named) ? { id: named.id, name: named.name } : null,
+    asks:
+      named && writesTo(person, named)
+        ? { id: named.id, name: (await namesFor(person))(named) }
+        : null,
   }
 }
 
@@ -1429,7 +1460,7 @@ export async function getDm(
   return {
     other: {
       id: other.id,
-      name: other.name,
+      name: (await namesFor(person))(other),
       // Rule 6: what everyone in the hub reads of whoever is in it.
       town: inHub(other) ? placeOf(other) : null,
       inHub: inHub(other),
@@ -2313,7 +2344,8 @@ export async function listEmailSettings(person: Person): Promise<EmailRow[] | nu
     },
     select: { id: true, name: true },
   })
-  const names = new Map(others.map(({ id, name }) => [id, name]))
+  const named = await namesFor(person)
+  const names = new Map(others.map((other) => [other.id, named(other)]))
   const settings = await settingsOf(person.id, [
     ...groups.flatMap(({ conversation }) => (conversation ? [conversation.id] : [])),
     ...dms.map(({ id }) => id),
@@ -2386,7 +2418,8 @@ export async function getEmailSettings(person: Person, ids: string[]): Promise<E
     },
     select: { id: true, name: true },
   })
-  const names = new Map(others.map(({ id, name }) => [id, name]))
+  const named = await namesFor(person)
+  const names = new Map(others.map((other) => [other.id, named(other)]))
   const settings = await settingsOf(
     person.id,
     conversations.map(({ id }) => id),
@@ -2915,8 +2948,8 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
         threadId: true,
         atChannel: true,
         conversationId: true,
-        author: { select: { name: true } },
-        person: { select: { name: true } },
+        author: { select: { id: true, name: true } },
+        person: { select: { id: true, name: true } },
         task: { select: { title: true } },
         thread: { select: { task: { select: { title: true } } } },
         mentions: { where: { userId: person.id }, select: { userId: true } },
@@ -2941,7 +2974,8 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
     where: { id: { in: held.flatMap((c) => (c.groupId ? [] : [otherOf(c)])) } },
     select: { id: true, name: true },
   })
-  const names = new Map(others.map(({ id, name }) => [id, name]))
+  const named = await namesFor(person)
+  const names = new Map(others.map((other) => [other.id, named(other)]))
   const conversations = new Map<string, EmailedConversation>()
   for (const [id, its] of byConversation) {
     const c = held.find((each) => each.id === id)
@@ -2964,7 +2998,7 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
       id: row.id,
       at: row.createdAt,
       text: row.line ? '' : quoteOf(row.text),
-      by: row.author?.name ?? null,
+      by: row.author ? named(row.author) : null,
       conversation,
       page: groupId && row.threadId ? threadPath(groupId, row.threadId) : conversation.page,
       thread: row.threadId ? { task: row.thread?.task?.title ?? null } : null,
@@ -2978,13 +3012,13 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
           : null,
       line:
         row.line === 'done'
-          ? { kind: 'done', who: row.person?.name ?? '', task: row.text }
+          ? { kind: 'done', who: row.person ? named(row.person) : '', task: row.text }
           : row.line === 'overdue'
             ? {
                 kind: 'overdue',
                 task: row.text,
                 day: dayOfDate(row.day) ?? '',
-                who: row.person?.name ?? null,
+                who: row.person ? named(row.person) : null,
               }
             : null,
     }

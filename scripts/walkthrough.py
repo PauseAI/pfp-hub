@@ -54,7 +54,10 @@ application. Last, `the_map` goes over the map (the vault's task "add a events a
 the finger and the keyboard: what the mouse says over a shape, a click that zooms and Back, "Skip the map" and where
 the focus goes after a selection, the switch to the shading and back, a row of the panel and the map's crumbs, "Show more",
 the old address of People, a member without a ZIP code who adds one and joins the local group nearby from the map, and
-the page without scripts. And `messages`, which runs first, on the seed as it was written, goes through Messages (the
+the page without scripts. And `names`, which runs first, on the seed as it was written, holds rule 6's names (since
+2026-11-30): whoever manages nothing reads nobody else's last name but an admin's and a lead's, and no Discord name
+(`names_check`, which every page of theirs above meets too), a lead their group's members' whole, an admin everybody's.
+Then `messages`, on the seed as it was written too, goes through Messages (the
 vault's project ",implement messaging in the hub"): the list of one's channels and a channel with its messages, which
 opens at its newest; a message sent, which stands in the channel while the page stays as it is; another person's page,
 which shows it by itself, with what they had half typed still in their box; a channel that whoever manages its group
@@ -279,6 +282,9 @@ CHANNELS = {}
 DMS = {}
 # The page an email's link opens without signing in (messaging's Spec 19): of Hannah's, as the seed made it.
 EMAIL_LINK = {}
+# Each of the seed's people as rule 6 has them (since 2026-11-30): their id, address, name and Discord name, whether
+# everyone reads their name whole (an admin's, a lead's), and whether they manage a group, and so read more of others'.
+NAMED = []
 
 # The standard text of the welcome that an admin's Accept of an application to the hub sends, with the seed's admin's
 # first name (the vault's item "make the hub's acceptance email a personal welcome from the admin who accepted", Spec 5).
@@ -507,6 +513,24 @@ def checks(w, state, path):
         )
 
 
+def names_check(w, email):
+    """Rule 6 (since 2026-11-30): whoever manages nothing reads nobody else's last name, but an admin's and a lead's,
+    and nobody's Discord name but their own: neither in what the page shows nor in what it hands its scripts, which
+    `content` holds too (the RSC payload of each client component's props)."""
+    me = next((person for person in NAMED if person["email"] == email), None)
+    if not me or me["whole"] or me["manages"]:
+        return
+    html = w.page.content()
+    for person in NAMED:
+        if person is me:
+            continue
+        if not person["whole"]:
+            last = person["name"].split()[-1]
+            assert not re.search(rf"\b{re.escape(last)}\b", html), f"{w.page.url} gives {email} {person['name']}"
+        if person["discord"]:
+            assert person["discord"] not in html, f"{w.page.url} gives {email} the Discord name {person['discord']}"
+
+
 def messages_checks(w, state, path):
     """Messages (the vault's project ",implement messaging in the hub", Spec 23; rules 56 and 57), as the seed's people
     meet it: the list of their conversations, their teams', their projects' and their DMs', each with its newest message,
@@ -531,7 +555,7 @@ def messages_checks(w, state, path):
                 "Meet your representative",
                 "Movie night",
                 "Newsletter",
-                "Isaac Brennan",
+                "Isaac B.",
                 "Hannah Brandt",
                 "Renee Calloway",
             ]
@@ -553,8 +577,8 @@ def messages_checks(w, state, path):
                 "Asheville for a Pause",
                 "A talk for churches and civic clubs",
                 "Movie night",
-                "Priya Raman",
-                "Laura Whitfield",
+                "Priya R.",
+                "Laura W.",
                 "Renee Calloway",
             ]
         )
@@ -780,7 +804,7 @@ def map_checks(w, state, path):
             expect(rows).to_have_count(22)
             expect(w.tid("show-more")).to_have_count(0)
             expect(rows.first).to_contain_text("Laura Whitfield")
-            expect(rows.last).to_contain_text("Joy Pruitt")
+            expect(rows.last).to_contain_text("Joy P.")
             expect(rows.last).not_to_have_text(MILES)
             far = [int(miles.replace(",", "")) for row in rows.all_inner_texts() for miles in MILES.findall(row)]
             assert len(far) == 20 and far == sorted(far), far
@@ -791,7 +815,7 @@ def map_checks(w, state, path):
             expect(stamp("Renee Calloway")).to_have_text("Admin")
             expect(stamp("Walt Hensley")).to_have_text("Member · Group lead")
             expect(stamp("Diane Kowalski")).to_have_text("Member · Team lead")
-            expect(stamp("Curtis Odom")).to_have_text("Member")
+            expect(stamp("Curtis O.")).to_have_text("Member")
         else:
             expect(rows).to_have_count(8)
             expect(w.tid("show-more")).to_have_text("Show 14 more")
@@ -843,7 +867,7 @@ def map_checks(w, state, path):
         else:
             # People, 3: whoever has every interest picked, and at least the hours; both stay in the address, in
             # the form and on every link of the page.
-            expect(rows.get_by_test_id("map-person-name")).to_have_text(["Laura Whitfield", "Marcus Ellery", "Priya Raman"])
+            expect(rows.get_by_test_id("map-person-name")).to_have_text(["Laura Whitfield", "Marcus E.", "Priya Raman"])
             expect(w.tid("filter-hours")).to_have_value("from_2_to_5")
             expect(w.tid("filter-interests").locator("input:checked")).to_have_value("local_group")
             expect(w.tid("crumbs").locator("a")).to_have_attribute("href", "/map?interests=local_group&hours=from_2_to_5")
@@ -1342,8 +1366,8 @@ def teams_checks(w, state, path):
         expect(members).to_have_text(
             [
                 re.compile("Diane Kowalski · lead · Newsletter editor$"),
-                re.compile("Caleb Pike · Press officer, Video editor$"),
-                re.compile("Laura Whitfield · trial team member · Newsletter editor$"),
+                re.compile("Caleb P. · Press officer, Video editor$"),
+                re.compile("Laura W. · trial team member · Newsletter editor$"),
             ]
         )
         expect(members.get_by_test_id("role").nth(1)).to_have_attribute(
@@ -1363,7 +1387,7 @@ def teams_checks(w, state, path):
         expect(w.tid("back")).to_have_text("Comms team")
         expect(w.tid("page-head").locator("h1")).to_have_text("Press officer")
         expect(w.tid("page-head").locator("li").first).to_have_text("Role")
-        expect(w.tid("holders")).to_have_text("Caleb Pike")
+        expect(w.tid("holders")).to_have_text("Caleb P.")
         expect(w.tid("holders").locator("a")).to_have_attribute("href", re.compile(r"^/people/[0-9a-f-]+$"))
         expect(w.tid("role-text").locator("h3")).to_have_text(
             ["About the role", "Reports to", "Accountabilities and objectives", "Resources and people to know"]
@@ -1384,7 +1408,7 @@ def teams_checks(w, state, path):
         members = w.tid("members").locator("li")
         if state == "accepted":
             expect(members).to_have_text(
-                [re.compile("Greg Sandoval · lead$"), re.compile("Ruth Lindqvist · Meeting host$")]
+                [re.compile("Greg Sandoval · lead$"), re.compile("Ruth L. · Meeting host$")]
             )
             expect(w.tid("open-roles")).to_have_count(0)
             expect(w.page.get_by_text("Treasurer")).to_have_count(0)
@@ -2097,14 +2121,14 @@ def messages(browser, width, options, shots, errors, emails):
     expect(plain.page).to_have_url(URL + DMS["hannah"])
     expect(plain.tid("message-text").last).to_have_text("I’ll pick up the cardboard at 5.")
     plain.page.goto(URL + DMS["curtis"])
-    expect(plain.tid("dm-start")).to_contain_text("Curtis Odom")
+    expect(plain.tid("dm-start")).to_contain_text("Curtis O.")
     plain.tid("composer-text").fill("Do you still have the projector from your shop?")
     plain.tid("send").click()
     expect(plain.page).to_have_url(URL + DMS["curtis"])
     expect(plain.tid("message-text")).to_have_text(["Do you still have the projector from your shop?"])
     plain.page.goto(URL + "/messages")
     expect(plain.tid("row-name")).to_have_text(
-        ["Asheville for a Pause", "Movie night", "T-shirts and stickers", "Curtis Odom", "Hannah Brandt"]
+        ["Asheville for a Pause", "Movie night", "T-shirts and stickers", "Curtis O.", "Hannah Brandt"]
     )
     plain.close()
 
@@ -2168,10 +2192,10 @@ def direct(browser, width, options, shots, errors, emails):
     # Priya's question (M 5): its New line; Hannah answers, by Enter on a keyboard, by the button on a phone, where
     # Enter is a new line (the prototype's Uncertain choice 6). Priya's list shows it by itself, bold with its count.
     hannah.goto("/messages")
-    hannah.tid("row").filter(has=hannah.tid("row-name").get_by_text("Priya Raman", exact=True)).click()
+    hannah.tid("row").filter(has=hannah.tid("row-name").get_by_text("Priya R.", exact=True)).click()
     expect(hannah.page).to_have_url(URL + DMS["priya"])
     hydrated(hannah.page)
-    expect(hannah.tid("dm-name")).to_have_text("Priya Raman")
+    expect(hannah.tid("dm-name")).to_have_text("Priya R.")
     expect(hannah.tid("dm-name")).to_have_attribute("href", re.compile(r"^/people/[\w-]+$"))
     expect(hannah.tid("channel-line")).to_have_count(0)
     expect(hannah.tid("new-line").locator("xpath=following::*[@data-testid='message-text'][1]")).to_have_text(
@@ -2255,7 +2279,7 @@ def direct(browser, width, options, shots, errors, emails):
 
     # A DM with somebody she has none with: their circle, name and town, and a first message, which begins it.
     hannah.goto(DMS["curtis"])
-    expect(hannah.tid("dm-start")).to_contain_text("Curtis Odom")
+    expect(hannah.tid("dm-start")).to_contain_text("Curtis O.")
     expect(hannah.tid("dm-start")).to_contain_text("Black Mountain, NC")
     expect(hannah.tid("message")).to_have_count(0)
     hannah.shot("month-end-messages-new-dm")
@@ -2264,7 +2288,7 @@ def direct(browser, width, options, shots, errors, emails):
     expect(hannah.tid("message-text")).to_have_text(["Hi Curtis! Laura says you have a projector?"])
     expect(hannah.tid("dm-start")).to_have_count(0)
     hannah.goto("/messages")
-    expect(hannah.tid("row-name").nth(3)).to_have_text("Curtis Odom")
+    expect(hannah.tid("row-name").nth(3)).to_have_text("Curtis O.")
     # None with oneself.
     assert priya.context.request.get(URL + DMS["priya"]).status == 404, "a DM with oneself"
     hannah.close()
@@ -2432,7 +2456,7 @@ def threads(browser, width, options, shots, errors, emails):
     expect(last.get_by_test_id("replied-to")).to_have_text(re.compile(r"^replied to a thread:\s*Design the poster$"))
     expect(last.get_by_test_id("task-head")).to_have_count(0)
     # The hub's own lines (M 11), from the seed: Priya joined, from her town; Hannah marked the film's task done.
-    expect(hannah.tid("hub-joined").first).to_have_text(re.compile(r"^Priya Raman joined from Hendersonville, NC\. "))
+    expect(hannah.tid("hub-joined").first).to_have_text(re.compile(r"^Priya R\. joined from Hendersonville, NC\. "))
     expect(hannah.tid("hub-done").first).to_have_text(
         re.compile(r"^Hannah Brandt marked Pick the film and get the license to show it done\. ")
     )
@@ -2500,7 +2524,7 @@ def doings(browser, width, options, shots, errors, emails):
     offered = laura.tid("suggestion")
     expect(offered.first).to_contain_text("channel")
     expect(offered.first).to_contain_text(re.compile(r"all \d+ members"))
-    expect(laura.tid("suggestions")).to_contain_text("Hannah Brandt")
+    expect(laura.tid("suggestions")).to_contain_text("Hannah B.")
     # The box keeps the focus: what it offers goes with it.
     laura.shot("active-messages-suggestions", blur=False)
     box.press_sequentially("han")
@@ -2626,7 +2650,7 @@ def doings(browser, width, options, shots, errors, emails):
     marcus.sign_in(emails["accepted-nearby"])
     group = movie.rsplit("/", 1)[1]
     marcus.goto(f"{DMS['laura']}?about={group}")
-    expect(marcus.tid("dm-start")).to_contain_text("Laura Whitfield")
+    expect(marcus.tid("dm-start")).to_contain_text("Laura W.")
     expect(marcus.tid("dm-start").get_by_test_id("question-card")).to_contain_text("Movie night")
     marcus.shot("accepted-nearby-messages-ask")
     marcus.tid("composer-text").fill("Hi! Is the movie night open to people outside the group?")
@@ -2750,7 +2774,7 @@ def emailing(browser, width, options, shots, errors, emails):
     expect(talk.get_by_test_id("notify-select-rest")).to_have_value("never")
     group = rows.filter(has=hannah.page.get_by_text("Asheville for a Pause", exact=True))
     expect(group.get_by_test_id("notify-select-rest")).to_have_value("never")
-    dm = rows.filter(has=hannah.page.get_by_text("Priya Raman", exact=True))
+    dm = rows.filter(has=hannah.page.get_by_text("Priya R.", exact=True))
     expect(dm.get_by_test_id("notify-select-rest")).to_have_count(0)
     group.get_by_test_id("notify-select-rest").select_option("daily")
     hannah.tid("notify-save").click()
@@ -2763,7 +2787,7 @@ def emailing(browser, width, options, shots, errors, emails):
     # email held, and nothing else (M 19); a link that is not the hub's shows nothing.
     out = Walk(browser, width, options, shots, errors)
     out.goto(EMAIL_LINK["hannah"])
-    expect(out.tid("notify-name")).to_have_text(["Asheville for a Pause", "Priya Raman"])
+    expect(out.tid("notify-name")).to_have_text(["Asheville for a Pause", "Priya R."])
     expect(out.tid("tab-messages")).to_have_count(0)
     first = out.tid("notify-row").first.get_by_test_id("notify-select-mentions")
     first.select_option("never")
@@ -3160,6 +3184,55 @@ def busy(browser, width, options, shots, errors, emails):
     priya.close()
 
 
+def names(browser, width, options, shots, errors, emails):
+    """Rule 6 (since 2026-11-30), on the seed as it was written: Curtis, who manages nothing, reads every profile in the
+    hub, his group's channel, a DM before its first message, Threads and all of the map's people with nobody else's last
+    name, but an admin's and a lead's, and nobody's Discord name (`names_check`, which every page above meets as well);
+    Walt, a group's lead, reads its members' names whole, and nobody else's, and no Discord name; Renee, an admin,
+    everybody's, with their Discord names. Curtis reads nothing that `messages` counts as unread."""
+    by = {person["email"].split("@")[0]: person for person in NAMED}
+    profile = lambda key: f"/people/{by[key]['id']}"
+
+    curtis = Walk(browser, width, options, shots, errors)
+    curtis.sign_in(emails["member"])
+    for person in NAMED:
+        if person["inHub"]:
+            curtis.goto(f"/people/{person['id']}")
+            names_check(curtis, emails["member"])
+    for path in (CHANNELS["asheville"], DMS["hannah"], "/messages/threads", "/map?people=58"):
+        curtis.goto(path)
+        names_check(curtis, emails["member"])
+    curtis.goto(profile("hannah"))
+    expect(curtis.tid("page-head")).to_contain_text("Hannah B.")
+    expect(curtis.tid("discord-name")).to_have_count(0)
+    curtis.shot("member-profile-of-a-member")
+    curtis.goto(profile("walt"))
+    expect(curtis.tid("page-head")).to_contain_text("Walt Hensley")
+    expect(curtis.tid("discord-name")).to_have_count(0)
+    curtis.close()
+
+    walt = Walk(browser, width, options, shots, errors)
+    walt.sign_in(emails["group-lead"])
+    walt.goto("/teams/greenville")
+    expect(walt.tid("members")).to_contain_text("Tasha Greene")
+    expect(walt.tid("members")).to_contain_text("Peter Novak")
+    walt.goto(profile("tasha"))
+    expect(walt.tid("page-head")).to_contain_text("Tasha Greene")
+    expect(walt.tid("discord-name")).to_have_count(0)
+    walt.goto(profile("hannah"))
+    expect(walt.tid("page-head")).to_contain_text("Hannah B.")
+    assert "Brandt" not in walt.page.content(), "a lead reads the last name of somebody outside his groups"
+    walt.close()
+
+    admin = Walk(browser, width, options, shots, errors)
+    admin.sign_in(emails["admin"])
+    admin.goto(profile("hannah"))
+    expect(admin.tid("page-head")).to_contain_text("Hannah Brandt")
+    expect(admin.tid("discord-name")).to_have_text(f"Discord: {by['hannah']['discord']}")
+    admin.shot("admin-profile-of-a-member")
+    admin.close()
+
+
 def story(browser, width, options, shots, errors, emails):
     """The way into the hub, saved for real (Spec 6 to 11), on the seed as the pages above left it."""
 
@@ -3486,14 +3559,14 @@ def people(browser, width, options, shots, errors, emails):
     interests.locator("summary").click()
     interests.get_by_text("Graphic design").click()
     expect(active.page).to_have_url(URL + "/map?interests=design&hours=any")
-    expect(listed("Mei Zhao")).to_have_count(1)
+    expect(listed("Mei Z.")).to_have_count(1)
     expect(listed("Priya Raman")).to_have_count(1)
     expect(listed("Laura Whitfield")).to_have_count(0)
     # The drop-down stays open while one picks.
     expect(interests).to_have_attribute("open", "")
     interests.get_by_text("Social media").click()
     expect(active.page).to_have_url(URL + "/map?interests=social_media&interests=design&hours=any")
-    expect(listed("Mei Zhao")).to_have_count(0)
+    expect(listed("Mei Z.")).to_have_count(0)
     expect(listed("Priya Raman")).to_have_count(1)
     expect(listed("Diane Kowalski")).to_have_count(0)
     interests.get_by_text("Social media").click()
@@ -3511,7 +3584,7 @@ def people(browser, width, options, shots, errors, emails):
     expect(active.tid("nobody")).to_have_text("Nobody matches these filters.")
     active.tid("filter-hours").select_option("from_2_to_5")
     expect(active.page).to_have_url(URL + "/map?interests=design&hours=from_2_to_5")
-    expect(listed("Mei Zhao")).to_have_count(1)
+    expect(listed("Mei Z.")).to_have_count(1)
     expect(listed("Priya Raman")).to_have_count(1)
     active.shot("story-map-people-filtered")
     # A row opens the profile, under the tab Map, with the miles from the reader, in steps of 5, and no email address.
@@ -4940,6 +5013,7 @@ def run(browser, width, options):
     DMS.update(seeded["dms"])
     EMAIL_LINK["hannah"] = seeded["emailLink"]
     EMAIL_LINK["groups"] = seeded["groupsLink"]
+    NAMED[:] = seeded["people"]
     unknown = set(PAGES) - {"*"} - {person["state"] for person in cast}
     assert not unknown, f"PAGES names states the seed has not: {unknown}"
     shots, errors = [0], []
@@ -4984,10 +5058,13 @@ def run(browser, width, options):
             w.goto(path)
             expect(w.tid("home")).to_be_visible()
             checks(w, state, path)
+            names_check(w, person["email"])
             w.shot(f"{state}{re.sub(r'[^a-z0-9]+', '-', path).rstrip('-') or '-home'}")
         w.close()
 
     emails = {person["state"]: person["email"] for person in cast}
+    # What rule 6 gives of names, on the seed as it was written, reading what `messages` reads nothing of.
+    names(browser, width, options, shots, errors, emails)
     # Messages first, on the seed as it was written: the others change who is in what.
     messages(browser, width, options, shots, errors, emails)
     # Teams next: the way in then takes out of the hub who joins a local group here.
