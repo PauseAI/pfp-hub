@@ -376,6 +376,9 @@ async function main() {
   application.set('hours', 'from_1_to_2')
   application.set('event', 'yes')
   application.set('which-event', 'The last deploy')
+  application.append('heard', 'news')
+  application.append('heard', 'other')
+  application.set('heard-other', 'A deploy log')
   application.set('commitment', 'on')
   application.delete('interests')
   const untagged = await post('/apply', application, { cookie })
@@ -397,9 +400,9 @@ async function main() {
     applied.status === 303 &&
       applied.headers.get('location') === '/apply' &&
       sql(
-        "select standing, about, why_ai_risk, interests, wanted_work, experience, hours, been_to_event, which_event from users where email = 'smoke@example.com'",
+        "select standing, about, why_ai_risk, interests, wanted_work, experience, hours, been_to_event, which_event, heard_from, heard_from_other from users where email = 'smoke@example.com'",
       ) ===
-        'applied|I am the smoke test.|So that the hub works.|{writing}|Testing.|Every deploy.|from_1_to_2|t|The last deploy' &&
+        'applied|I am the smoke test.|So that the hub works.|{writing}|Testing.|Every deploy.|from_1_to_2|t|The last deploy|{news,other}|A deploy log' &&
       sql('select kind, status from requests') === 'hub|pending',
   )
   const waitingPage = await page('/apply')
@@ -421,7 +424,8 @@ async function main() {
       list.html.includes('Smoke Test') &&
       list.html.includes('smoke@example.com') &&
       list.html.includes('So that the hub works.') &&
-      list.html.includes('The last deploy'),
+      list.html.includes('The last deploy') &&
+      list.html.includes('News, a podcast or a video · A deploy log'),
   )
   const accepted = await post('/applications', formOf(list.html, 'accept-form'), { cookie: admin })
   check(
