@@ -293,7 +293,10 @@ function Waiting({
 
 /**
  * Accept and Reject (or Decline), each a form of its own, of what waits by `name` and `id`; an
- * Accept that is a page's address opens that page, which decides.
+ * Accept that is a page's address opens that page, which decides: the welcome's, of an
+ * application to the hub, and its link says so, "Edit welcome email, then accept", so that
+ * nobody takes it for the one click it was (Simon, 2026-11-30: "The accept button still looks
+ * like one-click to me").
  */
 function Buttons({
   name,
@@ -313,7 +316,7 @@ function Buttons({
     <div className="flex flex-wrap items-center gap-3">
       {typeof accept === 'string' ? (
         <Link href={accept} className={button.ink} data-testid="accept">
-          Accept
+          Edit welcome email, then accept
         </Link>
       ) : (
         accept && (

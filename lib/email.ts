@@ -11,13 +11,30 @@ const ADDRESS = 'hello@peopleforapause.org'
 export const FROM = `People for a Pause <${ADDRESS}>`
 
 /**
- * From one of the core team at the hub's address, as an email that an admin writes in the hub
- * comes (`senderOf` in lib/admin-email.ts: the welcome of whoever they accepted, a reply to
- * feedback): "Matilda from People for a Pause". `name` is `greetingNameOf` of their name; null:
- * the hub's own `FROM`.
+ * The domains the hub's Resend account sends from (README, Moving to other hosting: its DKIM and
+ * `send` records stand on both). An address at one of them can stand in From; one elsewhere
+ * cannot, since no mailbox provider takes mail that says it is from a domain it was not signed
+ * for.
  */
-export function fromOf(name: string | null): string {
-  return name ? `${name} from People for a Pause <${ADDRESS}>` : FROM
+const SENDING_DOMAINS = ['peopleforapause.org', 'peopleforapause.net']
+
+/** Whether the hub can send from this address: it is at one of its sending domains, itself. */
+export function sendsFrom(address: string): boolean {
+  return SENDING_DOMAINS.includes(address.slice(address.lastIndexOf('@') + 1).toLowerCase())
+}
+
+/**
+ * From one of the core team, as an email that an admin writes in the hub comes (`senderOf` in
+ * lib/admin-email.ts: the welcome of whoever they accepted, a reply to feedback): "Matilda from
+ * People for a Pause", at their own address where the hub can send from it (`sendsFrom`; since
+ * 2026-11-30, Simon's word in the vault's item `make the hub's acceptance email a personal
+ * welcome from the admin who accepted`, Spec 7), else at the hub's. `name` is `greetingNameOf`
+ * of their name; null: the hub's own `FROM`. `own` is the address they sign in with, which the
+ * hub holds as `normalizeEmail` takes it: nothing a mail system reads as a list or a name.
+ */
+export function fromOf(name: string | null, own: string): string {
+  if (!name) return FROM
+  return `${name} from People for a Pause <${sendsFrom(own) ? own : ADDRESS}>`
 }
 
 export type OutgoingEmail = {
