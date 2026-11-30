@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readKey, readMessage } from './messages'
+import { mentionsIn, mentionText, partsOf, readKey, readMessage, saysChannel } from './messages'
 
 describe('what the box held, as a message', () => {
   it('stays as it was typed: its line breaks, its empty lines and its spaces', () => {
@@ -40,5 +40,100 @@ describe('the id the box made for a message', () => {
       expect(made).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
       expect(made).not.toBe(readKey(none))
     }
+  })
+})
+
+const PEOPLE = [
+  { id: 'laura', name: 'Laura Whitfield' },
+  { id: 'dana-r', name: 'Dana Ruiz' },
+  { id: 'dana-b', name: 'Dana Brooks' },
+  { id: 'mary', name: 'Mary-Jane O’Brien' },
+]
+
+describe('whom a text mentions (Spec 9)', () => {
+  it('mentions by @ and a name that only one of them has, the full or the first, whatever the case', () => {
+    expect(mentionsIn('@Laura can you?', PEOPLE)).toEqual(['laura'])
+    expect(mentionsIn('@laura whitfield, and @Mary-Jane', PEOPLE)).toEqual(['laura', 'mary'])
+    expect(mentionsIn('Thanks @Laura!', PEOPLE)).toEqual(['laura'])
+    expect(mentionsIn('@Laura’s list', PEOPLE)).toEqual(['laura'])
+    expect(mentionsIn('(@Mary-Jane O’Brien)', PEOPLE)).toEqual(['mary'])
+  })
+
+  it('tells two of the same first name apart by the full name, or as the box picked one', () => {
+    expect(mentionsIn('@Dana can you?', PEOPLE)).toEqual([])
+    expect(mentionsIn('@Dana Ruiz can you?', PEOPLE)).toEqual(['dana-r'])
+    expect(mentionsIn('@Dana can you?', PEOPLE, ['dana-b'])).toEqual(['dana-b'])
+    // A pick counts only where the text still says one of their names.
+    expect(mentionsIn('can you?', PEOPLE, ['dana-b'])).toEqual([])
+    expect(mentionsIn('@Laura', PEOPLE, ['nobody'])).toEqual(['laura'])
+  })
+
+  it('mentions nobody in an address, in a longer word, or of whoever is not among them', () => {
+    expect(mentionsIn('laura@example.org', PEOPLE)).toEqual([])
+    expect(mentionsIn('@Lauran @Lau @Priya', PEOPLE)).toEqual([])
+    expect(mentionsIn('@channel', [{ id: 'c', name: 'Channel Smith' }])).toEqual([])
+  })
+
+  it('reads at most so many @ of a long text, and quickly', () => {
+    const long = `${'@x '.repeat(300_000)}@Laura`
+    const started = Date.now()
+    expect(mentionsIn(long, PEOPLE)).toEqual([])
+    expect(mentionsIn(`@Laura ${long}`, PEOPLE)).toEqual(['laura'])
+    expect(Date.now() - started).toBeLessThan(1000)
+  })
+
+  it('knows `@channel` as a word of its own', () => {
+    expect(saysChannel('@channel the rally is on')).toBe(true)
+    expect(saysChannel('Hi @Channel!')).toBe(true)
+    expect(saysChannel('@channels, me@channel.org, channel')).toBe(false)
+  })
+
+  it('puts in a picked person’s first name, or their full name where somebody else has that', () => {
+    expect(mentionText(PEOPLE[0], PEOPLE)).toBe('Laura')
+    expect(mentionText(PEOPLE[1], PEOPLE)).toBe('Dana Ruiz')
+  })
+})
+
+describe('what a page shows of a message’s text', () => {
+  it('shows its links, of http and https, by host and path, without what closes the sentence', () => {
+    expect(partsOf('See https://www.example.org/guide/. Thanks', [], false)).toEqual([
+      { kind: 'text', text: 'See ' },
+      { kind: 'link', text: 'example.org/guide', href: 'https://www.example.org/guide/' },
+      { kind: 'text', text: '. Thanks' },
+    ])
+    expect(partsOf('(https://en.wikipedia.org/wiki/Pause_(AI))', [], false)[1]).toEqual({
+      kind: 'link',
+      text: 'en.wikipedia.org/wiki/Pause_(AI)',
+      href: 'https://en.wikipedia.org/wiki/Pause_(AI)',
+    })
+    expect(partsOf('https://docs.google.com/document/d/abc/edit', [], false)).toEqual([
+      {
+        kind: 'link',
+        text: 'docs.google.com/…',
+        href: 'https://docs.google.com/document/d/abc/edit',
+      },
+    ])
+    expect(partsOf('javascript:alert(1) ftp://x.org', [], false)).toEqual([
+      { kind: 'text', text: 'javascript:alert(1) ftp://x.org' },
+    ])
+  })
+
+  it('shows whom it mentions, as it was written, and `@channel` where it said that to everyone', () => {
+    expect(
+      partsOf('@laura and @Dana Ruiz, @channel', ['Laura Whitfield', 'Dana Ruiz'], true),
+    ).toEqual([
+      { kind: 'mention', text: '@laura' },
+      { kind: 'text', text: ' and ' },
+      { kind: 'mention', text: '@Dana Ruiz' },
+      { kind: 'text', text: ', ' },
+      { kind: 'mention', text: '@channel' },
+    ])
+    // Whom it does not mention, and `@channel` from somebody who may not say it, are its words.
+    expect(partsOf('@Priya @channel', ['Laura Whitfield'], false)).toEqual([
+      { kind: 'text', text: '@Priya @channel' },
+    ])
+    expect(partsOf('Line one\nline two', [], false)).toEqual([
+      { kind: 'text', text: 'Line one\nline two' },
+    ])
   })
 })

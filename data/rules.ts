@@ -359,6 +359,21 @@ import type { Person } from './people'
  *     of the hub, or the switch), the other still reads it and writes there no more, and nobody
  *     is offered a DM with someone who has none. It goes with either of them, the other's half
  *     too, from history as well (20; M 6).
+ * 58. What is done to a message (the prototype's Spec 10 and 13; M 2.5, 4.3, 4.5): its author
+ *     edits it where they write (56, 57), which marks it edited and mentions nobody anew, and
+ *     deletes it where they read it; whoever manages a channel's group (5, 29, 39) deletes any
+ *     message there, also without being in it, and edits nobody's; in a project that has ended
+ *     a message is deleted and nothing else. Whoever writes in a conversation reacts to its
+ *     messages with the standard emoji, once each. A thread's first message that has replies
+ *     leaves "Message deleted", with its replies; the hub's own lines are nobody's to change.
+ * 59. A mention is of one person in the channel (M 9, 4.1), but its writer: picked from what the
+ *     box offers after an @, or written as @ and a name that only one of them has, and fixed
+ *     when the message is sent. `@channel` comes from whoever manages the channel's group alone
+ *     (M 4.3), and from anybody else is plain text. A DM mentions nobody.
+ * 60. A DM's message carries a card of what the DM was begun from (M 10), as the hub decides it
+ *     from its address: a team or project whose page shows to its sender (14), or a piece of
+ *     feedback of the other person's where the sender is an admin (18); only the first message
+ *     sent after it, and none where the sender sent one with it there before.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

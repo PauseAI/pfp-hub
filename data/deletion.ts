@@ -29,6 +29,8 @@ async function toDelete(where: { email: string } | { id: string }) {
           readMarks: true,
           threadReads: true,
           linesAbout: true,
+          reactions: true,
+          mentions: true,
         },
       },
     },
@@ -53,6 +55,9 @@ async function toDelete(where: { email: string } | { id: string }) {
       readMarks: user._count.readMarks + user._count.threadReads,
       // The hub's lines that name them: that they joined, that they marked a task done (Spec 6).
       hubLines: user._count.linesAbout,
+      // Their reactions, and the messages that mention them (Spec 6, 9).
+      reactions: user._count.reactions,
+      mentions: user._count.mentions,
     },
   }
 }
@@ -73,12 +78,13 @@ export function ownAccount(person: Person) {
 /**
  * For the command: deletes the person's row, and with it (the schema's cascades) their
  * applications and memberships, step progress, feedback, sessions, sign-in links, linked
- * accounts, the pages they opened, what they wrote in Messages and how far they read it, the
- * hub's lines that name them, and their direct messages whole, the other person's half too (the
- * vault's project ",implement messaging in the hub", Spec 6); a message of theirs that somebody
- * else answered in its thread stays, as "Message deleted", without its text or their name, and
- * its replies with it (Spec 2.5: the trigger `keep_answered` of the migration
- * `threads_and_lines`). A decision they made on someone's application stays, without their
+ * accounts, the pages they opened, what they wrote in Messages and how far they read it, their
+ * reactions, whom their messages mentioned and the mentions of them, the hub's lines that name
+ * them, and their direct messages whole, the other person's half too (the vault's project
+ * ",implement messaging in the hub", Spec 6); a message of theirs that somebody else answered in
+ * its thread stays, as "Message deleted", without its text, their name, its mentions and its
+ * reactions, and its replies with it (Spec 2.5: the trigger `keep_answered` of the migrations
+ * `threads_and_lines` and `mentions_reactions_cards`). A decision they made on someone's application stays, without their
  * name. What history has of them goes too, their messages and their DMs among it: the database
  * does that for whatever deletes the row (the migrations `history` and `dms_and_reads`). False
  * if the row was gone already.

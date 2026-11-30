@@ -308,16 +308,17 @@ def checks(w, state, path):
         expect(w.tid("delete-newsletter")).to_contain_text("You stay on our newsletter")
     if state == "admin" and path == "/feedback":
         # Spec 21.1: what kind each is, but on what was sent before the form asked; an applicant's among them. What an
-        # admin resolved stands below, folded (rule 18).
+        # admin resolved stands below, folded (rule 18): Hannah's question among it, which Renee answered in a DM.
         open_ = w.tid("open-feedback").get_by_test_id("feedback-item")
         expect(open_).to_have_count(4)
         expect(open_.get_by_test_id("feedback-kind")).to_have_text(["Question", "Bug or problem", "Other feedback"])
         expect(open_.first).to_contain_text("Theo Lindgren")
         expect(open_.get_by_test_id("resolve")).to_have_count(4)
         resolved = w.tid("resolved-feedback").get_by_test_id("feedback-item")
-        expect(resolved).to_have_count(1)
-        expect(resolved.get_by_test_id("resolved-on")).to_contain_text("by Renee Calloway")
-        expect(resolved).to_be_hidden()
+        expect(resolved).to_have_count(2)
+        expect(resolved.get_by_test_id("resolved-on")).to_contain_text(["by Renee Calloway", "by Renee Calloway"])
+        for index in range(2):
+            expect(resolved.nth(index)).to_be_hidden()
     if path == "/" and state in WAY_IN:
         expect(w.tid(WAY_IN[state])).to_be_visible()
     if path == "/" and state not in ("direct-link", "let-in", "invited", *OUTSIDE):
@@ -1702,7 +1703,8 @@ class Walk:
         expect(self.page).not_to_have_url(re.compile("/sign-in"))
         expect(self.tid("home")).to_be_visible()
 
-    def shot(self, label):
+    def shot(self, label, blur=True):
+        """A screenshot of the page; `blur`: no field keeps the focus (False: what a focused field shows stays)."""
         self.shots[0] += 1
         # Every page links the privacy page at its foot, and has the switch between light and dark in its top bar, left
         # of the profile's initials where there are any (Spec 21.1).
@@ -1713,7 +1715,7 @@ class Walk:
             left = self.tid("theme-switch").bounding_box()["x"]
             assert left < self.tid("me").bounding_box()["x"], "the switch is not left of the initials"
         # No field keeps the focus: its blue frame is no part of the page's colors.
-        self.page.evaluate("document.activeElement?.blur(); window.scrollTo(0, 0)")
+        self.page.evaluate(f"{'document.activeElement?.blur(); ' if blur else ''}window.scrollTo(0, 0)")
         self.page.wait_for_timeout(200)
         name = f"{self.width}-{self.shots[0]:03d}-{label}"
         if self.width == "desktop" and self.tid("map").count():
@@ -1901,6 +1903,7 @@ def messages(browser, width, options, shots, errors, emails):
 
     direct(browser, width, options, shots, errors, emails)
     threads(browser, width, options, shots, errors, emails)
+    doings(browser, width, options, shots, errors, emails)
 
 
 def direct(browser, width, options, shots, errors, emails):
@@ -2217,7 +2220,7 @@ def threads(browser, width, options, shots, errors, emails):
     expect(plain.tid("thread").get_by_test_id("also-sent")).to_have_count(1)
     plain.page.goto(URL + movie)
     expect(plain.tid("message").last.get_by_test_id("replied-to")).to_have_text(
-        re.compile(r"^replied to a thread:\s*Talked to her")
+        re.compile(r"^replied to a thread:\s*@channel Talked to her")
     )
     plain.tid("composer-plus").locator("summary").click()
     plain.tid("task-option").filter(has_text="Bring a projector and snacks").click()
@@ -2225,6 +2228,233 @@ def threads(browser, width, options, shots, errors, emails):
     plain.tid("send").click()
     expect(plain.page).to_have_url(URL + movie)
     expect(plain.tid("message").last.get_by_test_id("task-head")).to_have_text("TaskBring a projector and snacks")
+    plain.close()
+
+
+def in_menu(walk, message):
+    """Opens the menu of a message (⋯): on a laptop its bar shows while the pointer is on the message."""
+    if walk.width == "desktop":
+        message.hover()
+    message.get_by_test_id("message-menu").locator("summary").click()
+    expect(message.get_by_test_id("menu")).to_be_visible()
+    return message.get_by_test_id("menu")
+
+
+def doings(browser, width, options, shots, errors, emails):
+    """What is done to a message (the vault's project ",implement messaging in the hub", M 9, 10, 22; rules 58 to 60;
+    the prototype's screens 5, 6, 10, 11, 12, 15 and 26), on the seed as `threads` left it: mentions, with the
+    suggestions after an @ and `@channel` for whoever manages the group; reactions, from the picker and the menu; the
+    menu as a member, a lead and an admin have it; an edit; deleting one's own message and, managing the group,
+    anybody's; a DM's card, in the seed and from the address that "Ask a question" opens; and the same without
+    scripts."""
+    desktop = width == "desktop"
+    movie = CHANNELS["movie-night"]
+
+    # Laura created Movie night, so she manages it: an @ offers her `@channel` first, then the channel's people (M 4.3,
+    # 9; the prototype's screen 10). Picked, a name stands in the text, and the message mentions that person.
+    laura = Walk(browser, width, options, shots, errors)
+    laura.sign_in(emails["active"])
+    laura.goto(movie)
+    expect(laura.tid("message").filter(has_text="Talked to her").get_by_test_id("mention")).to_have_text(["@channel"])
+    box = laura.tid("composer-text")
+    box.fill("Last thing for Thursday: @")
+    offered = laura.tid("suggestion")
+    expect(offered.first).to_contain_text("channel")
+    expect(offered.first).to_contain_text(re.compile(r"all \d+ members"))
+    expect(laura.tid("suggestions")).to_contain_text("Hannah Brandt")
+    # The box keeps the focus: what it offers goes with it.
+    laura.shot("active-messages-suggestions", blur=False)
+    box.press_sequentially("han")
+    expect(offered).to_have_count(1)
+    if desktop:
+        box.press("Enter")
+    else:
+        offered.first.click()
+    expect(box).to_have_value("Last thing for Thursday: @Hannah ")
+    box.press_sequentially("could you bring the big cardboard?")
+    if desktop:
+        box.press("Enter")
+    else:
+        laura.tid("send").click()
+    sent = laura.tid("message").filter(has_text="Last thing for Thursday")
+    expect(sent.get_by_test_id("mention")).to_have_text(["@Hannah"])
+    # A link in a message opens in a tab of its own, by its host and path (the prototype's RichText).
+    laura.goto(CHANNELS["asheville"])
+    notes = laura.tid("message").filter(has_text="Notes from Tuesday")
+    expect(notes.get_by_role("link", name="docs.google.com/…")).to_have_attribute("target", "_blank")
+    laura.goto(movie)
+
+    # Hannah, a member: the mention, her menu on somebody else's message, with the six reactions and "Message", and no
+    # Edit or Delete (the prototype's screen 5); a reaction from it, which stands below the message with the others.
+    hannah = Walk(browser, width, options, shots, errors)
+    hannah.sign_in(emails["month-end"])
+    hannah.goto(movie)
+    asked = hannah.tid("message").filter(has_text="Last thing for Thursday")
+    expect(asked.get_by_test_id("mention")).to_have_text(["@Hannah"])
+    menu = in_menu(hannah, asked)
+    expect(menu.get_by_test_id("quick-reaction")).to_have_count(6)
+    expect(menu.get_by_test_id("message-author")).to_have_text("Message Laura")
+    expect(menu.get_by_test_id("message-author")).to_have_attribute("href", DMS["laura"])
+    expect(menu.get_by_test_id("edit")).to_have_count(0)
+    expect(menu.get_by_test_id("delete")).to_have_count(0)
+    hannah.shot("month-end-messages-menu")
+    menu.get_by_test_id("quick-reaction").filter(has_text="👍").click()
+    expect(menu).to_be_hidden()
+    reaction = asked.get_by_test_id("reaction")
+    expect(reaction).to_have_text(["👍 1"])
+    expect(reaction).to_have_attribute("aria-pressed", "true")
+    expect(reaction).to_have_attribute("title", "Hannah Brandt")
+    # The picker (the prototype's screen 6): all of the standard emoji, found by name, loaded once it opens; on a laptop
+    # from the bar, on a phone from the menu's "More reactions", along the window's foot.
+    if desktop:
+        asked.hover()
+        asked.get_by_test_id("add-reaction").click()
+    else:
+        in_menu(hannah, asked).get_by_test_id("more-reactions").click()
+    picker = hannah.tid("emoji-picker")
+    expect(picker.get_by_test_id("emoji").first).to_be_visible()
+    hannah.shot("month-end-messages-picker")
+    hannah.tid("emoji-search").fill("party popper")
+    expect(picker.get_by_test_id("emoji")).to_have_count(1)
+    picker.get_by_test_id("emoji").click()
+    expect(picker).to_have_count(0)
+    expect(reaction).to_have_text(["👍 1", "🎉 1"])
+    # Pressed again, hers goes. Laura's page shows what stands by itself (M 24).
+    reaction.filter(has_text="👍").click()
+    expect(reaction).to_have_text(["🎉 1"])
+    expect(laura.tid("message").filter(has_text="Last thing for Thursday").get_by_test_id("reaction")).to_have_text(
+        ["🎉 1"], timeout=10_000
+    )
+
+    # Her own message: Edit, in its place, and Save, which leaves "(edited)"; Delete, which takes it away.
+    box = hannah.tid("composer-text")
+    box.fill("I have one from the move, it’s huge")
+    hannah.tid("send").click()
+    mine = hannah.tid("message").filter(has_text="I have one from the move")
+    menu = in_menu(hannah, mine)
+    expect(menu.get_by_test_id("message-author")).to_have_count(0)
+    menu.get_by_test_id("edit").click()
+    expect(hannah.page).to_have_url(re.compile(r"\?edit="))
+    field = mine.get_by_test_id("edit-text")
+    expect(field).to_be_focused()
+    hannah.shot("month-end-messages-edit")
+    field.fill("I have one from the move, it’s huge. Bringing it Thursday")
+    mine.get_by_test_id("save-edit").click()
+    expect(hannah.page).to_have_url(URL + movie)
+    expect(mine.get_by_test_id("message-text")).to_have_text("I have one from the move, it’s huge. Bringing it Thursday")
+    expect(mine.get_by_test_id("edited")).to_have_text("(edited)")
+    # Escape leaves an edit as it was.
+    in_menu(hannah, mine).get_by_test_id("edit").click()
+    expect(mine.get_by_test_id("edit-text")).to_be_focused()
+    mine.get_by_test_id("edit-text").press("Escape")
+    expect(hannah.page).to_have_url(URL + movie)
+    expect(mine.get_by_test_id("edit-form")).to_have_count(0)
+    box.fill("Typo, ignore")
+    hannah.tid("send").click()
+    typo = hannah.tid("message").filter(has_text="Typo, ignore")
+    in_menu(hannah, typo).get_by_test_id("delete").click()
+    expect(typo).to_have_count(0)
+
+    # Laura manages the channel: Delete on anybody's message there (the prototype's screen 12; M 4.3), and no Edit.
+    laura.goto(movie)
+    theirs = laura.tid("message").filter(has_text="I have one from the move")
+    menu = in_menu(laura, theirs)
+    expect(menu.get_by_test_id("delete")).to_have_text("Delete")
+    expect(menu.get_by_test_id("edit")).to_have_count(0)
+    laura.shot("active-messages-delete-any")
+    menu.get_by_test_id("delete").click()
+    expect(theirs).to_have_count(0)
+    expect(hannah.tid("message").filter(has_text="I have one from the move")).to_have_count(0, timeout=10_000)
+
+    # A DM's card (M 10): Isaac's question about Movie night, from its "Ask a question" (the prototype's screen 11), and
+    # Renee's answer to Hannah's question, with what she had asked (screen 27).
+    laura.goto(DMS["isaac"])
+    expect(laura.tid("question-card")).to_contain_text("Question about")
+    expect(laura.tid("question-card").get_by_role("link", name="Movie night")).to_have_attribute(
+        "href", "/projects/movie-night"
+    )
+    laura.shot("active-messages-question")
+    hannah.goto(DMS["renee"])
+    expect(hannah.tid("feedback-card")).to_contain_text("Feedback · Question · ")
+    expect(hannah.tid("feedback-card")).to_contain_text("Is it ok to post our events in local Facebook")
+    hannah.shot("month-end-messages-answered")
+    hannah.close()
+
+    # Marcus, in no team, asks Laura about Movie night from its address (what "Ask a question" opens: lib/links.ts,
+    # `dmPath`; the prototype's screen 15): the card stands below her town before his first message, which carries it,
+    # and is offered no more after it.
+    marcus = Walk(browser, width, options, shots, errors)
+    marcus.sign_in(emails["accepted-nearby"])
+    group = movie.rsplit("/", 1)[1]
+    marcus.goto(f"{DMS['laura']}?about={group}")
+    expect(marcus.tid("dm-start")).to_contain_text("Laura Whitfield")
+    expect(marcus.tid("dm-start").get_by_test_id("question-card")).to_contain_text("Movie night")
+    marcus.shot("accepted-nearby-messages-ask")
+    marcus.tid("composer-text").fill("Hi! Is the movie night open to people outside the group?")
+    marcus.tid("send").click()
+    first = marcus.tid("message").filter(has_text="Is the movie night open")
+    expect(first.get_by_test_id("question-card")).to_contain_text("Movie night")
+    expect(marcus.tid("offered-card")).to_have_count(0)
+    marcus.goto(f"{DMS['laura']}?about={group}")
+    expect(marcus.tid("question-card")).to_have_count(1)
+    marcus.close()
+    laura.close()
+
+    # Renee, an admin, manages Meet your representative without being in it (M 2.8): her `@channel` there, and Delete
+    # on anybody's message, as on her own.
+    renee = Walk(browser, width, options, shots, errors)
+    renee.sign_in(emails["admin"])
+    renee.goto(CHANNELS["meet-your-representative"])
+    handout = renee.tid("message").filter(has_text="The handout has a new version")
+    expect(handout.get_by_test_id("mention")).to_have_text(["@channel"])
+    expect(handout.get_by_test_id("reaction")).to_have_text(["👍 3"])
+    darnell = renee.tid("message").filter(has_text="I called on day eight")
+    menu = in_menu(renee, darnell)
+    expect(menu.get_by_test_id("delete")).to_be_visible()
+    expect(menu.get_by_test_id("message-author")).to_have_text("Message Darnell")
+    renee.page.keyboard.press("Escape")
+    expect(darnell.get_by_test_id("menu")).to_be_hidden()
+    renee.close()
+
+    # Without scripts (M 22): the menu opens, a reaction from it and from below a message, an edit and a deletion, a
+    # mention by name, and a DM's card from its address.
+    plain = Walk(browser, width, {**options, "java_script_enabled": False}, shots, errors)
+    link = npm("sign-in-link", "--", emails["manager"])
+    plain.page.goto(URL + link[link.index("/sign-in/link") :])
+    plain.tid("sign-in").click()
+    plain.page.goto(URL + movie)
+    plain.tid("composer-text").fill("@Hannah the printer opens at 9")
+    plain.tid("send").click()
+    expect(plain.page).to_have_url(URL + movie)
+    said = plain.tid("message").filter(has_text="the printer opens at 9")
+    expect(said.get_by_test_id("mention")).to_have_text(["@Hannah"])
+    expect(said.get_by_test_id("add-reaction")).to_have_count(0)
+    said.get_by_test_id("message-menu").locator("summary").click()
+    said.get_by_test_id("quick-reaction").filter(has_text="🙏").click()
+    expect(plain.page).to_have_url(URL + movie)
+    expect(said.get_by_test_id("reaction")).to_have_text(["🙏 1"])
+    said.get_by_test_id("reaction").click()
+    expect(said.get_by_test_id("reaction")).to_have_count(0)
+    said.get_by_test_id("message-menu").locator("summary").click()
+    said.get_by_test_id("edit").click()
+    expect(plain.page).to_have_url(re.compile(r"\?edit="))
+    said.get_by_test_id("edit-text").fill("@Hannah the printer opens at 10")
+    said.get_by_test_id("save-edit").click()
+    # Back at the channel, with the edit's place in the address: a browser keeps it across a redirect.
+    back = re.compile(re.escape(URL + movie) + r"(#[\w-]+)?$")
+    expect(plain.page).to_have_url(back)
+    edited = plain.tid("message").filter(has_text="the printer opens at 10")
+    expect(edited.get_by_test_id("edited")).to_have_text("(edited)")
+    edited.get_by_test_id("message-menu").locator("summary").click()
+    edited.get_by_test_id("delete").click()
+    expect(plain.page).to_have_url(back)
+    expect(plain.tid("message").filter(has_text="the printer opens")).to_have_count(0)
+    plain.page.goto(f"{URL}{DMS['curtis']}?about={group}")
+    expect(plain.tid("question-card")).to_contain_text("Movie night")
+    plain.tid("composer-text").fill("Could you bring the projector?")
+    plain.tid("send").click()
+    expect(plain.page).to_have_url(URL + DMS["curtis"])
+    expect(plain.tid("message").last.get_by_test_id("question-card")).to_contain_text("Movie night")
     plain.close()
 
 
@@ -2407,7 +2637,7 @@ def story(browser, width, options, shots, errors, emails):
     # Resolved, it leaves what is open for "Resolved", folded, first there; Reopen puts it back (rule 18).
     first.get_by_test_id("resolve").click()
     expect(admin.tid("open-feedback")).not_to_contain_text(sent)
-    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (2)")
+    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (3)")
     admin.tid("resolved-feedback").locator("summary").click()
     resolved = admin.tid("resolved-feedback").get_by_test_id("feedback-item").first
     expect(resolved).to_contain_text(sent)
@@ -2415,7 +2645,7 @@ def story(browser, width, options, shots, errors, emails):
     admin.shot("story-feedback-resolved")
     resolved.get_by_test_id("reopen").click()
     expect(admin.tid("open-feedback").get_by_test_id("feedback-item").first).to_contain_text(sent)
-    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (1)")
+    expect(admin.tid("resolved-feedback").locator("summary")).to_have_text("Resolved (2)")
     admin.close()
 
 

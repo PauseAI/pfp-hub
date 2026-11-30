@@ -1,7 +1,9 @@
 import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { Fragment, type ReactNode } from 'react'
+import { react, remove } from '@/app/messages/actions'
 import type {
+  Card,
   ChannelPage,
   ConversationList,
   DmPage,
@@ -12,10 +14,21 @@ import type {
   ThreadPage,
 } from '@/data/messages'
 import type { Person } from '@/data/people'
-import { clockLabel, dayIn, dayLine, firstNameOf, membersLabel, whenLabel } from '@/lib/format'
+import { FEEDBACK_KINDS } from '@/lib/feedback'
+import {
+  clockLabel,
+  dayIn,
+  dayLine,
+  eventDayLabel,
+  firstNameOf,
+  membersLabel,
+  whenLabel,
+} from '@/lib/format'
+import { isTeam } from '@/lib/kinds'
 import {
   channelPath,
   dmPath,
+  editPath,
   fromPath,
   groupPath,
   MESSAGES_PATH,
@@ -25,15 +38,19 @@ import {
   THREADS_PATH,
 } from '@/lib/links'
 import { timeZoneOf } from '@/lib/map'
+import { partsOf, QUICK_REACTIONS } from '@/lib/messages'
 import { ZONE_COOKIE, zoneIn } from '@/lib/zone'
 import { FeedbackButton } from '../feedback'
 import { PrivacyLink } from '../hub-frame'
 import { Icon, type IconName } from '../icon'
-import { button, quietAction, Stamp } from '../ui'
+import { button, quietAction, Stamp, textLink } from '../ui'
 import { Composer } from './composer'
 import { Conversation, NewLine, PendingMessages } from './conversation'
+import { EditForm } from './edit'
+import { AddReaction } from './emoji-picker'
 import { LiveSignal } from './live'
-import { Avatar, GroupMark } from './parts'
+import { MessageMenu } from './menu'
+import { Avatar, GroupMark, MENU_ITEM } from './parts'
 import { ZoneNote } from './zone'
 
 // Messages (the vault's project ",implement messaging in the hub", whose Spec is "M N" here;
@@ -42,8 +59,9 @@ import { ZoneNote } from './zone'
 // HubFrame): on a laptop the list of conversations on the left, the conversation beside it,
 // and a thread beside that; on a phone each a screen of its own. All of it is rendered on the
 // server, with every request (M 21); what runs in the browser is the signal (live.tsx), the box
-// (composer.tsx), what a pane of messages keeps and tells (conversation.tsx) and the note of
-// the browser's time zone (zone.tsx).
+// (composer.tsx), what a pane of messages keeps and tells (conversation.tsx), the note of the
+// browser's time zone (zone.tsx), a message's menu (menu.tsx), its edit (edit.tsx) and the
+// reaction picker (emoji-picker.tsx).
 
 /**
  * The time zone a reader's times are said in (M 15): their browser's, once it has said it
@@ -60,8 +78,24 @@ export async function zoneOf(person: Person): Promise<string> {
  */
 export type Open =
   | { channel: ChannelPage; thread: ThreadPage | null; from?: string | null }
-  | { dm: DmPage }
+  | { dm: DmPage; from?: string | null }
   | { threads: true }
+
+/**
+ * What the reader may do to the messages of a pane (rule 58; the prototype's Spec 10 and 13),
+ * besides what it says of each: react, and edit their own, where they write (`writes`); delete
+ * their own, and any where they manage the channel's group (`manages`); and, in a channel
+ * (`dm` false), write to a message's author. `me`: the reader; `here`: the page's address, where
+ * a form leads back to without scripts; `editing`: the message the page has open to edit.
+ */
+type Acts = {
+  me: string
+  writes: boolean
+  manages: boolean
+  dm: boolean
+  here: string
+  editing: string | null
+}
 
 /** What names a conversation among a list's rows and on its page. */
 const keyOf = (row: Pick<Row, 'id' | 'kind'>) => `${row.kind === 'dm' ? 'dm' : 'channel'}:${row.id}`
@@ -105,18 +139,36 @@ export function MessagesView({
   open,
   now,
   zone,
+  edit = null,
 }: {
   person: Person
   list: ConversationList
   open: Open | null
   now: Date
   zone: string
+  /** The message the page has open to edit, by its id (`editPath`). */
+  edit?: string | null
 }) {
   const rows = list.teams.length + list.projects.length + list.dms.length + list.threads.length
   // Nothing to list and nothing open: the list's pane alone, at every width.
   const nothing = rows === 0 && !open
   const channel = open && 'channel' in open ? open : null
   const thread = channel?.thread ?? null
+  // The page's address as it stands, but for an edit: where a form leads back to.
+  const here = channel
+    ? thread
+      ? threadPath(channel.channel.id, thread.first.id, channel.from)
+      : channel.from
+        ? fromPath(channelPath(channel.channel.id), channel.from)
+        : channelPath(channel.channel.id)
+    : open && 'dm' in open
+      ? open.from
+        ? fromPath(dmPath(open.dm.other.id), open.from)
+        : dmPath(open.dm.other.id)
+      : MESSAGES_PATH
+  // A reply that also stands in the channel is edited in its thread's pane, where that is open.
+  const inThread =
+    thread !== null && (thread.first.id === edit || thread.replies.some(({ id }) => id === edit))
   return (
     <div
       className="flex min-h-0 w-full flex-1 border-line bg-paper lg:border-x"
@@ -141,6 +193,8 @@ export function MessagesView({
               person={person}
               now={now}
               zone={zone}
+              here={here}
+              edit={inThread ? null : edit}
             />
           ) : open && 'dm' in open ? (
             <DmPane
@@ -149,6 +203,8 @@ export function MessagesView({
               person={person}
               now={now}
               zone={zone}
+              here={here}
+              edit={edit}
             />
           ) : open ? (
             <ThreadsPane threads={list.threads} now={now} zone={zone} />
@@ -172,6 +228,8 @@ export function MessagesView({
             person={person}
             now={now}
             zone={zone}
+            here={here}
+            edit={inThread ? edit : null}
           />
         </aside>
       )}
@@ -411,6 +469,8 @@ function ChannelPane({
   person,
   now,
   zone,
+  here,
+  edit,
 }: {
   channel: ChannelPage
   /** The thread the page has open beside it, which "Show earlier messages" keeps open. */
@@ -419,6 +479,8 @@ function ChannelPane({
   person: Person
   now: Date
   zone: string
+  here: string
+  edit: string | null
 }) {
   const path = channelPath(channel.id)
   return (
@@ -447,6 +509,7 @@ function ChannelPane({
         now={now}
         zone={zone}
         places={placesOf(channel, from)}
+        acts={actsOf(channel, person, here, edit)}
       />
       {channel.ended ? (
         <ClosedLine testId="channel-ended">This project has ended.</ClosedLine>
@@ -457,6 +520,8 @@ function ChannelPane({
           placeholder={`Message ${channel.name}`}
           sentAs={crypto.randomUUID()}
           tasks={channel.tasks}
+          mentionable={channel.mentionable}
+          everyone={channel.manages ? channel.people : null}
         />
       )}
     </Conversation>
@@ -476,6 +541,8 @@ function ThreadPane({
   person,
   now,
   zone,
+  here,
+  edit,
 }: {
   channel: ChannelPage
   thread: ThreadPage
@@ -483,9 +550,12 @@ function ThreadPane({
   person: Person
   now: Date
   zone: string
+  here: string
+  edit: string | null
 }) {
   const back = from ? fromPath(channelPath(channel.id), from) : channelPath(channel.id)
   const places = placesOf(channel, from)
+  const acts = actsOf(channel, person, here, edit)
   const { first, replies } = thread
   return (
     <Conversation
@@ -523,6 +593,7 @@ function ThreadPane({
             own={person.id}
             zone={zone}
             places={places}
+            acts={acts}
             inThread
           />
           {replies.length > 0 && (
@@ -538,6 +609,7 @@ function ThreadPane({
             now={now}
             zone={zone}
             places={places}
+            acts={acts}
             inThread
           />
           <PendingMessages name={person.name} />
@@ -552,6 +624,8 @@ function ThreadPane({
           placeholder="Reply"
           sentAs={crypto.randomUUID()}
           alsoTo={channel.name}
+          mentionable={channel.mentionable}
+          everyone={channel.manages ? channel.people : null}
         />
       )}
     </Conversation>
@@ -626,21 +700,35 @@ function ThreadsPane({ threads, now, zone }: { threads: ThreadCard[]; now: Date;
  * A DM (M 5; the prototype's Spec 5.2 and its Uncertain choice 39): its head names the other
  * person alone, whose profile it opens while they are in the hub; without a message it shows
  * their circle, name and town; and the box, or a line where it stood once the other has no
- * messaging (rule 57). A DM has no threads.
+ * messaging (rule 57). A DM has no threads. The card that the reader's next message carries
+ * (M 10; the prototype's screens 15 and 26) stands below the other's town in a DM without a
+ * message, and else at the end of its messages, where that message will stand.
  */
 function DmPane({
   dm,
   person,
   now,
   zone,
+  here,
+  edit,
 }: {
   dm: DmPage
   person: Person
   now: Date
   zone: string
+  here: string
+  edit: string | null
 }) {
-  const { other } = dm
+  const { other, offered } = dm
   const path = dmPath(other.id)
+  const acts: Acts = {
+    me: person.id,
+    writes: dm.writes,
+    manages: false,
+    dm: true,
+    here,
+    editing: edit,
+  }
   return (
     <Conversation readUpTo={dm.readUpTo?.getTime() ?? null} newest={dm.messages.at(-1)?.id ?? null}>
       <PaneHead>
@@ -663,6 +751,18 @@ function DmPane({
         now={now}
         zone={zone}
         places={null}
+        acts={acts}
+        after={
+          offered &&
+          dm.messages.length > 0 && (
+            <div className="flex gap-3 px-4 pt-2 sm:px-5" data-testid="offered-card">
+              <div className="w-9 flex-none" />
+              <div className="min-w-0 flex-1">
+                <CardView card={offered.card} now={now} zone={zone} />
+              </div>
+            </div>
+          )
+        }
       >
         {dm.messages.length === 0 && (
           <div
@@ -672,6 +772,7 @@ function DmPane({
             <Avatar name={other.name} size={64} />
             <p className="text-xl font-extrabold">{other.name}</p>
             {other.town && <p className="text-muted">{other.town}</p>}
+            {offered && <CardView card={offered.card} now={now} zone={zone} />}
           </div>
         )}
       </MessagesPane>
@@ -681,6 +782,7 @@ function DmPane({
           path={path}
           placeholder={`Message ${firstNameOf(other.name)}`}
           sentAs={crypto.randomUUID()}
+          about={offered?.about ?? null}
         />
       ) : (
         <ClosedLine testId="dm-closed">You can no longer write here.</ClosedLine>
@@ -726,6 +828,8 @@ function MessagesPane({
   now,
   zone,
   places,
+  acts,
+  after,
   children,
 }: {
   shown: Pick<ChannelPage, 'messages' | 'earlier' | 'readUpTo'>
@@ -734,6 +838,9 @@ function MessagesPane({
   now: Date
   zone: string
   places: Places | null
+  acts: Acts
+  /** What stands after its messages: a DM's card that the next message carries. */
+  after?: ReactNode
   children?: ReactNode
 }) {
   // Without a message, what stands in its place (a DM's other person) stands at the top.
@@ -767,7 +874,9 @@ function MessagesPane({
           now={now}
           zone={zone}
           places={places}
+          acts={acts}
         />
+        {after}
         <PendingMessages name={person.name} />
       </div>
     </div>
@@ -798,6 +907,7 @@ function MessageRun({
   now,
   zone,
   places,
+  acts,
   inThread = false,
 }: {
   messages: ShownMessage[]
@@ -806,6 +916,7 @@ function MessageRun({
   now: Date
   zone: string
   places: Places | null
+  acts: Acts
   inThread?: boolean
 }) {
   const today = dayIn(now, zone)
@@ -848,6 +959,7 @@ function MessageRun({
           own={person.id}
           zone={zone}
           places={places}
+          acts={acts}
           inThread={inThread}
         />
       </Fragment>
@@ -989,19 +1101,36 @@ function HubLineItem({
   )
 }
 
+/** What the reader may do in a channel's panes (rule 58): where it runs they write there. */
+function actsOf(channel: ChannelPage, person: Person, here: string, edit: string | null): Acts {
+  return {
+    me: person.id,
+    writes: !channel.ended,
+    manages: channel.manages,
+    dm: false,
+    here,
+    editing: edit,
+  }
+}
+
 /**
  * One message: its author, who opens their profile, and its hour, both left out where it
- * follows the same author's, and its text, with its line breaks. No profile is fetched ahead:
- * a channel names its authors many times over. Its id and moment are for the browser, which
- * tells the hub how far the reader has read (conversation.tsx).
+ * follows the same author's, and its text, with its line breaks, links and mentions, and
+ * "(edited)" once its author changed it; its card, of a DM's (M 10); its reactions. No profile
+ * is fetched ahead: a channel names its authors many times over. Its id and moment are for the
+ * browser, which tells the hub how far the reader has read (conversation.tsx).
  *
- * In a channel (`places`), and not in a thread's pane (`inThread`), it has "Reply", which opens
- * its thread (the prototype's Spec 7, its Uncertain choice 28): on a phone (`pointer: coarse`)
- * always, at the end of its first line, and else in a bar on its corner while the pointer is on
- * it or the focus in it, also where the browser has no pointer at all; below it the thread's replies, and above its text, of a reply also sent to the
- * channel, the thread it answers. The first message of a task's thread is headed by the task,
- * which leads to its page (M 8). In a thread's pane a reply that was also sent to the channel
- * says so. One whose author has gone with its account stands as "Message deleted" (M 2.5, 6).
+ * Its bar (the prototype's Uncertain choices 18 and 28; screen 5): "Add a reaction", which needs
+ * scripts and stands on a laptop alone; in a channel, and not in a thread's pane (`inThread`),
+ * "Reply", which opens its thread (the prototype's Spec 7); and ⋯, its menu (`MessageActions`).
+ * On a phone (`pointer: coarse`) Reply and ⋯ stand on every message, at the end of its first
+ * line; elsewhere the bar stands on its corner while the pointer is on it or the focus in it,
+ * also where the browser has no pointer at all. Below it, in a channel, the thread's replies, and
+ * above its text, of a reply also sent to the channel, the thread it answers. The first message
+ * of a task's thread is headed by the task, which leads to its page (M 8). In a thread's pane a
+ * reply that was also sent to the channel says so. One that was deleted after somebody answered
+ * it, or whose author has gone with their account, stands as "Message deleted" (M 2.5, 6). One
+ * the page has open to edit (`acts.editing`) shows its edit in place of its text.
  */
 function MessageItem({
   message,
@@ -1009,6 +1138,7 @@ function MessageItem({
   own,
   zone,
   places,
+  acts,
   inThread = false,
 }: {
   message: ShownMessage
@@ -1016,14 +1146,19 @@ function MessageItem({
   own: string
   zone: string
   places: Places | null
+  acts: Acts
   inThread?: boolean
 }) {
   if (message.line) return <HubLineItem message={message} own={own} zone={zone} places={places} />
-  const { author, task, repliedTo, replies } = message
+  const { author, task, repliedTo, replies, card } = message
   const thread = places && !inThread ? places.thread(repliedTo?.id ?? message.id) : null
+  const editing = author !== null && author.id === acts.me && acts.editing === message.id
   return (
     <div
-      className={`group relative flex gap-3 px-4 hover:bg-paper-2/60 sm:px-5 ${follows ? 'py-0.5' : 'pt-2.5 pb-1'}`}
+      // Its edit's address leads to it (`editPath`): without scripts the page loads there. One
+      // pane alone has it open to edit, so that no id stands twice.
+      id={editing ? message.id : undefined}
+      className={`group relative flex gap-3 px-4 hover:bg-paper-2/60 has-[details[open]]:z-20 sm:px-5 ${follows ? 'py-0.5' : 'pt-2.5 pb-1'}`}
       data-testid="message"
       data-id={message.id}
       data-at={message.at.getTime()}
@@ -1032,22 +1167,7 @@ function MessageItem({
         {!follows && author && <AuthorMark author={author} own={own} />}
       </div>
       <div className="min-w-0 flex-1">
-        {thread && (
-          <div
-            className="absolute top-1 right-3 z-10 flex items-center gap-0.5 rounded-control border border-line bg-paper p-0.5 opacity-0 shadow-sm group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:static pointer-coarse:float-right pointer-coarse:-mt-1 pointer-coarse:-mr-2 pointer-coarse:-mb-2 pointer-coarse:ml-2 pointer-coarse:rounded-none pointer-coarse:border-0 pointer-coarse:bg-transparent pointer-coarse:p-0 pointer-coarse:opacity-100 pointer-coarse:shadow-none"
-            data-testid="message-actions"
-          >
-            <Link
-              href={thread}
-              scroll={false}
-              prefetch={false}
-              className="flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[14px] font-bold hover:bg-paper-2 pointer-coarse:font-semibold pointer-coarse:text-muted"
-              data-testid="reply"
-            >
-              <Icon name="threads" className="text-blue pointer-coarse:hidden" /> Reply
-            </Link>
-          </div>
-        )}
+        {!editing && <MessageActions message={message} thread={thread} acts={acts} />}
         {!follows && author && <Byline message={message} own={own} zone={zone} />}
         {thread && repliedTo && (
           <Link
@@ -1081,20 +1201,22 @@ function MessageItem({
             )}
           </p>
         )}
-        {author ? (
-          <p className="whitespace-pre-wrap" data-testid="message-text">
-            {message.text}
-          </p>
-        ) : (
+        {card && <CardView card={card} now={null} zone={zone} />}
+        {!author ? (
           <p className="pt-1 text-muted italic" data-testid="message-deleted">
             Message deleted
           </p>
+        ) : editing ? (
+          <EditForm message={message.id} text={message.text} back={acts.here} />
+        ) : (
+          <MessageText message={message} />
         )}
         {inThread && message.alsoInChannel && (
           <p className="mt-0.5 text-[13px] text-muted" data-testid="also-sent">
             Also sent to the channel
           </p>
         )}
+        {message.reactions.length > 0 && <Reactions message={message} acts={acts} />}
         {thread && replies && (
           <Link
             href={thread}
@@ -1119,6 +1241,255 @@ function MessageItem({
           </Link>
         )}
       </div>
+    </div>
+  )
+}
+
+/** A mention in a message's text, and `@channel` (the prototype's `MENTION`). */
+const MENTION = 'rounded-[4px] bg-blue-tint px-1 font-semibold text-blue'
+
+/**
+ * A message's text (the prototype's `RichText`): its words as they were typed, with their line
+ * breaks; its links, of http and https alone, which open in a tab of their own; whom it mentions
+ * and its `@channel` (M 9, 4.3), as the hub stored them when it was sent; and "(edited)".
+ */
+function MessageText({ message }: { message: ShownMessage }) {
+  return (
+    <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+      <span data-testid="message-text">
+        {partsOf(message.text, message.mentions, message.atChannel).map((part, index) =>
+          part.kind === 'link' ? (
+            <a
+              key={index}
+              href={part.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={textLink}
+            >
+              {part.text}
+            </a>
+          ) : part.kind === 'mention' ? (
+            <span key={index} className={MENTION} data-testid="mention">
+              {part.text}
+            </span>
+          ) : (
+            <Fragment key={index}>{part.text}</Fragment>
+          ),
+        )}
+      </span>
+      {message.edited && (
+        <span className="text-[13px] text-muted" data-testid="edited">
+          {' '}
+          (edited)
+        </span>
+      )}
+    </p>
+  )
+}
+
+/**
+ * A message's reactions (the prototype's Spec 10; screen 5): each emoji with how many put it
+ * there, who as its title, the reader's own in blue. Where the reader writes, each is a button
+ * of a form, also without scripts: theirs takes it away, another's adds theirs.
+ */
+function Reactions({ message, acts }: { message: ShownMessage; acts: Acts }) {
+  const look = (mine: boolean) =>
+    `inline-flex h-7 items-center gap-1 rounded-full border px-2 text-[13px] font-bold ${mine ? 'border-blue bg-blue-tint text-blue' : 'border-line bg-paper'}`
+  const shown = message.reactions.map((reaction) => {
+    const inside = (
+      <>
+        <span className="text-[15px]">{reaction.emoji}</span> {reaction.count}
+      </>
+    )
+    const title = reaction.who.join(', ')
+    return acts.writes ? (
+      <button
+        key={reaction.emoji}
+        name={reaction.mine ? 'drop' : 'add'}
+        value={reaction.emoji}
+        className={`${look(reaction.mine)} cursor-pointer ${reaction.mine ? '' : 'hover:border-line-strong'}`}
+        title={title}
+        aria-label={`${reaction.emoji} ${reaction.count}: ${title}`}
+        aria-pressed={reaction.mine}
+        data-testid="reaction"
+      >
+        {inside}
+      </button>
+    ) : (
+      <span
+        key={reaction.emoji}
+        className={look(reaction.mine)}
+        title={title}
+        data-testid="reaction"
+      >
+        {inside}
+      </span>
+    )
+  })
+  return acts.writes ? (
+    <form action={react} className="mt-1.5 flex flex-wrap gap-1.5" data-testid="reactions">
+      <input type="hidden" name="message" value={message.id} />
+      <input type="hidden" name="back" value={acts.here} />
+      {shown}
+    </form>
+  ) : (
+    <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="reactions">
+      {shown}
+    </div>
+  )
+}
+
+/**
+ * A message's bar (the prototype's Uncertain choice 28; screen 5): "Add a reaction" where the
+ * reader writes, with scripts, on a laptop; "Reply" in a channel's pane; and ⋯, its menu, where
+ * it holds something for the reader (the prototype's Uncertain choice 18; screens 5 and 12): the
+ * six reactions and "More reactions", where they write; Edit, of their own, where they write;
+ * Delete, of their own, and of anybody's in a channel whose group they manage (M 4.3), also in a
+ * project that has ended (M 4.5); and "Message" with the author's first name, of somebody else's
+ * in a channel, where a DM with them is offered (rule 57). A message deleted has its Reply alone.
+ */
+function MessageActions({
+  message,
+  thread,
+  acts,
+}: {
+  message: ShownMessage
+  thread: string | null
+  acts: Acts
+}) {
+  const { author } = message
+  const own = author !== null && author.id === acts.me
+  const reacts = author !== null && acts.writes
+  const edits = own && acts.writes
+  const deletes = own || (author !== null && acts.manages && !acts.dm)
+  const writesTo = author !== null && !own && !acts.dm && author.messaging
+  const menu = reacts || edits || deletes || writesTo
+  if (!thread && !reacts && !menu) return null
+  const mine = message.reactions.filter(({ mine }) => mine).map(({ emoji }) => emoji)
+  return (
+    <div
+      className="absolute top-1 right-3 z-10 flex items-center gap-0.5 rounded-control border border-line bg-paper p-0.5 opacity-0 shadow-sm group-hover:opacity-100 focus-within:opacity-100 has-[details[open]]:opacity-100 pointer-coarse:static pointer-coarse:float-right pointer-coarse:-mt-1 pointer-coarse:-mr-2 pointer-coarse:-mb-2 pointer-coarse:ml-2 pointer-coarse:rounded-none pointer-coarse:border-0 pointer-coarse:bg-transparent pointer-coarse:p-0 pointer-coarse:opacity-100 pointer-coarse:shadow-none"
+      data-testid="message-actions"
+    >
+      {reacts && <AddReaction message={message.id} mine={mine} back={acts.here} />}
+      {thread && (
+        <Link
+          href={thread}
+          scroll={false}
+          prefetch={false}
+          className="flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[14px] font-bold hover:bg-paper-2 pointer-coarse:font-semibold pointer-coarse:text-muted"
+          data-testid="reply"
+        >
+          <Icon name="threads" className="text-blue pointer-coarse:hidden" /> Reply
+        </Link>
+      )}
+      {menu && (
+        <MessageMenu>
+          {reacts && (
+            <form
+              action={react}
+              className="flex justify-between gap-0.5 border-b border-line px-2 pb-2"
+              data-testid="quick-reactions"
+            >
+              <input type="hidden" name="message" value={message.id} />
+              <input type="hidden" name="back" value={acts.here} />
+              {QUICK_REACTIONS.map((emoji) => (
+                <button
+                  key={emoji}
+                  name={mine.includes(emoji) ? 'drop' : 'add'}
+                  value={emoji}
+                  className={`grid size-9 cursor-pointer place-items-center rounded-control text-xl hover:bg-paper-2 ${mine.includes(emoji) ? 'bg-blue-tint' : ''}`}
+                  aria-label={`React ${emoji}`}
+                  aria-pressed={mine.includes(emoji)}
+                  data-testid="quick-reaction"
+                >
+                  {emoji}
+                </button>
+              ))}
+              <AddReaction message={message.id} mine={mine} back={acts.here} more />
+            </form>
+          )}
+          {edits && (
+            <Link
+              href={editPath(acts.here, message.id)}
+              replace
+              scroll={false}
+              prefetch={false}
+              role="menuitem"
+              className={MENU_ITEM}
+              data-testid="edit"
+            >
+              <Icon name="pencil" className="text-blue" /> Edit
+            </Link>
+          )}
+          {deletes && (
+            <form action={remove} data-testid="delete-form">
+              <input type="hidden" name="message" value={message.id} />
+              <input type="hidden" name="back" value={acts.here} />
+              <button role="menuitem" className={`${MENU_ITEM} text-red`} data-testid="delete">
+                <Icon name="trash" /> Delete
+              </button>
+            </form>
+          )}
+          {writesTo && (
+            <Link
+              href={dmPath(author.id)}
+              prefetch={false}
+              role="menuitem"
+              className={MENU_ITEM}
+              data-testid="message-author"
+            >
+              <Icon name="message" className="text-blue" /> Message {firstNameOf(author.name)}
+            </Link>
+          )}
+        </MessageMenu>
+      )}
+    </div>
+  )
+}
+
+/**
+ * A DM's card (M 10; the prototype's AboutCard, screens 11, 15 and 26): the team or project it
+ * asks about, "Question about" and its name, which opens its page where it opens for the
+ * reader; or the feedback an admin answers, with its kind and its day, by the reader's clock
+ * (`now`, of the page, gives a day of another year its year), and what it says.
+ */
+function CardView({ card, now, zone }: { card: Card; now: Date | null; zone: string }) {
+  if (card.kind === 'group') {
+    const { group } = card
+    return (
+      <div
+        className="my-1.5 flex max-w-[420px] items-center gap-3 panel px-3.5 py-3 text-left"
+        data-testid="question-card"
+      >
+        <GroupMark team={isTeam(group.kind)} size={34} />
+        <div className="min-w-0">
+          <p className="text-[13px] font-bold text-muted">Question about</p>
+          {card.opens ? (
+            <Link
+              href={groupPath(group)}
+              prefetch={false}
+              className="font-extrabold hover:underline"
+            >
+              {group.name}
+            </Link>
+          ) : (
+            <span className="font-extrabold">{group.name}</span>
+          )}
+        </div>
+      </div>
+    )
+  }
+  const day = eventDayLabel(dayIn(card.at, zone), dayIn(now ?? new Date(), zone))
+  return (
+    <div className="my-1.5 max-w-[420px] panel px-3.5 py-3 text-left" data-testid="feedback-card">
+      <p className="text-[13px] font-bold text-muted">
+        Feedback · {card.feedback ? `${FEEDBACK_KINDS[card.feedback]} · ` : ''}
+        {day}
+      </p>
+      <p className="mt-1.5 line-clamp-4 border-l-4 border-line pl-3 text-[15px] whitespace-pre-line">
+        {card.text}
+      </p>
     </div>
   )
 }

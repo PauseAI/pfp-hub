@@ -1,7 +1,11 @@
+import { firstNameOf, webLink } from './format'
 import { markdown } from './text'
 
-// Messages (the vault's project ",implement messaging in the hub"): what the box to write in
-// may hold. A message is plain text, as long as it is (CLAUDE.md, Layout, the forms).
+// Messages (the vault's project ",implement messaging in the hub", whose Spec is "M N" here): what
+// the box to write in may hold, and what a message's text holds besides its words: links, and
+// mentions of the channel's people (M 9) and `@channel` (M 4.3). A message is plain text, as long
+// as it is (CLAUDE.md, Layout, the forms), stored as it was typed: who it mentions is stored beside
+// it, fixed when it is sent (data/messages.ts), and a page finds the words again in the text.
 
 /**
  * What the box held, as a message: as it was typed, its line breaks and its spaces with it,
@@ -22,4 +26,185 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export function readKey(value: unknown): string {
   const key = typeof value === 'string' ? value.toLowerCase() : ''
   return UUID.test(key) ? key : crypto.randomUUID()
+}
+
+/** Whether a value is an id as the box makes one, or a row of the hub has (a UUID). */
+export function isId(value: string): boolean {
+  return UUID.test(value)
+}
+
+/**
+ * The six reactions a message's menu offers at once (the prototype's Uncertain choice 31); the
+ * picker has all of lib/emoji.ts, which only the server and an open picker load.
+ */
+export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '🙏', '👀'] as const
+
+/** One of a channel's people, whom a message there may mention (M 4.1, 9). */
+export type Mentionable = { id: string; name: string }
+
+/** How many of a text's @ are read for a mention, at most: a text of a million @ costs no more. */
+const AT_MOST = 50
+
+/** A letter, a mark or a digit: what continues a word, so that "@Dana" is not "@Danae". */
+const WORDLY = /[\p{L}\p{M}\p{N}_]/u
+
+/** The places of a text's @ that begin a word (not "laura@example.org"), the first `AT_MOST`. */
+function atsOf(text: string): number[] {
+  const ats: number[] = []
+  for (
+    let at = text.indexOf('@');
+    at !== -1 && ats.length < AT_MOST;
+    at = text.indexOf('@', at + 1)
+  ) {
+    if (at === 0 || !WORDLY.test(text[at - 1])) ats.push(at)
+  }
+  return ats
+}
+
+/** Whether `name` (lower case) stands right after the @ at `at`, as a whole word. */
+function standsAt(text: string, lower: string, at: number, name: string): boolean {
+  const end = at + 1 + name.length
+  return lower.startsWith(name, at + 1) && (end >= text.length || !WORDLY.test(text[end]))
+}
+
+/** `@channel`, as a whole word: what reaches everyone in a channel (M 4.3). */
+const CHANNEL = 'channel'
+
+/** Whether a text says `@channel` (M 4.3), which counts only from whoever manages the group. */
+export function saysChannel(text: string): boolean {
+  const lower = text.toLowerCase()
+  return atsOf(text).some((at) => standsAt(text, lower, at, CHANNEL))
+}
+
+/** A person's names as a mention writes them, the longest first: their full name, their first. */
+function namesOf(name: string): string[] {
+  const full = name.trim().replace(/\s+/g, ' ').toLowerCase()
+  const first = firstNameOf(full)
+  return first && first !== full ? [full, first] : [full]
+}
+
+/**
+ * M 9: whom a text mentions of `people`: an @ that begins a word and a name that only one of
+ * them has, their full name or their first, whatever the case, the longest that fits ("@Dana
+ * Ruiz" where two are called Dana); and of `picked`, the people the box's suggestions put in,
+ * where the text still says @ and one of their names, which tells two of the same name apart.
+ * Nobody else: not whoever is not among `people`, not `@channel` (`saysChannel`).
+ */
+export function mentionsIn(text: string, people: Mentionable[], picked: string[] = []): string[] {
+  const ats = atsOf(text)
+  if (ats.length === 0) return []
+  const lower = text.toLowerCase()
+  const whose = new Map<string, Set<string>>()
+  for (const person of people) {
+    for (const name of namesOf(person.name)) {
+      if (name === CHANNEL) continue
+      whose.set(name, (whose.get(name) ?? new Set()).add(person.id))
+    }
+  }
+  // Longest first, so that a full name wins over the first name inside it.
+  const names = [...whose.keys()].sort((a, b) => b.length - a.length)
+  const found = new Set<string>()
+  for (const at of ats) {
+    const name = names.find((each) => standsAt(text, lower, at, each))
+    const ids = name === undefined ? undefined : whose.get(name)
+    if (ids?.size === 1) found.add([...ids][0])
+  }
+  for (const id of picked) {
+    const person = people.find((each) => each.id === id)
+    if (
+      person &&
+      ats.some((at) => namesOf(person.name).some((name) => standsAt(text, lower, at, name)))
+    ) {
+      found.add(id)
+    }
+  }
+  return [...found]
+}
+
+/**
+ * What a page shows of a message's text, piece by piece (the prototype's `RichText`): its words
+ * as they were typed; a link, of http and https alone, which shows its host and path; and a
+ * mention, `@` and the name of one of `mentioned`, the people it mentions, or `@channel` where
+ * it says that to everyone (M 4.3).
+ */
+export type Part =
+  | { kind: 'text'; text: string }
+  | { kind: 'link'; text: string; href: string }
+  | { kind: 'mention'; text: string }
+
+// A link in plain text: http or https, up to the next space; what closes a sentence after it is
+// no part of it (`trimmed`).
+const LINK = /https?:\/\/[^\s<>"]+/gi
+const CLOSING = /[.,;:!?'’"”)\]}]+$/
+
+/** A link without what closes the sentence around it: "(see https://x.org/a)." gives https://x.org/a. */
+function trimmed(link: string): string {
+  const end = CLOSING.exec(link)
+  if (!end) return link
+  let kept = link.slice(0, end.index)
+  // A closing bracket that the link itself opened stays: https://en.wikipedia.org/wiki/X_(Y).
+  for (const char of end[0]) {
+    const opening = { ')': '(', ']': '[', '}': '{' }[char]
+    const opens = opening ? kept.split(opening).length - 1 : 0
+    const closes = opening ? kept.split(char).length - 1 : 0
+    if (!opening || opens <= closes) break
+    kept += char
+  }
+  return kept
+}
+
+/** What a link shows: its host and path, a Google document's host alone (the prototype's). */
+function linkText(href: string): string {
+  const link = webLink(href)
+  return link ? link.text.replace(/^(docs\.google\.com)\/.*/, '$1/…') : href
+}
+
+export function partsOf(text: string, mentioned: string[], atChannel: boolean): Part[] {
+  const spans: { start: number; end: number; part: Part }[] = []
+  for (const match of text.matchAll(LINK)) {
+    const link = trimmed(match[0])
+    const web = webLink(link)
+    if (!web) continue
+    spans.push({
+      start: match.index,
+      end: match.index + link.length,
+      part: { kind: 'link', text: linkText(web.href), href: web.href },
+    })
+  }
+  const names = [...new Set(mentioned.flatMap(namesOf)), ...(atChannel ? [CHANNEL] : [])].sort(
+    (a, b) => b.length - a.length,
+  )
+  if (names.length > 0) {
+    const lower = text.toLowerCase()
+    for (const at of atsOf(text)) {
+      if (spans.some(({ start, end }) => at >= start && at < end)) continue
+      const name = names.find((each) => standsAt(text, lower, at, each))
+      if (!name) continue
+      const end = at + 1 + name.length
+      spans.push({ start: at, end, part: { kind: 'mention', text: text.slice(at, end) } })
+    }
+  }
+  spans.sort((a, b) => a.start - b.start)
+  const parts: Part[] = []
+  let at = 0
+  for (const { start, end, part } of spans) {
+    if (start > at) parts.push({ kind: 'text', text: text.slice(at, start) })
+    parts.push(part)
+    at = end
+  }
+  if (at < text.length) parts.push({ kind: 'text', text: text.slice(at) })
+  return parts
+}
+
+/**
+ * What the box puts in for a person picked from its suggestions (M 9): their first name, where
+ * nobody else of `people` has it, else their full name, so that the text says whom it means.
+ */
+export function mentionText(person: Mentionable, people: Mentionable[]): string {
+  const first = firstNameOf(person.name)
+  const shared = people.some(
+    (other) =>
+      other.id !== person.id && firstNameOf(other.name).toLowerCase() === first.toLowerCase(),
+  )
+  return shared ? person.name.trim().replace(/\s+/g, ' ') : first
 }

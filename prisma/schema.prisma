@@ -196,6 +196,9 @@ model User {
   threadReads      ThreadRead[]
   /// The hub's lines that name them (M 11): that they joined, that they marked a task done.
   linesAbout       Message[]      @relation("LineAbout")
+  /// The messages that mention them (M 9) and their reactions (the prototype's Spec 10).
+  mentions         Mention[]
+  reactions        Reaction[]
 
   @@map("users")
 }
@@ -353,6 +356,8 @@ model Group {
   directLinks  DirectLink[]
   /// Of a team or a project: its channel, once something was written in it (`Conversation`).
   conversation Conversation?
+  /// The DMs' messages that ask about it ("Question about": M 10).
+  askedAbout   Message[]     @relation("AboutGroup")
 
   @@index([teamId])
   @@map("groups")
@@ -636,6 +641,8 @@ model Feedback {
   /// before, and once that admin's account is deleted.
   resolvedById String?       @map("resolved_by_id")
   resolvedBy   User?         @relation("FeedbackResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  /// The DM's message of an admin that answers it ("Reply in a DM": M 10).
+  answers      Message[]     @relation("AboutFeedback")
 
   @@index([userId, createdAt])
   @@map("feedback")
@@ -731,37 +738,52 @@ model MessagingSwitch {
 /// while somebody else had answered it in its thread: it stands as "Message deleted", and its
 /// replies stay (M 2.5, 6; the trigger `keep_answered` of the migration `threads_and_lines`).
 model Message {
-  id             String       @id @default(uuid())
-  conversationId String       @map("conversation_id")
-  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  authorId       String?      @map("author_id")
-  author         User?        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  id              String       @id @default(uuid())
+  conversationId  String       @map("conversation_id")
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  authorId        String?      @map("author_id")
+  author          User?        @relation(fields: [authorId], references: [id], onDelete: Cascade)
   /// What it says; of the hub's line that a task was done, the task's title as it was then.
-  text           String
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  text            String
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   /// Of a reply in a channel: the thread's first message, which it answers. A DM has no threads.
-  threadId       String?      @map("thread_id")
-  thread         Message?     @relation("Thread", fields: [threadId], references: [id], onDelete: Cascade)
-  replies        Message[]    @relation("Thread")
+  threadId        String?      @map("thread_id")
+  thread          Message?     @relation("Thread", fields: [threadId], references: [id], onDelete: Cascade)
+  replies         Message[]    @relation("Thread")
   /// A reply that was also sent to the channel ("Also send to"), where it stands as well.
-  alsoInChannel  Boolean      @default(false) @map("also_in_channel")
+  alsoInChannel   Boolean      @default(false) @map("also_in_channel")
   /// Of a thread's first message: the task whose discussion the thread is, one at most (M 8); of
   /// the hub's line that a task was done, that task. None once the task is removed: its thread
   /// stays, as a plain one.
-  taskId         String?      @map("task_id")
-  task           Task?        @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  taskId          String?      @map("task_id")
+  task            Task?        @relation(fields: [taskId], references: [id], onDelete: SetNull)
   /// The hub's own line (M 11), which nobody wrote.
-  line           HubLine?
+  line            HubLine?
   /// Whom the hub's line names: who joined, who marked the task done. It goes with them (M 6).
-  personId       String?      @map("person_id")
-  person         User?        @relation("LineAbout", fields: [personId], references: [id], onDelete: Cascade)
-  threadReads    ThreadRead[]
+  personId        String?      @map("person_id")
+  person          User?        @relation("LineAbout", fields: [personId], references: [id], onDelete: Cascade)
+  /// When its author last changed its text (the prototype's Spec 10): "(edited)".
+  editedAt        DateTime?    @map("edited_at") @db.Timestamptz(3)
+  /// It says `@channel`, from whoever manages the channel's group, which reaches everyone in it
+  /// (M 4.3); from anybody else it is plain text, and this is false. Fixed when it is sent (M 9).
+  atChannel       Boolean      @default(false) @map("at_channel")
+  /// Of a DM's message, its card (M 10): the team or project it asks about ("Ask a question"),
+  /// or the feedback an admin answers in a DM ("Reply in a DM"). None once that is gone.
+  aboutGroupId    String?      @map("about_group_id")
+  aboutGroup      Group?       @relation("AboutGroup", fields: [aboutGroupId], references: [id], onDelete: SetNull)
+  aboutFeedbackId String?      @map("about_feedback_id")
+  aboutFeedback   Feedback?    @relation("AboutFeedback", fields: [aboutFeedbackId], references: [id], onDelete: SetNull)
+  threadReads     ThreadRead[]
+  mentions        Mention[]
+  reactions       Reaction[]
 
   @@index([conversationId, createdAt])
   @@index([authorId, createdAt])
   @@index([threadId, createdAt])
   @@index([taskId])
   @@index([personId])
+  @@index([aboutGroupId])
+  @@index([aboutFeedbackId])
   @@map("messages")
 }
 
@@ -789,6 +811,35 @@ model ThreadRead {
   @@id([userId, threadId])
   @@index([threadId])
   @@map("thread_reads")
+}
+
+/// Whom a message of a channel mentions (M 9): one of the channel's people, picked from what the
+/// box offers after an @ or written as @ and a name that only one of them has, fixed when it is
+/// sent; an edit mentions nobody anew. It goes with the message and with the person.
+model Mention {
+  messageId String  @map("message_id")
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String  @map("user_id")
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId])
+  @@map("mentions")
+}
+
+/// A reaction (the prototype's Spec 10): one of the standard emoji (lib/emoji.ts) that a person
+/// put on a message, once each. It goes with the message and with the person.
+model Reaction {
+  messageId String   @map("message_id")
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emoji     String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([messageId, userId, emoji])
+  @@index([userId])
+  @@map("reactions")
 }
 
 /// What changed in the hub, and when: a row for every row that was added, changed or removed

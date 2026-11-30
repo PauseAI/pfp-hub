@@ -13,6 +13,7 @@ import { COMMUNITY_QUESTION } from '@/lib/applications'
 import { dayOfDate, hubToday } from '@/lib/days'
 import { eventDayLabel } from '@/lib/format'
 import { slugOf } from '@/lib/manage'
+import { mentionsIn, saysChannel, type Mentionable } from '@/lib/messages'
 import { INTERESTS } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
 import {
@@ -396,9 +397,10 @@ export async function seed(): Promise<void> {
 
   // The conversations (the vault's project ",implement messaging in the hub", Spec 29): what
   // was written in the channels of teams and projects, each in the order of the world, with its
-  // threads and its tasks' discussions (Spec 8), and the hub's own lines (Spec 11), and in the
-  // DMs (Spec 5); and how far each person has read each, and each thread (Spec 12): up to their
-  // own newest message there, but where `READ` says otherwise.
+  // threads and its tasks' discussions (Spec 8), whom it mentions and its `@channel` as the hub
+  // reads them (Spec 9, 4.3), its reactions, and the hub's own lines (Spec 11), and in the DMs
+  // (Spec 5), with their cards (Spec 10); and how far each person has read each, and each thread
+  // (Spec 12): up to their own newest message there, but where `READ` says otherwise.
   const channels = { ...teams, ...projects }
   const conversations: Record<string, string> = {}
   for (const slug of new Set([...MESSAGES, ...LINES].map((message) => message.in))) {
@@ -414,10 +416,25 @@ export async function seed(): Promise<void> {
         select: { id: true },
       })
     ).id
+  // Who is in a channel (Spec 4.1): of its group's members and its lead, as data/messages.ts
+  // has them, whom a message there mentions by name.
+  const inChannel: Record<string, Mentionable[]> = {}
+  const peopleIn = async (slug: string) =>
+    (inChannel[slug] ??= await prisma.user.findMany({
+      where: {
+        OR: [
+          { memberships: { some: { groupId: channels[slug], status: 'member' } } },
+          { ledGroups: { some: { id: channels[slug] } } },
+        ],
+      },
+      select: { id: true, name: true },
+    }))
   // A thread's first message, by its key: its replies come after it.
   const firsts: Record<string, string> = {}
-  for (const { in: slug, by, at, text, key, task, thread, also } of MESSAGES) {
+  for (const message of MESSAGES) {
+    const { in: slug, by, at, text, key, task, thread, also } = message
     if (thread && !firsts[thread]) throw new Error(`No thread ${thread} before its reply`)
+    const others = (await peopleIn(slug)).filter(({ id }) => id !== people[by])
     const { id } = await prisma.message.create({
       data: {
         conversationId: conversations[slug],
@@ -427,6 +444,19 @@ export async function seed(): Promise<void> {
         threadId: thread && firsts[thread],
         alsoInChannel: also === true,
         taskId: task && (await taskOf(slug, task)),
+        // The world writes it only where its writer manages the group.
+        atChannel: saysChannel(text),
+        mentions: { create: mentionsIn(text, others).map((userId) => ({ userId })) },
+        reactions: {
+          create: Object.entries(message.reactions ?? {}).flatMap(([emoji, who], index) =>
+            who.map((reactor, place) => ({
+              userId: people[reactor],
+              emoji,
+              // In the order of the world, after the message.
+              createdAt: new Date(written(at).getTime() + (index * 10 + place + 1) * 60_000),
+            })),
+          ),
+        },
       },
     })
     if (key) firsts[key] = id
@@ -449,18 +479,34 @@ export async function seed(): Promise<void> {
       .split(' ')
       .map((key) => people[key as PersonKey])
       .sort()
-    const { id } = await prisma.conversation.create({
-      data: {
-        firstId,
-        secondId,
-        messages: {
-          create: DIRECT_MESSAGES.filter(({ by, to }) => pairOf(by, to) === pair).map(
-            ({ by, at, text }) => ({ authorId: people[by], text, createdAt: written(at) }),
-          ),
-        },
-      },
-    })
+    const { id } = await prisma.conversation.create({ data: { firstId, secondId } })
     conversations[pair] = id
+    for (const { by, to, at, text, about, answers } of DIRECT_MESSAGES.filter(
+      (message) => pairOf(message.by, message.to) === pair,
+    )) {
+      // The feedback it answers, sent an hour before, and resolved as it was answered.
+      const feedback =
+        answers &&
+        (await prisma.feedback.create({
+          data: {
+            ...answers,
+            userId: people[to],
+            createdAt: new Date(written(at).getTime() - 3_600_000),
+            resolvedAt: written(at),
+            resolvedById: people[by],
+          },
+        }))
+      await prisma.message.create({
+        data: {
+          conversationId: id,
+          authorId: people[by],
+          text,
+          createdAt: written(at),
+          aboutGroupId: about && channels[about],
+          aboutFeedbackId: feedback?.id,
+        },
+      })
+    }
   }
   const marks = new Map<string, { userId: string; conversationId: string; upTo: Date }>()
   const mark = (key: PersonKey, conversation: string, upTo: Date) =>

@@ -368,6 +368,35 @@ describe('the seed', () => {
     // One message follows its author's own within minutes: it stands without their name.
     const inMovie = MESSAGES.filter((message) => message.in === 'movie-night')
     expect(inMovie.some(({ by }, index) => index > 0 && inMovie[index - 1].by === by)).toBe(true)
+    // Mentions, `@channel` and reactions (Spec 9, 4.3; the prototype's Spec 10): Laura asks Hannah
+    // by name in the Asheville group, and writes `@channel` in Movie night, as Renee does where
+    // she manages; the reactions stand as the world has them.
+    const asheville = await prisma.group.findUniqueOrThrow({ where: { slug: 'asheville' } })
+    const asked = (await getChannel(laura, asheville.id))!.messages.at(-1)!
+    expect(asked).toMatchObject({ mentions: [PEOPLE.hannah.name], atChannel: false })
+    const everyone = await prisma.message.findMany({
+      where: { atChannel: true },
+      select: {
+        author: { select: { email: true } },
+        conversation: { select: { group: { select: { slug: true } } } },
+      },
+    })
+    expect(
+      everyone.map(({ author, conversation }) => [author?.email, conversation.group?.slug]).sort(),
+    ).toEqual([
+      [emailOf('laura'), 'movie-night'],
+      [emailOf('renee'), 'meet-your-representative'],
+    ])
+    const reacted = MESSAGES.filter(({ reactions }) => reactions)
+    expect(await prisma.reaction.count()).toBe(
+      reacted.flatMap(({ reactions }) => Object.values(reactions!).flat()).length,
+    )
+    const film = (await getChannel(laura, movie.id))!.messages.find(({ text }) =>
+      text.startsWith('License is done'),
+    )
+    expect(film?.reactions).toEqual([
+      { emoji: '🙏', count: 2, mine: true, who: [PEOPLE.laura.name, PEOPLE.priya.name] },
+    ])
   })
 
   it('has the prototype’s direct messages, and something unread of each kind for Hannah, its Dana', async () => {
@@ -385,6 +414,13 @@ describe('the seed', () => {
     expect(await getDm(await person('curtis'), (await person('hannah')).id)).toMatchObject({
       messages: [],
     })
+    // Their cards (Spec 10): Isaac asks Laura about Movie night, and Renee answered Hannah's
+    // question, the prototype's Dana's, in a DM.
+    const isaac = await getDm(await person('laura'), (await person('isaac')).id)
+    expect(isaac?.messages[0].card).toMatchObject({ kind: 'group', group: { name: 'Movie night' } })
+    const answered = await getDm(await person('hannah'), (await person('renee')).id)
+    expect(answered?.messages[0].card).toMatchObject({ kind: 'feedback', feedback: 'question' })
+    expect(answered?.messages.slice(1).map(({ card }) => card)).toEqual([null])
     const hannah = (await listConversations(await person('hannah')))!
     const unread = Object.fromEntries(
       [...hannah.teams, ...hannah.projects, ...hannah.dms].map(({ name, unread }) => [
@@ -412,20 +448,25 @@ describe('the seed', () => {
     ])
   })
 
-  it('has feedback of every kind, one resolved, and the announcement of something still ahead', async () => {
+  it('has feedback of every kind, two resolved, and the announcement of something still ahead', async () => {
     await seed()
-    const feedback = await prisma.feedback.findMany({ include: { user: true, resolvedBy: true } })
+    const feedback = await prisma.feedback.findMany({
+      include: { user: true, resolvedBy: true },
+      orderBy: { createdAt: 'desc' },
+    })
     expect(new Set(feedback.map(({ kind }) => kind))).toEqual(
       new Set(['question', 'problem', 'other', null]),
     )
-    // Of every kind among what is open; and one an admin resolved (rule 18).
+    // Of every kind among what is open; and two an admin resolved (rule 18), one of them by
+    // answering it in a DM (the messaging prototype's Uncertain choice 36).
     const open = feedback.filter(({ resolvedAt }) => !resolvedAt)
     expect(new Set(open.map(({ kind }) => kind)).size).toBe(4)
     expect(feedback.filter(({ resolvedAt }) => resolvedAt)).toMatchObject([
       { resolvedBy: { isAdmin: true } },
+      { resolvedBy: { isAdmin: true }, user: { email: emailOf('hannah') } },
     ])
     // From someone whose application waits: the button is theirs too (Spec 6).
-    expect(feedback.find(({ kind }) => kind === 'question')?.user.standing).toBe('applied')
+    expect(open.find(({ kind }) => kind === 'question')?.user.standing).toBe('applied')
     const announcement = await prisma.announcement.findUniqueOrThrow({ where: { id: 1 } })
     expect(announcement.lastDay.getTime()).toBeGreaterThan(Date.now())
     expect(announcement.text).toMatch(/^Workshop \w{3}, \w{3} \d+, 8 pm ET: /)

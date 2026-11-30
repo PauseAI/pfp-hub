@@ -48,12 +48,12 @@ async function main() {
   console.log(`${dryRun ? 'Would delete' : 'Deleting'} ${email}:`)
   if (person) {
     const { memberships, stepProgress, sessions, signInLinks, feedback, messages } = person.rows
-    const { directMessages, readMarks, hubLines } = person.rows
+    const { directMessages, readMarks, hubLines, reactions, mentions } = person.rows
     console.log(
       `  hub: the person, ${memberships} applications and memberships, ${stepProgress} steps done, ` +
         `${feedback} feedback, ${messages} messages, ${directMessages} direct messages whole, ` +
-        `${readMarks} read marks, ${hubLines} of the hub's lines about them, ${sessions} sessions, ` +
-        `${signInLinks} sign-in links`,
+        `${readMarks} read marks, ${reactions} reactions, ${mentions} mentions of them, ` +
+        `${hubLines} of the hub's lines about them, ${sessions} sessions, ${signInLinks} sign-in links`,
     )
   } else {
     console.log('  hub: nobody with this address')
