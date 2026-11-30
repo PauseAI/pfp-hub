@@ -305,6 +305,9 @@ def checks(w, state, path):
             "What relevant experience do you have? (optional)"
         )
         expect(w.page.locator("[data-testid=experience][required]")).to_have_count(0)
+        # How they heard about us needs an answer (Simon, 2026-11-30), and "I don’t remember" is one.
+        expect(w.page.locator("fieldset:has([data-testid=heard]) > legend")).to_have_text("How did you hear about us?")
+        expect(w.tid("heard").locator("label").last).to_have_text("I don’t remember")
     if path == "/me/delete":
         # Spec 6: deleting one's account keeps one on the newsletter, which has its own way out.
         expect(w.tid("delete-newsletter")).to_contain_text("You stay on our newsletter")
@@ -2596,7 +2599,7 @@ def story(browser, width, options, shots, errors, emails):
     new.tid("hours").get_by_text("2–5 hours").click()
     new.tid("event").get_by_text("Yes").click()
     new.page.locator("input[name=which-event]").fill("The march in Tulsa")
-    # How she heard about us, optional (2026-11-30): "Other" opens a line, which comes back with the form too.
+    # How she heard about us (2026-11-30): "Other" opens a line, which comes back with the form too.
     expect(new.page.locator("input[name=heard-other]")).to_be_hidden()
     new.tid("heard").get_by_text("Other", exact=True).click()
     new.page.locator("input[name=heard-other]").fill("A flyer at the library")
