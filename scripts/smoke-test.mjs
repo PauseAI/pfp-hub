@@ -472,8 +472,10 @@ async function main() {
 
   console.log('Manage')
   check(
-    'a volunteer has no way to add to the hub',
-    !home.html.includes('Add to the hub') && (await page('/manage')).status === 404,
+    'a volunteer has no way to add to the hub, nor a team',
+    !home.html.includes('Add to the hub') &&
+      (await page('/manage')).status === 404 &&
+      !(await page('/teams')).html.includes('/manage?kind='),
   )
   // An admin creates a project as anyone does, with "Create a project": a quest that anybody
   // joins, shared with only the people they invite (the list "Share with", whose first option
@@ -498,12 +500,14 @@ async function main() {
     sql(`update users set is_admin = ${is} where email = 'smoke@example.com' returning is_admin`)
   asAdmin(true)
   const addPage = await page('/manage')
+  const teamsPage = await page('/teams')
   check(
-    'an admin has "Add to the hub": a national team and a local group, each opening its form',
-    addPage.status === 200 &&
-      addPage.html.includes('href="/manage?kind=national_team"') &&
-      addPage.html.includes('href="/manage?kind=local_group"') &&
-      !addPage.html.includes('kind=quest') &&
+    'an admin has a national team and a local group beside the title of Teams, each opening its form, and "Add to the hub" on Projects',
+    teamsPage.status === 200 &&
+      teamsPage.html.includes('href="/manage?kind=national_team"') &&
+      teamsPage.html.includes('href="/manage?kind=local_group"') &&
+      addPage.status === 200 &&
+      !addPage.html.includes('/manage?kind=') &&
       (await page('/projects')).html.includes('Add to the hub'),
   )
   const newForm = await page('/manage?kind=national_team')
@@ -553,6 +557,22 @@ async function main() {
     'a team that goes takes its roles with it',
     sql('select (select count(*) from roles), (select count(*) from role_holders)') === '0|0',
   )
+  // A local group without a lead: forming, with nobody in it (since 2026-11-30).
+  const local = formOf((await page('/manage?kind=local_group')).html, 'new-form')
+  local.set('name', 'Austin for a Pause')
+  local.set('place', 'Austin, TX')
+  local.set('zip', '78701')
+  const forming = await post('/manage?kind=local_group', local, { cookie })
+  check(
+    'Create adds a local group without a lead as a forming one that nobody is in, and opens its page',
+    forming.status === 303 &&
+      forming.headers.get('location') === '/teams/austin-for-a-pause' &&
+      sql(
+        "select g.kind, g.by_application, g.lead_id is null, g.zip, (select count(*) from memberships m where m.group_id = g.id) from groups g where g.slug = 'austin-for-a-pause'",
+      ) === 'local_community|f|t|78701|0',
+    forming.headers.get('location'),
+  )
+  sql("delete from groups where slug = 'austin-for-a-pause'")
   const contentForm = await page('/manage/social-media')
   const content = formOf(contentForm.html, 'manage-form')
   content.set('name', 'Social media')

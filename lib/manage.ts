@@ -466,13 +466,15 @@ export function changed<Read extends object>(read: Read, form: FormData): Partia
 }
 
 /**
- * The kinds "Add to the hub" offers, in its order (the project ",create hub v2", Spec 18): a
- * national team and a local group. A project is created by "Create a project", like anyone's,
- * and listed in its Manage; a local community (a forming local group) by "Create your local group".
+ * The kinds of team an admin adds, in their order beside the title of Teams (the project
+ * ",create hub v2", Spec 18; there since 2026-11-30, before on "Add to the hub"): a national
+ * team and a local group, which is forming where its form names no lead who has signed up
+ * (`addGroup` in data/manage.ts). A project is created by "Create a project", like anyone's,
+ * and listed in its Manage; a volunteer's local community by "Create your local group".
  */
 export const KINDS: readonly GroupKind[] = ['national_team', 'local_group']
 
-/** The kind of what is added, as "Add to the hub" and its form name it; null for anything else. */
+/** The kind of what is added, as Teams and its form name it; null for anything else. */
 export function readKind(value: unknown): GroupKind | null {
   const kind = oneLine(value) as GroupKind
   return KINDS.includes(kind) ? kind : null
@@ -491,7 +493,7 @@ export function added(kind: GroupKind, open = false): Added {
   return { kind, byApplication, enrolls: null }
 }
 
-/** What a form of "Add to the hub" adds. */
+/** What a form that adds a team adds. */
 export function addedBy(form: FormData): Added | null {
   const kind = readKind(form.get('kind'))
   return kind && added(kind)

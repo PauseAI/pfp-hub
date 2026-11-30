@@ -1269,6 +1269,16 @@ def teams_checks(w, state, path):
             expect(w.tid("national")).to_have_count(0)
         if state == "creator":
             expect(w.tid("yours").get_by_test_id("card-boise")).to_contain_text("Boise, ID")
+        # Beside the title, for admins alone, the forms that add a team (since 2026-11-30; before, on "Add to the hub").
+        kinds = ("national_team", "local_group")
+        if state == "admin":
+            for kind, label in zip(kinds, ("New national team", "New local group")):
+                button = w.tid("page-head").get_by_test_id(f"add-{kind}")
+                expect(button).to_have_attribute("href", f"/manage?kind={kind}")
+                expect(button).to_have_text(label)
+        else:
+            for kind in kinds:
+                expect(w.tid(f"add-{kind}")).to_have_count(0)
     if path == "/teams/local":
         # Every local group, forming or established, nearest first, with its status and its miles.
         expect(w.tid("page-head")).to_contain_text("All local groups")
@@ -1532,12 +1542,11 @@ def manage_checks(w, state, path):
         for absent in ("accept", "reject", "undo-request"):
             expect(w.tid(absent)).to_have_count(0)
     if state == "admin" and path == "/manage":
-        # Spec 18: a national team, a local group, a direct link; the announcement stays. And the quests nobody
-        # joins; the templates stand on Resources (the project ",get protest project template live on the hub",
-        # Spec 14).
-        for kind in ("national_team", "local_group"):
-            expect(w.tid(f"add-{kind}")).to_have_attribute("href", f"/manage?kind={kind}")
-        expect(w.tid("add-quest")).to_have_count(0)
+        # Spec 18: a direct link; the announcement stays. And the quests nobody joins; the templates stand on
+        # Resources (the project ",get protest project template live on the hub", Spec 14), and the team forms
+        # beside the title of Teams (since 2026-11-30).
+        for kind in ("national_team", "local_group", "quest"):
+            expect(w.tid(f"add-{kind}")).to_have_count(0)
         expect(w.tid("direct-links-link")).to_be_visible()
         expect(w.tid("announcement-link")).to_be_visible()
         expect(w.tid("templates")).to_have_count(0)
@@ -1545,14 +1554,23 @@ def manage_checks(w, state, path):
             ["Get started", "Getting started with local organizing"]
         )
     if state == "admin" and path == "/manage?kind=local_group":
-        # Spec 15, 18: a local group is added established, for whoever will lead it.
-        expect(w.tid("page-head").get_by_test_id("status")).to_have_text("Established")
-        expect(w.page.locator("input[name=leadEmail]")).to_have_value("renee@seed.example")
+        # Spec 15, 18: a local group is added established, for whoever will lead it, and without a lead forming
+        # (since 2026-11-30): the lead is optional, and empty, and its line says so.
+        expect(w.tid("page-head").locator("h1")).to_have_text("New local group")
+        expect(w.tid("back")).to_have_attribute("href", "/teams")
+        expect(w.tid("page-head").get_by_test_id("status")).to_have_count(0)
+        lead = w.page.locator("[data-field=leadEmail]")
+        expect(lead.locator("label")).to_contain_text("(optional)")
+        expect(lead).to_contain_text("With a lead it is an established group, without one a forming group.")
+        expect(lead.locator("input")).to_have_value("")
+        expect(lead.locator("input")).not_to_have_attribute("required", "")
         expect(w.page.locator("input[name=zip]")).to_be_visible()
         expect(w.page.locator("input[name=commitment]")).to_have_count(0)
         # Spec 17.3: a local group gets no Discord channel, also where Discord is on.
         expect(w.page.locator("input[name=discordChannel]")).to_have_count(0)
     if state == "admin" and path == "/manage?kind=national_team":
+        expect(w.page.locator("input[name=leadEmail]")).to_have_value("renee@seed.example")
+        expect(w.page.locator("input[name=leadEmail]")).to_have_attribute("required", "")
         expect(w.page.locator("input[name=zip]")).to_have_count(0)
         expect(w.page.locator("textarea[name=questions]")).to_be_visible()
     if state == "admin" and path == "/manage/talk-to-friends":
@@ -3914,8 +3932,9 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("become-group")).to_have_count(0)
     expect(admin.page.get_by_text("Curtis leads us now.")).to_be_visible()
 
-    # Spec 18: "Add to the hub" adds a national team, and a local group for whoever will lead it.
-    admin.goto("/manage")
+    # Spec 18: beside the title of Teams (since 2026-11-30), an admin adds a national team, a local group for whoever
+    # will lead it, and one without a lead, which is forming, anywhere, with nobody in it.
+    admin.goto("/teams")
     admin.tid("add-national_team").click()
     admin.page.locator("input[name=name]").fill("Lobbying team")
     admin.page.locator("textarea[name=description]").fill("We help volunteers meet their members of Congress.")
@@ -3925,7 +3944,7 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.page).to_have_url(URL + "/teams/lobbying-team")
     expect(admin.tid("page-head")).to_contain_text("National team")
     expect(admin.tid("lead")).to_have_text("Rob Mancini")
-    admin.goto("/manage")
+    admin.goto("/teams")
     admin.tid("add-local_group").click()
     admin.page.locator("input[name=name]").fill("Charlotte for a Pause")
     admin.page.locator("input[name=place]").fill("Charlotte, NC")
@@ -3936,8 +3955,35 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("page-head").get_by_test_id("status")).to_have_text("Established")
     expect(admin.tid("lead")).to_have_text("Darnell Whitaker")
     expect(admin.tid("place")).to_contain_text("Charlotte, NC")
+    admin.goto("/teams")
+    admin.tid("add-local_group").click()
+    admin.page.locator("input[name=name]").fill("Austin for a Pause")
+    admin.page.locator("input[name=place]").fill("Austin, TX")
+    admin.page.locator("input[name=zip]").fill("78701")
+    admin.shot("manage-admin-add-local-group")
+    admin.tid("create").click()
+    expect(admin.page).to_have_url(URL + "/teams/austin-for-a-pause")
+    expect(admin.tid("page-head").get_by_test_id("status")).to_have_text("Forming")
+    expect(admin.tid("lead")).to_have_count(0)
+    expect(admin.tid("size")).to_have_text("0 members")
+    expect(admin.tid("members").get_by_test_id("no-members")).to_have_text("No members yet.")
+    expect(admin.tid("place")).to_contain_text("Austin, TX")
+    expect(admin.tid("join")).to_be_visible()
+    # A lead nobody has signed up as: forming all the same, and its Manage says so.
+    admin.goto("/teams")
+    admin.tid("add-local_group").click()
+    admin.page.locator("input[name=name]").fill("El Paso for a Pause")
+    admin.page.locator("input[name=place]").fill("El Paso, TX")
+    admin.page.locator("input[name=zip]").fill("79901")
+    admin.page.locator("input[name=leadEmail]").fill("nobody@seed.example")
+    admin.tid("create").click()
+    expect(admin.page).to_have_url(re.compile(re.escape(URL + "/manage/el-paso-for-a-pause?error=new-lead")))
+    expect(admin.tid("notice")).to_have_text(
+        "Nobody has signed up with the lead’s email you gave: the group is forming until you make one of its members lead."
+    )
     admin.goto("/teams/local")
-    expect(admin.tid("card-charlotte-for-a-pause")).to_be_visible()
+    for slug in ("charlotte-for-a-pause", "austin-for-a-pause", "el-paso-for-a-pause"):
+        expect(admin.tid(f"card-{slug}")).to_be_visible()
 
     # Rule 51 (since 2026-11-29): an admin adds someone who is in the hub to a team, found by name, a team member at
     # once, also where others apply. "Add a member" is a button of Manage's form, which it saves first.
