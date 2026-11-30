@@ -2,7 +2,6 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { createProject, createTemplate } from '@/app/projects/actions'
 import type { Template } from '@/data/projects'
-import { openLabel } from '@/lib/format'
 import type { Kept } from '@/lib/kept'
 import { SHARE } from '@/lib/projects'
 import { Choice, FormActions, NOT_BLANK, Refused, TextArea, TextField } from './form'
@@ -21,7 +20,6 @@ type TeamChoice = { slug: string; name: string }
 export const PROJECT_TEXTS = {
   name: 'Name',
   description: 'Description',
-  questions: 'Questions for applicants, one per line',
 }
 
 /**
@@ -30,9 +28,10 @@ export const PROJECT_TEXTS = {
  * (components/template-picker.tsx), each template named with its kind: picking one fills in the
  * form, and names right below the list the template's line, and the steps or tasks and the
  * resources it brings along; its kind is the template's. `picked` is picked from the start:
- * "Use this template" on its page. Whoever picks "By application" can set the questions an
- * applicant answers. Its last field says who it is shared with (`Share`). `back` is where
- * Cancel leads. One that was not saved comes back as it was sent (`kept`, lib/kept.ts).
+ * "Use this template" on its page. Its last field says who it is shared with (`Share`), which
+ * says how it is joined too: it asks nothing of that (data/rules.ts, rule 63; since
+ * 2026-11-30, when its "Joining" went). `back` is where Cancel leads. One that was not saved
+ * comes back as it was sent (`kept`, lib/kept.ts).
  */
 export function ProjectForm({
   templates,
@@ -76,17 +75,6 @@ export function ProjectForm({
         />
       )}
       <Start template={start} kept={kept} />
-      <JoiningChoice byApplication={false} kept={kept}>
-        <TextArea
-          name="questions"
-          label={PROJECT_TEXTS.questions}
-          defaultValue=""
-          kept={kept}
-          optional
-          rows={3}
-          testId="questions"
-        />
-      </JoiningChoice>
       <Share teams={teams} team={team} kept={kept} />
       <FormActions>
         <button className={button.primary} data-testid="create">
@@ -97,39 +85,6 @@ export function ProjectForm({
         </Link>
       </FormActions>
     </form>
-  )
-}
-
-/**
- * How a project is joined (`join`, lib/projects.ts: `readJoining`): "Anyone can join" or "By
- * application", below which the questions an applicant answers show while it is picked (the
- * form's own field: `children`). In "Create a project", and in a project's Manage (rule 63;
- * since 2026-11-30), where "Anyone can join" says how many applications wait (`waiting`),
- * which picking it accepts.
- */
-export function JoiningChoice({
-  byApplication,
-  waiting = 0,
-  kept,
-  children,
-}: {
-  byApplication: boolean
-  waiting?: number
-  kept?: Kept | null
-  children: ReactNode
-}) {
-  return (
-    <div className="group flex flex-col gap-5">
-      <Choice
-        name="join"
-        legend="Joining"
-        options={{ open: openLabel(waiting), application: 'By application' }}
-        defaultValue={byApplication ? 'application' : 'open'}
-        kept={kept}
-        testId="join"
-      />
-      <div className="hidden group-has-[[value=application]:checked]:block">{children}</div>
-    </div>
   )
 }
 

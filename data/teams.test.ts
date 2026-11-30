@@ -392,8 +392,6 @@ describe('rule 41: whoever is accepted into a team from an application is a tria
       name: 'Op-eds',
       kind: 'collab',
       description: '',
-      byApplication: false,
-      questions: '',
       list: false,
       template: null,
       team: 'comms',

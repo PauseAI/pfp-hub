@@ -72,8 +72,6 @@ export async function makeAccounts(typed: string[]) {
     name: `${NAME} project`,
     kind: 'collab',
     description: 'For a check of the hub. Nobody else is in it.',
-    byApplication: false,
-    questions: '',
     list: false,
     template: null,
     team: null,

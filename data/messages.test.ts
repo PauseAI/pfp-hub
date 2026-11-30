@@ -1477,8 +1477,6 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
       name: 'Flyers',
       kind: 'collab',
       description: '',
-      byApplication: false,
-      questions: '',
       list: false,
       template: null,
       team: null,

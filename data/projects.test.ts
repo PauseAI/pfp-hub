@@ -55,8 +55,6 @@ const NEW: NewProject = {
   name: 'Flyers at the fair',
   kind: 'collab',
   description: 'One page.',
-  byApplication: false,
-  questions: '',
   list: false,
   template: null,
   team: null,
@@ -705,33 +703,29 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
 })
 
 describe('rule 32: a team’s project is joined from within the team', () => {
-  it('lets a member of the team join it or apply to it, and nobody else', async () => {
+  it('lets a member of the team join it with one click, and nobody else', async () => {
+    // Nobody applies to a team's project: its team is the way in (rule 63; since 2026-11-30).
     expect((await getProject(stranger, 'newsletter'))?.way).toBe('team')
     expect(await joinOpen(stranger, 'newsletter')).toBeNull()
-    expect((await getProject(inTeam, 'newsletter'))?.way).toBe('join')
-    expect(await joinOpen(inTeam, 'newsletter')).toMatchObject({ slug: 'newsletter' })
-
-    await prisma.group.update({ where: { id: newsletter.id }, data: { byApplication: true } })
     expect(await applyTo(stranger, newsletter.id, 'Please')).toBeNull()
-    expect((await getProject(teamLead, 'newsletter'))?.way).toBe('apply')
-    expect(await applyTo(teamLead, newsletter.id, 'Please')).not.toBeNull()
-    expect(await prisma.membership.count({ where: { groupId: newsletter.id } })).toBe(2)
+    expect((await getProject(inTeam, 'newsletter'))?.way).toBe('join')
+    expect(await applyTo(inTeam, newsletter.id, 'Please')).toBeNull()
+    expect(await joinOpen(inTeam, 'newsletter')).toMatchObject({ slug: 'newsletter' })
+    expect(await prisma.membership.count({ where: { groupId: newsletter.id } })).toBe(1)
   })
 })
 
 describe('rule 33: anyone in the hub creates a project', () => {
   it('makes them its creator and a member, of a project that is not listed', async () => {
-    const made = await createProject(stranger, {
-      ...NEW,
-      byApplication: true,
-      questions: 'What would you do?',
-    })
+    const made = await createProject(stranger, NEW)
     expect(made).toEqual({ kind: 'collab', slug: 'flyers-at-the-fair', template: false })
     expect(await getProject(stranger, 'flyers-at-the-fair')).toMatchObject({
       name: 'Flyers at the fair',
       description: 'One page.',
-      byApplication: true,
-      questions: 'What would you do?',
+      // Unlisted, it is joined with one click, a collab too, and asks nothing (rule 63; since
+      // 2026-11-30).
+      byApplication: false,
+      questions: '',
       listed: false,
       listing: false,
       membership: 'member',

@@ -548,9 +548,6 @@ export type NewProject = {
   name: string
   kind: (typeof PROJECTS)[number]
   description: string
-  byApplication: boolean
-  /** What its apply page asks, a question to a line: for one joined by application. */
-  questions: string
   /** Ask to list it for everyone (rule 34): not for a team's project. */
   list: boolean
   /** The address of the template it is created from, of the team it is a project of. */
@@ -585,7 +582,8 @@ export async function listOwnTeams(person: Person): Promise<{ slug: string; name
 
 /**
  * Rule 33: the person creates a project, with what its form held (the caller has checked the
- * values: lib/projects.ts): they are its creator and a member, and it is unlisted. From a
+ * values: lib/projects.ts): they are its creator and a member, and it is unlisted, and so
+ * joined with one click, as a team's project is (rule 63; since 2026-11-30). From a
  * template that shows to them it takes the kind, the time, the resources and the steps or
  * tasks, a task with its steps, none ticked, and no due date (since 2026-11-28); as a team's
  * project it is created by a member of that team. With `list`, the request to list it waits
@@ -643,8 +641,6 @@ export async function createProject(
         name,
         slug,
         description: project.description,
-        byApplication: project.byApplication,
-        questions: project.byApplication ? project.questions : '',
         commitment: template?.commitment,
         resources: template?.resources,
         creatorId: person.id,

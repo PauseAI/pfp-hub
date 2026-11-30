@@ -290,11 +290,14 @@ export async function updateContent(
 }
 
 /**
- * Rule 63: whoever manages a project changes how it is joined: by application (true) or with
- * one click (false); not a template's, nor a quest's that nobody joins. Joined with one click,
- * it has nobody waiting: each application that waits is accepted by the person, as by hand
- * (13), oldest first. Returns those decisions, of which the caller tells each applicant
- * (`notifyApplicant`); null, changing nothing, for anybody else and for anything else.
+ * Rule 63: whoever manages a project that is listed for everyone changes how it is joined: by
+ * application (true) or with one click (false). Not a team's project, nor one shared with only
+ * the people its creator invites, which are joined with one click (`updateSettings` makes one
+ * so as it unlists it), nor a template or a quest that nobody joins, which are listed nowhere.
+ * Joined with one click, it has nobody waiting: each application that waits is accepted by the
+ * person, as by hand (13), oldest first. Returns those decisions, of which the caller tells
+ * each applicant (`notifyApplicant`); null, changing nothing, for anybody else and for
+ * anything else.
  */
 export async function setJoining(
   person: Person,
@@ -304,6 +307,8 @@ export async function setJoining(
   const where = {
     id: groupId,
     kind: { in: [...PROJECTS] },
+    listed: true,
+    teamId: null,
     template: false,
     enrolls: null,
     AND: [managedBy(person)],
@@ -925,7 +930,9 @@ export async function setLead(person: Person, groupId: string, userId: string): 
  * (never a team's or a template), its place among the recommended ones (null: none), whether
  * it is a template, and the line on what it is a template for (rule 47; not of a quest nobody
  * joins). A quest nobody joins is never hidden (rule 11). Listing a project settles its request
- * to be listed, if one waits; making it a template takes that request away, as ending it does
+ * to be listed, if one waits; unlisting it makes it one that is joined with one click (rule 63;
+ * since 2026-11-30), where an application that waits still waits, for whoever manages it to
+ * decide; making it a template takes that request away, as ending it does
  * (rule 35; since 2026-11-29), and leaves its listing and its place as they were, for when it
  * is no template again. Nobody is in a template (rule 30): a project that somebody has a part
  * in (`InIt`) is made none, and nothing it was given is set (since 2026-11-29; before, from
@@ -961,6 +968,8 @@ export async function updateSettings(
           template: has ? template : undefined,
           templateLine: has ? templateLine : undefined,
           listed: lists,
+          // Shared with only the people its creator invites, it is joined with one click (63).
+          byApplication: lists === false ? false : undefined,
           recommended: has === 'all' ? recommended : undefined,
         },
       }),

@@ -1084,8 +1084,15 @@ describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-
   })
 })
 
-describe('rule 63: whoever manages a project changes how it is joined (since 2026-11-30)', () => {
-  it('lets its creator, its manager, its team’s lead, its lead and an admin', async () => {
+describe('rule 63: how a project is joined follows from whom it is shared with (since 2026-11-30)', () => {
+  // Simon's word of the evening of 2026-11-30: a team's project through its team, one shared
+  // with only the people its creator invites by whoever has its address, both with one click;
+  // one listed for everyone as whoever manages it picks.
+  const list = (group: { id: string }) =>
+    prisma.group.update({ where: { id: group.id }, data: { listed: true } })
+
+  it('lets whoever manages a project listed for everyone pick: its creator, manager, lead, an admin', async () => {
+    await list(merch)
     expect(await setJoining(creator, merch.id, true)).toEqual([])
     expect((await row(merch)).byApplication).toBe(true)
     // By application, it takes applications, and nobody joins it at once (rules 7, 12).
@@ -1093,14 +1100,13 @@ describe('rule 63: whoever manages a project changes how it is joined (since 202
     expect(await joinOpen(neighbor, 'merch')).toBeNull()
     expect(await setManager(creator, merch.id, helper.id, true)).toBe(true)
     expect(await setJoining(helper, merch.id, true)).toEqual([])
-    expect(await setJoining(lead, teamProject.id, true)).toEqual([])
-    expect((await row(teamProject)).byApplication).toBe(true)
     expect(await setJoining(questLead, quest.id, true)).toEqual([])
     expect(await setJoining(admin, quest.id, false)).toEqual([])
     expect((await row(quest)).byApplication).toBe(false)
   })
 
   it('accepts, joined with one click, whoever waits, as by hand, keeping what they wrote', async () => {
+    await list(merch)
     await setJoining(creator, merch.id, true)
     const answers = [{ question: 'Why?', answer: 'Because' }]
     expect(await applyTo(stranger, merch.id, 'Please')).not.toBeNull()
@@ -1134,7 +1140,8 @@ describe('rule 63: whoever manages a project changes how it is joined (since 202
     expect(await setJoining(creator, merch.id, false)).toEqual([])
   })
 
-  it('lets nobody else, and changes nothing of a template, a quest nobody joins or a team', async () => {
+  it('lets nobody else pick, nor anybody of a project shared with fewer, a template or a team', async () => {
+    await list(merch)
     await setJoining(creator, merch.id, true)
     expect(await applyTo(stranger, merch.id, 'Please')).not.toBeNull()
     for (const person of [helper, lead, questLead, reporter, founder, stranger]) {
@@ -1143,6 +1150,20 @@ describe('rule 63: whoever manages a project changes how it is joined (since 202
     expect((await row(merch)).byApplication).toBe(true)
     expect(await membership(stranger, merch)).toMatchObject({ status: 'pending' })
 
+    // A team's project and an unlisted one are joined with one click, whoever asks.
+    const unlisted = await createGroup({
+      kind: 'collab',
+      byApplication: false,
+      listed: false,
+      creatorId: creator.id,
+    })
+    await createMembership(creator.id, unlisted.id, 'member')
+    for (const person of [lead, teamMember, admin]) {
+      expect(await setJoining(person, teamProject.id, true)).toBeNull()
+    }
+    for (const person of [creator, admin]) {
+      expect(await setJoining(person, unlisted.id, true)).toBeNull()
+    }
     const template = await createGroup({
       kind: 'collab',
       byApplication: false,
@@ -1152,12 +1173,49 @@ describe('rule 63: whoever manages a project changes how it is joined (since 202
     const everyone = await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone' })
     for (const group of [template, everyone]) {
       expect(await setJoining(admin, group.id, true)).toBeNull()
-      expect((await row(group)).byApplication).toBe(false)
     }
     expect(await setJoining(creator, template.id, true)).toBeNull()
+    for (const group of [teamProject, unlisted, template, everyone]) {
+      expect((await row(group)).byApplication).toBe(false)
+    }
     expect(await setJoining(admin, comms.id, false)).toBeNull()
     expect(await setJoining(admin, community.id, true)).toBeNull()
     expect((await row(comms)).byApplication).toBe(true)
     expect((await row(community)).byApplication).toBe(false)
+  })
+
+  it('makes one that an admin unlists joined with one click, where what waits still waits', async () => {
+    await list(merch)
+    await setJoining(creator, merch.id, true)
+    expect(await applyTo(stranger, merch.id, 'Please')).not.toBeNull()
+    expect(await updateSettings(admin, merch.id, { listed: false })).not.toBeNull()
+    expect(await row(merch)).toMatchObject({ listed: false, byApplication: false })
+    // Nobody is let in by it: the application waits for whoever manages it to decide, and
+    // nobody applies any more.
+    expect(await membership(stranger, merch)).toMatchObject({ status: 'pending' })
+    expect(await applyTo(third, merch.id, 'Me too')).toBeNull()
+    expect(await decide(creator, (await membership(stranger, merch))!.id, 'member')).toMatchObject({
+      status: 'member',
+    })
+    // Listed again, it is joined as its Manage picks after that (`save`), and else as it was.
+    expect(await updateSettings(admin, merch.id, { listed: true })).not.toBeNull()
+    expect(await row(merch)).toMatchObject({ listed: true, byApplication: false })
+  })
+
+  it('lists, at a request, a collab joined by application and a quest with one click', async () => {
+    const walk = await createGroup({
+      kind: 'quest',
+      byApplication: false,
+      listed: false,
+      slug: 'walk',
+      creatorId: creator.id,
+    })
+    for (const group of [merch, walk]) {
+      expect(await requestListing(creator, group.slug)).toBe(true)
+      const request = await requestOf('listing', group)
+      expect(await decideGroupRequest(admin, request.id, 'accepted')).not.toBeNull()
+    }
+    expect(await row(merch)).toMatchObject({ listed: true, byApplication: true })
+    expect(await row(walk)).toMatchObject({ listed: true, byApplication: false })
   })
 })

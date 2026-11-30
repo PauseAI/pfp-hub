@@ -1137,6 +1137,9 @@ def projects_checks(w, state, path):
         )
         expect(w.tid("share").locator("optgroup")).to_have_attribute("label", "Your teams")
         expect(w.tid("listed")).to_have_count(0)
+        # How it is joined follows from whom it is shared with: the form asks nothing of it (rule 63; since 2026-11-30).
+        expect(w.tid("join")).to_have_count(0)
+        expect(w.page.locator("textarea[name=questions]")).to_have_count(0)
         w.page.locator("input[name=name]").fill("Our own name")
         w.tid("template").select_option("template-movie-night")
         # Below the list, the line of the template that is picked (Spec 14.8 there).
@@ -1691,6 +1694,13 @@ def manage_checks(w, state, path):
         expect(w.tid("content").get_by_test_id("share")).to_have_value("listed")
         expect(w.tid("share").locator("option")).to_have_text(["Only the people you invite", "Everyone"])
         expect(w.tid("listed")).to_have_count(0)
+        # Below it, while it says "Everyone", how it is joined (rule 63; since 2026-11-30): this quest with one click.
+        expect(w.tid("joining")).to_be_visible()
+        expect(w.page.locator("input[name=join][value=open]")).to_be_checked()
+        expect(w.page.locator("textarea[name=questions]")).to_be_hidden()
+        w.tid("share").select_option("private")
+        expect(w.tid("joining")).to_be_hidden()
+        w.tid("share").select_option("listed")
         expect(w.page.locator("input[name=recommended]")).to_have_value("1")
         expect(w.tid("template")).not_to_be_checked()
         expect(w.tid("end")).to_be_visible()
@@ -1701,6 +1711,14 @@ def manage_checks(w, state, path):
         # Its creator's request waits; to an admin it is unlisted, which they change at once.
         expect(w.tid("share")).to_have_value("private")
         expect(w.tid("share")).to_be_enabled()
+        # Unlisted, it is joined with one click: "Joining" shows once "Everyone" is picked, as a listed collab is
+        # joined, by application, with its questions (rule 63; since 2026-11-30).
+        expect(w.tid("joining")).to_be_hidden()
+        w.tid("share").select_option("listed")
+        expect(w.tid("joining")).to_be_visible()
+        expect(w.page.locator("input[name=join][value=application]")).to_be_checked()
+        expect(w.page.locator("textarea[name=questions]")).to_be_visible()
+        w.tid("share").select_option("private")
         expect(w.tid("manage-task")).to_have_count(3)
         # Rule 11: beside Remove, what goes with a project.
         expect(w.tid("remove-what")).to_have_text(
@@ -1822,6 +1840,8 @@ def manage_checks(w, state, path):
         # shared with its team, which stands fixed (since 2026-11-29).
         expect(w.tid("share")).to_be_disabled()
         expect(w.tid("share").locator("option")).to_have_text(["Community engagement team"])
+        # Joined through its team, with one click: nothing of joining (rule 63; since 2026-11-30).
+        expect(w.tid("joining")).to_have_count(0)
         expect(w.tid("manage-task")).to_have_count(3)
         expect(w.tid("task-facts")).to_have_text(["Alicia Moreno", "Nadia Haddad", "Open"])
         expect(w.tid("add-task")).to_be_visible()
@@ -1844,11 +1864,19 @@ def manage_checks(w, state, path):
         expect(w.tid("share")).to_be_disabled()
         expect(w.tid("share").locator("option")).to_have_text(["Everyone"])
         expect(w.tid("listed")).to_have_count(0)
+        # Below it, how it is joined, theirs to pick: by application, with its questions; "Anyone can join" says that
+        # it accepts the two who wait (rule 63; since 2026-11-30).
+        expect(w.tid("joining")).to_be_visible()
+        expect(w.page.locator("input[name=join][value=application]")).to_be_checked()
+        expect(w.tid("join")).to_contain_text("Anyone can join (accepts 2 waiting applications)")
+        expect(w.page.locator("textarea[name=questions]")).to_be_visible()
     if state == "active" and path == "/manage/a-talk-for-churches-and-civic-clubs":
         # Its creator's request to list it waits: "Share with" says so, fixed (since 2026-11-29).
         expect(w.tid("share")).to_be_disabled()
         expect(w.tid("share").locator("option")).to_have_text(["Everyone (needs approval)"])
         expect(w.tid("admin")).to_have_count(0)
+        # Unlisted until then, it is joined with one click: nothing of joining (rule 63; since 2026-11-30).
+        expect(w.tid("joining")).to_have_count(0)
     if state == "group-lead" and path == "/manage/greenville":
         expect(w.tid("add-role")).to_be_visible()
         expect(w.page.locator("input[name=place]")).to_have_value("Greenville, SC")

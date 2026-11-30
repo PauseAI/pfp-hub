@@ -546,13 +546,12 @@ async function main() {
       (await page('/manage')).status === 404 &&
       !(await page('/teams')).html.includes('/manage?kind='),
   )
-  // An admin creates a project as anyone does, with "Create a project": a quest that anybody
-  // joins, shared with only the people they invite (the list "Share with", whose first option
-  // a browser sends). It is unlisted until an admin lists it in its Manage.
+  // An admin creates a project as anyone does, with "Create a project": a quest, shared with
+  // only the people they invite (the list "Share with", whose first option a browser sends),
+  // and so joined with one click. It is unlisted until an admin lists it in its Manage.
   const projectForm = formOf((await pageAs('/projects/new', admin)).html, 'create-project-form')
   projectForm.set('name', 'Social media')
   projectForm.set('kind', 'quest')
-  projectForm.set('join', 'open')
   projectForm.set('description', 'Do it **now**')
   projectForm.set('share', 'private')
   const createdProject = await post('/projects/new', projectForm, { cookie: admin })
@@ -648,16 +647,19 @@ async function main() {
   content.set('description', 'Do it **now**, <b>raw</b>: [the tool](https://example.org/tool)')
   content.set('instructions', 'Kept for members')
   // "Share with", a list (since 2026-11-29, in place of the box "Listed for everyone"), which
-  // `formOf` does not read: an admin's "Everyone" lists it at once.
+  // `formOf` does not read: an admin's "Everyone" lists it at once, with "Joining" below it
+  // as a listed quest is joined, with one click (since 2026-11-30).
   content.set('share', 'listed')
   content.set('recommended', '1')
   const filled = await post('/manage/social-media', content, { cookie })
   check(
-    'Save leads back to the project’s page, with the content in the database, and the project listed and recommended as the admin set',
+    'Save leads back to the project’s page, with the content in the database, and the project listed and recommended as the admin set, joined with one click',
     filled.status === 303 &&
       filled.headers.get('location') === '/projects/social-media' &&
-      group('kind, instructions, listed, recommended') === 'quest|Kept for members|t|1',
-    group('kind, instructions, listed, recommended'),
+      group('kind, instructions, listed, recommended, by_application') ===
+        'quest|Kept for members|t|1|f' &&
+      content.get('join') === 'open',
+    group('kind, instructions, listed, recommended, by_application'),
   )
   const stepForm = await page('/manage/social-media/step')
   const step1 = formOf(stepForm.html, 'step-form')
