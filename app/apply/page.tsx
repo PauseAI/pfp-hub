@@ -40,7 +40,7 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
         notice={error ? ANSWERS_NOTICE : undefined}
         testId="application"
       >
-        <ApplicationFields person={person} events={!inside} />
+        <ApplicationFields person={person} application={!inside} />
         {!inside && (
           <div className="flex flex-col gap-1.5 border-l-4 border-red pl-3">
             <CheckBox
@@ -57,7 +57,11 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
           </div>
         )}
         <WhoSees
-          answers={inside ? 'what you answer here' : 'what you answer here, except on our events'}
+          answers={
+            inside
+              ? 'what you answer here'
+              : 'what you answer here, except on our events and how you heard about us'
+          }
         />
         <FormActions>
           <button className={button.primary} data-testid="apply">

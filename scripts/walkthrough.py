@@ -323,6 +323,10 @@ def checks(w, state, path):
             expect(resolved.nth(index)).to_be_hidden()
     if path == "/" and state in WAY_IN:
         expect(w.tid(WAY_IN[state])).to_be_visible()
+    if path == "/" and state == "rejected":
+        # The application is filled in with what he sent, how he heard about us too, whose "Other" opens its line.
+        expect(w.tid("heard").get_by_role("checkbox", name="Social media")).to_be_checked()
+        expect(w.page.locator("input[name=heard-other]")).to_have_value("A trading forum")
     if path == "/" and state not in ("direct-link", "let-in", "invited", *OUTSIDE):
         expect(w.tid("answers-callout")).to_have_count(0)
     if state == "active" and path == "/":
@@ -359,9 +363,10 @@ def checks(w, state, path):
         if state == "direct-link":
             expect(w.tid("profile-about")).to_have_count(0)
     if path == "/me/edit":
-        # P 20: the application's questions, but not the one on events.
+        # P 20: the application's questions, but not the one on events, nor how they heard about us (2026-11-30).
         expect(w.tid("interests")).to_be_visible()
         expect(w.tid("event")).to_have_count(0)
+        expect(w.tid("heard")).to_have_count(0)
     if path == "/resources":
         # Its sections as cards, each resource a row that opens it; Edit for admins alone.
         expect(w.tid("resource-group").first).to_be_visible()
@@ -1396,6 +1401,7 @@ def manage_checks(w, state, path):
         expect(w.tid("past-applications")).to_have_attribute("href", "/applications/past")
         expect(w.tid("decided")).to_have_count(0)
         expect(w.tid("hub-application")).to_have_count(1)
+        expect(w.tid("hub-application")).to_contain_text("A friend or someone I know · A protest or event")
         expect(w.tid("member-request")).to_have_count(1)
         expect(w.tid("listing-request")).to_contain_text("A talk for churches and civic clubs")
         expect(w.tid("listing-request")).to_contain_text("by Laura Whitfield")
@@ -1426,6 +1432,7 @@ def manage_checks(w, state, path):
         expect(w.tid("past-application").filter(has_text="Laura Whitfield")).to_contain_text("Accepted")
         victor.locator("summary").click()
         expect(victor.get_by_test_id("past-written")).to_contain_text("Why AI risk")
+        expect(victor.get_by_test_id("past-written")).to_contain_text("Social media · A trading forum")
         for absent in ("accept", "reject", "undo-request"):
             expect(w.tid(absent)).to_have_count(0)
     if state == "admin" and path == "/manage":
@@ -2589,11 +2596,16 @@ def story(browser, width, options, shots, errors, emails):
     new.tid("hours").get_by_text("2–5 hours").click()
     new.tid("event").get_by_text("Yes").click()
     new.page.locator("input[name=which-event]").fill("The march in Tulsa")
+    # How she heard about us, optional (2026-11-30): "Other" opens a line, which comes back with the form too.
+    expect(new.page.locator("input[name=heard-other]")).to_be_hidden()
+    new.tid("heard").get_by_text("Other", exact=True).click()
+    new.page.locator("input[name=heard-other]").fill("A flyer at the library")
     new.tid("commitment").check()
     new.tid("apply").click()
     expect(new.tid("notice")).to_be_visible()
     expect(new.tid("about")).to_have_value("I teach music in Tulsa.")
     expect(new.tid("commitment")).to_be_checked()
+    expect(new.page.locator("input[name=heard-other]")).to_have_value("A flyer at the library")
     new.shot("story-application-without-a-tag")
     new.tid("interests").get_by_text("Organizing events").click()
     new.tid("apply").click()
@@ -2617,6 +2629,7 @@ def story(browser, width, options, shots, errors, emails):
     admin.goto("/applications")
     application = admin.tid("hub-application").filter(has_text="Olivia Hartman")
     expect(application).to_contain_text("The march in Tulsa")
+    expect(application).to_contain_text("A flyer at the library")
     expect(application).to_contain_text("olivia@seed.example")
     application.get_by_test_id("accept").click()
     expect(admin.tid("hub-application").filter(has_text="Olivia Hartman")).to_have_count(0)
@@ -2654,8 +2667,10 @@ def story(browser, width, options, shots, errors, emails):
     invited.tid("answer").click()
     expect(invited.page).to_have_url(URL + "/apply")
     expect(invited.tid("commitment")).to_have_count(0)
-    # Whoever is in the hub is not asked about our events, which is for whoever reviews an application (2026-11-29).
+    # Whoever is in the hub is not asked about our events, which is for whoever reviews an application (2026-11-29), nor
+    # how they heard about us (2026-11-30).
     expect(invited.tid("event")).to_have_count(0)
+    expect(invited.tid("heard")).to_have_count(0)
     invited.shot("story-invited-answers")
     invited.close()
     admin.goto(gloria)

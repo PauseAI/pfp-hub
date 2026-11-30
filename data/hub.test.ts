@@ -682,8 +682,14 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
   })
 
   it('takes the answers before the application is sent, and nothing while it waits', async () => {
-    await updateOwnProfile(applicant, { ...ANSWERS, interests: ['flyering'], wantedWork: 'Calls' })
-    expect(await fresh(applicant)).toMatchObject({ ...ANSWERS, wantedWork: 'Calls' })
+    const heard = { heardFrom: ['pauseai' as const], heardFromOther: null }
+    await updateOwnProfile(applicant, {
+      ...ANSWERS,
+      interests: ['flyering'],
+      ...heard,
+      wantedWork: 'Calls',
+    })
+    expect(await fresh(applicant)).toMatchObject({ ...ANSWERS, ...heard, wantedWork: 'Calls' })
     expect(await applyToHub(applicant)).toBe(true)
     await updateOwnProfile(await fresh(applicant), { about: 'Changed', name: 'Somebody else' })
     expect(await fresh(applicant)).toMatchObject({ about: 'About me', name: 'Applicant' })
@@ -698,7 +704,7 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
       if (missing === 'interests') answers.interests = []
       await prisma.user.update({ where: { id: applicant.id }, data: answers })
       // The page asks `hasAnswers`, the write its own filter: the two say the same.
-      expect(hasAnswers({ ...answers, wantedWork: null, whichEvent: null }), missing).toBe(false)
+      expect(hasAnswers(answers), missing).toBe(false)
       expect(await applyToHub(applicant), missing).toBe(false)
     }
     await prisma.user.update({
@@ -1412,7 +1418,13 @@ describe('rule 27: admins alone take a person out of the hub', () => {
 
 describe('rule 28: what a rejected applicant wrote is deleted after 30 days', () => {
   it('deletes their answers and their applications, with the record, and nobody else’s', async () => {
-    const written = { ...ANSWERS, wantedWork: 'Calls', whichEvent: 'A march' }
+    const written = {
+      ...ANSWERS,
+      wantedWork: 'Calls',
+      whichEvent: 'A march',
+      heardFrom: ['friend', 'other'],
+      heardFromOther: 'A newsletter',
+    }
     const make = async (standing: Person['standing'], decided: number, status = 'rejected') => {
       const person = await createPerson({ standing, ...written, interests: ['flyering'] })
       await prisma.request.create({
@@ -1445,6 +1457,8 @@ describe('rule 28: what a rejected applicant wrote is deleted after 30 days', ()
       hours: null,
       beenToEvent: null,
       whichEvent: null,
+      heardFrom: [],
+      heardFromOther: null,
       name: old.name,
       email: old.email,
     })

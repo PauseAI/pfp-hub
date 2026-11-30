@@ -374,13 +374,15 @@ export function Choice({
 /**
  * Any of several, as tags to pick: each a box to tick that shows as a tag, ink once picked.
  * Ink, because a form may hold many picked tags, and they should tip no screen's balance of
- * red and blue. That at least one is picked the browser cannot ask for: the action does.
+ * red and blue. That at least one is picked the browser cannot ask for: the action does, where
+ * one must be.
  */
 export function TagPicker({
   name,
   legend,
   tags,
   picked: stored = [],
+  optional,
   kept,
   testId,
 }: {
@@ -389,13 +391,18 @@ export function TagPicker({
   /** Value and label, in the order they stand. */
   tags: Record<string, string>
   picked?: readonly string[]
+  /** None may be picked: the legend says "(optional)". */
+  optional?: boolean
   kept?: Kept | null
   testId: string
 }) {
   const picked = kept ? kept.values(name) : stored
   return (
     <fieldset>
-      <legend className={`${LABEL} mb-2`}>{legend}</legend>
+      <legend className={`${LABEL} mb-2`}>
+        {legend}
+        {optional && <Optional />}
+      </legend>
       <div className="flex flex-wrap gap-2" data-testid={testId}>
         {Object.entries(tags).map(([value, label]) => (
           <label

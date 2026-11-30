@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import type { Hours } from '@/generated/prisma/client'
 import { profilePath } from '@/lib/links'
-import { HOURS, INTERESTS, type Interest } from '@/lib/profile'
+import { HEARD_FROM, HOURS, INTERESTS, type HeardFrom, type Interest } from '@/lib/profile'
 
 // What the admins' pages show of an application to the hub (the project ",create hub v2",
 // Spec 7, 19): their one list, where it waits, and the past applications, where it is read.
@@ -49,6 +49,8 @@ export function HubAnswers({
     hours: Hours | null
     beenToEvent: boolean | null
     whichEvent: string | null
+    heardFrom: string[]
+    heardFromOther: string | null
   }
 }) {
   const interests = user.interests
@@ -60,12 +62,17 @@ export function HubAnswers({
       : user.beenToEvent
         ? `Yes${user.whichEvent ? `: ${user.whichEvent}` : ''}`
         : 'No'
+  // "Other" stands as what they wrote below it, where they wrote anything.
+  const heard = user.heardFrom
+    .filter((key): key is HeardFrom => Object.hasOwn(HEARD_FROM, key))
+    .map((key) => (key === 'other' ? user.heardFromOther || HEARD_FROM.other : HEARD_FROM[key]))
   const answers: [string, ReactNode][] = [
     ['About', user.about],
     ['Why AI risk', user.whyAiRisk],
     ['Would like to help with', [...interests, user.wantedWork].filter(Boolean).join(' · ')],
     ['Experience', user.experience],
     ['Hours a week', user.hours && HOURS[user.hours]],
+    ['Heard about us through', heard.join(' · ')],
     ['Been to an event', event],
   ]
   return (

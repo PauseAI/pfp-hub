@@ -176,13 +176,13 @@ export type ProfileChanges = Partial<Answers> & { name?: string; zip?: string }
  */
 export async function updateOwnProfile(person: Person, changes: ProfileChanges): Promise<void> {
   const { name, zip, about, whyAiRisk, interests, wantedWork, experience, hours } = changes
-  const { beenToEvent, whichEvent } = changes
+  const { beenToEvent, whichEvent, heardFrom, heardFromOther } = changes
   const state = zip === undefined ? undefined : stateOfZip(zip)
   await prisma.user.updateMany({
     where: { id: person.id, standing: { not: 'applied' } },
     data: {
       ...{ name, zip, state, about, whyAiRisk, interests, wantedWork, experience, hours },
-      ...{ beenToEvent, whichEvent },
+      ...{ beenToEvent, whichEvent, heardFrom, heardFromOther },
     },
   })
 }
