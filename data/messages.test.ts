@@ -1252,6 +1252,23 @@ describe('threads (the prototype’s Spec 7)', () => {
       await sendMessage(creator, project.id, 'Another answer', undefined, { thread: asked.id }),
     ).toBe('sent')
     expect(heard.sort()).toEqual(['channel', 'lead'])
+    // Whoever wrote in it hears of it while they open its channel, and nothing more once they
+    // left the group (M 4.4) or were taken out of the hub.
+    await replied(manager, asked, 'A third answer', 400)
+    listen(member.id, [personTopic(member.id)], () => heard.push('member'))
+    listen(manager.id, [personTopic(manager.id)], () => heard.push('manager'))
+    heard.length = 0
+    expect(
+      await sendMessage(creator, project.id, 'A fourth', undefined, { thread: asked.id }),
+    ).toBe('sent')
+    expect(heard.sort()).toEqual(['channel', 'lead', 'manager', 'member'])
+    heard.length = 0
+    expect(await leave(member, team.slug, 'member')).not.toBeNull()
+    expect(await takeOut(admin, manager.id)).toBe(true)
+    expect(await sendMessage(creator, project.id, 'A fifth', undefined, { thread: asked.id })).toBe(
+      'sent',
+    )
+    expect(heard.sort()).toEqual(['channel', 'lead'])
   })
 })
 

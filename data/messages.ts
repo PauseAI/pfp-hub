@@ -1715,22 +1715,26 @@ export async function sendMessage(
 /**
  * Says to whoever has the conversation on a page that something changed in it (lib/live.ts,
  * M 24): a channel by its group, a DM to both of its people; and of a thread (`thread`, its first
- * message), to whoever follows it, also in a channel they only manage, which their pages listen
- * to by their own topic alone (listWatched).
+ * message), to whoever wrote in it and still opens its channel, also one they only manage, which
+ * their pages listen to by their own topic alone (listWatched). Whoever left the group, was
+ * removed or taken out of the hub, or no longer sees it hidden hears nothing more of it (M 4.4).
  */
 async function tell(
   conversation: { groupId: string | null; firstId: string | null; secondId: string | null },
   thread: string | null,
 ): Promise<void> {
-  if (conversation.groupId) signal(conversation.groupId)
+  const { groupId } = conversation
+  if (groupId) signal(groupId)
   for (const id of [conversation.firstId, conversation.secondId]) if (id) signal(personTopic(id))
-  if (!thread) return
-  const writers = await prisma.message.findMany({
-    where: { OR: [{ id: thread }, { threadId: thread }], authorId: { not: null } },
-    distinct: ['authorId'],
-    select: { authorId: true },
+  if (!thread || !groupId) return
+  const writers = await prisma.user.findMany({
+    where: { messages: { some: { OR: [{ id: thread }, { threadId: thread }] } } },
   })
-  for (const { authorId } of writers) signal(personTopic(authorId!))
+  for (const writer of writers) {
+    if (hasMessaging(writer) && (await opensChannel(writer, groupId))) {
+      signal(personTopic(writer.id))
+    }
+  }
 }
 
 /**

@@ -2162,6 +2162,14 @@ def direct(browser, width, options, shots, errors, emails):
     hannah.page.reload()
     hydrated(hannah.page)
     expect(hannah.tid("composer-text")).to_have_value("See you at 5")
+    # Kept for her alone (rules 56 and 57): whoever signs in next on the same browser has a box of their own, also in
+    # their DM with Priya, and never what Hannah did not send; signed in again, she has hers.
+    hannah.sign_in(emails["member"])
+    hannah.goto(DMS["priya"])
+    expect(hannah.tid("composer-text")).to_have_value("")
+    hannah.sign_in(emails["month-end"])
+    hannah.goto(DMS["priya"])
+    expect(hannah.tid("composer-text")).to_have_value("See you at 5")
     if desktop:
         # Held back: the message stands at its end, faded, until the answer comes (M 25).
         sending = re.compile(".*/messages/dm/.*")

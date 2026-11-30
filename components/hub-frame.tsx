@@ -100,7 +100,11 @@ export async function HubFrame({
   const invitation = invite ? await invitedTo(person!, invite) : null
   const column = full ? '' : wide ? 'max-w-[1040px]' : 'max-w-[800px]'
   return (
-    <div className={fill ? 'flex h-dvh flex-col' : 'flex min-h-dvh flex-col'}>
+    <div
+      className={fill ? 'flex h-dvh flex-col' : 'flex min-h-dvh flex-col'}
+      // Whose the drafts of the box are, in this browser (lib/messages.ts, `draftKey`).
+      data-reader={messaging ? person!.id : undefined}
+    >
       <header className="sticky top-0 z-10 bg-paper">
         <div className="mx-auto flex min-h-14 w-full max-w-[1040px] flex-wrap items-center gap-x-8 px-4 sm:min-h-16 sm:px-6">
           <Link

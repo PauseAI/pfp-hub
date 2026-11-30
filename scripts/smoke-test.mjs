@@ -1189,6 +1189,38 @@ async function main() {
       sql(`select count(*) from messages where id = '${mineId}'`) === '0',
     `${deleted.status} ${deleted.headers.get('location')}`,
   )
+  // Actions sent by hand (rules 55 to 58): the forms of whoever has messaging, posted by a member
+  // of the same project whom the switch does not name, and by a visitor who is signed out, send,
+  // react to and delete nothing.
+  const byHand = formOf((await pageAs(channelPath, second)).html, 'composer')
+  byHand.set('text', 'Sent by hand')
+  const dmByHand = formOf((await pageAs(dmPath, second)).html, 'composer')
+  dmByHand.set('text', 'Sent by hand')
+  const reactionByHand = formOf(
+    from((await pageAs(channelPath, second)).html, firstId),
+    'quick-reactions',
+  )
+  reactionByHand.set('add', '🎉')
+  const deletionByHand = formOf(
+    from((await pageAs(channelPath, admin)).html, firstId),
+    'delete-form',
+  )
+  const answers = []
+  for (const [form, path] of [
+    [byHand, channelPath],
+    [dmByHand, dmPath],
+    [reactionByHand, channelPath],
+    [deletionByHand, channelPath],
+  ]) {
+    answers.push((await post(path, form, { cookie })).status, (await post(path, form)).status)
+  }
+  check(
+    'the forms of whoever has messaging, sent by somebody who has none or by nobody signed in, change nothing',
+    sql("select count(*) from messages where text = 'Sent by hand'") === '0' &&
+      sql(`select count(*) from reactions where emoji = '🎉'`) === '0' &&
+      sql(`select count(*) from messages where id = '${firstId}'`) === '1',
+    answers.join(' '),
+  )
 
   // The checks below count on one person and one session.
   sql("delete from users where email <> 'smoke@example.com'")
