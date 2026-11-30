@@ -1210,9 +1210,10 @@ export async function getDiscussion(person: Person, taskId: string): Promise<Dis
  * counts it (`unreadCount` in components/messages/view.tsx): the conversations of the person's
  * list with something unread (as `standingsOf` says) and the threads they follow with a reply
  * they have not read (as `followedOf` says), each once; but the thread whose first message is
- * `except`, which the page shows itself, a task's discussion. Two reads of the database, of
- * whether anything is unread rather than how much, where the list's are six with all it shows:
- * so that no page feels it (Purpose, success 4). Null without messaging (rule 55).
+ * `except`, which the page shows itself, a task's discussion. Two reads of the database at once,
+ * of whether anything is unread rather than how much, where the list's are six one after the
+ * other with all it shows: so that no page feels it (Purpose, success 4). Null without
+ * messaging (rule 55).
  */
 export async function countUnread(
   person: Person,
@@ -1220,53 +1221,61 @@ export async function countUnread(
 ): Promise<number | null> {
   if (!hasMessaging(person)) return null
   const me = person.id
-  // The channels they open that run, which their threads may be in; those they are in stand in
-  // their list (`listed`).
-  const groups = await prisma.group.findMany({
-    where: { AND: [opens(person), { ended: null }] },
-    select: {
-      id: true,
-      leadId: true,
-      memberships: { where: { userId: me, status: 'member' }, select: { id: true } },
-    },
-  })
-  const open = groups.map(({ id }) => id)
-  const inList = groups
-    .filter(({ leadId, memberships }) => leadId === me || memberships.length > 0)
-    .map(({ id }) => id)
-  // Of their list, whether anything is unread, not how much (`standingsOf`); of the threads they
-  // follow, found from what is theirs (their messages, the mentions of them, the lines of their
-  // tasks past their day: each by an index), not from every channel's threads (`followedOf`).
-  const [{ conversations, threads }] = await prisma.$queryRaw<
-    { conversations: number; threads: number }[]
-  >`
-    WITH theirs AS (
-      SELECT coalesce(x.thread_id, x.id) AS id FROM messages x WHERE x.author_id = ${me}
-      UNION
-      SELECT coalesce(x.thread_id, x.id) FROM mentions n
-        JOIN messages x ON x.id = n.message_id WHERE n.user_id = ${me}
-      UNION
-      SELECT coalesce(x.thread_id, x.id) FROM messages x
-        WHERE x.line = 'overdue' AND x.person_id = ${me}
-    )
-    SELECT
-      (SELECT count(*)::int ${standingOf(person)}
-        WHERE (c.group_id = ANY(${inList}::text[]) OR c.first_id = ${me} OR c.second_id = ${me})
-          AND EXISTS (SELECT 1 FROM messages x WHERE ${unreadIn(person)})) AS conversations,
-      (SELECT count(*)::int FROM theirs
+  // Both at once, so that a page waits for one of them: the channels the person opens that run
+  // (`opens`), those they are in standing in their list (`listed`); and, of every conversation
+  // that may be theirs and every thread they wrote in or were named in, those with something
+  // unread for them, by its group. The first then says which of the second count.
+  const [groups, unread] = await Promise.all([
+    prisma.group.findMany({
+      where: { AND: [opens(person), { ended: null }] },
+      select: {
+        id: true,
+        leadId: true,
+        memberships: { where: { userId: me, status: 'member' }, select: { id: true } },
+      },
+    }),
+    // Of their list, whether anything is unread, not how much (`standingsOf`); of the threads
+    // they follow, found from what is theirs (their messages, the mentions of them, the lines
+    // of their tasks past their day: each by an index), not from every channel's threads
+    // (`followedOf`).
+    prisma.$queryRaw<{ thread: boolean; groupId: string | null }[]>`
+      WITH theirs AS (
+        SELECT coalesce(x.thread_id, x.id) AS id FROM messages x WHERE x.author_id = ${me}
+        UNION
+        SELECT coalesce(x.thread_id, x.id) FROM mentions n
+          JOIN messages x ON x.id = n.message_id WHERE n.user_id = ${me}
+        UNION
+        SELECT coalesce(x.thread_id, x.id) FROM messages x
+          WHERE x.line = 'overdue' AND x.person_id = ${me}
+      )
+      SELECT false AS thread, c.group_id AS "groupId" ${standingOf(person)}
+        WHERE (c.first_id = ${me} OR c.second_id = ${me} OR m.id IS NOT NULL OR g.lead_id = ${me})
+          AND EXISTS (SELECT 1 FROM messages x WHERE ${unreadIn(person)})
+      UNION ALL
+      SELECT true, c.group_id FROM theirs
         JOIN messages f ON f.id = theirs.id AND f.thread_id IS NULL
         JOIN conversations c ON c.id = f.conversation_id
         JOIN groups g ON g.id = c.group_id
         LEFT JOIN groups t ON t.id = g.team_id
         LEFT JOIN memberships m ON m.group_id = g.id AND m.user_id = ${me} AND m.status = 'member'
         LEFT JOIN thread_reads r ON r.thread_id = f.id AND r.user_id = ${me}
-        WHERE c.group_id = ANY(${open}::text[]) AND f.id IS DISTINCT FROM ${except}
+        WHERE f.id IS DISTINCT FROM ${except}
           AND EXISTS (SELECT 1 FROM messages x WHERE x.thread_id = f.id
             AND x.created_at > ${readIn(person)}
             AND (x.author_id <> ${me}
               OR (x.author_id IS NULL AND (x.line = 'overdue'
-                OR (x.line = 'done' AND x.person_id IS DISTINCT FROM ${me})))))) AS threads`
-  return conversations + threads
+                OR (x.line = 'done' AND x.person_id IS DISTINCT FROM ${me})))))`,
+  ])
+  const open = new Set(groups.map(({ id }) => id))
+  const inList = new Set(
+    groups
+      .filter(({ leadId, memberships }) => leadId === me || memberships.length > 0)
+      .map(({ id }) => id),
+  )
+  // A DM has no group; a channel counts where it stands in the list, a thread where it opens.
+  return unread.filter(({ thread, groupId }) =>
+    groupId === null ? !thread : (thread ? open : inList).has(groupId),
+  ).length
 }
 
 /**

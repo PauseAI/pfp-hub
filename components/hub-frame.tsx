@@ -89,9 +89,13 @@ export async function HubFrame({
 }) {
   const inside = person !== null && inHub(person)
   const messaging = person !== null && hasMessaging(person)
-  const count = messaging ? (unread ?? (await countUnread(person!, reading)) ?? 0) : 0
   const tabs = Object.entries(TABS).filter(([page]) => page !== 'messages' || messaging)
-  const announcement = inside ? await currentAnnouncement(person, hubToday()) : null
+  // The count beside the tab while the announcement is read: the page waits for one of them.
+  const [announcement, counted] = await Promise.all([
+    inside ? currentAnnouncement(person, hubToday()) : null,
+    messaging && unread === undefined ? countUnread(person!, reading) : null,
+  ])
+  const count = messaging ? (unread ?? counted ?? 0) : 0
   const invite = inside ? await groupInvite() : null
   const invitation = invite ? await invitedTo(person!, invite) : null
   const column = full ? '' : wide ? 'max-w-[1040px]' : 'max-w-[800px]'
