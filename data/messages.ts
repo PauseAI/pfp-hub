@@ -608,23 +608,8 @@ const firstName = (reply: Reply) => (reply.author ? firstNameOf(reply.author.nam
  * open and that runs.
  */
 async function followedOf(person: Person, roots?: string[]) {
-  const mentioned = { mentions: { some: { userId: person.id } } } satisfies Prisma.MessageWhereInput
-  // The hub's line that a task of theirs is past its day names them as a mention does (the
-  // prototype's `followedThreads`).
-  const named = { line: 'overdue', personId: person.id } satisfies Prisma.MessageWhereInput
   const wrote = await prisma.message.findMany({
-    where: {
-      threadId: null,
-      ...(roots && { id: { in: roots } }),
-      conversation: { groupId: { not: null } },
-      replies: { some: {} },
-      OR: [
-        { authorId: person.id },
-        mentioned,
-        named,
-        { replies: { some: { OR: [{ authorId: person.id }, mentioned, named] } } },
-      ],
-    },
+    where: following(person, roots),
     select: {
       ...SHOWN,
       conversation: { select: { groupId: true, group: { select: { name: true } } } },
@@ -644,7 +629,49 @@ async function followedOf(person: Person, roots?: string[]) {
       threadReads: { where: { userId: person.id }, select: { upTo: true } },
     },
   })
-  const groupIds = [...new Set(wrote.map(({ conversation }) => conversation.groupId!))]
+  const reads = await readsOf(person, wrote)
+  return wrote
+    .filter(({ id }) => reads.has(id))
+    .map((thread) => {
+      const read = reads.get(thread.id)!
+      const groupId = thread.conversation.groupId!
+      return { thread, groupId, read, unread: unreadOf(person, thread.replies, read) }
+    })
+}
+
+/** The threads that `followedOf` says the person follows, of those whose first message is one of `roots`. */
+function following(person: Person, roots?: string[]): Prisma.MessageWhereInput {
+  const mentioned = { mentions: { some: { userId: person.id } } } satisfies Prisma.MessageWhereInput
+  // The hub's line that a task of theirs is past its day names them as a mention does (the
+  // prototype's `followedThreads`).
+  const named = { line: 'overdue', personId: person.id } satisfies Prisma.MessageWhereInput
+  return {
+    threadId: null,
+    ...(roots && { id: { in: roots } }),
+    conversation: { groupId: { not: null } },
+    replies: { some: {} },
+    OR: [
+      { authorId: person.id },
+      mentioned,
+      named,
+      { replies: { some: { OR: [{ authorId: person.id }, mentioned, named] } } },
+    ],
+  }
+}
+
+/**
+ * Of these threads the person may follow, up to when each counts as read for them, by its first
+ * message's id (M 7, 12): those of channels they open and that run alone.
+ */
+async function readsOf(
+  person: Person,
+  threads: {
+    id: string
+    conversation: { groupId: string | null }
+    threadReads: { upTo: Date }[]
+  }[],
+): Promise<Map<string, Date>> {
+  const groupIds = [...new Set(threads.map(({ conversation }) => conversation.groupId!))]
   const open = new Set(
     (
       await prisma.group.findMany({
@@ -654,15 +681,47 @@ async function followedOf(person: Person, roots?: string[]) {
     ).map(({ id }) => id),
   )
   const from = await countsFromIn(person, [...open])
-  return wrote
-    .filter(({ conversation }) => open.has(conversation.groupId!))
-    .map((thread) => {
-      const groupId = thread.conversation.groupId!
-      const counted = from.get(groupId) ?? new Date(0)
-      const mark = thread.threadReads[0]?.upTo
-      const read = mark && mark > counted ? mark : counted
-      return { thread, groupId, read, unread: unreadOf(person, thread.replies, read) }
-    })
+  return new Map(
+    threads
+      .filter(({ conversation }) => open.has(conversation.groupId!))
+      .map(({ id, conversation, threadReads }) => {
+        const counted = from.get(conversation.groupId!) ?? new Date(0)
+        const mark = threadReads[0]?.upTo
+        return [id, mark && mark > counted ? mark : counted]
+      }),
+  )
+}
+
+/**
+ * Of the threads whose first message is one of `roots`, how many replies the person has not
+ * read, by its first message's id, of those they follow (as `followedOf` counts them, M 12):
+ * what a list of tasks and a task's page show, which read no reply that was read already, and
+ * no text (the Report of the vault's item "build the pages around Messages in the hub", 1.4).
+ */
+async function unreadReplies(person: Person, roots: string[]): Promise<Map<string, number>> {
+  const threads = await prisma.message.findMany({
+    where: following(person, roots),
+    select: {
+      id: true,
+      conversation: { select: { groupId: true } },
+      threadReads: { where: { userId: person.id }, select: { upTo: true } },
+    },
+  })
+  const reads = await readsOf(person, threads)
+  if (reads.size === 0) return new Map()
+  const since = new Date(Math.min(...[...reads.values()].map((read) => read.getTime())))
+  const replies = await prisma.message.findMany({
+    where: { threadId: { in: [...reads.keys()] }, createdAt: { gt: since } },
+    select: { threadId: true, createdAt: true, authorId: true, line: true, personId: true },
+  })
+  const unread = new Map([...reads.keys()].map((id) => [id, 0]))
+  for (const reply of replies) {
+    const read = reads.get(reply.threadId!)!
+    if (reply.createdAt > read && countsFor(person, reply)) {
+      unread.set(reply.threadId!, unread.get(reply.threadId!)! + 1)
+    }
+  }
+  return unread
 }
 
 /**
@@ -1147,11 +1206,10 @@ export async function listTaskTalks(
     select: { id: true, taskId: true, _count: { select: { replies: true } } },
   })
   if (firsts.length === 0) return {}
-  const followed = await followedOf(
+  const unread = await unreadReplies(
     person,
     firsts.map(({ id }) => id),
   )
-  const unread = new Map(followed.map(({ thread, unread }) => [thread.id, unread]))
   return Object.fromEntries(
     firsts.map(({ id, taskId, _count }) => [
       taskId!,
@@ -1192,11 +1250,11 @@ export async function getDiscussion(person: Person, taskId: string): Promise<Dis
     where: { taskId, threadId: null, ...BEGINS, conversation: { groupId: group.id } },
     select: { id: true },
   })
-  const [people, manages, thread, followed] = await Promise.all([
+  const [people, manages, thread, unread] = await Promise.all([
     peopleOf(group.id),
     managesGroup(person, group.id),
     first ? getThread(person, group.id, first.id) : null,
-    first ? followedOf(person, [first.id]) : [],
+    first ? unreadReplies(person, [first.id]) : new Map<string, number>(),
   ])
   return {
     channel: {
@@ -1214,7 +1272,7 @@ export async function getDiscussion(person: Person, taskId: string): Promise<Dis
     },
     thread,
     count: thread ? 1 + thread.replies.length : 0,
-    unread: followed[0]?.unread ?? 0,
+    unread: first ? (unread.get(first.id) ?? 0) : 0,
   }
 }
 

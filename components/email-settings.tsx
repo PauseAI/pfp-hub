@@ -120,6 +120,9 @@ export function EmailList({
         {rows.map((row) => (
           <li
             key={writeOf(row.of)}
+            // A screen reader names each select by its line and the conversation's name with it.
+            role="group"
+            aria-labelledby={`notify-${writeOf(row.of)}`}
             className="flex flex-wrap items-start gap-x-4 gap-y-2.5 border-line px-4 py-3.5 not-first:border-t"
             data-testid="notify-row"
           >
@@ -129,7 +132,7 @@ export function EmailList({
               ) : (
                 <GroupMark team={row.kind === 'team'} size={32} />
               )}
-              <span className="min-w-0" data-testid="notify-name">
+              <span id={`notify-${writeOf(row.of)}`} className="min-w-0" data-testid="notify-name">
                 {row.name}
               </span>
             </span>

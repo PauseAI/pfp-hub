@@ -2073,6 +2073,8 @@ def messages(browser, width, options, shots, errors, emails):
     doings(browser, width, options, shots, errors, emails)
     emailing(browser, width, options, shots, errors, emails)
     around(browser, width, options, shots, errors, emails)
+    keys(browser, width, options, shots, errors, emails)
+    busy(browser, width, options, shots, errors, emails)
 
 
 def direct(browser, width, options, shots, errors, emails):
@@ -2880,6 +2882,189 @@ def around(browser, width, options, shots, errors, emails):
     expect(plain.tid("discussion").get_by_test_id("message").filter(has_text="Without scripts, from the film")).to_be_visible()
     plain.shot("month-end-task-discussion-without-scripts")
     plain.close()
+
+
+# What has the focus: its test id, or that of what holds it, and "body" where nothing has it.
+FOCUSED = """() => { const e = document.activeElement;
+  return !e || e === document.body ? 'body' : e.dataset.testid || e.closest('[data-testid]')?.dataset.testid || e.tagName }"""
+
+
+def tab_to(walk, test_id, within=None, back=False, most=150):
+    """Tabs (`back`: Shift+Tab) until what has the focus is `test_id`, inside the element of `within` where given."""
+    for _ in range(most):
+        walk.page.keyboard.press("Shift+Tab" if back else "Tab")
+        if walk.page.evaluate(FOCUSED) == test_id and (
+            within is None or walk.page.evaluate("(within) => !!document.activeElement.closest(within)", within)
+        ):
+            return
+    raise AssertionError(f"Tab reaches no {test_id}")
+
+
+def focus_on(walk, test_id, within=None):
+    """The focus is on `test_id` (inside `within`), and shows."""
+    walk.page.wait_for_function(
+        "([id, within]) => { const e = document.activeElement; const t = e?.dataset.testid || e?.closest('[data-testid]')?.dataset.testid;"
+        " return t === id && (!within || !!e.closest(within)) }",
+        arg=[test_id, within],
+    )
+
+
+# Every button, link, summary and field on the page has a name for a screen reader: its words, or its label.
+UNNAMED = """() => [...document.querySelectorAll('a[href], button, summary, select, textarea, input:not([type=hidden])')]
+  .filter((e) => e.getClientRects().length > 0 && !e.closest('[aria-hidden=true]'))
+  .filter((e) => !(e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') || (e.labels && e.labels.length)
+    || e.textContent.trim() || e.getAttribute('title')))
+  .map((e) => e.outerHTML.slice(0, 120))"""
+
+
+def keys(browser, width, options, shots, errors, emails):
+    """Messages with the keyboard alone, on a laptop (the vault's item "harden the pages of messaging in the hub", 1.2):
+    a conversation opened from its row with the focus in its box, a message sent by Enter, a message's bar and menu
+    reached by Shift+Tab, a reaction from the menu and one from the picker, an edit and a deletion, each with the focus
+    where it was opened from (or, of a deleted message, in the box), Escape closing a menu, a thread opened by Reply with
+    the focus in its box and closed back into the channel's, the bell's choice, "+" with its tasks under the arrows, a
+    task's discussion and the profile's email settings; and every control named for a screen reader."""
+    if width != "desktop":
+        return
+    laura = Walk(browser, width, options, shots, errors)
+    laura.sign_in(emails["active"])
+    page = laura.page
+    laura.goto("/messages")
+    for _ in range(60):
+        page.keyboard.press("Tab")
+        if page.evaluate("() => document.activeElement.querySelector?.('[data-testid=row-name]')?.textContent") == "Movie night":
+            break
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(URL + CHANNELS["movie-night"])
+    focus_on(laura, "composer-text")
+    assert page.evaluate(UNNAMED) == [], page.evaluate(UNNAMED)
+    page.keyboard.type("Sent with the keys alone")
+    page.keyboard.press("Enter")
+    sent = laura.tid("message").filter(has_text="Sent with the keys alone")
+    expect(sent).to_be_visible()
+    focus_on(laura, "composer-text")
+    # Its bar, from the box backwards, shows while it has the focus; the menu by Enter, a reaction in it by Tab and Enter.
+    tab_to(laura, "message-menu", back=True)
+    expect(sent.get_by_test_id("message-actions")).to_have_css("opacity", "1")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Tab")
+    focus_on(laura, "quick-reaction")
+    page.keyboard.press("Enter")
+    expect(sent.get_by_test_id("reaction").filter(has_text="👍")).to_have_attribute("aria-pressed", "true")
+    focus_on(laura, "message-menu")
+    expect(sent.get_by_test_id("menu")).to_be_hidden()
+    page.keyboard.press("Enter")
+    expect(sent.get_by_test_id("menu")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(sent.get_by_test_id("menu")).to_be_hidden()
+    focus_on(laura, "message-menu")
+    # The picker: its field has the focus, Enter takes the first emoji found, and the focus is back where it opened.
+    tab_to(laura, "add-reaction", back=True)
+    page.keyboard.press("Enter")
+    focus_on(laura, "emoji-search")
+    laura.shot("active-keys-picker", blur=False)
+    page.keyboard.type("red heart")
+    page.keyboard.press("Enter")
+    expect(laura.tid("emoji-picker")).to_have_count(0)
+    expect(sent.get_by_test_id("reaction").filter(has_text="❤️")).to_have_attribute("aria-pressed", "true")
+    focus_on(laura, "add-reaction")
+    # An edit by Edit and Enter, then the focus on the message's ⋯; a deletion, then the focus in the box.
+    tab_to(laura, "message-menu")
+    page.keyboard.press("Enter")
+    tab_to(laura, "edit")
+    page.keyboard.press("Enter")
+    focus_on(laura, "edit-text")
+    page.keyboard.press("End")
+    page.keyboard.type(", and edited")
+    page.keyboard.press("Enter")
+    edited = laura.tid("message").filter(has_text="Sent with the keys alone, and edited")
+    expect(edited.get_by_test_id("edited")).to_be_visible()
+    focus_on(laura, "message-menu")
+    page.keyboard.press("Enter")
+    tab_to(laura, "delete")
+    page.keyboard.press("Enter")
+    expect(edited).to_have_count(0)
+    focus_on(laura, "composer-text")
+    # Reply by Enter: the thread, with the focus in its box; closed again, the focus is in the channel's.
+    tab_to(laura, "reply", back=True)
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(re.compile(r"\?thread="))
+    focus_on(laura, "composer-text", within="aside")
+    tab_to(laura, "close-thread", back=True)
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(URL + CHANNELS["movie-night"])
+    focus_on(laura, "composer-text")
+    # The bell: a choice by Enter, and the focus on the bell again.
+    tab_to(laura, "notify", back=True)
+    page.keyboard.press("Enter")
+    tab_to(laura, "notify-rest-never")
+    page.keyboard.press("Enter")
+    expect(laura.tid("notify-rest-never")).to_have_attribute("aria-pressed", "true")
+    focus_on(laura, "notify")
+    expect(laura.tid("notify-menu")).to_be_hidden()
+    # "+": the arrows move through its tasks without picking one; Enter picks, and the focus is in the box.
+    tab_to(laura, "composer-plus")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Tab")
+    page.keyboard.press("ArrowDown")
+    expect(laura.tid("task-picker")).to_be_visible()
+    laura.shot("active-keys-task-picker", blur=False)
+    page.keyboard.press("Enter")
+    expect(laura.tid("task-picker")).to_be_hidden()
+    expect(laura.tid("linked-task")).to_be_visible()
+    focus_on(laura, "composer-text")
+    # A task's discussion opens by Enter, and its box is reached.
+    laura.goto("/projects/movie-night/1")
+    tab_to(laura, "discussion-toggle")
+    page.keyboard.press("Enter")
+    tab_to(laura, "composer-text", within="[data-testid=discussion]")
+    assert page.evaluate(UNNAMED) == [], page.evaluate(UNNAMED)
+    # The profile's email settings: a select changed by the arrows, and Save by Enter.
+    laura.goto("/me")
+    tab_to(laura, "notify-select-rest")
+    page.keyboard.press("ArrowDown")
+    tab_to(laura, "notify-save")
+    page.keyboard.press("Enter")
+    expect(laura.tid("emails-saved")).to_have_text("Saved.")
+    laura.close()
+
+
+def busy(browser, width, options, shots, errors, emails):
+    """A page that renders anew while messages come in every second, on a slow connection (a second each way, as a
+    phone on a weak signal; the vault's item "harden the pages of messaging in the hub", 1.1): what its reader does
+    shows while they come, and so do they. Each fresh render took the place of the one before it before that came, so
+    that until 2026-11-30 such a page showed nothing new until the messages stopped."""
+    if width != "desktop":
+        return
+    priya = Walk(browser, width, options, shots, errors)
+    priya.sign_in(emails["manager"])
+    priya.goto(CHANNELS["movie-night"])
+    laura = Walk(browser, width, options, shots, errors)
+    laura.sign_in(emails["active"])
+    laura.goto(CHANNELS["movie-night"])
+    laura.tid("composer-text").fill("Busy, and still shown")
+    laura.tid("send").click()
+    mine = laura.tid("message").filter(has_text="Busy, and still shown")
+    expect(mine).to_be_visible()
+    slow = laura.context.new_cdp_session(laura.page)
+    slow.send("Network.enable")
+    slow.send("Network.emulateNetworkConditions", {"offline": False, "latency": 1000, "downloadThroughput": -1, "uploadThroughput": -1})
+    priya.page.evaluate(
+        """() => { let n = 0; window.stream = setInterval(() => { const box = document.querySelector('[data-testid=composer-text]');
+        box.value = 'One a second, number ' + (++n); box.closest('form').requestSubmit() }, 1000) }"""
+    )
+    try:
+        expect(laura.tid("message").filter(has_text="One a second, number 3")).to_be_visible(timeout=15_000)
+        mine.get_by_test_id("reactions").or_(mine.get_by_test_id("message-text")).first.hover()
+        mine.get_by_test_id("message-menu").locator("summary").click()
+        mine.get_by_test_id("quick-reaction").first.click()
+        expect(mine.get_by_test_id("reaction").filter(has_text="👍")).to_have_attribute("aria-pressed", "true", timeout=10_000)
+        newest = priya.page.evaluate("() => document.querySelectorAll('[data-testid=message]').length")
+        expect(laura.tid("message").filter(has_text=f"One a second, number {max(newest - 30, 8)}")).to_be_visible(timeout=10_000)
+    finally:
+        priya.page.evaluate("() => clearInterval(window.stream)")
+    laura.close()
+    priya.close()
 
 
 def story(browser, width, options, shots, errors, emails):

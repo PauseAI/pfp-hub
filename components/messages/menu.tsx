@@ -16,7 +16,8 @@ import { TOOL } from './parts'
 // what it holds below, which the page renders on the server: the six reactions, Edit, Delete,
 // "Message" its author. A `<details>`, which opens and whose forms send without scripts too,
 // above its ⋯. With scripts it stands over the page beside its ⋯, inside the window, and closes
-// as one of its items is picked, on a click elsewhere and on Escape.
+// as one of its items is picked, on a click elsewhere and on Escape. The focus then stands on its
+// ⋯ again, or, where the message is deleted, in the box of its conversation (`afterPick`).
 
 /**
  * Where a popup opens beside the element that opens it (the prototype's `placeBy`): below it, or
@@ -33,6 +34,22 @@ export function placeBy(element: Element, sheet = false): CSSProperties {
   return box.bottom > window.innerHeight / 2
     ? { ...side, bottom: window.innerHeight - box.top + 4 }
     : { ...side, top: box.bottom + 4 }
+}
+
+/**
+ * Where the focus goes once an item of a popup opened from `opener` is picked (a menu, the bell's
+ * choices, the reaction picker), since the item goes from the page with the popup: back to the
+ * opener, and where that goes too, as a deleted message's ⋯ does (`gone`), into the box of its
+ * conversation, the pane's that holds it.
+ */
+export function afterPick(opener: HTMLElement | null, gone = false) {
+  if (!opener) return
+  if (!gone) {
+    opener.focus({ preventScroll: true })
+    return
+  }
+  const pane = opener.closest('[data-pane]')?.parentElement
+  pane?.querySelector<HTMLElement>('[data-testid="composer-text"]')?.focus({ preventScroll: true })
 }
 
 const nothing = () => () => {}
@@ -86,16 +103,20 @@ export function MessageMenu({ children }: { children: ReactNode }) {
         <Icon name="more" />
       </summary>
       <div
-        role="menu"
         // With scripts over the page, beside its ⋯, inside the window. Without them above its ⋯,
         // within the pane, which is laid out from its end (view.tsx): what stands above its last
         // message can be scrolled to, and what stood below it could not.
         className={`z-30 w-[300px] max-w-[calc(100vw-16px)] panel py-2 shadow-xl ${at ? 'fixed' : 'absolute right-0 bottom-full mb-1'}`}
         style={at ?? undefined}
         onClick={(event) => {
-          // An item picked closes it: a link that leads on, a button that sends its form.
-          if ((event.target as Element).closest('a, button') && menu.current) {
-            menu.current.open = false
+          // An item picked closes it: a link that leads on, a button that sends its form, after
+          // which the focus stands where it was opened from.
+          const item = (event.target as Element).closest('a, button')
+          const open = menu.current
+          if (!item || !open) return
+          open.open = false
+          if (item.tagName === 'BUTTON') {
+            afterPick(open.querySelector('summary'), item.matches('[data-testid="delete"]'))
           }
         }}
         data-testid="menu"

@@ -147,11 +147,16 @@ export async function react(formData: FormData): Promise<void> {
  * The person has read a conversation up to the message with this id, the newest that stood on
  * their screen while the page was in front, or, from a thread's pane (`inThread`), the thread
  * (M 12): their browser says so (components/messages/conversation.tsx), never a page as it
- * renders. The page renders again in place, and every other page afresh, with its counts.
+ * renders. Where it asks (`renders`), the page renders again in place, and every other page
+ * afresh, with its counts: of a thread, whose "1 new" stands beside it, and the first time a
+ * conversation is read on a page. A message that came while the page stood open changes nothing
+ * that page shows (its count is left out there), and its fresh render had every other page
+ * fetched afresh already: so a reader of a busy conversation costs the hub one render of their
+ * page per message, not two.
  */
-export async function read(messageId: string, inThread = false): Promise<void> {
+export async function read(messageId: string, inThread = false, renders = true): Promise<void> {
   const person = await requireInHub()
-  if (await markRead(person, oneLine(messageId), inThread === true)) {
+  if ((await markRead(person, oneLine(messageId), inThread === true)) && renders !== false) {
     revalidatePath('/', 'layout')
   }
 }
