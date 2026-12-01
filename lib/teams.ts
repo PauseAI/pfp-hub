@@ -1,5 +1,5 @@
 import type { NewCommunity } from '@/data/teams'
-import { lines, markdown, oneLine, refuse } from './text'
+import { lines, markdown, NAME_MAX, nameTooLong, oneLine, refuse } from './text'
 import { isState } from './zip'
 
 // What the forms of the tab Teams may hold (P 18, 19). The forms tell the browser the same,
@@ -15,10 +15,14 @@ export function communityName(town: string): string {
   return `${town} ${COMMUNITY_SUFFIX}`
 }
 
+/** How many characters a town has at most: as many as leave its community's name a name. */
+const TOWN_MAX = NAME_MAX - communityName('').length
+
 /**
  * "Start a local circle": the town, its state (a two-letter code; since 2026-11-29),
  * and a description if they like. A form without the state, opened before it had one, gives
- * none: the creator's own is taken. Null without a town, or with a state the hub does not know;
+ * none: the creator's own is taken. Null without a town, with one too long for the name it
+ * gives (`NAME_MAX` of lib/text.ts; since 2026-12-01), or with a state the hub does not know;
  * `why` says why not.
  */
 export function readCommunity(form: FormData, why: string[] = []): NewCommunity | null {
@@ -27,6 +31,7 @@ export function readCommunity(form: FormData, why: string[] = []): NewCommunity 
   const description = markdown(form.get('description'))
   const refused = refuse(why, [
     !town && 'The town is empty.',
+    nameTooLong(communityName(town)) && `The town is longer than ${TOWN_MAX} characters.`,
     state !== null && !isState(state) && 'The state is not picked.',
   ])
   return refused ? null : { town, state, description }

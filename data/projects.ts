@@ -1,6 +1,7 @@
 import type { Ending, MembershipStatus, Prisma } from '@/generated/prisma/client'
 import { dayOfDate, hubToday, nextEventOf } from '@/lib/days'
 import { carriesDiscord, PROJECTS, TEAMS } from '@/lib/kinds'
+import { nameTooLong } from '@/lib/text'
 import { CARRIES } from './discord'
 import {
   countWaiting,
@@ -590,14 +591,15 @@ export async function listOwnTeams(person: Person): Promise<{ slug: string; name
  * (rule 34). It is never a template, from a template neither: admins alone make one (rule 47:
  * `createTemplate`, and Template in Manage). One of the same name by the same person within
  * the last minute is the same form sent twice: that one is returned. Null, creating nothing,
- * for whoever is not in the hub, for a template that is none or does not show to them, and for
- * a team that is not one of theirs (`listOwnTeams`).
+ * for whoever is not in the hub, for a name longer than a name may be (`NAME_MAX` of
+ * lib/text.ts), for a template that is none or does not show to them, and for a team that is
+ * not one of theirs (`listOwnTeams`).
  */
 export async function createProject(
   person: Person,
   project: NewProject,
 ): Promise<(GroupPlace & { id: string }) | null> {
-  if (!inHub(person)) return null
+  if (!inHub(person) || nameTooLong(project.name)) return null
   const template = project.template
     ? await prisma.group.findFirst({
         where: {
@@ -767,13 +769,13 @@ export type NewTemplate = {
  * and nobody is in it (30): the admin is its creator, and no member. It is listed nowhere and
  * asks nothing of applicants, as every template. One of the same name by the same admin within
  * the last minute is the same form sent twice: that one is returned. Null, creating nothing,
- * for anybody but an admin.
+ * for anybody but an admin, and for a name longer than a name may be (`NAME_MAX`).
  */
 export async function createTemplate(
   person: Person,
   template: NewTemplate,
 ): Promise<(GroupPlace & { id: string }) | null> {
-  if (!isAdmin(person)) return null
+  if (!isAdmin(person) || nameTooLong(template.name)) return null
   const { name, kind } = template
   const twin = await twinOf(person, name, true)
   if (twin) return twin

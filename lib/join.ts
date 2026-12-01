@@ -11,7 +11,7 @@ import { visitorOf } from './netlify'
 import { mirrorSignup } from './newsletter'
 import { allow } from './rate-limit'
 import { deliverSignInLink } from './sign-in'
-import { oneLine } from './text'
+import { nameTooLong, oneLine } from './text'
 import { verifyTurnstile } from './turnstile'
 import { sendWelcome } from './welcome'
 import { isZip, stateOfZip } from './zip'
@@ -151,7 +151,7 @@ export async function handleJoin(
   const { name, zip, src } = fields
   if (!email) return Response.json({ ok: false, error: 'invalid email' }, { status: 400 })
   if (!isZip(zip)) return Response.json({ ok: false, error: 'invalid zip' }, { status: 400 })
-  if (name.length > SIGNUP_NAME_MAX) {
+  if (nameTooLong(name)) {
     return Response.json({ ok: false, error: 'invalid name' }, { status: 400 })
   }
 
@@ -191,18 +191,14 @@ const PER_LINK_PEER = { limit: 60, windowMs: DAY }
 export type LinkSignup = { name: string; email: string; zip: string }
 
 /**
- * The longest name a signup takes, on the website's form and a direct link's: what anybody can
- * send, signed out, and what goes to MailerLite as it stands. The one length of a text the hub
- * holds (since 2026-11-29: what members write in the hub has none).
+ * The form of a direct link's page: name, email, ZIP code; null unless all three are sound, the
+ * name of `NAME_MAX` characters at most (lib/text.ts), as the website's form takes it.
  */
-export const SIGNUP_NAME_MAX = 100
-
-/** The form of a direct link's page: name, email, ZIP code; null unless all three are sound. */
 export function readLinkSignup(form: FormData): LinkSignup | null {
   const name = oneLine(form.get('name'))
   const email = normalizeEmail(oneLine(form.get('email')))
   const zip = oneLine(form.get('zip'))
-  if (!name || name.length > SIGNUP_NAME_MAX || !email || !isZip(zip)) return null
+  if (!name || nameTooLong(name) || !email || !isZip(zip)) return null
   return { name, email, zip }
 }
 

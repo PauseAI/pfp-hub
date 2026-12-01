@@ -4,6 +4,7 @@ import { NEARBY_EMAIL_MILES, NEARBY_MILES } from '@/lib/links'
 import { milesWithin, placeName, placeOfZip } from '@/lib/map'
 import { pointOfTown } from '@/lib/places'
 import { communityName } from '@/lib/teams'
+import { nameTooLong } from '@/lib/text'
 import { milesBetween, nearestZip } from '@/lib/zip'
 import { CARRIES } from './discord'
 import { countWaiting, HOLDS, roleOrder } from './groups'
@@ -388,7 +389,8 @@ export type NewGroup = Prisma.GroupGetPayload<{ select: typeof NEW_GROUP }>
  * where the Census has no place of that name in that state, a borough say (Spec 14.8; before
  * 2026-11-29 always at theirs). They are its creator and a member. One of the same name by the
  * same person within the last minute is the same form sent twice: that one is returned, as not
- * `created`. Null, creating nothing, for whoever is not in the hub or is in a local team. The
+ * `created`. Null, creating nothing, for whoever is not in the hub or is in a local team, and
+ * for a town whose name would be longer than a name may be (`NAME_MAX` of lib/text.ts). The
  * action then tells every admin of a new one (Spec 19); it gets no Discord role or channel
  * (Spec 17.3).
  */
@@ -398,6 +400,7 @@ export async function createCommunity(
 ): Promise<(NewGroup & { created: boolean }) | null> {
   if (!inHub(person)) return null
   const name = communityName(town)
+  if (nameTooLong(name)) return null
   const twin = await prisma.group.findFirst({
     where: { creatorId: person.id, name, createdAt: { gte: new Date(Date.now() - 60_000) } },
     select: NEW_GROUP,

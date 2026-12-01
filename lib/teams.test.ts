@@ -24,7 +24,7 @@ describe('the form that creates a local community', () => {
     expect(communityName('DC')).toBe('DC for a Pause')
   })
 
-  it('takes none without a town or with a state nobody knows, and a town and a description as long as they are', () => {
+  it('takes none without a town, with a town too long for a name, or with a state nobody knows, and a description as long as it is', () => {
     expect(readCommunity(form({ town: '   ', description: 'Hello' }))).toBeNull()
     expect(readCommunity(form({ description: 'Hello' }))).toBeNull()
     for (const state of ['', 'nc', 'North Carolina', 'XX']) {
@@ -32,11 +32,15 @@ describe('the form that creates a local community', () => {
       expect(readCommunity(form({ town: 'Asheville', state }), why)).toBeNull()
       expect(why).toEqual(['The state is not picked.'])
     }
-    // Since 2026-11-29 (before, a town had 60 characters at most): its address takes the
+    // From 2026-11-29 a town had no limit (before, 60 characters): since 2026-12-01 as many as
+    // leave "<town> for a Pause" a name (`NAME_MAX` of lib/text.ts). Its address takes the
     // first 60 of them (`slugOf`).
-    const town = 'a'.repeat(1_000)
+    const town = 'a'.repeat(88)
     const description = 'd'.repeat(100_000)
     expect(readCommunity(form({ town, description }))).toEqual({ town, state: null, description })
+    const why: string[] = []
+    expect(readCommunity(form({ town: `${town}a` }), why)).toBeNull()
+    expect(why).toEqual(['The town is longer than 88 characters.'])
   })
 })
 

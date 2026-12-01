@@ -586,7 +586,7 @@ describe('the email of a team’s new project to its members (rule 65; since 202
     expect(outbox.map(({ to }) => to)).toEqual(['one@example.com', 'three@example.com'])
   })
 
-  it('says a name to its first 100 characters, which no form limits (the item of a limit by the day)', async () => {
+  it('says a name to its first 100 characters (the item of a limit by the day)', async () => {
     const one = await createPerson({ email: 'one@example.com' })
     const long = (name: string) => `${name}${'x'.repeat(1_000)}`
     const cut = (name: string) => `${long(name).slice(0, 100)}…`

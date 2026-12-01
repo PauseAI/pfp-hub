@@ -1,5 +1,5 @@
 import type { Hours } from '@/generated/prisma/client'
-import { lines, oneLine, refuse } from './text'
+import { lines, NAME_TOO_LONG, nameTooLong, oneLine, refuse } from './text'
 import { isZip } from './zip'
 
 /**
@@ -148,7 +148,8 @@ export function hasProfile(
 
 /**
  * The name "Add a member" looks for, or a part of one (data/rules.ts, rule 51): one line, as
- * long as it is (since 2026-11-29, as a name is).
+ * long as it is (since 2026-11-29). One longer than a name may be (`NAME_MAX` of lib/text.ts)
+ * finds nobody.
  */
 export function readSought(value: unknown): string {
   return oneLine(value)
@@ -213,7 +214,8 @@ export function readApplication(form: FormData, why: string[] = []): Answers | n
  * The form of one's profile (P 20): name, ZIP code and the application's answers but those on
  * events and how they heard about us, which are for whoever reviews an application. Null
  * unless all that the browser checks is sound: name, ZIP code and every answer but "Something
- * else" and the experience; `why` says why not. That a tag is picked the browser cannot check:
+ * else" and the experience; and the name of `NAME_MAX` characters at most (lib/text.ts), which
+ * the browser is not told; `why` says why not. That a tag is picked the browser cannot check:
  * `interests` is then empty, and the action says so.
  */
 export function readProfile(form: FormData, why: string[] = []) {
@@ -222,6 +224,7 @@ export function readProfile(form: FormData, why: string[] = []) {
   const { about, whyAiRisk, interests, wantedWork, experience, hours } = readAnswers(form)
   const refused = refuse(why, [
     !name && 'The name is empty.',
+    nameTooLong(name) && NAME_TOO_LONG,
     !isZip(zip) && 'A ZIP code has five digits.',
     !about && 'What you tell us about yourself is empty.',
     !whyAiRisk && 'Why you care about AI risk is empty.',

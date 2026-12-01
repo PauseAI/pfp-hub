@@ -2,6 +2,7 @@ import type { GroupKind, Prisma } from '@/generated/prisma/client'
 import { TEAMS, type TeamKind, type TeamAccess } from '@/lib/kinds'
 import { shortNameOf } from '@/lib/format'
 import type { Answers } from '@/lib/profile'
+import { nameTooLong } from '@/lib/text'
 import { stateOfZip } from '@/lib/zip'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -232,9 +233,11 @@ export type ProfileChanges = Partial<Answers> & { name?: string; zip?: string }
  * Rule 9: a person changes their own profile, and of it only their name, their ZIP code (the
  * state follows from it) and the application's answers, of these what it is given. The caller
  * has checked the values (lib/profile.ts). Nothing changes while their application to the hub
- * waits: what was sent stays as it was sent (rule 23).
+ * waits: what was sent stays as it was sent (rule 23); nor for a name longer than a name may be
+ * (`NAME_MAX` of lib/text.ts).
  */
 export async function updateOwnProfile(person: Person, changes: ProfileChanges): Promise<void> {
+  if (nameTooLong(changes.name)) return
   const { name, zip, about, whyAiRisk, interests, wantedWork, experience, hours } = changes
   const { beenToEvent, whichEvent, heardFrom, heardFromOther } = changes
   const state = zip === undefined ? undefined : stateOfZip(zip)
