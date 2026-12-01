@@ -15,8 +15,9 @@ import { button, ExternalMark, textLink } from './ui'
 
 // The map's panel (the vault's task "add a events and groups map", Spec, The panel and People):
 // what `getMap` returns for the selection, as a dashboard: the selection's name and its
-// members, with how many more are on the newsletter below them, smaller; then the local groups, the events and
-// the people there, then the areas and towns below it by members. The whole US has one row
+// members, with how many more are on the newsletter below them, smaller, for an admin; then
+// the local groups, the events and the people there, then the areas and towns below it by
+// members. The whole US has one row
 // before them, "See what's near you", which opens the viewer's own view; "Create your local
 // group" stands in that view alone, where no local group lies within 50 miles. Right of the
 // map on a desktop, below it on a phone, where its lists are also the way to what is too small
@@ -107,7 +108,8 @@ function Stat({ value, label }: { value: number; label: string }) {
 /**
  * An area's or a ring's numbers: its members, large, and how many more are on the newsletter
  * below them, smaller: the one place that says it (Spec, Terms, 2, as amended on 2026-11-30:
- * "58 more on our newsletter", where it said "113 signed up", the members among them).
+ * "58 more on our newsletter", where it said "113 signed up", the members among them), where
+ * `getMap` gives it: to an admin alone (rule 54, since 2026-12-01).
  */
 function Numbers({ counts, of, children }: { counts: Counts; of: string; children?: ReactNode }) {
   return (
@@ -119,9 +121,11 @@ function Numbers({ counts, of, children }: { counts: Counts; of: string; childre
         />
         {children}
       </dl>
-      <p className="mt-2.5 text-[13px] text-muted" data-testid="newsletter">
-        {count(counts.newsletter)} more on our newsletter
-      </p>
+      {counts.newsletter !== undefined && (
+        <p className="mt-2.5 text-[13px] text-muted" data-testid="newsletter">
+          {count(counts.newsletter)} more on our newsletter
+        </p>
+      )}
     </>
   )
 }

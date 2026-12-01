@@ -9,6 +9,7 @@ import {
   spotOfZip,
   US_VIEW,
   viewOf,
+  type Selection,
 } from '@/lib/map'
 import { forgetEvents } from '@/lib/luma'
 import { milesBetween } from '@/lib/zip'
@@ -97,10 +98,15 @@ const us = async (person = viewer) => (await getMap(person, { kind: 'us' }, NOW)
 const area = (map: MapData) => map.panel as AreaPanel
 const point = (map: MapData) => map.panel as PointPanel
 const names = (people: { name: string }[]) => people.map(({ name }) => name)
+/** Rule 54: how many more are on the newsletter is an admin's alone; the viewer is none. */
+const asAdmin = (person: Person): Person => ({ ...person, isAdmin: true })
+/** What an admin reads within 50 miles of a point, from `from`'s own map. */
+const counted = async (selection: Selection, from = viewer) =>
+  point((await getMap(asAdmin(from), selection, NOW))!).near
 
-describe('rule 54: anyone in the hub reads how many members there are, and how many more are on the newsletter', () => {
+describe('rule 54: anyone in the hub reads how many members there are, and an admin how many more are on the newsletter', () => {
   it('counts as a member whoever is in the hub, and on the newsletter whoever else confirmed their address and has a ZIP code in a state', async () => {
-    const map = await us()
+    const map = await us(asAdmin(viewer))
     // Members: the viewer, Nell, Nat, Cy (in the hub, unconfirmed) and Zed, who has no ZIP code.
     // On the newsletter besides: Olga (confirmed, outside): not who did not confirm, or who
     // lives in a territory.
@@ -117,12 +123,12 @@ describe('rule 54: anyone in the hub reads how many members there are, and how m
     expect(state('CA')).toMatchObject({ members: 0, newsletter: 0, share: 0 })
     // A state counts by ZIP code: the US's numbers are the states' and Zed's.
     expect(map.states).toHaveLength(51)
-    expect(map.states.reduce((sum, row) => sum + row.newsletter, 0)).toBe(map.us.newsletter)
+    expect(map.states.reduce((sum, row) => sum + row.newsletter!, 0)).toBe(map.us.newsletter)
     expect(map.states.reduce((sum, row) => sum + row.members, 0)).toBe(map.us.members - 1)
   })
 
   it('leaves out of the newsletter’s number whoever unsubscribed from it, and counts a member who did as a member', async () => {
-    const before = await us()
+    const before = await us(asAdmin(viewer))
     await createPerson({
       zip: '28804',
       state: 'NC',
@@ -131,12 +137,9 @@ describe('rule 54: anyone in the hub reads how many members there are, and how m
       newsletterUnsubscribedAt: new Date(),
     })
     await createPerson({ zip: '28804', state: 'NC', newsletterUnsubscribedAt: new Date() })
-    const after = await us()
+    const after = await us(asAdmin(viewer))
     expect(after.us).toEqual({ ...before.us, members: before.us.members + 1 })
-    expect(point((await getMap(viewer, { kind: 'you' }, NOW))!).near).toEqual({
-      members: 3,
-      newsletter: 1,
-    })
+    expect(await counted({ kind: 'you' })).toEqual({ members: 3, newsletter: 1 })
   })
 
   it('counts a member without a ZIP code in a state in the US alone: on no dot, in no other area, last in the US’s list', async () => {
@@ -144,9 +147,11 @@ describe('rule 54: anyone in the hub reads how many members there are, and how m
     await createPerson({ name: 'Pia Rico', zip: '00907', state: 'PR' })
     await createPerson({ name: 'Al Nowhere', zip: '00001' })
     const map = await us()
-    expect(map.us).toEqual({ members: 7, newsletter: 1, groups: 1 })
+    expect(map.us).toEqual({ members: 7, groups: 1 })
+    const all = await us(asAdmin(viewer))
+    expect(all.us).toEqual({ members: 7, newsletter: 1, groups: 1 })
     const states = (key: 'members' | 'newsletter') =>
-      map.states.reduce((sum, row) => sum + row[key], 0)
+      all.states.reduce((sum, row) => sum + row[key]!, 0)
     expect([states('members'), states('newsletter')]).toEqual([4, 1])
     expect(map.dots.reduce((sum, dot) => sum + dot.members, 0)).toBe(4)
     // Last in the US's list, as listPeople orders them, for a viewer without a ZIP code too:
@@ -191,14 +196,14 @@ describe('rule 54: anyone in the hub reads how many members there are, and how m
     expect(map.largest).toBe(2)
     // A town where somebody signed up and nobody is a member has no dot.
     await createPerson({ zip: '90012', state: 'CA', standing: 'signed_up', emailVerified: true })
-    const after = await us()
+    const after = await us(asAdmin(viewer))
     expect(after.us).toEqual({ members: 5, newsletter: 2, groups: 1 })
     expect(after.dots.map(({ id }) => id).sort()).toEqual(map.dots.map(({ id }) => id).sort())
     expect(JSON.stringify(after.dots)).not.toContain('newsletter')
   })
 
   it('counts per district, and says each area’s members per million residents', async () => {
-    const inState = (await getMap(viewer, { kind: 'state', state: 'NC' }, NOW))!
+    const inState = (await getMap(asAdmin(viewer), { kind: 'state', state: 'NC' }, NOW))!
     expect(inState.state).toBe('NC')
     expect(inState.districts).toHaveLength(14)
     const district = inState.districts!.find(({ code }) => code === 'NC-11')!
@@ -209,7 +214,7 @@ describe('rule 54: anyone in the hub reads how many members there are, and how m
       newsletter: 1,
       groups: 1,
     })
-    expect(inState.districts!.reduce((sum, row) => sum + row.newsletter, 0)).toBe(1)
+    expect(inState.districts!.reduce((sum, row) => sum + row.newsletter!, 0)).toBe(1)
     // A state's share by its residents; a district's by a fourteenth of them.
     const state = inState.states.find(({ code }) => code === 'NC')!
     expect(state.share).toBeCloseTo((2 / residentsOf('NC')) * 1e6, 10)
@@ -218,10 +223,28 @@ describe('rule 54: anyone in the hub reads how many members there are, and how m
     expect(inState.districts!.find(({ code }) => code === 'NC-1')!.share).toBe(0)
   })
 
-  it('gives the same numbers to a trial member and an admin, and nothing to whoever is outside', async () => {
-    const admin = await createPerson({ isAdmin: true })
-    expect((await us(near)).us).toEqual((await us()).us)
-    expect((await us(admin)).us).toEqual((await us()).us)
+  it('gives the same members to a trial member and an admin, how many more are on the newsletter to the admin alone, and nothing to whoever is outside', async () => {
+    const admin = await createPerson({ isAdmin: true, zip: '28801', state: 'NC' })
+    const { members, groups } = (await us(admin)).us
+    expect((await us(near)).us).toEqual({ members, groups })
+    expect((await us(admin)).us).toEqual({ members, newsletter: 1, groups })
+    // In no part of the map of whoever is no admin: no area's, row's or point's numbers.
+    for (const selection of [
+      { kind: 'us' },
+      { kind: 'state', state: 'NC' },
+      { kind: 'district', district: 'NC-11' },
+      { kind: 'you' },
+      { kind: 'place', id: 'asheville-nc' },
+      { kind: 'group', slug: 'asheville' },
+      { kind: 'event', id: RALLY },
+    ] as const) {
+      for (const person of [viewer, near]) {
+        const all = JSON.stringify(await getMap(person, selection, NOW))
+        expect(all, `${person.name} ${selection.kind}`).not.toContain('"newsletter"')
+      }
+      const all = JSON.stringify(await getMap(admin, selection, NOW))
+      expect(all, selection.kind).toContain('"newsletter"')
+    }
     for (const standing of ['signed_up', 'invited', 'applied'] as const) {
       const outsider = await createPerson({ standing, isAdmin: true, zip: '28801' })
       for (const selection of [
@@ -263,8 +286,7 @@ describe('rule 54: anyone in the hub reads how many members there are, and how m
 describe('within 50 miles of a point', () => {
   it('counts whoever’s ZIP code’s centre lies there, members and the newsletter alike', async () => {
     // Around Asheville: the viewer and Nell, and Olga, who is on the newsletter.
-    const own = point((await getMap(viewer, { kind: 'you' }, NOW))!)
-    expect(own.near).toEqual({ members: 2, newsletter: 1 })
+    expect(await counted({ kind: 'you' })).toEqual({ members: 2, newsletter: 1 })
     // By the ZIP code, not by its town area: Rutherfordton (28139) is 36 miles from the viewer's
     // ZIP code, in the town area of Salisbury, whose centre is 117 miles off; Boone (28607) is
     // 67 miles off.
@@ -275,13 +297,13 @@ describe('within 50 miles of a point', () => {
     const boone = await createPerson({ name: 'Bo Boone', zip: '28607', state: 'NC' })
     await createPerson({ zip: '28607', state: 'NC', standing: 'signed_up', emailVerified: true })
     const after = (await getMap(viewer, { kind: 'you' }, NOW))!
-    expect(point(after).near).toEqual({ members: 3, newsletter: 1 })
+    expect(await counted({ kind: 'you' })).toEqual({ members: 3, newsletter: 1 })
     expect(names(point(after).people)).toEqual(['Vera Viewer', 'Nell N.', 'Ruth R.'])
     // Her town area's dot stands at its centre, outside the ring: no town of the ring's list.
     expect(point(after).towns.map(({ id }) => id)).toEqual(['asheville-nc'])
     // From Boone, the others are the ones who are far.
     const fromBoone = point((await getMap(boone, { kind: 'you' }, NOW))!)
-    expect(fromBoone.near).toEqual({ members: 1, newsletter: 1 })
+    expect(await counted({ kind: 'you' }, boone)).toEqual({ members: 1, newsletter: 1 })
     expect(names(fromBoone.people)).toEqual(['Bo Boone'])
   })
 
@@ -290,7 +312,7 @@ describe('within 50 miles of a point', () => {
     expect(own.towns.map(({ id, members }) => [id, members])).toEqual([['asheville-nc', 2]])
     const york = point((await getMap(viewer, { kind: 'place', id: 'new-york-ny' }, NOW))!)
     expect(york.towns.map(({ id, members }) => [id, members])).toEqual([['new-york-ny', 1]])
-    expect(york.near).toEqual({ members: 1, newsletter: 0 })
+    expect(york.near).toEqual({ members: 1 })
   })
 })
 
@@ -532,7 +554,7 @@ describe('the local groups of the map', () => {
     expect(panel).toMatchObject({
       of: 'group',
       name: 'Asheville for a Pause',
-      near: { members: 2, newsletter: 1 },
+      near: { members: 2 },
     })
     expect(panel.group).toMatchObject({ slug: 'asheville', way: 'join', size: 1 })
     // The group itself is its card, not one of the groups around it.
@@ -722,7 +744,7 @@ describe('the view and the panel of a selection', () => {
     expect(state.crumbs).toEqual([{ name: 'United States', path: '/map' }])
     expect(area(state)).toMatchObject({
       name: 'North Carolina',
-      counts: { members: 2, newsletter: 1, groups: 1 },
+      counts: { members: 2, groups: 1 },
     })
     expect(area(state).below!.title).toBe('Districts')
     expect(area(state).below!.rows[0].code).toBe('NC-11')
@@ -734,7 +756,7 @@ describe('the view and the panel of a selection', () => {
     expect(district.crumbs.map(({ path }) => path)).toEqual(['/map', '/map/nc'])
     expect(area(district)).toMatchObject({
       name: 'NC-11',
-      counts: { members: 2, newsletter: 1 },
+      counts: { members: 2 },
       below: null,
       towns: null,
     })
@@ -749,7 +771,7 @@ describe('the view and the panel of a selection', () => {
     expect(point(own)).toMatchObject({
       of: 'you',
       name: 'Asheville, NC',
-      near: { members: 2, newsletter: 1 },
+      near: { members: 2 },
     })
     const place = (await getMap(viewer, { kind: 'place', id: 'new-york-ny' }, NOW))!
     expect(point(place)).toMatchObject({
@@ -757,7 +779,7 @@ describe('the view and the panel of a selection', () => {
       name: 'New York, NY',
       group: null,
       event: null,
-      near: { members: 1, newsletter: 0 },
+      near: { members: 1 },
     })
     expect(place.crumbs.map(({ path }) => path)).toEqual(['/map', '/map/ny'])
     expect(place.state).toBe('NY')

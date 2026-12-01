@@ -744,6 +744,10 @@ def map_checks(w, state, path):
         found = panel.evaluate(PANEL_PARTS)
         assert found == list(expected), f"{path}: the panel has {found}"
 
+    # Rule 54: how many more are on the newsletter, below the members, for an admin alone (since 2026-12-01).
+    newsletter = ("newsletter",) if state == "admin" else ()
+    expect(w.tid("newsletter")).to_have_count(len(newsletter))
+
     # Tabs and pages: under the tab Map, where People stood, and the feedback button is its mark alone.
     expect(w.tid("tab-map")).to_have_attribute("aria-current", "page")
     expect(w.tid("feedback-button")).to_have_text("")
@@ -788,14 +792,15 @@ def map_checks(w, state, path):
             assert int(miles.replace(",", "")) % 5 == 0 and miles != "0", f"{path}: {row!r}"
 
     if view == "/map":
-        # The panel, the US: its numbers, with how many more are on the newsletter below, smaller (the four who are
-        # not in the hub); one row to the viewer's own view, or to their ZIP code; the local groups, each with Join
-        # or what the viewer is in it; the events, the online one too; the people; the states by members.
+        # The panel, the US: its numbers, with how many more are on the newsletter below, smaller, for an admin (the
+        # four who are not in the hub); one row to the viewer's own view, or to their ZIP code; the local groups, each
+        # with Join or what the viewer is in it; the events, the online one too; the people; the states by members.
         expect(title).to_have_text("United States")
-        parts("counts", "newsletter", "add-zip" if state == "no-zip" else "near-you", "map-groups-list",
+        parts("counts", *newsletter, "add-zip" if state == "no-zip" else "near-you", "map-groups-list",
               "map-events-list", "map-people", "map-below")  # fmt: skip
         numbers((22, "members"), (4, "local groups"))
-        expect(w.tid("newsletter")).to_have_text("4 more on our newsletter")
+        if newsletter:
+            expect(w.tid("newsletter")).to_have_text("4 more on our newsletter")
         expect(marks("state")).to_have_count(51)
         expect(marks("district")).to_have_count(0)
         groups, events = w.tid("map-group"), w.tid("map-event")
@@ -858,10 +863,9 @@ def map_checks(w, state, path):
     if view == "/map/nm":
         # The panel, a state: its name, the same numbers, then what is there: here one member.
         expect(title).to_have_text("New Mexico")
-        parts("counts", "newsletter", "map-nothing", "map-people", "map-below", "map-towns-list")
+        parts("counts", *newsletter, "map-nothing", "map-people", "map-below", "map-towns-list")
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States"])
         numbers((1, "member"), (0, "local groups"))
-        expect(w.tid("newsletter")).to_have_text("0 more on our newsletter")
         expect(w.tid("map-nothing")).to_have_text("No local groups or events here yet.")
         expect(marks("district")).to_have_count(3)
         expect(w.tid("map-below").locator("h2")).to_have_text("Districts")
@@ -870,7 +874,7 @@ def map_checks(w, state, path):
         expect(w.tid("map-towns-list").get_by_test_id("map-area")).to_have_text(["AlbuquerqueMembers: 1"])
     if view == "/map/nc":
         expect(title).to_have_text("North Carolina")
-        parts("counts", "newsletter", "map-groups-list", "map-nothing", "map-people", "map-below",
+        parts("counts", *newsletter, "map-groups-list", "map-nothing", "map-people", "map-below",
               "map-towns-list")  # fmt: skip
         numbers((6, "members"), (1, "local group"))
         expect(w.tid("map-nothing")).to_have_text("No events here yet.")
@@ -895,7 +899,7 @@ def map_checks(w, state, path):
     if view == "/map/nc-11":
         # A district: no areas below it, and no towns.
         expect(title).to_have_text("NC-11")
-        parts("counts", "newsletter", "map-groups-list", "map-nothing", "map-people")
+        parts("counts", *newsletter, "map-groups-list", "map-nothing", "map-people")
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "North Carolina"])
         numbers((5, "members"), (1, "local group"))
         expect(w.tid("map-group").get_by_test_id("join")).to_have_count(1)
@@ -905,7 +909,7 @@ def map_checks(w, state, path):
         # groups there first, and where there is none "Create your local group", here alone; the events within 50
         # miles, or the nearest one, marked.
         expect(title).to_have_text("Near you")
-        parts("your-town", "counts", "newsletter", "map-groups-list", "map-events-list", "map-people",
+        parts("your-town", "counts", *newsletter, "map-groups-list", "map-events-list", "map-people",
               "map-towns-list")  # fmt: skip
         expect(rows.first).to_contain_text("You")
         expect(rows.first).not_to_have_text(MILES)
@@ -920,7 +924,6 @@ def map_checks(w, state, path):
         if state == "accepted-nearby":
             expect(w.tid("your-town")).to_have_text("Asheville, NC")
             numbers((6, "members within 50 miles"))
-            expect(w.tid("newsletter")).to_have_text("0 more on our newsletter")
             expect(w.tid("map-group")).to_have_count(1)
             expect(w.tid("map-group")).to_contain_text("Asheville for a Pause")
             expect(w.tid("map-group")).to_contain_text("Forming · Asheville, NC")
@@ -937,7 +940,7 @@ def map_checks(w, state, path):
     if view == "/map/places/asheville-nc":
         # A town area: its town and state; miles are from its centre here, the viewer's own too.
         expect(title).to_have_text("Asheville, NC")
-        parts("counts", "newsletter", "map-groups-list", "map-events-list", "map-people", "map-towns-list")
+        parts("counts", *newsletter, "map-groups-list", "map-events-list", "map-people", "map-towns-list")
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "North Carolina"])
         numbers((6, "members within 50 miles"))
         expect(chart.get_by_test_id("dot-asheville-nc")).to_have_attribute("aria-current", "page")
@@ -950,7 +953,7 @@ def map_checks(w, state, path):
         # its description, Join; then the other groups within 50 miles.
         expect(w.tid("group-page")).to_have_text("Asheville for a Pause")
         expect(w.tid("group-page")).to_have_attribute("href", "/teams/asheville")
-        parts("point-card", "counts", "newsletter", "map-groups-list", "map-events-list", "map-people",
+        parts("point-card", "counts", *newsletter, "map-groups-list", "map-events-list", "map-people",
               "map-towns-list")  # fmt: skip
         card = w.tid("point-card")
         expect(card).to_contain_text("Forming · Asheville, NC")
@@ -963,7 +966,7 @@ def map_checks(w, state, path):
         # An event: title, day and time, venue, "RSVP on Luma"; then the other events within 50 miles, or the
         # nearest one.
         expect(title).to_have_text("Rally to Ban Recursive Self-Improvement")
-        parts("point-card", "counts", "newsletter", "map-groups-list", "map-events-list", "map-people",
+        parts("point-card", "counts", *newsletter, "map-groups-list", "map-events-list", "map-people",
               "map-towns-list")  # fmt: skip
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "Washington, DC"])
         card = w.tid("point-card")
