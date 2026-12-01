@@ -477,7 +477,7 @@ describe('the email of a local group established near a member (rule 64; since 2
     expect(second.text).toContain('Asheville, NC, 1 mile from you.')
     expect(first.text).toContain('https://hub.test/teams/asheville')
     expect(first.text).toContain(
-      'We email you when a local group is established within 50 miles of you.',
+      'We email you when a local group is established within 40 miles of you.',
     )
     expect(first.idempotencyKey).toBe(`nearby/the-group/${one.id}`)
     // Its foot opens the page of this one setting, for its reader alone, without signing in.

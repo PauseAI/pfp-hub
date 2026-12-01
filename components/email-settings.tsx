@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { EmailRow, EmailSetting, Of } from '@/data/messages'
+import { NEARBY_EMAIL_MILES } from '@/lib/links'
 import {
   EMAIL_DEFAULTS,
   FREQUENCIES,
@@ -166,7 +167,7 @@ function Line({
 /**
  * The profile's list of what comes by email (the prototype's `NotifyList`), and the page an
  * email's link opens: each conversation with its mark, its name and a select of each line, and
- * one Save; there also, where `groups` is given, whether a local group established within 50
+ * one Save; there also, where `groups` is given, whether a local group established within 40
  * miles is emailed. Each select carries what it showed (`was:…`), so that its action stores
  * only what was changed (M 16: a setting is stored only where somebody chose it).
  */
@@ -218,7 +219,11 @@ export function EmailList({
           </Row>
         ))}
         {groups !== null && (
-          <Row id="groups" mark={<GroupMark team size={32} />} name="Local groups within 50 miles">
+          <Row
+            id="groups"
+            mark={<GroupMark team size={32} />}
+            name={`Local groups within ${NEARBY_EMAIL_MILES} miles`}
+          >
             <Line
               label="Newly established"
               name="groups"

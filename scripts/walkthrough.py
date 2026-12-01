@@ -40,7 +40,7 @@ given to two members, found beside them on the team's page and on its own, taken
 and removed; the admins' one list with a
 request to list a project, a local circle's application to become a local group and an application to lead
 one, each decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a local
-circle's lead named, which emails the member within 50 miles and says so (rule 64); a national team and a local group added, and someone added to the national team by name; a step's form, opened from the quest's page, a button only Get started's,
+circle's lead named, which emails the member within 40 miles and says so (rule 64); a national team and a local group added, and someone added to the national team by name; a step's form, opened from the quest's page, a button only Get started's,
 and the reports; and a project, whose first task is added from its page, made no template while its creator is in it,
 which Admin says, then made one once she has left, hidden, whose Manage then has no members and nothing for members,
 which Projects then lists no more, Resources lists as a card marked so, whose page has nobody in it, which the admin's
@@ -2962,7 +2962,7 @@ def emailing(browser, width, options, shots, errors, emails):
     # The same page of the email of a local group near Marcus (rule 64; since 2026-11-30): one row, whether such emails
     # come, which needs no messaging; turned off.
     out.goto(EMAIL_LINK["groups"])
-    expect(out.tid("notify-name")).to_have_text(["Local groups within 50 miles"])
+    expect(out.tid("notify-name")).to_have_text(["Local groups within 40 miles"])
     near = out.tid("notify-select-groups")
     expect(near).to_have_value("on")
     near.select_option("never")
@@ -2975,7 +2975,7 @@ def emailing(browser, width, options, shots, errors, emails):
     renee = Walk(browser, width, options, shots, errors)
     renee.sign_in(emails["admin"])
     renee.goto("/manage/asheville?emailed=2#members")
-    expect(renee.tid("emailed-nearby")).to_have_text("Emailed 2 members within 50 miles that the group is established.")
+    expect(renee.tid("emailed-nearby")).to_have_text("Emailed 2 members within 40 miles that the group is established.")
     renee.shot("manage-emailed-nearby")
     renee.close()
 
@@ -4667,9 +4667,9 @@ def manage(browser, width, options, shots, errors, emails):
     )
     admin.shot("manage-admin-make-lead")
     curtis.get_by_test_id("make-lead-confirm").click()
-    # Rule 64: the click that makes it a local group emails the one member within 50 miles who is not in it, and says so.
+    # Rule 64: the click that makes it a local group emails the one member within 40 miles who is not in it, and says so.
     expect(admin.page).to_have_url(URL + "/manage/asheville?emailed=1#members")
-    expect(admin.tid("emailed-nearby")).to_have_text("Emailed 1 member within 50 miles that the group is established.")
+    expect(admin.tid("emailed-nearby")).to_have_text("Emailed 1 member within 40 miles that the group is established.")
     expect(admin.tid("manage-member").filter(has_text="Curtis Odom")).to_contain_text("· lead")
     expect(admin.tid("manage-member").filter(has_text="Curtis Odom").get_by_test_id("make-lead")).to_have_count(0)
     expect(admin.tid("manage-member").filter(has_text="Laura").get_by_test_id("make-lead")).to_have_count(1)

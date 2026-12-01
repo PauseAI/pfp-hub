@@ -445,13 +445,13 @@ import type { Person } from './people'
  * The email of a local group established near a member (data/teams.ts; since 2026-11-30, the
  * vault's item "alert members when a local group starts near them"), tested in teams.test.ts:
  *
- * 64. When an admin makes a local group established (11, 43, 48: an application accepted, an
+ * 64. When an admin makes a local group established (11, 43, 48: an application accepted, a
  *     local circle's lead named, a group added with its lead), whoever is in the hub with a
- *     ZIP code on the map within 50 miles of its town area's centre (54), and is not in it, is
- *     emailed that it is, once per group, ever: not again with a new lead, not of a group
- *     established before 2026-11-30, not of a hidden one, then or later. Each sets for
- *     themselves whether such emails come, by the link at their foot, without signing in,
- *     while they are in the hub. Nobody learns who else was emailed: each email is one's own.
+ *     ZIP code on the map within 40 miles of its town area's centre (as 54 measures, whose near
+ *     is 50), and is not in it, is emailed that it is, once per group, ever: not again with a
+ *     new lead, not of a group established before 2026-11-30, not of a hidden one, then or
+ *     later. Each sets for themselves whether such emails come, by the link at their foot,
+ *     without signing in, while they are in the hub. Nobody learns who else was emailed: each email is one's own.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

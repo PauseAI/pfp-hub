@@ -45,7 +45,7 @@ import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 // request to list a project and a community's application to become a local group, and a
 // decision on any of them, an acceptance into the hub as its admin's own welcome (since
 // 2026-11-30); to every admin, a new local group; and to whoever an admin adds to a team, that
-// they are in it (since 2026-11-29); and to the members within 50 miles of a local group that
+// they are in it (since 2026-11-29); and to the members within 40 miles of a local group that
 // an admin made established (rule 64; since 2026-11-30). The actions send them after the
 // response (`after()`): an
 // email that fails is logged and changes nothing that was saved. All but the welcome, which an
@@ -194,7 +194,7 @@ const NEARBY_PAUSE_MS = 300
 /**
  * Rule 64: right after an admin's action that may have made a local group established (an
  * accepted application, "Make … lead", a group added with its lead), claims the email of it to
- * the members within 50 miles (`claimNearbyEmails`, which does so once per group, ever) and
+ * the members within 40 miles (`claimNearbyEmails`, which does so once per group, ever) and
  * sends it after the response (`tellNearby`). Returns to how many it goes, for the page's
  * status line: 0 where nothing was claimed, and where the claim failed, which is logged and
  * fails nothing.

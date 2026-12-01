@@ -15,6 +15,9 @@ export const MARKDOWN_URL = 'https://commonmark.org/help/'
 /** A local team is near a person within this many miles (P 14.4, 18). */
 export const NEARBY_MILES = 50
 
+/** The email of a local group established near a member reaches this far (rule 64): less than near. */
+export const NEARBY_EMAIL_MILES = 40
+
 /**
  * The vacancy behind "Apply to lead a local group", at the foot of Teams (P 18; the project
  * ",create hub v2", Spec 13.4): "Start a local group" of before v2, by its fixed address. It

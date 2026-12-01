@@ -38,7 +38,7 @@ import { oneLine } from '@/lib/text'
  * id says which. A project that is listed gets its Discord role and channel (Spec 17). An
  * application to the hub is accepted from the page of its welcome alone (`acceptAndSend`):
  * this Accept takes none (`decideRequest`), and leads back to the list, where it waits. A
- * community made a local group is emailed to the members within 50 miles (rule 64), which the
+ * community made a local group is emailed to the members within 40 miles (rule 64), which the
  * list then says.
  */
 async function decide(formData: FormData, status: 'accepted' | 'rejected'): Promise<never> {

@@ -18,7 +18,7 @@ import { oneLine } from '@/lib/text'
  * is there before; then on to its page. Where the lead or the Discord channel that was named
  * could not be taken, it is there all the same, and its Manage says so, where both are set,
  * with what was typed. A form that is not saved comes back as it was sent (lib/kept.ts). A local
- * group added with its lead, established, is emailed to the members within 50 miles (rule 64),
+ * group added with its lead, established, is emailed to the members within 40 miles (rule 64),
  * which its page then says.
  */
 export async function create(formData: FormData): Promise<void> {

@@ -1,6 +1,6 @@
 import type { Prisma } from '@/generated/prisma/client'
 import { carriesDiscord, isLocal, TEAMS, type TeamKind, type TeamAccess } from '@/lib/kinds'
-import { NEARBY_MILES } from '@/lib/links'
+import { NEARBY_EMAIL_MILES, NEARBY_MILES } from '@/lib/links'
 import { milesWithin, placeName, placeOfZip } from '@/lib/map'
 import { pointOfTown } from '@/lib/places'
 import { communityName } from '@/lib/teams'
@@ -486,9 +486,9 @@ export type NearbyEmails = {
 
 /**
  * Rule 64: claims, once ever, the email that a local group is established, to whoever is in
- * the hub with a ZIP code on the map within 50 miles of its town area's centre, as the map
- * counts them (`milesWithin` of lib/map.ts), but those in it and those who turned it off
- * (`localGroupEmails`). The action that made it established (rules 11, 43, 48: an accepted
+ * the hub with a ZIP code on the map within 40 miles of its town area's centre (not the map's
+ * 50), measured as the map does (`milesWithin` of lib/map.ts), but those in it and those who
+ * turned it off (`localGroupEmails`). The action that made it established (rules 11, 43, 48: an accepted
  * application, "Make … lead", a group added with its lead) calls it right after, and sends
  * them after its response. Null, claiming nothing, for anybody but an admin, for anything but
  * a local group, for a hidden one, and for one that was claimed before (so the groups
@@ -521,14 +521,14 @@ export async function claimNearbyEmails(
     select: { id: true, email: true, zip: true },
   })
   const to = people.flatMap(({ id, email, zip }) => {
-    const miles = zip ? milesWithin(zip, area) : null
+    const miles = zip ? milesWithin(zip, area, NEARBY_EMAIL_MILES) : null
     return miles === null ? [] : [{ id, email, miles }]
   })
   return { group, town: group.place || placeName(area), to }
 }
 
 /**
- * Rule 64: whether the person is emailed of a local group established within 50 miles, for the
+ * Rule 64: whether the person is emailed of a local group established within 40 miles, for the
  * page that such an email's link opens; null for whoever is not in the hub.
  */
 export function localGroupEmailsOf(person: Person): boolean | null {
@@ -536,7 +536,7 @@ export function localGroupEmailsOf(person: Person): boolean | null {
 }
 
 /**
- * Rule 64: sets whether the person is emailed of a local group established within 50 miles, as
+ * Rule 64: sets whether the person is emailed of a local group established within 40 miles, as
  * the page that such an email's link opens, and its one click, do for them. False, changing
  * nothing, for whoever is not in the hub.
  */
