@@ -200,7 +200,7 @@ describe('the seed', () => {
     expect(toLead).toHaveLength(2)
     expect(toLead.map(({ applicationAnswers }) => applicationAnswers).flat()).toContainEqual({
       question: 'Your local circle',
-      answer: 'Asheville for a Pause',
+      answer: 'Asheville circle',
     })
     // Whoever has applied to the hub has an application that waits, and nobody else.
     const applied = await prisma.user.findMany({ where: { standing: 'applied' } })
@@ -375,7 +375,7 @@ describe('the seed', () => {
     const lauras = (await listConversations(laura))!
     expect([...lauras.teams, ...lauras.projects].map(({ name }) => name).sort()).toEqual([
       'A talk for churches and civic clubs',
-      'Asheville for a Pause',
+      'Asheville circle',
       'Comms team',
       'Meet your representative',
       'Movie night',
@@ -458,7 +458,7 @@ describe('the seed', () => {
     )
     // Each by name as she reads it (rule 6): she manages nothing, and Renee is an admin.
     expect(unread).toMatchObject({
-      'Asheville for a Pause': 2,
+      'Asheville circle': 2,
       'Movie night': 0,
       'Priya R.': 1,
       'Laura W.': 0,

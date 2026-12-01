@@ -31,7 +31,7 @@ const DOCS = {
   newsletter_plan: 'Newsletter: plan for the next three issues',
   blog_style: 'Blog posts: what we publish',
   comms_handbook: 'Comms team: who does what, and who signs off',
-  asheville_notes: 'Asheville for a Pause: meeting notes',
+  asheville_notes: 'Asheville circle: meeting notes',
   print_shops: 'Print shops and prices',
 } as const
 type Doc = keyof typeof DOCS
@@ -480,7 +480,7 @@ export type Team = {
 export const TEAMS: readonly Team[] = [
   {
     slug: 'asheville',
-    name: 'Asheville for a Pause',
+    name: 'Asheville circle',
     kind: 'local_community',
     description:
       'For anyone in or near Asheville. We’re four people so far and are planning our first movie night.',
@@ -531,7 +531,7 @@ export const TEAMS: readonly Team[] = [
   },
   {
     slug: 'boise',
-    name: 'Boise for a Pause',
+    name: 'Boise circle',
     kind: 'local_community',
     description:
       'Started in October. So far we’ve put up stickers around downtown, and we’re looking for a place to meet indoors this winter.',

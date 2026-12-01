@@ -135,7 +135,7 @@ beforeEach(async () => {
     kind: 'local_community',
     byApplication: false,
     slug: 'asheville',
-    name: 'Asheville for a Pause',
+    name: 'Asheville circle',
     place: 'Asheville, NC',
     zip: '28801',
     creatorId: founder.id,
@@ -743,12 +743,14 @@ describe('rule 48: admins alone make a local community a local group', () => {
     expect(decision).toMatchObject({
       kind: 'local_group',
       status: 'accepted',
-      group: { kind: 'local_group', slug: 'asheville' },
+      group: { kind: 'local_group', slug: 'asheville', name: 'Asheville for a Pause' },
       sender: { email: founder.email },
       lead: { name: 'Neighbor', email: neighbor.email },
     })
     expect(await row(community)).toMatchObject({
       kind: 'local_group',
+      // Named as a local group is, where it kept its circle's name (since 2026-12-01).
+      name: 'Asheville for a Pause',
       byApplication: false,
       leadId: neighbor.id,
     })

@@ -799,7 +799,7 @@ async function main() {
       created.headers.get('location') === '/teams/smoketown' &&
       sql(
         "select g.kind, g.name, g.by_application, g.creator_id = m.user_id, m.status from groups g join memberships m on m.group_id = g.id where g.slug = 'smoketown'",
-      ) === 'local_community|Smoketown for a Pause|f|t|member',
+      ) === 'local_community|Smoketown circle|f|t|member',
     created.headers.get('location'),
   )
   const team = await page('/teams/smoketown')

@@ -46,12 +46,12 @@ describe('what the admins hear of a new local circle (Spec 19)', () => {
     await tellAdminsOfNewGroup(creator, group)
 
     expect(outbox.map(({ to, subject }) => [to, subject]).sort()).toEqual([
-      ['one@admin.example', 'New local circle: Asheville for a Pause'],
-      ['two@admin.example', 'New local circle: Asheville for a Pause'],
+      ['one@admin.example', 'New local circle: Asheville circle'],
+      ['two@admin.example', 'New local circle: Asheville circle'],
     ])
     const [email] = outbox
     expect(email.text).toContain(
-      'Laura created Asheville for a Pause, a new local circle in Asheville, NC.',
+      'Laura created Asheville circle, a new local circle in Asheville, NC.',
     )
     expect(email.text).toContain('Nobody has to approve it.')
     expect(email.text).toContain('https://hub.test/teams/asheville')
@@ -64,7 +64,7 @@ describe('what the admins hear of a new local circle (Spec 19)', () => {
     const creator = await createPerson({ name: 'https://spam.example', zip: '28804', state: 'NC' })
     const group = (await createCommunity(creator, { town: 'Asheville', description: '' }))!
     await tellAdminsOfNewGroup(creator, group)
-    expect(outbox[0].text).toContain('Someone created Asheville for a Pause')
+    expect(outbox[0].text).toContain('Someone created Asheville circle')
     expect(outbox[0].text + outbox[0].html).not.toContain('spam')
     // The same form, sent again within the minute, is the same group: the action emails nobody.
     expect(await createCommunity(creator, { town: 'Asheville', description: '' })).toMatchObject({

@@ -49,6 +49,7 @@ import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
 import { SHARE } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
+import { localGroupName } from '@/lib/teams'
 import { stateName } from '@/lib/zip'
 import {
   acceptApplication,
@@ -238,7 +239,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
                 leadId={group.leadId}
                 isTeam={isTeam(group.kind)}
                 heads={heads}
-                leads={leads && { becomes: circle ? group.name : null }}
+                leads={leads && { becomes: circle ? becomesLine(group.name) : null }}
               />
             ) : (
               <Empty testId="no-members">No members yet.</Empty>
@@ -718,6 +719,18 @@ function Reports({ reports }: { reports: ReportRows }) {
 }
 
 /**
+ * The line below a local circle's "Make … lead" (Spec 15): that it becomes a local group, and
+ * by which name where that changes (`localGroupName`; since 2026-12-01): "Asheville circle
+ * becomes the local group Asheville for a Pause."
+ */
+function becomesLine(name: string): string {
+  const named = localGroupName(name)
+  return named === name
+    ? `${name} becomes a local group.`
+    : `${name} becomes the local group ${named}.`
+}
+
+/**
  * The members (Spec 14.1), each with what they are in it, and Remove (rule 19): it opens the
  * button that removes them, a button of Manage's form like Undo. Beside the lead there is none:
  * an admin makes another member lead first. A team's trial team member is named as one, with
@@ -727,7 +740,7 @@ function Reports({ reports }: { reports: ReportRows }) {
  * Rule 29; since 2026-11-28. A template has no members to list (rule 30). Where an admin
  * `leads` (rules 11, 48; since 2026-11-29), each member but the lead has "Make lead", which opens
  * the button that makes them its lead: the one before stays a member, and a local circle
- * becomes a local group, which the line beside it says (`becomes`: the community's name).
+ * becomes a local group, which the line beside it says (`becomes`: `becomesLine`).
  */
 function Members({
   members,
@@ -810,7 +823,7 @@ function Members({
                 </button>
                 {leads.becomes && (
                   <p className="mt-1 text-[15px] text-muted" data-testid="make-lead-what">
-                    {leads.becomes} becomes a local group.
+                    {leads.becomes}
                   </p>
                 )}
               </details>

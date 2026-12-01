@@ -140,7 +140,8 @@ describe('the switch to v2', () => {
   // to the letter. A later migration that changes more names it here, with its reason.
   const CHANGED: Record<string, string[]> = {
     // 13.1–13.4: the kinds; Getting started's name; a local group's meeting line and Luma
-    // link, which stand in its resources; the vacancies that are hidden.
+    // link, which stand in its resources; the vacancies that are hidden. And a local circle's
+    // name, "<town> circle" since `circle_names` (2026-12-01), of which the fixture has none.
     groups: ['kind', 'name', 'resources', 'hidden'],
     // 14.2: a step's link, which stands in its how-to, but of Get started and of an event.
     steps: ['body', 'action_url'],
