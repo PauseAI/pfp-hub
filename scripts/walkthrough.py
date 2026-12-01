@@ -2023,6 +2023,9 @@ class Walk:
         expect(self.page.locator("header").get_by_test_id("theme-switch")).to_be_visible()
         expect(self.page.locator("footer").get_by_test_id("theme-switch")).to_have_count(0)
         if self.tid("me").count():
+            # Measured once it shows: a page that a form's Save just rendered anew may not have laid it out yet (a
+            # production build in CI was that quick, 2026-12-01).
+            expect(self.tid("me")).to_be_visible()
             left = self.tid("theme-switch").bounding_box()["x"]
             assert left < self.tid("me").bounding_box()["x"], "the switch is not left of the initials"
         # No field keeps the focus: its blue frame is no part of the page's colors.
