@@ -84,8 +84,7 @@ from pathlib import Path
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect, sync_playwright
 
-# What a check waits for before it fails: 15 s, not Playwright's 5, which a busy machine (other sessions' servers and
-# tests beside this one) overran at random, mostly in Messages.
+# A check waits 15 s before it fails, not Playwright's 5: other sessions' servers and tests share the machine.
 expect.set_options(timeout=15_000)
 
 
@@ -2036,7 +2035,7 @@ class Walk:
         expect(self.page.locator("footer").get_by_test_id("theme-switch")).to_have_count(0)
         if self.tid("me").count():
             # Both measured at once, until both show: a page that a Save renders anew at the same address swaps its top
-            # bar meanwhile (a production build in CI met that, 2026-12-01).
+            # bar meanwhile.
             try:
                 self.page.wait_for_function(SWITCH_LEFT_OF_INITIALS, timeout=15_000)
             except PlaywrightTimeout:
@@ -4060,8 +4059,8 @@ def projects(browser, width, options, shots, errors, emails):
     expect(new.tid("yours-past")).to_contain_text("Flyers at the farmers market · Done")
     expect(new.tid("yours").get_by_test_id("card-flyers-at-the-farmers-market")).to_have_count(0)
     assert new.context.request.get(URL + "/projects/past").status == 404
-    # Shared with everyone, the request waits from the start; a quest. "Create a project" asks nothing of joining
-    # (since #153): how it is joined follows from whom it is shared with.
+    # Shared with everyone, the request waits from the start; a quest. "Create a project" asks nothing of joining: how
+    # a project is joined follows from whom it is shared with.
     new.goto("/projects/new")
     new.page.locator("input[name=name]").fill("Letters to the editor")
     new.tid("kind").get_by_text("Quest").click()
