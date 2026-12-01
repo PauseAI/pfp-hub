@@ -2,13 +2,13 @@ import { ActionButton, AdminEmail, EmailLayout, Foot, Paragraph } from './layout
 
 // The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9, 14.3,
 // 15, 19): to the admins when an application to the hub, a request to become a member, a
-// request to list a project or an informal community's application to become a local group
+// request to list a project or a local circle's application to become a local group
 // comes in, and to whoever sent it when it is decided; to every admin when someone creates
-// an informal community, which waits for nobody; and to whoever an admin adds to a team (since
-// 2026-11-29). Their words name the two kinds of local team an informal community and a local
+// a local circle, which waits for nobody; and to whoever an admin adds to a team (since
+// 2026-11-29). Their words name the two kinds of local team a local circle and a local
 // group (Spec 12, 20; since 2026-12-01, before a local group, forming or established). Their
 // texts are the core team's to change (Spec 20). Those to the admins name nobody and quote
-// nothing: they read it in the hub; the one on a new informal community names its creator, and
+// nothing: they read it in the hub; the one on a new local circle names its creator, and
 // the one to whoever was added the admin, by the first name alone
 // (`greetingNameOf`; CLAUDE.md, rule 8). Those about a project or a team name it: its creator
 // typed that name.
@@ -28,7 +28,7 @@ export const NEW_REQUEST = {
   },
   local_group: {
     subject: 'New application to become a local group',
-    text: 'An informal community has applied to become a local group.',
+    text: 'A local circle has applied to become a local group.',
   },
 }
 
@@ -172,7 +172,7 @@ export function NotListedEmail({ group, url }: Of) {
 export const localGroupSubject = (team: string) => `${team} is a local group now`
 
 /**
- * To whoever sent an informal community's application, and to the lead it named: it was
+ * To whoever sent a local circle's application, and to the lead it named: it was
  * accepted (Spec 15). `lead` is the lead's name, as the hub shows it on the group's page.
  */
 export function LocalGroupEmail({ group, url, lead }: Of & { lead: string }) {
@@ -190,8 +190,8 @@ export function LocalGroupEmail({ group, url, lead }: Of & { lead: string }) {
 export const noLocalGroupSubject = (team: string) => `${team}’s application to become a local group`
 
 /**
- * To whoever sent an informal community's application: declined; it stays an informal
- * community, and may apply again.
+ * To whoever sent a local circle's application: declined; it stays a local
+ * circle, and may apply again.
  */
 export function NoLocalGroupEmail({ group, url }: Of) {
   return (
@@ -228,10 +228,10 @@ export function AddedEmail({ group, url, by }: Of & { by: string | null }) {
   )
 }
 
-export const newLocalGroupSubject = (group: string) => `New informal community: ${group}`
+export const newLocalGroupSubject = (group: string) => `New local circle: ${group}`
 
 /**
- * To every admin, when someone creates an informal community (Spec 19): its name and town, who
+ * To every admin, when someone creates a local circle (Spec 19): its name and town, who
  * created it, by `greetingNameOf` of their name (null: "Someone"), and the way to its page,
  * which shows who is in it. Nothing waits for a decision.
  */
@@ -241,12 +241,12 @@ export function NewLocalGroupEmail({
   creator,
   url,
 }: Of & { place: string | null; creator: string | null }) {
-  const created = `${creator ?? 'Someone'} created ${group}, a new informal community${place ? ` in ${place}` : ''}.`
+  const created = `${creator ?? 'Someone'} created ${group}, a new local circle${place ? ` in ${place}` : ''}.`
   return (
     <EmailLayout preview={created}>
       <Paragraph>{created}</Paragraph>
       <Paragraph>Nobody has to approve it. You can see who is in it on its page.</Paragraph>
-      <ActionButton href={url}>Open the community</ActionButton>
+      <ActionButton href={url}>Open the circle</ActionButton>
     </EmailLayout>
   )
 }

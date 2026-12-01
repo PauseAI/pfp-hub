@@ -33,7 +33,7 @@ type Action = (formData: FormData) => Promise<void>
 // hub's acceptance email a personal welcome from the admin who accepted`, Spec 2), and beside
 // the title the way to its texts (./welcome; Spec 9 and 10 there); the requests to become a
 // member (Spec 9); the requests to list a project (Spec 14.3);
-// the informal communities' applications to become a local group, with the lead each names and
+// the local circles' applications to become a local group, with the lead each names and
 // what it has done; and the applications to lead a local group, with their answers (Spec 15). Then
 // every application to a project, a team or another vacancy, by what was applied to, whichever
 // has waited longest first: each with who waits and the way to its Manage, where they are read

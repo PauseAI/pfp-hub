@@ -19,7 +19,7 @@ import { oneLine } from '@/lib/text'
 // as it was sent, saying why (`sendBack` in lib/kept.ts).
 
 /**
- * "Create informal community" (rule 42): an informal community exists, its creator is in it,
+ * "Start local circle" (rule 42): a local circle exists, its creator is in it,
  * and its page opens. Every admin is emailed after the response (Spec 19), once: not for the
  * same form sent twice. It gets no Discord role or channel (Spec 17.3).
  */
@@ -29,10 +29,7 @@ export async function createLocalCommunity(formData: FormData): Promise<void> {
   const read = readCommunity(formData, why)
   if (!read) return sendBack(person, formData, why)
   const community = await createCommunity(person, read)
-  if (!community)
-    return sendBack(person, formData, [
-      'You are in a local group or an informal community already.',
-    ])
+  if (!community) return sendBack(person, formData, ['You are in a local group or circle already.'])
   if (community.created) after(() => tellAdminsOfNewGroup(person, community))
   revalidatePath('/', 'layout')
   redirect(groupPath(community))

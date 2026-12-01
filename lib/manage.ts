@@ -490,10 +490,10 @@ export function changed<Read extends object>(read: Read, form: FormData): Partia
 /**
  * The kinds of team an admin adds, in their order beside the title of Teams (the project
  * ",create hub v2", Spec 18; there since 2026-11-30, before on "Add to the hub"): a national
- * team and a local group, which is an informal community where its form names no lead who has
+ * team and a local group, which is a local circle where its form names no lead who has
  * signed up (`addGroup` in data/manage.ts). A project is created by "Create a project", like
- * anyone's, and listed in its Manage; a volunteer's local community by "Create an informal
- * community".
+ * anyone's, and listed in its Manage; a volunteer's local community by "Start a local
+ * circle".
  */
 export const KINDS: readonly GroupKind[] = ['national_team', 'local_group']
 
@@ -508,7 +508,7 @@ export type Added = Joining & { enrolls: null }
 
 /**
  * How a new one of a kind is joined: a project as whoever adds it says (`open`: with one
- * click), a local group and an informal community with one click (since 2026-11-28), a
+ * click), a local group and a local circle with one click (since 2026-11-28), a
  * national team and the vacancy by application.
  */
 export function added(kind: GroupKind, open = false): Added {

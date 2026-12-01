@@ -71,9 +71,9 @@ beforeEach(async () => {
     standing: 'signed_up',
   })
   await createPerson({ zip: '00907', state: 'PR', standing: 'applied', emailVerified: true })
-  // An informal community in Asheville, placed at its creator's ZIP code; a hidden local group;
-  // an informal community without a ZIP code; and a national team. An area's numbers count no
-  // informal community among its local groups (since 2026-12-01): here they count none.
+  // A local circle in Asheville, placed at its creator's ZIP code; a hidden local group;
+  // a local circle without a ZIP code; and a national team. An area's numbers count no
+  // local circle among its local groups (since 2026-12-01): here they count none.
   community = await createGroup({
     kind: 'local_community',
     byApplication: false,
@@ -478,7 +478,7 @@ describe('the viewer’s own position', () => {
     expect(await us(unknown)).toMatchObject({ you: null, needsZip: true })
   })
 
-  it('says whether "Create an informal community" is theirs: not of whoever is in one', async () => {
+  it('says whether "Start a local circle" is theirs: not of whoever is in one', async () => {
     expect((await us(near)).canCreate).toBe(false)
     const own = point((await getMap(near, { kind: 'you' }, NOW))!)
     expect(own.groups).toMatchObject([{ slug: 'asheville', way: null, access: 'member' }])
@@ -530,7 +530,7 @@ describe('the local groups of the map', () => {
     expect(group).toMatchObject({ place: 'Hendersonville, NC', state: 'NC' })
     expect([group.x, group.y]).toEqual([town.x, town.y])
     // An area counts its local groups alone (since 2026-12-01): North Carolina's two are
-    // informal communities, until this one becomes a local group.
+    // local circles, until this one becomes a local group.
     const inNC = async () => (await us()).states.find(({ code }) => code === 'NC')!.groups
     expect(await inNC()).toBe(0)
     await prisma.group.update({ where: { id: created.id }, data: { kind: 'local_group' } })

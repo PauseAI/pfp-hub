@@ -19,15 +19,15 @@ import { KINDS } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 
 // Teams (P 18; Spec 21.7): your teams, each with what you are there; the local groups and
-// informal communities within 50 miles that you have no part in, nearest first, each with its
-// kind and its way in, the nearest's in red, and where there is none, "Create an informal
-// community" as the main button (also for whoever has no ZIP code, of whom none is within 50
+// local circles within 50 miles that you have no part in, nearest first, each with its
+// kind and its way in, the nearest's in red, and where there is none, "Start a local
+// circle" as the main button (also for whoever has no ZIP code, of whom none is within 50
 // miles); the national teams you have no part in; at the foot, applying to lead a local group.
 // No team stands twice. For whoever is in no local team they are "Get started with local
 // organizing", first on the page (P 18): joining or creating one is the first step, and the
-// quest that comes with an informal community goes on from there. Whoever is in one creates no
+// quest that comes with a local circle goes on from there. Whoever is in one creates no
 // second. Beside the title, for admins, "New national team" and "New local group", the forms
-// that add one anywhere, a local group with its lead or an informal community without one
+// that add one anywhere, a local group with its lead or a local circle without one
 // (since 2026-11-30; before, "Add to the hub" on Projects had them). The words are those of
 // 2026-12-01 (Simon, the vault's item `local group naming, and forming vs established groups`):
 // before, both local kinds were a local group, "Forming" or "Established".
@@ -71,23 +71,21 @@ export default async function TeamsPage() {
       {inLocal && own}
 
       <Section
-        title={
-          inLocal ? 'Join a local group or informal community' : 'Get started with local organizing'
-        }
+        title={inLocal ? 'Join a local group or circle' : 'Get started with local organizing'}
         testId="local"
       >
         {nearby.length > 0 ? (
           nearby.map((team, index) => <NearbyTeam key={team.id} team={team} main={index === 0} />)
         ) : inLocal ? (
           <Empty testId="none-nearby">
-            No other local group or informal community within {NEARBY_MILES} miles of you.
+            No other local group or circle within {NEARBY_MILES} miles.
           </Empty>
         ) : (
           <Callout
-            title={`No local group or informal community within ${NEARBY_MILES} miles of you.`}
+            title={`No local group or circle within ${NEARBY_MILES} miles.`}
             action={
               <Link href="/teams/new" className={button.primary} data-testid="create-community">
-                Create an informal community
+                Start a local circle
               </Link>
             }
             testId="none-nearby"
@@ -99,11 +97,11 @@ export default async function TeamsPage() {
             className="text-blue underline hover:decoration-2"
             data-testid="all-local"
           >
-            All local groups and informal communities
+            All local groups and circles
           </Link>
           {nearby.length > 0 && !inLocal && (
             <Link href="/teams/new" className="underline" data-testid="create-community">
-              Create an informal community
+              Start a local circle
             </Link>
           )}
         </SmallLinks>

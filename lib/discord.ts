@@ -455,7 +455,7 @@ export async function dropGroupRoleLogged(roleId: string | null): Promise<void> 
 
 /**
  * After what a group carries of Discord may have changed (Spec 17): a project that was listed
- * for everyone, or is no longer; an informal community that became a local group, which gets
+ * for everyone, or is no longer; a local circle that became a local group, which gets
  * nothing made. It gets the role and channel it lacks, if it carries them and is no local
  * group; either way its members' roles follow.
  */

@@ -43,19 +43,19 @@ import {
 } from './ui'
 
 // A team's page (P 19; rule 40), the same for everyone in the hub, top to bottom: its kind (an
-// informal community, a local group or a national team: Spec 12); the description, what the
+// local circle, a local group or a national team: Spec 12); the description, what the
 // team does and who should apply, with Join or "Apply to join" for whoever has no part in it,
 // and folded away for whoever is in it; for those the Discord channel, where its projects are
 // talked about too (a local group has one only from before 2026-11-24: Spec 17.3), below it in
 // a local team, to whoever has connected Discord, the channel of everyone who organizes
 // locally (`LOCAL_ORGANIZING`), and the team's resources; its projects, all of them, for the
-// members of an informal community first the quest that comes with one, and for whoever is in
+// members of a local circle first the quest that comes with one, and for whoever is in
 // the team "Create team project" below them (Spec 21.4); who is in it, by what they are there,
 // each with the roles they hold, and below them the roles nobody holds, each role opening its
-// page (rule 53; since 2026-11-29). At the foot, for an informal community's member its
+// page (rule 53; since 2026-11-29). At the foot, for a local circle's member its
 // application to become a local group (Spec 15), and Leave (rule 21). Whoever manages it gets
 // Manage beside the link back, with the number of applications that wait, and so does an
-// informal community's member, who edits its description and resources there (rule 39). What
+// local circle's member, who edits its description and resources there (rule 39). What
 // differs follows from the data (`TeamPage`): nothing here asks who the person is. No page
 // shows its invite link (rule 52; since 2026-11-29). With messaging (the vault's project
 // ",implement messaging in the hub", Spec 31.1; its prototype's screens 18 and 19): "Open
@@ -220,7 +220,7 @@ export function TeamView({
       </Block>
 
       <Block title="Members" testId="members">
-        {/* An informal community that an admin added has nobody in it yet (since 2026-11-30). */}
+        {/* A local circle that an admin added has nobody in it yet (since 2026-11-30). */}
         {team.size === 0 ? (
           <Empty testId="no-members">No members yet.</Empty>
         ) : (
@@ -252,7 +252,7 @@ export function TeamView({
       {team.becoming === 'waiting' && (
         <div className="mt-11 border-t border-line pt-6">
           <p role="status" className="border-l-4 border-blue pl-3 font-bold" data-testid="becoming">
-            Your community’s application to become a local group is in.
+            Your circle’s application to become a local group is in.
           </p>
         </div>
       )}

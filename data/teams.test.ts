@@ -729,13 +729,13 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
     expect(await holders(press.id)).toEqual([])
     expect(await removeRole(teamLead, press.id)).toMatchObject({ slug: 'comms' })
     expect(await prisma.role.count()).toBe(0)
-    // A local group's lead in theirs; an informal community has no lead, and admins alone manage it.
+    // A local group's lead in theirs; a local circle has no lead, and admins alone manage it.
     expect(await addRole(groupLead, group.id, ROLE)).toBe(true)
     expect(await addRole(admin, community.id, { ...ROLE, holders: [creator.id] })).toBe(true)
     expect(await prisma.role.count()).toBe(2)
   })
 
-  it('lets nobody else: no member, no member or creator of an informal community, no lead of another team', async () => {
+  it('lets nobody else: no member, no member or creator of a local circle, no lead of another team', async () => {
     await accepted(member, comms, teamLead)
     const press = await give(comms, 'Press officer', teamLead)
     const host = await give(community, 'Host', creator)
@@ -743,7 +743,7 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
       [member, comms, press],
       [groupLead, comms, press],
       [neighbor, comms, press],
-      // Who edit an informal community's description and resources (rule 39), and none of its roles.
+      // Who edit a local circle's description and resources (rule 39), and none of its roles.
       [creator, community, host],
       [member, community, host],
     ]
@@ -758,7 +758,7 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
     ])
     expect(await holders(press.id)).toEqual([teamLead.id])
     expect(await holders(host.id)).toEqual([creator.id])
-    // An informal community's member has its Manage, without its roles.
+    // A local circle's member has its Manage, without its roles.
     expect((await getManaged(creator, { slug: 'asheville' }))?.roles).toEqual([])
     expect((await getManaged(admin, { slug: 'asheville' }))?.roles).toMatchObject([
       { id: host.id, name: 'Host', holders: [creator.id] },
@@ -966,7 +966,7 @@ describe('rule 64: a local group that an admin establishes is emailed once to th
     await createPerson({ zip: '28803', state: 'NC', standing: 'applied' })
     // 50.4 miles from Asheville's centre: outside, as the map has it.
     await createPerson({ zip: '37604', state: 'TN' })
-    // An informal community is no local group yet: nothing is claimed, and nothing is marked.
+    // A local circle is no local group yet: nothing is claimed, and nothing is marked.
     expect(await claimNearbyEmails(admin, community.id)).toBeNull()
     expect(await setLead(admin, community.id, member.id)).toBe(true)
     // Whoever is no admin claims nothing.

@@ -66,7 +66,7 @@ export type TeamCard = Pick<
   access: TeamAccess | null
   /**
    * How the person gets in, where they have no part in it: with one click (`join`: a local
-   * group or an informal community), by application (`apply`: a national team), or as an admin
+   * group or a local circle), by application (`apply`: a national team), or as an admin
    * at once where others apply (`admin`: rule 17). Null otherwise, and for a hidden team, which
    * takes nobody (rule 14).
    */

@@ -2179,7 +2179,7 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
     expect((await groupMessaging(stranger, led.id))?.asks?.id).toBe(manager.id)
     const teams = await createGroup({ kind: 'collab', byApplication: false, teamId: team.id })
     expect((await groupMessaging(stranger, teams.id))?.asks?.id).toBe(lead.id)
-    // A team without a lead (an informal community) and a project of nobody's: nobody to ask.
+    // A team without a lead (a local circle) and a project of nobody's: nobody to ask.
     const community = await createGroup({
       kind: 'local_community',
       byApplication: false,

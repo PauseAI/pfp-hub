@@ -627,20 +627,20 @@ async function main() {
     'a team that goes takes its roles with it',
     sql('select (select count(*) from roles), (select count(*) from role_holders)') === '0|0',
   )
-  // A local group without a lead: an informal community, with nobody in it (since 2026-11-30).
+  // A local group without a lead: a local circle, with nobody in it (since 2026-11-30).
   const local = formOf((await page('/manage?kind=local_group')).html, 'new-form')
   local.set('name', 'Austin for a Pause')
   local.set('place', 'Austin, TX')
   local.set('zip', '78701')
-  const informal = await post('/manage?kind=local_group', local, { cookie })
+  const circle = await post('/manage?kind=local_group', local, { cookie })
   check(
-    'Create adds a local group without a lead as an informal community that nobody is in, and opens its page',
-    informal.status === 303 &&
-      informal.headers.get('location') === '/teams/austin-for-a-pause' &&
+    'Create adds a local group without a lead as a local circle that nobody is in, and opens its page',
+    circle.status === 303 &&
+      circle.headers.get('location') === '/teams/austin-for-a-pause' &&
       sql(
         "select g.kind, g.by_application, g.lead_id is null, g.zip, (select count(*) from memberships m where m.group_id = g.id) from groups g where g.slug = 'austin-for-a-pause'",
       ) === 'local_community|f|t|78701|0',
-    informal.headers.get('location'),
+    circle.headers.get('location'),
   )
   sql("delete from groups where slug = 'austin-for-a-pause'")
   const contentForm = await page('/manage/social-media')
@@ -781,20 +781,20 @@ async function main() {
       sql("select count(*) from memberships where group_id = 'gs'") === '0',
   )
   for (const [path, text] of [
-    ['/teams', 'Create an informal community'],
-    ['/teams/local', 'No local groups or informal communities yet.'],
+    ['/teams', 'Start a local circle'],
+    ['/teams/local', 'No local groups or circles yet.'],
     ['/me/edit', 'ZIP code'],
   ]) {
     const { status, html } = await page(path)
     check(`${path} is served`, status === 200 && html.includes(text))
   }
-  // An informal community (the data's local community): anyone in the hub creates one, named
+  // A local circle (the data's local community): anyone in the hub creates one, named
   // after its town.
   const community = formOf((await page('/teams/new')).html, 'community-form')
   community.set('town', 'Smoketown')
   const created = await post('/teams/new', community, { cookie })
   check(
-    'Create informal community makes it at its town’s address, its creator a member, and opens its page',
+    'Start local circle makes it at its town’s address, its creator a member, and opens its page',
     created.status === 303 &&
       created.headers.get('location') === '/teams/smoketown' &&
       sql(
@@ -806,7 +806,7 @@ async function main() {
   check(
     'its page has its kind and what a member gets: the team’s projects to add to, and the way to make it a local group',
     team.status === 200 &&
-      team.html.includes('Informal community') &&
+      team.html.includes('Local circle') &&
       team.html.includes('Create team project') &&
       team.html.includes('Apply to become a local group') &&
       (await page('/teams/new')).status === 307,

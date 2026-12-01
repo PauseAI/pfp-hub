@@ -653,7 +653,7 @@ describe('the forms of applying', () => {
     expect(await prisma.membership.count({ where: { groupId: open.id } })).toBe(1)
   })
 
-  it('for an informal community to become a local group: gives back one without a lead', async () => {
+  it('for a local circle to become a local group: gives back one without a lead', async () => {
     const town = await createGroup({
       kind: 'local_community',
       byApplication: false,
@@ -1313,7 +1313,7 @@ describe('the email of a local group that an admin establishes (rule 64; since 2
     expect(emailed().map(({ to }) => to)).toEqual([volunteer.email])
   })
 
-  it('a local group added with its lead: to its page, which says it; without one, an informal community, none', async () => {
+  it('a local group added with its lead: to its page, which says it; without one, a local circle, none', async () => {
     const group = (name: string, leadEmail: string) =>
       form({
         kind: 'local_group',

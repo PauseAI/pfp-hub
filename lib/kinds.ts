@@ -3,7 +3,7 @@ import type { Enrolls, GroupKind } from '@/generated/prisma/client'
 // The kinds of what a person joins or applies to (the project ",create hub v2", Spec 12), and
 // what follows from a kind. A project is a quest (steps everyone goes through) or a collab
 // (tasks); a team is a local community, a local group or a national team, of which the pages
-// call the first an informal community (`TEAM_KINDS`; since 2026-12-01, before a forming local
+// call the first a local circle (`TEAM_KINDS`; since 2026-12-01, before a forming local
 // group); the vacancy that is left is the application to lead a local group. How one gets into any of
 // them is not its kind: `byApplication` says whether one applies or joins with one click, and
 // `enrolls` marks the quests nobody joins (Get started: everyone; the quest that comes with a
@@ -25,14 +25,15 @@ export type TeamKind = (typeof TEAMS)[number]
 
 /**
  * A team's kind as the pages, the emails and the form notes name it (P 17; Spec 12): a local
- * community is an informal community (anyone creates one, no lead), a local group one that PFP
+ * community is a local circle (anyone creates one, no lead), a local group one that PFP
  * recognized, with a lead; both are joined with one click (since 2026-11-28). Since 2026-12-01
  * (Simon, the vault's item `local group naming, and forming vs established groups`, on
- * Matilda's ask); before, both were a local group, "Forming" or "Established", which made
+ * Matilda's ask; "local circle" Simon, 2026-12-01 (second rename, same day), after its first
+ * hour as "informal community"); before, both were a local group, "Forming" or "Established", which made
  * whatever anyone started read as a local group.
  */
 export const TEAM_KINDS = {
-  local_community: 'Informal community',
+  local_community: 'Local circle',
   local_group: 'Local group',
   national_team: 'National team',
 } as const satisfies Record<TeamKind, string>
@@ -54,8 +55,8 @@ export type TeamAccess = keyof typeof TEAM_ACCESS
 
 /**
  * Whoever leads a team, as a list of people and a profile say it after where they stand in
- * the hub (Spec 16): of a local group "Group lead", of a national team "Team lead". An informal
- * community has no lead.
+ * the hub (Spec 16): of a local group "Group lead", of a national team "Team lead". A local
+ * circle has no lead.
  */
 export const LEADS = {
   local_community: 'Group lead',
@@ -101,8 +102,8 @@ export function listedByApplication(kind: GroupKind): boolean {
  * project that is listed for everyone. A team's project is talked about in its team's channel,
  * an unlisted one has none, and for a quest nobody joins the server's open channels are there.
  * Nor has a template, which nobody is in and which is listed nowhere, whatever it kept of its
- * listing from before it was made one (since 2026-11-29). A local group or an informal
- * community organizes where its people are and gets none (since 2026-11-24): one that has a
+ * listing from before it was made one (since 2026-11-29). A local group or a local
+ * circle organizes where its people are and gets none (since 2026-11-24): one that has a
  * role from before keeps it, with its channel, and carries them as before; the bot makes
  * nothing for it (lib/discord.ts).
  */
