@@ -14,7 +14,7 @@ type Mode = (typeof MODES)[number]['id']
 
 /**
  * The materials maker (README, Materials): PauseAI's, by Harry Turnbull, for People for a Pause.
- * A client component, since it draws in the browser (CLAUDE.md, Layout). Each mode is set up the
+ * A client component, since it draws in the browser (CLAUDE.md, Layout, 3). Each mode is set up the
  * first time it is opened, then kept, so switching back keeps what was typed and uploaded. Each
  * draws the page's head, whose call to action is its main download, with the choice of mode below.
  */

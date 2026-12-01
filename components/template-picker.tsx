@@ -10,7 +10,7 @@ import { useState, type ReactNode } from 'react'
 // "Hidden" (since 2026-11-28: the project ",get protest project template live on the hub", Spec
 // 14 and 14.6). `picked` is picked from the start, the form filled in with it on the server
 // ("Use this template", Spec 14.5 there). A client component, for filling in the form in place
-// (CLAUDE.md, Layout). Without a script the template is sent with the form all the same, and
+// (CLAUDE.md, Layout, 7). Without a script the template is sent with the form all the same, and
 // the project is made from it, with its kind.
 
 export type TemplateChoice = {

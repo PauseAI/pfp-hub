@@ -5,7 +5,7 @@ import type { Person } from './people'
 
 /**
  * The access rules (the project ",create hub v2", Spec 6 to 11): rules 1 to 21 are those of
- * before v2, in v2's kinds (lib/kinds.ts; CLAUDE.md, The data), and hold for whoever is in the
+ * before v2, in v2's kinds (lib/kinds.ts; CLAUDE.md, The data, 2), and hold for whoever is in the
  * hub, which rule 22 says: wherever they say "anyone signed in", read "anyone in the hub", but
  * in 18 and 20, which hold for whoever is signed in, in the hub or not. A
  * function in this folder that takes a `Person` answers for that signed-in person and gives

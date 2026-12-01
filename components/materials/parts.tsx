@@ -3,7 +3,7 @@ import { loadFonts } from '@/lib/materials/fonts'
 import type { LintIssue } from '@/lib/materials/lint'
 
 // What the materials maker's and the QR code generator's controls are built from, in the look of
-// components/form.tsx, which a client component cannot import (CLAUDE.md, Layout).
+// components/form.tsx, which a client component cannot import (CLAUDE.md, Layout, 7).
 
 export const LABEL = 'text-[17px] font-bold'
 export const INPUT = 'input-box w-full px-3 py-2.5 leading-[1.45]'

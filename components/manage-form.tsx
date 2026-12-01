@@ -79,7 +79,7 @@ const ROWS: Partial<Record<ContentField, number>> = { description: 8 }
 
 const CARD = 'flex flex-col gap-5 panel p-[18px] sm:p-6'
 
-/** Below the label of a new local group's lead (CLAUDE.md, rule 5; since 2026-11-30). */
+/** Below the label of a new local group's lead (CLAUDE.md, rule 5: asked for). */
 const WITHOUT_LEAD = 'With a lead it is a local group, without one an informal community.'
 
 /** A group as its form shows it: its kind, how it is joined, and what its fields hold. */
