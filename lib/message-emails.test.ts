@@ -137,7 +137,7 @@ describe('the email within 10 minutes (Spec 17.1)', () => {
     expect(email.from).toBe('People for a Pause <no-reply@notify.example>')
     expect(words(email)).toContain('@Mia can you bring the banner?')
     expect(words(email)).toContain(
-      'You get this email when a message you set to “Within 10 minutes” has been unread for 10 minutes.',
+      'You get this email when a message you set to “After 10 minutes” has been unread for 10 minutes.',
     )
     // A second mention: not within 15 minutes of the first email, then with it alone.
     await sendMessage(lead, team.id, '@Mia and the tape')
@@ -607,7 +607,7 @@ describe('what deleting an account keeps of the line of a task past its day (M 2
 })
 
 describe('the count of messaging’s use (Spec 32.5)', () => {
-  it('says per week how many people wrote, how many messages and how many emails went out, of what stands', async () => {
+  it('says per week how many people wrote, how many messages, how many emails went out and the most to one person, of what stands', async () => {
     /** The Monday of a moment's week, by the hub's day (Pacific). */
     const mondayOf = (at: Date) => {
       const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(at)
@@ -619,20 +619,32 @@ describe('the count of messaging’s use (Spec 32.5)', () => {
     await sendMessage(other, team.id, 'Gone again')
     const gone = await prisma.message.findFirstOrThrow({ where: { text: 'Gone again' } })
     expect(await deleteMessage(other, gone.id)).toBe(true)
+    await sendDm(member, other.id, 'Back to you')
     await runMessaging(later(10))
+    // A second email to the member, 20 minutes after the first.
+    await sendDm(other, member.id, 'Again')
+    await runMessaging(later(30))
+    expect(to(member)).toHaveLength(2)
+    expect(to(other)).toHaveLength(1)
     const weeks = await weeklyUse()
     expect(weeks[0]).toEqual({
       week: mondayOf(secondsAgo(8 * 86_400)),
       writers: 1,
       messages: 1,
       emails: 0,
+      most: 0,
     })
     const now = weeks.find(({ week }) => week === mondayOf(new Date()))
-    expect(now).toMatchObject({ writers: 2, messages: 2 })
-    // The emails by the week they went in, which the loop's minutes may have moved on.
-    expect(weeks.reduce((sum, { emails }) => sum + emails, 0)).toBe(
-      await prisma.messageEmail.count({ where: { outcome: 'sent' } }),
-    )
-    expect(to(member)).toHaveLength(1)
+    expect(now).toMatchObject({ writers: 3, messages: 4 })
+    // The emails by the week they went in, which the loop's minutes may have moved on, and the
+    // most that one person got in a week.
+    const sent = await prisma.messageEmail.findMany({ where: { outcome: 'sent' } })
+    expect(weeks.reduce((sum, { emails }) => sum + emails, 0)).toBe(sent.length)
+    const perWeek = new Map<string, number>()
+    for (const { doneAt, userId } of sent) {
+      const key = `${mondayOf(doneAt!)} ${userId}`
+      perWeek.set(key, (perWeek.get(key) ?? 0) + 1)
+    }
+    expect(Math.max(...weeks.map(({ most }) => most))).toBe(Math.max(...perWeek.values()))
   })
 })

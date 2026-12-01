@@ -119,13 +119,13 @@ function Quote({ text }: { text: string }) {
   )
 }
 
-/** The button below a message of the email within 10 minutes: its thread, its channel, its DM. */
+/** The button below a message of the email after 10 minutes: its thread, its channel, its DM. */
 function buttonOf({ by, conversation, thread }: EmailedMessage): string {
   if (conversation.dm) return `Answer ${firstNameOf(by ?? conversation.name)}`
   return thread ? 'Open the thread' : 'Open the channel'
 }
 
-/** The email within 10 minutes (M 17.1; the prototype's screens 28 and 29). */
+/** The email after 10 minutes (M 17.1; the prototype's screens 28 and 29). */
 export function SoonEmail({ content, now, zone, link, settings }: MessageEmailProps) {
   const [first] = content.messages
   const more = moreIn(content.conversations)
@@ -143,7 +143,7 @@ export function SoonEmail({ content, now, zone, link, settings }: MessageEmailPr
       ))}
       {more > 0 && <Text style={line}>{moreLine(more)}</Text>}
       <Foot settings={settings}>
-        You get this email when a message you set to “Within 10 minutes” has been unread for 10
+        You get this email when a message you set to “After 10 minutes” has been unread for 10
         minutes.
       </Foot>
     </EmailLayout>

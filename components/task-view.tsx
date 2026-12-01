@@ -54,7 +54,8 @@ import {
 // ticked, or the task given back (since 2026-11-29). At its foot, for whoever opens its
 // project's channel, its discussion (`discussion`; the vault's project ",implement messaging in
 // the hub", Spec 8 and 31: components/messages/view.tsx, `TaskDiscussion`), whose thread the
-// tab's count then leaves out, as the page shows it.
+// tab's count then leaves out, as the page shows it. Its way back leads to its project's page,
+// or to the conversation it was opened from (`back`, lib/links.ts: "Messages").
 
 /** The label of the field where whoever marks a task done says where its result is. */
 const WHERE = 'Where is the result?'
@@ -75,12 +76,14 @@ export function TaskView({
   task,
   kept,
   discussion = null,
+  back = null,
 }: {
   person: Person
   project: ProjectPage
   task: ProjectTask
   kept?: Kept | null
   discussion?: DiscussionOnPage | null
+  back?: string | null
 }) {
   const runs = !project.ended
   const isMember = project.membership === 'member'
@@ -162,7 +165,7 @@ export function TaskView({
       reading={discussion?.talk.thread?.first.id ?? null}
     >
       <Crumb
-        href={groupPath(project)}
+        href={back ?? groupPath(project)}
         aside={
           project.canManage &&
           runs && (
@@ -172,7 +175,7 @@ export function TaskView({
           )
         }
       >
-        {project.name}
+        {back ? 'Messages' : project.name}
       </Crumb>
       <PageHead title={task.title}>
         <MetaList>

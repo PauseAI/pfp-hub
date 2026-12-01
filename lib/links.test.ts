@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   allTasksPath,
   applyPath,
+  backTo,
   directLinkPath,
   groupOfPage,
   groupPath,
@@ -13,6 +14,9 @@ import {
   stepFormPath,
   stepPath,
   taskFormPath,
+  threadPath,
+  THREADS_PATH,
+  withBack,
   withNext,
 } from './links'
 
@@ -98,6 +102,34 @@ describe('an address that carries the page to go on to', () => {
     expect(withNext('/sign-in', '/')).toBe('/sign-in')
     expect(withNext('/sign-in', undefined)).toBe('/sign-in')
     expect(withNext('/welcome?error=1', 'https://evil.example/')).toBe('/welcome?error=1')
+  })
+})
+
+describe('the way back of a page opened from Messages', () => {
+  it('names a page of Messages, which it leads back to, read as `next` is', () => {
+    const thread = threadPath('a1b2', 'c3d4')
+    const task = withBack('/projects/movie-night/2', thread)
+    expect(task).toBe('/projects/movie-night/2?back=%2Fmessages%2Fa1b2%3Fthread%3Dc3d4')
+    expect(backTo(new URL(task, 'http://hub').searchParams.get('back'))).toBe(thread)
+    expect(withBack(thread, THREADS_PATH)).toBe(`${thread}&back=%2Fmessages%2Fthreads`)
+    expect(backTo('/messages')).toBe('/messages')
+    expect(backTo('/messages/dm/e5f6')).toBe('/messages/dm/e5f6')
+  })
+
+  it('names nothing but a page of Messages: no other site, no other page of the hub', () => {
+    for (const not of [
+      undefined,
+      ['/messages', '/messages/threads'],
+      'https://evil.example/messages',
+      '//evil.example/messages',
+      '/\\evil.example',
+      '/map',
+      '/messagesx',
+      '/api/messages/live',
+      `/messages/${'a'.repeat(200)}`,
+    ]) {
+      expect(backTo(not), String(not)).toBeNull()
+    }
   })
 })
 

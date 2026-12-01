@@ -13,7 +13,7 @@ import { Avatar, GroupMark } from './messages/parts'
 // What a member is emailed of messaging (the vault's project ",implement messaging in the hub",
 // Spec 16; the prototype's components/messages/notify.tsx, its Uncertain choice 33 and screens 8
 // and 24): of a channel "Mentions and replies" and "Everything else", of a DM one line,
-// "Messages", each within 10 minutes, once a day or never, the default marked. In a
+// "Messages", each after 10 minutes, once a day or never, the default marked. In a
 // conversation's head the choices are the buttons of one form (`EmailChoices`), which the bell
 // opens (components/messages/notify.tsx): one press sets one, with scripts and without. On the
 // profile, and on the page an email's link opens without signing in, every conversation is a row

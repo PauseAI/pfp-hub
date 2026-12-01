@@ -343,6 +343,23 @@ export function threadPath(groupId: string, firstId: string, from?: string | nul
 /** Threads: the threads one follows (the messaging prototype's Spec 9). */
 export const THREADS_PATH = `${MESSAGES_PATH}/threads`
 
+/**
+ * Where a page's way back leads that was opened from Messages (`?back=`): a task's page or a
+ * profile opened in a conversation leads back to it, a thread opened in Threads back to Threads
+ * (Simon, 2026-12-01; elsewhere they lead to the project's page, the map, the channel). Read as
+ * `next` is (`pageAfterSignIn`: a page of the hub, never another site), and a page of Messages
+ * alone, which the way back names "Messages"; null for anything else.
+ */
+export function backTo(value: unknown): string | null {
+  const page = pageAfterSignIn(value)
+  return /^\/messages(?:[/?]|$)/.test(page) ? page : null
+}
+
+/** `path`, whose way back leads to `back`, a page of Messages (`backTo`). */
+export function withBack(path: string, back: string): string {
+  return `${path}${path.includes('?') ? '&' : '?'}back=${encodeURIComponent(back)}`
+}
+
 /** A direct link's page (Spec 8): what an admin copies and sends to whoever was vetted. */
 export function directLinkPath(token: string): string {
   return `/join/${encodeURIComponent(token)}`

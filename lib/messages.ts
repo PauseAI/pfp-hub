@@ -77,11 +77,12 @@ export function draftKey(reader: string, path: string): string {
  * picker has all of lib/emoji.ts, which only the server and an open picker load.
  */
 /**
- * How often a line of an email setting emails (M 16, 17; the prototype's `FREQUENCIES`): within
- * 10 minutes, once a day, never, by the words the setting has.
+ * How often a line of an email setting emails (M 16, 17; the prototype's `FREQUENCIES`): after
+ * 10 minutes unread, once a day, never, by the words the setting has ("After 10 minutes": Simon,
+ * 2026-12-01, where the prototype said "Within 10 minutes").
  */
 export const FREQUENCIES = {
-  soon: 'Within 10 minutes',
+  soon: 'After 10 minutes',
   daily: 'Once a day',
   never: 'Never',
 } as const
@@ -281,30 +282,70 @@ function linkText(href: string): string {
   return link ? link.text.replace(/^(docs\.google\.com)\/.*/, '$1/…') : href
 }
 
-export function partsOf(text: string, mentioned: string[], atChannel: boolean): Part[] {
-  const spans: { start: number; end: number; part: Part }[] = []
+/** Where a text's links stand, of http and https alone, without what closes a sentence. */
+function linksIn(text: string): { start: number; end: number; href: string }[] {
+  const links: { start: number; end: number; href: string }[] = []
   for (const match of text.matchAll(LINK)) {
     const link = trimmed(match[0])
     const web = webLink(link)
-    if (!web) continue
-    spans.push({
-      start: match.index,
-      end: match.index + link.length,
-      part: { kind: 'link', text: linkText(web.href), href: web.href },
-    })
+    if (web) links.push({ start: match.index, end: match.index + link.length, href: web.href })
   }
+  return links
+}
+
+/**
+ * Where a text names one of `mentioned` (people's names, as `mentionsIn` found them) after an @,
+ * and `@channel` where it says that to everyone (`atChannel`), as [start, end], but within a link
+ * (`links`).
+ */
+function mentionsAt(
+  text: string,
+  mentioned: string[],
+  atChannel: boolean,
+  links: { start: number; end: number }[],
+): [number, number][] {
   const names = [...new Set(mentioned.flatMap(namesOf)), ...(atChannel ? [CHANNEL] : [])].sort(
     (a, b) => b.length - a.length,
   )
-  if (names.length > 0) {
-    const lower = text.toLowerCase()
-    for (const at of atsOf(text)) {
-      if (spans.some(({ start, end }) => at >= start && at < end)) continue
-      const name = names.find((each) => standsAt(text, lower, at, each))
-      if (!name) continue
-      const end = at + 1 + name.length
-      spans.push({ start: at, end, part: { kind: 'mention', text: text.slice(at, end) } })
-    }
+  if (names.length === 0) return []
+  const lower = text.toLowerCase()
+  const found: [number, number][] = []
+  for (const at of atsOf(text)) {
+    if (links.some(({ start, end }) => at >= start && at < end)) continue
+    if (found.some(([start, end]) => at >= start && at < end)) continue
+    const name = names.find((each) => standsAt(text, lower, at, each))
+    if (name) found.push([at, at + 1 + name.length])
+  }
+  return found
+}
+
+/**
+ * M 9, 4.3: what of the box's text will be a mention once it is sent, as [start, end], for the
+ * box to show it as one while it is typed (Simon, 2026-12-01): whom `mentionsIn` finds among
+ * `people`, the channel's but the writer, with `picked`, whom the suggestions put in, and
+ * `@channel` where its writer manages the group (`everyone`), as the hub reads them at Send.
+ */
+export function mentionsTyped(
+  text: string,
+  people: Mentionable[],
+  picked: string[],
+  everyone: boolean,
+): [number, number][] {
+  const ids = new Set(mentionsIn(text, people, picked))
+  const names = people.filter(({ id }) => ids.has(id)).map(({ name }) => name)
+  return mentionsAt(text, names, everyone && saysChannel(text), linksIn(text))
+}
+
+export function partsOf(text: string, mentioned: string[], atChannel: boolean): Part[] {
+  const spans: { start: number; end: number; part: Part }[] = linksIn(text).map(
+    ({ start, end, href }) => ({
+      start,
+      end,
+      part: { kind: 'link', text: linkText(href), href },
+    }),
+  )
+  for (const [start, end] of mentionsAt(text, mentioned, atChannel, spans)) {
+    spans.push({ start, end, part: { kind: 'mention', text: text.slice(start, end) } })
   }
   spans.sort((a, b) => a.start - b.start)
   const parts: Part[] = []

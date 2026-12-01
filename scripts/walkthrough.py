@@ -78,6 +78,7 @@ import json
 import re
 import subprocess
 import sys
+from urllib.parse import quote
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -2096,10 +2097,13 @@ def messages(browser, width, options, shots, errors, emails):
     expect(laura.tid("message-text").last).to_have_text("Curtis has one from his shop, I’ll ask him tonight")
     at_its_end(laura)
     expect(laura.tid("day-line").last).to_have_text(re.compile("Today|Yesterday"))
-    # Who wrote it opens their profile, one's own at /me; a message that follows its author's own has no name.
+    # Who wrote it opens their profile, which leads back here, one's own at /me; a message that follows its author's own
+    # has no name.
     authors = laura.tid("author")
     expect(authors.first).to_have_text("Hannah Brandt")
-    expect(authors.first).to_have_attribute("href", re.compile(r"^/people/[\w-]+$"))
+    expect(authors.first).to_have_attribute(
+        "href", re.compile(rf"^/people/[\w-]+\?back={re.escape(quote(movie, safe=''))}$")
+    )
     expect(authors.filter(has_text="Laura Whitfield").first).to_have_attribute("href", "/me")
     expect(authors).to_have_count(12)
     # A text keeps its line breaks.
@@ -2292,7 +2296,9 @@ def direct(browser, width, options, shots, errors, emails):
     expect(hannah.page).to_have_url(URL + DMS["priya"])
     hydrated(hannah.page)
     expect(hannah.tid("dm-name")).to_have_text("Priya R.")
-    expect(hannah.tid("dm-name")).to_have_attribute("href", re.compile(r"^/people/[\w-]+$"))
+    expect(hannah.tid("dm-name")).to_have_attribute(
+        "href", re.compile(rf"^/people/[\w-]+\?back={re.escape(quote(DMS['priya'], safe=''))}$")
+    )
     expect(hannah.tid("channel-line")).to_have_count(0)
     expect(hannah.tid("new-line").locator("xpath=following::*[@data-testid='message-text'][1]")).to_have_text(
         re.compile(r"^also, do you have a really big piece of cardboard")
@@ -2437,7 +2443,9 @@ def threads(browser, width, options, shots, errors, emails):
     # A thread at its address (M 23): beside the channel on a laptop, a screen of its own on a phone, with its first
     # message headed by its task, its replies, the New line, and "Also sent to the channel" (the prototype's screen 3).
     cards.first.click()
-    expect(hannah.page).to_have_url(re.compile(re.escape(URL + movie) + r"\?thread=[\w-]+$"))
+    expect(hannah.page).to_have_url(
+        re.compile(re.escape(URL + movie) + r"\?thread=[\w-]+&back=%2Fmessages%2Fthreads$")
+    )
     hydrated(hannah.page)
     thread = hannah.tid("thread")
     pane = hannah.page.locator("aside").filter(has=thread)
@@ -2455,8 +2463,9 @@ def threads(browser, width, options, shots, errors, emails):
         expect(hannah.tid("messages")).to_be_visible()
         expect(hannah.tid("close-thread")).to_have_attribute("href", movie)
     else:
+        # Opened from Threads, its way back leads there (Simon, 2026-12-01).
         expect(hannah.tid("messages")).to_be_hidden()
-        expect(pane.get_by_test_id("back")).to_have_attribute("href", movie)
+        expect(pane.get_by_test_id("back")).to_have_attribute("href", "/messages/threads")
     # Read once it stood on the screen (M 12): Threads counts it no more, and the tab nothing, as the channel that is
     # open, which is being read, and what she had read is all there was.
     expect(hannah.tid("row-threads").get_by_test_id("row-count")).to_have_count(0)
@@ -2535,7 +2544,24 @@ def threads(browser, width, options, shots, errors, emails):
     last = hannah.tid("message").last
     expect(last.get_by_test_id("message-text")).to_have_text("Twenty posters are up, ten to go")
     expect(last.get_by_test_id("task-head")).to_have_text("TaskPut up 30 posters")
-    expect(last.get_by_test_id("task-head").get_by_role("link")).to_have_attribute("href", "/projects/movie-night/4")
+    here = hannah.page.url
+    back = quote(here.removeprefix(URL), safe="")
+    expect(last.get_by_test_id("task-head").get_by_role("link")).to_have_attribute(
+        "href", f"/projects/movie-night/4?back={back}"
+    )
+    # A task's page and a profile opened from the channel lead back to it, "Messages" (Simon, 2026-12-01).
+    last.get_by_test_id("task-head").get_by_role("link").click()
+    expect(hannah.tid("back")).to_have_text("Messages")
+    hannah.shot("month-end-task-from-channel")
+    hannah.tid("back").click()
+    expect(hannah.page).to_have_url(here)
+    hydrated(hannah.page)
+    hannah.tid("messages").get_by_test_id("author").filter(has_text="Laura").first.click()
+    expect(hannah.page).to_have_url(re.compile(rf"/people/[\w-]+\?back={re.escape(back)}$"))
+    expect(hannah.tid("back")).to_have_text("Messages")
+    hannah.tid("back").click()
+    expect(hannah.page).to_have_url(here)
+    hydrated(hannah.page)
     hannah.tid("composer-plus").locator("summary").click()
     hannah.tid("task-option").filter(has_text="Book a room").click()
     hannah.tid("composer-text").fill("St. Mark’s is booked for Thursday")
@@ -2557,7 +2583,7 @@ def threads(browser, width, options, shots, errors, emails):
         re.compile(r"^Hannah Brandt marked Pick the film and get the license to show it done\. ")
     )
     expect(hannah.tid("hub-done").first.get_by_role("link", name="Pick the film and get the license to show it")).to_have_attribute(
-        "href", "/projects/movie-night/1"
+        "href", re.compile(r"^/projects/movie-night/1\?back=%2Fmessages%2F")
     )
     hannah.close()
 
@@ -2599,6 +2625,18 @@ def in_menu(walk, message):
     return message.get_by_test_id("menu")
 
 
+def long_press(walk, target):
+    """A finger that rests on `target` for most of a second, through the browser's own touch input (Chromium's DevTools
+    protocol): a phone's long press."""
+    box = target.bounding_box()
+    point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+    touch = walk.page.context.new_cdp_session(walk.page)
+    touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+    walk.page.wait_for_timeout(800)
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    touch.detach()
+
+
 def doings(browser, width, options, shots, errors, emails):
     """What is done to a message (the vault's project ",implement messaging in the hub", M 9, 10, 22; rules 58 to 60;
     the prototype's screens 5, 6, 10, 11, 12, 15 and 26), on the seed as `threads` left it: mentions, with the
@@ -2630,11 +2668,21 @@ def doings(browser, width, options, shots, errors, emails):
     else:
         offered.first.click()
     expect(box).to_have_value("Last thing for Thursday: @Hannah ")
-    box.press_sequentially("could you bring the big cardboard?")
+    # While it is typed, the box shows what will be a mention: whom she picked, and `@channel`, which she may write
+    # (Simon, 2026-12-01); a name half typed is none.
+    marks = laura.tid("composer-mention")
+    expect(marks).to_have_text(["@Hannah"])
+    box.press_sequentially("could you bring the big cardboard? @channel too, and @Pri")
+    expect(marks).to_have_text(["@Hannah", "@channel"])
+    laura.shot("active-messages-box-mentions", blur=False)
+    for _ in "@channel too, and @Pri":
+        box.press("Backspace")
+    expect(marks).to_have_text(["@Hannah"])
     if desktop:
         box.press("Enter")
     else:
         laura.tid("send").click()
+    expect(marks).to_have_count(0)
     sent = laura.tid("message").filter(has_text="Last thing for Thursday")
     expect(sent.get_by_test_id("mention")).to_have_text(["@Hannah"])
     # A link in a message opens in a tab of its own, by its host and path (the prototype's RichText).
@@ -2651,7 +2699,17 @@ def doings(browser, width, options, shots, errors, emails):
     hannah.goto(movie)
     asked = hannah.tid("message").filter(has_text="Last thing for Thursday")
     expect(asked.get_by_test_id("mention")).to_have_text(["@Hannah"])
-    menu = in_menu(hannah, asked)
+    if desktop:
+        menu = in_menu(hannah, asked)
+        expect(menu.get_by_test_id("copy-text")).to_be_hidden()
+    else:
+        # On a phone a long press on the message opens it too (Simon, 2026-12-01), and selects nothing of its text, which
+        # "Copy text" copies.
+        long_press(hannah, asked.get_by_test_id("message-text"))
+        menu = asked.get_by_test_id("menu")
+        expect(menu).to_be_visible()
+        expect(menu.get_by_test_id("copy-text")).to_be_visible()
+        assert hannah.page.evaluate("getSelection().toString()") == "", "a long press selected text"
     expect(menu.get_by_test_id("quick-reaction")).to_have_count(6)
     expect(menu.get_by_test_id("edit")).to_have_count(0)
     expect(menu.get_by_test_id("delete")).to_have_count(0)
@@ -2684,6 +2742,12 @@ def doings(browser, width, options, shots, errors, emails):
     expect(laura.tid("message").filter(has_text="Last thing for Thursday").get_by_test_id("reaction")).to_have_text(
         ["🎉 1"], timeout=10_000
     )
+    if not desktop:
+        # "Copy text": the message's words, as Laura wrote them.
+        hannah.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=URL)
+        in_menu(hannah, asked).get_by_test_id("copy-text").click()
+        copied = hannah.page.evaluate("navigator.clipboard.readText()")
+        assert copied == "Last thing for Thursday: @Hannah could you bring the big cardboard?", copied
 
     # Her own message: Edit, in its place, and Save, which leaves "(edited)"; Delete, which takes it away.
     box = hannah.tid("composer-text")
@@ -2847,7 +2911,7 @@ def emailing(browser, width, options, shots, errors, emails):
     expect(menu).to_be_visible()
     expect(menu.locator("legend")).to_have_text(["Mentions and replies", "Everything else"])
     expect(hannah.tid("notify-mentions-soon")).to_have_attribute("aria-pressed", "true")
-    expect(hannah.tid("notify-mentions-soon")).to_have_text("Within 10 minutes (default)")
+    expect(hannah.tid("notify-mentions-soon")).to_have_text("After 10 minutes (default)")
     expect(hannah.tid("notify-rest-daily")).to_have_attribute("aria-pressed", "true")
     expect(hannah.tid("notify-rest-never")).to_have_attribute("aria-pressed", "false")
     hannah.shot("month-end-email-setting")

@@ -4,6 +4,7 @@ import {
   firstOf,
   LONGEST,
   mentionsIn,
+  mentionsTyped,
   mentionText,
   partsOf,
   readKey,
@@ -125,6 +126,19 @@ describe('whom a text mentions (Spec 9)', () => {
   it('puts in a picked person’s first name, or their full name where somebody else has that', () => {
     expect(mentionText(PEOPLE[0], PEOPLE)).toBe('Laura')
     expect(mentionText(PEOPLE[1], PEOPLE)).toBe('Dana Ruiz')
+  })
+  it('shows in the box, while it is typed, what will be a mention once it is sent, as the hub reads it', () => {
+    const typed = (text: string, picked: string[] = [], everyone = false) =>
+      mentionsTyped(text, PEOPLE, picked, everyone).map(([start, end]) => text.slice(start, end))
+    expect(typed('@Laura and @Dana Ruiz, can you?')).toEqual(['@Laura', '@Dana Ruiz'])
+    // Two of one name: by the full name, or as the box picked one; and nobody half typed.
+    expect(typed('@Dana can you?')).toEqual([])
+    expect(typed('@Dana can you?', ['dana-b'])).toEqual(['@Dana'])
+    expect(typed('@Lau @Priya laura@example.org')).toEqual([])
+    // `@channel` where its writer may say it to everyone, and not in a link.
+    expect(typed('@channel the rally is on')).toEqual([])
+    expect(typed('@channel the rally is on', [], true)).toEqual(['@channel'])
+    expect(typed('https://example.org/@laura @laura', [], true)).toEqual(['@laura'])
   })
 })
 
