@@ -679,6 +679,9 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
         await prisma.membership.deleteMany({ where: { status: 'pending' } })
       }
     },
+    // Every function of `data/` with a snapshot of the database after each: near 5 s on CI's
+    // runner (2026-12-01), past vitest's default with each function added.
+    20_000,
   )
 
   it('covers every function of the data-access module that takes the signed-in person', () => {
