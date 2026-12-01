@@ -344,7 +344,9 @@ describe('what an email holds as it leaves (Spec 17.3)', () => {
   })
 
   it('says a name, of a person, a channel, a task, to its first 100 characters, in its subject and its words (the item of a limit by the day)', async () => {
-    // No form limits a name's length: names of a thousand characters, and a task's title.
+    // Names of a thousand characters, which no form and no function of `data/` writes since
+    // 2026-12-01 (`NAME_MAX` of lib/text.ts) but a database may hold, and a task's title, which
+    // has no limit.
     const long = (name: string) => `${name}${'x'.repeat(1_000)}`
     const cut = (name: string) => `${long(name).slice(0, 100)}…`
     await prisma.user.update({ where: { id: lead.id }, data: { name: long('Laura Lead ') } })

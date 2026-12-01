@@ -277,11 +277,14 @@ describe('readProfile', () => {
     expect(readProfile(applicationForm(sound, []))).toMatchObject({ interests: [] })
   })
 
-  it('wants a name and a ZIP code of five digits', () => {
+  it('wants a name of 100 characters at most and a ZIP code of five digits', () => {
     expect(readProfile(applicationForm({ ...sound, name: '  ' }))).toBeNull()
-    // A name as long as it is (since 2026-11-29).
-    const name = 'a'.repeat(1_000)
+    // A name of 100 characters at most (since 2026-12-01; from 2026-11-29 as long as it was).
+    const name = 'a'.repeat(100)
     expect(readProfile(applicationForm({ ...sound, name }))).toMatchObject({ name })
+    const why: string[] = []
+    expect(readProfile(applicationForm({ ...sound, name: `${name}a` }), why)).toBeNull()
+    expect(why).toEqual(['The name is longer than 100 characters.'])
     for (const zip of ['', '4810', '48104-1234', 'abcde']) {
       expect(readProfile(applicationForm({ ...sound, zip }))).toBeNull()
     }

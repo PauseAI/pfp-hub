@@ -168,6 +168,7 @@ describe('what a signup refuses', () => {
     [{ ...jane, zip: '5224' }, 'invalid zip'],
     [{ ...jane, zip: '52240-1234' }, 'invalid zip'],
     [{ ...jane, name: 'J'.repeat(101) }, 'invalid name'],
+    [{ ...jane, name: '🎈'.repeat(101) }, 'invalid name'],
     [{ ...jane, email: 'ja\u200bne@example.com' }, 'invalid email'],
     [{ ...jane, email: 'jane@127.0.0.1' }, 'invalid email'],
   ])('%o: %s', async (fields, error) => {

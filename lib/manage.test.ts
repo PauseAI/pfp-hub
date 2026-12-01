@@ -197,10 +197,10 @@ describe('readContent', () => {
     expect(readStep(form(again), true)).toEqual(step)
   })
 
-  it('takes every text as long as it is (since 2026-11-29)', () => {
+  it('takes every text as long as it is (since 2026-11-29), and a name of 100 characters (since 2026-12-01)', () => {
     const long = {
       ...typed,
-      name: 'n'.repeat(1_000),
+      name: 'n'.repeat(100),
       commitment: 'p'.repeat(1_000),
       description: 'd'.repeat(100_000),
       resources: 'r'.repeat(100_000),
@@ -660,10 +660,14 @@ describe('readRole (rule 53; since 2026-11-29)', () => {
     expect(changed(readRole(sent)!, sent)).toMatchObject({ holders: ['caleb', 'diane', 'walt'] })
   })
 
-  it('refuses one without a name, saying so', () => {
+  it('refuses one without a name, or with one longer than 100 characters, saying so', () => {
     const why: string[] = []
     expect(readRole(form({ name: ' ', description: 'Answers reporters.' }), why)).toBeNull()
     expect(why).toEqual(['The name is empty.'])
+    const long: string[] = []
+    expect(readRole(form({ name: 'n'.repeat(101), description: '' }), long)).toBeNull()
+    expect(long).toEqual(['The name is longer than 100 characters.'])
+    expect(readRole(form({ name: 'n'.repeat(100), description: '' }))).not.toBeNull()
   })
 
   it('starts a new role’s text with the four things a role says, a heading each', () => {
@@ -682,6 +686,10 @@ describe('why a form of Manage is refused', () => {
     const sent = form({ name: '', zip: '4806', description: 'd'.repeat(100_000) })
     expect(readContent(LOCAL_GROUP, sent, fieldsOf(LOCAL_GROUP), content)).toBeNull()
     expect(content).toEqual(['The name is empty.', 'A ZIP code has five digits.'])
+    const named: string[] = []
+    const long = form({ name: '🎈'.repeat(101), zip: '48104' })
+    expect(readContent(LOCAL_GROUP, long, fieldsOf(LOCAL_GROUP), named)).toBeNull()
+    expect(named).toEqual(['The name is longer than 100 characters.'])
     const step: string[] = []
     const fields = form({
       title: 'Town hall',

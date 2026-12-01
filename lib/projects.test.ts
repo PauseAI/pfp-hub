@@ -50,6 +50,14 @@ describe('the form that creates a project', () => {
       expect(readProject(form({ ...FILLED, share }))).toBeNull()
     }
   })
+
+  it('takes a name of 100 characters at most, and says so of a longer one (since 2026-12-01)', () => {
+    const name = 'n'.repeat(100)
+    expect(readProject(form({ ...FILLED, name, share: 'private' }))).toMatchObject({ name })
+    const why: string[] = []
+    expect(readProject(form({ ...FILLED, name: `${name}!`, share: 'private' }), why)).toBeNull()
+    expect(why).toEqual(['The name is longer than 100 characters.'])
+  })
 })
 
 describe('the form that creates a template (since 2026-11-29)', () => {
@@ -72,9 +80,12 @@ describe('the form that creates a template (since 2026-11-29)', () => {
     })
   })
 
-  it('takes none without a name or a kind, and says why', () => {
+  it('takes none without a name or a kind, or with a name too long, and says why', () => {
     const why: string[] = []
     expect(readTemplate(form({ name: ' ', kind: 'team' }), why)).toBeNull()
     expect(why).toEqual(['The name is empty.', 'Quest or Collab is not picked.'])
+    const long: string[] = []
+    expect(readTemplate(form({ ...FILLED, name: 'n'.repeat(101) }), long)).toBeNull()
+    expect(long).toEqual(['The name is longer than 100 characters.'])
   })
 })

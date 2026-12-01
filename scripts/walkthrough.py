@@ -22,7 +22,7 @@ for real: applying, feedback from the waiting page, an admin's Accept, the invit
 signed in and signed out, and one that turns away whoever was rejected or taken out, the request at the end of the
 trial month, the past applications, taking a person out. `people`
 goes the map's people, profiles and Resources (Spec 14.5, 16; the map's Spec, People): the two filters, a profile from
-the map's list and an admin's, Edit, an admin's view of a profile, and an admin's Edit of Resources: a section, a
+the map's list and an admin's, Edit, with a name too long kept as typed, also without scripts, an admin's view of a profile, and an admin's Edit of Resources: a section, a
 resource, moved. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
 done, a report, a task taken, which asks once to book the time for it, its steps ticked, which keeps what was typed
 of its result, and done on its page with where its result is, and given back, with that to copy, an application with its creator's questions and its Withdraw,
@@ -3900,6 +3900,30 @@ def people(browser, width, options, shots, errors, emails):
     expect(carmen.tid("experience")).to_have_value("I ran the books for a campaign.")
     expect(carmen.tid("interests").locator("input:checked")).to_have_count(3)
     carmen.shot("story-edit-without-a-tag")
+    # A name has 100 characters at most (since 2026-12-01: `NAME_MAX` in lib/text.ts): a longer one is refused, and the
+    # form comes back as it was typed, also without scripts, with nothing of it saved.
+    long_name = "Carmen " + "Ortiz-" * 16
+    plain = Walk(browser, width, {**options, "java_script_enabled": False}, shots, errors)
+    link = npm("sign-in-link", "--", emails["accepted"])
+    plain.page.goto(URL + link[link.index("/sign-in/link") :])
+    plain.tid("sign-in").click()
+    for w in (carmen, plain):
+        w.page.goto(URL + "/me/edit")
+        if w is carmen:
+            hydrated(w.page)
+        w.page.locator("input[name=name]").fill(long_name)
+        w.tid("experience").fill("I kept the books for a campaign.")
+        w.tid("save-profile").click()
+        expect(w.page).to_have_url(re.compile(r"/me/edit\?kept="))
+        expect(w.tid("notice-title")).to_have_text("Nothing was saved.")
+        expect(w.tid("refused")).to_have_text("The name is longer than 100 characters.")
+        expect(w.page.locator("input[name=name]")).to_have_value(long_name)
+        expect(w.tid("experience")).to_have_value("I kept the books for a campaign.")
+    carmen.shot("story-edit-name-too-long")
+    plain.close()
+    carmen.goto("/me")
+    expect(carmen.tid("page-head")).to_contain_text("Carmen Ortiz")
+    expect(carmen.page.get_by_text("I kept the books")).to_have_count(0)
     # The application, as whoever is in the hub updates their profile with it (Simon, 2026-12-01): one that lacks an
     # answer comes back as it was sent and saves nothing; a whole one is saved, how she heard about us too, which her
     # profile's form does not ask, and leads to her profile.

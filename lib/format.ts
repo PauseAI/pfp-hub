@@ -73,9 +73,9 @@ export function shortened(text: string, count: number): string {
 /**
  * A name as an email says it, of a person, a team, a project or a task: its first 100 characters,
  * and "…" where it has more (the vault's item "limit what one person writes in a day in messaging
- * in the hub"). No form limits a name's length (README, Publishing 15), and an email's subject
- * says it, where Resend may refuse a very long one, as an email of messaging does once with each
- * message it quotes.
+ * in the hub"). A name has 100 at most since 2026-12-01 (`NAME_MAX` of lib/text.ts), but a task's
+ * title has no limit, and an email's subject says it, where Resend may refuse a very long one, as
+ * an email of messaging does once with each message it quotes.
  */
 export function emailName(name: string): string {
   return shortened(name, 100)

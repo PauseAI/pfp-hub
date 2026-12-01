@@ -6,7 +6,7 @@ import { webLink } from './format'
 import { isLocal, isProject, type Joining } from './kinds'
 import { isHubPage, RESERVED_SLUGS } from './links'
 import { SHARE } from './projects'
-import { lines, markdown, oneLine, refuse } from './text'
+import { lines, markdown, NAME_TOO_LONG, nameTooLong, oneLine, refuse } from './text'
 import { isZip } from './zip'
 
 // What Manage saves: which fields a project, a team and the vacancy have (lib/kinds.ts), and
@@ -15,7 +15,8 @@ import { isZip } from './zip'
 // why it refuses a form, a line for each field it refuses, which the form that comes back
 // shows (lib/kept.ts). No text is refused or cut for its length or its number of lines (since
 // 2026-11-29, Simon's word in the vault's item "keep what was typed when a hub form refuses a
-// save"): only an address, a number's range and the forms of a day and a link are held.
+// save"): only an address, a number's range, the forms of a day and a link, and a name's length
+// (`NAME_MAX` of lib/text.ts, since 2026-12-01) are held.
 
 /** The texts: markdown, rendered by components/markdown.tsx. */
 const TEXTS = ['description', 'expectations', 'instructions', 'resources'] as const
@@ -121,8 +122,8 @@ export type GroupContent = { name: string } & Partial<Record<Exclude<ContentFiel
 
 /**
  * The fields of a group's form: all it has, or `fields` where the person edits only some of
- * them (`editedFieldsOf`). Null unless all of it is sound: a name where the form has one, and a
- * local team's ZIP code (its distances are measured from it).
+ * them (`editedFieldsOf`). Null unless all of it is sound: a name where the form has one, of
+ * `NAME_MAX` characters at most, and a local team's ZIP code (its distances are measured from it).
  */
 export function readContent(
   group: Shaped,
@@ -156,6 +157,7 @@ export function readContent(
     const isText = (TEXTS as readonly string[]).includes(field)
     const value = isText ? markdown(form.get(field)) : oneLine(form.get(field))
     refused.push(field === 'name' && !value && 'The name is empty.')
+    refused.push(field === 'name' && nameTooLong(value) && NAME_TOO_LONG)
     refused.push(field === 'zip' && !isZip(value) && 'A ZIP code has five digits.')
     content[field] = value
   }
@@ -452,11 +454,12 @@ export function holdersOf(ids: readonly string[]): string[] {
 /**
  * A role's form in Manage: its name, its text, and "Held by", a box for each of the team's
  * members, of which those ticked are sent. Who of them is a member, the data-access module
- * holds against the team. Null unless there is a name; `why` says why not.
+ * holds against the team. Null unless there is a name, of `NAME_MAX` characters at most; `why`
+ * says why not.
  */
 export function readRole(form: FormData, why: string[] = []): RoleContent | null {
   const name = oneLine(form.get('name'))
-  if (refuse(why, [!name && 'The name is empty.'])) return null
+  if (refuse(why, [!name && 'The name is empty.', nameTooLong(name) && NAME_TOO_LONG])) return null
   const holders = form.getAll('holder').map((id) => oneLine(id).slice(0, 100))
   return {
     name,

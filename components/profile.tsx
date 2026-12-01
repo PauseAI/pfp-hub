@@ -164,7 +164,8 @@ export function MoreAnswers({
 
 /**
  * The fields of name and ZIP code; as they were typed, of a form that came back (`kept`). A
- * name is as long as it is, but a signup's (`maxLength`: lib/join.ts, `SIGNUP_NAME_MAX`).
+ * name longer than `NAME_MAX` (lib/text.ts) its form's reader refuses, and the form comes back
+ * as it was typed; but a signup's, whose field takes no more (`maxLength`), as the website's.
  */
 export function NameField({
   defaultValue,

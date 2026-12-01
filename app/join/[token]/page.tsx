@@ -9,10 +9,10 @@ import { AccountFoot, WhoSees } from '@/components/way-in'
 import { enterByLink, findOpenLink, isTurnedAway } from '@/data/direct-links'
 import { inHub } from '@/data/rules'
 import { syncRolesLogged } from '@/lib/discord'
-import { SIGNUP_NAME_MAX } from '@/lib/join'
 import { keptFor, type Kept } from '@/lib/kept'
 import { groupPath, JOIN_URL } from '@/lib/links'
 import { currentPerson } from '@/lib/session'
+import { NAME_MAX } from '@/lib/text'
 import { joinByDirectLink, signUpByDirectLink } from '../actions'
 
 const NOTICES: Record<string, string> = {
@@ -124,7 +124,7 @@ export default async function DirectLinkPage({ params, searchParams }: PageProps
 function SignupFields({ kept }: { kept: Kept | null }) {
   return (
     <>
-      <NameField defaultValue="" kept={kept} maxLength={SIGNUP_NAME_MAX} />
+      <NameField defaultValue="" kept={kept} maxLength={NAME_MAX} />
       <TextField
         name="email"
         label="Email"

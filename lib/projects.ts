@@ -1,5 +1,5 @@
 import type { NewProject, NewTemplate } from '@/data/projects'
-import { markdown, oneLine, refuse } from './text'
+import { markdown, NAME_TOO_LONG, nameTooLong, oneLine, refuse } from './text'
 
 // "Create a project" (P 15.4) and "Create a template" (since 2026-11-29): what their forms may
 // hold. The forms tell the browser the same (components/project-form.tsx), so only a request no
@@ -14,14 +14,15 @@ import { markdown, oneLine, refuse } from './text'
 export const SHARE = { private: 'private', listed: 'listed', team: 'team:' } as const
 
 /**
- * What both forms ask first: a name, Quest or Collab, a description. The reasons it refuses
- * them go into `refused`, in this order.
+ * What both forms ask first: a name, of `NAME_MAX` characters at most; Quest or Collab; a
+ * description. The reasons it refuses them go into `refused`, in this order.
  */
 function readStart(form: FormData, refused: (string | false)[]) {
   const name = oneLine(form.get('name'))
   const kind = oneLine(form.get('kind'))
   refused.push(
     !name && 'The name is empty.',
+    nameTooLong(name) && NAME_TOO_LONG,
     kind !== 'quest' && kind !== 'collab' && 'Quest or Collab is not picked.',
   )
   const project: NewProject['kind'] | null = kind === 'quest' || kind === 'collab' ? kind : null

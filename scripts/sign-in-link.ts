@@ -11,6 +11,7 @@ import { parseArgs } from 'node:util'
 import { prisma } from '@/data/prisma'
 import { normalizeEmail } from '@/lib/email-address'
 import { createSignInUrl, LINK_LIFETIME } from '@/lib/sign-in'
+import { NAME_MAX, nameTooLong } from '@/lib/text'
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -27,6 +28,7 @@ async function main() {
       'Usage: npm run sign-in-link -- <email> [--create] [--admin] [--name "Full Name"]',
     )
   }
+  if (nameTooLong(values.name)) throw new Error(`A name has ${NAME_MAX} characters at most.`)
 
   let person = await prisma.user.findUnique({ where: { email } })
   if (!person && !values.create) {

@@ -16,6 +16,7 @@ import {
   type StepContent,
   type TaskContent,
 } from '@/lib/manage'
+import { nameTooLong } from '@/lib/text'
 import { HOLDS, moved, roleOrder, stepOrder, taskOrder, taskStepOrder } from './groups'
 import { admit, decide, type Decision } from './memberships'
 import { noteDone } from './messages'
@@ -269,13 +270,15 @@ function contentFields<Content extends Partial<GroupContent>>(content: Content) 
  * Rules 10 and 39: changes what a group's pages show, and of the group nothing else: not its
  * kind, its address or its lead. Only the fields it is given (lib/manage.ts, `changed`).
  * False, changing nothing, unless the person manages the group, or it is a local community
- * they are a member of and the fields are its description and resources alone.
+ * they are a member of and the fields are its description and resources alone; and for a name
+ * longer than a name may be (`NAME_MAX` of lib/text.ts).
  */
 export async function updateContent(
   person: Person,
   groupId: string,
   content: Partial<GroupContent>,
 ): Promise<boolean> {
+  if (nameTooLong(content.name)) return false
   const data = contentFields(content)
   const ofMembers = Object.entries(data).every(
     ([field, value]) => value === undefined || (OF_MEMBERS as readonly string[]).includes(field),
@@ -650,13 +653,15 @@ const holding = (userId: string) => ({ userId })
  * Rule 53: whoever manages a team adds a role to it: its name and its text, open or given to
  * members of the team, any number of them. One of the same name added within the last minute
  * is the same Save sent twice and adds nothing. False, changing nothing, for anybody else (a
- * local community's member too), for a project, and for a holder who is no member of the team.
+ * local community's member too), for a project, for a holder who is no member of the team, and
+ * for a name longer than a name may be (`NAME_MAX`).
  */
 export async function addRole(
   person: Person,
   groupId: string,
   { name, description, holders }: RoleContent,
 ): Promise<boolean> {
+  if (nameTooLong(name)) return false
   const group = await prisma.group.findFirst({
     where: { id: groupId, ...managedTeam(person) },
     select: {
@@ -684,13 +689,15 @@ export async function addRole(
 /**
  * Rule 53: whoever manages a team changes a role of it: its name, its text and who holds it
  * (members of the team; none: it is open), of them what it is given. Returns its team; null,
- * changing nothing, for anybody else and for a holder who is no member of the team.
+ * changing nothing, for anybody else, for a holder who is no member of the team, and for a name
+ * longer than a name may be (`NAME_MAX`).
  */
 export async function updateRole(
   person: Person,
   roleId: string,
   { name, description, holders }: Partial<RoleContent>,
 ): Promise<GroupPlace | null> {
+  if (nameTooLong(name)) return null
   const role = await prisma.role.findFirst({
     where: managedRole(person, roleId),
     select: { groupId: true, group: { select: PLACE } },
@@ -789,9 +796,9 @@ const UNNAMED: Record<GroupKind, string> = {
  * is in yet and anyone joins with one click (since 2026-11-30; before, the admin led it).
  * `leadUnknown` says that nobody has the address that was named. The lead is a member with
  * that. One of the same kind and name added within the last minute is the same form sent
- * twice: that one is returned. Null, adding nothing, for anybody else. The action then has
- * the bot make the Discord role and channel of what carries them (lib/discord.ts,
- * `ensureGroupDiscord`).
+ * twice: that one is returned. Null, adding nothing, for anybody else, and for a name longer
+ * than a name may be (`NAME_MAX`). The action then has the bot make the Discord role and
+ * channel of what carries them (lib/discord.ts, `ensureGroupDiscord`).
  */
 export async function addGroup(
   person: Person,
@@ -799,7 +806,7 @@ export async function addGroup(
   content: GroupContent,
   { leadEmail, hidden }: NewSettings = { leadEmail: null, hidden: false },
 ): Promise<(GroupPlace & { id: string; leadUnknown: boolean }) | null> {
-  if (!isAdmin(person)) return null
+  if (!isAdmin(person) || nameTooLong(content.name)) return null
   const led = hasLead({ kind: asked, byApplication })
   const named =
     leadEmail && led

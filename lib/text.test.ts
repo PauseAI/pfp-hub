@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lines, markdown, oneLine } from './text'
+import { lines, markdown, NAME_MAX, NAME_TOO_LONG, nameTooLong, oneLine } from './text'
 
 describe('oneLine', () => {
   it('makes one line of sound text of whatever was typed', () => {
@@ -53,6 +53,24 @@ describe('markdown', () => {
 
 // A megabyte is what a form may send (Next's limit on a server action's body). A pattern that
 // starts over at every place of a long run needs minutes for it, and the server waits.
+describe('a name', () => {
+  it('has 100 characters at most, an emoji one of them, and says so in plain words', () => {
+    expect(NAME_MAX).toBe(100)
+    expect(nameTooLong('n'.repeat(100))).toBe(false)
+    expect(nameTooLong('n'.repeat(101))).toBe(true)
+    expect(nameTooLong('🎈'.repeat(100))).toBe(false)
+    expect(nameTooLong('🎈'.repeat(101))).toBe(true)
+    for (const none of ['', null, undefined]) expect(nameTooLong(none)).toBe(false)
+    expect(NAME_TOO_LONG).toBe('The name is longer than 100 characters.')
+  })
+
+  it('is measured without reading a long one whole', () => {
+    const start = performance.now()
+    expect(nameTooLong('🎈'.repeat(1_000_000))).toBe(true)
+    expect(performance.now() - start).toBeLessThan(50)
+  })
+})
+
 describe('a very long text', () => {
   const runs = [' ', '\n', '\t', ' \u0001', '\n ', ' \n', '\r']
   it.each([
