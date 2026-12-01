@@ -180,6 +180,14 @@ describe('the events of the page', () => {
     expect(log).not.toHaveBeenCalled()
   })
 
+  it('are the fixture’s in production too where the address is `fixture`: the walkthrough against a production build', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    process.env.LUMA_CALENDAR_ICS = 'fixture'
+    const feed = answer(FIXTURE)
+    expect(await listEvents(NOV_29, feed)).toHaveLength(3)
+    expect(feed).not.toHaveBeenCalled()
+  })
+
   it('are read from the calendar’s address, at most every 15 minutes', async () => {
     process.env.LUMA_CALENDAR_ICS = 'https://calendar.test/feed.ics'
     const feed = answer(FIXTURE)

@@ -81,7 +81,11 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect, sync_playwright
+
+# A check waits 15 s before it fails, not Playwright's 5: other sessions' servers and tests share the machine.
+expect.set_options(timeout=15_000)
 
 
 def env_url():
@@ -1968,6 +1972,17 @@ HYDRATED = """() => [...document.querySelectorAll('input:not([type=hidden]), tex
     .every((element) => Object.keys(element).some((key) => key.startsWith('__reactFiber')))"""
 
 
+# Whether the switch between light and dark stands left of the profile's initials in the top bar, both shown (Spec 21.1).
+SWITCH_LEFT_OF_INITIALS = """() => {
+    const shown = (selector) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect()
+        return box && box.width > 0 ? box : null
+    }
+    const left = shown('header [data-testid=theme-switch]'), initials = shown('[data-testid=me]')
+    return Boolean(left && initials && left.x < initials.x)
+}"""
+
+
 def hydrated(page):
     """Waits until React has hydrated the page `page` loaded (`HYDRATED`)."""
     page.wait_for_function(HYDRATED)
@@ -2019,8 +2034,12 @@ class Walk:
         expect(self.page.locator("header").get_by_test_id("theme-switch")).to_be_visible()
         expect(self.page.locator("footer").get_by_test_id("theme-switch")).to_have_count(0)
         if self.tid("me").count():
-            left = self.tid("theme-switch").bounding_box()["x"]
-            assert left < self.tid("me").bounding_box()["x"], "the switch is not left of the initials"
+            # Both measured at once, until both show: a page that a Save renders anew at the same address swaps its top
+            # bar meanwhile.
+            try:
+                self.page.wait_for_function(SWITCH_LEFT_OF_INITIALS, timeout=15_000)
+            except PlaywrightTimeout:
+                raise AssertionError("the switch is not left of the initials")
         # No field keeps the focus: its blue frame is no part of the page's colors.
         self.page.evaluate(f"{'document.activeElement?.blur(); ' if blur else ''}window.scrollTo(0, 0)")
         self.page.wait_for_timeout(200)
@@ -3435,7 +3454,9 @@ def story(browser, width, options, shots, errors, emails):
     expect(admin.tid("own-on")).to_have_count(0)
     own = "I’m Renee, the organizing director. [A line about their application]\n\nJust reply to this email."
     text.fill(own)
-    admin.tid("save").click()
+    # Every Save of this page leads to the same address, which says "saved" already: what follows waits for it.
+    with admin.page.expect_response(lambda response: response.request.method == "POST"):
+        admin.tid("save").click()
     expect(admin.tid("saved")).to_be_visible()
     expect(text).to_have_value(own)
     expect(shared).to_have_value(everyone)
@@ -4038,12 +4059,12 @@ def projects(browser, width, options, shots, errors, emails):
     expect(new.tid("yours-past")).to_contain_text("Flyers at the farmers market · Done")
     expect(new.tid("yours").get_by_test_id("card-flyers-at-the-farmers-market")).to_have_count(0)
     assert new.context.request.get(URL + "/projects/past").status == 404
-    # Shared with everyone, the request waits from the start; a quest by application.
+    # Shared with everyone, the request waits from the start; a quest. "Create a project" asks nothing of joining: how
+    # a project is joined follows from whom it is shared with.
     new.goto("/projects/new")
     new.page.locator("input[name=name]").fill("Letters to the editor")
     new.tid("kind").get_by_text("Quest").click()
-    new.tid("join").get_by_text("By application").click()
-    new.tid("questions").fill("What would you write about?")
+    expect(new.tid("join")).to_have_count(0)
     new.tid("share").select_option("listed")
     new.shot("projects-new-filled")
     new.tid("create").click()
