@@ -85,6 +85,7 @@ const signIn = await import('@/app/sign-in/actions')
 const join = await import('@/app/join/actions')
 const feedback = await import('@/app/feedback/actions')
 const applications = await import('@/app/applications/actions')
+const applying = await import('@/app/apply/actions')
 const replying = await import('@/app/feedback/reply/actions')
 
 function form(fields: Record<string, string | string[]>): FormData {
@@ -1153,6 +1154,52 @@ describe('the admins’ forms', () => {
 })
 
 describe('the way in', () => {
+  describe('the application, as whoever is in the hub updates their profile with it (since 2026-12-01)', () => {
+    const answers = {
+      about: 'About me, once more.',
+      why: 'Still my kids.',
+      interests: ['writing'],
+      other: '',
+      experience: '',
+      hours: 'from_5_to_10',
+      event: 'no',
+    }
+
+    it('gives back one that lacks an answer, and saves nothing of it', async () => {
+      const sent = form({ ...answers, heard: ['friend', 'other'], 'heard-other': ' ' })
+      const { to, kept } = await refused(applying.updateAnswers, sent, volunteer, '/apply')
+      expect(to).toMatch(/^\/apply\?kept=/)
+      expectGivenBack(kept, sent)
+      expect(kept.said).toEqual(['Say where you heard about us.'])
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: volunteer.id } })).toMatchObject({
+        about: null,
+        hours: null,
+        beenToEvent: null,
+        heardFrom: [],
+      })
+    })
+
+    it('saves every answer it shows, and leads to the profile', async () => {
+      current.person = volunteer
+      current.page = '/apply'
+      const sent = form({ ...answers, heard: ['friend', 'other'], 'heard-other': 'A poster' })
+      const led = await applying.updateAnswers(sent).then(
+        () => 'saved',
+        (error: Error) => error.message,
+      )
+      expect(led).toBe('redirect /me')
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: volunteer.id } })).toMatchObject({
+        about: 'About me, once more.',
+        whyAiRisk: 'Still my kids.',
+        interests: ['writing'],
+        hours: 'from_5_to_10',
+        beenToEvent: false,
+        heardFrom: ['friend', 'other'],
+        heardFromOther: 'A poster',
+      })
+    })
+  })
+
   it('the sign-in form: gives back an address that is none, once', async () => {
     const sent = form({ email: 'not an address', next: '/' })
     const { to, kept } = await refused(signIn.requestLink, sent, null, '/sign-in')

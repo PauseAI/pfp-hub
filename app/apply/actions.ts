@@ -7,7 +7,8 @@ import { applyToHub, requestMembership } from '@/data/hub'
 import { updateOwnProfile } from '@/data/profiles'
 import { inHub } from '@/data/rules'
 import { tellAdminsOfRequest } from '@/lib/hub'
-import { hasAnswers, hasProfile, readAnswers } from '@/lib/profile'
+import { sendBack } from '@/lib/kept'
+import { hasAnswers, hasProfile, readAnswers, readApplication } from '@/lib/profile'
 import { requireInHub, requirePerson } from '@/lib/session'
 
 /**
@@ -44,6 +45,25 @@ export async function sendAnswers(formData: FormData): Promise<void> {
   if (!committed || !(await applyToHub(person))) redirect(back)
   after(() => tellAdminsOfRequest('hub'))
   redirect('/apply')
+}
+
+/**
+ * "Update profile", of the application as whoever is in the hub with their answers, and every
+ * admin, finds it at `/apply` (Simon, 2026-12-01, in the vault's item "add how did you hear
+ * about us after signup": the day before, nothing was sent from it): every answer it shows is
+ * saved, how they heard about us and whether they have been to our events too, which the form
+ * of one's profile does not ask, and the page that follows is their profile, as after that
+ * form. Saved only whole: one that lacks an answer comes back as it was sent, with why
+ * (lib/kept.ts), and nothing of it is saved.
+ */
+export async function updateAnswers(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const why: string[] = []
+  const answers = readApplication(formData, why)
+  if (!answers) return sendBack(person, formData, why)
+  await updateOwnProfile(person, answers)
+  revalidatePath('/', 'layout')
+  redirect('/me')
 }
 
 /**

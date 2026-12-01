@@ -1,16 +1,16 @@
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { CheckBox, FormActions, FormCard, Note } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
-import { button, Crumb, PageHead, PrivacyLink, textLink } from '@/components/ui'
+import { button, Crumb, PageHead, PrivacyLink } from '@/components/ui'
 import { AccountFoot, ApplicationFields, WhoSees } from '@/components/way-in'
 import type { Person } from '@/data/people'
 import { entersWithoutApplying, inHub, isAdmin } from '@/data/rules'
+import { keptFor } from '@/lib/kept'
 import { EVENTS_URL } from '@/lib/links'
 import { answersNotice, hasProfile } from '@/lib/profile'
 import { requirePerson } from '@/lib/session'
-import { sendAnswers } from './actions'
+import { sendAnswers, updateAnswers } from './actions'
 
 // The way in for whoever has signed up (the project ",create hub v2", Spec 6, 7; P 11, 12),
 // where every page of the hub sends them: the application, and once it is sent the waiting
@@ -22,56 +22,61 @@ import { sendAnswers } from './actions'
 // For whoever is in the hub without the answers their profile shows (Spec 8; `hasProfile`),
 // the same questions but the one on events and how they heard about us are behind the callout
 // on Projects, as "Tell us about yourself", until they are answered (since 2026-11-29: before,
-// the one on events too); an admin's are on Edit profile, which the application links to.
+// the one on events too).
 //
 // A form that comes back keeps the box to commit as it was sent (`committed`), and its notice
 // names what is missing of how they heard about us where that alone is (`answersNotice`).
 //
 // Whoever is in the hub with their answers, and every admin, finds here the application as
-// applicants see it, filled in with their own answers, to look at and to try (since 2026-11-30,
-// Simon's word in the vault's item "add how did you hear about us after signup": before, they
-// were led to Projects): below "You’re already in the hub." and the way to their profile's
-// form, the same card holding no form, its Apply disabled, so that nothing is sent from it.
-// Admins open it from "The application form" on Applications.
+// applicants see it, filled in with their own answers, below "You’re already in the hub, so
+// this form updates your profile.": without the box to commit, and "Update profile" in place of
+// Apply, which saves every answer it shows as their profile (`updateAnswers`; since 2026-12-01,
+// Simon's word in the vault's item "add how did you hear about us after signup": the day
+// before, it sent nothing, and before that they were led to Projects). One that lacks an answer
+// comes back as it was sent, with why (`?kept=`, lib/kept.ts). Admins open it from "The
+// application form" on Applications.
 export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
   const person = await requirePerson()
-  const { error, committed } = await searchParams
+  const { error, committed, kept: keptId } = await searchParams
   if (entersWithoutApplying(person)) redirect('/join')
   if (person.standing === 'applied') return <Waiting person={person} />
   const inside = inHub(person)
   const admin = isAdmin(person)
-  const looking = inside && (admin || hasProfile(person))
-  const answering = inside && !looking
+  const updating = inside && (admin || hasProfile(person))
+  const answering = inside && !updating
+  const kept = updating ? keptFor(person, keptId) : null
 
   return (
     <HubFrame person={person} tab={inside ? 'projects' : undefined}>
       {inside &&
-        (looking && admin ? (
+        (updating && admin ? (
           <Crumb href="/applications">Applications</Crumb>
         ) : (
           <Crumb href="/">Projects</Crumb>
         ))}
       <PageHead title={answering ? 'Tell us about yourself' : 'Apply to join'} />
-      {looking && (
-        <p role="status" className="mb-6 border-l-4 border-blue pl-3" data-testid="in-hub">
-          <span className="font-bold">You’re already in the hub.</span>{' '}
-          <Link href="/me/edit" className={textLink} data-testid="edit-profile">
-            Edit your profile
-          </Link>
+      {updating && (
+        <p
+          role="status"
+          className="mb-6 border-l-4 border-blue pl-3 font-bold"
+          data-testid="in-hub"
+        >
+          You’re already in the hub, so this form updates your profile.
         </p>
       )}
       <FormCard
-        action={looking ? undefined : sendAnswers}
-        notice={error && !looking ? answersNotice(person, !inside) : undefined}
+        action={updating ? updateAnswers : sendAnswers}
+        notice={error && !updating ? answersNotice(person, !inside) : undefined}
+        kept={kept}
         testId="application"
       >
-        <ApplicationFields person={person} application={!answering} />
-        {!answering && (
+        <ApplicationFields person={person} application={!answering} kept={kept} />
+        {!inside && (
           <div className="flex flex-col gap-1.5 border-l-4 border-red pl-3">
             <CheckBox
               name="commitment"
               label="Over the next month I’ll put in at least 5 hours."
-              defaultChecked={Boolean(error && committed && !looking)}
+              defaultChecked={Boolean(error && committed)}
               required
               testId="commitment"
             />
@@ -89,14 +94,9 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
           }
         />
         <FormActions>
-          {looking ? (
-            <button
-              type="button"
-              disabled
-              className={`${button.primary} disabled:cursor-default disabled:opacity-40 disabled:hover:border-red disabled:hover:bg-red`}
-              data-testid="apply"
-            >
-              Apply
+          {updating ? (
+            <button className={button.primary} data-testid="update-profile">
+              Update profile
             </button>
           ) : (
             <button className={button.primary} data-testid="apply">
