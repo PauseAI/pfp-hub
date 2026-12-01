@@ -348,11 +348,11 @@ import type { Person } from './people'
  * 54. Anyone in the hub reads how many members there are (whoever is in the hub): in all, and
  *     by their ZIP code in a state or DC per state, per congressional district, per town area
  *     (a town's, of several ZIP codes) and within 50 miles of a point (their own ZIP code, a
- *     town area's centre, a local group, an event); and how many more are on the newsletter
- *     (whoever else has such a ZIP code, has confirmed their email address and has not
- *     unsubscribed; since 2026-11-30, before which it said how many signed up, the members
- *     among them): in all, per state, per district and within 50 miles of a point, never per
- *     town area. Numbers, never
+ *     town area's centre, a local group, an event); and an admin alone (since 2026-12-01; on
+ *     2026-11-30 everyone in the hub) how many more are on the newsletter (whoever else has
+ *     such a ZIP code, has confirmed their email address and has not unsubscribed; since
+ *     2026-11-30, before which it said how many signed up, the members among them): in all,
+ *     per state, per district and within 50 miles of a point, never per town area. Numbers, never
  *     who, and never per ZIP code: who is where the map says of the members alone, as the
  *     People page did (6), with their town, and their miles in steps of 5, from the reader's
  *     own ZIP code as from any other point, on a profile too (`personMiles` of lib/zip.ts), a

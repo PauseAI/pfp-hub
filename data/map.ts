@@ -33,7 +33,7 @@ import { milesApart, personMiles, placeOf, stateOfZip } from '@/lib/zip'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { listPeople, type PersonRow } from './profiles'
-import { IN_HUB, inHub } from './rules'
+import { IN_HUB, inHub, isAdmin } from './rules'
 import { listTeams, type TeamCard } from './teams'
 
 // The map (the vault's task "add a events and groups map", Spec; rule 54 of data/rules.ts):
@@ -47,9 +47,13 @@ import { listTeams, type TeamCard } from './teams'
  * Rule 54 (Spec, Terms, 1 and 2): how many members, who are in the hub, and how many more are
  * on the newsletter: whoever else has a ZIP code in a state or DC, has confirmed their email
  * address and has not unsubscribed from it (since 2026-11-30; before, `signedUp`, which counted
- * the members too). Numbers, never who. An area but the US counts by such a ZIP code.
+ * the members too), which an admin alone gets (since 2026-12-01). Numbers, never who. An area
+ * but the US counts by such a ZIP code.
  */
-export type Counts = { members: number; newsletter: number }
+export type Counts = { members: number; newsletter?: number }
+
+/** The numbers as counted, before rule 54 gives them to the viewer (`getMap`'s `given`). */
+type Counted = Required<Counts>
 
 /** An area's numbers: also how many local groups it has, of those the viewer may see. */
 export type AreaCounts = Counts & { groups: number }
@@ -222,11 +226,11 @@ export type MapData = {
   panel: AreaPanel | PointPanel
 }
 
-type Tally = Map<string, Counts>
+type Tally = Map<string, Counted>
 
-const NONE: Counts = { members: 0, newsletter: 0 }
+const NONE: Counted = { members: 0, newsletter: 0 }
 
-const plus = (counts: Counts, count: number, member: boolean): Counts => ({
+const plus = (counts: Counted, count: number, member: boolean): Counted => ({
   members: counts.members + (member ? count : 0),
   newsletter: counts.newsletter + (member ? 0 : count),
 })
@@ -274,7 +278,7 @@ async function countPeople() {
 }
 
 /** The numbers within 50 miles of a spot: of every ZIP code whose centre lies there. */
-function countsNear(spot: Spot, zips: Tally): Counts {
+function countsNear(spot: Spot, zips: Tally): Counted {
   let sum = NONE
   for (const [zip, counts] of zips) {
     if (milesWithin(zip, spot) === null) continue
@@ -312,8 +316,11 @@ export async function getMap(
     listPeople(person),
     listEvents(now),
   ])
-  const areaCounts = (counts: Counts | undefined, groups: number): AreaCounts => ({
-    ...(counts ?? NONE),
+  // Rule 54: how many more are on the newsletter is an admin's alone (since 2026-12-01).
+  const given = ({ members, newsletter }: Counted): Counts =>
+    isAdmin(person) ? { members, newsletter } : { members }
+  const areaCounts = (counts: Counted | undefined, groups: number): AreaCounts => ({
+    ...given(counts ?? NONE),
     groups,
   })
 
@@ -570,7 +577,7 @@ export async function getMap(
     kind: 'point',
     ...selected,
     ring,
-    near: countsNear(from, counted.zips),
+    near: given(countsNear(from, counted.zips)),
     groups: within(placedGroups.map(groupFrom(from)))
       .filter(({ slug }) => slug !== point.group?.slug)
       .sort(byMiles),
