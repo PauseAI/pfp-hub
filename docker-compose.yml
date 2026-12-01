@@ -18,14 +18,31 @@ services:
       timeout: 3s
       retries: 20
 
-  # Throwaway server for `npm test`: the tests empty every table. Data lives in memory.
+  # Throwaway server for `npm test`: the tests empty every table. Data lives in memory, and so
+  # does the write-ahead log, which the tests fill faster than anything else: left to its
+  # defaults it stands at 224 MB after a run and never below 80 MB. In segments of 1 MB, with a
+  # checkpoint every 16 MB, it stays at 16 MB; and small buffers, since what they hold is in
+  # memory a second time.
   db-test:
     image: postgres:18
     command:
-      ['postgres', '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off']
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+      - -c
+      - shared_buffers=16MB
+      - -c
+      - min_wal_size=4MB
+      - -c
+      - max_wal_size=16MB
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: pfp_hub_test
+      POSTGRES_INITDB_ARGS: --wal-segsize=1
     ports:
       - '127.0.0.1:${TEST_DB_PORT:-5443}:5432'
     tmpfs:
