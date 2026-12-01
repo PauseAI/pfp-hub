@@ -156,12 +156,15 @@ export async function undoDone(formData: FormData): Promise<void> {
   await mark(formData, false)
 }
 
-/** "Take this task", on the page of an open task of a collab the person is in (rule 36). */
+/**
+ * "Take this task", on the page of an open task of a collab the person is in (rule 36): back to
+ * its page, which once asks them to book the time for it (`?taken=1`).
+ */
 export async function takeTask(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const task = await take(person, oneLine(formData.get('task')))
   revalidatePath('/', 'layout')
-  redirect(task ? stepPath(task, task.number) : '/')
+  redirect(task ? `${stepPath(task, task.number)}?taken=1` : '/')
 }
 
 /**
