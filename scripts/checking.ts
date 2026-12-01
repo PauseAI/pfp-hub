@@ -104,7 +104,8 @@ export async function makeAccounts(typed: string[]) {
 
 /**
  * Deletes the accounts of a check, each by its address, with the projects they created, and
- * with all the hub has of them (data/deletion.ts), at MailerLite and on Discord too where
+ * with all the hub has of them (data/deletion.ts), what they wrote in Messages among it, so
+ * that no "Deleted account" is left of a check, at MailerLite and on Discord too where
  * something of them got there (lib/deletion.ts). Refuses, deleting nothing, where an address
  * is the account of somebody a check did not make, or where somebody else has a part in one
  * of their projects. An address that has no account is passed over. Returns a line for each
@@ -157,7 +158,7 @@ export async function deleteAccounts(typed: string[]): Promise<string[]> {
     const person = await personToDelete(email)
     const traces = await tracesOf(person, email, { newsletter: true })
     await eraseTraces(person, traces)
-    if (person) await deletePersonRow(person.id)
+    if (person) await deletePersonRow(person.id, true)
     done.push(deletionRecord('check-accounts', person?.id ?? null, traces))
   }
   return done

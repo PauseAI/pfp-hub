@@ -9,6 +9,7 @@ import { channelPath, dmPath, threadPath } from '@/lib/links'
 import { personTopic, signal } from '@/lib/live'
 import { timeZoneOf } from '@/lib/map'
 import {
+  DELETED_ACCOUNT,
   EMAIL_DEFAULTS,
   firstOf,
   mentionsIn,
@@ -45,9 +46,10 @@ import { hasMessaging, inHub, managedBy, visibleTo, withMessaging, writesTo } fr
 //
 // A channel is named by its group's id, which is its address too (lib/links.ts,
 // `channelPath`): the address still opens after the group's own was changed (M 23). A DM is
-// named by the other person's id (`dmPath`). Either's row in `conversations` is made with its
-// first message. Whatever is written says so to whoever has it on a page (lib/live.ts,
-// `signal`; M 24): a channel by its group's id, a DM to each of its two people.
+// named by the other person's id (`dmPath`), and once they deleted their account by its own id.
+// Either's row in `conversations` is made with its first message. Whatever is written says so
+// to whoever has it on a page (lib/live.ts, `signal`; M 24): a channel by its group's id, a DM
+// to each of its two people.
 //
 // What is unread (M 7, 12): of a conversation in the person's list, every message by somebody
 // else written after the later of two moments: how far they have read it (`read_marks`, which
@@ -77,6 +79,13 @@ import { hasMessaging, inHub, managedBy, visibleTo, withMessaging, writesTo } fr
 // deleted" in its place (M 2.5). A DM's message may carry a card, what
 // the DM was begun from (M 10): a team or project the sender asks about, or the feedback an admin
 // answers its writer about.
+//
+// Whoever deletes their account leaves what they wrote, in channels and in DMs, where it stands,
+// without their name: under "Deleted account" (M 6; Simon, 2026-12-01). Such a message counts
+// as read for everyone and is emailed to nobody; it is answered and reacted to as any other, and
+// edited and deleted by nobody on a page. A DM of theirs stays for its other person, who reads
+// it there and writes no more (rule 57); it goes once both of its people deleted their accounts
+// (the migration `deleted_accounts_keep_messages`).
 
 /** M 4: what has a channel: a team or a project that people are members of. */
 const WITH_CHANNEL = {
@@ -121,6 +130,18 @@ const dmsOf = (person: Person) =>
     OR: [{ firstId: person.id }, { secondId: person.id }],
   }) satisfies Prisma.ConversationWhereInput
 
+/**
+ * Rule 57: the DMs of the person whose other person is still there, as a filter on
+ * conversations: what is emailed of a DM is set while something more can come (M 6).
+ */
+const withOther = (person: Person) =>
+  ({
+    OR: [
+      { firstId: person.id, secondId: { not: null } },
+      { secondId: person.id, firstId: { not: null } },
+    ],
+  }) satisfies Prisma.ConversationWhereInput
+
 /** The latest of some moments; none where none is given. */
 function latest(...moments: (Date | null | undefined)[]): Date | null {
   const given = moments.filter((moment): moment is Date => moment instanceof Date)
@@ -139,7 +160,10 @@ export type Preview = { by: string | null; text: string; at: Date }
 
 /** A conversation in the person's list, as the list shows it (the prototype's Spec 9). */
 export type Row = {
-  /** What its address names (lib/links.ts): a channel's group, a DM's other person. */
+  /**
+   * What its address names (lib/links.ts): a channel's group, a DM's other person, or the DM
+   * itself once they deleted their account (`deleted`).
+   */
   id: string
   kind: 'team' | 'project' | 'dm'
   /** The group's name, or the other person's. */
@@ -148,6 +172,8 @@ export type Row = {
   last: Preview | null
   /** How many messages in it count as unread for the reader (M 7, 12). */
   unread: number
+  /** Of a DM, its other person deleted their account: it is named `DELETED_ACCOUNT` (M 6). */
+  deleted?: true
 }
 
 /**
@@ -207,15 +233,17 @@ export type About = { group?: string | null; feedback?: string | null }
 /** A message as a page shows it. */
 export type ShownMessage = {
   id: string
-  /** What it says; nothing, of the hub's line and of a message whose author has gone. */
+  /** What it says; nothing, of the hub's line and of a message deleted (M 2.5). */
   text: string
   at: Date
   /**
-   * Who wrote it; not of whoever was taken out since (M 4.4). None: the hub's line (`line`),
-   * or a message whose author deleted their account after somebody answered it in its thread,
-   * which stands as "Message deleted" (M 2.5, 6).
+   * Who wrote it. None: the hub's line (`line`); a thread's first message that was deleted after
+   * somebody answered it, which stands as "Message deleted" (M 2.5); or a message whose author
+   * deleted their account since (`byDeletedAccount`).
    */
   author: Who | null
+  /** Its author deleted their account since: it stands under `DELETED_ACCOUNT`, with its words (M 6). */
+  byDeletedAccount: boolean
   /**
    * The hub's own line (M 11): that `about` joined, from their town while they are in the hub
    * (rule 6), or marked a task done (`task`); or that the task's due day (`day`) passed while it
@@ -328,8 +356,12 @@ export type ThreadPage = {
 }
 
 export type DmPage = Shown & {
-  /** The other person: their town shows on a DM without a message, and their profile opens while they are in the hub (rule 6). */
-  other: { id: string; name: string; town: string | null; inHub: boolean }
+  /**
+   * The other person: their town shows on a DM without a message, and their profile opens while
+   * they are in the hub (rule 6). Once they deleted their account (`deleted`), the DM's own id,
+   * which its address names, and `DELETED_ACCOUNT` (M 6).
+   */
+  other: { id: string; name: string; town: string | null; inHub: boolean; deleted: boolean }
   /** Whether the person may write here: the other has messaging (rule 57). */
   writes: boolean
   /**
@@ -337,8 +369,8 @@ export type DmPage = Shown & {
    * (`About`), as `about` names it to the box: where it may carry it, and has not yet.
    */
   offered: { card: Card; about: About } | null
-  /** What the reader is emailed of it (M 16): its one line. */
-  email: EmailSetting
+  /** What the reader is emailed of it (M 16): its one line; none once nothing more can come. */
+  email: EmailSetting | null
 }
 
 /**
@@ -458,6 +490,7 @@ function shownMessage(
     text: message.text,
     at: message.createdAt,
     author: author && whoOf(author, named),
+    byDeletedAccount: !author && !line && message.text !== '',
     line:
       line === 'overdue'
         ? { kind: line, about, day: dayOfDate(message.day) ?? '' }
@@ -603,8 +636,12 @@ type Reply = {
 const unreadOf = (person: Person, replies: Reply[], read: Date) =>
   replies.filter((reply) => reply.createdAt > read && countsFor(person, reply)).length
 
-/** Who wrote a reply, as its thread's first message names them: by first name; the hub's line, "PFP". */
-const firstName = (reply: Reply) => (reply.author ? firstNameOf(reply.author.name) : 'PFP')
+/**
+ * Who wrote a reply, as its thread's first message names them: by first name; the hub's line,
+ * "PFP"; a deleted account's, `DELETED_ACCOUNT` (M 6).
+ */
+const firstName = (reply: Reply) =>
+  reply.author ? firstNameOf(reply.author.name) : reply.line ? 'PFP' : DELETED_ACCOUNT
 
 /**
  * The person's threads (the module's head), of those whose first message is one of `roots` where
@@ -776,9 +813,13 @@ function previewOf(
       at,
     }
   }
-  if (!author) return { by: null, text: 'Message deleted', at }
+  const words = cut(cut(text, PREVIEWED * 2).replace(/\s+/g, ' '), PREVIEWED)
+  if (!author)
+    return text
+      ? { by: DELETED_ACCOUNT, text: words, at }
+      : { by: null, text: 'Message deleted', at }
   const by = message.authorId === person.id ? 'You' : firstNameOf(author.name)
-  return { by, text: cut(cut(text, PREVIEWED * 2).replace(/\s+/g, ' '), PREVIEWED), at }
+  return { by, text: words, at }
 }
 
 /** The first `length` characters of a text, without half of an emoji at the end. */
@@ -1025,20 +1066,22 @@ export async function listConversations(person: Person): Promise<ConversationLis
     }
     ;(row.kind === 'team' ? list.teams : list.projects).push(row)
   }
-  const dms = standings.filter((standing) => standing.otherId && standing.at)
+  // A DM whose other person deleted their account has none, and is named by its own id (M 6).
+  const dms = standings.filter((standing) => standing.groupId === null && standing.at)
   const others = await prisma.user.findMany({
-    where: { id: { in: dms.map(({ otherId }) => otherId!) } },
+    where: { id: { in: dms.flatMap(({ otherId }) => (otherId ? [otherId] : [])) } },
     select: { id: true, name: true },
   })
   const names = new Map(others.map((other) => [other.id, named(other)]))
   list.dms = dms
     .sort((a, b) => b.at!.getTime() - a.at!.getTime())
     .map((standing) => ({
-      id: standing.otherId!,
+      id: standing.otherId ?? standing.id,
       kind: 'dm' as const,
-      name: names.get(standing.otherId!) ?? '',
+      name: standing.otherId ? (names.get(standing.otherId) ?? '') : DELETED_ACCOUNT,
       last: lastOf(person, named, standing),
       unread: standing.unread,
+      ...(!standing.otherId && { deleted: true as const }),
     }))
   return list
 }
@@ -1408,8 +1451,8 @@ export type FeedbackAnswer = { by: string; at: Date }
  * oldest first: the message that carries the feedback as its card ("Reply in a DM", rule 60).
  * It is what Feedback's line "<name> replied in a DM <day>" says, to the admins who have
  * messaging, and all that anybody but the DM's two people has of it: no word of the DM. A
- * message that was deleted leaves no line, nor one whose author's account is gone, which it
- * went with. Null for anybody but an admin, and without messaging (rule 55).
+ * message that was deleted leaves no line, nor one whose author deleted their account since.
+ * Null for anybody but an admin, and without messaging (rule 55).
  */
 export async function feedbackAnswers(
   person: Person,
@@ -1440,6 +1483,7 @@ export async function feedbackAnswers(
  * has messages opens for either of its two people who has messaging, who writes there while
  * the other has it too. Null for anybody else, and for oneself. `about`: what the page's address
  * names for a card (M 10), which the reader's next message carries where `cardOf` allows it.
+ * Once the other person deleted their account, the DM's own id names it (`deletedDm`).
  */
 export async function getDm(
   person: Person,
@@ -1460,7 +1504,7 @@ export async function getDm(
       email: true,
     },
   })
-  if (!other) return null
+  if (!other) return deletedDm(person, otherId, from)
   const conversation = await prisma.conversation.findUnique({
     where: { firstId_secondId: pairOf(person.id, other.id) },
     select: { id: true },
@@ -1480,12 +1524,45 @@ export async function getDm(
       // Rule 6: what everyone in the hub reads of whoever is in it.
       town: inHub(other) ? placeOf(other) : null,
       inHub: inHub(other),
+      deleted: false,
     },
     writes,
     ...shown,
     readUpTo: standings[0]?.readUpTo ?? null,
     offered: card && { card: card.shown, about: card.about },
     email,
+  }
+}
+
+/**
+ * Rule 57 (M 6): the person's DM with this id, whose other person deleted their account: read
+ * there, and written no more, with no card and nothing more to email. Null where it is none of
+ * theirs, or its other person is still there (`getDm` names that one by their id).
+ */
+async function deletedDm(person: Person, id: string, from: string | null): Promise<DmPage | null> {
+  const conversation = await prisma.conversation.findFirst({
+    where: {
+      id,
+      groupId: null,
+      OR: [
+        { firstId: person.id, secondId: null },
+        { firstId: null, secondId: person.id },
+      ],
+    },
+    select: { id: true },
+  })
+  if (!conversation) return null
+  const [shown, standings] = await Promise.all([
+    shownOf(person, conversation.id, from),
+    standingsOf(person, Prisma.sql`c.id = ${conversation.id}`),
+  ])
+  return {
+    other: { id: conversation.id, name: DELETED_ACCOUNT, town: null, inHub: false, deleted: true },
+    writes: false,
+    ...shown,
+    readUpTo: standings[0]?.readUpTo ?? null,
+    offered: null,
+    email: null,
   }
 }
 
@@ -1980,17 +2057,18 @@ const ACTED_ON = {
 } satisfies Prisma.MessageSelect
 
 /**
- * Rules 56 to 58: the message with this id, which somebody wrote, where the person reads it (a
- * channel they open, their own DM), with whether they write in its conversation (`writes`: a
- * channel whose project runs, a DM whose other person has messaging: M 4.5, rule 57). Null for
- * the hub's line, a message deleted, and anything the person does not read.
+ * Rules 56 to 58: the message with this id, which somebody wrote, also one whose author deleted
+ * their account since (M 6), where the person reads it (a channel they open, their own DM), with
+ * whether they write in its conversation (`writes`: a channel whose project runs, a DM whose
+ * other person has messaging: M 4.5, rule 57). Null for the hub's line, a message deleted, and
+ * anything the person does not read.
  */
 async function actedOn(person: Person, messageId: string) {
   const message = await prisma.message.findFirst({
     where: {
       id: messageId,
       line: null,
-      authorId: { not: null },
+      NOT: { authorId: null, text: '' },
       conversation: { OR: [{ group: opens(person) }, ...dmsOf(person).OR] },
     },
     select: ACTED_ON,
@@ -1998,11 +2076,14 @@ async function actedOn(person: Person, messageId: string) {
   if (!message) return null
   const { groupId, firstId, secondId, group } = message.conversation
   if (groupId) return { message, writes: group?.ended === null }
-  const other = await prisma.user.findUnique({
-    where: { id: firstId === person.id ? secondId! : firstId! },
-    select: { id: true, standing: true, isAdmin: true, email: true },
-  })
-  return { message, writes: other !== null && writesTo(person, other) }
+  const otherId = firstId === person.id ? secondId : firstId
+  const other =
+    otherId &&
+    (await prisma.user.findUnique({
+      where: { id: otherId },
+      select: { id: true, standing: true, isAdmin: true, email: true },
+    }))
+  return { message, writes: !!other && writesTo(person, other) }
 }
 
 /**
@@ -2058,7 +2139,8 @@ export async function deleteMessage(person: Person, messageId: string): Promise<
 export type TakenOut = {
   /** Its channel's team or project, by name; null of a DM. */
   channel: string | null
-  author: { name: string; email: string }
+  /** Who wrote it; null where they deleted their account since (M 6). */
+  author: { name: string; email: string } | null
   at: Date
   /** It begins a thread that has replies, and leaves "Message deleted" in its place (M 2.5). */
   answered: boolean
@@ -2068,14 +2150,15 @@ export type TakenOut = {
  * The message with this id, of a channel or a DM, taken out by whoever administers the hub
  * (`npm run delete-message`; README, Messaging), as its author's Delete takes it
  * (`deleteMessage`): on a report, or on request, as the privacy page offers of a message in a
- * channel its writer has left. What it was, for the command to say, without its words (CLAUDE.md,
- * Layout, 9); null where there is no such message, the hub's line or one deleted already.
+ * channel its writer has left, also of a writer who deleted their account since (M 6). What it
+ * was, for the command to say, without its words (CLAUDE.md, Layout, 9); null where there is no
+ * such message, the hub's line or one deleted already.
  * `dryRun` deletes nothing. It runs outside the server, whose open pages show it at their next
  * render (the signal is the server's: lib/live.ts).
  */
 export async function takeOutMessage(messageId: string, dryRun = false): Promise<TakenOut | null> {
   const message = await prisma.message.findFirst({
-    where: { id: messageId, line: null, author: { isNot: null } },
+    where: { id: messageId, line: null, NOT: { authorId: null, text: '' } },
     select: {
       threadId: true,
       createdAt: true,
@@ -2084,7 +2167,7 @@ export async function takeOutMessage(messageId: string, dryRun = false): Promise
       _count: { select: { replies: true } },
     },
   })
-  if (!message?.author) return null
+  if (!message) return null
   if (!dryRun) await removeMessage(messageId, message.threadId)
   return {
     channel: message.conversation.group?.name ?? null,
@@ -2118,9 +2201,63 @@ async function removeMessage(messageId: string, threadId: string | null): Promis
     await tx.message.deleteMany({ where: { id: messageId } })
     if (threadId) {
       await tx.message.deleteMany({
-        where: { id: threadId, authorId: null, line: null, replies: { none: {} } },
+        where: { id: threadId, authorId: null, line: null, text: '', replies: { none: {} } },
       })
     }
+  })
+}
+
+/**
+ * M 6: takes away all that the person with this id wrote in Messages, in the transaction that
+ * deletes them, where they are deleted with it (data/deletion.ts: on request, against a flood,
+ * the accounts of a check), as every deletion did until 2026-12-01. Their DMs go whole, the
+ * other person's half too, also from history. In channels, as `deleteMessage` takes one message
+ * away: a thread's first message of theirs that somebody else answered leaves "Message
+ * deleted", with its replies and its task, without whom it mentioned or its reactions; every
+ * other message of theirs goes whole, and a "Message deleted" goes with its last reply; history
+ * forgets what each of them said with the deletion of their row. No signed-in person runs it.
+ */
+export async function deleteWritten(tx: Db, personId: string): Promise<void> {
+  const dms = await tx.conversation.findMany({
+    where: { groupId: null, OR: [{ firstId: personId }, { secondId: personId }] },
+    select: { id: true, messages: { select: { id: true } } },
+  })
+  if (dms.length > 0) {
+    const ids = dms.map(({ id }) => id)
+    await tx.conversation.deleteMany({ where: { id: { in: ids } } })
+    // Every row of history that names one of them goes, their messages' among them, which name
+    // their conversation; and the reactions to those messages, which name only the message.
+    const written = dms.flatMap(({ messages }) => messages.map(({ id }) => id))
+    await tx.$executeRaw`SELECT history_forget(${ids}::text[])`
+    await tx.$executeRaw`
+      DELETE FROM history WHERE table_name = 'reactions'
+        AND coalesce(after, before)->>'message_id' IN (SELECT unnest(${written}::text[]))`
+  }
+  const kept = (
+    await tx.$queryRaw<{ id: string }[]>`
+      UPDATE messages m SET author_id = NULL, text = '', at_channel = false, edited_at = NULL
+      WHERE m.author_id = ${personId} AND m.thread_id IS NULL
+        AND EXISTS (
+          SELECT FROM messages r WHERE r.thread_id = m.id AND r.author_id IS DISTINCT FROM ${personId}
+        )
+      RETURNING m.id`
+  ).map(({ id }) => id)
+  await tx.mention.deleteMany({ where: { messageId: { in: kept } } })
+  await tx.reaction.deleteMany({ where: { messageId: { in: kept } } })
+  const answered = await tx.message.findMany({
+    where: { authorId: personId, threadId: { not: null } },
+    distinct: ['threadId'],
+    select: { threadId: true },
+  })
+  await tx.message.deleteMany({ where: { authorId: personId } })
+  await tx.message.deleteMany({
+    where: {
+      id: { in: answered.map(({ threadId }) => threadId!) },
+      authorId: null,
+      line: null,
+      text: '',
+      replies: { none: {} },
+    },
   })
 }
 
@@ -2364,7 +2501,7 @@ async function emailedConversation(
     return { id: there?.id ?? null, dm: true, make: pair }
   }
   const conversation = await prisma.conversation.findFirst({
-    where: { id: of.conversation, OR: [{ group: listed(person) }, ...dmsOf(person).OR] },
+    where: { id: of.conversation, OR: [{ group: listed(person) }, ...withOther(person).OR] },
     select: { id: true, groupId: true, firstId: true, secondId: true },
   })
   if (!conversation) return null
@@ -2388,7 +2525,7 @@ export async function listEmailSettings(person: Person): Promise<EmailRow[] | nu
       select: { id: true, kind: true, name: true, conversation: { select: { id: true } } },
     }),
     prisma.conversation.findMany({
-      where: { ...dmsOf(person), messages: { some: {} } },
+      where: { ...withOther(person), messages: { some: {} } },
       select: {
         id: true,
         firstId: true,
@@ -2461,7 +2598,7 @@ async function settingsOf(userId: string, ids: string[]) {
 export async function getEmailSettings(person: Person, ids: string[]): Promise<EmailRow[] | null> {
   if (!hasMessaging(person)) return null
   const conversations = await prisma.conversation.findMany({
-    where: { id: { in: ids }, OR: [{ group: listed(person) }, ...dmsOf(person).OR] },
+    where: { id: { in: ids }, OR: [{ group: listed(person) }, ...withOther(person).OR] },
     select: {
       id: true,
       firstId: true,
@@ -3051,10 +3188,11 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
       },
     }),
   ])
+  // A DM whose other person deleted their account holds nothing to email (M 6): it has none.
   const otherOf = ({ firstId, secondId }: { firstId: string | null; secondId: string | null }) =>
-    firstId === person.id ? secondId! : firstId!
+    firstId === person.id ? secondId : firstId
   const others = await prisma.user.findMany({
-    where: { id: { in: held.flatMap((c) => (c.groupId ? [] : [otherOf(c)])) } },
+    where: { id: { in: held.flatMap((c) => (c.groupId ? [] : [otherOf(c) ?? ''])) } },
     select: { id: true, name: true },
   })
   const named = await namesFor(person)
@@ -3062,13 +3200,14 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
   const conversations = new Map<string, EmailedConversation>()
   for (const [id, its] of byConversation) {
     const c = held.find((each) => each.id === id)
-    if (!c) continue
-    const name = c.group?.name ?? names.get(otherOf(c)) ?? ''
+    const other = c && otherOf(c)
+    if (!c || (!c.groupId && !other)) continue
+    const name = c.group?.name ?? names.get(other!) ?? ''
     conversations.set(id, {
       id,
       name,
       dm: c.groupId ? null : firstNameOf(name),
-      page: c.groupId ? channelPath(c.groupId) : dmPath(otherOf(c)),
+      page: c.groupId ? channelPath(c.groupId) : dmPath(other!),
       lines: [...new Set(its.map(({ line }) => line))],
       more: its.filter(({ messageId }) => !quoted.has(messageId)).length,
     })

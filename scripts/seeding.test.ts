@@ -3,6 +3,7 @@ import { getChannel, getDm, getThread, listConversations, listEmailSettings } fr
 import { prisma } from '@/data/prisma'
 import { CAST, emailOf, roleId, seed } from './seeding'
 import {
+  DELETED,
   DIRECT_MESSAGES,
   EMAIL_CHOICES,
   LINES,
@@ -309,9 +310,10 @@ describe('the seed', () => {
 
   it('has conversations in the channels of teams and projects, each message by somebody who may write there', async () => {
     await seed()
+    // And the message of somebody who deleted their account since (`DELETED`).
     expect(
       await prisma.message.count({ where: { conversation: { groupId: { not: null } } } }),
-    ).toBe(MESSAGES.length + LINES.length)
+    ).toBe(MESSAGES.length + LINES.length + 1)
     const channels = new Set([...MESSAGES, ...LINES].map((message) => message.in))
     // And one whose emails somebody chose before anything was written there (Spec 16).
     const chosen = new Set([...channels, ...EMAIL_CHOICES.map((choice) => choice.in)])
@@ -326,7 +328,9 @@ describe('the seed', () => {
         // In the order of the world, all of them in the past: what stands in the channel, and
         // in each thread its replies (the vault's project ",implement messaging in the hub",
         // Spec 8).
-        const people = channel!.messages.filter(({ line }) => !line)
+        const people = channel!.messages.filter(
+          ({ line, byDeletedAccount }) => !line && !byDeletedAccount,
+        )
         expect(people.map(({ text }) => text)).toEqual(
           written.filter(({ thread, also }) => !thread || also).map(({ text }) => text),
         )
@@ -425,7 +429,8 @@ describe('the seed', () => {
   it('has the prototype’s direct messages, and something unread of each kind for Hannah, its Dana', async () => {
     await seed()
     const pairs = new Set(DIRECT_MESSAGES.map(({ by, to }) => [by, to].sort().join(' ')))
-    expect(await prisma.conversation.count({ where: { groupId: null } })).toBe(pairs.size)
+    // And Hannah's with somebody who deleted their account since (`DELETED`).
+    expect(await prisma.conversation.count({ where: { groupId: null } })).toBe(pairs.size + 1)
     for (const { by, to, text } of DIRECT_MESSAGES) {
       const dm = await getDm(await person(by), (await person(to)).id)
       expect(
@@ -458,9 +463,29 @@ describe('the seed', () => {
       'Priya R.': 1,
       'Laura W.': 0,
       'Renee Calloway': 0,
+      'Deleted account': 0,
     })
     // Her DMs, the newest first.
-    expect(hannah.dms.map(({ name }) => name)).toEqual(['Priya R.', 'Laura W.', 'Renee Calloway'])
+    expect(hannah.dms.map(({ name }) => name)).toEqual([
+      'Priya R.',
+      'Laura W.',
+      'Deleted account',
+      'Renee Calloway',
+    ])
+    // What somebody wrote who deleted their account since (M 6): in the Asheville group's channel
+    // and in their DM with Hannah, under "Deleted account", with nothing else of them left.
+    const gone = hannah.dms.find(({ deleted }) => deleted)!
+    expect(await getDm(await person('hannah'), gone.id)).toMatchObject({
+      other: { name: 'Deleted account', deleted: true },
+      writes: false,
+      messages: DELETED.dm.map(({ by, text }) => ({ text, byDeletedAccount: !by })),
+    })
+    const asheville = await prisma.group.findUniqueOrThrow({ where: { slug: DELETED.in } })
+    const channel = (await getChannel(await person('hannah'), asheville.id))!
+    expect(channel.messages.filter(({ byDeletedAccount }) => byDeletedAccount)).toMatchObject([
+      { text: DELETED.text, author: null },
+    ])
+    expect(await prisma.user.count({ where: { name: DELETED.name } })).toBe(0)
     // Her threads: the poster's, with Priya's newest reply unread, then the film's, read.
     expect(hannah.threads.map(({ title, unread }) => [title, unread])).toEqual([
       ['Design the poster', 1],

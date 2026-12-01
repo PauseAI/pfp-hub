@@ -753,10 +753,13 @@ model Conversation {
   id        String     @id @default(uuid())
   groupId   String?    @unique @map("group_id")
   group     Group?     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  /// Of a DM, its two people, the one whose id sorts first in `first`. Whoever deletes their
+  /// account leaves it empty: the other still reads it (M 6). It goes once both are empty (the
+  /// trigger `deleted_account` of the migration `deleted_accounts_keep_messages`).
   firstId   String?    @map("first_id")
-  first     User?      @relation("DmFirst", fields: [firstId], references: [id], onDelete: Cascade)
+  first     User?      @relation("DmFirst", fields: [firstId], references: [id], onDelete: SetNull)
   secondId  String?    @map("second_id")
-  second    User?      @relation("DmSecond", fields: [secondId], references: [id], onDelete: Cascade)
+  second    User?      @relation("DmSecond", fields: [secondId], references: [id], onDelete: SetNull)
   createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   messages      Message[]
   readMarks     ReadMark[]
@@ -799,17 +802,19 @@ model MessagingSwitch {
 }
 
 /// A message: plain text with its line breaks, as its author sent it. It goes with its
-/// conversation, and with its author's account (M 6); whoever only leaves the group or is taken
-/// out of the hub leaves what they wrote, under their name (M 4.4). Without an author it is the
-/// hub's own line (`line`), or, without a line too, a message whose author deleted their account
-/// while somebody else had answered it in its thread: it stands as "Message deleted", and its
-/// replies stay (M 2.5, 6; the trigger `keep_answered` of the migration `threads_and_lines`).
+/// conversation; whoever leaves the group or is taken out of the hub leaves what they wrote,
+/// under their name (M 4.4), and whoever deletes their account leaves it without their name,
+/// under "Deleted account" (M 6; Simon, 2026-12-01). Without an author it is the hub's own line
+/// (`line`); without a line too, a deleted account's message where it has words, and where it
+/// has none a thread's first message that was deleted after somebody answered it: "Message
+/// deleted", whose replies stay (M 2.5). History keeps nothing of either (the migration
+/// `deleted_accounts_keep_messages`).
 model Message {
   id              String       @id @default(uuid())
   conversationId  String       @map("conversation_id")
   conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   authorId        String?      @map("author_id")
-  author          User?        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author          User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
   /// What it says; of the hub's line that a task was done, the task's title as it was then.
   text            String
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)

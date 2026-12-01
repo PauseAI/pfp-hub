@@ -23,6 +23,13 @@ export function readMessage(value: unknown): string {
 export const LONGEST = 40_000
 
 /**
+ * M 6 (Simon, 2026-12-01: "messages stay. account says "deleted account""): who stands where
+ * somebody wrote who has deleted their account since, in a channel and in a DM, which keeps what
+ * they wrote without their name.
+ */
+export const DELETED_ACCOUNT = 'Deleted account'
+
+/**
  * The first `count` characters of a text (code points, as Postgres counts them: an emoji is one),
  * or the text itself where it has no more. It reads no further than it needs.
  */

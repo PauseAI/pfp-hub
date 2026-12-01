@@ -41,7 +41,7 @@ import {
   withBack,
 } from '@/lib/links'
 import { timeZoneOf } from '@/lib/map'
-import { partsOf, QUICK_REACTIONS } from '@/lib/messages'
+import { DELETED_ACCOUNT, partsOf, QUICK_REACTIONS } from '@/lib/messages'
 import { ZONE_COOKIE, zoneIn } from '@/lib/zone'
 import { EmailChoices } from '../email-settings'
 import { AskTheTeam, FeedbackButton } from '../feedback'
@@ -386,7 +386,11 @@ function ConversationRow({
       className={`flex items-center gap-3 px-4 py-2.5 lg:mx-2 lg:rounded-control lg:px-3 lg:py-2 ${current ? 'bg-blue-tint' : 'hover:bg-paper'}`}
       data-testid="row"
     >
-      {row.kind === 'dm' ? <Avatar name={row.name} /> : <GroupMark team={row.kind === 'team'} />}
+      {row.kind === 'dm' ? (
+        <Avatar name={row.deleted ? '' : row.name} />
+      ) : (
+        <GroupMark team={row.kind === 'team'} />
+      )}
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
           <span
@@ -874,11 +878,13 @@ function ThreadsPane({ threads, now, zone }: { threads: ThreadCard[]; now: Date;
 
 /**
  * A DM (M 5; the prototype's Spec 5.2 and its Uncertain choice 39): its head names the other
- * person alone, whose profile it opens while they are in the hub; without a message it shows
- * their circle, name and town; and the box, or a line where it stood once the other has no
- * messaging (rule 57). A DM has no threads. The card that the reader's next message carries
- * (M 10; the prototype's screens 15 and 26) stands below the other's town in a DM without a
- * message, and else at the end of its messages, where that message will stand.
+ * person alone, whose profile it opens while they are in the hub, and once they deleted their
+ * account "Deleted account", with a circle without initials and no bell, as nothing more comes
+ * (M 6); without a message it shows their circle, name and town; and the box, or a line where it
+ * stood once the other has no messaging (rule 57). A DM has no threads. The card that the
+ * reader's next message carries (M 10; the prototype's screens 15 and 26) stands below the
+ * other's town in a DM without a message, and else at the end of its messages, where that
+ * message will stand.
  */
 function DmPane({
   dm,
@@ -902,7 +908,7 @@ function DmPane({
     <Conversation readUpTo={dm.readUpTo?.getTime() ?? null} newest={dm.messages.at(-1)?.id ?? null}>
       <PaneHead>
         <Back />
-        <Avatar name={other.name} />
+        <Avatar name={other.deleted ? '' : other.name} />
         <h1 className="min-w-0 flex-1 truncate text-lg leading-tight font-extrabold tracking-[-0.01em] sm:text-xl">
           {other.inHub ? (
             <Link
@@ -917,9 +923,11 @@ function DmPane({
             <span data-testid="dm-name">{other.name}</span>
           )}
         </h1>
-        <EmailMenu>
-          <EmailChoices of={{ dm: other.id }} email={dm.email} back={here} action={setEmail} />
-        </EmailMenu>
+        {dm.email && (
+          <EmailMenu>
+            <EmailChoices of={{ dm: other.id }} email={dm.email} back={here} action={setEmail} />
+          </EmailMenu>
+        )}
       </PaneHead>
       <MessagesPane
         shown={dm}
@@ -946,7 +954,7 @@ function DmPane({
             className="flex flex-col items-center gap-2 px-6 pt-14 text-center"
             data-testid="dm-start"
           >
-            <Avatar name={other.name} size={64} />
+            <Avatar name={other.deleted ? '' : other.name} size={64} />
             <p className="text-xl font-extrabold">{other.name}</p>
             {other.town && <p className="text-muted">{other.town}</p>}
             {offered && <CardView card={offered.card} now={now} zone={zone} />}
@@ -1166,7 +1174,7 @@ function profileOf(
   return back ? withBack(profilePath(author.id), back) : profilePath(author.id)
 }
 
-/** A message's author and hour, as its first line. */
+/** A message's author, or that they deleted their account (M 6), and its hour, as its first line. */
 function Byline({
   message,
   own,
@@ -1193,7 +1201,7 @@ function Byline({
         </Link>
       ) : (
         <span className="font-extrabold" data-testid="author">
-          {author?.name}
+          {author?.name ?? DELETED_ACCOUNT}
         </span>
       )}
       <time dateTime={message.at.toISOString()} className="text-[13px] text-muted">
@@ -1407,8 +1415,10 @@ function actsOf(
  * above its text, of a reply also sent to the channel, the thread it answers. The first message
  * of a task's thread is headed by the task, which leads to its page (M 8). In a thread's pane a
  * reply that was also sent to the channel says so. One that was deleted after somebody answered
- * it, or whose author has gone with their account, stands as "Message deleted" (M 2.5, 6). One
- * the page has open to edit (`acts.editing`) shows its edit in place of its text.
+ * it stands as "Message deleted" (M 2.5); one whose author deleted their account since stands
+ * with its words under "Deleted account", in a circle without initials, and never follows
+ * another (M 6). One the page has open to edit (`acts.editing`) shows its edit in place of its
+ * text.
  */
 function MessageItem({
   message,
@@ -1467,10 +1477,13 @@ function MessageItem({
     >
       <div className="w-9 flex-none">
         {!follows && author && <AuthorMark author={author} own={own} back={acts.back} />}
+        {message.byDeletedAccount && <Avatar name="" />}
       </div>
       <div className="min-w-0 flex-1">
         {!editing && <MessageActions message={message} thread={thread} acts={acts} />}
-        {!follows && author && <Byline message={message} own={own} zone={zone} back={acts.back} />}
+        {!follows && (author || message.byDeletedAccount) && (
+          <Byline message={message} own={own} zone={zone} back={acts.back} />
+        )}
         {thread && repliedTo && (
           <Link
             href={thread}
@@ -1504,7 +1517,7 @@ function MessageItem({
           </p>
         )}
         {card && <CardView card={card} now={null} zone={zone} />}
-        {!author ? (
+        {!author && !message.byDeletedAccount ? (
           <p className="pt-1 text-muted italic" data-testid="message-deleted">
             Message deleted
           </p>
@@ -1649,7 +1662,8 @@ function Reactions({ message, acts }: { message: ShownMessage; acts: Acts }) {
  * of their own, where they write; and Delete, of their own alone, also in a project that has
  * ended (M 4.3, 4.5). Who wrote it
  * is written to from their profile, which their name opens (Simon, 2026-12-01: no "Message" and
- * their name here). A message deleted has its Reply alone.
+ * their name here). A message deleted has its Reply alone; one whose author deleted their
+ * account since its reactions too (M 6).
  */
 function MessageActions({
   message,
@@ -1662,7 +1676,7 @@ function MessageActions({
 }) {
   const { author } = message
   const own = author !== null && author.id === acts.me
-  const reacts = author !== null && acts.writes
+  const reacts = (author !== null || message.byDeletedAccount) && acts.writes
   const edits = own && acts.writes
   const menu = reacts || own
   if (!thread && !reacts && !menu) return null

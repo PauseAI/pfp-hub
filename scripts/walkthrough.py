@@ -610,13 +610,16 @@ def messages_checks(w, state, path):
                 "Movie night",
                 "Priya R.",
                 "Laura W.",
+                "Deleted account",
                 "Renee Calloway",
             ]
         )
         expect(rows.nth(0).get_by_test_id("row-count")).to_have_text("2")
         expect(rows.nth(3).get_by_test_id("row-count")).to_have_text("1")
         expect(rows.nth(3).get_by_test_id("row-line")).to_have_text(re.compile(r"^Priya: also, do you have"))
-        expect(rows.nth(5).get_by_test_id("row-line")).to_have_text("You: thank you!!")
+        # Somebody who deleted their account since (M 6): what both wrote stays, theirs under "Deleted account".
+        expect(rows.nth(5).get_by_test_id("row-line")).to_have_text(re.compile(r"^You: We’ll miss you too"))
+        expect(rows.nth(6).get_by_test_id("row-line")).to_have_text("You: thank you!!")
         # And Priya's newest reply about the poster, in a thread she wrote in (the prototype's Uncertain choice 2).
         expect(w.tid("row-threads").get_by_test_id("row-count")).to_have_text("1")
         expect(w.tid("unread-count")).to_have_text("3")
@@ -2070,6 +2073,41 @@ def at_its_end(walk):
     """Whether a conversation's pane stands at its newest message: its last one is in view."""
     last = walk.tid("message").last
     expect(last).to_be_in_viewport()
+
+
+def deleted_account(browser, width, options, shots, errors, emails):
+    """What somebody wrote who deleted their account since (the vault's project ",implement messaging in the hub",
+    Spec 6, as Simon answered on 2026-12-01: "messages stay. account says "deleted account""; `DELETED` of the seed):
+    their goodbye in the Asheville group's channel and their DM with Hannah, under "Deleted account", which she reads
+    there and writes in no more; and the page that deletes an account, which says that one's messages stay."""
+    hannah = Walk(browser, width, options, shots, errors)
+    hannah.sign_in(emails["month-end"])
+    hannah.goto("/messages")
+    hannah.tid("row").filter(has=hannah.tid("row-name").get_by_text("Deleted account", exact=True)).click()
+    expect(hannah.page).to_have_url(re.compile(r"/messages/dm/[\w-]+$"))
+    hydrated(hannah.page)
+    expect(hannah.tid("dm-name")).to_have_text("Deleted account")
+    expect(hannah.tid("dm-name")).not_to_have_attribute("href", re.compile(r"."))
+    expect(hannah.tid("notify")).to_have_count(0)
+    expect(hannah.tid("message-text")).to_have_text(
+        [re.compile(r"^Thank you for the pantry schedule"), re.compile(r"^We’ll miss you too")]
+    )
+    expect(hannah.tid("author").first).to_have_text("Deleted account")
+    expect(hannah.tid("dm-closed")).to_have_text("You can no longer write here.")
+    expect(hannah.tid("composer")).to_have_count(0)
+    hannah.shot("month-end-messages-deleted-account-dm")
+    hannah.goto(CHANNELS["asheville"])
+    goodbye = hannah.tid("message").filter(has=hannah.page.get_by_text("so this is goodbye from me"))
+    goodbye.scroll_into_view_if_needed()
+    expect(goodbye.get_by_test_id("author")).to_have_text("Deleted account")
+    expect(goodbye.get_by_test_id("message-deleted")).to_have_count(0)
+    hannah.shot("month-end-messages-deleted-account-channel")
+    hannah.goto("/me/delete")
+    expect(hannah.tid("delete-messages")).to_have_text(
+        "Your messages stay where you wrote them, under “Deleted account”. Delete any you want gone first."
+    )
+    hannah.shot("month-end-me-delete")
+    hannah.close()
 
 
 def messages(browser, width, options, shots, errors, emails):
@@ -5311,6 +5349,7 @@ def run(browser, width, options):
     names(browser, width, options, shots, errors, emails)
     # Messages first, on the seed as it was written: the others change who is in what.
     messages(browser, width, options, shots, errors, emails)
+    deleted_account(browser, width, options, shots, errors, emails)
     # Teams next: the way in then takes out of the hub who joins a local group here.
     teams(browser, width, options, shots, errors, emails)
     story(browser, width, options, shots, errors, emails)

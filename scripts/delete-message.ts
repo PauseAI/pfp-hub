@@ -29,9 +29,12 @@ async function main() {
     return
   }
   const where = taken.channel === null ? 'a direct message' : `the channel of ${taken.channel}`
+  const whose = taken.author
+    ? `${taken.author.name} <${taken.author.email}>`
+    : 'an account deleted since'
   console.log(
-    `${dryRun ? 'Would take out' : 'Took out'} the message of ${taken.author.name} ` +
-      `<${taken.author.email}> in ${where}, written ${taken.at.toISOString()}` +
+    `${dryRun ? 'Would take out' : 'Took out'} the message of ${whose} ` +
+      `in ${where}, written ${taken.at.toISOString()}` +
       (taken.answered ? ': it has replies, and leaves "Message deleted" with them.' : '.'),
   )
 }
