@@ -8,8 +8,6 @@ on:
   schedule:
     - cron: '0 4 * * *'
   workflow_dispatch:
-  push: # temporary: to try it before the merge (a workflow is dispatched only once it is on main)
-    branches: [walkthrough-nightly]
 
 permissions:
   contents: read
