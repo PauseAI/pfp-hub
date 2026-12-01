@@ -9,7 +9,8 @@ import { requireInHub } from '@/lib/session'
 // report or a result that was not saved comes back to it (`?kept=`, lib/kept.ts). A task's
 // discussion stands open at `?discussion`, where its forms lead back to without scripts, and
 // with `edit` a message of it open to edit (the vault's project ",implement messaging in the
-// hub", Spec 8, 22 and 31); opened from a conversation, its way back leads there (`back`).
+// hub", Spec 8, 22 and 31); opened from a conversation, its way back leads there (`back`). A
+// task just taken asks to book the time for it (`?taken=1`).
 export default async function StepPage({
   params,
   searchParams,
@@ -19,7 +20,7 @@ export default async function StepPage({
   const person = await requireInHub()
   const { slug, step } = await params
   const project = await projectAt(person, slug, 'projects', `/${encodeURIComponent(step)}`)
-  const { discord, kept, discussion, edit, back } = await searchParams
+  const { discord, kept, discussion, edit, back, taken } = await searchParams
   return (
     <StepView
       person={person}
@@ -31,6 +32,7 @@ export default async function StepPage({
       discussion={discussion !== undefined}
       edit={typeof edit === 'string' ? edit : null}
       back={backTo(back)}
+      taken={taken === '1'}
     />
   )
 }

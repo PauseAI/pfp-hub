@@ -24,8 +24,8 @@ trial month, the past applications, taking a person out. `people`
 goes the map's people, profiles and Resources (Spec 14.5, 16; the map's Spec, People): the two filters, a profile from
 the map's list and an admin's, Edit, an admin's view of a profile, and an admin's Edit of Resources: a section, a
 resource, moved. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
-done, a report, a task taken, its steps ticked, which keeps what was typed of its result, and done on its page with where
-its result is, and given back, with that to copy, an application with its creator's questions and its Withdraw,
+done, a report, a task taken, which asks once to book the time for it, its steps ticked, which keeps what was typed
+of its result, and done on its page with where its result is, and given back, with that to copy, an application with its creator's questions and its Withdraw,
 Leave, a template's old addresses below /projects/, which lead below /templates/, a project created from a template by
 "Use this template" on its page, its request to be listed, from "Share with" in its Manage, and "End
 project", one listed for everyone from the start, and a team's, whose page says how many of the team were emailed of
@@ -4058,9 +4058,16 @@ def projects(browser, width, options, shots, errors, emails):
     expect(new.tid("due")).to_have_count(0)
     new.tid("take-task").click()
     expect(new.tid("assignee")).to_have_text("You")
+    # Taken, the page asks her once to book the time for it, with its address to paste, without the query (Matilda's
+    # ask, the vault's item "prompt volunteers to book diary time when they claim a hub task").
+    expect(new.page).to_have_url(URL + "/projects/flyers-at-the-farmers-market/1?taken=1")
+    expect(new.tid("book-time")).to_contain_text("Book time for it in your calendar now")
+    expect(new.tid("book-time-address")).to_have_text(URL + "/projects/flyers-at-the-farmers-market/1")
+    new.shot("projects-task-taken")
     # Whoever has it ticks a step, which leads back to the steps, and unticks it; ticking marks nothing done.
     new.tid("tick").first.click()
     expect(new.page).to_have_url(URL + "/projects/flyers-at-the-farmers-market/1#steps")
+    expect(new.tid("book-time")).to_have_count(0)
     expect(new.tid("task-step-done")).to_have_text("Walk past two places at the hour you would go")
     expect(new.tid("tick").first).to_have_attribute("aria-pressed", "true")
     expect(new.tid("mark-done")).to_be_visible()

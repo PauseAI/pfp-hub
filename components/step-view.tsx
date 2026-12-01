@@ -48,6 +48,7 @@ export async function StepView({
   discussion = false,
   edit = null,
   back = null,
+  taken = false,
 }: {
   person: Person
   project: ProjectPage
@@ -59,6 +60,8 @@ export async function StepView({
   discussion?: boolean
   edit?: string | null
   back?: string | null
+  /** The person has just taken the task (`?taken=1`). */
+  taken?: boolean
 }) {
   const index = /^[1-9]\d{0,3}$/.test(number) ? Number(number) - 1 : -1
   const task = project.kind === 'collab' ? project.tasks[index] : null
@@ -71,6 +74,7 @@ export async function StepView({
         task={task}
         kept={kept}
         back={back}
+        taken={taken}
         discussion={
           talk && {
             talk,

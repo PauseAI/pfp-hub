@@ -712,6 +712,19 @@ describe('the forms of one’s own', () => {
     })
   })
 
+  it('taking a task: back to its page, which asks once to book the time for it', async () => {
+    // Matilda's ask, the vault's item `prompt volunteers to book diary time when they claim a
+    // hub task`: the page shows it from the query alone (components/task-view.tsx).
+    current.person = member
+    const led = await projects
+      .takeTask(form({ task: task.id }))
+      .catch((error: Error) => error.message)
+    expect(led).toBe('redirect /projects/merch/1?taken=1')
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).assigneeId).toBe(
+      member.id,
+    )
+  })
+
   describe('a task’s result, typed and not sent, beside a button that is not Mark done', () => {
     // Since 2026-11-29: the steps above the field, and "Give this task back" below it, are
     // buttons of its form, and their actions give back what was typed (lib/kept.ts).

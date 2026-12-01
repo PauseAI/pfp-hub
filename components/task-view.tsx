@@ -11,6 +11,7 @@ import {
 import type { Discussion } from '@/data/messages'
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectTask } from '@/data/projects'
+import { env } from '@/lib/env'
 import { dueLabel } from '@/lib/format'
 import type { Kept } from '@/lib/kept'
 import { groupPath, profilePath, stepPath, taskFormPath } from '@/lib/links'
@@ -77,6 +78,7 @@ export function TaskView({
   kept,
   discussion = null,
   back = null,
+  taken = false,
 }: {
   person: Person
   project: ProjectPage
@@ -84,6 +86,8 @@ export function TaskView({
   kept?: Kept | null
   discussion?: DiscussionOnPage | null
   back?: string | null
+  /** The person has just taken it (`?taken=1`). */
+  taken?: boolean
 }) {
   const runs = !project.ended
   const isMember = project.membership === 'member'
@@ -207,6 +211,22 @@ export function TaskView({
           )}
         </MetaList>
       </PageHead>
+      {taken && writes && (
+        // An exception to CLAUDE.md, rule 5, that Matilda asked for (the vault's item `prompt
+        // volunteers to book diary time when they claim a hub task`): whoever has just taken a
+        // task reads it once, on the page that taking it leads to, so that it gets done. The
+        // address is the task's own, without `?taken=1`, which would bring this back from the
+        // calendar.
+        <p role="status" className="mb-7 border-l-4 border-blue pl-3" data-testid="book-time">
+          This task is yours. Book time for it in your calendar now, and leave some buffer. So that
+          your future self knows exactly what to do, write your first step in the event and paste in
+          this page’s address:
+          <span className="mt-1 block font-bold break-all" data-testid="book-time-address">
+            {env.BETTER_AUTH_URL}
+            {pathOf(task)}
+          </span>
+        </p>
+      )}
       {task.body && (
         <div data-testid="how-to">
           <Markdown>{task.body}</Markdown>
