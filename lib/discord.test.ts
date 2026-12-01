@@ -219,7 +219,8 @@ describe('nothing new goes on Discord (Simon, 2026-12-01)', () => {
     expect(await syncEverything()).toEqual({ people: 1, failed: [] })
 
     const held = groups.map(({ discordRoleId }) => discordRoleId)
-    expect(members.get(USER)).toEqual([OTHER_ROLE, ...held])
+    // In the order of the memberships, which the database does not keep.
+    expect(members.get(USER)!.sort()).toEqual([OTHER_ROLE, ...held].sort())
     expect([...roles]).toEqual([OTHER_ROLE, ...held])
     expect([...channels.values()]).toEqual(kept)
     const [team, project, local] = groups
