@@ -8,13 +8,13 @@ import { groupPath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { askLocalGroup } from '../../actions'
 
-// An informal community's application to become a local group (P 17.1, 19; Spec 15; rule 43),
-// which any of its members sends: who would lead it, since an informal community has no lead
+// A local circle's application to become a local group (P 17.1, 19; Spec 15; rule 43),
+// which any of its members sends: who would lead it, since a local circle has no lead
 // and a local group has, and what the community has done so far. It goes to the core team.
 // Whoever is no member of it, and everyone while an application waits, is sent to its page.
 // A form that was not saved comes back as it was sent (`?kept=`, lib/kept.ts), and to whoever
 // may no longer send it, to copy.
-const DONE = 'What has your community done so far?'
+const DONE = 'What has your circle done so far?'
 
 export default async function BecomeGroupPage({
   params,

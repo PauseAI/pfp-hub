@@ -34,7 +34,7 @@ function form(fields: Record<string, string>): FormData {
   return data
 }
 
-describe('what the admins hear of a new informal community (Spec 19)', () => {
+describe('what the admins hear of a new local circle (Spec 19)', () => {
   it('is one email to every admin, the reviewers and the others: its name and town, its creator by first name, its page', async () => {
     await createPerson({ email: 'one@admin.example', isAdmin: true, reviewer: true })
     await createPerson({ email: 'two@admin.example', isAdmin: true })
@@ -45,12 +45,12 @@ describe('what the admins hear of a new informal community (Spec 19)', () => {
     await tellAdminsOfNewGroup(creator, group)
 
     expect(outbox.map(({ to, subject }) => [to, subject]).sort()).toEqual([
-      ['one@admin.example', 'New informal community: Asheville for a Pause'],
-      ['two@admin.example', 'New informal community: Asheville for a Pause'],
+      ['one@admin.example', 'New local circle: Asheville for a Pause'],
+      ['two@admin.example', 'New local circle: Asheville for a Pause'],
     ])
     const [email] = outbox
     expect(email.text).toContain(
-      'Laura created Asheville for a Pause, a new informal community in Asheville, NC.',
+      'Laura created Asheville for a Pause, a new local circle in Asheville, NC.',
     )
     expect(email.text).toContain('Nobody has to approve it.')
     expect(email.text).toContain('https://hub.test/teams/asheville')
@@ -175,7 +175,7 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
     expect(outbox).toHaveLength(1)
   })
 
-  it('tells the sender that it stays an informal community, to apply again; and nobody where the sender is gone', async () => {
+  it('tells the sender that it stays a local circle, to apply again; and nobody where the sender is gone', async () => {
     const community = { ...team, kind: 'local_community' } as const
     const declined = {
       kind: 'local_group',

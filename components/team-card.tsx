@@ -20,7 +20,7 @@ export function AccessBadge({ access }: { access: TeamAccess | null }) {
 }
 
 /**
- * The way into a team for whoever has no part in it (P 17; `team.way`): an informal community
+ * The way into a team for whoever has no part in it (P 17; `team.way`): a local circle
  * and a local group are joined with one click; a national team by application, which "Apply to
  * join" opens; an admin joins one at once (rule 17).
  */
@@ -47,7 +47,7 @@ export function JoinTeam({ team, className = button.primary }: { team: Team; cla
 }
 
 /**
- * A local group or an informal community near the person, at the top of Teams, with its way in
+ * A local group or circle near the person, at the top of Teams, with its way in
  * on it (P 18): its kind as a stamp, like a card's, its name, miles and members, and Join, in
  * red on the one that is the page's main action.
  */
@@ -72,8 +72,8 @@ export function NearbyTeam({ team, main }: { team: Team; main: boolean }) {
 }
 
 /**
- * A team's card (P 18): its name, its kind as a stamp, red on a local group and an informal
- * community and blue on a national team, a local one's town and miles, a national team's
+ * A team's card (P 18): its name, its kind as a stamp, red on a local group and a local
+ * circle and blue on a national team, a local one's town and miles, a national team's
  * description, how many are in it and who leads it. `standing` adds what the person is there.
  * Whoever manages it sees that it is hidden, and how many applications wait.
  */

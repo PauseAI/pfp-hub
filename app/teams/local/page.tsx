@@ -4,7 +4,7 @@ import { Crumb, Empty, Grid, PageHead } from '@/components/ui'
 import { listTeams } from '@/data/teams'
 import { requireInHub } from '@/lib/session'
 
-// "All local groups and informal communities" (P 18; Spec 21.7; since 2026-12-01, before "All
+// "All local groups and circles" (P 18; Spec 21.7; since 2026-12-01, before "All
 // local groups"): every one of both kinds, nearest first, each with its kind, its miles and what
 // you are there.
 export default async function LocalTeamsPage() {
@@ -14,7 +14,7 @@ export default async function LocalTeamsPage() {
   return (
     <HubFrame person={person} tab="teams" wide>
       <Crumb href="/teams">Teams</Crumb>
-      <PageHead title="All local groups and informal communities" />
+      <PageHead title="All local groups and circles" />
       {local.length > 0 ? (
         <Grid>
           {local.map((team) => (
@@ -22,7 +22,7 @@ export default async function LocalTeamsPage() {
           ))}
         </Grid>
       ) : (
-        <Empty testId="no-teams">No local groups or informal communities yet.</Empty>
+        <Empty testId="no-teams">No local groups or circles yet.</Empty>
       )}
     </HubFrame>
   )

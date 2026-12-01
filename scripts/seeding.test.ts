@@ -170,7 +170,7 @@ describe('the seed', () => {
     expect(
       await prisma.user.count({ where: { NOT: inHub, emailVerified: true, zip: { not: null } } }),
     ).toBe(4)
-    // Informal communities and local groups, each with the ZIP code its town area is found by.
+    // Local circles and local groups, each with the ZIP code its town area is found by.
     const local = await prisma.group.groupBy({
       by: ['kind'],
       where: { kind: { in: ['local_community', 'local_group'] }, zip: { not: null } },
@@ -198,7 +198,7 @@ describe('the seed', () => {
     })
     expect(toLead).toHaveLength(2)
     expect(toLead.map(({ applicationAnswers }) => applicationAnswers).flat()).toContainEqual({
-      question: 'Your informal community',
+      question: 'Your local circle',
       answer: 'Asheville for a Pause',
     })
     // Whoever has applied to the hub has an application that waits, and nobody else.

@@ -1039,7 +1039,7 @@ describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-
     expect(await names(admin, comms, 'strange')).toEqual([])
     // Once more: they are in it.
     expect(await addMember(admin, comms.id, stranger.id)).toBeNull()
-    // An informal community, and a local group, the same.
+    // A local circle, and a local group, the same.
     expect(await addMember(admin, community.id, creator.id)).not.toBeNull()
     expect((await getTeam(creator, 'asheville'))?.access).toBe('member')
     const greenville = await createGroup({

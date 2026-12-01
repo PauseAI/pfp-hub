@@ -44,7 +44,7 @@ function miles(value: number | null, fromYou: boolean): string | null {
 const facts = (parts: (string | null | false)[]) => parts.filter(Boolean).join(' · ')
 
 /** A list's title of both kinds of local team (since 2026-12-01; before, "Local groups"). */
-const GROUPS = 'Local groups and informal communities'
+const GROUPS = 'Local groups and circles'
 
 type To = (path: string) => string
 
@@ -194,7 +194,7 @@ function EventRow({ event, fromYou, to }: { event: MapEvent; fromYou: boolean; t
   )
 }
 
-/** The map's mark of a local group, in a list: a red square, hollow for an informal community. */
+/** The map's mark of a local group, in a list: a red square, hollow for a local circle. */
 function GroupMark({ group }: { group: MapGroup }) {
   return (
     <span
@@ -206,7 +206,7 @@ function GroupMark({ group }: { group: MapGroup }) {
   )
 }
 
-/** What a local team is: "Informal community · Bloomington, MN · 1 mi from you · 3 members". */
+/** What a local team is: "Local circle · Bloomington, MN · 1 mi from you · 3 members". */
 const groupFacts = (group: MapGroup, fromYou: boolean) =>
   facts([
     TEAM_KINDS[group.kind],
@@ -216,7 +216,7 @@ const groupFacts = (group: MapGroup, fromYou: boolean) =>
   ])
 
 /**
- * A local group or an informal community in a list: its view of the map, its kind, miles and
+ * A local group or circle in a list: its view of the map, its kind, miles and
  * members, and Join, or what the viewer is in it.
  */
 function GroupRow({ group, fromYou, to }: { group: MapGroup; fromYou: boolean; to: To }) {
@@ -715,8 +715,8 @@ export function MapPanel({
           ) : (
             <Quiet testId="map-nothing">
               {panel.events.length > 0
-                ? 'No local group or informal community here yet.'
-                : 'No local groups, informal communities or events here yet.'}
+                ? 'No local group or circle here yet.'
+                : 'No local groups, circles or events here yet.'}
             </Quiet>
           )}
           {panel.events.length > 0 ? (
@@ -742,7 +742,7 @@ export function MapPanel({
             </Part>
           ) : own && map.canCreate ? (
             // The one place that offers it (Spec, The panel): the viewer's own view, where no
-            // local group or informal community lies within 50 miles.
+            // local group or circle lies within 50 miles.
             <section
               className="flex flex-col items-start gap-3 panel bg-paper-2 p-4"
               data-testid="map-groups-list"
@@ -751,17 +751,16 @@ export function MapPanel({
                 className="text-lg leading-tight font-extrabold tracking-[-0.01em] text-blue"
                 data-testid="none-nearby"
               >
-                No local group or informal community within {NEARBY_MILES} miles.
+                No local group or circle within {NEARBY_MILES} miles.
               </p>
               <Link href="/teams/new" className={button.primary} data-testid="create-community">
-                Create an informal community
+                Start a local circle
               </Link>
             </section>
           ) : (
             <Quiet testId="map-groups-list">
               <span data-testid="none-nearby">
-                No {panel.group && 'other '}local group or informal community within {NEARBY_MILES}{' '}
-                miles.
+                No {panel.group && 'other '}local group or circle within {NEARBY_MILES} miles.
               </span>
             </Quiet>
           )}

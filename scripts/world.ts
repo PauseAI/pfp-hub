@@ -3,11 +3,11 @@
 // accepted; with the people around them that the prototype shows in other states or not at
 // all (`CAST` in scripts/seed.ts). Nobody here exists: names, texts and Discord names are
 // made up. The towns and their ZIP codes are real, so that miles are, and chosen so that the
-// states show what they should: the Asheville group (28801), an informal community, is 4 miles
-// from Marcus (28806), and Carmen (87102) has no local group or informal community within 50
+// states show what they should: the Asheville group (28801), a local circle, is 4 miles
+// from Marcus (28806), and Carmen (87102) has no local group or circle within 50
 // miles. They are also what the map shows (the vault's task "add a events and groups map"): 22
 // members, 21 of them in 14 town areas of nine states and DC and one without a ZIP code (Joy);
-// four more who signed up and are not in the hub; two informal communities and two local
+// four more who signed up and are not in the hub; two local circles and two local
 // groups. Its events are those of the calendar's fixture (lib/luma.ts): Renee (20002) is 2
 // miles from the rally at the Capitol.
 import type { GroupKind, Hours } from '@/generated/prisma/client'
@@ -709,7 +709,7 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Get started with local organizing',
         minutes: 10,
-        body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local groups and informal communities within 50 miles of you.\n2. Join one of them. If there is none, create an informal community: it takes a minute, and people who sign up near you will find it.\n3. A new informal community comes with the quest “Getting started with local organizing”. You’ll find it among your projects.',
+        body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local groups and circles within 50 miles of you.\n2. Join one of them. If there is none, start a local circle: it takes a minute, and people who sign up near you will find it.\n3. A new local circle comes with the quest “Getting started with local organizing”. You’ll find it among your projects.',
         action: { label: 'Open Teams', url: '/teams' },
       },
       {
@@ -760,14 +760,14 @@ export const PROJECTS: readonly Project[] = [
     slug: 'local-organizing',
     name: 'Getting started with local organizing',
     kind: 'quest',
-    description: 'What to do first in your informal community.',
+    description: 'What to do first in your local circle.',
     time: 'About 1 hour',
     enrolls: 'communities',
     steps: [
       {
         title: 'Read the guide',
         minutes: 10,
-        body: `${doc('local_organizing', 'The guide')} says what a new informal community does in its first weeks, and in what order.`,
+        body: `${doc('local_organizing', 'The guide')} says what a new local circle does in its first weeks, and in what order.`,
       },
       {
         title: 'Start your group chat',
@@ -780,7 +780,7 @@ export const PROJECTS: readonly Project[] = [
         body: '1. Open your community’s page in [Teams](/teams) and choose “Create team project”.\n2. Pick a template, like Flyering or Movie night. It brings the tasks and their how-tos.\n3. Split the tasks among you.',
       },
     ],
-    // Whoever is in an informal community is in it.
+    // Whoever is in a local circle is in it.
     done: { laura: [0, 1], hannah: [0], mei: [0, 1, 2], curtis: [0] },
   },
   {
@@ -1718,7 +1718,7 @@ export const LEADING = {
   name: 'Lead a local group',
   time: '10–15 hours a week',
   description:
-    'Leading a local group is a lot of work: expect 10–15 hours a week. You recruit members, run the meetings and a public event every month, and meet with your representatives’ offices.\n\nYou won’t do it alone. Group leads have regular calls with the other leads, and get resources and media support from us. We interview every applicant.\n\nMost groups start as an informal community of three to five people. In your application, tell us where your group would be and who you could start with.',
+    'Leading a local group is a lot of work: expect 10–15 hours a week. You recruit members, run the meetings and a public event every month, and meet with your representatives’ offices.\n\nYou won’t do it alone. Group leads have regular calls with the other leads, and get resources and media support from us. We interview every applicant.\n\nMost groups start as a local circle of three to five people. In your application, tell us where your group would be and who you could start with.',
   questions: [
     'Where would your group be based? (city, town or campus)',
     'Why do you want to lead a local group?',

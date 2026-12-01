@@ -38,11 +38,12 @@ export function soleQuestion(kind: GroupKind): string {
 
 /**
  * What the application to lead a local group also asks, optionally (Spec 15): which of the
- * informal communities the applicant is in (the data's local communities) it is for. The
+ * local circles the applicant is in (the data's local communities) it is for. The
  * answer is kept under these words, with the community's name, among its answers: one sent
- * before 2026-12-01 under "Your local group", before 2026-11-24 "Your local community".
+ * before 2026-12-01 under "Your local group" (for an hour that day "Your informal community"),
+ * before 2026-11-24 "Your local community".
  */
-export const COMMUNITY_QUESTION = 'Your informal community'
+export const COMMUNITY_QUESTION = 'Your local circle'
 
 /** A question says so itself where it may be left unanswered: "LinkedIn profile (optional)". */
 export function isOptional(question: string): boolean {

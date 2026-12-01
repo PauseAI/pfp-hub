@@ -72,7 +72,7 @@ export async function tellAdminsOfRequest(kind: keyof typeof NEW_REQUEST): Promi
 }
 
 /**
- * Tells every admin that someone created an informal community (Spec 19): every admin, and not
+ * Tells every admin that someone created a local circle (Spec 19): every admin, and not
  * the reviewers alone, since a new one is rare; up to `REQUEST_MAILS_PER_DAY` a day. Nothing
  * waits to be decided, so it stands in no list.
  */
@@ -87,7 +87,7 @@ export async function tellAdminsOfNewGroup(creator: Person, group: NewGroup): Pr
         creator: greetingNameOf(creator.name),
         url: `${env.BETTER_AUTH_URL}${groupPath(group)}`,
       }),
-    '[hub] the admins could not be told of a new informal community',
+    '[hub] the admins could not be told of a new local circle',
     { limit: REQUEST_MAILS_PER_DAY, windowMs: 24 * 60 * 60 * 1000 },
   )
 }

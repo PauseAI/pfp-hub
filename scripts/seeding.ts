@@ -57,15 +57,15 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'accepted',
     'carmen',
-    'just accepted; no local group or informal community within 50 miles: her own view of the map offers "Create an informal community"',
+    'just accepted; no local group or circle within 50 miles: her own view of the map offers "Start a local circle"',
   ],
   [
     'active',
     'laura',
-    'some weeks in: created the Asheville informal community, trial team member of Comms, where she is Newsletter editor with Diane, waits on Community engagement, a project of her own that waits to be listed',
+    'some weeks in: created the Asheville local circle, trial team member of Comms, where she is Newsletter editor with Diane, waits on Community engagement, a project of her own that waits to be listed',
   ],
   ['month-end', 'hannah', 'as active, and her trial month is over'],
-  ['accepted-nearby', 'marcus', 'just accepted; the Asheville informal community is 4 miles away'],
+  ['accepted-nearby', 'marcus', 'just accepted; the Asheville local circle is 4 miles away'],
   [
     'direct-link',
     'isaac',
@@ -86,7 +86,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'member',
     'curtis',
-    'a member: in the Asheville informal community, through Talk to friends with its report, waits on T-shirts and stickers',
+    'a member: in the Asheville local circle, through Talk to friends with its report, waits on T-shirts and stickers',
   ],
   [
     'team-lead',
@@ -101,12 +101,12 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'creator',
     'mei',
-    'created T-shirts and stickers (two applications wait) and the Boise informal community, whose application to become a local group waits',
+    'created T-shirts and stickers (two applications wait) and the Boise local circle, whose application to become a local group waits',
   ],
   [
     'manager',
     'priya',
-    'a member, in the Asheville informal community: Laura made her a manager of its Movie night, which she manages as Laura does',
+    'a member, in the Asheville local circle: Laura made her a manager of its Movie night, which she manages as Laura does',
   ],
   [
     'no-zip',
@@ -249,7 +249,7 @@ export async function seed(): Promise<void> {
 
   const teams: Record<string, string> = {}
   for (const team of TEAMS) {
-    // A local group and an informal community are joined with one click (since 2026-11-28).
+    // A local group and a local circle are joined with one click (since 2026-11-28).
     const byApplication = team.kind === 'national_team'
     const reviewer = team.lead ? people[team.lead] : admin
     const { id } = await prisma.group.create({
@@ -265,7 +265,7 @@ export async function seed(): Promise<void> {
         creatorId: team.creator && people[team.creator],
         leadId: team.lead && people[team.lead],
         // A national team carries a Discord role and channel, and so does a local group, as one
-        // from before 2026-11-24 does; an informal community has none, as no local team made
+        // from before 2026-11-24 does; a local circle has none, as no local team made
         // since (lib/kinds.ts).
         discordChannelId: team.kind === 'local_community' ? null : discordId(1),
         discordRoleId: team.kind === 'local_community' ? null : discordId(3),

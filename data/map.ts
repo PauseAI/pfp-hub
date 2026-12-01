@@ -57,7 +57,7 @@ type Counted = Required<Counts>
 
 /**
  * An area's numbers: also how many local groups it has, of those the viewer may see; not its
- * informal communities, which its list shows beside them (since 2026-12-01: before, a forming
+ * local circles, which its list shows beside them (since 2026-12-01: before, a forming
  * local group counted as one).
  */
 export type AreaCounts = Counts & { groups: number }
@@ -83,7 +83,7 @@ export type Dot = {
 }
 
 /**
- * A local group or an informal community, as Teams' card has it (`TeamCard`: which it is by
+ * A local group or circle, as Teams' card has it (`TeamCard`: which it is by
  * `kind`, its town in `place`, its `size`, what the viewer is in it (`access`) and their `way` in, which
  * `JoinTeam` of components/team-card.tsx takes), on the map: at the centre of its town's area
  * (Spec, Access and privacy, 5), never at its ZIP code. `miles` are from there too: to the
@@ -226,7 +226,7 @@ export type MapData = {
    * knows. Not of whoever has one that is on no map (a territory's): they have told us.
    */
   needsZip: boolean
-  /** Whether "Create an informal community" is theirs: whoever is in a local team creates none (rule 42). */
+  /** Whether "Start a local circle" is theirs: whoever is in a local team creates none (rule 42). */
   canCreate: boolean
   panel: AreaPanel | PointPanel
 }

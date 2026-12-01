@@ -8,7 +8,7 @@ import { Icon } from './icon'
 
 /**
  * What a thing is, in a word (P 15, 17): on its card, above its page's title and in a line of
- * text. A team's is `TEAM_KINDS`: an informal community or a local group (since 2026-12-01;
+ * text. A team's is `TEAM_KINDS`: a local circle or a local group (since 2026-12-01;
  * before, both a local group with its status beside it, "Forming" or "Established").
  */
 export const KIND: Record<GroupKind, string> = {
