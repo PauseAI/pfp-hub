@@ -4152,8 +4152,9 @@ def projects(browser, width, options, shots, errors, emails):
     expect(lines.nth(1)).to_have_text(re.compile(r"^Carmen Ortiz marked Pick a place and a time done\. "))
     expect(lines.nth(2)).to_have_text(re.compile(r" joined( from [^.]+)?\. "))
     expect(lines.nth(3)).to_have_text(re.compile(r" marked Make the flyer and print 50 done\. "))
+    # Its way back leads to the channel it was opened from (`?back=`, since 2026-12-01).
     expect(lines.nth(3).get_by_role("link", name="Make the flyer and print 50")).to_have_attribute(
-        "href", "/projects/flyers-at-the-farmers-market/2"
+        "href", re.compile(r"^/projects/flyers-at-the-farmers-market/2\?back=%2Fmessages%2F[0-9a-f-]+$")
     )
     new.shot("projects-messages-lines")
     # Its request to be listed, from "Share with" in its Manage (since 2026-11-29, in place of "List it for everyone"
