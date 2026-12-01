@@ -41,7 +41,7 @@ given to two members, found beside them on the team's page and on its own, taken
 and removed; the admins' one list with a
 request to list a project, a local circle's application to become a local group and an application to lead
 one, each decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a local
-circle's lead named, which emails the member within 40 miles and says so (rule 64); a national team and a local group added, and someone added to the national team by name; a step's form, opened from the quest's page, a button only Get started's,
+circle's lead named, which emails nobody, as nobody outside it is within 40 miles of it by then (rule 64); a national team and a local group added, and someone added to the national team by name; a step's form, opened from the quest's page, a button only Get started's,
 and the reports; and a project, whose first task is added from its page, made no template while its creator is in it,
 which Admin says, then made one once she has left, hidden, whose Manage then has no members and nothing for members,
 which Projects then lists no more, Resources lists as a card marked so, whose page has nobody in it, which the admin's
@@ -4742,9 +4742,11 @@ def manage(browser, width, options, shots, errors, emails):
     )
     admin.shot("manage-admin-make-lead")
     curtis.get_by_test_id("make-lead-confirm").click()
-    # Rule 64: the click that makes it a local group emails the one member within 40 miles who is not in it, and says so.
-    expect(admin.page).to_have_url(URL + "/manage/asheville?emailed=1#members")
-    expect(admin.tid("emailed-nearby")).to_have_text("Emailed 1 member within 40 miles that the group is established.")
+    # Rule 64: the click that makes it a local group emails the members within 40 miles who are not in it, and says how
+    # many (the line itself: `emailing`). By now there are none: Marcus, 4 miles off, is out of the hub since `story`,
+    # and Walt is 47 miles off, whom the 50 miles of before 2026-12-01 reached.
+    expect(admin.page).to_have_url(URL + "/manage/asheville#members")
+    expect(admin.tid("emailed-nearby")).to_have_count(0)
     expect(admin.tid("manage-member").filter(has_text="Curtis Odom")).to_contain_text("· lead")
     expect(admin.tid("manage-member").filter(has_text="Curtis Odom").get_by_test_id("make-lead")).to_have_count(0)
     expect(admin.tid("manage-member").filter(has_text="Laura").get_by_test_id("make-lead")).to_have_count(1)
