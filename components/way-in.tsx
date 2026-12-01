@@ -22,7 +22,8 @@ import { button, Callout, quietAction } from './ui'
  * us (Simon, 2026-11-30) are for whoever reviews the application, and show on no profile: only
  * the application asks them (`application`), and the form of one's profile, like the questions
  * for whoever is in the hub without their answers, asks the others alone (P 20). Of a form
- * that came back unsaved (`kept`), as it was sent.
+ * that came back unsaved (`kept`: the application as whoever is in the hub updates their profile
+ * with it, since 2026-12-01, and the form of one's profile), as it was sent.
  */
 export function ApplicationFields({
   person,
@@ -94,6 +95,7 @@ export function ApplicationFields({
               legend="How did you hear about us?"
               tags={HEARD_FROM}
               picked={person.heardFrom}
+              kept={kept}
               testId="heard"
             />
             <div className="hidden group-has-[[value=other]:checked]/heard:block">
@@ -101,6 +103,7 @@ export function ApplicationFields({
                 name="heard-other"
                 label="Where?"
                 defaultValue={person.heardFromOther ?? ''}
+                kept={kept}
               />
             </div>
           </div>
@@ -110,6 +113,7 @@ export function ApplicationFields({
               legend="Have you been to one of our events?"
               options={{ yes: 'Yes', no: 'No' }}
               defaultValue={event}
+              kept={kept}
               testId="event"
             />
             <div className="hidden group-has-[[value=yes]:checked]:block">
@@ -117,6 +121,7 @@ export function ApplicationFields({
                 name="which-event"
                 label="Which one?"
                 defaultValue={person.whichEvent ?? ''}
+                kept={kept}
                 optional
               />
             </div>

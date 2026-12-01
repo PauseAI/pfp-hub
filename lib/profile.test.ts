@@ -5,6 +5,7 @@ import {
   hasProfile,
   heardLabels,
   readAnswers,
+  readApplication,
   readProfile,
 } from './profile'
 
@@ -198,6 +199,57 @@ describe('answersNotice', () => {
     expect(answersNotice({ ...heard([]), beenToEvent: null }, true)).toBe(answer)
     expect(answersNotice({ ...heard([]), interests: [] }, false)).toBe(answer)
     expect(answersNotice(heard([]), false)).toBe(answer)
+  })
+})
+
+describe('readApplication', () => {
+  // The application as whoever is in the hub updates their profile with it (Simon, 2026-12-01).
+  it('reads every answer, those on events and how they heard about us among them', () => {
+    const sent = applicationForm(
+      { ...application, 'heard-other': ' A poster ' },
+      ['writing'],
+      ['friend', 'other'],
+    )
+    expect(readApplication(sent)).toEqual(readAnswers(sent))
+    expect(readApplication(sent)).toMatchObject({
+      interests: ['writing'],
+      beenToEvent: true,
+      whichEvent: 'The march',
+      heardFrom: ['friend', 'other'],
+      heardFromOther: 'A poster',
+    })
+  })
+
+  it('takes "Something else", the experience and which event as empty', () => {
+    const sent = applicationForm({ ...application, other: ' ', experience: '', 'which-event': '' })
+    expect(readApplication(sent)).toMatchObject({
+      wantedWork: null,
+      experience: null,
+      whichEvent: null,
+    })
+  })
+
+  it('takes only a whole application, and says what is missing', () => {
+    const tags: string[] = []
+    expect(readApplication(applicationForm(application, [], []), tags)).toBeNull()
+    expect(tags).toEqual([
+      'Pick at least one thing you’d like to help with.',
+      'Pick how you heard about us.',
+    ])
+    const where: string[] = []
+    expect(readApplication(applicationForm(application, ['writing'], ['other']), where)).toBeNull()
+    expect(where).toEqual(['Say where you heard about us.'])
+    const missing = {
+      about: 'What you tell us about yourself is empty.',
+      why: 'Why you care about AI risk is empty.',
+      hours: 'How many hours a week is not picked.',
+      event: 'Whether you’ve been to one of our events is not picked.',
+    }
+    for (const [field, said] of Object.entries(missing)) {
+      const why: string[] = []
+      expect(readApplication(applicationForm({ ...application, [field]: ' ' }), why)).toBeNull()
+      expect(why, field).toEqual([said])
+    }
   })
 })
 

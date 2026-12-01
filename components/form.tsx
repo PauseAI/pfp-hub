@@ -20,9 +20,7 @@ const INPUT = 'input-box w-full px-3 py-2.5 leading-[1.45]'
 
 /**
  * The frame of a form; `notice` says why it came back, marked in red, and so does `kept` of a
- * form that came back unsaved (`Refused`). Without `action` it is the same card holding no form,
- * from which nothing is sent: the application as applicants see it, for whoever is in the hub
- * (app/apply/page.tsx).
+ * form that came back unsaved (`Refused`).
  */
 export function FormCard({
   action,
@@ -31,22 +29,18 @@ export function FormCard({
   testId,
   children,
 }: {
-  action?: (formData: FormData) => Promise<void>
+  action: (formData: FormData) => Promise<void>
   notice?: string
   kept?: Kept | null
   testId: string
   children: ReactNode
 }) {
-  const card = 'flex flex-col gap-5 panel p-[18px] sm:p-6'
-  if (!action) {
-    return (
-      <div className={card} data-testid={testId}>
-        {children}
-      </div>
-    )
-  }
   return (
-    <form action={action} className={card} data-testid={testId}>
+    <form
+      action={action}
+      className="flex flex-col gap-5 panel p-[18px] sm:p-6"
+      data-testid={testId}
+    >
       {notice && (
         <p role="status" className="border-l-4 border-red pl-3 font-bold" data-testid="notice">
           {notice}

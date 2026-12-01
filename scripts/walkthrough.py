@@ -382,18 +382,20 @@ def checks(w, state, path):
         expect(w.tid("reply")).to_have_count(2)
     if path == "/apply" and state in ("member", "admin"):
         # Whoever is in the hub with their answers, and every admin, finds the application as applicants see it, filled
-        # in with their own answers, from which nothing is sent: no form holds it, and its Apply is disabled (Simon,
-        # 2026-11-30, in the vault's item "add how did you hear about us after signup").
+        # in with their own answers, without the box to commit and with "Update profile" in place of Apply, which saves
+        # them as their profile: nothing on it is disabled (Simon, 2026-12-01, in the vault's item "add how did you hear
+        # about us after signup"; the day before, nothing was sent from it).
         expect(w.page.locator("h1")).to_have_text("Apply to join")
         expect(w.tid("back")).to_have_attribute("href", "/applications" if state == "admin" else "/")
-        expect(w.tid("in-hub")).to_have_text("You’re already in the hub. Edit your profile")
-        expect(w.tid("edit-profile")).to_have_attribute("href", "/me/edit")
-        expect(w.tid("application")).to_be_visible()
-        expect(w.page.locator("form:has([data-testid=about])")).to_have_count(0)
+        expect(w.tid("in-hub")).to_have_text("You’re already in the hub, so this form updates your profile.")
+        expect(w.tid("edit-profile")).to_have_count(0)
+        expect(w.page.locator("form:has([data-testid=about])")).to_have_count(1)
         expect(w.tid("about")).not_to_have_value("")
-        expect(w.tid("commitment")).to_be_visible()
-        expect(w.tid("apply")).to_be_disabled()
-        # Its questions can be tried: "Other" opens its line.
+        expect(w.tid("commitment")).to_have_count(0)
+        expect(w.tid("apply")).to_have_count(0)
+        expect(w.tid("update-profile")).to_have_text("Update profile")
+        expect(w.tid("application").locator(":disabled")).to_have_count(0)
+        # Its questions as applicants have them: "Other" opens its line.
         where = w.page.locator("input[name=heard-other]")
         expect(where).to_be_hidden()
         w.tid("heard").get_by_text("Other", exact=True).click()
@@ -3718,6 +3720,28 @@ def people(browser, width, options, shots, errors, emails):
     expect(carmen.tid("experience")).to_have_value("I ran the books for a campaign.")
     expect(carmen.tid("interests").locator("input:checked")).to_have_count(3)
     carmen.shot("story-edit-without-a-tag")
+    # The application, as whoever is in the hub updates their profile with it (Simon, 2026-12-01): one that lacks an
+    # answer comes back as it was sent and saves nothing; a whole one is saved, how she heard about us too, which her
+    # profile's form does not ask, and leads to her profile.
+    carmen.goto("/apply")
+    heard, where = carmen.tid("heard"), carmen.page.locator("input[name=heard-other]")
+    expect(heard.get_by_role("checkbox", name="Someone I know", exact=True)).to_be_checked()
+    heard.get_by_text("Other", exact=True).click()
+    carmen.tid("update-profile").click()
+    expect(carmen.page).to_have_url(re.compile(r"/apply\?kept="))
+    expect(carmen.tid("notice-title")).to_have_text("Nothing was saved.")
+    expect(carmen.tid("refused")).to_have_text("Say where you heard about us.")
+    expect(heard.get_by_role("checkbox", name="Someone I know", exact=True)).to_be_checked()
+    expect(heard.get_by_role("checkbox", name="Other", exact=True)).to_be_checked()
+    expect(where).to_be_visible()
+    carmen.shot("story-apply-update-without-where")
+    where.fill("A poster at the library")
+    carmen.tid("update-profile").click()
+    expect(carmen.page).to_have_url(URL + "/me")
+    expect(carmen.tid("something-else")).to_have_text("Spanish translations")
+    carmen.goto("/apply")
+    expect(heard.get_by_role("checkbox", name="Other", exact=True)).to_be_checked()
+    expect(where).to_have_value("A poster at the library")
     carmen.close()
 
     # An admin: the email address on a profile, and the way out of the hub; the old address leads there.
@@ -3726,6 +3750,7 @@ def people(browser, width, options, shots, errors, emails):
     admin.tid("map-person").filter(has_text="Carmen Ortiz").get_by_test_id("map-person-name").click()
     expect(admin.tid("email")).to_have_text("carmen@seed.example")
     expect(admin.tid("take-out")).to_be_visible()
+    expect(admin.tid("heard-from")).to_have_text("Heard about us through: Someone I know · A poster at the library")
     admin.shot("story-admin-profile")
     profile = admin.page.url[len(URL) :]
     admin.goto(profile.replace("/people/", "/p/"))

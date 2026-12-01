@@ -186,6 +186,30 @@ export function readAnswers(form: FormData): Answers {
 }
 
 /**
+ * The application as whoever is in the hub with their answers, and every admin, finds it at
+ * `/apply`, whose "Update profile" saves it as their profile (Simon, 2026-12-01, in the vault's
+ * item "add how did you hear about us after signup"): every answer `readAnswers` reads, how
+ * they heard about us and whether they have been to our events among them. Null unless it is
+ * whole, as the application needs it (`hasAnswers`): `why` says what is not, the tags and the
+ * line below "Other", which the browser cannot ask for, in the words of the notices that name
+ * them elsewhere.
+ */
+export function readApplication(form: FormData, why: string[] = []): Answers | null {
+  const answers = readAnswers(form)
+  const { about, whyAiRisk, interests, hours, beenToEvent, heardFrom, heardFromOther } = answers
+  const refused = refuse(why, [
+    !about && 'What you tell us about yourself is empty.',
+    !whyAiRisk && 'Why you care about AI risk is empty.',
+    interests.length === 0 && 'Pick at least one thing you’d like to help with.',
+    !hours && 'How many hours a week is not picked.',
+    heardFrom.length === 0 && 'Pick how you heard about us.',
+    heardFrom.includes('other') && !heardFromOther && 'Say where you heard about us.',
+    beenToEvent === null && 'Whether you’ve been to one of our events is not picked.',
+  ])
+  return refused ? null : answers
+}
+
+/**
  * The form of one's profile (P 20): name, ZIP code and the application's answers but those on
  * events and how they heard about us, which are for whoever reviews an application. Null
  * unless all that the browser checks is sound: name, ZIP code and every answer but "Something
