@@ -197,7 +197,7 @@ export function Note({ of, children }: { of: string; children: ReactNode }) {
  * One line. `before` stands in front of the field: the part of an address that is given;
  * `after` behind it: the part of a name that is given ("for a Pause" behind a group's town).
  * `note` stands between the label and the field, where a field is filled in only by
- * exception: what there is without it (Manage's Discord channel, its application questions).
+ * exception: what there is without it (a project's application questions).
  */
 export function TextField({
   name,

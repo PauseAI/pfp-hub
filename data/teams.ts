@@ -166,7 +166,7 @@ export type TeamPage = TeamCard & {
   resources: string | null
   /**
    * Its members' Discord channel (Spec 17); null for whoever is not in it, and where it carries
-   * none: a local group that has no Discord role from before 2026-11-24.
+   * none: a team that has no Discord role from before (lib/kinds.ts, `carriesDiscord`).
    */
   discord: { channelId: string | null } | null
   canManage: boolean

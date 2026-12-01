@@ -8,7 +8,6 @@ import { AdminFields, blank, ContentBlocks, LABELS, SaveBar } from '@/components
 import { Block, button, Crumb, ManageRow, ManageRows, PageHead } from '@/components/ui'
 import type { Person } from '@/data/people'
 import { listEnrolling } from '@/data/projects'
-import { discordFor } from '@/lib/discord'
 import { keptFor, type Kept } from '@/lib/kept'
 import { added, readKind, type Added } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
@@ -79,28 +78,13 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
 /**
  * The form of what is added, from Teams: Manage's fields for it, empty, and what admins set of
  * it. A national team's lead is the admin who fills it in, unless they name another; a local
- * group's lead field is empty, and without one it is a local circle (since 2026-11-30). The
- * bot makes a national team's Discord role and channel once it is created; a local group gets
- * none, and its form has no "Discord channel" (Spec 17). One that was not saved comes back as
- * it was sent (`kept`).
+ * group's lead field is empty, and without one it is a local circle (since 2026-11-30).
+ * Nothing new goes on Discord (since 2026-12-01). One that was not saved comes back as it was
+ * sent (`kept`).
  */
 function NewForm({ person, group, kept }: { person: Person; group: Added; kept: Kept | null }) {
   const { kind } = group
   const word = KIND[kind].toLowerCase()
-  const carries = {
-    kind,
-    listed: false,
-    teamId: null,
-    enrolls: null,
-    template: false,
-    discordRoleId: null,
-  }
-  const discord = discordFor(carries) && (
-    <>
-      The bot makes a Discord role and a private channel named after the {word} when you create it.
-      Fill this in only to use a channel that exists already instead: its link or ID.
-    </>
-  )
   return (
     <HubFrame person={person} tab="teams">
       <Crumb href="/teams">Teams</Crumb>
@@ -114,7 +98,6 @@ function NewForm({ person, group, kept }: { person: Person; group: Added; kept: 
           <AdminFields
             group={group}
             leadEmail={kind === 'local_group' ? '' : person.email}
-            discord={discord}
             hidden={false}
             kept={kept}
           />

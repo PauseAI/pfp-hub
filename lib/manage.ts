@@ -101,7 +101,7 @@ export function editedFieldsOf(group: Shaped & { manages: boolean }): readonly C
 
 const isOfMembers = (field: string) => (OF_MEMBERS as readonly string[]).includes(field)
 
-/** A page's address: short enough for a link to be read, and a Discord channel to be named by it. */
+/** A page's address: short enough for a link to be read. */
 export const SLUG_MAX = 60
 export const MINUTES_MAX = 10_000
 /** A project's place among the recommended ones. */

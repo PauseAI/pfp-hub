@@ -27,10 +27,6 @@ const NOTICES: Record<string, string> = {
   // A project has its place among the recommended ones too.
   'invalid-project': 'Check the address and the place.',
   'address-taken': 'Another page has that address.',
-  'channel-format':
-    'That is no channel’s link or ID. In Discord, right-click the channel and choose Copy Link.',
-  'unknown-channel': 'The server has no text channel with that link or ID.',
-  discord: 'Discord did not answer. Try again.',
 }
 /**
  * Why a value of Admin was not taken, from its address's `?error=`; null for no error it knows.
@@ -230,9 +226,8 @@ function Field({ group, field, kept }: { group: Shown; field: ContentField; kept
  * local circle without one: since 2026-11-30, `addGroup` in data/manage.ts); of one that
  * is there, whose lead an admin makes beside a member in Manage (since 2026-11-29), the page's
  * address (a new one's comes from its name; a vacancy's stays), below /templates/ for a
- * template; the Discord channel, where `discord` says what the group has or gets: the field
- * itself is only for a channel that exists already (lib/discord.ts); of a project
- * (`project`: lib/manage.ts, `projectSettingsOf`) its place among the recommended ones (where
+ * template; of a project (`project`: lib/manage.ts, `projectSettingsOf`) its place among the
+ * recommended ones (where
  * it may be listed, which "Share with" in its content says: since 2026-11-29, in place of the
  * box "Listed for everyone" here), and whether it is a template (Spec 14.1), with the line on
  * its card in Resources that says what it is a template for (the vault's project ",get protest
@@ -243,7 +238,6 @@ export function AdminFields({
   group,
   leadEmail,
   slug,
-  discord,
   project,
   hidden,
   kept,
@@ -251,7 +245,6 @@ export function AdminFields({
   group: Joining
   leadEmail?: string
   slug?: string
-  discord?: ReactNode
   project?: Partial<ProjectSettings>
   hidden: boolean
   kept?: Kept | null
@@ -286,15 +279,6 @@ export function AdminFields({
           required
           pattern="[a-z0-9]+(-[a-z0-9]+)*"
           maxLength={SLUG_MAX}
-        />
-      )}
-      {discord && (
-        <TextField
-          name="discordChannel"
-          label="Discord channel"
-          note={discord}
-          defaultValue=""
-          kept={kept}
         />
       )}
       {project?.recommended !== undefined && (

@@ -98,14 +98,13 @@ export function listedByApplication(kind: GroupKind): boolean {
 }
 
 /**
- * Whether it carries a Discord role and a private channel (Spec 17): a national team, and a
- * project that is listed for everyone. A team's project is talked about in its team's channel,
- * an unlisted one has none, and for a quest nobody joins the server's open channels are there.
- * Nor has a template, which nobody is in and which is listed nowhere, whatever it kept of its
- * listing from before it was made one (since 2026-11-29). A local group or a local
- * circle organizes where its people are and gets none (since 2026-11-24): one that has a
- * role from before keeps it, with its channel, and carries them as before; the bot makes
- * nothing for it (lib/discord.ts).
+ * Whether it carries a Discord role and a private channel (Spec 17): only what has its role
+ * from before, since nothing new goes on Discord (since 2026-12-01; a local group or circle
+ * since 2026-11-24): its members talk in its channel in Messages. Of what has one, a team
+ * carries them, and a project while it is listed for everyone. A team's project is talked
+ * about in its team's channel, and an unlisted one has none; nor has a template, which nobody
+ * is in and which is listed nowhere, whatever it kept of its listing from before it was made
+ * one (since 2026-11-29). The bot makes nothing (lib/discord.ts).
  */
 export function carriesDiscord(group: {
   kind: GroupKind
@@ -115,8 +114,8 @@ export function carriesDiscord(group: {
   template: boolean
   discordRoleId: string | null
 }): boolean {
-  if (group.kind === 'national_team') return true
-  if (isLocal(group.kind)) return group.discordRoleId !== null
+  if (group.discordRoleId === null) return false
+  if (isTeam(group.kind)) return true
   const { listed, teamId, enrolls, template } = group
   return isProject(group.kind) && listed && teamId === null && enrolls === null && !template
 }

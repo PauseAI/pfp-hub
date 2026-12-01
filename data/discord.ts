@@ -1,24 +1,24 @@
 import type { Prisma } from '@/generated/prisma/client'
-import { PROJECTS } from '@/lib/kinds'
+import { PROJECTS, TEAMS } from '@/lib/kinds'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { inHub, vetted } from './rules'
 
-// What the hub keeps of Discord: a person's Discord account, a group's channel and role.
-// lib/discord.ts talks to Discord and calls these; the functions without a `Person` are the
-// bot's own work after an action that its rule has allowed (an acceptance, an Undo, an
-// admin's Add or Save), like the newsletter's flag.
+// What the hub keeps of Discord: a person's Discord account, a group's channel and role (from
+// before 2026-12-01: nothing new goes on Discord). lib/discord.ts talks to Discord and calls
+// these; the functions without a `Person` are the bot's own work after an action that its rule
+// has allowed (an acceptance, an Undo, an admin's Save or Remove), like the newsletter's flag.
 
 /**
- * What carries a Discord role and a private channel (the project ",create hub v2", Spec 17): a
- * national team, a local group that has its role from before 2026-11-24, and a project that is
- * listed for everyone and is no template (since 2026-11-29). The one place that says so, as a
- * filter; `carriesDiscord` in lib/kinds.ts says the same of one group.
+ * What carries a Discord role and a private channel (the project ",create hub v2", Spec 17):
+ * only what has its role from before 2026-12-01, a team, and a project while it is listed for
+ * everyone and is no template. The one place that says so, as a filter; `carriesDiscord` in
+ * lib/kinds.ts says the same of one group.
  */
 export const WITH_DISCORD = {
+  discordRoleId: { not: null },
   OR: [
-    { kind: 'national_team' },
-    { kind: { in: ['local_community', 'local_group'] }, discordRoleId: { not: null } },
+    { kind: { in: [...TEAMS] } },
     { kind: { in: [...PROJECTS] }, listed: true, teamId: null, enrolls: null, template: false },
   ],
 } satisfies Prisma.GroupWhereInput
@@ -90,23 +90,9 @@ export async function discordRolesOf(userId: string) {
   }
 }
 
-/** A group as the bot needs it; null if it does not exist. */
+/** A group's Discord role, for removing it with the group; null if it does not exist. */
 export function discordOfGroup(groupId: string) {
-  return prisma.group.findUnique({
-    where: { id: groupId },
-    select: {
-      id: true,
-      kind: true,
-      name: true,
-      slug: true,
-      listed: true,
-      teamId: true,
-      enrolls: true,
-      template: true,
-      discordChannelId: true,
-      discordRoleId: true,
-    },
-  })
+  return prisma.group.findUnique({ where: { id: groupId }, select: { discordRoleId: true } })
 }
 
 /** The people of a group who have connected Discord: whose roles follow a change to it. */
@@ -118,23 +104,11 @@ export async function connectedMembersOf(groupId: string): Promise<string[]> {
   return rows.map(({ userId }) => userId)
 }
 
-/** Stores a group's channel and role, of the two what it is given. */
-export async function setGroupDiscord(
-  groupId: string,
-  ids: { discordChannelId?: string; discordRoleId?: string },
-): Promise<void> {
-  await prisma.group.updateMany({ where: { id: groupId }, data: ids })
-}
-
-/** For `npm run discord-sync`: everything that carries a role, and everyone who connected. */
-export async function everythingOnDiscord() {
-  const groups = await prisma.group.findMany({
-    where: WITH_DISCORD,
-    select: { id: true, slug: true },
-  })
+/** For `npm run discord-sync`: everyone who connected Discord. */
+export async function everyoneOnDiscord(): Promise<string[]> {
   const people = await prisma.user.findMany({
     where: { discordUserId: { not: null } },
     select: { id: true },
   })
-  return { groups, people: people.map(({ id }) => id) }
+  return people.map(({ id }) => id)
 }

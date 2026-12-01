@@ -265,9 +265,9 @@ export async function seed(): Promise<void> {
         resources: team.resources,
         creatorId: team.creator && people[team.creator],
         leadId: team.lead && people[team.lead],
-        // A national team carries a Discord role and channel, and so does a local group, as one
-        // from before 2026-11-24 does; a local circle has none, as no local team made
-        // since (lib/kinds.ts).
+        // A national team and a local group carry a Discord role and channel, as each from
+        // before 2026-12-01 does (a local group from before 2026-11-24); a local circle has none,
+        // as nothing made since (lib/kinds.ts).
         discordChannelId: team.kind === 'local_community' ? null : discordId(1),
         discordRoleId: team.kind === 'local_community' ? null : discordId(3),
         // A local group was emailed to the members near it, as each on production was marked so
@@ -310,6 +310,8 @@ export async function seed(): Promise<void> {
   const projects: Record<string, string> = {}
   for (const project of PROJECTS) {
     const { steps = [], tasks = [], members = [], applied = [], questions = [] } = project
+    // A listed project of no team carries a Discord role and channel, as each from before
+    // 2026-12-01 does (lib/kinds.ts).
     const carries = project.listed && !project.team && !project.enrolls
     const reviewer = people[(project.lead ?? project.creator) as PersonKey] ?? admin
     const created = await prisma.group.create({
