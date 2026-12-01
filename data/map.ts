@@ -131,9 +131,10 @@ export type MapEvent = {
  * A member, as a compact row that opens their profile (rule 6): never their ZIP code. `miles`
  * are in steps of 5, from the viewer's own ZIP code as from any other point (Spec, Access and
  * privacy, 4: `personMiles` of lib/zip.ts); null where the viewer has no ZIP code on the map,
- * or they have none (who stand last in the US's list, and in no other); 0 for the viewer from
- * their own ZIP code, which the page does not say. `interests` and `hours` are what the page's
- * two filters ask (lib/people-filter.ts). `you`: the viewer themself.
+ * or they have none (who stand last in the US's list, but the viewer, who stands first, and in
+ * no other); 0 for the viewer from their own ZIP code, which the page does not say. `interests`
+ * and `hours` are what the page's two filters ask (lib/people-filter.ts). `you`: the viewer
+ * themself.
  */
 export type MapPerson = Pick<
   PersonRow,
@@ -427,12 +428,16 @@ export async function getMap(
       }
     }
   // Nearest first (by the miles the page says, then by name as `listPeople` gives them: the
-  // order tells no more than the steps of 5 do), and last whoever has no spot on the map, the
-  // viewer's own without one too (Spec, People, 1 and 2).
+  // order tells no more than the steps of 5 do), and last whoever has no spot on the map; where
+  // the miles are the viewer's (an area's list, their own view), the viewer first, also without
+  // a spot of their own (Spec, People, 1 and 2; since 2026-12-01: before, they stood last of the
+  // US's list, behind "Show 50 more").
   const peopleOf = (list: Member[], from: Spot | null): MapPerson[] => {
     const row = personFrom(from)
     const placed = list.filter(({ spot }) => spot !== null)
-    return [...placed.map(row).sort(byMiles), ...list.filter(({ spot }) => !spot).map(row)]
+    const rows = [...placed.map(row).sort(byMiles), ...list.filter(({ spot }) => !spot).map(row)]
+    if (from !== own) return rows
+    return [...rows.filter(({ you }) => you), ...rows.filter(({ you }) => !you)]
   }
 
   const localGroups = placedGroups.filter(({ item }) => item.kind === 'local_group')

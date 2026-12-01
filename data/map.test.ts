@@ -144,7 +144,7 @@ describe('rule 54: anyone in the hub reads how many members there are, and an ad
     expect(await counted({ kind: 'you' })).toEqual({ members: 3, newsletter: 1 })
   })
 
-  it('counts a member without a ZIP code in a state in the US alone: on no dot, in no other area, last in the US’s list', async () => {
+  it('counts a member without a ZIP code in a state in the US alone: on no dot, in no other area, last in the US’s list but their own', async () => {
     // In the hub with a ZIP code of Puerto Rico, and one of no region the Census knows.
     await createPerson({ name: 'Pia Rico', zip: '00907', state: 'PR' })
     await createPerson({ name: 'Al Nowhere', zip: '00001' })
@@ -156,16 +156,26 @@ describe('rule 54: anyone in the hub reads how many members there are, and an ad
       all.states.reduce((sum, row) => sum + row[key]!, 0)
     expect([states('members'), states('newsletter')]).toEqual([4, 1])
     expect(map.dots.reduce((sum, dot) => sum + dot.members, 0)).toBe(4)
-    // Last in the US's list, as listPeople orders them, for a viewer without a ZIP code too:
-    // by their names as the viewer reads them (rule 6), one's own whole.
-    for (const person of [viewer, noZip]) {
-      const people = area(await us(person)).people
-      const last = ['Al N.', 'Pia R.', person === noZip ? 'Zed Nozip' : 'Zed N.']
-      expect(names(people.slice(-3)), person.name!).toEqual(last)
-      expect(people.slice(-3).every(({ miles }) => miles === null)).toBe(true)
-      expect(people).toHaveLength(7)
-    }
-    expect(area(await us(noZip)).people.at(-1)).toMatchObject({ name: 'Zed Nozip', you: true })
+    // Last in the US's list, as listPeople orders them: by their names as the viewer reads them
+    // (rule 6).
+    const people = area(map).people
+    expect(names(people.slice(-3))).toEqual(['Al N.', 'Pia R.', 'Zed N.'])
+    expect(people.slice(-3).every(({ miles }) => miles === null)).toBe(true)
+    expect(people).toHaveLength(7)
+    // But in their own list, where they stand first, whole, as a viewer with a ZIP code does
+    // (since 2026-12-01: before, last, behind "Show 50 more"); nothing is so many miles from them.
+    const own = area(await us(noZip)).people
+    expect(names(own)).toEqual([
+      'Zed Nozip',
+      'Cy C.',
+      'Nat Y.',
+      'Nell N.',
+      'Vera V.',
+      'Al N.',
+      'Pia R.',
+    ])
+    expect(own[0]).toMatchObject({ id: noZip.id, you: true, town: null, miles: null })
+    expect(own.every(({ miles }) => miles === null)).toBe(true)
     // Where they live, as People said it; in no state's, district's or point's list.
     expect(area(map).people.find(({ name }) => name === 'Pia R.')!.town).toBe('San Juan, PR')
     for (const selection of [
@@ -452,11 +462,12 @@ describe('the viewer’s own position', () => {
   it('has nothing of whoever has no ZIP code on the map: the page asks for one', async () => {
     expect((await us(noZip)).you).toBeNull()
     expect(await getMap(noZip, { kind: 'you' }, NOW)).toBeNull()
-    // Everything else is theirs all the same, without miles; they are last in the US's list.
+    // Everything else is theirs all the same, without miles; they are first in the US's list
+    // (since 2026-12-01; before, last).
     const people = area(await us(noZip)).people
     expect(people.every(({ miles }) => miles === null)).toBe(true)
-    expect(names(people)).toEqual(['Cy C.', 'Nat Y.', 'Nell N.', 'Vera V.', 'Zed Nozip'])
-    expect(people.map(({ you }) => you)).toEqual([false, false, false, false, true])
+    expect(names(people)).toEqual(['Zed Nozip', 'Cy C.', 'Nat Y.', 'Nell N.', 'Vera V.'])
+    expect(people.map(({ you }) => you)).toEqual([true, false, false, false, false])
     // The page asks for a ZIP code of whoever has none, or one of no region; not of whoever
     // has one that is on no map (Puerto Rico's): they have told us.
     expect((await us(noZip)).needsZip).toBe(true)

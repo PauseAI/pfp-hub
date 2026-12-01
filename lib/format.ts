@@ -2,18 +2,34 @@
 
 import type { InIt, Removal } from '@/data/manage'
 
-/** The first word of a name: how the hub greets. */
+// What may follow a name without being a word of it: "John Smith, Jr.", "John Smith III".
+const SUFFIX = /^(?:jr|sr|ii|iii|iv|phd)\.?$/i
+
+/**
+ * A name's words in the order it is said: one typed last name first is read from its comma on,
+ * "Doe, Jane" as "Jane Doe", and a suffix is none of them where it has others ("John Smith, Jr."
+ * is "John Smith"). The name stays as it was typed: this is only how it is read.
+ */
+function wordsOf(name: string): string[] {
+  const [last, ...given] = name.split(',')
+  const words = [...given, last].join(' ').trim().split(/\s+/).filter(Boolean)
+  const named = words.filter((word) => !SUFFIX.test(word))
+  return named.length > 0 ? named : words
+}
+
+/** The first word of a name as it is said (`wordsOf`): how the hub greets. */
 export function firstNameOf(name: string): string {
-  return name.trim().split(/\s+/)[0] ?? ''
+  return wordsOf(name)[0] ?? ''
 }
 
 /**
  * A name as whoever may not read it whole reads it (rule 6 of data/rules.ts): its first word and
- * the first letter of its last, "Jane D." ("Mary Ann van Dyke" is "Mary D."); a name of one word
- * as it is. Its first name is the name's (`firstNameOf`), and it is its own short name.
+ * the first letter of its last, "Jane D." ("Mary Ann van Dyke" is "Mary D.", "Doe, Jane" is
+ * "Jane D."), both as it is said (`wordsOf`); a name of one word as it is. Its first name is the
+ * name's (`firstNameOf`), and it is its own short name.
  */
 export function shortNameOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean)
+  const words = wordsOf(name)
   if (words.length < 2) return words[0] ?? ''
   return `${words[0]} ${Array.from(words[words.length - 1])[0].toUpperCase()}.`
 }
@@ -32,9 +48,12 @@ export function greetingNameOf(name: string): string | null {
   return first.charAt(0).toUpperCase() + first.slice(1)
 }
 
-/** Up to two letters for a person's circle: of their first and last name, else of their address. */
+/**
+ * Up to two letters for a person's circle: of their first and last name as it is said
+ * (`wordsOf`), else of their address.
+ */
 export function initialsOf(name: string, email = ''): string {
-  const words = name.trim().split(/\s+/).filter(Boolean)
+  const words = wordsOf(name)
   const letters = words.length > 1 ? [words[0], words[words.length - 1]] : words
   const initials = letters.map((word) => Array.from(word)[0]).join('')
   return (initials || Array.from(email)[0] || '?').toUpperCase()
