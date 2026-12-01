@@ -13,13 +13,16 @@ import { deleteAccount } from '../actions'
 // (it has its own way out), and the button that does it. An admin or a lead is told why it
 // cannot be done yet, and how to get there. Whoever has messaging (rule 55) is told that what
 // they wrote there stays, under "Deleted account", and how to take it away (the vault's project
-// ",implement messaging in the hub", Spec 6, as Simon answered its checkpoint on 2026-12-01).
+// ",implement messaging in the hub", Spec 6, as Simon answered its checkpoint on 2026-12-01); so
+// is whoever wrote there and has it no more (taken out of the hub), who can delete nothing there
+// and asks us, as the privacy page says.
 export default async function DeleteAccountPage({ searchParams }: PageProps<'/me/delete'>) {
   const person = await requirePerson()
   const account = await ownAccount(person)
   if (!account) notFound()
   const { error } = await searchParams
   const kept = account.isAdmin || account.leads.length > 0
+  const messaging = hasMessaging(person)
   // Before acceptance there is no profile to go back to: `/` leads to the way in.
   const back = inHub(person) ? { href: '/me', label: 'Your profile' } : { href: '/', label: 'Back' }
 
@@ -57,10 +60,12 @@ export default async function DeleteAccountPage({ searchParams }: PageProps<'/me
             This deletes everything the hub has about you: your profile, your applications, the
             teams and projects you’re in, and your progress. You can’t undo it.
           </p>
-          {hasMessaging(person) && (
+          {(messaging || account.rows.messages > 0) && (
             <p data-testid="delete-messages">
-              Your messages stay where you wrote them, under “Deleted account”. Delete any you want
-              gone first.
+              Your messages stay where you wrote them, under “Deleted account”.{' '}
+              {messaging
+                ? 'Delete any you want gone first.'
+                : 'To have them deleted too, write to us first.'}
             </p>
           )}
           <p data-testid="delete-newsletter">
