@@ -581,7 +581,7 @@ def messages_checks(w, state, path):
         expect(sections).to_have_text(["Teams", "Projects", "Direct messages"])
         expect(names).to_have_text(
             [
-                "Asheville for a Pause",
+                "Asheville circle",
                 "Comms team",
                 "A talk for churches and civic clubs",
                 "Meet your representative",
@@ -606,7 +606,7 @@ def messages_checks(w, state, path):
         # Hannah, the prototype's Dana: the Asheville group's two newest messages and Priya's question are unread.
         expect(names).to_have_text(
             [
-                "Asheville for a Pause",
+                "Asheville circle",
                 "A talk for churches and civic clubs",
                 "Movie night",
                 "Priya R.",
@@ -864,7 +864,7 @@ def map_checks(w, state, path):
             expect(w.tid("show-more")).to_have_attribute("href", "/map?" + ("shade=1&" if shaded else "") + "people=58")
         if state == "active":
             # Nearest her first: the group she is in says so, in place of Join.
-            expect(groups.first).to_contain_text("Asheville for a Pause")
+            expect(groups.first).to_contain_text("Asheville circle")
             expect(groups.first).to_contain_text("Local circle · Asheville, NC · 4 mi from you · 4 members")
             expect(groups.first.get_by_test_id("badge")).to_have_text("Team member")
             expect(groups.get_by_test_id("join")).to_have_count(3)
@@ -944,7 +944,7 @@ def map_checks(w, state, path):
             expect(w.tid("your-town")).to_have_text("Asheville, NC")
             numbers((6, "members within 50 miles"))
             expect(w.tid("map-group")).to_have_count(1)
-            expect(w.tid("map-group")).to_contain_text("Asheville for a Pause")
+            expect(w.tid("map-group")).to_contain_text("Asheville circle")
             expect(w.tid("map-group")).to_contain_text("Local circle · Asheville, NC")
             expect(w.tid("map-group").get_by_test_id("join")).to_have_count(1)
             expect(w.tid("create-community")).to_have_count(0)
@@ -970,7 +970,7 @@ def map_checks(w, state, path):
     if view == "/map/groups/asheville":
         # A local team: its name, which opens its page, Local circle or Local group, town, members, the first line of
         # its description, Join; then the other groups within 50 miles.
-        expect(w.tid("group-page")).to_have_text("Asheville for a Pause")
+        expect(w.tid("group-page")).to_have_text("Asheville circle")
         expect(w.tid("group-page")).to_have_attribute("href", "/teams/asheville")
         parts("point-card", "counts", *newsletter, "map-groups-list", "map-events-list", "map-people",
               "map-towns-list")  # fmt: skip
@@ -1068,7 +1068,7 @@ def projects_checks(w, state, path):
         expect(w.tid("join")).to_have_count(0)
         expect(w.tid("tasks").locator("li")).to_have_count(5)
         expect(w.tid("back")).to_have_attribute("href", "/teams/asheville")
-        expect(w.tid("back")).to_have_text("Asheville for a Pause")
+        expect(w.tid("back")).to_have_text("Asheville circle")
     if state == "accepted-nearby" and path == "/projects/movie-night/1":
         # A task that is done: where its result is is for the project's members and whoever manages it alone.
         expect(w.tid("page-head")).to_contain_text("Done")
@@ -1175,7 +1175,7 @@ def projects_checks(w, state, path):
         # teams, not one she waits on (the project ",get protest project template live on the hub", Spec 14.7).
         expect(w.tid("share")).to_have_value("private")
         expect(w.tid("share").locator("option")).to_have_text(
-            ["Only the people you invite", "Everyone (needs approval)", "Asheville for a Pause", "Comms team"]
+            ["Only the people you invite", "Everyone (needs approval)", "Asheville circle", "Comms team"]
         )
         expect(w.tid("share").locator("optgroup")).to_have_attribute("label", "Your teams")
         expect(w.tid("listed")).to_have_count(0)
@@ -1355,7 +1355,7 @@ def teams_checks(w, state, path):
         if state == "accepted-nearby":
             # The teams within 50 miles, nearest first, each with its way in; the nearest's is the main button.
             expect(local.get_by_test_id("nearby-team")).to_have_text(
-                ["Asheville for a Pause", "Greenville for a Pause"]
+                ["Asheville circle", "Greenville for a Pause"]
             )
             expect(local.get_by_test_id("nearby").first).to_contain_text("4 mi from you · 4 members")
             # Spec 12: each by its kind, and no status beside it (since 2026-12-01; before, both "Local group", with
@@ -1398,13 +1398,13 @@ def teams_checks(w, state, path):
         expect(stamps.filter(has_text="Local circle")).to_have_count(2)
         expect(stamps.filter(has_text="Local group")).to_have_count(2)
         if state == "active":
-            expect(w.page.locator("article").first).to_contain_text("Asheville for a Pause")
+            expect(w.page.locator("article").first).to_contain_text("Asheville circle")
             expect(w.page.locator("article").first).to_contain_text("Team member")
     if state == "accepted" and path == "/teams/new":
         # Spec 14.8, P 18: the town is the person's own, behind it the rest of the name that follows from it:
         # "Albuquerque for a Pause" (since 2026-11-28; P has "People for a Pause Albuquerque").
         expect(w.page.locator("input[name=town]")).to_have_value("Albuquerque")
-        expect(w.tid("community-form")).to_contain_text("for a Pause")
+        expect(w.tid("community-form")).to_contain_text("circle")
         expect(w.tid("community-form")).not_to_contain_text("People for a Pause")
         # Since 2026-11-29 its state too, the person's own: the group stands at its town's middle (lib/places.ts).
         expect(w.tid("state")).to_have_value("NM")
@@ -1508,7 +1508,7 @@ def teams_checks(w, state, path):
         expect(w.tid("page-head").locator("li").first).to_have_text("Local circle")
         expect(w.tid("page-head").get_by_test_id("status")).to_have_count(0)
         expect(w.tid("page-head").get_by_test_id("create-project")).to_have_count(0)
-        expect(w.tid("about").locator("summary")).to_have_text("About Asheville for a Pause")
+        expect(w.tid("about").locator("summary")).to_have_text("About Asheville circle")
         expect(w.tid("resources")).to_contain_text("meeting notes")
         expect(w.tid("projects").locator("h3")).to_have_text(["Getting started with local organizing", "Movie night"])
         expect(w.tid("projects").get_by_test_id("create-project")).to_have_attribute(
@@ -1532,7 +1532,7 @@ def teams_checks(w, state, path):
         expect(w.tid("template-brings").locator("li")).to_have_count(5)
         expect(w.page.locator("input[name=name]")).to_have_value("Flyering")
         expect(w.tid("share")).to_be_disabled()
-        expect(w.tid("share").locator("option")).to_have_text(["Asheville for a Pause"])
+        expect(w.tid("share").locator("option")).to_have_text(["Asheville circle"])
         expect(w.page.locator("input[type=hidden][name=share]")).to_have_value("team:asheville")
     if state == "active" and path == "/teams/asheville/become-a-group":
         expect(w.tid("page-head")).to_have_text("Become a local group")
@@ -1625,7 +1625,7 @@ def manage_checks(w, state, path):
         expect(w.tid("listing-request")).to_contain_text("A talk for churches and civic clubs")
         expect(w.tid("listing-request")).to_contain_text("by Laura Whitfield")
         group = w.tid("local-group-request")
-        expect(group).to_contain_text("Boise for a Pause")
+        expect(group).to_contain_text("Boise circle")
         expect(group.get_by_test_id("lead")).to_have_text("Mei Zhao")
         expect(group).to_contain_text("150 stickers")
         expect(group.get_by_test_id("accept")).to_be_visible()
@@ -1635,7 +1635,7 @@ def manage_checks(w, state, path):
         # Spec 15: the local circle an applicant named, with the application.
         named = w.tid("lead-application").filter(has_text="Priya Raman")
         expect(named).to_contain_text("Your local circle")
-        expect(named).to_contain_text("Asheville for a Pause")
+        expect(named).to_contain_text("Asheville circle")
         expect(lead).not_to_contain_text("Your local circle")
         # No local group among what waits: anyone joins one with one click (since 2026-11-28).
         expect(w.tid("waiting-in").filter(has_text="for a Pause")).to_have_count(0)
@@ -1824,7 +1824,7 @@ def manage_checks(w, state, path):
         mei.get_by_test_id("make-lead").locator("summary").click()
         expect(mei.get_by_test_id("make-lead-confirm")).to_have_text("Make Mei Zhao lead")
         expect(mei.get_by_test_id("make-lead-what")).to_have_text(
-            "Boise for a Pause becomes a local group."
+            "Boise circle becomes the local group Boise for a Pause."
         )
     if state == "admin" and path == "/manage/comms":
         # Rule 51: admins add someone who is in the hub to a team, from below its members.
@@ -1951,7 +1951,7 @@ def manage_checks(w, state, path):
         expect(w.tid("admin")).to_have_count(0)
         # A team's project: shared with its team, fixed.
         expect(w.tid("share")).to_be_disabled()
-        expect(w.tid("share").locator("option")).to_have_text(["Asheville for a Pause"])
+        expect(w.tid("share").locator("option")).to_have_text(["Asheville circle"])
     if path in ("/manage/movie-night", "/manage/talk-to-friends"):
         # A project's tasks, or a quest's steps, above its resources, as on its page (Spec 21 there).
         parts = (
@@ -2237,7 +2237,7 @@ def messages(browser, width, options, shots, errors, emails):
     plain.tid("sign-in").click()
     plain.page.goto(URL + "/messages")
     expect(plain.tid("row-name")).to_have_text(
-        ["Asheville for a Pause", "Movie night", "T-shirts and stickers", "Hannah Brandt"]
+        ["Asheville circle", "Movie night", "T-shirts and stickers", "Hannah Brandt"]
     )
     plain.tid("row").filter(has=plain.tid("row-name").get_by_text("Movie night", exact=True)).click()
     expect(plain.page).to_have_url(URL + movie)
@@ -2266,7 +2266,7 @@ def messages(browser, width, options, shots, errors, emails):
     expect(plain.tid("message-text")).to_have_text(["Do you still have the projector from your shop?"])
     plain.page.goto(URL + "/messages")
     expect(plain.tid("row-name")).to_have_text(
-        ["Asheville for a Pause", "Movie night", "T-shirts and stickers", "Curtis O.", "Hannah Brandt"]
+        ["Asheville circle", "Movie night", "T-shirts and stickers", "Curtis O.", "Hannah Brandt"]
     )
     plain.close()
 
@@ -2299,7 +2299,7 @@ def direct(browser, width, options, shots, errors, emails):
     # it stood on her screen, the conversation counts as read on her other devices too (M 12).
     hannah.goto("/messages")
     expect(hannah.tid("unread-count")).to_have_text("4")
-    asheville = hannah.tid("row").filter(has=hannah.tid("row-name").get_by_text("Asheville for a Pause", exact=True))
+    asheville = hannah.tid("row").filter(has=hannah.tid("row-name").get_by_text("Asheville circle", exact=True))
     expect(asheville.get_by_test_id("row-count")).to_have_text("2")
     asheville.click()
     expect(hannah.page).to_have_url(URL + CHANNELS["asheville"])
@@ -2318,7 +2318,7 @@ def direct(browser, width, options, shots, errors, emails):
     other = Walk(browser, width, options, shots, errors)
     other.sign_in(emails["month-end"])
     other.goto("/messages")
-    mine = other.tid("row").filter(has=other.tid("row-name").get_by_text("Asheville for a Pause", exact=True))
+    mine = other.tid("row").filter(has=other.tid("row-name").get_by_text("Asheville circle", exact=True))
     for _ in range(20):
         if mine.get_by_test_id("row-count").count() == 0:
             break
@@ -2969,10 +2969,10 @@ def emailing(browser, width, options, shots, errors, emails):
     # else she had set to never, and her group's, just set so.
     hannah.goto("/me")
     rows = hannah.tid("notify-row")
-    expect(rows.get_by_test_id("notify-name").first).to_have_text("Asheville for a Pause")
+    expect(rows.get_by_test_id("notify-name").first).to_have_text("Asheville circle")
     talk = rows.filter(has=hannah.page.get_by_text("A talk for churches and civic clubs", exact=True))
     expect(talk.get_by_test_id("notify-select-rest")).to_have_value("never")
-    group = rows.filter(has=hannah.page.get_by_text("Asheville for a Pause", exact=True))
+    group = rows.filter(has=hannah.page.get_by_text("Asheville circle", exact=True))
     expect(group.get_by_test_id("notify-select-rest")).to_have_value("never")
     dm = rows.filter(has=hannah.page.get_by_text("Priya R.", exact=True))
     expect(dm.get_by_test_id("notify-select-rest")).to_have_count(0)
@@ -2987,7 +2987,7 @@ def emailing(browser, width, options, shots, errors, emails):
     # email held, and nothing else (M 19); a link that is not the hub's shows nothing.
     out = Walk(browser, width, options, shots, errors)
     out.goto(EMAIL_LINK["hannah"])
-    expect(out.tid("notify-name")).to_have_text(["Asheville for a Pause", "Priya R."])
+    expect(out.tid("notify-name")).to_have_text(["Asheville circle", "Priya R."])
     expect(out.tid("tab-messages")).to_have_count(0)
     first = out.tid("notify-row").first.get_by_test_id("notify-select-mentions")
     first.select_option("never")
@@ -3054,7 +3054,7 @@ def emailing(browser, width, options, shots, errors, emails):
     plain.tid("notify").locator("summary").click()
     expect(plain.tid("notify-mentions-daily")).to_have_attribute("aria-pressed", "true")
     plain.page.goto(URL + "/me")
-    group = plain.tid("notify-row").filter(has=plain.page.get_by_text("Asheville for a Pause", exact=True))
+    group = plain.tid("notify-row").filter(has=plain.page.get_by_text("Asheville circle", exact=True))
     expect(group.get_by_test_id("notify-select-mentions")).to_have_value("daily")
     group.get_by_test_id("notify-select-mentions").select_option("soon")
     plain.tid("notify-save").click()
@@ -4272,7 +4272,7 @@ def teams(browser, width, options, shots, errors, emails):
     # offered the group below the top bar, on every page, until they join it or say no.
     near.goto("/teams/asheville/invite")
     expect(near.page).to_have_url(URL + "/teams/asheville")
-    expect(near.tid("group-invite")).to_have_text(re.compile("You’re invited to join Asheville for a Pause."))
+    expect(near.tid("group-invite")).to_have_text(re.compile("You’re invited to join Asheville circle."))
     near.shot("teams-group-invite")
     near.goto("/map")
     near.tid("group-invite-dismiss").click()
@@ -4317,7 +4317,7 @@ def teams(browser, width, options, shots, errors, emails):
     expect(new.tid("create")).to_have_text("Start local circle")
     new.tid("create").click()
     expect(new.page).to_have_url(URL + "/teams/albuquerque")
-    expect(new.tid("page-head")).to_contain_text("Albuquerque for a Pause")
+    expect(new.tid("page-head")).to_contain_text("Albuquerque circle")
     expect(new.tid("page-head")).to_contain_text("Team member")
     expect(new.tid("page-head").locator("li").first).to_have_text("Local circle")
     expect(new.tid("place")).to_contain_text("Albuquerque, NM")
@@ -4336,11 +4336,11 @@ def teams(browser, width, options, shots, errors, emails):
     new.tid("template").select_option("template-tabling")
     new.tid("create").click()
     expect(new.page).to_have_url(URL + "/projects/tabling")
-    expect(new.tid("team")).to_have_text("Albuquerque for a Pause")
+    expect(new.tid("team")).to_have_text("Albuquerque circle")
     expect(new.tid("tasks").locator("li")).to_have_count(5)
     expect(new.tid("invite")).to_have_count(0)
     # Its link back leads to its team (Spec 21.3).
-    expect(new.tid("back")).to_have_text("Albuquerque for a Pause")
+    expect(new.tid("back")).to_have_text("Albuquerque circle")
     new.tid("back").click()
     expect(new.tid("card-tabling")).to_contain_text("Joined")
     # Its application to become a local group: who would lead, and what it has done; then it waits.
@@ -4382,8 +4382,8 @@ def teams(browser, width, options, shots, errors, emails):
     expect(new.tid("answer")).to_have_count(6)
     for answer in new.tid("answer").all()[:5]:
         answer.fill("Albuquerque, with two neighbors.")
-    expect(new.tid("community").locator("option")).to_have_text(["None", "Albuquerque for a Pause"])
-    new.tid("community").select_option(label="Albuquerque for a Pause")
+    expect(new.tid("community").locator("option")).to_have_text(["None", "Albuquerque circle"])
+    new.tid("community").select_option(label="Albuquerque circle")
     new.shot("teams-lead-form")
     new.tid("send-application").click()
     expect(new.page).to_have_url(URL + "/teams/lead")
@@ -4732,8 +4732,8 @@ def manage(browser, width, options, shots, errors, emails):
     admin.goto("/projects/browse")
     expect(admin.tid("card-a-talk-for-churches-and-civic-clubs")).to_be_visible()
     admin.goto("/applications")
-    admin.tid("local-group-request").filter(has_text="Boise for a Pause").get_by_test_id("accept").click()
-    expect(admin.tid("local-group-request").filter(has_text="Boise for a Pause")).to_have_count(0)
+    admin.tid("local-group-request").filter(has_text="Boise circle").get_by_test_id("accept").click()
+    expect(admin.tid("local-group-request").filter(has_text="Boise circle")).to_have_count(0)
     admin.tid("lead-application").filter(has_text="Darnell Whitaker").get_by_test_id("accept").click()
     expect(admin.tid("lead-application").filter(has_text="Darnell Whitaker")).to_have_count(0)
     admin.shot("manage-admin-decided")
@@ -4762,7 +4762,7 @@ def manage(browser, width, options, shots, errors, emails):
     curtis = admin.tid("manage-member").filter(has_text="Curtis Odom")
     curtis.get_by_test_id("make-lead").locator("summary").click()
     expect(curtis.get_by_test_id("make-lead-what")).to_have_text(
-        "Asheville for a Pause becomes a local group."
+        "Asheville circle becomes the local group Asheville for a Pause."
     )
     admin.shot("manage-admin-make-lead")
     curtis.get_by_test_id("make-lead-confirm").click()
@@ -5132,7 +5132,7 @@ def journey(browser, width, options, shots, errors, emails):
     olivia.tid("create-project").click()
     olivia.tid("template").select_option("template-tabling")
     olivia.tid("create").click()
-    expect(olivia.tid("team")).to_have_text("Tulsa for a Pause")
+    expect(olivia.tid("team")).to_have_text("Tulsa circle")
     olivia.tid("tasks").locator("li").first.get_by_role("link").click()
     olivia.tid("take-task").click()
     olivia.tid("result").fill("Library, Saturday the 6th, 10 to 1. The form is in our group chat.")
@@ -5174,8 +5174,8 @@ def journey(browser, width, options, shots, errors, emails):
     expect(olivia.tid("becoming")).to_be_visible()
     admin = walk("admin")
     admin.goto("/applications")
-    admin.tid("local-group-request").filter(has_text="Tulsa for a Pause").get_by_test_id("accept").click()
-    expect(admin.tid("local-group-request").filter(has_text="Tulsa for a Pause")).to_have_count(0)
+    admin.tid("local-group-request").filter(has_text="Tulsa circle").get_by_test_id("accept").click()
+    expect(admin.tid("local-group-request").filter(has_text="Tulsa circle")).to_have_count(0)
     olivia.goto("/teams/tulsa")
     expect(olivia.tid("page-head")).to_contain_text("Lead")
     expect(olivia.tid("page-head").locator("li").first).to_have_text("Local group")
@@ -5236,7 +5236,7 @@ def the_map(browser, width, options, shots, errors, emails):
         chart.locator("[data-testid^=dot-].is-you").hover()
         expect(tip).to_have_text(re.compile(r"^You · .+, AZ\d+ members?$"))
         lead.tid("group-boise").hover()
-        expect(tip).to_have_text(re.compile(r"^Boise for a Pause(Local circle|Local group) · \d+ members?$"))
+        expect(tip).to_have_text(re.compile(r"^(Boise circleLocal circle|Boise for a PauseLocal group) · \d+ members?$"))
         lead.tid(f"event-{RALLY_DC}").hover()
         expect(tip).to_have_text(re.compile(r"^Rally to Ban Recursive Self-Improvement.+ · United States Capitol$"))
         # The map, 2; The views, 1: a click on a state opens it, at an address of its own: the panel names it, the map

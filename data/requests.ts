@@ -1,5 +1,6 @@
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
 import { listedByApplication, PROJECTS } from '@/lib/kinds'
+import { localGroupName } from '@/lib/teams'
 import { makeLocalGroup } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -161,13 +162,13 @@ export async function decideGroupRequest(
       })
     }
     if (status === 'accepted' && kind === 'local_group' && leadId) {
-      for (const statement of makeLocalGroup(group.id, leadId, person.id, tx)) await statement
+      for (const statement of makeLocalGroup(group, leadId, person.id, tx)) await statement
     }
     const made = status === 'accepted' && kind === 'local_group'
     return {
       kind,
       status,
-      group: made ? { ...group, kind: 'local_group' } : group,
+      group: made ? { ...group, kind: 'local_group', name: localGroupName(group.name) } : group,
       sender: request.sender,
       lead: made ? request.lead : null,
     }

@@ -75,7 +75,7 @@ beforeEach(async () => {
   community = await createGroup({
     kind: 'local_community',
     byApplication: false,
-    name: 'Asheville for a Pause',
+    name: 'Asheville circle',
     slug: 'asheville',
     place: 'Asheville, NC',
     zip: '28801',
@@ -132,7 +132,7 @@ describe('rule 39: a team is managed by its lead; a local community, which has n
       expect(await updateSettings(person, community.id, { hidden: true })).toBeNull()
     }
     expect(await prisma.group.findUniqueOrThrow({ where: { id: community.id } })).toMatchObject({
-      name: 'Asheville for a Pause',
+      name: 'Asheville circle',
       place: 'Asheville, NC',
       zip: '28801',
       description: 'Ours',
@@ -447,7 +447,7 @@ describe('rule 42: whoever is in no local team creates a local community', () =>
     const made = await createCommunity(far, { town: 'Albuquerque', description: 'Hello' })
     expect(made).toMatchObject({ kind: 'local_community', slug: 'albuquerque' })
     expect(await prisma.group.findUnique({ where: { id: made!.id } })).toMatchObject({
-      name: 'Albuquerque for a Pause',
+      name: 'Albuquerque circle',
       byApplication: false,
       place: 'Albuquerque, NM',
       // The ZIP code nearest the town's point (lib/places.ts; since 2026-11-29), not theirs.
@@ -616,11 +616,11 @@ describe('rule 12: an application to lead a local group may name a local communi
     })
     await createMembership(member.id, boise.id, 'member')
     expect(await listOwnCommunities(member)).toEqual([
-      { id: community.id, name: 'Asheville for a Pause' },
+      { id: community.id, name: 'Asheville circle' },
       { id: boise.id, name: 'Boise for a Pause' },
     ])
     expect(await listOwnCommunities(creator)).toEqual([
-      { id: community.id, name: 'Asheville for a Pause' },
+      { id: community.id, name: 'Asheville circle' },
     ])
     // A local group, a national team and a community one is not in are none of them.
     for (const person of [groupLead, teamLead, neighbor]) {
@@ -638,7 +638,7 @@ describe('rule 52: a team’s invite link offers it once in the hub, as its page
   it('offers the team, with the way in its page offers, to whoever is in the hub and has no part in it', async () => {
     expect(await invitedTo(neighbor, 'asheville')).toEqual({
       kind: 'local_community',
-      name: 'Asheville for a Pause',
+      name: 'Asheville circle',
       slug: 'asheville',
       way: 'join',
     })

@@ -383,8 +383,9 @@ export type NewGroup = Prisma.GroupGetPayload<{ select: typeof NEW_GROUP }>
 
 /**
  * Rule 42: whoever is in the hub and in no local team creates a local community (P 17.1, 18):
- * "<town> for a Pause", at the address its town gives, joined with one click. It stands in its
- * town, "<town>, <state>", the state as they picked it or else theirs, at the ZIP code nearest
+ * "<town> circle" (since 2026-12-01; "<town> for a Pause" is a local group's), at the address
+ * its town gives, joined with one click. It stands in its town, "<town>, <state>", the state
+ * as they picked it or else theirs, at the ZIP code nearest
  * the town's point (lib/places.ts, `pointOfTown`; since 2026-11-29), and at their own ZIP code
  * where the Census has no place of that name in that state, a borough say (Spec 14.8; before
  * 2026-11-29 always at theirs). They are its creator and a member. One of the same name by the

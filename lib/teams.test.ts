@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { communityName, readCommunity, readLocalGroupRequest } from './teams'
+import { communityName, localGroupName, readCommunity, readLocalGroupRequest } from './teams'
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData()
@@ -20,8 +20,26 @@ describe('the form that creates a local community', () => {
       state: null,
       description: '',
     })
-    expect(communityName('Asheville')).toBe('Asheville for a Pause')
-    expect(communityName('DC')).toBe('DC for a Pause')
+    expect(communityName('Asheville')).toBe('Asheville circle')
+    expect(communityName('DC')).toBe('DC circle')
+  })
+
+  it('names a local circle as a local group where it kept its circle’s name, and keeps any other (since 2026-12-01)', () => {
+    expect(localGroupName('Asheville circle')).toBe('Asheville for a Pause')
+    expect(localGroupName('DC Circle')).toBe('DC for a Pause')
+    expect(localGroupName(communityName('Black Mountain'))).toBe('Black Mountain for a Pause')
+    // One that would be longer than a name may be (100) stays as it is.
+    const long = `${'a'.repeat(93)} circle`
+    expect(localGroupName(long)).toBe(long)
+    for (const name of [
+      'Asheville for a Pause',
+      'People for a Pause Boone',
+      'Circle',
+      'Encircle',
+      'Asheville volunteers',
+    ]) {
+      expect(localGroupName(name)).toBe(name)
+    }
   })
 
   it('takes none without a town, with a town too long for a name, or with a state nobody knows, and a description as long as it is', () => {

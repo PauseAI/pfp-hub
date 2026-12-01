@@ -12,7 +12,8 @@ import { createLocalCommunity } from '../actions'
 
 // "Start a local circle" (P 18; Spec 21.7; rule 42; since 2026-12-01, before "Create
 // your local group"), from Teams: the town, behind which stands the rest of the name that
-// follows from it ("for a Pause": Spec 14.8, since 2026-11-28), its state (since 2026-11-29: it
+// follows from it ("circle": since 2026-12-01; "for a Pause", Spec 14.8, from 2026-11-28, which
+// a local group's is now), its state (since 2026-11-29: it
 // stands at its town's point, lib/places.ts), and a description if they like. The town is
 // filled in with the person's own, unless a local group or circle of that town
 // exists already, and the state with theirs. "Start local circle" makes it (the data's

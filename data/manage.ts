@@ -1,6 +1,7 @@
 import { Prisma, type GroupKind } from '@/generated/prisma/client'
 import { dateOfDay, dayOfDate, hasPassed, hubToday } from '@/lib/days'
 import { hasLead, hasSteps, isProject, PROJECTS, TEAMS } from '@/lib/kinds'
+import { localGroupName } from '@/lib/teams'
 import {
   holdersOf,
   isSlug,
@@ -868,14 +869,16 @@ export async function createAtFreeAddress<Created>(
 
 /**
  * Rule 48: what makes a local community a local group, as the statements of a transaction: it
- * is one, joined with one click as before, with this lead, who is a member of it (whoever is
+ * is one, joined with one click as before, named as a local group is where it kept its
+ * circle's name (`localGroupName`: "Asheville circle" → "Asheville for a Pause"; since
+ * 2026-12-01), with this lead, who is a member of it (whoever is
  * outside the hub is invited with that: rule 24). Its members stay team members, and edit
  * its texts no more: its lead manages it (rule 39). A request of the community's that waits is
  * settled.
  * Nothing changes for anything but a local community.
  */
 export function makeLocalGroup(
-  groupId: string,
+  { id: groupId, name }: { id: string; name: string },
   leadId: string,
   deciderId: string,
   db: Db = prisma,
@@ -883,7 +886,7 @@ export function makeLocalGroup(
   return [
     db.group.updateMany({
       where: { id: groupId, kind: 'local_community' },
-      data: { kind: 'local_group', leadId },
+      data: { kind: 'local_group', leadId, name: localGroupName(name) },
     }),
     ...admit(leadId, groupId, deciderId, db),
     db.request.updateMany({
@@ -915,13 +918,13 @@ export async function setLead(person: Person, groupId: string, userId: string): 
         OR: [{ leadId: null }, { leadId: { not: userId } }],
         memberships: { some: { userId, status: 'member' } },
       },
-      select: { kind: true, byApplication: true, leadId: true },
+      select: { kind: true, byApplication: true, leadId: true, name: true },
     })
     if (!group) return false
     const circle = group.kind === 'local_community'
     if (!circle && !hasLead(group) && group.leadId === null) return false
     const statements = circle
-      ? makeLocalGroup(groupId, userId, person.id, tx)
+      ? makeLocalGroup({ id: groupId, name: group.name }, userId, person.id, tx)
       : [
           tx.group.updateMany({ where: { id: groupId }, data: { leadId: userId } }),
           ...admit(userId, groupId, person.id, tx),
