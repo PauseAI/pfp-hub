@@ -136,7 +136,7 @@ export function Composer({
     field.style.height = `${Math.min(field.scrollHeight, 160)}px`
   }
 
-  // What it held before the page loaded, once React has hydrated it (CLAUDE.md, Layout: forms).
+  // What it held before the page loaded, once React has hydrated it (CLAUDE.md, Layout, 10.6).
   useEffect(() => {
     const field = box.current
     if (!field || field.value) return

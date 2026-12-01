@@ -18,7 +18,7 @@ export function readMessage(value: unknown): string {
 /**
  * M 14: how many characters a message has at most, sent or edited (Simon, 2026-11-30, as Slack
  * has it): what the database and its history keep of one person is bounded so. A longer one is
- * refused, and stays in the box with why (CLAUDE.md, Layout, the forms).
+ * refused, and stays in the box with why (CLAUDE.md, Layout, 10.3).
  */
 export const LONGEST = 40_000
 
@@ -254,7 +254,7 @@ const OPENING: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
  * https://x.org/a. It reads the link once, from its end and then from its start, however long
  * it is: a pattern that ends in `+$` tries again from every place of a long run of brackets, and
  * a link of a text may be a megabyte long (an admin's email; a message sent before it had
- * `LONGEST`: CLAUDE.md, Layout, the forms).
+ * `LONGEST`: CLAUDE.md, Layout, 10.3).
  */
 function trimmed(link: string): string {
   let end = link.length

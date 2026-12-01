@@ -65,7 +65,7 @@ function paintCode(
 /**
  * The QR code generator (README, Materials): PauseAI's, by Harry Turnbull, for People for a
  * Pause. A code for any web address or email, with PFP's mark in the middle, as a PNG or an SVG.
- * A client component, since it draws in the browser (CLAUDE.md, Layout).
+ * A client component, since it draws in the browser (CLAUDE.md, Layout, 3).
  */
 export function QrMaker() {
   const fonts = useFonts()

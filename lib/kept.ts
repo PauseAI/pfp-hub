@@ -3,7 +3,7 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { ASKED_FOR } from './links'
 
-// A form that was not saved, on its way back to its page (CLAUDE.md, Layout: forms). Its action
+// A form that was not saved, on its way back to its page (CLAUDE.md, Layout, 10.4). Its action
 // keeps what the form held, with why nothing was saved, and leads back to the form's page with
 // the id of what it kept (`sendBack`, `?kept=`); the page shows the form again with what was
 // typed in every field, and the reasons (`keptFor`). Kept in this process for an hour, for

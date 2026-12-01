@@ -22,7 +22,7 @@ import { ownWelcomeOff, ownWelcomeOn, saveWelcome } from '../actions'
 // hub's greeting and the admin's first name, which the hub adds, fixed around its field (none
 // where their name gives none); and below them what the hub adds after the text. One form, whose
 // every button saves what was typed first, and of it what was changed alone (`Marks`), so that
-// what another admin saved meanwhile stays (CLAUDE.md, Manage). Saved, a text stays as it was
+// what another admin saved meanwhile stays (CLAUDE.md, Layout, 10.5). Saved, a text stays as it was
 // typed, slots in square brackets and all, which the page of an Accept then has them fill in
 // (Spec 3). A form that was not saved comes back as it was sent (`?kept=`, lib/kept.ts).
 const TEXTS = { shared: 'Text for everyone', own: 'Your own version' }

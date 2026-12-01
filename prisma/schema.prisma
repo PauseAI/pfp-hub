@@ -2,7 +2,7 @@
 // for everything joinable (projects, teams, a vacancy), one for applications and memberships
 // alike (the project `,create hub v2`, Spec 12), one for what waits for the core team, the
 // direct links, a collab's tasks, the Resources page, and messaging's conversations and
-// messages. What each of the hub's kinds before v2 became: CLAUDE.md, The data.
+// messages. What each of the hub's kinds before v2 became: README, The switch.
 // Tables and columns are snake_case in Postgres; text fields shown on pages are markdown.
 // What this file cannot express (the ZIP format, lower-cased emails) is checked in server code.
 

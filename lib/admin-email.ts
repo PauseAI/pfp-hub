@@ -14,7 +14,8 @@ import { lines, refuse } from './text'
 // components/email-draft.tsx), its text is one field of plain text, and it goes as an admin's
 // email (`AdminEmail` in emails/layout.tsx), with what the hub adds below it. Unlike every other
 // email of the hub it is sent before the response, and its page says what became of it
-// (`handOver`; CLAUDE.md, Manage and the admins' one list, 6).
+// (`handOver`; CLAUDE.md, Layout, 11): it is a text they wrote by hand for one person, which nobody
+// else has, and neither request is public, so nothing is told that rule 8 of CLAUDE.md keeps.
 
 /**
  * What became of an email that an admin wrote, handed to the transport: it went (`sent`, also
