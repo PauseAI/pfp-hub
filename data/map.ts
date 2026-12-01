@@ -55,7 +55,11 @@ export type Counts = { members: number; newsletter?: number }
 /** The numbers as counted, before rule 54 gives them to the viewer (`getMap`'s `given`). */
 type Counted = Required<Counts>
 
-/** An area's numbers: also how many local groups it has, of those the viewer may see. */
+/**
+ * An area's numbers: also how many local groups it has, of those the viewer may see; not its
+ * informal communities, which its list shows beside them (since 2026-12-01: before, a forming
+ * local group counted as one).
+ */
 export type AreaCounts = Counts & { groups: number }
 
 /**
@@ -79,7 +83,7 @@ export type Dot = {
 }
 
 /**
- * A local group, forming or established, as Teams' card has it (`TeamCard`: its status by
+ * A local group or an informal community, as Teams' card has it (`TeamCard`: which it is by
  * `kind`, its town in `place`, its `size`, what the viewer is in it (`access`) and their `way` in, which
  * `JoinTeam` of components/team-card.tsx takes), on the map: at the centre of its town's area
  * (Spec, Access and privacy, 5), never at its ZIP code. `miles` are from there too: to the
@@ -221,7 +225,7 @@ export type MapData = {
    * knows. Not of whoever has one that is on no map (a territory's): they have told us.
    */
   needsZip: boolean
-  /** Whether "Create your local group" is theirs: whoever is in a local group creates none (rule 42). */
+  /** Whether "Create an informal community" is theirs: whoever is in a local team creates none (rule 42). */
   canCreate: boolean
   panel: AreaPanel | PointPanel
 }
@@ -431,8 +435,9 @@ export async function getMap(
     return [...placed.map(row).sort(byMiles), ...list.filter(({ spot }) => !spot).map(row)]
   }
 
+  const localGroups = placedGroups.filter(({ item }) => item.kind === 'local_group')
   const groupsIn = (key: 'state' | 'district', code: string) =>
-    placedGroups.filter((group) => group[key] === code).length
+    localGroups.filter((group) => group[key] === code).length
   const share = (code: string, counts: Counts | undefined) =>
     ((counts?.members ?? 0) / residentsOf(code)) * 1_000_000
   const stateRow = (code: string): AreaRow => ({
@@ -451,7 +456,7 @@ export async function getMap(
   })
   const districtsIn = (state: string) =>
     DISTRICTS.filter((code) => code.startsWith(`${state}-`)).map(districtRow)
-  const us = areaCounts(counted.us, placedGroups.length)
+  const us = areaCounts(counted.us, localGroups.length)
   const usCrumb = { name: 'United States', path: mapPath({ kind: 'us' }) }
   const stateCrumb = (code: string) => ({ name: STATES[code].name, path: stateRow(code).path })
 

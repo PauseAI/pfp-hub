@@ -183,7 +183,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
     : {}
   // A collab's tasks change while it runs (rule 45).
   const tasks = group.kind === 'collab' && !group.ended ? group.tasks : null
-  // A team's roles are whoever manages it's to change: not a forming group's members' (rule 53).
+  // A team's roles are whoever manages it's to change: not an informal community's members'
+  // (rule 53).
   const roles = group.manages && isTeam(group.kind) ? group.roles : null
   const hasDiscord = discordFor(group)
   const channel = hasDiscord && person.isAdmin ? <Channel group={group} /> : null
@@ -196,11 +197,11 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
     : null
   // Admins add people to a team that is not hidden (rule 51).
   const adds = person.isAdmin && isTeam(group.kind) && !group.hidden
-  // Admins make a member the lead of what has one, and of a forming local group, which that
-  // establishes (rules 11, 48; since 2026-11-29); of a project that kept its lead when it came
-  // to be joined with one click too (the quests of 2026-11-30).
-  const forming = group.kind === 'local_community'
-  const leads = person.isAdmin && (hasLead(group) || forming || group.leadId !== null)
+  // Admins make a member the lead of what has one, and of an informal community, which that
+  // makes a local group (rules 11, 48; since 2026-11-29); of a project that kept its lead when
+  // it came to be joined with one click too (the quests of 2026-11-30).
+  const informal = group.kind === 'local_community'
+  const leads = person.isAdmin && (hasLead(group) || informal || group.leadId !== null)
 
   return (
     <HubFrame person={person}>
@@ -237,7 +238,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
                 leadId={group.leadId}
                 isTeam={isTeam(group.kind)}
                 heads={heads}
-                leads={leads && { established: forming ? group.name : null }}
+                leads={leads && { becomes: informal ? group.name : null }}
               />
             ) : (
               <Empty testId="no-members">No members yet.</Empty>
@@ -725,8 +726,8 @@ function Reports({ reports }: { reports: ReportRows }) {
  * it already (`heads`: its lead, its creator, its team's lead); a team has none (`heads` null).
  * Rule 29; since 2026-11-28. A template has no members to list (rule 30). Where an admin
  * `leads` (rules 11, 48; since 2026-11-29), each member but the lead has "Make lead", which opens
- * the button that makes them its lead: the one before stays a member, and a forming local group
- * becomes established, which the line beside it says (`established`: the group's name).
+ * the button that makes them its lead: the one before stays a member, and an informal community
+ * becomes a local group, which the line beside it says (`becomes`: the community's name).
  */
 function Members({
   members,
@@ -739,7 +740,7 @@ function Members({
   leadId: string | null
   isTeam: boolean
   heads: string[] | null
-  leads: false | { established: string | null }
+  leads: false | { becomes: string | null }
 }) {
   return (
     <ul className="panel">
@@ -807,9 +808,9 @@ function Members({
                 >
                   Make {member.name} lead
                 </button>
-                {leads.established && (
+                {leads.becomes && (
                   <p className="mt-1 text-[15px] text-muted" data-testid="make-lead-what">
-                    {leads.established} becomes an established local group.
+                    {leads.becomes} becomes a local group.
                   </p>
                 )}
               </details>

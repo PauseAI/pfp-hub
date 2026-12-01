@@ -74,7 +74,7 @@ export type MapScene = {
   districts: MapArea[] | null
   dots: Dot[]
   largest: number
-  /** A forming local group is `open`: a hollow square. */
+  /** An informal community is `open`: a hollow square. */
   groups: (MapMark & { open: boolean })[]
   /** `day` is the flag's: "Dec 5". */
   events: (MapMark & { day: string })[]

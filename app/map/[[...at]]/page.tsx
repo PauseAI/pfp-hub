@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation'
-import { kindLine } from '@/components/group-cards'
+import { KIND } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { MapKey } from '@/components/map-key'
 import { flagDay, MapCrumbs, MapPanel } from '@/components/map-panel'
@@ -54,7 +54,7 @@ function sceneOf(map: MapData, shading: boolean, query: string): MapScene {
     groups: map.groups.map(({ slug, name, kind, size, state, x, y, path }) => ({
       id: slug,
       name,
-      facts: `${kindLine(kind)} · ${membersLabel(size)}`,
+      facts: `${KIND[kind]} · ${membersLabel(size)}`,
       open: kind === 'local_community',
       ...{ state, x, y, path },
     })),

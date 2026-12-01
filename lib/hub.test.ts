@@ -34,7 +34,7 @@ function form(fields: Record<string, string>): FormData {
   return data
 }
 
-describe('what the admins hear of a new local group (Spec 19)', () => {
+describe('what the admins hear of a new informal community (Spec 19)', () => {
   it('is one email to every admin, the reviewers and the others: its name and town, its creator by first name, its page', async () => {
     await createPerson({ email: 'one@admin.example', isAdmin: true, reviewer: true })
     await createPerson({ email: 'two@admin.example', isAdmin: true })
@@ -45,12 +45,12 @@ describe('what the admins hear of a new local group (Spec 19)', () => {
     await tellAdminsOfNewGroup(creator, group)
 
     expect(outbox.map(({ to, subject }) => [to, subject]).sort()).toEqual([
-      ['one@admin.example', 'New local group: Asheville for a Pause'],
-      ['two@admin.example', 'New local group: Asheville for a Pause'],
+      ['one@admin.example', 'New informal community: Asheville for a Pause'],
+      ['two@admin.example', 'New informal community: Asheville for a Pause'],
     ])
     const [email] = outbox
     expect(email.text).toContain(
-      'Laura created Asheville for a Pause, a new local group in Asheville, NC.',
+      'Laura created Asheville for a Pause, a new informal community in Asheville, NC.',
     )
     expect(email.text).toContain('Nobody has to approve it.')
     expect(email.text).toContain('https://hub.test/teams/asheville')
@@ -147,7 +147,7 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
     expect(outbox[1].text).toContain('send the request again')
   })
 
-  it('tells the sender and the new lead that their group is an established local group, each once', async () => {
+  it('tells the sender and the new lead that their community is a local group now, each once', async () => {
     const lead = { id: 'mei', name: 'Mei Zhao', email: 'mei@example.com' }
     await tellOfGroupDecision({
       kind: 'local_group',
@@ -157,8 +157,8 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
       lead,
     })
     expect(outbox.map(({ to, subject }) => [to, subject])).toEqual([
-      ['laura@example.com', 'PFP Boise is an established local group now'],
-      ['mei@example.com', 'PFP Boise is an established local group now'],
+      ['laura@example.com', 'PFP Boise is a local group now'],
+      ['mei@example.com', 'PFP Boise is a local group now'],
     ])
     expect(outbox[0].text).toContain('Mei Zhao leads it')
     expect(outbox[0].text).toContain('https://hub.test/teams/boise')
@@ -175,7 +175,7 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
     expect(outbox).toHaveLength(1)
   })
 
-  it('tells the sender that it stays forming, to apply again; and nobody where the sender is gone', async () => {
+  it('tells the sender that it stays an informal community, to apply again; and nobody where the sender is gone', async () => {
     const community = { ...team, kind: 'local_community' } as const
     const declined = {
       kind: 'local_group',
@@ -185,7 +185,7 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
     } as const
     await tellOfGroupDecision({ ...declined, sender })
     expect(outbox.map(({ to, subject }) => [to, subject])).toEqual([
-      ['laura@example.com', 'PFP Boise’s application to become an established local group'],
+      ['laura@example.com', 'PFP Boise’s application to become a local group'],
     ])
     expect(outbox[0].text).toContain('apply again')
     await tellOfGroupDecision({ ...declined, sender: null })
@@ -472,7 +472,7 @@ describe('the email of a local group established near a member (rule 64; since 2
     const [first, second] = outbox
     expect(first.subject).toBe('A local group near you: Asheville for a Pause')
     expect(first.text).toContain(
-      'Asheville for a Pause is now an established local group. It’s in Asheville, NC, 3 miles from you.',
+      'Asheville for a Pause is now a local group. It’s in Asheville, NC, 3 miles from you.',
     )
     expect(second.text).toContain('Asheville, NC, 1 mile from you.')
     expect(first.text).toContain('https://hub.test/teams/asheville')

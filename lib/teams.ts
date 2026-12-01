@@ -16,10 +16,10 @@ export function communityName(town: string): string {
 }
 
 /**
- * "Create your local group": the town, its state (a two-letter code; since 2026-11-29), and a
- * description if they like. A form without the state, opened before it had one, gives none: the
- * creator's own is taken. Null without a town, or with a state the hub does not know; `why`
- * says why not.
+ * "Create an informal community": the town, its state (a two-letter code; since 2026-11-29),
+ * and a description if they like. A form without the state, opened before it had one, gives
+ * none: the creator's own is taken. Null without a town, or with a state the hub does not know;
+ * `why` says why not.
  */
 export function readCommunity(form: FormData, why: string[] = []): NewCommunity | null {
   const town = oneLine(form.get('town'))
@@ -44,7 +44,7 @@ export function readLocalGroupRequest(
   const text = lines(form.get('done'))
   const refused = refuse(why, [
     (!leadId || leadId.length > 100) && 'Who would lead the group is not picked.',
-    !text && 'What your group has done so far is empty.',
+    !text && 'What your community has done so far is empty.',
   ])
   return refused ? null : { leadId, text }
 }

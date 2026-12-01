@@ -21,7 +21,7 @@ import { create } from './actions'
 // (since 2026-11-30, the vault's task "let admins create national teams and local groups
 // anywhere from Teams"; before, this page had them). Nothing is added before the form's
 // "Create …": whoever leaves it leaves nothing behind. A local group is added for whoever will
-// lead it (Spec 15), and without a lead as a forming one. A project is not added here: an
+// lead it (Spec 15), and without a lead as an informal community. A project is not added here: an
 // admin creates one like anyone, with "Create a project", and lists it, recommends it or makes
 // it a template in its Manage. Below stand the quests nobody joins (Spec 12), Get started and
 // the quest that comes with a local community, which no list of Projects has for an admin,
@@ -31,7 +31,7 @@ import { create } from './actions'
 
 const ENROLLS = {
   everyone: 'everyone in the hub',
-  communities: 'everyone in a forming local group',
+  communities: 'everyone in an informal community',
 }
 
 export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
@@ -79,7 +79,7 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
 /**
  * The form of what is added, from Teams: Manage's fields for it, empty, and what admins set of
  * it. A national team's lead is the admin who fills it in, unless they name another; a local
- * group's lead field is empty, and the group is forming without one (since 2026-11-30). The
+ * group's lead field is empty, and without one it is an informal community (since 2026-11-30). The
  * bot makes a national team's Discord role and channel once it is created; a local group gets
  * none, and its form has no "Discord channel" (Spec 17). One that was not saved comes back as
  * it was sent (`kept`).

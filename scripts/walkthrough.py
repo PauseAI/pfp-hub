@@ -29,25 +29,26 @@ its result is, and given back, with that to copy, an application with its creato
 Leave, a template's old addresses below /projects/, which lead below /templates/, a project created from a template by
 "Use this template" on its page, its request to be listed, from "Share with" in its Manage, and "End
 project", and one listed for everyone from the start. And `teams`
-goes through Teams (P 17 to 19): the local group nearby, a forming one, joined with one click from Teams, and left; a
-local group created, a project of it from a template, and its application to become established; an application to a
-national team, withdrawn and sent again; the application to lead a local group; an established local group joined with
-one click too; and a local group's old address; a forming group's member editing its texts in its Manage. Last, `manage` goes through Manage and the admins'
+goes through Teams (P 17 to 19): the informal community nearby, joined with one click from Teams, and left; an
+informal community created, a project of it from a template, and its application to become a local group; an
+application to a national team, withdrawn and sent again; the application to lead a local group; a local group joined
+with one click too; and a local group's old address; an informal community's member editing its texts in its Manage. Last, `manage` goes through Manage and the admins'
 screens (Spec 14.1, 15, 18, 19) as a project's creator, a team's lead and an admin: a collab's tasks in their form, with
 steps and a due date, a step ticked by whoever manages it, tasks moved up and down, an application accepted, a member made a
 manager and taken back, "End project" and its way back; "Make team member" and Remove; a team's role added in its form and
 given to two members, found beside them on the team's page and on its own, taken back from there, which makes it open,
 and removed; the admins' one list with a
-request to list a project, a forming group's application to become established and an application to lead one, each
-decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a forming group's lead
-named, which emails the member within 50 miles and says so (rule 64); a national team and a local group added, and someone added to the national team by name; a step's form, opened from the quest's page, a button only Get started's,
+request to list a project, an informal community's application to become a local group and an application to lead
+one, each decided there, none undone; a project recommended in its Manage, whose Save leads to its page; an informal
+community's lead named, which emails the member within 50 miles and says so (rule 64); a national team and a local group added, and someone added to the national team by name; a step's form, opened from the quest's page, a button only Get started's,
 and the reports; and a project, whose first task is added from its page, made no template while its creator is in it,
 which Admin says, then made one once she has left, hidden, whose Manage then has no members and nothing for members,
 which Projects then lists no more, Resources lists as a card marked so, whose page has nobody in it, which the admin's
 form offers marked so and a volunteer has nowhere, and given its line and shown again from there, which the volunteer
 then has on Resources and in his form; and a template made by "Create a template" on Resources, hidden, with its first
 step, which a volunteer neither sees nor makes. And
-`journey` goes one volunteer the whole way through these parts, into a local group of her own, and a direct link made
+`journey` goes one volunteer the whole way through these parts, into an informal community of her own, a local group
+then, and a direct link made
 in its form. A local group's invite link is opened signed out, before acceptance (and offered once in) and in the
 hub, where it is declined and then joined from the bar below the top bar; a national team's leads from that bar to its
 application. Last, `the_map` goes over the map (the vault's task "add a events and groups map", Spec) with the mouse,
@@ -435,14 +436,14 @@ def checks(w, state, path):
         expect(w.tid("email")).to_have_count(0)
         if state == "group-lead":
             expect(w.tid("standing")).to_have_text("Member · Group lead")
-            expect(w.tid("profile-teams")).to_contain_text("Established local group · Lead")
+            expect(w.tid("profile-teams")).to_contain_text("Local group · Lead")
         if state == "active":
             expect(w.tid("place")).to_have_text("Asheville, NC")
             expect(w.tid("standing")).to_have_text("Trial member")
             expect(w.tid("profile-teams")).to_contain_text("Comms team")
             expect(w.tid("profile-teams")).to_contain_text("Application sent")
-            # Spec 12: a local group with its status.
-            expect(w.tid("profile-teams")).to_contain_text("Forming local group · Team member")
+            # Spec 12: what it is, an informal community (since 2026-12-01; before "Forming local group").
+            expect(w.tid("profile-teams")).to_contain_text("Informal community · Team member")
         if state == "direct-link":
             expect(w.tid("profile-about")).to_have_count(0)
     if path == "/me/edit":
@@ -696,12 +697,12 @@ def around_checks(w, state, path):
         expect(w.tid("open-channel")).to_have_attribute("href", CHANNELS["asheville"])
         expect(w.tid("members").get_by_test_id("message-person")).to_have_count(3)
     if state == "accepted-nearby" and path == "/teams/asheville":
-        # A forming group has no lead: nobody to ask (M 31.1).
+        # An informal community has no lead: nobody to ask (M 31.1).
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("ask")).to_have_count(0)
         expect(w.tid("open-channel")).to_have_count(0)
     if state == "accepted-nearby" and path == "/teams/greenville":
-        # An established one: Join, and "Ask a question" of Walt, its lead (the prototype's screen 19).
+        # A local group: Join, and "Ask a question" of Walt, its lead (the prototype's screen 19).
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("ask")).to_have_attribute("href", f"{DMS['walt']}?about={of('greenville')}")
     if state == "accepted-nearby" and path == "/map/you":
@@ -798,12 +799,13 @@ def map_checks(w, state, path):
 
     if view == "/map":
         # The panel, the US: its numbers, with how many more are on the newsletter below, smaller, for an admin (the
-        # four who are not in the hub); one row to the viewer's own view, or to their ZIP code; the local groups, each
-        # with Join or what the viewer is in it; the events, the online one too; the people; the states by members.
+        # four who are not in the hub; of the local teams the two local groups alone, since 2026-12-01); one row to the
+        # viewer's own view, or to their ZIP code; the local groups and informal communities, each with Join or what
+        # the viewer is in it; the events, the online one too; the people; the states by members.
         expect(title).to_have_text("United States")
         parts("counts", *newsletter, "add-zip" if state == "no-zip" else "near-you", "map-groups-list",
               "map-events-list", "map-people", "map-below")  # fmt: skip
-        numbers((22, "members"), (4, "local groups"))
+        numbers((22, "members"), (2, "local groups"))
         if newsletter:
             expect(w.tid("newsletter")).to_have_text("4 more on our newsletter")
         expect(marks("state")).to_have_count(51)
@@ -853,7 +855,7 @@ def map_checks(w, state, path):
         if state == "active":
             # Nearest her first: the group she is in says so, in place of Join.
             expect(groups.first).to_contain_text("Asheville for a Pause")
-            expect(groups.first).to_contain_text("Forming · Asheville, NC · 4 mi from you · 4 members")
+            expect(groups.first).to_contain_text("Informal community · Asheville, NC · 4 mi from you · 4 members")
             expect(groups.first.get_by_test_id("badge")).to_have_text("Team member")
             expect(groups.get_by_test_id("join")).to_have_count(3)
         if state == "admin":
@@ -871,7 +873,7 @@ def map_checks(w, state, path):
         parts("counts", *newsletter, "map-nothing", "map-people", "map-below", "map-towns-list")
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States"])
         numbers((1, "member"), (0, "local groups"))
-        expect(w.tid("map-nothing")).to_have_text("No local groups or events here yet.")
+        expect(w.tid("map-nothing")).to_have_text("No local groups, informal communities or events here yet.")
         expect(marks("district")).to_have_count(3)
         expect(w.tid("map-below").locator("h2")).to_have_text("Districts")
         expect(w.tid("map-below").get_by_test_id("map-area").first).to_have_text("NM-1Members: 1")
@@ -881,7 +883,8 @@ def map_checks(w, state, path):
         expect(title).to_have_text("North Carolina")
         parts("counts", *newsletter, "map-groups-list", "map-nothing", "map-people", "map-below",
               "map-towns-list")  # fmt: skip
-        numbers((6, "members"), (1, "local group"))
+        # Its stat counts local groups alone; Asheville is an informal community (since 2026-12-01).
+        numbers((6, "members"), (0, "local groups"))
         expect(w.tid("map-nothing")).to_have_text("No events here yet.")
         expect(marks("district")).to_have_count(14)
         if shaded:
@@ -906,12 +909,13 @@ def map_checks(w, state, path):
         expect(title).to_have_text("NC-11")
         parts("counts", *newsletter, "map-groups-list", "map-nothing", "map-people")
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "North Carolina"])
-        numbers((5, "members"), (1, "local group"))
+        numbers((5, "members"), (0, "local groups"))
         expect(w.tid("map-group").get_by_test_id("join")).to_have_count(1)
         expect(chart.get_by_test_id("district-NC-11")).to_have_attribute("aria-current", "page")
     if view == "/map/you":
         # The panel, a point, the viewer's own: "Near you" and the town, the members within 50 miles, the local
-        # groups there first, and where there is none "Create your local group", here alone; the events within 50
+        # groups and informal communities there first, and where there is none "Create an informal community", here
+        # alone; the events within 50
         # miles, or the nearest one, marked.
         expect(title).to_have_text("Near you")
         parts("your-town", "counts", *newsletter, "map-groups-list", "map-events-list", "map-people",
@@ -921,8 +925,8 @@ def map_checks(w, state, path):
         if state == "accepted":
             expect(w.tid("your-town")).to_have_text("Albuquerque, NM")
             numbers((1, "member within 50 miles"))
-            expect(w.tid("none-nearby")).to_have_text("No local group within 50 miles.")
-            expect(w.tid("create-community")).to_have_text("Create your local group")
+            expect(w.tid("none-nearby")).to_have_text("No local group or informal community within 50 miles.")
+            expect(w.tid("create-community")).to_have_text("Create an informal community")
             expect(w.tid("create-community")).to_have_attribute("href", "/teams/new")
             expect(w.tid("nearest-event")).to_have_text("None within 50 miles. Nearest:")
             expect(w.tid("map-event")).to_have_count(1)
@@ -931,7 +935,7 @@ def map_checks(w, state, path):
             numbers((6, "members within 50 miles"))
             expect(w.tid("map-group")).to_have_count(1)
             expect(w.tid("map-group")).to_contain_text("Asheville for a Pause")
-            expect(w.tid("map-group")).to_contain_text("Forming · Asheville, NC")
+            expect(w.tid("map-group")).to_contain_text("Informal community · Asheville, NC")
             expect(w.tid("map-group").get_by_test_id("join")).to_have_count(1)
             expect(w.tid("create-community")).to_have_count(0)
             expect(rows).to_have_count(6)
@@ -954,18 +958,18 @@ def map_checks(w, state, path):
         expect(panel).not_to_contain_text("from you")
         expect(w.tid("create-community")).to_have_count(0)
     if view == "/map/groups/asheville":
-        # A local group: its name, which opens its page, Forming or Established, town, members, the first line of
+        # A local team: its name, which opens its page, Informal community or Local group, town, members, the first line of
         # its description, Join; then the other groups within 50 miles.
         expect(w.tid("group-page")).to_have_text("Asheville for a Pause")
         expect(w.tid("group-page")).to_have_attribute("href", "/teams/asheville")
         parts("point-card", "counts", *newsletter, "map-groups-list", "map-events-list", "map-people",
               "map-towns-list")  # fmt: skip
         card = w.tid("point-card")
-        expect(card).to_contain_text("Forming · Asheville, NC")
+        expect(card).to_contain_text("Informal community · Asheville, NC")
         expect(card).to_contain_text("4 members")
         expect(card).to_contain_text("For anyone in or near Asheville.")
         expect(card.get_by_test_id("join")).to_have_text("Join")
-        expect(w.tid("none-nearby")).to_have_text("No other local group within 50 miles.")
+        expect(w.tid("none-nearby")).to_have_text("No other local group or informal community within 50 miles.")
         expect(chart.get_by_test_id("group-asheville")).to_have_attribute("aria-current", "page")
     if view.startswith("/map/events/"):
         # An event: title, day and time, venue, "RSVP on Luma"; then the other events within 50 miles, or the
@@ -980,7 +984,7 @@ def map_checks(w, state, path):
         expect(card.get_by_test_id("rsvp")).to_have_attribute("href", re.compile(r"^https://luma\.com/"))
         expect(card.get_by_test_id("rsvp")).to_have_attribute("target", "_blank")
         numbers((2, "members within 50 miles"))
-        expect(w.tid("none-nearby")).to_have_text("No local group within 50 miles.")
+        expect(w.tid("none-nearby")).to_have_text("No local group or informal community within 50 miles.")
         expect(w.tid("nearest-event")).to_be_visible()
         expect(w.tid("map-event")).to_contain_text("Rally to ban RSI - New York")
         expect(chart.get_by_test_id(f"event-{RALLY_DC}")).to_have_attribute("aria-current", "page")
@@ -1011,7 +1015,7 @@ def projects_checks(w, state, path):
             ["Talk to friends about AI risk news", "Meet your representative"]
         )
     if path == "/" and state == "active":
-        # Whoever is in a forming local group has its quest; a team's project of hers; her own, which waits.
+        # Whoever is in an informal community has its quest; a team's project of hers; her own, which waits.
         expect(yours.get_by_test_id("card-local-organizing")).to_be_visible()
         expect(yours.get_by_test_id("card-newsletter")).to_contain_text("Your task: Write the volunteer story")
         expect(yours.get_by_test_id("card-a-talk-for-churches-and-civic-clubs")).to_contain_text("Waiting for approval")
@@ -1307,26 +1311,29 @@ def teams_checks(w, state, path):
         # Spec 21.2: no local group near you on Projects; Teams has it at its top.
         expect(w.tid("nearby")).to_have_count(0)
     if path == "/teams" and state == "direct-link":
-        # The local group nearby: an established one, joined with one click as a forming one is (since 2026-11-28).
+        # The local group nearby, joined with one click as an informal community is (since 2026-11-28).
         near = w.tid("local").get_by_test_id("nearby").first
         expect(near).to_contain_text("Greenville for a Pause")
         expect(near.get_by_test_id("stamp")).to_have_text("Local group")
-        expect(near.get_by_test_id("status")).to_have_text("Established")
+        expect(near.get_by_test_id("status")).to_have_count(0)
         expect(near.get_by_test_id("join")).to_be_visible()
         expect(near.get_by_test_id("apply")).to_have_count(0)
     if path == "/teams":
         local = w.tid("local")
-        # P 18: the title alone, without a chip above it; "All local groups" in blue (Spec 21.7).
+        # P 18: the title alone, without a chip above it; "All local groups and informal communities" in blue (Spec
+        # 21.7).
         expect(w.tid("page-head").locator("p")).to_have_count(0)
         expect(w.tid("lead")).to_have_attribute("href", "/teams/lead")
-        expect(w.tid("all-local")).to_have_text("All local groups")
+        expect(w.tid("all-local")).to_have_text("All local groups and informal communities")
         expect(w.tid("all-local")).to_have_class(re.compile("text-blue"))
         if state in ("accepted", "team-lead"):
             # P 18: in no local group, and none within 50 miles: creating one is the main button.
             expect(local.locator("h2")).to_have_text("Get started with local organizing")
-            expect(local.get_by_test_id("none-nearby")).to_contain_text("No local group within 50 miles of you.")
+            expect(local.get_by_test_id("none-nearby")).to_contain_text(
+                "No local group or informal community within 50 miles of you."
+            )
             expect(local.get_by_test_id("create-community")).to_have_attribute("href", "/teams/new")
-            expect(local.get_by_test_id("create-community")).to_have_text("Create your local group")
+            expect(local.get_by_test_id("create-community")).to_have_text("Create an informal community")
         if state == "accepted":
             expect(w.tid("yours")).to_have_count(0)
             expect(w.tid("national").locator("article")).to_have_count(2)
@@ -1341,21 +1348,24 @@ def teams_checks(w, state, path):
                 ["Asheville for a Pause", "Greenville for a Pause"]
             )
             expect(local.get_by_test_id("nearby").first).to_contain_text("4 mi from you · 4 members")
-            # Spec 12: one name, "Local group", and how far each is beside it.
-            expect(local.get_by_test_id("nearby").get_by_test_id("stamp")).to_have_text(["Local group", "Local group"])
-            expect(local.get_by_test_id("nearby").get_by_test_id("status")).to_have_text(["Forming", "Established"])
+            # Spec 12: each by its kind, and no status beside it (since 2026-12-01; before, both "Local group", with
+            # "Forming" or "Established").
+            expect(local.get_by_test_id("nearby").get_by_test_id("stamp")).to_have_text(
+                ["Informal community", "Local group"]
+            )
+            expect(local.get_by_test_id("nearby").get_by_test_id("status")).to_have_count(0)
             expect(local.get_by_test_id("nearby").get_by_test_id("join")).to_have_count(2)
             expect(local.get_by_test_id("nearby").get_by_test_id("apply")).to_have_count(0)
-            expect(local.get_by_test_id("create-community")).to_have_text("Create a local group")
+            expect(local.get_by_test_id("create-community")).to_have_text("Create an informal community")
         if state == "active":
             # P 18: your teams, each with what you are there; whoever is in a local group creates no second.
             yours = w.tid("yours")
             expect(yours.get_by_test_id("card-asheville")).to_contain_text("Team member")
-            expect(yours.get_by_test_id("card-asheville").get_by_test_id("status")).to_have_text("Forming")
+            expect(yours.get_by_test_id("card-asheville").get_by_test_id("stamp")).to_have_text("Informal community")
             expect(yours.get_by_test_id("card-comms")).to_contain_text("Trial team member")
             expect(yours.get_by_test_id("card-comms").get_by_test_id("status")).to_have_count(0)
             expect(yours.get_by_test_id("card-community-engagement")).to_contain_text("Application sent")
-            expect(local.locator("h2")).to_have_text("Join a local group")
+            expect(local.locator("h2")).to_have_text("Join a local group or informal community")
             expect(w.tid("create-community")).to_have_count(0)
             expect(w.tid("national")).to_have_count(0)
         if state == "creator":
@@ -1371,10 +1381,12 @@ def teams_checks(w, state, path):
             for kind in kinds:
                 expect(w.tid(f"add-{kind}")).to_have_count(0)
     if path == "/teams/local":
-        # Every local group, forming or established, nearest first, with its status and its miles.
-        expect(w.tid("page-head")).to_contain_text("All local groups")
+        # Every local group and informal community, nearest first, each with its kind and its miles.
+        expect(w.tid("page-head")).to_have_text("All local groups and informal communities")
         expect(w.page.locator("article")).to_have_count(4)
-        expect(w.page.locator("article").get_by_test_id("stamp")).to_have_text(["Local group"] * 4)
+        stamps = w.page.locator("article").get_by_test_id("stamp")
+        expect(stamps.filter(has_text="Informal community")).to_have_count(2)
+        expect(stamps.filter(has_text="Local group")).to_have_count(2)
         if state == "active":
             expect(w.page.locator("article").first).to_contain_text("Asheville for a Pause")
             expect(w.page.locator("article").first).to_contain_text("Team member")
@@ -1479,12 +1491,12 @@ def teams_checks(w, state, path):
         expect(w.tid("become-group")).to_have_count(0)
     if state == "active" and path == "/teams/asheville":
         # P 19: for a member the description is folded, the quest stands first among the projects, and she creates
-        # a team project below them (Spec 21.4); each member edits the forming group's texts in its Manage, its
-        # creator no more than the others (Spec 14.1), and any member applies for it to become established.
+        # a team project below them (Spec 21.4); each member edits the informal community's texts in its Manage, its
+        # creator no more than the others (Spec 14.1), and any member applies for it to become a local group.
         expect(w.tid("page-head")).to_contain_text("Team member")
-        # Spec 12: one name, and beside its name how far it is.
-        expect(w.tid("page-head").locator("li").first).to_have_text("Local group")
-        expect(w.tid("page-head").get_by_test_id("status")).to_have_text("Forming")
+        # Spec 12: what it is, and nothing beside its name of how far it is (since 2026-12-01).
+        expect(w.tid("page-head").locator("li").first).to_have_text("Informal community")
+        expect(w.tid("page-head").get_by_test_id("status")).to_have_count(0)
         expect(w.tid("page-head").get_by_test_id("create-project")).to_have_count(0)
         expect(w.tid("about").locator("summary")).to_have_text("About Asheville for a Pause")
         expect(w.tid("resources")).to_contain_text("meeting notes")
@@ -1495,9 +1507,9 @@ def teams_checks(w, state, path):
         expect(w.tid("members").locator("li")).to_have_count(4)
         expect(w.tid("manage")).to_be_visible()
         expect(w.tid("become-group")).to_have_attribute("href", "/teams/asheville/become-a-group")
-        expect(w.tid("become-group")).to_have_text("Apply to become an established group")
+        expect(w.tid("become-group")).to_have_text("Apply to become a local group")
         expect(w.tid("leave")).to_be_visible()
-        # Spec 17.3, where Discord is on (the four DISCORD_* set): a forming group has no channel of its own, and
+        # Spec 17.3, where Discord is on (the four DISCORD_* set): an informal community has no channel of its own, and
         # to whoever has connected its page shows the channel of everyone who organizes locally.
         if w.tid("discord").count():
             expect(w.tid("discord").locator("p")).to_have_text(["Local organizing on Discord"])
@@ -1513,7 +1525,7 @@ def teams_checks(w, state, path):
         expect(w.tid("share").locator("option")).to_have_text(["Asheville for a Pause"])
         expect(w.page.locator("input[type=hidden][name=share]")).to_have_value("team:asheville")
     if state == "active" and path == "/teams/asheville/become-a-group":
-        expect(w.tid("page-head")).to_contain_text("Become an established group")
+        expect(w.tid("page-head")).to_have_text("Become a local group")
         expect(w.tid("lead").locator("label")).to_have_count(4)
     if state == "active" and path == "/teams/comms":
         # P 17.4: a trial team member has a team member's rights.
@@ -1534,7 +1546,7 @@ def teams_checks(w, state, path):
         # A team without roles: nothing of them on its page.
         expect(w.tid("role")).to_have_count(0)
         expect(w.tid("open-roles")).to_have_count(0)
-        expect(w.tid("page-head").get_by_test_id("status")).to_have_text("Established")
+        expect(w.tid("page-head").locator("li").first).to_have_text("Local group")
         expect(w.tid("lead")).to_have_text("Walt Hensley")
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("apply")).to_have_count(0)
@@ -1544,8 +1556,8 @@ def teams_checks(w, state, path):
         w.tid("leave").locator("summary").click()
         expect(w.tid("leave-lead")).to_be_visible()
     if state == "creator" and path == "/teams/boise":
-        # Spec 15: the forming group's application to become established waits for the admins.
-        expect(w.tid("becoming")).to_have_text("Your group’s application to become established is in.")
+        # Spec 15: the informal community's application to become a local group waits for the admins.
+        expect(w.tid("becoming")).to_have_text("Your community’s application to become a local group is in.")
         expect(w.tid("become-group")).to_have_count(0)
         expect(w.tid("manage")).to_be_visible()
     if state in ("creator", "month-end") and path in ("/manage/boise", "/manage/asheville"):
@@ -1555,14 +1567,14 @@ def teams_checks(w, state, path):
         expect(w.page.locator("textarea[name=resources]")).to_be_visible()
         for absent in ("input[name=name]", "input[name=place]", "input[name=zip]"):
             expect(w.page.locator(absent)).to_have_count(0)
-        # Nor its roles (rule 53), which admins alone change of a forming group.
+        # Nor its roles (rule 53), which admins alone change of an informal community.
         for absent in ("manage-members", "remove-member", "manage-roles", "admin"):
             expect(w.tid(absent)).to_have_count(0)
     if state == "month-end" and path == "/teams/asheville":
         expect(w.tid("manage")).to_be_visible()
         expect(w.tid("manage").get_by_test_id("waiting")).to_have_count(0)
     if state == "group-lead" and path == "/teams/greenville" and w.tid("discord").count():
-        # Spec 17.3, where Discord is on: an established group keeps the channel it has from before, and below it
+        # Spec 17.3, where Discord is on: a local group keeps the channel it has from before, and below it
         # the channel of everyone who organizes locally.
         expect(w.tid("discord").locator("p")).to_have_text(
             ["Greenville for a Pause on Discord", "Local organizing on Discord"]
@@ -1589,7 +1601,7 @@ def manage_checks(w, state, path):
                 "To the hub",
                 "To become a member",
                 "To list a project",
-                "To become an established group",
+                "To become a local group",
                 "To lead a local group",
                 "To projects and teams",
             ]
@@ -1610,11 +1622,11 @@ def manage_checks(w, state, path):
         lead = w.tid("lead-application").filter(has_text="Darnell Whitaker")
         expect(lead).to_contain_text("Plaza Midwood")
         expect(lead.get_by_test_id("accept")).to_be_visible()
-        # Spec 15: the forming local group an applicant named, with the application.
+        # Spec 15: the informal community an applicant named, with the application.
         named = w.tid("lead-application").filter(has_text="Priya Raman")
-        expect(named).to_contain_text("Your local group")
+        expect(named).to_contain_text("Your informal community")
         expect(named).to_contain_text("Asheville for a Pause")
-        expect(lead).not_to_contain_text("Your local group")
+        expect(lead).not_to_contain_text("Your informal community")
         # No local group among what waits: anyone joins one with one click (since 2026-11-28).
         expect(w.tid("waiting-in").filter(has_text="for a Pause")).to_have_count(0)
         # The applications to lead a local group stand in their own part, the other vacancy's with the rest.
@@ -1700,14 +1712,14 @@ def manage_checks(w, state, path):
             ["Get started", "Getting started with local organizing"]
         )
     if state == "admin" and path == "/manage?kind=local_group":
-        # Spec 15, 18: a local group is added established, for whoever will lead it, and without a lead forming
+        # Spec 15, 18: a local group is added for whoever will lead it, and without a lead as an informal community
         # (since 2026-11-30): the lead is optional, and empty, and its line says so.
         expect(w.tid("page-head").locator("h1")).to_have_text("New local group")
         expect(w.tid("back")).to_have_attribute("href", "/teams")
         expect(w.tid("page-head").get_by_test_id("status")).to_have_count(0)
         lead = w.page.locator("[data-field=leadEmail]")
         expect(lead.locator("label")).to_contain_text("(optional)")
-        expect(lead).to_contain_text("With a lead it is an established group, without one a forming group.")
+        expect(lead).to_contain_text("With a lead it is a local group, without one an informal community.")
         expect(lead.locator("input")).to_have_value("")
         expect(lead.locator("input")).not_to_have_attribute("required", "")
         expect(w.page.locator("input[name=zip]")).to_be_visible()
@@ -1794,7 +1806,7 @@ def manage_checks(w, state, path):
         expect(w.page.locator("input[name=slug]")).to_be_hidden()
         expect(w.page.locator("input[name=commitment]")).to_have_count(0)
     if state == "admin" and path == "/manage/boise":
-        # Spec 15: making a member of a forming group its lead makes it established, which the line beside the button
+        # Spec 15: making a member of an informal community its lead makes it a local group, which the line beside the button
         # says (since 2026-11-29: "Make lead" beside each member, in place of the lead's email in Admin).
         expect(w.page.locator("input[name=leadEmail]")).to_have_count(0)
         expect(w.tid("make-lead")).to_have_count(2)
@@ -1802,7 +1814,7 @@ def manage_checks(w, state, path):
         mei.get_by_test_id("make-lead").locator("summary").click()
         expect(mei.get_by_test_id("make-lead-confirm")).to_have_text("Make Mei Zhao lead")
         expect(mei.get_by_test_id("make-lead-what")).to_have_text(
-            "Boise for a Pause becomes an established local group."
+            "Boise for a Pause becomes a local group."
         )
     if state == "admin" and path == "/manage/comms":
         # Rule 51: admins add someone who is in the hub to a team, from below its members.
@@ -4053,8 +4065,8 @@ def teams(browser, width, options, shots, errors, emails):
         w.sign_in(emails[state])
         return w
 
-    # The local group nearby, a forming one, joined with one click from the top of Teams: a team member, with the
-    # quest that comes with a forming group; and Leave, after which Join stands on its page again.
+    # The informal community nearby, joined with one click from the top of Teams: a team member, with the quest that
+    # comes with an informal community; and Leave, after which Join stands on its page again.
     near = walk("accepted-nearby")
     near.goto("/teams")
     near.tid("local").get_by_test_id("nearby").first.get_by_test_id("join").click()
@@ -4092,7 +4104,7 @@ def teams(browser, width, options, shots, errors, emails):
     expect(near.tid("group-invite")).to_have_count(0)
     near.close()
 
-    # A forming group has no lead: each member edits its description and resources in its Manage, and Save leads
+    # An informal community has no lead: each member edits its description and resources in its Manage, and Save leads
     # back to its page (Spec 14.1).
     member = walk("month-end")
     member.goto("/teams/asheville")
@@ -4109,25 +4121,25 @@ def teams(browser, width, options, shots, errors, emails):
     expect(member.tid("about")).to_contain_text("first Monday of the month")
     member.close()
 
-    # Creating a local group, a forming one: named after its town, at its town's address, its creator a member like
-    # any other.
+    # Creating an informal community: named after its town, at its town's address, its creator a member like any
+    # other.
     new = walk("accepted")
     new.goto("/teams")
     new.tid("create-community").click()
-    expect(new.tid("page-head")).to_contain_text("Create your local group")
+    expect(new.tid("page-head")).to_have_text("Create an informal community")
     new.tid("description").fill("For anyone in or near Albuquerque.")
-    expect(new.tid("create")).to_have_text("Create local group")
+    expect(new.tid("create")).to_have_text("Create informal community")
     new.tid("create").click()
     expect(new.page).to_have_url(URL + "/teams/albuquerque")
     expect(new.tid("page-head")).to_contain_text("Albuquerque for a Pause")
     expect(new.tid("page-head")).to_contain_text("Team member")
-    expect(new.tid("page-head").get_by_test_id("status")).to_have_text("Forming")
+    expect(new.tid("page-head").locator("li").first).to_have_text("Informal community")
     expect(new.tid("place")).to_contain_text("Albuquerque, NM")
-    # The quest that comes with a forming group is hers from here on, first among its projects.
+    # The quest that comes with an informal community is hers from here on, first among its projects.
     expect(new.tid("projects").locator("h3")).to_have_text(["Getting started with local organizing"])
     expect(new.tid("manage")).to_be_visible()
     new.shot("teams-community-created")
-    # Whoever is in a local group creates no second one.
+    # Whoever is in an informal community or a local group creates no second one.
     new.goto("/teams/new")
     expect(new.page).to_have_url(URL + "/teams")
     expect(new.tid("yours").get_by_test_id("card-albuquerque")).to_contain_text("Team member")
@@ -4145,7 +4157,7 @@ def teams(browser, width, options, shots, errors, emails):
     expect(new.tid("back")).to_have_text("Albuquerque for a Pause")
     new.tid("back").click()
     expect(new.tid("card-tabling")).to_contain_text("Joined")
-    # Its application to become established: who would lead, and what it has done; then it waits.
+    # Its application to become a local group: who would lead, and what it has done; then it waits.
     new.tid("become-group").click()
     new.tid("lead").get_by_text("Carmen Ortiz").click()
     new.tid("answer").fill("We ran a table at the growers’ market twice.")
@@ -4177,7 +4189,7 @@ def teams(browser, width, options, shots, errors, emails):
     new.tid("application-text").fill("I write for a living, and I’d like to edit.")
     new.tid("send-application").click()
     expect(new.tid("pending")).to_contain_text("Diane usually reviews")
-    # Applying to lead a local group, naming the forming group she is in (Spec 15): sent, the page says so in the
+    # Applying to lead a local group, naming the informal community she is in (Spec 15): sent, the page says so in the
     # form's place; Withdraw brings the form back.
     new.goto("/teams")
     new.tid("lead").click()
@@ -4197,7 +4209,7 @@ def teams(browser, width, options, shots, errors, emails):
     expect(new.tid("apply-form")).to_be_visible()
     new.close()
 
-    # An established local group is joined with one click too, as a forming one is: a team member at once, with no
+    # A local group is joined with one click too, as an informal community is: a team member at once, with no
     # application for its lead to decide (since 2026-11-28; a trial team member comes from a national team's
     # application: `manage`).
     applicant = walk("direct-link")
@@ -4218,9 +4230,9 @@ def teams(browser, width, options, shots, errors, emails):
     expect(lead.tid("application")).to_have_count(0)
     expect(lead.tid("manage-member").filter(has_text="Isaac Brennan")).to_be_visible()
     lead.close()
-    # In a local group now: Teams has "Join a local group".
+    # In a local group now: Teams has "Join a local group or informal community".
     applicant.goto("/teams")
-    expect(applicant.tid("local").locator("h2")).to_have_text("Join a local group")
+    expect(applicant.tid("local").locator("h2")).to_have_text("Join a local group or informal community")
     # A local group's old address leads to its new page, and so do the others of before v2 (Spec 13.6).
     applicant.goto("/g/greenville")
     expect(applicant.page).to_have_url(URL + "/teams/greenville")
@@ -4522,8 +4534,8 @@ def manage(browser, width, options, shots, errors, emails):
     expect(lead.tid("task-open")).to_have_count(0)
     lead.close()
 
-    # An admin's one list: a request to list a project, accepted; a forming group's application to become
-    # established, accepted; an application to lead one, accepted. Each leaves the list, and nothing there undoes it
+    # An admin's one list: a request to list a project, accepted; an informal community's application to become a
+    # local group, accepted; an application to lead one, accepted. Each leaves the list, and nothing there undoes it
     # (Spec 19).
     admin = walk("admin")
     admin.goto("/applications")
@@ -4540,7 +4552,7 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("lead-application").filter(has_text="Darnell Whitaker")).to_have_count(0)
     admin.shot("manage-admin-decided")
     admin.goto("/teams/boise")
-    expect(admin.tid("page-head").get_by_test_id("status")).to_have_text("Established")
+    expect(admin.tid("page-head").locator("li").first).to_have_text("Local group")
     expect(admin.tid("lead")).to_have_text("Mei Zhao")
     expect(admin.tid("members").locator("li")).to_have_count(2)
     # What was accepted of the applications to lead stands in the vacancy's Manage, with Undo.
@@ -4557,33 +4569,33 @@ def manage(browser, width, options, shots, errors, emails):
     admin.goto("/")
     expect(admin.tid("join").locator("h3").last).to_have_text("A talk for churches and civic clubs")
 
-    # Spec 15: an admin makes a member of a forming group its lead, and it is established (since 2026-11-29: "Make
+    # Spec 15: an admin makes a member of an informal community its lead, and it is a local group (since 2026-11-29: "Make
     # lead" beside the member, a button of Manage's form, which it saves first).
     admin.goto("/manage/asheville")
     admin.page.locator("textarea[name=description]").fill("For anyone in or near Asheville. Curtis leads us now.")
     curtis = admin.tid("manage-member").filter(has_text="Curtis Odom")
     curtis.get_by_test_id("make-lead").locator("summary").click()
     expect(curtis.get_by_test_id("make-lead-what")).to_have_text(
-        "Asheville for a Pause becomes an established local group."
+        "Asheville for a Pause becomes a local group."
     )
     admin.shot("manage-admin-make-lead")
     curtis.get_by_test_id("make-lead-confirm").click()
-    # Rule 64: the click that makes it established emails the one member within 50 miles who is not in it, and says so.
+    # Rule 64: the click that makes it a local group emails the one member within 50 miles who is not in it, and says so.
     expect(admin.page).to_have_url(URL + "/manage/asheville?emailed=1#members")
     expect(admin.tid("emailed-nearby")).to_have_text("Emailed 1 member within 50 miles that the group is established.")
     expect(admin.tid("manage-member").filter(has_text="Curtis Odom")).to_contain_text("· lead")
     expect(admin.tid("manage-member").filter(has_text="Curtis Odom").get_by_test_id("make-lead")).to_have_count(0)
     expect(admin.tid("manage-member").filter(has_text="Laura").get_by_test_id("make-lead")).to_have_count(1)
-    # Established now: making somebody else lead says nothing more.
+    # A local group now: making somebody else lead says nothing more.
     expect(admin.tid("make-lead-what")).to_have_count(0)
     admin.goto("/teams/asheville")
-    expect(admin.tid("page-head").get_by_test_id("status")).to_have_text("Established")
+    expect(admin.tid("page-head").locator("li").first).to_have_text("Local group")
     expect(admin.tid("lead")).to_have_text("Curtis Odom")
     expect(admin.tid("become-group")).to_have_count(0)
     expect(admin.page.get_by_text("Curtis leads us now.")).to_be_visible()
 
     # Spec 18: beside the title of Teams (since 2026-11-30), an admin adds a national team, a local group for whoever
-    # will lead it, and one without a lead, which is forming, anywhere, with nobody in it.
+    # will lead it, and one without a lead, which is an informal community, anywhere, with nobody in it.
     admin.goto("/teams")
     admin.tid("add-national_team").click()
     admin.page.locator("input[name=name]").fill("Lobbying team")
@@ -4602,7 +4614,7 @@ def manage(browser, width, options, shots, errors, emails):
     admin.page.locator("input[name=leadEmail]").fill("darnell@seed.example")
     admin.tid("create").click()
     expect(admin.page).to_have_url(URL + "/teams/charlotte-for-a-pause")
-    expect(admin.tid("page-head").get_by_test_id("status")).to_have_text("Established")
+    expect(admin.tid("page-head").locator("li").first).to_have_text("Local group")
     expect(admin.tid("lead")).to_have_text("Darnell Whitaker")
     expect(admin.tid("place")).to_contain_text("Charlotte, NC")
     admin.goto("/teams")
@@ -4613,13 +4625,13 @@ def manage(browser, width, options, shots, errors, emails):
     admin.shot("manage-admin-add-local-group")
     admin.tid("create").click()
     expect(admin.page).to_have_url(URL + "/teams/austin-for-a-pause")
-    expect(admin.tid("page-head").get_by_test_id("status")).to_have_text("Forming")
+    expect(admin.tid("page-head").locator("li").first).to_have_text("Informal community")
     expect(admin.tid("lead")).to_have_count(0)
     expect(admin.tid("size")).to_have_text("0 members")
     expect(admin.tid("members").get_by_test_id("no-members")).to_have_text("No members yet.")
     expect(admin.tid("place")).to_contain_text("Austin, TX")
     expect(admin.tid("join")).to_be_visible()
-    # A lead nobody has signed up as: forming all the same, and its Manage says so.
+    # A lead nobody has signed up as: an informal community all the same, and its Manage says so.
     admin.goto("/teams")
     admin.tid("add-local_group").click()
     admin.page.locator("input[name=name]").fill("El Paso for a Pause")
@@ -4629,7 +4641,7 @@ def manage(browser, width, options, shots, errors, emails):
     admin.tid("create").click()
     expect(admin.page).to_have_url(re.compile(re.escape(URL + "/manage/el-paso-for-a-pause?error=new-lead")))
     expect(admin.tid("notice")).to_have_text(
-        "Nobody has signed up with the lead’s email you gave: the group is forming until you make one of its members lead."
+        "Nobody has signed up with the lead’s email you gave: it is an informal community until you make one of its members lead."
     )
     admin.goto("/teams/local")
     for slug in ("charlotte-for-a-pause", "austin-for-a-pause", "el-paso-for-a-pause"):
@@ -4890,7 +4902,7 @@ def manage(browser, width, options, shots, errors, emails):
     expect(other.tid("templates")).not_to_contain_text("Phone bank")
     other.goto("/projects/new")
     expect(other.tid("template").locator("option")).to_contain_text(["Letter-writing evening"])
-    # He leads Asheville now, an established local group: its Manage is his.
+    # He leads Asheville now, a local group: its Manage is his.
     other.goto("/teams/asheville")
     expect(other.tid("page-head")).to_contain_text("Lead")
     expect(other.tid("manage")).to_be_visible()
@@ -4921,7 +4933,8 @@ def journey(browser, width, options, shots, errors, emails):
     expect(olivia.tid("step-next")).to_have_count(0)
     expect(olivia.tid("step-optional")).to_have_text("Optional")
     olivia.shot("journey-get-started-done")
-    # No local group within 50 miles of Tulsa: she creates one, a forming one, and with it comes its quest.
+    # No local group or informal community within 50 miles of Tulsa: she creates an informal community, and with it
+    # comes its quest.
     olivia.goto("/teams")
     olivia.tid("create-community").click()
     olivia.tid("create").click()
@@ -4964,7 +4977,7 @@ def journey(browser, width, options, shots, errors, emails):
     olivia.goto("/me")
     expect(olivia.tid("profile-teams")).to_contain_text("Community engagement team")
     expect(olivia.tid("profile-teams")).to_contain_text("Trial team member")
-    # Her group applies to become established, with her as its lead, and an admin accepts.
+    # Her community applies to become a local group, with her as its lead, and an admin accepts.
     olivia.goto("/teams/tulsa/become-a-group")
     olivia.tid("lead").locator("label").first.click()
     for answer in olivia.tid("answer").all():
@@ -4977,7 +4990,7 @@ def journey(browser, width, options, shots, errors, emails):
     expect(admin.tid("local-group-request").filter(has_text="Tulsa for a Pause")).to_have_count(0)
     olivia.goto("/teams/tulsa")
     expect(olivia.tid("page-head")).to_contain_text("Lead")
-    expect(olivia.tid("page-head").get_by_test_id("status")).to_have_text("Established")
+    expect(olivia.tid("page-head").locator("li").first).to_have_text("Local group")
     expect(olivia.tid("manage")).to_be_visible()
     olivia.shot("journey-local-group")
     olivia.close()
@@ -4985,7 +4998,7 @@ def journey(browser, width, options, shots, errors, emails):
     # The core team: a direct link made in its form leads whoever comes in through it to the group's page.
     admin.goto("/direct-links")
     admin.page.locator("input[name=label]").fill("Tulsa info session")
-    admin.tid("link-page").select_option(label="Established local group: Tulsa for a Pause")
+    admin.tid("link-page").select_option(label="Local group: Tulsa for a Pause")
     admin.tid("create-link").click()
     made = admin.tid("link").filter(has_text="Tulsa info session")
     expect(made.get_by_test_id("link-does")).to_contain_text("leads to Tulsa for a Pause")
@@ -5035,7 +5048,7 @@ def the_map(browser, width, options, shots, errors, emails):
         chart.locator("[data-testid^=dot-].is-you").hover()
         expect(tip).to_have_text(re.compile(r"^You · .+, AZ\d+ members?$"))
         lead.tid("group-boise").hover()
-        expect(tip).to_have_text(re.compile(r"^Boise for a Pause(Forming|Established) local group · \d+ members?$"))
+        expect(tip).to_have_text(re.compile(r"^Boise for a Pause(Informal community|Local group) · \d+ members?$"))
         lead.tid(f"event-{RALLY_DC}").hover()
         expect(tip).to_have_text(re.compile(r"^Rally to Ban Recursive Self-Improvement.+ · United States Capitol$"))
         # The map, 2; The views, 1: a click on a state opens it, at an address of its own: the panel names it, the map

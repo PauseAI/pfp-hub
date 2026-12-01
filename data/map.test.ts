@@ -15,6 +15,7 @@ import { forgetEvents } from '@/lib/luma'
 import { milesBetween } from '@/lib/zip'
 import { getMap, type AreaPanel, type MapData, type PointPanel } from './map'
 import type { Person } from './people'
+import { prisma } from './prisma'
 import { createCommunity } from './teams'
 
 // Rule 54 of data/rules.ts, and what else the map shows (the vault's task "add a events and
@@ -28,7 +29,7 @@ const CAPITOL = 'evt-jWZWY9w5JPHRVBe'
 
 let viewer: Person, near: Person, inNewYork: Person, noZip: Person
 let outside: Person, unconfirmed: Person
-let forming: { id: string; slug: string }
+let community: { id: string; slug: string }
 
 beforeEach(async () => {
   // In the hub: the viewer and three others with a ZIP code, one of whom never confirmed their
@@ -70,9 +71,10 @@ beforeEach(async () => {
     standing: 'signed_up',
   })
   await createPerson({ zip: '00907', state: 'PR', standing: 'applied', emailVerified: true })
-  // A forming group in Asheville, placed at its creator's ZIP code; a hidden one; one without a
-  // ZIP code; and a national team.
-  forming = await createGroup({
+  // An informal community in Asheville, placed at its creator's ZIP code; a hidden local group;
+  // an informal community without a ZIP code; and a national team. An area's numbers count no
+  // informal community among its local groups (since 2026-12-01): here they count none.
+  community = await createGroup({
     kind: 'local_community',
     byApplication: false,
     name: 'Asheville for a Pause',
@@ -82,7 +84,7 @@ beforeEach(async () => {
     creatorId: near.id,
     description: 'We meet on Tuesdays.\n\nMore below.',
   })
-  await createMembership(near.id, forming.id, 'member')
+  await createMembership(near.id, community.id, 'member')
   await createGroup({
     kind: 'local_group',
     byApplication: false,
@@ -110,13 +112,13 @@ describe('rule 54: anyone in the hub reads how many members there are, and an ad
     // Members: the viewer, Nell, Nat, Cy (in the hub, unconfirmed) and Zed, who has no ZIP code.
     // On the newsletter besides: Olga (confirmed, outside): not who did not confirm, or who
     // lives in a territory.
-    expect(map.us).toEqual({ members: 5, newsletter: 1, groups: 1 })
+    expect(map.us).toEqual({ members: 5, newsletter: 1, groups: 0 })
     const state = (code: string) => map.states.find((row) => row.code === code)!
     expect(state('NC')).toMatchObject({
       name: 'North Carolina',
       members: 2,
       newsletter: 1,
-      groups: 1,
+      groups: 0,
     })
     expect(state('NY')).toMatchObject({ members: 1, newsletter: 0, groups: 0, path: '/map/ny' })
     expect(state('IL')).toMatchObject({ members: 1, newsletter: 0 })
@@ -147,9 +149,9 @@ describe('rule 54: anyone in the hub reads how many members there are, and an ad
     await createPerson({ name: 'Pia Rico', zip: '00907', state: 'PR' })
     await createPerson({ name: 'Al Nowhere', zip: '00001' })
     const map = await us()
-    expect(map.us).toEqual({ members: 7, groups: 1 })
+    expect(map.us).toEqual({ members: 7, groups: 0 })
     const all = await us(asAdmin(viewer))
-    expect(all.us).toEqual({ members: 7, newsletter: 1, groups: 1 })
+    expect(all.us).toEqual({ members: 7, newsletter: 1, groups: 0 })
     const states = (key: 'members' | 'newsletter') =>
       all.states.reduce((sum, row) => sum + row[key]!, 0)
     expect([states('members'), states('newsletter')]).toEqual([4, 1])
@@ -197,7 +199,7 @@ describe('rule 54: anyone in the hub reads how many members there are, and an ad
     // A town where somebody signed up and nobody is a member has no dot.
     await createPerson({ zip: '90012', state: 'CA', standing: 'signed_up', emailVerified: true })
     const after = await us(asAdmin(viewer))
-    expect(after.us).toEqual({ members: 5, newsletter: 2, groups: 1 })
+    expect(after.us).toEqual({ members: 5, newsletter: 2, groups: 0 })
     expect(after.dots.map(({ id }) => id).sort()).toEqual(map.dots.map(({ id }) => id).sort())
     expect(JSON.stringify(after.dots)).not.toContain('newsletter')
   })
@@ -212,7 +214,7 @@ describe('rule 54: anyone in the hub reads how many members there are, and an ad
       path: '/map/nc-11',
       members: 2,
       newsletter: 1,
-      groups: 1,
+      groups: 0,
     })
     expect(inState.districts!.reduce((sum, row) => sum + row.newsletter!, 0)).toBe(1)
     // A state's share by its residents; a district's by a fourteenth of them.
@@ -465,7 +467,7 @@ describe('the viewer’s own position', () => {
     expect(await us(unknown)).toMatchObject({ you: null, needsZip: true })
   })
 
-  it('says whether "Create your local group" is theirs: not of whoever is in one', async () => {
+  it('says whether "Create an informal community" is theirs: not of whoever is in one', async () => {
     expect((await us(near)).canCreate).toBe(false)
     const own = point((await getMap(near, { kind: 'you' }, NOW))!)
     expect(own.groups).toMatchObject([{ slug: 'asheville', way: null, access: 'member' }])
@@ -516,7 +518,13 @@ describe('the local groups of the map', () => {
     const town = placeById('hendersonville-nc')!
     expect(group).toMatchObject({ place: 'Hendersonville, NC', state: 'NC' })
     expect([group.x, group.y]).toEqual([town.x, town.y])
-    expect(map.states.find(({ code }) => code === 'NC')!.groups).toBe(2)
+    // An area counts its local groups alone (since 2026-12-01): North Carolina's two are
+    // informal communities, until this one becomes a local group.
+    const inNC = async () => (await us()).states.find(({ code }) => code === 'NC')!.groups
+    expect(await inNC()).toBe(0)
+    await prisma.group.update({ where: { id: created.id }, data: { kind: 'local_group' } })
+    expect(await inNC()).toBe(1)
+    expect((await us()).us.groups).toBe(1)
     expect(map.states.find(({ code }) => code === 'NY')!.groups).toBe(0)
     // Within 50 miles of the viewer in Asheville, and not of its creator.
     const own = async (person: Person) =>
@@ -744,7 +752,7 @@ describe('the view and the panel of a selection', () => {
     expect(state.crumbs).toEqual([{ name: 'United States', path: '/map' }])
     expect(area(state)).toMatchObject({
       name: 'North Carolina',
-      counts: { members: 2, groups: 1 },
+      counts: { members: 2, groups: 0 },
     })
     expect(area(state).below!.title).toBe('Districts')
     expect(area(state).below!.rows[0].code).toBe('NC-11')

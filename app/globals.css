@@ -429,7 +429,7 @@ body {
     stroke-width: 1.5px;
   }
 
-  /* A forming local group: hollow. */
+  /* An informal community: hollow. */
   .map-group.is-open {
     fill: var(--color-paper);
     stroke: var(--color-red);

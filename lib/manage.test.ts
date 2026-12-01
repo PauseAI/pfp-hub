@@ -85,8 +85,8 @@ describe('readContent', () => {
       description: 'We meet.\n\n- One\n  - Inside',
       questions: 'Where would your group be?\nA public profile (optional)',
     })
-    // What anybody joins takes no application, so it asks nothing: a local group, forming or
-    // established, among it (since 2026-11-28). A project says what it expects all the same, as
+    // What anybody joins takes no application, so it asks nothing: a local group and an informal
+    // community among it (since 2026-11-28). A project says what it expects all the same, as
     // its page shows that whatever its way in (since 2026-11-30, when the quests that took
     // applications came to be joined with one click), and keeps its questions, which its
     // Manage shows below "By application", there to pick (rule 63; since 2026-11-30); a quest
@@ -718,7 +718,7 @@ describe('added', () => {
     expect(added('quest', false)).toEqual({ kind: 'quest', byApplication: true, enrolls: null })
     expect(added('quest', true)).toEqual({ kind: 'quest', byApplication: false, enrolls: null })
     expect(added('collab', true).byApplication).toBe(false)
-    // It counts for nothing but a project. A local group, forming or established, is joined
+    // It counts for nothing but a project. A local group and an informal community are joined
     // with one click (since 2026-11-28).
     for (const open of [true, false]) {
       expect(added('local_community', open).byApplication).toBe(false)

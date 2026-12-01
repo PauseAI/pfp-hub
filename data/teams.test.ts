@@ -403,7 +403,7 @@ describe('rule 41: whoever is accepted into a team from an application is a tria
   it('makes a team member at once of whoever joins a local group, is named lead, or joins as an admin', async () => {
     expect(await joinOpen(neighbor, 'asheville')).toMatchObject({ slug: 'asheville' })
     expect(await getTeam(neighbor, 'asheville')).toMatchObject({ access: 'member' })
-    // An established one too, since 2026-11-28: with what is its members', and nobody applies.
+    // A local group too, since 2026-11-28: with what is its members', and nobody applies.
     expect(await applyTo(far, group.id, 'Please')).toBeNull()
     expect(await joinOpen(far, 'greenville')).toMatchObject({ slug: 'greenville' })
     expect(await membership(far, group)).toMatchObject({ status: 'member', trial: false })
@@ -729,13 +729,13 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
     expect(await holders(press.id)).toEqual([])
     expect(await removeRole(teamLead, press.id)).toMatchObject({ slug: 'comms' })
     expect(await prisma.role.count()).toBe(0)
-    // A local group's lead in theirs; a forming one has no lead, and admins alone manage it.
+    // A local group's lead in theirs; an informal community has no lead, and admins alone manage it.
     expect(await addRole(groupLead, group.id, ROLE)).toBe(true)
     expect(await addRole(admin, community.id, { ...ROLE, holders: [creator.id] })).toBe(true)
     expect(await prisma.role.count()).toBe(2)
   })
 
-  it('lets nobody else: no member, no member or creator of a forming group, no lead of another team', async () => {
+  it('lets nobody else: no member, no member or creator of an informal community, no lead of another team', async () => {
     await accepted(member, comms, teamLead)
     const press = await give(comms, 'Press officer', teamLead)
     const host = await give(community, 'Host', creator)
@@ -743,7 +743,7 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
       [member, comms, press],
       [groupLead, comms, press],
       [neighbor, comms, press],
-      // Who edit a forming group's description and resources (rule 39), and none of its roles.
+      // Who edit an informal community's description and resources (rule 39), and none of its roles.
       [creator, community, host],
       [member, community, host],
     ]
@@ -758,7 +758,7 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
     ])
     expect(await holders(press.id)).toEqual([teamLead.id])
     expect(await holders(host.id)).toEqual([creator.id])
-    // A forming group's member has its Manage, without its roles.
+    // An informal community's member has its Manage, without its roles.
     expect((await getManaged(creator, { slug: 'asheville' }))?.roles).toEqual([])
     expect((await getManaged(admin, { slug: 'asheville' }))?.roles).toMatchObject([
       { id: host.id, name: 'Host', holders: [creator.id] },
@@ -966,7 +966,7 @@ describe('rule 64: a local group that an admin establishes is emailed once to th
     await createPerson({ zip: '28803', state: 'NC', standing: 'applied' })
     // 50.4 miles from Asheville's centre: outside, as the map has it.
     await createPerson({ zip: '37604', state: 'TN' })
-    // Forming, it is no local group yet: nothing is claimed, and nothing is marked.
+    // An informal community is no local group yet: nothing is claimed, and nothing is marked.
     expect(await claimNearbyEmails(admin, community.id)).toBeNull()
     expect(await setLead(admin, community.id, member.id)).toBe(true)
     // Whoever is no admin claims nothing.
@@ -994,7 +994,7 @@ describe('rule 64: a local group that an admin establishes is emailed once to th
     expect(names(await claimNearbyEmails(admin, community.id))).toEqual(
       [neighbor.email, groupLead.email].sort(),
     )
-    // Greenville, established as an admin adds one: nobody outside it lives within 50 miles
+    // Greenville, a local group as an admin adds one: nobody outside it lives within 50 miles
     // of its centre; claimed all the same, once.
     expect((await claimNearbyEmails(admin, group.id))!.to).toEqual([])
     expect(await claimNearbyEmails(admin, group.id)).toBeNull()

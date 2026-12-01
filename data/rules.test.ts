@@ -1074,7 +1074,7 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
     expect(await listMembers(stranger, collab.id)).toBeNull()
   })
 
-  it('makes them a team member of an established local group at once too (since 2026-11-28)', async () => {
+  it('makes them a team member of a local group at once too (since 2026-11-28)', async () => {
     expect(await joinOpen(stranger, 'iowa-city')).toEqual({
       kind: 'local_group',
       slug: 'iowa-city',
@@ -1533,8 +1533,8 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       listed: true,
       leadId: admin.id,
     })
-    // A local group is joined with one click (since 2026-11-28); without a lead it is forming,
-    // with nobody in it (since 2026-11-30).
+    // A local group is joined with one click (since 2026-11-28); without a lead it is an informal
+    // community, with nobody in it (since 2026-11-30).
     expect(await prisma.group.findUnique({ where: { slug: 'town-halls-2' } })).toMatchObject({
       byApplication: false,
       listed: false,
@@ -1579,8 +1579,8 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
     expect(await getGroup(stranger, 'letters')).toMatchObject({ lead: { id: admin.id } })
   })
 
-  it('adds a local group established with the lead who was named, else forming; the other kinds have none', async () => {
-    // No lead: a forming group, anywhere, which nobody is in, the admin neither (since
+  it('adds a local group with the lead who was named, else an informal community; the other kinds have none', async () => {
+    // No lead: an informal community, anywhere, which nobody is in, the admin neither (since
     // 2026-11-30), and which anyone joins with one click.
     const where = { name: 'Ann Arbor for a Pause', place: 'Ann Arbor, MI', zip: '48104' }
     expect(await addGroup(admin, LOCAL_GROUP, where)).toEqual({
@@ -1606,7 +1606,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       memberCount: 1,
     })
 
-    // A lead who has signed up: established, with them as its member.
+    // A lead who has signed up: a local group, with them as its member.
     expect(
       await addGroup(admin, LOCAL_GROUP, { name: 'Detroit', zip: '48201' }, named(member.email)),
     ).toMatchObject({ kind: 'local_group', leadUnknown: false })
@@ -1617,7 +1617,7 @@ describe('rule 11: admins alone add a group, name its lead, change its address a
       memberCount: 1,
     })
 
-    // An address nobody has signed up with: forming all the same, and the admin is told so.
+    // An address nobody has signed up with: an informal community all the same, and the admin is told so.
     expect(
       await addGroup(
         admin,

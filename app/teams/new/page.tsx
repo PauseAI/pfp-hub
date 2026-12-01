@@ -10,14 +10,15 @@ import { COMMUNITY_SUFFIX } from '@/lib/teams'
 import { isState, placeOf, STATES_BY_NAME, townOfZip } from '@/lib/zip'
 import { createLocalCommunity } from '../actions'
 
-// "Create your local group" (P 18; Spec 21.7; rule 42), from Teams: the town, behind which
-// stands the rest of the name that follows from it ("for a Pause": Spec 14.8, since 2026-11-28),
-// its state (since 2026-11-29: the group stands at its town's point, lib/places.ts), and a
-// description if they like. The town is filled in with the person's own, unless a local group
-// of that town exists already, and the state with theirs. "Create local group" makes it, a
-// forming one (the data's local community), and opens its page. Whoever is in a local group
-// has no way here. A form that was not saved comes back as it was sent (`?kept=`,
-// lib/kept.ts), and to whoever has joined a local group meanwhile, to copy.
+// "Create an informal community" (P 18; Spec 21.7; rule 42; since 2026-12-01, before "Create
+// your local group"), from Teams: the town, behind which stands the rest of the name that
+// follows from it ("for a Pause": Spec 14.8, since 2026-11-28), its state (since 2026-11-29: it
+// stands at its town's point, lib/places.ts), and a description if they like. The town is
+// filled in with the person's own, unless a local group or an informal community of that town
+// exists already, and the state with theirs. "Create informal community" makes it (the data's
+// local community) and opens its page. Whoever is in a local team has no way here. A form that
+// was not saved comes back as it was sent (`?kept=`, lib/kept.ts), and to whoever has joined a
+// local team meanwhile, to copy.
 const TEXTS = { town: 'Town', description: 'Description' }
 
 export default async function NewCommunityPage({ searchParams }: PageProps<'/teams/new'>) {
@@ -35,7 +36,7 @@ export default async function NewCommunityPage({ searchParams }: PageProps<'/tea
   return (
     <HubFrame person={person} tab="teams">
       <Crumb href="/teams">Teams</Crumb>
-      <PageHead title="Create your local group" />
+      <PageHead title="Create an informal community" />
       <FormCard action={createLocalCommunity} kept={kept} testId="community-form">
         <TextField
           name="town"
@@ -78,7 +79,7 @@ export default async function NewCommunityPage({ searchParams }: PageProps<'/tea
         />
         <FormActions>
           <button className={button.primary} data-testid="create">
-            Create local group
+            Create informal community
           </button>
           <Link href="/teams" className={`${quietAction} px-1.5`} data-testid="cancel">
             Cancel

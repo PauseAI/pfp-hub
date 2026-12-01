@@ -122,13 +122,11 @@ export function MetaItem({ icon, children }: { icon?: IconName; children: ReactN
 /**
  * Below a page's head: what the hub asks of the volunteer at this moment, and the one thing to
  * do about it (P 14.4; Spec 8). It pairs a blue title with its red `action`, which stands
- * beside the text (on a phone below it). `kind` says what the thing
- * is, as a card's stamp does, and `status` beside it how far it is; `label` says in a word
- * why it is there.
+ * beside the text (on a phone below it). `kind` says what the thing is, as a card's stamp
+ * does; `label` says in a word why it is there.
  */
 export function Callout({
   kind,
-  status,
   label,
   title,
   action,
@@ -136,7 +134,6 @@ export function Callout({
   children,
 }: {
   kind?: string
-  status?: ReactNode
   label?: string
   title: ReactNode
   action: ReactNode
@@ -152,7 +149,6 @@ export function Callout({
         {(kind || label) && (
           <p className="mb-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
             {kind && <Stamp>{kind}</Stamp>}
-            {status}
             {label && (
               <span className="text-xs font-extrabold tracking-[0.07em] text-blue uppercase">
                 {label}
@@ -408,8 +404,7 @@ const BADGE_TONES = {
 /**
  * Where something stands, next to its name: blue for what a person is in and for what is done
  * ("Trial member", "Joined", "Done"), ink for what waits ("Application sent", "Waiting for
- * approval") and for how far a local group is ("Forming", "Established"), red for what was
- * called off ("Cancelled").
+ * approval"), red for what was called off ("Cancelled").
  */
 export function Badge({
   icon,

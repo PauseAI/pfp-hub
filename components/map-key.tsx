@@ -86,7 +86,7 @@ export function MapKey({
             </svg>
           }
         >
-          forming
+          informal community
         </Item>
         <Item
           mark={

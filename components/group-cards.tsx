@@ -1,30 +1,21 @@
 import type { GroupKind } from '@/generated/prisma/client'
 import { eventDayLabel } from '@/lib/format'
-import { LOCAL_STATUS, TEAM_KINDS } from '@/lib/kinds'
+import { TEAM_KINDS } from '@/lib/kinds'
 import { Icon } from './icon'
 
 // What the cards and pages of projects share with Manage: what a thing is called, and an
 // event's marks. A project's card is components/project-card.tsx, a team's team-card.tsx.
 
 /**
- * What a thing is, in a word (P 15, 17): on its card and above its page's title. A team's is
- * `TEAM_KINDS`: both kinds of local team are a local group, beside which its status shows.
+ * What a thing is, in a word (P 15, 17): on its card, above its page's title and in a line of
+ * text. A team's is `TEAM_KINDS`: an informal community or a local group (since 2026-12-01;
+ * before, both a local group with its status beside it, "Forming" or "Established").
  */
 export const KIND: Record<GroupKind, string> = {
   quest: 'Quest',
   collab: 'Collab',
   ...TEAM_KINDS,
   vacancy: 'Vacancy',
-}
-
-/**
- * What a thing is, in a line of text: a local group with its status (Spec 12), "Forming local
- * group" or "Established local group"; anything else as `KIND` says.
- */
-export function kindLine(kind: GroupKind): string {
-  return kind === 'local_community' || kind === 'local_group'
-    ? `${LOCAL_STATUS[kind]} local group`
-    : KIND[kind]
 }
 
 /**
