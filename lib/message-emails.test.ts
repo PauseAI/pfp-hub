@@ -342,6 +342,39 @@ describe('what an email holds as it leaves (Spec 17.3)', () => {
     expect(text.match(/Answer Otto/g)).toHaveLength(50)
     expect(text).toMatch(/Answer Otto \S+ 5 more messages\. You get this email/)
   })
+
+  it('says a name, of a person, a channel, a task, to its first 100 characters, in its subject and its words (the item of a limit by the day)', async () => {
+    // No form limits a name's length: names of a thousand characters, and a task's title.
+    const long = (name: string) => `${name}${'x'.repeat(1_000)}`
+    const cut = (name: string) => `${long(name).slice(0, 100)}…`
+    await prisma.user.update({ where: { id: lead.id }, data: { name: long('Laura Lead ') } })
+    await prisma.user.update({ where: { id: other.id }, data: { name: long('Otto') } })
+    await prisma.group.update({ where: { id: team.id }, data: { name: long('Asheville ') } })
+    const task = await prisma.task.create({
+      data: { groupId: project.id, title: long('Print the flyers '), position: 1 },
+    })
+    await sendMessage(lead, team.id, '@Mia can you bring the banner?')
+    await sendDm(other, member.id, 'Do you have tape?')
+    expect(await sendMessage(member, project.id, 'Who prints?', undefined, { task: task.id })).toBe(
+      'sent',
+    )
+    const first = await prisma.message.findFirstOrThrow({ where: { text: 'Who prints?' } })
+    await sendMessage(creator, project.id, 'I do', undefined, { thread: first.id })
+    await runMessaging(later(10))
+    const [email] = to(member)
+    expect(email.subject).toBe('3 new messages in the volunteer hub')
+    const text = words(email)
+    expect(text).toContain(`${cut('Laura Lead ')} mentioned you in ${cut('Asheville ')}`)
+    expect(text).toContain(`Answer ${cut('Otto')}`)
+    expect(text).toContain(`in the discussion of ${cut('Print the flyers ')}`)
+    expect(text).not.toContain('x'.repeat(100))
+    // Alone, its subject says them.
+    await sendMessage(lead, team.id, '@Mia and the tape')
+    await runMessaging(later(30))
+    expect(to(member).map(({ subject }) => subject)).toContain(
+      `${cut('Laura Lead ')} mentioned you in ${cut('Asheville ')}`,
+    )
+  })
 })
 
 describe('each email once (Spec 17.4)', () => {

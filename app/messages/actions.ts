@@ -40,10 +40,10 @@ async function goBack(formData: FormData): Promise<void> {
 /**
  * What the box says after Send: nothing, or why its message was not sent, with the text, which
  * stays in the box: `ended`, its project has ended meanwhile; `gone`, the person may no longer
- * write there; `minute`, `day` and `long`, a limit of M 14.
+ * write there; `minute`, `day`, `dms` and `long`, a limit of M 14.
  */
 export type SendState = {
-  refused: 'ended' | 'gone' | 'minute' | 'day' | 'long'
+  refused: 'ended' | 'gone' | 'minute' | 'day' | 'dms' | 'long'
   text: string
 } | null
 
@@ -99,9 +99,12 @@ export async function send(_: SendState, formData: FormData): Promise<SendState>
 /**
  * What an edit's form says after Save: nothing, or why it was not saved, with the text, which
  * stays in the form: `ended`, its project has ended meanwhile; `gone`, the person may no longer
- * write there; `minute` and `long`, a limit of M 14.
+ * write there; `minute`, `day` and `long`, a limit of M 14.
  */
-export type EditState = { refused: 'ended' | 'gone' | 'minute' | 'long'; text: string } | null
+export type EditState = {
+  refused: 'ended' | 'gone' | 'minute' | 'day' | 'long'
+  text: string
+} | null
 
 /**
  * Save, of a message's edit (components/messages/edit.tsx): the person's own message `message`
@@ -121,8 +124,8 @@ export async function edit(_: EditState, formData: FormData): Promise<EditState>
 }
 
 /**
- * Delete, of a message's menu: the message `message` goes, the person's own, or any in a channel
- * whose group they manage (rule 58; M 2.5, 4.3).
+ * Delete, of a message's menu: the message `message` goes, the person's own (rule 58; M 2.5,
+ * 4.3).
  */
 export async function remove(formData: FormData): Promise<void> {
   const person = await requireInHub()

@@ -8,7 +8,7 @@ import type { ProjectPage, ProjectStep } from '@/data/projects'
 import { discordOn } from '@/lib/discord'
 import { eventDayLabel, minutesLabel, webLink } from '@/lib/format'
 import type { Kept } from '@/lib/kept'
-import { groupPath, isHubPage, stepFormPath, stepPath } from '@/lib/links'
+import { groupPath, isHubPage, repliesPath, stepFormPath, stepPath } from '@/lib/links'
 import { ConnectDiscord, DiscordConsent, DiscordNotice } from './discord'
 import { zoneOf } from './messages/view'
 import { KeptTexts, Refused, TextArea } from './form'
@@ -35,9 +35,10 @@ import { button, Crumb, DoneLine, MetaItem, MetaList, PageHead, quietAction } fr
 // done, like any step). A report that was not saved comes back in its field, or, where the
 // step can no longer be marked, to copy (`kept`, lib/kept.ts). A task's page has its
 // discussion for whoever opens its project's channel (data/messages.ts, `getDiscussion`),
-// which `discussion` opens and `edit` has a message of open to edit; `now` is the moment the
-// page was asked for, before anything was read, from which its signal asks what changed; `back`:
-// the conversation a task's page was opened from, which its way back leads to.
+// which `discussion` opens, `replies` shows from where "Show earlier replies" led, and `edit`
+// has a message of open to edit; `now` is the moment the page was asked for, before anything was
+// read, from which its signal asks what changed; `back`: the conversation a task's page was
+// opened from, which its way back leads to.
 export async function StepView({
   person,
   project,
@@ -46,6 +47,7 @@ export async function StepView({
   kept,
   now = new Date(),
   discussion = false,
+  replies = null,
   edit = null,
   back = null,
   taken = false,
@@ -58,6 +60,7 @@ export async function StepView({
   kept?: Kept | null
   now?: Date
   discussion?: boolean
+  replies?: string | null
   edit?: string | null
   back?: string | null
   /** The person has just taken the task (`?taken=1`). */
@@ -66,7 +69,8 @@ export async function StepView({
   const index = /^[1-9]\d{0,3}$/.test(number) ? Number(number) - 1 : -1
   const task = project.kind === 'collab' ? project.tasks[index] : null
   if (task) {
-    const talk = project.template ? null : await getDiscussion(person, task.id)
+    const talk = project.template ? null : await getDiscussion(person, task.id, replies)
+    const page = `${stepPath(project, index + 1)}?discussion`
     return (
       <TaskView
         person={person}
@@ -80,7 +84,8 @@ export async function StepView({
             talk,
             now,
             zone: await zoneOf(person),
-            here: `${stepPath(project, index + 1)}?discussion`,
+            here: replies ? repliesPath(page, replies) : page,
+            earlier: (id: string) => repliesPath(page, id),
             open: discussion,
             edit,
           }

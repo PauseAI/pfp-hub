@@ -21,6 +21,7 @@ const NOTICE: Record<Refusal, string> = {
   ended: 'Not saved: this project has ended.',
   gone: 'Not saved: you can no longer write here.',
   minute: 'Not saved: too many messages in a minute. Try again in a moment.',
+  day: 'Not saved: too much written today. Try again tomorrow.',
   long: `Not saved: longer than ${LONGEST.toLocaleString('en-US')} characters.`,
   failed: 'Not saved: the hub couldn’t be reached. Try again.',
 }

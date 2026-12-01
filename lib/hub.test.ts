@@ -585,4 +585,18 @@ describe('the email of a team’s new project to its members (rule 65; since 202
     await tellTeam({ project, team: 'Comms team', to: people.map(toOf) }, 0)
     expect(outbox.map(({ to }) => to)).toEqual(['one@example.com', 'three@example.com'])
   })
+
+  it('says a name to its first 100 characters, which no form limits (the item of a limit by the day)', async () => {
+    const one = await createPerson({ email: 'one@example.com' })
+    const long = (name: string) => `${name}${'x'.repeat(1_000)}`
+    const cut = (name: string) => `${long(name).slice(0, 100)}…`
+    await tellTeam(
+      { project: { ...project, name: long('Press kit ') }, team: long('Comms '), to: [toOf(one)] },
+      0,
+    )
+    const [email] = outbox
+    expect(email.subject).toBe(`New project in ${cut('Comms ')}: ${cut('Press kit ')}`)
+    expect(email.text).toContain(`${cut('Press kit ')} is a new project in ${cut('Comms ')}.`)
+    expect(email.text).not.toContain('x'.repeat(100))
+  })
 })

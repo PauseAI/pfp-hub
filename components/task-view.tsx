@@ -67,6 +67,7 @@ type DiscussionOnPage = {
   now: Date
   zone: string
   here: string
+  earlier: (replyId: string) => string
   open: boolean
   edit: string | null
 }
@@ -274,6 +275,7 @@ export function TaskView({
           now={discussion.now}
           zone={discussion.zone}
           here={discussion.here}
+          earlier={discussion.earlier}
           open={discussion.open}
           edit={discussion.edit}
         />
