@@ -459,15 +459,15 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     },
     // The hub's line of a task done, of their own task, which they mark done below.
     noteDone: (person) => noteDone(person, ownTaskId),
-    // What is done to a message (rule 58): their own in their DM, and the member's in the channel
-    // of the group they lead, which they would delete.
+    // What is done to a message (rule 58): their own in their DM, which they would edit and
+    // delete, and the member's in the channel of the group they lead, which they would react to.
     editMessage: async (person) => {
       const theirs = await prisma.message.findFirstOrThrow({ where: { text: 'From me' } })
       return editMessage(person, theirs.id, 'Mine')
     },
     deleteMessage: async (person) => {
-      const written = await prisma.message.findFirstOrThrow({ where: { text: 'Written' } })
-      return deleteMessage(person, written.id)
+      const theirs = await prisma.message.findFirstOrThrow({ where: { text: 'From me' } })
+      return deleteMessage(person, theirs.id)
     },
     react: async (person) => {
       const written = await prisma.message.findFirstOrThrow({ where: { text: 'Written' } })

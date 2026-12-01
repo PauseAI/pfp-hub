@@ -2603,8 +2603,8 @@ def doings(browser, width, options, shots, errors, emails):
     """What is done to a message (the vault's project ",implement messaging in the hub", M 9, 10, 22; rules 58 to 60;
     the prototype's screens 5, 6, 10, 11, 12, 15 and 26), on the seed as `threads` left it: mentions, with the
     suggestions after an @ and `@channel` for whoever manages the group; reactions, from the picker and the menu; the
-    menu as a member, a lead and an admin have it; an edit; deleting one's own message and, managing the group,
-    anybody's; a DM's card, in the seed and from the address that "Ask a question" opens; and the same without
+    menu as a member, a lead and an admin have it; an edit; deleting one's own message, and nobody else's, also
+    managing the group; a DM's card, in the seed and from the address that "Ask a question" opens; and the same without
     scripts."""
     desktop = width == "desktop"
     movie = CHANNELS["movie-night"]
@@ -2643,8 +2643,9 @@ def doings(browser, width, options, shots, errors, emails):
     expect(notes.get_by_role("link", name="docs.google.com/…")).to_have_attribute("target", "_blank")
     laura.goto(movie)
 
-    # Hannah, a member: the mention, her menu on somebody else's message, with the six reactions and "Message", and no
-    # Edit or Delete (the prototype's screen 5); a reaction from it, which stands below the message with the others.
+    # Hannah, a member: the mention, her menu on somebody else's message, with the six reactions, and no Edit or Delete
+    # (the prototype's screen 5), nor "Message", which Laura's profile has; a reaction from it, which stands below the
+    # message with the others.
     hannah = Walk(browser, width, options, shots, errors)
     hannah.sign_in(emails["month-end"])
     hannah.goto(movie)
@@ -2652,10 +2653,9 @@ def doings(browser, width, options, shots, errors, emails):
     expect(asked.get_by_test_id("mention")).to_have_text(["@Hannah"])
     menu = in_menu(hannah, asked)
     expect(menu.get_by_test_id("quick-reaction")).to_have_count(6)
-    expect(menu.get_by_test_id("message-author")).to_have_text("Message Laura")
-    expect(menu.get_by_test_id("message-author")).to_have_attribute("href", DMS["laura"])
     expect(menu.get_by_test_id("edit")).to_have_count(0)
     expect(menu.get_by_test_id("delete")).to_have_count(0)
+    expect(menu).not_to_contain_text("Message")
     hannah.shot("month-end-messages-menu")
     menu.get_by_test_id("quick-reaction").filter(has_text="👍").click()
     expect(menu).to_be_hidden()
@@ -2691,7 +2691,6 @@ def doings(browser, width, options, shots, errors, emails):
     hannah.tid("send").click()
     mine = hannah.tid("message").filter(has_text="I have one from the move")
     menu = in_menu(hannah, mine)
-    expect(menu.get_by_test_id("message-author")).to_have_count(0)
     menu.get_by_test_id("edit").click()
     expect(hannah.page).to_have_url(re.compile(r"\?edit="))
     field = mine.get_by_test_id("edit-text")
@@ -2714,16 +2713,18 @@ def doings(browser, width, options, shots, errors, emails):
     in_menu(hannah, typo).get_by_test_id("delete").click()
     expect(typo).to_have_count(0)
 
-    # Laura manages the channel: Delete on anybody's message there (the prototype's screen 12; M 4.3), and no Edit.
+    # Laura manages the channel, and deletes nobody's message there all the same (rule 58): no Delete, and no Edit, on
+    # Hannah's. Hannah deletes it, and it leaves Laura's page by itself (M 24).
     laura.goto(movie)
     theirs = laura.tid("message").filter(has_text="I have one from the move")
     menu = in_menu(laura, theirs)
-    expect(menu.get_by_test_id("delete")).to_have_text("Delete")
+    expect(menu.get_by_test_id("quick-reaction")).to_have_count(6)
+    expect(menu.get_by_test_id("delete")).to_have_count(0)
     expect(menu.get_by_test_id("edit")).to_have_count(0)
-    laura.shot("active-messages-delete-any")
-    menu.get_by_test_id("delete").click()
-    expect(theirs).to_have_count(0)
-    expect(hannah.tid("message").filter(has_text="I have one from the move")).to_have_count(0, timeout=10_000)
+    laura.page.keyboard.press("Escape")
+    in_menu(hannah, mine).get_by_test_id("delete").click()
+    expect(mine).to_have_count(0)
+    expect(theirs).to_have_count(0, timeout=10_000)
 
     # A DM's card (M 10): Isaac's question about Movie night, from its "Ask a question" (the prototype's screen 11), and
     # Renee's answer to Hannah's question, with what she had asked (screen 27).
@@ -2759,8 +2760,8 @@ def doings(browser, width, options, shots, errors, emails):
     marcus.close()
     laura.close()
 
-    # Renee, an admin, manages Meet your representative without being in it (M 2.8): her `@channel` there, and Delete
-    # on anybody's message, as on her own.
+    # Renee, an admin, manages Meet your representative without being in it (M 2.8): her `@channel` there, and her menu
+    # on somebody else's message, with the reactions and without Delete (rule 58).
     renee = Walk(browser, width, options, shots, errors)
     renee.sign_in(emails["admin"])
     renee.goto(CHANNELS["meet-your-representative"])
@@ -2769,8 +2770,8 @@ def doings(browser, width, options, shots, errors, emails):
     expect(handout.get_by_test_id("reaction")).to_have_text(["👍 3"])
     darnell = renee.tid("message").filter(has_text="I called on day eight")
     menu = in_menu(renee, darnell)
-    expect(menu.get_by_test_id("delete")).to_be_visible()
-    expect(menu.get_by_test_id("message-author")).to_have_text("Message Darnell")
+    expect(menu.get_by_test_id("quick-reaction")).to_have_count(6)
+    expect(menu.get_by_test_id("delete")).to_have_count(0)
     renee.page.keyboard.press("Escape")
     expect(darnell.get_by_test_id("menu")).to_be_hidden()
     renee.close()

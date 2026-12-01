@@ -87,16 +87,13 @@ export type Open =
 
 /**
  * What the reader may do to the messages of a pane (rule 58; the prototype's Spec 10 and 13),
- * besides what it says of each: react, and edit their own, where they write (`writes`); delete
- * their own, and any where they manage the channel's group (`manages`); and, in a channel
- * (`dm` false), write to a message's author. `me`: the reader; `here`: the page's address, where
- * a form leads back to without scripts; `editing`: the message the page has open to edit.
+ * besides what it says of each: react, and edit their own, where they write (`writes`); and
+ * delete their own. `me`: the reader; `here`: the page's address, where a form leads back to
+ * without scripts; `editing`: the message the page has open to edit.
  */
 type Acts = {
   me: string
   writes: boolean
-  manages: boolean
-  dm: boolean
   here: string
   editing: string | null
 }
@@ -878,14 +875,7 @@ function DmPane({
 }) {
   const { other, offered } = dm
   const path = dmPath(other.id)
-  const acts: Acts = {
-    me: person.id,
-    writes: dm.writes,
-    manages: false,
-    dm: true,
-    here,
-    editing: edit,
-  }
+  const acts: Acts = { me: person.id, writes: dm.writes, here, editing: edit }
   return (
     <Conversation readUpTo={dm.readUpTo?.getTime() ?? null} newest={dm.messages.at(-1)?.id ?? null}>
       <PaneHead>
@@ -1329,19 +1319,12 @@ function HubLineItem({
 
 /** What the reader may do in a channel's panes (rule 58): where it runs they write there. */
 function actsOf(
-  channel: Pick<ChannelPage, 'ended' | 'manages'>,
+  channel: Pick<ChannelPage, 'ended'>,
   person: Person,
   here: string,
   edit: string | null,
 ): Acts {
-  return {
-    me: person.id,
-    writes: !channel.ended,
-    manages: channel.manages,
-    dm: false,
-    here,
-    editing: edit,
-  }
+  return { me: person.id, writes: !channel.ended, here, editing: edit }
 }
 
 /**
@@ -1596,9 +1579,9 @@ function Reactions({ message, acts }: { message: ShownMessage; acts: Acts }) {
  * reader writes, with scripts, on a laptop; "Reply" in a channel's pane; and ⋯, its menu, where
  * it holds something for the reader (the prototype's Uncertain choice 18; screens 5 and 12): the
  * six reactions and "More reactions", where they write; Edit, of their own, where they write;
- * Delete, of their own, and of anybody's in a channel whose group they manage (M 4.3), also in a
- * project that has ended (M 4.5); and "Message" with the author's first name, of somebody else's
- * in a channel, where a DM with them is offered (rule 57). A message deleted has its Reply alone.
+ * and Delete, of their own alone, also in a project that has ended (M 4.3, 4.5). Who wrote it
+ * is written to from their profile, which their name opens (Simon, 2026-12-01: no "Message" and
+ * their name here). A message deleted has its Reply alone.
  */
 function MessageActions({
   message,
@@ -1613,9 +1596,7 @@ function MessageActions({
   const own = author !== null && author.id === acts.me
   const reacts = author !== null && acts.writes
   const edits = own && acts.writes
-  const deletes = own || (author !== null && acts.manages && !acts.dm)
-  const writesTo = author !== null && !own && !acts.dm && author.messaging
-  const menu = reacts || edits || deletes || writesTo
+  const menu = reacts || own
   if (!thread && !reacts && !menu) return null
   const mine = message.reactions.filter(({ mine }) => mine).map(({ emoji }) => emoji)
   return (
@@ -1673,7 +1654,7 @@ function MessageActions({
               <Icon name="pencil" className="text-blue" /> Edit
             </Link>
           )}
-          {deletes && (
+          {own && (
             <form action={remove} data-testid="delete-form">
               <input type="hidden" name="message" value={message.id} />
               <input type="hidden" name="back" value={acts.here} />
@@ -1681,16 +1662,6 @@ function MessageActions({
                 <Icon name="trash" /> Delete
               </button>
             </form>
-          )}
-          {writesTo && (
-            <Link
-              href={dmPath(author.id)}
-              prefetch={false}
-              className={MENU_ITEM}
-              data-testid="message-author"
-            >
-              <Icon name="message" className="text-blue" /> Message {firstNameOf(author.name)}
-            </Link>
           )}
         </MessageMenu>
       )}

@@ -391,9 +391,10 @@ import type { Person } from './people'
  *     too, from history as well (20; M 6).
  * 58. What is done to a message (the prototype's Spec 10 and 13; M 2.5, 4.3, 4.5): its author
  *     edits it where they write (56, 57), which marks it edited and mentions nobody anew, and
- *     deletes it where they read it; whoever manages a channel's group (5, 29, 39) deletes any
- *     message there, also without being in it, and edits nobody's; in a project that has ended
- *     a message is deleted and nothing else. Whoever writes in a conversation reacts to its
+ *     deletes it where they read it; nobody else edits or deletes it, whoever manages the
+ *     channel's group and an admin neither (since 2026-12-01): whoever administers the hub
+ *     takes a message out with a command; in a project that has ended a message is deleted and
+ *     nothing else. Whoever writes in a conversation reacts to its
  *     messages with the standard emoji, once each. A thread's first message that has replies
  *     leaves "Message deleted", with its replies; the hub's own lines are nobody's to change.
  * 59. A mention is of one person in the channel (M 9, 4.1), but its writer: picked from what the

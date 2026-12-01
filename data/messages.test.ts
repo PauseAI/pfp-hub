@@ -58,6 +58,7 @@ import {
   sendMessage,
   setEmailSetting,
   takeEmail,
+  takeOutMessage,
   weeklyUse,
   type ConversationList,
 } from './messages'
@@ -330,7 +331,6 @@ describe('rule 56: a team and a project have a channel, for whoever is in it or 
       id: member.id,
       name: 'Member',
       inHub: true,
-      messaging: true,
     })
     expect(Date.now() - channel.messages[2].at.getTime()).toBeLessThan(5000)
     expect((await getChannel(member, project.id))?.team).toBe(false)
@@ -602,6 +602,9 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
       countUnread: (person, id) => countUnread(person, id),
       // The count of M 32.5: numbers alone.
       weeklyUse: () => weeklyUse(),
+      // The command that takes a message out (rule 58), which no signed-in person runs and which
+      // says nothing of a message's words; here as a dry run, which takes nothing out.
+      takeOutMessage: (_, id) => takeOutMessage(id, true),
       // That an admin answered a piece of feedback in a DM, who and when (rule 18), is all that
       // anybody else has of a DM: data/rules.test.ts holds that it says nothing of what was written.
       feedbackAnswers: (person, id) => feedbackAnswers(person, [id]),
@@ -1642,12 +1645,12 @@ async function sent(
 const shown = async (person: Person, groupId: string, id: string) =>
   (await getChannel(person, groupId))?.messages.find((message) => message.id === id) ?? null
 
-describe('rule 58: a message is edited by its author, deleted by its author and whoever manages the channel, and reacted to', () => {
+describe('rule 58: a message is edited and deleted by its author alone, and reacted to', () => {
   it('lets its author edit it where they write, as "(edited)", and nobody else; the same text or none changes nothing', async () => {
     const id = await sent(member, team.id, 'Thursday at 7')
     expect(await editMessage(member, id, 'Thursday at 7:30')).toBe('edited')
     expect(await shown(lead, team.id, id)).toMatchObject({ text: 'Thursday at 7:30', edited: true })
-    // Whoever manages the channel deletes, and edits nothing of anybody's (M 4.3).
+    // Whoever manages the channel edits nothing of anybody's (M 4.3).
     for (const person of [lead, creator, admin, stranger]) {
       expect(await editMessage(person, id, 'Changed'), person.name).toBeNull()
     }
@@ -1672,24 +1675,34 @@ describe('rule 58: a message is edited by its author, deleted by its author and 
     expect(said.map(({ text }) => text)).toEqual(['Thursday at 7', 'To you'])
   })
 
-  it('lets its author delete it, and whoever manages the channel’s group anybody’s there, also in a project that has ended', async () => {
+  it('lets its author delete it, also in a project that has ended, and nobody else, whoever manages the group and an admin neither', async () => {
     const mine = await sent(member, team.id, 'Mine')
     const theirs = await sent(creator, team.id, 'Theirs')
     const lead_s = await sent(lead, team.id, 'The lead’s')
-    // A member deletes their own and nobody else's; the lead manages the team, and an admin
-    // every group, without being in it (M 2.8).
-    expect(await deleteMessage(member, lead_s)).toBe(false)
-    expect(await deleteMessage(stranger, mine)).toBe(false)
+    // Nobody but its author (Simon, 2026-12-01): not the team's lead, who manages it, nor an
+    // admin, who manages every group, nor a member.
+    for (const [person, id] of [
+      [member, lead_s],
+      [stranger, mine],
+      [lead, theirs],
+      [admin, lead_s],
+      [admin, mine],
+    ] as const) {
+      expect(await deleteMessage(person, id), person.name).toBe(false)
+    }
+    expect(await texts(member, team.id)).toEqual(['Mine', 'Theirs', 'The lead’s'])
     expect(await deleteMessage(member, mine)).toBe(true)
-    expect(await deleteMessage(lead, theirs)).toBe(true)
-    expect(await deleteMessage(admin, lead_s)).toBe(true)
-    expect(await texts(member, team.id)).toEqual([])
-    // A project's manager and its team's lead, who is not in it, in a project that has ended.
+    expect(await deleteMessage(lead, lead_s)).toBe(true)
+    expect(await texts(member, team.id)).toEqual(['Theirs'])
+    // In a project that has ended, its author's still, and neither its manager's nor its team's
+    // lead's.
     const ended = await sent(member, project.id, 'In the project')
     const other = await sent(creator, project.id, 'By its creator')
     await endProject(creator, project.slug, 'done')
-    expect(await deleteMessage(manager, ended)).toBe(true)
-    expect(await deleteMessage(lead, other)).toBe(true)
+    expect(await deleteMessage(manager, ended)).toBe(false)
+    expect(await deleteMessage(lead, other)).toBe(false)
+    expect(await deleteMessage(member, ended)).toBe(true)
+    expect(await deleteMessage(creator, other)).toBe(true)
     expect(await texts(member, project.id)).toEqual([])
     // A DM: its author's alone, also once the other has no messaging.
     expect(await sendDm(member, stranger.id, 'Between us')).toBe('sent')
@@ -1749,6 +1762,36 @@ describe('rule 58: a message is edited by its author, deleted by its author and 
       SELECT before->>'text' AS text FROM history WHERE table_name = 'messages' AND op = 'DELETE'
       ORDER BY id`
     expect(removed.map(({ text }) => text)).toContain('Who brings snacks?')
+  })
+
+  it('is taken out by whoever administers the hub, any message by its id, a channel’s or a DM’s, as its author’s Delete takes it', async () => {
+    const first = await sent(member, team.id, 'Reported')
+    await sent(lead, team.id, 'An answer', { thread: first })
+    const plain = await sent(creator, team.id, 'Asked to go')
+    expect(await sendDm(member, stranger.id, 'Between us')).toBe('sent')
+    const [dm] = await prisma.message.findMany({ where: { text: 'Between us' } })
+    // What it is, without its words; a dry run deletes nothing.
+    expect(await takeOutMessage(first, true)).toEqual({
+      channel: 'Asheville',
+      author: { name: member.name, email: member.email },
+      at: expect.any(Date),
+      answered: true,
+    })
+    expect(await texts(lead, team.id)).toEqual(['Reported', 'Asked to go'])
+    // Answered, it leaves "Message deleted" with its replies (M 2.5); else it goes whole.
+    expect(await takeOutMessage(first)).toMatchObject({ answered: true })
+    expect(await shown(lead, team.id, first)).toMatchObject({ author: null, text: '' })
+    expect(await thread(lead, team.id, first)).toEqual(['An answer'])
+    expect(await takeOutMessage(plain)).toMatchObject({ channel: 'Asheville', answered: false })
+    expect(await takeOutMessage(dm.id)).toMatchObject({ channel: null, answered: false })
+    expect(await dmTexts(member, stranger)).toEqual([])
+    // Nothing of a message deleted already, of the hub's line, or of an id nobody has.
+    expect(await takeOutMessage(first)).toBeNull()
+    expect(await takeOutMessage(crypto.randomUUID())).toBeNull()
+    await noteSwitch()
+    await joinOpen(stranger, quest.slug)
+    const line = await prisma.message.findFirst({ where: { line: { not: null } } })
+    if (line) expect(await takeOutMessage(line.id)).toBeNull()
   })
 
   it('takes reactions of the standard emoji from whoever writes there, once each, which the message shows with who', async () => {
