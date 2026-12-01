@@ -234,6 +234,10 @@ export function FootLink({ href, testId, label }: { href: string; testId: string
   )
 }
 
+/** To how many people an action's emails go, from the query's `emailed`: 0 for anything else. */
+const emailedOf = (count: string | string[] | undefined) =>
+  typeof count === 'string' && /^[1-9]\d{0,5}$/.test(count) ? Number(count) : 0
+
 /**
  * After an admin's click that made a local group established (rule 64; since 2026-11-30): to
  * how many members within 40 miles its email goes, from the query's `emailed`, which its
@@ -246,7 +250,7 @@ export function EmailedNearby({
   count: string | string[] | undefined
   className?: string
 }) {
-  const emailed = typeof count === 'string' && /^[1-9]\d{0,5}$/.test(count) ? Number(count) : 0
+  const emailed = emailedOf(count)
   if (emailed === 0) return null
   return (
     <p
@@ -256,6 +260,33 @@ export function EmailedNearby({
     >
       Emailed {emailed} {emailed === 1 ? 'member' : 'members'} within {NEARBY_EMAIL_MILES} miles
       that the group is established.
+    </p>
+  )
+}
+
+/**
+ * After "Create project" made a team's project (rule 65; since 2026-12-01): to how many of the
+ * team's other members its email goes, from the query's `emailed`, which the action sets where
+ * that is any. Nothing for anything else.
+ */
+export function EmailedTeam({
+  count,
+  team,
+  className = '',
+}: {
+  count: string | string[] | undefined
+  team: string
+  className?: string
+}) {
+  const emailed = emailedOf(count)
+  if (emailed === 0) return null
+  return (
+    <p
+      role="status"
+      className={`border-l-4 border-ink pl-3 font-bold ${className}`}
+      data-testid="emailed-team"
+    >
+      Emailed {emailed} {emailed === 1 ? 'member' : 'members'} of {team} about the new project.
     </p>
   )
 }

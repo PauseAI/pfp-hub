@@ -661,7 +661,12 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
       resources: 'The script',
     } as const
     const made = await createTemplate(admin, PHONE_BANK)
-    expect(made).toEqual({ kind: 'quest', slug: 'phone-bank', template: true })
+    expect(made).toEqual({
+      id: expect.any(String),
+      kind: 'quest',
+      slug: 'phone-bank',
+      template: true,
+    })
     expect(
       await row({
         id: (await prisma.group.findUniqueOrThrow({ where: { slug: 'phone-bank' } })).id,

@@ -54,6 +54,9 @@ async function main() {
     const marcus = people.find(({ email }) => email === emailOf('marcus'))!
     const near = (await stopLinks({ person: marcus.id, lines: [], groups: true })).settings
     const groupsLink = near.slice(near.indexOf('/emails'))
+    // And of the email of a new project in a team of Hannah's (rule 65; since 2026-12-01).
+    const team = (await stopLinks({ person: hannah.id, lines: [], projects: true })).settings
+    const projectsLink = team.slice(team.indexOf('/emails'))
     const ruled = await Promise.all(
       people.map(async (person) => ({
         id: person.id,
@@ -65,7 +68,9 @@ async function main() {
         manages: (await prisma.group.count({ where: managedBy(person) })) > 0,
       })),
     )
-    console.log(JSON.stringify({ cast, channels, dms, emailLink, groupsLink, people: ruled }))
+    console.log(
+      JSON.stringify({ cast, channels, dms, emailLink, groupsLink, projectsLink, people: ruled }),
+    )
     return
   }
   console.log(`Seeded the invented world: ${Object.keys(PEOPLE).length} people.\n`)

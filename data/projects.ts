@@ -596,7 +596,7 @@ export async function listOwnTeams(person: Person): Promise<{ slug: string; name
 export async function createProject(
   person: Person,
   project: NewProject,
-): Promise<GroupPlace | null> {
+): Promise<(GroupPlace & { id: string }) | null> {
   if (!inHub(person)) return null
   const template = project.template
     ? await prisma.group.findFirst({
@@ -656,7 +656,7 @@ export async function createProject(
         requests:
           project.list && !team ? { create: { kind: 'listing', senderId: person.id } } : undefined,
       },
-      select: PLACE,
+      select: { ...PLACE, id: true },
     }),
   )
 }
@@ -673,8 +673,79 @@ function twinOf(person: Person, name: string, template: boolean) {
       template,
       createdAt: { gte: new Date(Date.now() - 60_000) },
     },
-    select: PLACE,
+    select: { ...PLACE, id: true },
   })
+}
+
+/** The email of a team's new project (rule 65): of the project, its team's name, and to whom. */
+export type TeamEmails = {
+  project: GroupPlace & { id: string; name: string }
+  team: string
+  to: { id: string; email: string }[]
+}
+
+/**
+ * Rule 65: claims, once ever, the email that a team has a new project, to whoever else is a
+ * member of the team and in the hub, but those who turned it off (`projectEmails`). "Create
+ * project" calls it right after `createProject`, as its creator, and sends them after its
+ * response. Null, claiming nothing, for anybody but its creator, for a project that is no
+ * team's or whose team is hidden (its members see nothing of it), that is hidden, a template or
+ * ended, and for one that was claimed before: the same form sent twice, and every team's
+ * project of before 2026-12-01, which the migration `team_project_emails` marked. A project's
+ * team never changes ("Share with" shows it, fixed), so once per project is once per team.
+ */
+export async function claimTeamEmails(
+  person: Person,
+  projectId: string,
+): Promise<TeamEmails | null> {
+  if (!inHub(person)) return null
+  const { count } = await prisma.group.updateMany({
+    where: {
+      id: projectId,
+      creatorId: person.id,
+      team: { is: { hidden: false } },
+      hidden: false,
+      template: false,
+      ended: null,
+      teamEmailed: false,
+    },
+    data: { teamEmailed: true },
+  })
+  if (count === 0) return null
+  const { team, ...project } = await prisma.group.findUniqueOrThrow({
+    where: { id: projectId },
+    select: { id: true, name: true, ...PLACE, team: { select: { id: true, name: true } } },
+  })
+  const to = await prisma.user.findMany({
+    where: {
+      ...IN_HUB,
+      id: { not: person.id },
+      projectEmails: true,
+      memberships: { some: { groupId: team!.id, status: 'member' } },
+    },
+    select: { id: true, email: true },
+    orderBy: { id: 'asc' },
+  })
+  return { project, team: team!.name, to }
+}
+
+/**
+ * Rule 65: whether the person is emailed when a team they are in gets a new project, for the
+ * page that such an email's link opens; null for whoever is not in the hub.
+ */
+export function projectEmailsOf(person: Person): boolean | null {
+  return inHub(person) ? person.projectEmails : null
+}
+
+/**
+ * Rule 65: sets whether the person is emailed when a team they are in gets a new project, as
+ * the page that such an email's link opens, and its one click, do for them. False, changing
+ * nothing, for whoever is not in the hub.
+ */
+export async function setProjectEmails(person: Person, on: boolean): Promise<boolean> {
+  if (!inHub(person)) return false
+  await prisma.user.update({ where: { id: person.id }, data: { projectEmails: on } })
+  return true
 }
 
 /**
@@ -701,7 +772,7 @@ export type NewTemplate = {
 export async function createTemplate(
   person: Person,
   template: NewTemplate,
-): Promise<GroupPlace | null> {
+): Promise<(GroupPlace & { id: string }) | null> {
   if (!isAdmin(person)) return null
   const { name, kind } = template
   const twin = await twinOf(person, name, true)
@@ -719,7 +790,7 @@ export async function createTemplate(
         hidden: true,
         creatorId: person.id,
       },
-      select: PLACE,
+      select: { ...PLACE, id: true },
     }),
   )
 }

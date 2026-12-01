@@ -32,6 +32,7 @@ import {
   Block,
   button,
   Crumb,
+  EmailedTeam,
   Folded,
   HiddenBadge,
   MetaItem,
@@ -54,8 +55,9 @@ import {
 // leads to its team, where it has one, and a template's to the templates on Resources, the tab
 // it stands under (since 2026-11-28: its pages are below /templates/).
 // Whoever manages it gets Manage beside it, with the number of applications that wait, and
-// while it runs "Add a step" or "Add a task" below the list (Spec 14.1). Nothing here asks who
-// the person is.
+// while it runs "Add a step" or "Add a task" below the list (Spec 14.1). Right after its
+// creator created it as a team's, it says how many of the team were emailed of it (rule 65;
+// since 2026-12-01). Nothing here asks who the person is.
 //
 // With messaging (the vault's project ",implement messaging in the hub", Spec 31.1 and 2.3;
 // its prototype's Spec 14 to 16, screens 16 and 17), from data/messages.ts: "Open channel"
@@ -68,6 +70,7 @@ export function ProjectView({
   person,
   project,
   discord,
+  emailed,
   messaging = null,
   talks = null,
 }: {
@@ -75,6 +78,8 @@ export function ProjectView({
   project: ProjectPage
   /** How "Connect Discord" ended, from the query. */
   discord?: string | string[]
+  /** To how many of its team's members creating it emailed it (rule 65), from the query. */
+  emailed?: string | string[]
   /** What the page offers of its channel (`groupMessaging`); none without messaging. */
   messaging?: GroupMessaging | null
   /** Of each task's discussion, by the task's id, how many messages (`listTaskTalks`). */
@@ -148,6 +153,7 @@ export function ProjectView({
             </MetaItem>
           )}
         </MetaList>
+        {project.team && <EmailedTeam count={emailed} team={project.team.name} className="mt-4" />}
         {project.listing && project.invites && (
           <p className="mt-4" data-testid="waits-for-approval">
             Until the core team approves it, only you and the people you invite see it.

@@ -510,6 +510,14 @@ describe('the switch to v2', () => {
     expect(await db.user.count({ where: { localGroupEmails: false } })).toBe(0)
   })
 
+  it('emails no team of a project that was its before 2026-12-01, and every team of the next ones', async () => {
+    // The vault's item "email members about new projects in the teams and groups they are part
+    // of" (`team_project_emails`).
+    const groups = await db.group.findMany({ select: { teamId: true, teamEmailed: true } })
+    for (const { teamId, teamEmailed } of groups) expect(teamEmailed).toBe(teamId !== null)
+    expect(await db.user.count({ where: { projectEmails: false } })).toBe(0)
+  })
+
   it('writes the welcome’s text for everyone: Matilda’s, which names no admin (2026-12-01)', () => {
     // The vault's item `make the hub's acceptance email a personal welcome from the admin who
     // accepted` (`shared_welcome`): Spec 12's text, word for word, her straight and curly quotes

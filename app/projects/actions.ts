@@ -20,7 +20,7 @@ import { listOwnCommunities } from '@/data/teams'
 import { COMMUNITY_QUESTION, notifyReviewers, readApplication } from '@/lib/applications'
 import { syncRolesLogged } from '@/lib/discord'
 import { forgetGroupInviteTo } from '@/lib/group-invite'
-import { tellAdminsOfRequest } from '@/lib/hub'
+import { emailTeam, tellAdminsOfRequest } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
 import { groupPath, managePath, START_A_GROUP_SLUG, stepPath } from '@/lib/links'
 import { readResult } from '@/lib/manage'
@@ -253,7 +253,9 @@ export async function tickTaskStepOf(
 
 /**
  * "Create project" (rule 33): the project exists, and its page opens. With "List it for
- * everyone" ticked the request waits, and the admins are told (Spec 19).
+ * everyone" ticked the request waits, and the admins are told (Spec 19). As a team's project,
+ * the team's other members are emailed of it (rule 65; since 2026-12-01), once, and the page
+ * says to how many.
  */
 export async function createProject(formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -265,8 +267,9 @@ export async function createProject(formData: FormData): Promise<void> {
     return sendBack(person, formData, ['The template or the team you picked is not yours to use.'])
   }
   if (read.list && !read.team) after(() => tellAdminsOfRequest('listing'))
+  const emailed = read.team ? await emailTeam(person, project.id) : 0
   revalidatePath('/', 'layout')
-  redirect(groupPath(project))
+  redirect(`${groupPath(project)}${emailed > 0 ? `?emailed=${emailed}` : ''}`)
 }
 
 /**
