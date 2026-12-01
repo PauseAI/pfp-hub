@@ -32,11 +32,13 @@ import {
   countHeardFrom,
   decideRequest,
   forgetRejected,
+  getSharedWelcome,
   listPastApplications,
   listRequests,
   monthOver,
   requestMembership,
-  setWelcomeText,
+  setOwnWelcome,
+  setSharedWelcome,
   takeOut,
   trialMonthOf,
 } from './hub'
@@ -335,7 +337,9 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     },
     listPastApplications: (person) => listPastApplications(person),
     countHeardFrom: (person) => countHeardFrom(person),
-    setWelcomeText: (person) => setWelcomeText(person, 'Mine'),
+    getSharedWelcome: (person) => getSharedWelcome(person),
+    setSharedWelcome: (person) => setSharedWelcome(person, 'Mine'),
+    setOwnWelcome: (person) => setOwnWelcome(person, 'Mine'),
     canTakeOut: (person) => canTakeOut(person, member.id),
     takeOut: (person) => takeOut(person, member.id),
     requestMembership: (person) => requestMembership(person),
@@ -545,6 +549,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       await prisma.announcement.create({
         data: { id: 1, text: 'For the hub', lastDay: new Date('2030-01-01') },
       })
+      await prisma.sharedWelcome.create({ data: { text: 'Welcome, from all of us.' } })
       // What messaging acts on: a message in the channel of the group they lead, and their DM
       // with a member of the hub, with a message of each of the two.
       await prisma.conversation.create({
@@ -854,21 +859,43 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
     expect(await listPastApplications(admin)).toEqual([])
   })
 
-  it('lets each admin save a welcome text of their own, which nobody else changes', async () => {
+  it('lets admins alone read and change the welcome’s text for everyone, slots and all', async () => {
+    const other = await createPerson({ name: 'Other admin', isAdmin: true })
+    // Before any is written (the migration `shared_welcome` writes the first): an empty one.
+    expect(await getSharedWelcome(admin)).toBe('')
+    for (const person of [lead, member, await fresh(applicant)]) {
+      expect(await getSharedWelcome(person)).toBeNull()
+      expect(await setSharedWelcome(person, 'Mine')).toBe(false)
+    }
+    expect(await prisma.sharedWelcome.count()).toBe(0)
+    expect(await setSharedWelcome(admin, 'Welcome, [a line about them].')).toBe(true)
+    // One text, which every admin reads and any admin changes.
+    expect(await getSharedWelcome(other)).toBe('Welcome, [a line about them].')
+    expect(await setSharedWelcome(other, 'Welcome!')).toBe(true)
+    expect(await getSharedWelcome(admin)).toBe('Welcome!')
+    expect(await prisma.sharedWelcome.findMany()).toEqual([{ id: 1, text: 'Welcome!' }])
+    // An admin outside the hub is none (rule 22).
+    await prisma.user.update({ where: { id: other.id }, data: { standing: 'signed_up' } })
+    expect(await getSharedWelcome(await fresh(other))).toBeNull()
+    expect(await setSharedWelcome(await fresh(other), 'Mine')).toBe(false)
+    expect(await getSharedWelcome(admin)).toBe('Welcome!')
+  })
+
+  it('lets each admin use a version of their own, which nobody else changes', async () => {
     const other = await createPerson({ name: 'Other admin', isAdmin: true })
     for (const person of [lead, member, await fresh(applicant)]) {
-      expect(await setWelcomeText(person, 'Mine')).toBe(false)
+      expect(await setOwnWelcome(person, 'Mine')).toBe(false)
     }
-    expect(await setWelcomeText(admin, 'I’m Admin, [your role].')).toBe(true)
+    expect(await setOwnWelcome(admin, 'I’m Admin, [your role].')).toBe(true)
     expect((await fresh(admin)).welcomeText).toBe('I’m Admin, [your role].')
     expect((await fresh(other)).welcomeText).toBeNull()
-    // Null takes them back to the standard text.
-    expect(await setWelcomeText(await fresh(admin), null)).toBe(true)
+    // Null turns it off: theirs is the text for everyone again.
+    expect(await setOwnWelcome(await fresh(admin), null)).toBe(true)
     expect((await fresh(admin)).welcomeText).toBeNull()
     // An admin no more as the statement runs: nothing changes.
     const stale = await fresh(other)
     await prisma.user.update({ where: { id: other.id }, data: { isAdmin: false } })
-    expect(await setWelcomeText(stale, 'Mine')).toBe(false)
+    expect(await setOwnWelcome(stale, 'Mine')).toBe(false)
     expect((await fresh(other)).welcomeText).toBeNull()
   })
 

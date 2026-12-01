@@ -25,16 +25,16 @@ export function sendsFrom(address: string): boolean {
 
 /**
  * From one of the core team, as an email that an admin writes in the hub comes (`senderOf` in
- * lib/admin-email.ts: the welcome of whoever they accepted, a reply to feedback): "Matilda from
- * People for a Pause", at their own address where the hub can send from it (`sendsFrom`; since
- * 2026-11-30, Simon's word in the vault's item `make the hub's acceptance email a personal
- * welcome from the admin who accepted`, Spec 7), else at the hub's. `name` is `greetingNameOf`
- * of their name; null: the hub's own `FROM`. `own` is the address they sign in with, which the
- * hub holds as `normalizeEmail` takes it: nothing a mail system reads as a list or a name.
+ * lib/admin-email.ts: the welcome of whoever they accepted, a reply to feedback): "People for a
+ * Pause", at their own address where the hub can send from it (`sendsFrom`; since 2026-11-30,
+ * Simon's word in the vault's item `make the hub's acceptance email a personal welcome from the
+ * admin who accepted`, Spec 7), else at the hub's, `FROM`. Until 2026-12-01 it named the admin by
+ * first name, "Matilda from People for a Pause", which Matilda's final text took out (Spec 14
+ * there). `own` is the address they sign in with, which the hub holds as `normalizeEmail` takes
+ * it: nothing a mail system reads as a list or a name.
  */
-export function fromOf(name: string | null, own: string): string {
-  if (!name) return FROM
-  return `${name} from People for a Pause <${sendsFrom(own) ? own : ADDRESS}>`
+export function fromOf(own: string): string {
+  return sendsFrom(own) ? `People for a Pause <${own}>` : FROM
 }
 
 export type OutgoingEmail = {

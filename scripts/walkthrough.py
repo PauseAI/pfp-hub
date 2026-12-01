@@ -288,14 +288,17 @@ EMAIL_LINK = {}
 # everyone reads their name whole (an admin's, a lead's), and whether they manage a group, and so read more of others'.
 NAMED = []
 
-# The standard text of the welcome that an admin's Accept of an application to the hub sends, with the seed's admin's
-# first name (the vault's item "make the hub's acceptance email a personal welcome from the admin who accepted", Spec 5).
-STANDARD_TEXT = re.compile(
-    r"^I’m Renee\. On behalf of the People for a Pause team, welcome\. .* Just reply to this email\. Our events are on our"
-    r" calendar: https://luma\.com/pfp\n\nI look forward to us playing our parts together to ensure humanity stays in"
-    r" control of AI\.\n\nRenee$",
+# The welcome's text for everyone, which an admin's Accept of an application to the hub loads, as the seed writes it
+# (the vault's item "make the hub's acceptance email a personal welcome from the admin who accepted", Spec 9 and 12):
+# Matilda's, with a slot, which names no admin; the hub adds the admin's first name on the line below it (Spec 11, 15).
+FOR_EVERYONE = re.compile(
+    r"^On behalf of the People for a Pause team, welcome\. We’re glad to have you onboard\. \[A sentence about something"
+    r" they wrote in their application\.\]\n\n.* Our events are on our calendar: https://www\.luma\.com/pfp\n\n.*"
+    r"\n\nSpeak soon,$",
     re.S,
 )
+# The welcome's subject (Spec 13 there).
+WELCOME_SUBJECT = "You’re now a member of People for a Pause. Ready to get started?"
 
 # What `/` shows to each state that the way in has something for: the test id that has to be there.
 WAY_IN = {
@@ -1617,15 +1620,16 @@ def manage_checks(w, state, path):
         # The applications to lead a local group stand in their own part, the other vacancy's with the rest.
         expect(w.tid("waiting-in")).to_have_count(4)
         expect(w.tid("group-applications")).not_to_contain_text("Lead a local group")
-        # The vault's item "make the hub's acceptance email a personal welcome from the admin who accepted", Spec 2 and
-        # 4: an application to the hub's Accept opens the page of the welcome it sends, its Reject is one click, and
-        # beside the title is the way to one's own text of the welcome.
+        # The vault's item "make the hub's acceptance email a personal welcome from the admin who accepted", Spec 2, 9
+        # and 10: an application to the hub's Accept opens the page of the welcome it sends, its Reject is one click,
+        # and beside the title is the way to the welcome's texts.
         hub = w.tid("hub-application")
         expect(hub.get_by_test_id("accept")).to_have_attribute("href", re.compile(r"^/applications/accept\?id="))
         expect(hub.get_by_test_id("accept-form")).to_have_count(0)
         expect(hub.get_by_test_id("reject-form")).to_have_count(1)
         expect(w.tid("member-request").get_by_test_id("accept-form")).to_have_count(1)
-        expect(w.tid("own-welcome")).to_have_attribute("href", "/applications/welcome")
+        expect(w.tid("welcome-email")).to_have_attribute("href", "/applications/welcome")
+        expect(w.tid("welcome-email")).to_have_text("Welcome email")
         expect(w.tid("heard-about-us")).to_have_attribute("href", "/applications/heard")
         expect(w.tid("application-form")).to_have_attribute("href", "/apply")
     if state == "admin" and path == "/applications/heard":
@@ -1655,17 +1659,22 @@ def manage_checks(w, state, path):
         expect(victor).to_have_attribute("href", re.compile(r"^/people/[\w-]+$"))
         expect(other).to_contain_text("applied")
     if state == "admin" and path == "/applications/welcome":
-        # Spec 4 and 5 there: her own text in one field, the standard text with her first name until she saves one, as
-        # the email goes: from her, replies to her, its subject, the hub's greeting above the field, which is no part
-        # of the text, and below it the button and the line on the trial month.
-        expect(w.tid("email-from")).to_have_text("Renee from People for a Pause <hello@peopleforapause.org>")
+        # Spec 9 to 15 there: the text for everyone in one field, as the email goes: from People for a Pause, replies to
+        # her, its subject, the hub's greeting above the field and her first name below it, which are no part of the
+        # text, and below them the button and the line on the trial month; her own version off, as by default.
+        expect(w.tid("page-head").locator("h1")).to_have_text("Welcome email")
+        expect(w.tid("email-from")).to_have_text("People for a Pause <hello@peopleforapause.org>")
         expect(w.tid("email-reply-to")).to_have_text("renee@seed.example")
-        expect(w.tid("email-subject")).to_have_text("Your application was accepted")
-        expect(w.tid("greeting")).to_have_text("Hi <first name>,")
-        expect(w.tid("email-text")).to_have_value(STANDARD_TEXT)
+        expect(w.tid("email-subject")).to_have_text(WELCOME_SUBJECT)
+        shared = w.tid("welcome-shared")
+        expect(shared.locator("legend")).to_have_text("Text for everyone")
+        expect(shared.get_by_test_id("greeting")).to_have_text("Hi <first name>,")
+        expect(shared.get_by_test_id("email-text")).to_have_value(FOR_EVERYONE)
+        expect(shared.get_by_test_id("signed")).to_have_text("Renee")
+        expect(w.tid("welcome-own")).to_have_count(0)
+        expect(w.tid("own-on")).to_have_text("Use your own version")
         expect(w.tid("email-button")).to_have_text("Open the volunteer hub")
         expect(w.tid("trial-line")).to_have_text(re.compile("^You start as a trial member, and after your first month"))
-        expect(w.tid("standard-text")).to_have_count(0)
     if state == "admin" and path == "/applications/past":
         # Spec 19: the past applications to the hub, newest first, to read: what was decided, when, by whom.
         expect(w.tid("past-application").first).to_be_visible()
@@ -3390,21 +3399,34 @@ def story(browser, width, options, shots, errors, emails):
     waiting.close()
 
     # An admin reads it with all it says, and accepts it with her own welcome (the vault's item "make the hub's
-    # acceptance email a personal welcome from the admin who accepted", Spec 2 to 4): she saves her text, with a slot
-    # for what differs per applicant, which Accept then loads below the greeting, and which "Accept and send" refuses
+    # acceptance email a personal welcome from the admin who accepted", Spec 2, 3 and 9 to 15): she changes the text
+    # for everyone, then turns her own version on, a copy of it, and saves it with a slot for what differs per
+    # applicant, which Accept then loads between the greeting and her first name, and which "Accept and send" refuses
     # until it is filled in; then Olivia is a trial member, with the tabs.
     admin = walk("admin")
     admin.goto("/applications")
-    admin.tid("own-welcome").click()
+    admin.tid("welcome-email").click()
     expect(admin.page).to_have_url(URL + "/applications/welcome")
-    text = admin.tid("email-text")
-    expect(text).to_have_value(STANDARD_TEXT)
-    own = "I’m Renee, the organizing director. [A line about their application]\n\nJust reply to this email.\n\nRenee"
+    shared = admin.tid("welcome-shared").get_by_test_id("email-text")
+    expect(shared).to_have_value(FOR_EVERYONE)
+    everyone = shared.input_value().replace("Speak soon,", "See you soon,")
+    shared.fill(everyone)
+    admin.tid("save").click()
+    expect(admin.tid("saved")).to_be_visible()
+    expect(shared).to_have_value(everyone)
+    admin.tid("own-on").click()
+    text = admin.tid("welcome-own").get_by_test_id("email-text")
+    expect(text).to_have_value(everyone)
+    expect(admin.tid("welcome-own").get_by_test_id("greeting")).to_have_text("Hi <first name>,")
+    expect(admin.tid("welcome-own").get_by_test_id("signed")).to_have_text("Renee")
+    expect(admin.tid("own-on")).to_have_count(0)
+    own = "I’m Renee, the organizing director. [A line about their application]\n\nJust reply to this email."
     text.fill(own)
     admin.tid("save").click()
     expect(admin.tid("saved")).to_be_visible()
     expect(text).to_have_value(own)
-    expect(admin.tid("standard-text")).to_be_visible()
+    expect(shared).to_have_value(everyone)
+    expect(admin.tid("own-off")).to_have_text("Use the text for everyone")
     admin.shot("story-admin-own-welcome")
     admin.tid("back").click()
     application = admin.tid("hub-application").filter(has_text="Olivia Hartman")
@@ -3417,28 +3439,31 @@ def story(browser, width, options, shots, errors, emails):
     expect(admin.tid("page-head")).to_contain_text("Accept Olivia Hartman")
     expect(admin.tid("applicant")).to_contain_text("olivia@seed.example")
     expect(admin.tid("answers")).to_contain_text("The march in Tulsa")
-    expect(admin.tid("email-from")).to_have_text("Renee from People for a Pause <hello@peopleforapause.org>")
+    expect(admin.tid("email-from")).to_have_text("People for a Pause <hello@peopleforapause.org>")
     expect(admin.tid("email-reply-to")).to_have_text("renee@seed.example")
-    expect(text).to_have_value(f"Hi Olivia,\n\n{own}")
+    expect(admin.tid("email-subject")).to_have_text(WELCOME_SUBJECT)
+    text = admin.tid("email-text")
+    expect(text).to_have_value(f"Hi Olivia,\n\n{own}\nRenee")
     expect(admin.tid("email-button")).to_have_text("Open the volunteer hub")
     admin.shot("story-admin-accept")
     admin.tid("accept-and-send").click()
     expect(admin.tid("refused")).to_have_text("A slot is left to fill in or delete: [A line about their application].")
-    expect(text).to_have_value(f"Hi Olivia,\n\n{own}")
+    expect(text).to_have_value(f"Hi Olivia,\n\n{own}\nRenee")
     expect(admin.tid("hub-application")).to_have_count(0)
     admin.shot("story-admin-accept-slot-left")
     filled = own.replace("[A line about their application]", "A music teacher who marched in Tulsa: welcome!")
-    text.fill(f"Hi Olivia,\n\n{filled}")
+    text.fill(f"Hi Olivia,\n\n{filled}\nRenee")
     admin.tid("accept-and-send").click()
     expect(admin.page).to_have_url(URL + "/applications")
     expect(admin.tid("hub-application").filter(has_text="Olivia Hartman")).to_have_count(0)
-    # Her own text stays hers until she takes the standard one back, which her next Accept loads.
+    # Her own version stays hers until she turns it off, and the text for everyone is hers again.
     admin.goto("/applications/welcome")
-    expect(text).to_have_value(own)
-    admin.tid("standard-text").click()
+    expect(admin.tid("welcome-own").get_by_test_id("email-text")).to_have_value(own)
+    admin.tid("own-off").click()
     expect(admin.tid("saved")).to_be_visible()
-    expect(text).to_have_value(STANDARD_TEXT)
-    expect(admin.tid("standard-text")).to_have_count(0)
+    expect(admin.tid("welcome-own")).to_have_count(0)
+    expect(admin.tid("welcome-shared").get_by_test_id("email-text")).to_have_value(everyone)
+    expect(admin.tid("own-on")).to_be_visible()
     admin.goto("/applications")
     # Decided, it leaves the list for the past applications, newest first; nothing there undoes it (Spec 19).
     admin.tid("past-applications").click()
@@ -3579,7 +3604,7 @@ def story(browser, width, options, shots, errors, emails):
     expect(admin.page).to_have_url(re.compile(r"/feedback/reply\?id="))
     expect(admin.tid("page-head")).to_contain_text("Reply to Theo Lindgren")
     expect(admin.tid("feedback-written")).to_have_text(sent)
-    expect(admin.tid("email-from")).to_have_text("Renee from People for a Pause <hello@peopleforapause.org>")
+    expect(admin.tid("email-from")).to_have_text("People for a Pause <hello@peopleforapause.org>")
     expect(admin.tid("email-subject")).to_have_text("Your feedback on the volunteer hub")
     expect(admin.tid("email-adds")).to_have_count(0)
     reply = admin.tid("email-text")

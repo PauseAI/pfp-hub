@@ -5,10 +5,10 @@ import { FormActions, FormCard, NotSaved, TextArea } from '@/components/form'
 import { HubAnswers, WelcomeAdds } from '@/components/hub-application'
 import { HubFrame } from '@/components/hub-frame'
 import { button, Crumb, PageHead, quietAction } from '@/components/ui'
-import { listRequests } from '@/data/hub'
-import { hubAcceptedSubject, welcomeText } from '@/emails/hub'
-import { greetingOf, senderOf } from '@/lib/admin-email'
-import { dayOf, greetingNameOf } from '@/lib/format'
+import { getSharedWelcome, listRequests } from '@/data/hub'
+import { hubAcceptedSubject } from '@/emails/hub'
+import { senderOf, welcomeDraft } from '@/lib/admin-email'
+import { dayOf } from '@/lib/format'
 import { keptFor } from '@/lib/kept'
 import { requireInHub } from '@/lib/session'
 import { stateName } from '@/lib/zip'
@@ -18,13 +18,14 @@ import { acceptAndSend } from '../actions'
 // acceptance email a personal welcome from the admin who accepted`, Spec 2), for admins: the
 // application with all it says, and the welcome that "Accept and send" sends with the
 // acceptance, as it will go (`EmailDraft`): from the admin, replies to them, its subject; the
-// text in one field, the hub's greeting with the applicant's first name and below it the admin's
-// own text, or the standard one with their first name (Spec 4, 5); and below the field what the
-// hub adds. Cancel leads back to the list. A form that was not sent comes back as it was typed
-// (`?kept=`, lib/kept.ts), saying why; where the application no longer waits, what was typed
-// stands to copy (`NotSaved`), and so it does where "Accept and send" accepted and its welcome
-// did not go, or may not have (`?unsent=`, `UNSENT`), with the applicant's address. For anybody
-// else, and for an application that waits no more, there is nothing here.
+// text in one field, the hub's greeting with the applicant's first name, below it the admin's own
+// version or else the text for everyone, and below that the admin's first name (Spec 9 to 11:
+// `welcomeDraft`); and below the field what the hub adds. Cancel leads back to the list. A form
+// that was not sent comes back as it was typed (`?kept=`, lib/kept.ts), saying why; where the
+// application no longer waits, what was typed stands to copy (`NotSaved`), and so it does where
+// "Accept and send" accepted and its welcome did not go, or may not have (`?unsent=`, `UNSENT`),
+// with the applicant's address. For anybody else, and for an application that waits no more,
+// there is nothing here.
 const TEXTS = { text: 'Text' }
 
 /** What became of the welcome of an acceptance that stands, where it did not plainly go. */
@@ -52,7 +53,7 @@ export default async function AcceptPage({ searchParams }: PageProps<'/applicati
     notFound()
   }
   const { user, createdAt } = application
-  const text = person.welcomeText ?? welcomeText(greetingNameOf(person.name))
+  const text = person.welcomeText ?? (await getSharedWelcome(person)) ?? ''
 
   return (
     <HubFrame person={person}>
@@ -75,7 +76,7 @@ export default async function AcceptPage({ searchParams }: PageProps<'/applicati
             label={TEXTS.text}
             unlabelled
             rows={16}
-            defaultValue={`${greetingOf(user.name)}\n\n${text}`}
+            defaultValue={welcomeDraft(user.name, text, person.name)}
             kept={kept}
             required
             testId="email-text"

@@ -5,9 +5,9 @@ import { prisma } from './prisma'
 import { IN_HUB, isAdmin } from './rules'
 
 // Who is in the hub (the project ",create hub v2", Spec 6 to 11; rules 22 to 28 of
-// data/rules.ts): applying and its review, the invitation of whoever a lead had accepted, the
-// trial month and its request, taking a person out, and what is deleted of a rejected
-// applicant. `users.standing`
+// data/rules.ts): applying and its review, with the texts of the welcome that an acceptance
+// sends, the invitation of whoever a lead had accepted, the trial month and its request, taking
+// a person out, and what is deleted of a rejected applicant. `users.standing`
 // says where a person stands; an application to the hub and a request to become a member are
 // rows of `requests` (kinds `hub` and `member`), and `standing` is `applied` exactly while
 // the person's `hub` request waits: each function here writes the two in one transaction.
@@ -313,13 +313,41 @@ export async function decideRequest(
   })
 }
 
+/** The one row of the welcome's text for everyone. */
+const SHARED_WELCOME = 1
+
 /**
- * Rule 23: an admin saves their own text of the welcome that their Accept of an application to
- * the hub sends (the vault's item `make the hub's acceptance email a personal welcome from the
- * admin who accepted`, Spec 4): on their own row, which only they read; null takes them back to
- * the standard text. False, changing nothing, for anybody else.
+ * Rule 23: the welcome's text for everyone (the vault's item `make the hub's acceptance email a
+ * personal welcome from the admin who accepted`, Spec 9), which admins alone read: what the Accept
+ * of an application to the hub loads, of every admin who uses no version of their own. Empty
+ * where there is none (the migration `shared_welcome` wrote it); null for anybody else.
  */
-export async function setWelcomeText(person: Person, text: string | null): Promise<boolean> {
+export async function getSharedWelcome(person: Person): Promise<string | null> {
+  if (!isAdmin(person)) return null
+  const row = await prisma.sharedWelcome.findUnique({ where: { id: SHARED_WELCOME } })
+  return row?.text ?? ''
+}
+
+/**
+ * Rule 23: any admin changes the welcome's text for everyone (Spec 9), slots in square brackets
+ * and all. False, changing nothing, for anybody else.
+ */
+export async function setSharedWelcome(person: Person, text: string): Promise<boolean> {
+  if (!isAdmin(person)) return false
+  await prisma.sharedWelcome.upsert({
+    where: { id: SHARED_WELCOME },
+    create: { id: SHARED_WELCOME, text },
+    update: { text },
+  })
+  return true
+}
+
+/**
+ * Rule 23: an admin saves their own version of the welcome that their Accept of an application to
+ * the hub sends (Spec 10): on their own row, which only they read; null turns it off, and theirs
+ * is the text for everyone again. False, changing nothing, for anybody else.
+ */
+export async function setOwnWelcome(person: Person, text: string | null): Promise<boolean> {
   if (!isAdmin(person)) return false
   // An admin still, as the statement runs.
   const { count } = await prisma.user.updateMany({

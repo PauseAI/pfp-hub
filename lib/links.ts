@@ -34,7 +34,10 @@ export function acceptPath(id: string): string {
   return `/applications/accept?id=${encodeURIComponent(id)}`
 }
 
-/** "Your welcome email": the page of an admin's own text of it (Spec 4 there), from Applications. */
+/**
+ * "Welcome email": the page of its text for everyone and an admin's own version (Spec 9 and 10
+ * there), from Applications.
+ */
 export const WELCOME_PATH = '/applications/welcome'
 
 /**

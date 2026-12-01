@@ -3,7 +3,6 @@ import { decideRequest } from '@/data/hub'
 import { setManager } from '@/data/memberships'
 import { prisma } from '@/data/prisma'
 import type { Person } from '@/data/people'
-import { welcomeText } from '@/emails/hub'
 import { answerField } from '@/lib/applications'
 import { EmailError, setEmailTransport } from '@/lib/email'
 import { keptFor, type Kept } from '@/lib/kept'
@@ -834,9 +833,9 @@ describe('the welcome of an application to the hub, on the page of its Accept', 
     expect(welcomes()).toEqual([
       {
         to: applicant.email,
-        from: 'Admin from People for a Pause <hello@peopleforapause.org>',
+        from: 'People for a Pause <hello@peopleforapause.org>',
         replyTo: admin.email,
-        subject: 'Your application was accepted',
+        subject: 'You’re now a member of People for a Pause. Ready to get started?',
       },
     ])
     expect(outbox[0].text).toContain('Hi Olivia,\n\nWelcome!\n\nAdmin\n\nOpen the volunteer hub')
@@ -910,52 +909,89 @@ describe('the welcome of an application to the hub, on the page of its Accept', 
     expect(later).toEqual([])
   })
 
-  it('an admin’s own text: saved as it was typed, slots and all, and back to the standard', async () => {
-    const page = '/applications/welcome'
-    const saved = (action: (data: FormData) => Promise<void>, send: FormData) => {
-      current.person = admin
-      current.page = page
-      return action(send).then(
-        () => 'saved',
-        (error: Error) => error.message,
-      )
+  // The welcome email's page (Spec 9 and 10 there): the text for everyone and one's own version.
+  const welcomePage = '/applications/welcome'
+  const onPage = async (action: (data: FormData) => Promise<void>, send: FormData) => {
+    // As `requireInHub` reads them, with each request.
+    current.person = await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })
+    current.page = welcomePage
+    return action(send).then(
+      () => 'saved',
+      (error: Error) => error.message,
+    )
+  }
+  const shared = async () =>
+    (await prisma.sharedWelcome.findUniqueOrThrow({ where: { id: 1 } })).text
+  const own = async () =>
+    (await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).welcomeText
+
+  it('the welcome email’s page: each text saved as it was typed, slots and all, what was changed alone', async () => {
+    await prisma.sharedWelcome.create({ data: { text: 'For everyone.' } })
+    const back = `redirect ${welcomePage}?saved=1`
+    const first = 'Welcome!\r\n\r\n[A line about them.]'
+    const opened = { shared: 'For everyone.', 'was.shared': mark('For everyone.') }
+    expect(await onPage(applications.saveWelcome, form({ ...opened, shared: first }))).toBe(back)
+    expect(await shared()).toBe('Welcome!\n\n[A line about them.]')
+    expect(await own()).toBeNull()
+    // "Use your own version": what was typed first, then a copy of the text for everyone.
+    const typed = {
+      shared: 'Welcome, all.',
+      'was.shared': mark('Welcome!\n\n[A line about them.]'),
     }
-    const own = 'I’m Admin, [your role].\n\n[A line about them.]\n\nAdmin'
-    expect(await saved(applications.saveWelcomeText, form({ text: own }))).toBe(
-      `redirect ${page}?saved=1`,
-    )
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).welcomeText).toBe(own)
-    // The standard text as it stands is none of their own: theirs follows it as it changes.
-    const standard = form({ text: welcomeText('Admin').replaceAll('\n', '\r\n') })
-    expect(await saved(applications.saveWelcomeText, standard)).toBe(`redirect ${page}?saved=1`)
-    expect(
-      (await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).welcomeText,
-    ).toBeNull()
-    await saved(applications.saveWelcomeText, form({ text: own }))
-    expect(await saved(applications.toStandardText, form({ text: 'What was typed' }))).toBe(
-      `redirect ${page}?saved=1`,
-    )
-    expect(
-      (await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).welcomeText,
-    ).toBeNull()
+    expect(await onPage(applications.ownWelcomeOn, form(typed))).toBe(back)
+    expect(await shared()).toBe('Welcome, all.')
+    expect(await own()).toBe('Welcome, all.')
+    // Another admin changes the text for everyone while the page stands open: saving one's own
+    // version takes nothing of theirs back.
+    await prisma.sharedWelcome.update({ where: { id: 1 }, data: { text: 'By another admin.' } })
+    const both = {
+      shared: 'Welcome, all.',
+      'was.shared': mark('Welcome, all.'),
+      own: 'I’m Admin, [your role].',
+      'was.own': mark('Welcome, all.'),
+    }
+    expect(await onPage(applications.saveWelcome, form(both))).toBe(back)
+    expect(await shared()).toBe('By another admin.')
+    expect(await own()).toBe('I’m Admin, [your role].')
+    // Pressed in a tab that stood open from before, "Use your own version" leaves it as it is.
+    const stale = { shared: 'By another admin.', 'was.shared': mark('By another admin.') }
+    expect(await onPage(applications.ownWelcomeOn, form(stale))).toBe(back)
+    expect(await own()).toBe('I’m Admin, [your role].')
+    // "Use the text for everyone": theirs is gone, an empty field of it too, and nothing else.
+    const off = { ...stale, own: '', 'was.own': mark('I’m Admin, [your role].') }
+    expect(await onPage(applications.ownWelcomeOff, form(off))).toBe(back)
+    expect(await own()).toBeNull()
+    expect(await shared()).toBe('By another admin.')
   })
 
-  it('an admin’s own text: gives back an empty one, and keeps one of whoever is no admin', async () => {
-    const empty = form({ text: '  ' })
-    const { kept } = await refused(
-      applications.saveWelcomeText,
-      empty,
-      admin,
-      '/applications/welcome',
-    )
-    expectGivenBack(kept, empty)
-    expect(kept.said).toEqual(['The text is empty.'])
-    const theirs = form({ text: 'Mine' })
-    for (const action of [applications.saveWelcomeText, applications.toStandardText]) {
-      const { kept: back } = await refused(action, theirs, member, '/applications/welcome')
+  it('the welcome email’s page: gives back an empty text, and all of it of whoever is no admin', async () => {
+    await prisma.sharedWelcome.create({ data: { text: 'For everyone.' } })
+    for (const [sent, why] of [
+      [form({ shared: ' \n ' }), 'The text for everyone is empty.'],
+      [form({ shared: 'For everyone.', own: '  ' }), 'Your own version is empty.'],
+    ] as const) {
+      const { kept } = await refused(applications.saveWelcome, sent, admin, welcomePage)
+      expectGivenBack(kept, sent)
+      expect(kept.said).toEqual([why])
+    }
+    // Turned on or off, the text for everyone has to hold something all the same.
+    for (const action of [applications.ownWelcomeOn, applications.ownWelcomeOff]) {
+      const empty = form({ shared: '' })
+      const { kept } = await refused(action, empty, admin, welcomePage)
+      expect(kept.said).toEqual(['The text for everyone is empty.'])
+    }
+    expect(await own()).toBeNull()
+    const theirs = form({ shared: 'Mine', own: 'Mine too' })
+    for (const action of [
+      applications.saveWelcome,
+      applications.ownWelcomeOn,
+      applications.ownWelcomeOff,
+    ]) {
+      const { kept: back } = await refused(action, theirs, member, welcomePage)
       expectGivenBack(back, theirs)
       expect(back.said).toEqual(['You can no longer change this.'])
     }
+    expect(await shared()).toBe('For everyone.')
     expect(
       (await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).welcomeText,
     ).toBeNull()
@@ -1006,7 +1042,7 @@ describe('the reply to a piece of feedback, by email', () => {
     expect(outbox).toMatchObject([
       {
         to: writer.email,
-        from: 'Admin from People for a Pause <hello@peopleforapause.org>',
+        from: 'People for a Pause <hello@peopleforapause.org>',
         replyTo: admin.email,
         subject: 'Your feedback on the volunteer hub',
         idempotencyKey: `feedback-reply/${key}`,

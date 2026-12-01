@@ -430,17 +430,19 @@ async function main() {
       list.html.includes('News, a podcast or a video · A deploy log'),
   )
   // Accept opens the page of the welcome it sends (the vault's item `make the hub's acceptance
-  // email a personal welcome from the admin who accepted`, Spec 2): the standard text with the
-  // admin's first name, below the greeting, from the admin; "Accept and send" decides.
+  // email a personal welcome from the admin who accepted`, Spec 2, 9 to 12, 14 and 15): below the
+  // greeting the text for everyone, as the migration `shared_welcome` wrote it, and on the line
+  // below its closing the admin's first name; from People for a Pause, replies to the admin;
+  // "Accept and send" decides.
+  const ACCEPTED = 'You’re now a member of People for a Pause. Ready to get started?'
   const acceptAt = unescape(/href="(\/applications\/accept\?id=[^"]+)"/.exec(list.html)?.[1] ?? '')
   const acceptPage = await pageAs(acceptAt, admin)
   check(
-    'Accept opens the page of its welcome: the text loaded, from the admin, and nothing decided yet',
+    'Accept opens the page of its welcome: the text loaded, from People for a Pause, nothing decided yet',
     acceptPage.status === 200 &&
-      acceptPage.html.includes(
-        'Hi Smoke,\n\nI’m Admin. On behalf of the People for a Pause team',
-      ) &&
-      acceptPage.html.includes('Admin from People for a Pause &lt;hello@peopleforapause.org&gt;') &&
+      acceptPage.html.includes('Hi Smoke,\n\nOn behalf of the People for a Pause team') &&
+      acceptPage.html.includes('Speak soon,\nAdmin</textarea>') &&
+      acceptPage.html.includes('People for a Pause &lt;hello@peopleforapause.org&gt;') &&
       acceptPage.html.includes('Accept and send') &&
       sql('select status from requests') === 'pending',
     acceptAt,
@@ -453,7 +455,7 @@ async function main() {
     slotted.status === 303 &&
       (slotted.headers.get('location') ?? '').startsWith(`${acceptAt}&kept=`) &&
       sql('select status from requests') === 'pending' &&
-      !appLog().includes('Subject: Your application was accepted'),
+      !appLog().includes(`Subject: ${ACCEPTED}`),
     slotted.headers.get('location'),
   )
   welcome.set('text', 'Hi Smoke,\n\nWelcome to the hub.\n\nAdmin')
@@ -469,7 +471,7 @@ async function main() {
   )
   await until(
     'the acceptance email is handed to the transport',
-    () => appLog().includes('Subject: Your application was accepted'),
+    () => appLog().includes(`Subject: ${ACCEPTED}`),
     10,
   )
   const opened = await get('/', { cookie })
@@ -510,7 +512,7 @@ async function main() {
     'Feedback has "Reply by email", whose page opens with the greeting and the admin’s name',
     replyPage.status === 200 &&
       replyPage.html.includes('Hi Smoke,\n\n\n\nAdmin</textarea>') &&
-      replyPage.html.includes('Admin from People for a Pause &lt;hello@peopleforapause.org&gt;') &&
+      replyPage.html.includes('People for a Pause &lt;hello@peopleforapause.org&gt;') &&
       replyPage.html.includes('Smoke question'),
     replyAt,
   )

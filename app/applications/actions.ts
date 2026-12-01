@@ -5,28 +5,30 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import {
   decideRequest,
+  getSharedWelcome,
   listPastApplications,
-  setWelcomeText,
+  setOwnWelcome,
+  setSharedWelcome,
   type RequestDecision,
 } from '@/data/hub'
 import { decide as decideApplication } from '@/data/memberships'
+import type { Person } from '@/data/people'
 import { decideGroupRequest } from '@/data/requests'
-import { welcomeText } from '@/emails/hub'
-import { readEmailText } from '@/lib/admin-email'
+import { readEmailText, readWelcomeTexts } from '@/lib/admin-email'
 import { notifyApplicant } from '@/lib/applications'
 import { syncGroupLogged, syncRolesLogged } from '@/lib/discord'
-import { greetingNameOf } from '@/lib/format'
 import { emailNearby, tellOfAcceptance, tellOfDecision, tellOfGroupDecision } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
 import { acceptPath, WELCOME_PATH } from '@/lib/links'
+import { changed } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
 // The admins' decisions in their one list (the project ",create hub v2", Spec 7, 9, 14.3, 15,
 // 19): on applications to the hub, whose Accept sends the admin's welcome from its own page,
 // and requests to become a member; on requests to list a project and a community's application
-// to become a local group; and on applications to lead a local group; and an admin's own text of
-// that welcome. Who may decide is the data-access module's (rules 13, 23, 26, 47 and 48): for
+// to become a local group; and on applications to lead a local group; and the texts of that
+// welcome. Who may decide is the data-access module's (rules 13, 23, 26, 47 and 48): for
 // anybody else nothing changes, and the list is not found. Each decision is told to the person
 // after the response, but an acceptance into the hub, whose welcome goes before it and whose
 // admin is told what became of it; none is undone here (Spec 19).
@@ -117,27 +119,63 @@ export async function acceptAndSend(formData: FormData): Promise<void> {
 }
 
 /**
- * Save, of an admin's own welcome text (Spec 4 there): theirs from now on, slots in square
- * brackets and all. The standard text as it stands is no text of their own: they keep it, as it
- * changes. One that is empty comes back, with why.
+ * What the welcome email's page sent (the vault's item `make the hub's acceptance email a personal
+ * welcome from the admin who accepted`, Spec 9 and 10): the text for everyone, and the admin's own
+ * version where they use one (`own` false: it is being turned off, and what it held goes), each
+ * saved, slots in square brackets and all, where it was changed since the page opened (`changed`),
+ * so that what another admin saved meanwhile stays. One that is empty comes back as it was typed,
+ * with why, and so does all of it where the person is no admin.
  */
-export async function saveWelcomeText(formData: FormData): Promise<void> {
-  const person = await requireInHub()
+async function saveTexts(person: Person, formData: FormData, own = true): Promise<void> {
   const why: string[] = []
-  const text = readEmailText(formData, why)
-  if (text === null) return sendBack(person, formData, why)
-  const own = text === welcomeText(greetingNameOf(person.name)) ? null : text
-  if (!(await setWelcomeText(person, own))) return sendBack(person, formData, [NO_LONGER])
+  const texts = readWelcomeTexts(formData, why, own)
+  if (!texts) return sendBack(person, formData, why)
+  const changes = changed(texts, formData)
+  const saved =
+    (changes.shared === undefined || (await setSharedWelcome(person, changes.shared))) &&
+    (changes.own === undefined || (await setOwnWelcome(person, changes.own)))
+  if (!saved) return sendBack(person, formData, [NO_LONGER])
+}
+
+/** Back to the welcome email's page, which says that it saved. */
+function savedWelcome(): never {
   revalidatePath('/', 'layout')
   redirect(`${WELCOME_PATH}?saved=1`)
 }
 
-/** "Use the standard text": an admin's own text is gone, and theirs is the standard text again. */
-export async function toStandardText(formData: FormData): Promise<void> {
+/** Save, of the welcome email's page. */
+export async function saveWelcome(formData: FormData): Promise<void> {
   const person = await requireInHub()
-  if (!(await setWelcomeText(person, null))) return sendBack(person, formData, [NO_LONGER])
-  revalidatePath('/', 'layout')
-  redirect(`${WELCOME_PATH}?saved=1`)
+  await saveTexts(person, formData)
+  savedWelcome()
+}
+
+/**
+ * "Use your own version" (Spec 10): after what was typed is saved, the admin's own version, which
+ * starts as a copy of the text for everyone as it stands. One that is on already (turned on in
+ * another tab) stays as it is.
+ */
+export async function ownWelcomeOn(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  await saveTexts(person, formData)
+  if (person.welcomeText === null) {
+    const shared = await getSharedWelcome(person)
+    if (shared === null || !(await setOwnWelcome(person, shared))) {
+      return sendBack(person, formData, [NO_LONGER])
+    }
+  }
+  savedWelcome()
+}
+
+/**
+ * "Use the text for everyone" (Spec 10): after what was typed of the text for everyone is saved,
+ * the admin's own version is gone, and theirs is the text for everyone again.
+ */
+export async function ownWelcomeOff(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  await saveTexts(person, formData, false)
+  if (!(await setOwnWelcome(person, null))) return sendBack(person, formData, [NO_LONGER])
+  savedWelcome()
 }
 
 /** Reject, and Decline: nothing changes, and they may apply, or ask, again. */
