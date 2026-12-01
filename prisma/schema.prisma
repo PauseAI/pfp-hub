@@ -750,7 +750,8 @@ model Resource {
 /// A conversation of messaging (the vault's project ",implement messaging in the hub", whose
 /// Spec is "M N" here and in messaging's code): the channel of a team or a project (`group`,
 /// M 4), which goes with it, or a direct message between two people (`first` and `second`, by
-/// the order of their ids: M 5), which goes with either of them, the other's half too (M 6).
+/// the order of their ids: M 5), which stays for the one left when the other deletes their
+/// account, and goes once both have (M 6).
 /// It is one or the other, never both, which server code holds (data/messages.ts). Its row is
 /// made with the first message: a channel or a DM that nobody has written in has none, and
 /// opens all the same, at its group's id or at the other person's (lib/links.ts,

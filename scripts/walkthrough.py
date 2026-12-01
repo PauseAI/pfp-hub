@@ -3724,6 +3724,13 @@ def story(browser, width, options, shots, errors, emails):
     out.goto("/map")
     expect(out.page).to_have_url(URL + "/apply")
     expect(out.tid("tabs")).to_have_count(0)
+    # What he wrote in Messages while he was in (`messages`: his questions to Laura and to Walt) stays when he deletes
+    # his account, and he can delete nothing there any more: its page says so, and to write to us (M 6).
+    out.goto("/me/delete")
+    expect(out.tid("delete-messages")).to_have_text(
+        "Your messages stay where you wrote them, under “Deleted account”. To have them deleted too, write to us first."
+    )
+    out.shot("story-taken-out-me-delete")
     # Nor does a direct link let him in again for 30 days (rule 25).
     out.goto("/join/seed-lobbying-workshop")
     expect(out.page).to_have_url(URL + "/apply")
