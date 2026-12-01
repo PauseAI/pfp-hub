@@ -456,6 +456,17 @@ import type { Person } from './people'
  *     later. Each sets for themselves whether such emails come, by the link at their foot,
  *     without signing in, while they are in the hub. Nobody learns who else was emailed: each email is one's own.
  *
+ * The email of a team's new project (data/projects.ts; since 2026-12-01, Matilda's ask in the
+ * vault's item "email members about new projects in the teams and groups they are part of"),
+ * tested in projects.test.ts:
+ *
+ * 65. When somebody creates a project as one of their teams' (33: a national team, a local
+ *     group or a local circle), whoever else is a member of that team and in the hub is emailed
+ *     that it has a new project, once per project, ever, where the team is not hidden: not of a
+ *     project that was a team's before 2026-12-01, not for an applicant who waits. Each sets
+ *     for themselves whether such emails come, by the link at their foot, without signing in,
+ *     while they are in the hub. Nobody learns who else was emailed: each email is one's own.
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).

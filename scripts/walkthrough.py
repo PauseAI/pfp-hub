@@ -28,7 +28,8 @@ done, a report, a task taken, its steps ticked, which keeps what was typed of it
 its result is, and given back, with that to copy, an application with its creator's questions and its Withdraw,
 Leave, a template's old addresses below /projects/, which lead below /templates/, a project created from a template by
 "Use this template" on its page, its request to be listed, from "Share with" in its Manage, and "End
-project", and one listed for everyone from the start. And `teams`
+project", one listed for everyone from the start, and a team's, whose page says how many of the team were emailed of
+it (rule 65). And `teams`
 goes through Teams (P 17 to 19): the local circle nearby, joined with one click from Teams, and left; an
 local circle created, a project of it from a template, and its application to become a local group; an
 application to a national team, withdrawn and sent again; the application to lead a local group; a local group joined
@@ -3008,6 +3009,16 @@ def emailing(browser, width, options, shots, errors, emails):
     expect(out.tid("emails-saved")).to_have_text("Saved.")
     expect(near).to_have_value("never")
     out.shot("signed-out-local-group-emails")
+    # And of the email of a new project in a team of Hannah's (rule 65; since 2026-12-01): one row, the same way.
+    out.goto(EMAIL_LINK["projects"])
+    expect(out.tid("notify-name")).to_have_text(["Teams you’re in"])
+    projects = out.tid("notify-select-projects")
+    expect(projects).to_have_value("on")
+    projects.select_option("never")
+    out.tid("notify-save").click()
+    expect(out.tid("emails-saved")).to_have_text("Saved.")
+    expect(projects).to_have_value("never")
+    out.shot("signed-out-project-emails")
     out.close()
     # What an admin's page says once a click made a local group established and emailed the members near it.
     renee = Walk(browser, width, options, shots, errors)
@@ -4180,6 +4191,17 @@ def projects(browser, width, options, shots, errors, emails):
     old.goto("/streams")
     expect(old.page).to_have_url(URL + "/projects/browse")
     old.close()
+    # A team's project, created from its team's page (rule 65; since 2026-12-01): its page says how many of the team's
+    # other members were emailed of it, Diane and Caleb of Comms.
+    laura = walk("active")
+    laura.goto("/teams/comms/new-project")
+    laura.page.locator("input[name=name]").fill("Pitch the local papers")
+    laura.tid("kind").get_by_text("Collab").click()
+    laura.tid("create").click()
+    expect(laura.page).to_have_url(URL + "/projects/pitch-the-local-papers?emailed=2")
+    expect(laura.tid("emailed-team")).to_have_text("Emailed 2 members of Comms team about the new project.")
+    laura.shot("projects-new-in-a-team")
+    laura.close()
 
 
 def teams(browser, width, options, shots, errors, emails):
@@ -5295,6 +5317,7 @@ def run(browser, width, options):
     DMS.update(seeded["dms"])
     EMAIL_LINK["hannah"] = seeded["emailLink"]
     EMAIL_LINK["groups"] = seeded["groupsLink"]
+    EMAIL_LINK["projects"] = seeded["projectsLink"]
     NAMED[:] = seeded["people"]
     unknown = set(PAGES) - {"*"} - {person["state"] for person in cast}
     assert not unknown, f"PAGES names states the seed has not: {unknown}"

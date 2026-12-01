@@ -121,6 +121,7 @@ import {
   updateResource,
 } from './resources'
 import {
+  claimTeamEmails,
   createProject,
   createTemplate,
   endProject,
@@ -131,8 +132,10 @@ import {
   listEnrolling,
   listOwnTeams,
   listTemplates,
+  projectEmailsOf,
   reopenProject,
   requestListing,
+  setProjectEmails,
   setTaskDone,
   takeTask,
   tickTaskStep,
@@ -409,6 +412,14 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     claimNearbyEmails: (person) => claimNearbyEmails(person, group.id),
     localGroupEmailsOf: (person) => localGroupEmailsOf(person),
     setLocalGroupEmails: (person) => setLocalGroupEmails(person, false),
+    // The email of a project they created as the group's to its members, and their own setting
+    // of such emails (rule 65).
+    claimTeamEmails: async (person) => {
+      const made = await prisma.group.findUniqueOrThrow({ where: { slug: 'theirs-in-the-group' } })
+      return claimTeamEmails(person, made.id)
+    },
+    projectEmailsOf: (person) => projectEmailsOf(person),
+    setProjectEmails: (person) => setProjectEmails(person, false),
     // A role of the group they lead (rule 53), which they hold.
     getRole: (person) => getRole(person, group.slug, 'a-role'),
     addRole: (person) =>
@@ -615,6 +626,14 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       ownTaskId = tasks[1].id
       await prisma.taskStep.create({ data: { taskId: ownTaskId, position: 1, title: 'A step' } })
       await createGroup({ kind: 'collab', template: true, slug: 'a-template' })
+      // A project they created as the group's, of which its members were not emailed (rule 65).
+      await createGroup({
+        kind: 'collab',
+        byApplication: false,
+        slug: 'theirs-in-the-group',
+        teamId: group.id,
+        creatorId: outsider.id,
+      })
       const community = await createGroup({
         kind: 'local_community',
         byApplication: false,

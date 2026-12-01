@@ -281,3 +281,30 @@ export function NearbyGroupEmail({
     </EmailLayout>
   )
 }
+
+export const teamProjectSubject = (team: string, project: string) =>
+  `New project in ${team}: ${project}`
+
+/**
+ * To each other member of a team when somebody creates a project as the team's (rule 65; since
+ * 2026-12-01, Matilda's ask): the project and the team by name, that they can join it (a team's
+ * project is joined with one click by its team's members: rule 63), the way to its page, and at
+ * the foot the page that turns these emails off (`settings`, lib/email-links.ts). It names
+ * nobody: who created it the page says, as the reader may read the name (rule 6).
+ */
+export function TeamProjectEmail({
+  group,
+  team,
+  url,
+  settings,
+}: Of & { team: string; settings: string }) {
+  const added = `${group} is a new project in ${team}. You can join it from its page.`
+  return (
+    <EmailLayout preview={added}>
+      <Paragraph>{added}</Paragraph>
+      <ActionButton href={url}>Open {group}</ActionButton>
+      <Paragraph>The People for a Pause team</Paragraph>
+      <Foot settings={settings}>We email you when a team you’re in has a new project.</Foot>
+    </EmailLayout>
+  )
+}

@@ -14,11 +14,13 @@ export default async function ProjectPage({ params, searchParams }: PageProps<'/
     groupMessaging(person, project.id),
     project.kind === 'collab' ? listTaskTalks(person, project.id) : null,
   ])
+  const { discord, emailed } = await searchParams
   return (
     <ProjectView
       person={person}
       project={project}
-      discord={(await searchParams).discord}
+      discord={discord}
+      emailed={emailed}
       messaging={messaging}
       talks={talks}
     />

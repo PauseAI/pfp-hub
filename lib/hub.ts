@@ -4,6 +4,7 @@ import type { Adding } from '@/data/memberships'
 import { listReviewerEmails } from '@/data/people'
 import type { Person } from '@/data/people'
 import type { GroupDecision } from '@/data/requests'
+import { claimTeamEmails, type TeamEmails } from '@/data/projects'
 import { claimNearbyEmails, type NearbyEmails, type NewGroup } from '@/data/teams'
 import {
   AddedEmail,
@@ -30,6 +31,8 @@ import {
   noLocalGroupSubject,
   NotListedEmail,
   notListedSubject,
+  TeamProjectEmail,
+  teamProjectSubject,
 } from '@/emails/hub'
 import { tellAdmins } from './admin-alarm'
 import { handOver, type Outcome, senderOf } from './admin-email'
@@ -45,11 +48,11 @@ import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 // request to list a project and a community's application to become a local group, and a
 // decision on any of them, an acceptance into the hub as its admin's own welcome (since
 // 2026-11-30); to every admin, a new local group; and to whoever an admin adds to a team, that
-// they are in it (since 2026-11-29); and to the members within 40 miles of a local group that
-// an admin made established (rule 64; since 2026-11-30). The actions send them after the
-// response (`after()`): an
-// email that fails is logged and changes nothing that was saved. All but the welcome, which an
-// admin wrote and is told of (`tellOfAcceptance`; lib/admin-email.ts).
+// they are in it (since 2026-11-29); to the members within 40 miles of a local group that an
+// admin made established (rule 64; since 2026-11-30); and to a team's members, of a project
+// created as the team's (rule 65; since 2026-12-01). The actions send them after the response
+// (`after()`): an email that fails is logged and changes nothing that was saved. All but the
+// welcome, which an admin wrote and is told of (`tellOfAcceptance`; lib/admin-email.ts).
 
 /** Emails to the admins about one kind of request, hub-wide, in a day: a flood is read in the hub. */
 const REQUEST_MAILS_PER_DAY = 50
@@ -188,8 +191,11 @@ export async function tellOfGroupDecision(decision: GroupDecision): Promise<void
   }
 }
 
-/** Between two emails of a local group near its members: Resend takes 10 a second of the team's. */
-const NEARBY_PAUSE_MS = 300
+/**
+ * Between two emails that one click sends to many (a local group near its members, rule 64; a
+ * team's new project, rule 65): Resend takes 10 a second of the team's.
+ */
+const PAUSE_MS = 300
 
 /**
  * Rule 64: right after an admin's action that may have made a local group established (an
@@ -219,7 +225,7 @@ export async function emailNearby(person: Person, groupId: string): Promise<numb
  */
 export async function tellNearby(
   { group, town, to }: NearbyEmails,
-  pauseMs = NEARBY_PAUSE_MS,
+  pauseMs = PAUSE_MS,
 ): Promise<void> {
   const url = `${env.BETTER_AUTH_URL}${groupPath(group)}`
   for (const [index, { id, email, miles }] of to.entries()) {
@@ -238,6 +244,55 @@ export async function tellNearby(
       })
     } catch (error) {
       console.error('[hub] the email of a local group to a member near it could not be sent', error)
+    }
+  }
+}
+
+/**
+ * Rule 65: right after "Create project" made a team's project, claims the email of it to the
+ * team's other members (`claimTeamEmails`, which does so once per project, ever) and sends it
+ * after the response (`tellTeam`). Returns to how many it goes, for the page's status line: 0
+ * where nothing was claimed, and where the claim failed, which is logged and fails nothing.
+ */
+export async function emailTeam(person: Person, projectId: string): Promise<number> {
+  try {
+    const claimed = await claimTeamEmails(person, projectId)
+    if (!claimed || claimed.to.length === 0) return 0
+    after(() => tellTeam(claimed))
+    return claimed.to.length
+  } catch (error) {
+    console.error('[hub] the email of a team’s new project to its members was not claimed', error)
+    return 0
+  }
+}
+
+/**
+ * Rule 65: emails each member of a team that it has a new project, one by one: their own email,
+ * with the link that stops these emails (lib/email-links.ts, `projects`) and its one click; a
+ * failure is logged, and the others go all the same. A restart meanwhile loses the rest:
+ * nothing tries them again.
+ */
+export async function tellTeam(
+  { project, team, to }: TeamEmails,
+  pauseMs = PAUSE_MS,
+): Promise<void> {
+  const url = `${env.BETTER_AUTH_URL}${groupPath(project)}`
+  for (const [index, { id, email }] of to.entries()) {
+    if (index > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs))
+    try {
+      const { settings, unsubscribe } = await stopLinks({ person: id, lines: [], projects: true })
+      await sendEmail({
+        to: email,
+        subject: teamProjectSubject(team, project.name),
+        body: TeamProjectEmail({ group: project.name, team, url, settings }),
+        idempotencyKey: `team-project/${project.id}/${id}`,
+        headers: {
+          'List-Unsubscribe': `<${unsubscribe}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        },
+      })
+    } catch (error) {
+      console.error('[hub] the email of a team’s new project to a member could not be sent', error)
     }
   }
 }

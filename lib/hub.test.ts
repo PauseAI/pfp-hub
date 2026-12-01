@@ -17,6 +17,7 @@ import {
   tellOfDecision,
   tellOfGroupDecision,
   tellNearby,
+  tellTeam,
 } from './hub'
 import { admitLinkSignup, joinByLink, readLinkSignup } from './join'
 import { resetRateLimits } from './rate-limit'
@@ -512,6 +513,76 @@ describe('the email of a local group established near a member (rule 64; since 2
       },
     })
     await tellNearby({ group, town: 'Asheville, NC', to: people.map((one) => toOf(one, 10)) }, 0)
+    expect(outbox.map(({ to }) => to)).toEqual(['one@example.com', 'three@example.com'])
+  })
+})
+
+describe('the email of a team’s new project to its members (rule 65; since 2026-12-01)', () => {
+  const project = {
+    id: 'the-project',
+    kind: 'collab',
+    slug: 'press-kit',
+    template: false,
+    name: 'Press kit',
+  } as const
+  const toOf = (person: Person) => ({ id: person.id, email: person.email })
+
+  beforeEach(() => forgetEmailLinkKey())
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    setEmailTransport({
+      async send(email) {
+        outbox.push(email)
+      },
+    })
+  })
+
+  it('goes to each one alone: the project, its team, its page, and the way to stop them', async () => {
+    const one = await createPerson({ email: 'one@example.com' })
+    const two = await createPerson({ email: 'two@example.com' })
+    await tellTeam({ project, team: 'Comms team', to: [toOf(one), toOf(two)] }, 0)
+    expect(outbox.map(({ to }) => to)).toEqual(['one@example.com', 'two@example.com'])
+    const [first] = outbox
+    expect(first.subject).toBe('New project in Comms team: Press kit')
+    expect(first.text).toContain(
+      'Press kit is a new project in Comms team. You can join it from its page.',
+    )
+    expect(first.text).toContain('https://hub.test/projects/press-kit')
+    expect(first.text).toContain('We email you when a team you’re in has a new project.')
+    expect(first.idempotencyKey).toBe(`team-project/the-project/${one.id}`)
+    // Its foot opens the page of this one setting, for its reader alone, without signing in.
+    const settings = new URL(/https:\/\/hub\.test\/emails\?[^\s\]]+/.exec(first.text)![0])
+    expect(await readStops(Object.fromEntries(settings.searchParams))).toEqual({
+      person: one.id,
+      lines: [],
+      projects: true,
+    })
+    // Its one click turns them off for its reader, whether or not they have messaging, and
+    // leaves the emails of a local group near them as they were.
+    vi.stubEnv('MESSAGING', 'off')
+    expect(first.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
+    const unsubscribe = new URL(first.headers!['List-Unsubscribe'].slice(1, -1))
+    const clicked = await POST(
+      new Request(unsubscribe, { method: 'POST', body: 'List-Unsubscribe=One-Click' }),
+    )
+    expect(clicked.status).toBe(200)
+    expect(await getPerson(one.id)).toMatchObject({ projectEmails: false, localGroupEmails: true })
+    expect((await getPerson(two.id))!.projectEmails).toBe(true)
+  })
+
+  it('goes to the others where one fails', async () => {
+    const people = [
+      await createPerson({ email: 'one@example.com' }),
+      await createPerson({ email: 'two@example.com' }),
+      await createPerson({ email: 'three@example.com' }),
+    ]
+    setEmailTransport({
+      async send(email) {
+        if (email.to === 'two@example.com') throw new EmailError('refused', 'validation_error')
+        outbox.push(email)
+      },
+    })
+    await tellTeam({ project, team: 'Comms team', to: people.map(toOf) }, 0)
     expect(outbox.map(({ to }) => to)).toEqual(['one@example.com', 'three@example.com'])
   })
 })

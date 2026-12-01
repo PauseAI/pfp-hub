@@ -19,6 +19,7 @@ import type { Person } from './people'
 import { prisma } from './prisma'
 import { setStepDone } from './progress'
 import {
+  claimTeamEmails,
   createProject,
   endProject,
   getProject,
@@ -27,7 +28,9 @@ import {
   listProjects,
   listTeamProjects,
   listTemplates,
+  projectEmailsOf,
   requestListing,
+  setProjectEmails,
   setTaskDone,
   takeTask,
   tickTaskStep,
@@ -718,7 +721,12 @@ describe('rule 32: a team’s project is joined from within the team', () => {
 describe('rule 33: anyone in the hub creates a project', () => {
   it('makes them its creator and a member, of a project that is not listed', async () => {
     const made = await createProject(stranger, NEW)
-    expect(made).toEqual({ kind: 'collab', slug: 'flyers-at-the-fair', template: false })
+    expect(made).toEqual({
+      id: expect.any(String),
+      kind: 'collab',
+      slug: 'flyers-at-the-fair',
+      template: false,
+    })
     expect(await getProject(stranger, 'flyers-at-the-fair')).toMatchObject({
       name: 'Flyers at the fair',
       description: 'One page.',
@@ -1164,5 +1172,66 @@ describe('rule 38: with a membership end the open tasks of whoever left', () => 
     expect(await prisma.membership.findMany({ where: { userId: inTeam.id } })).toMatchObject([
       { groupId: talk.id },
     ])
+  })
+})
+
+describe('rule 65: a project created as a team’s is emailed once to the team’s other members (since 2026-12-01)', () => {
+  const asComms = { ...NEW, team: 'comms' }
+  const to = (claimed: Awaited<ReturnType<typeof claimTeamEmails>>) =>
+    claimed!.to.map(({ email }) => email).sort()
+
+  it('goes to whoever else is a member of the team and in the hub, but those who turned it off', async () => {
+    const trial = await createPerson({ standing: 'trial' })
+    await createMembership(trial.id, team.id, 'member')
+    const off = await createPerson({ projectEmails: false })
+    await createMembership(off.id, team.id, 'member')
+    const applicant = await createPerson()
+    await createMembership(applicant.id, team.id, 'pending')
+    const outside = await createPerson({ standing: 'signed_up', emailVerified: true })
+    await createMembership(outside.id, team.id, 'member')
+    const made = (await createProject(inTeam, asComms))!
+    // Whoever did not create it claims nothing, its team's lead and an admin neither.
+    expect(await claimTeamEmails(teamLead, made.id)).toBeNull()
+    expect(await claimTeamEmails(admin, made.id)).toBeNull()
+    const claimed = await claimTeamEmails(inTeam, made.id)
+    expect(claimed).toMatchObject({
+      project: { id: made.id, name: 'Flyers at the fair', kind: 'collab', slug: made.slug },
+      team: 'Comms',
+    })
+    // Its lead and the trial member: not its creator, nor whoever turned it off, waits, is
+    // outside the hub or in no team of its (the stranger, the admin).
+    expect(to(claimed)).toEqual([teamLead.email, trial.email].sort())
+    // Once, ever: the same form sent twice is the same project, which emails nobody again.
+    expect(await createProject(inTeam, asComms)).toEqual(made)
+    expect(await claimTeamEmails(inTeam, made.id)).toBeNull()
+  })
+
+  it('goes for no project of nobody’s team, none that is hidden, a template or ended, and none of a hidden team', async () => {
+    const own = (await createProject(inTeam, NEW))!
+    expect(await claimTeamEmails(inTeam, own.id)).toBeNull()
+    for (const data of [{ hidden: true }, { template: true }, { ended: 'done' as const }]) {
+      const made = (await createProject(inTeam, { ...asComms, name: JSON.stringify(data) }))!
+      await prisma.group.update({ where: { id: made.id }, data })
+      expect(await claimTeamEmails(inTeam, made.id)).toBeNull()
+    }
+    // A hidden team's lead creates its project, which its members do not see: nobody is emailed.
+    await prisma.group.update({ where: { id: team.id }, data: { hidden: true } })
+    const unseen = (await createProject(teamLead, asComms))!
+    expect(await claimTeamEmails(teamLead, unseen.id)).toBeNull()
+    expect(await prisma.group.count({ where: { teamEmailed: true } })).toBe(0)
+  })
+
+  it('is each one’s to turn off and on, in the hub alone', async () => {
+    expect(projectEmailsOf(inTeam)).toBe(true)
+    expect(await setProjectEmails(inTeam, false)).toBe(true)
+    const off = await prisma.user.findUniqueOrThrow({ where: { id: inTeam.id } })
+    expect(projectEmailsOf(off)).toBe(false)
+    expect(await setProjectEmails(off, true)).toBe(true)
+    const outside = await createPerson({ standing: 'signed_up', projectEmails: true })
+    expect(projectEmailsOf(outside)).toBeNull()
+    expect(await setProjectEmails(outside, false)).toBe(false)
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: outside.id } })).projectEmails).toBe(
+      true,
+    )
   })
 })

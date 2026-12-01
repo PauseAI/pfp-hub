@@ -1336,3 +1336,36 @@ describe('the email of a local group that an admin establishes (rule 64; since 2
     expect(emailed()).toEqual([])
   })
 })
+
+describe('the email of a project created as a team’s (rule 65; since 2026-12-01)', () => {
+  it('"Create project": to the team’s other members after the response, and its page says to how many', async () => {
+    const team = await createGroup({
+      kind: 'national_team',
+      name: 'Comms team',
+      slug: 'comms',
+      leadId: member.id,
+    })
+    for (const one of [member, creator, volunteer]) {
+      await createMembership(one.id, team.id, 'member')
+    }
+    current.person = volunteer
+    const sent = form({ name: 'Press kit', kind: 'collab', description: '', share: 'team:comms' })
+    const create = () => projects.createProject(sent).catch((error: Error) => error.message)
+    expect(await create()).toBe('redirect /projects/press-kit?emailed=2')
+    expect(outbox).toEqual([])
+    for (const task of later) await task()
+    expect(outbox.map(({ to, subject }) => [to, subject]).sort()).toEqual(
+      [
+        [creator.email, 'New project in Comms team: Press kit'],
+        [member.email, 'New project in Comms team: Press kit'],
+      ].sort(),
+    )
+    // The same form sent twice is the same project: nobody is emailed again, and its page says
+    // nothing.
+    later.length = 0
+    outbox.length = 0
+    expect(await create()).toBe('redirect /projects/press-kit')
+    for (const task of later) await task()
+    expect(outbox).toEqual([])
+  })
+})

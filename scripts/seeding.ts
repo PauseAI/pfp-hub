@@ -332,6 +332,9 @@ export async function seed(): Promise<void> {
         templateLine: project.templateLine,
         ended: project.ended,
         hidden: project.hidden ?? false,
+        // A team's was emailed to its team, as each on production was marked so (rule 65): only
+        // one created in the hub emails anybody.
+        teamEmailed: Boolean(project.team),
         discordChannelId: carries ? discordId(1) : null,
         discordRoleId: carries ? discordId(3) : null,
         steps: {

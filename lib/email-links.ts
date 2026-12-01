@@ -13,16 +13,19 @@ import type { EmailLine } from './messages'
 // first conversations of its email, as many as it may (`NAMED`): what an email holds of more is
 // set in the hub. The email of a local group established near its reader (rule 64 of
 // data/rules.ts; since 2026-11-30) has the same two, which name `groups` in place of
-// conversations: whether such emails come, for whoever is in the hub, with messaging or without.
+// conversations: whether such emails come, for whoever is in the hub, with messaging or without;
+// and so does the email of a new project of a team of theirs (rule 65; since 2026-12-01), which
+// names `projects`.
 
 /**
  * What a link of an email names: its reader, of each conversation the lines that put it there,
- * and of the email of a local group near them, `groups`.
+ * of the email of a local group near them `groups`, and of a team's new project `projects`.
  */
 export type Stops = {
   person: string
   lines: [conversation: string, lines: EmailLine[]][]
   groups?: true
+  projects?: true
 }
 
 /** The page that opens the email settings of an email's conversations without signing in (M 19). */
@@ -36,6 +39,8 @@ const LETTER: Record<EmailLine, string> = { mentions: 'm', rest: 'r' }
 const PART = /^([A-Za-z0-9-]{1,64})\.(m|r|mr)$/
 /** The part that names the emails of a local group near the reader (rule 64). */
 const GROUPS = 'groups'
+/** The part that names the emails of a new project of a team of the reader's (rule 65). */
+const PROJECTS = 'projects'
 
 /**
  * How many conversations a link names at most, the first of its email: the page of its settings
@@ -64,12 +69,16 @@ async function signatureOf(person: string, lines: string): Promise<string> {
 
 /**
  * What a link carries in its query: the reader, the first `atMost` conversations with their
- * lines, `groups` where it names that, and the signature.
+ * lines, `groups` and `projects` where it names them, and the signature.
  */
-async function queryOf({ person, lines, groups }: Stops, atMost: number): Promise<string> {
+async function queryOf(
+  { person, lines, groups, projects }: Stops,
+  atMost: number,
+): Promise<string> {
   const written = [
     ...lines.slice(0, atMost).map(([id, of]) => `${id}.${of.map((line) => LETTER[line]).join('')}`),
     ...(groups ? [GROUPS] : []),
+    ...(projects ? [PROJECTS] : []),
   ].join(',')
   const params = new URLSearchParams({
     for: person,
@@ -103,9 +112,14 @@ export async function readStops(query: {
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
   const lines: Stops['lines'] = []
   let groups = false
+  let projects = false
   for (const part of written.split(',')) {
     if (part === GROUPS) {
       groups = true
+      continue
+    }
+    if (part === PROJECTS) {
+      projects = true
       continue
     }
     const match = PART.exec(part)
@@ -116,7 +130,12 @@ export async function readStops(query: {
       letters === 'm' ? ['mentions'] : letters === 'r' ? ['rest'] : ['mentions', 'rest'],
     ])
   }
-  return { person, lines, ...(groups && { groups: true }) }
+  return {
+    person,
+    lines,
+    ...(groups && { groups: true }),
+    ...(projects && { projects: true }),
+  }
 }
 
 /** Forgets the key the process holds (tests, which empty the database before each). */
