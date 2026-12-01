@@ -1,3 +1,4 @@
+import { NEARBY_EMAIL_MILES } from '@/lib/links'
 import { ActionButton, AdminEmail, EmailLayout, Foot, Paragraph } from './layout'
 
 // The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9, 14.3,
@@ -254,7 +255,7 @@ export function NewLocalGroupEmail({
 export const nearbyGroupSubject = (group: string) => `A local group near you: ${group}`
 
 /**
- * To each member within 50 miles of a group that an admin made a local group (rule 64; since
+ * To each member within 40 miles of a group that an admin made a local group (rule 64; since
  * 2026-11-30): its name, its town, how far it is from them (from their ZIP code's centre
  * to its town area's, as the map measures it), the way to its page, and at the foot the page
  * that turns these emails off (`settings`, lib/email-links.ts). It names nobody.
@@ -275,7 +276,7 @@ export function NearbyGroupEmail({
       <ActionButton href={url}>Open {group}</ActionButton>
       <Paragraph>The People for a Pause team</Paragraph>
       <Foot settings={settings}>
-        We email you when a local group is established within 50 miles of you.
+        {`We email you when a local group is established within ${NEARBY_EMAIL_MILES} miles of you.`}
       </Foot>
     </EmailLayout>
   )

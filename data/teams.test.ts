@@ -955,17 +955,17 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
   })
 })
 
-describe('rule 64: a local group that an admin establishes is emailed once to the members within 50 miles (since 2026-11-30)', () => {
+describe('rule 64: a local group that an admin establishes is emailed once to the members within 40 miles (since 2026-11-30)', () => {
   const names = (claimed: Awaited<ReturnType<typeof claimNearbyEmails>>) =>
     claimed!.to.map(({ email }) => email).sort()
 
-  it('goes to whoever is in the hub within 50 miles of its town area, but those in it and those who turned it off', async () => {
+  it('goes to whoever is in the hub within 40 miles of its town area, but those in it and those who turned it off', async () => {
     const trial = await createPerson({ zip: '28803', state: 'NC', standing: 'trial' })
     await createPerson({ zip: '28803', state: 'NC', localGroupEmails: false })
     await createPerson({ zip: '28803', state: 'NC', standing: 'signed_up', emailVerified: true })
     await createPerson({ zip: '28803', state: 'NC', standing: 'applied' })
-    // 50.4 miles from Asheville's centre: outside, as the map has it.
-    await createPerson({ zip: '37604', state: 'TN' })
+    // 38.9 miles from Asheville's centre: inside the email's 40.
+    const edge = await createPerson({ zip: '28160', state: 'NC' })
     // A local circle is no local group yet: nothing is claimed, and nothing is marked.
     expect(await claimNearbyEmails(admin, community.id)).toBeNull()
     expect(await setLead(admin, community.id, member.id)).toBe(true)
@@ -974,13 +974,14 @@ describe('rule 64: a local group that an admin establishes is emailed once to th
     const claimed = await claimNearbyEmails(admin, community.id)
     expect(claimed!.group).toMatchObject({ name: 'Asheville for a Pause', slug: 'asheville' })
     expect(claimed!.town).toBe('Asheville, NC')
-    // The neighbor, 3.5 miles off; the trial member; Greenville's lead, 47 miles off. Not its
-    // creator and its new lead, who are in it, nor whoever is far, outside the hub, turned it
-    // off, or has no ZIP code (the admin).
-    expect(names(claimed)).toEqual([neighbor.email, groupLead.email, trial.email].sort())
+    // The neighbor, 3.5 miles off; the trial member; the one 38.9 miles off. Not its creator and
+    // its new lead, who are in it, nor Greenville's lead, 47 miles off, near on the map but
+    // farther than the email goes, nor whoever is far, outside the hub, turned it off, or has
+    // no ZIP code (the admin).
+    expect(names(claimed)).toEqual([neighbor.email, edge.email, trial.email].sort())
     const of = (person: Person) => claimed!.to.find(({ id }) => id === person.id)!.miles
     expect(of(neighbor)).toBeCloseTo(3.5, 1)
-    expect(of(groupLead)).toBeCloseTo(47.3, 1)
+    expect(of(edge)).toBeCloseTo(38.9, 1)
     // Once, ever: also after its lead changes.
     expect(await claimNearbyEmails(admin, community.id)).toBeNull()
     expect(await setLead(admin, community.id, creator.id)).toBe(true)
@@ -991,10 +992,8 @@ describe('rule 64: a local group that an admin establishes is emailed once to th
     expect(await requestLocalGroup(creator, community.slug, member.id, 'We met twice.')).toBe(true)
     const request = await prisma.request.findFirstOrThrow({ where: { kind: 'local_group' } })
     expect(await decideGroupRequest(admin, request.id, 'accepted')).not.toBeNull()
-    expect(names(await claimNearbyEmails(admin, community.id))).toEqual(
-      [neighbor.email, groupLead.email].sort(),
-    )
-    // Greenville, a local group as an admin adds one: nobody outside it lives within 50 miles
+    expect(names(await claimNearbyEmails(admin, community.id))).toEqual([neighbor.email])
+    // Greenville, a local group as an admin adds one: nobody outside it lives within 40 miles
     // of its centre; claimed all the same, once.
     expect((await claimNearbyEmails(admin, group.id))!.to).toEqual([])
     expect(await claimNearbyEmails(admin, group.id)).toBeNull()

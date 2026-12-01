@@ -169,13 +169,18 @@ export function spotOfZip(zip: string): Spot | null {
 
 /**
  * The miles from the centre of a ZIP code that is on the map to a spot, where that is within 50
- * miles (Spec, Terms, 6); null farther, and off the map. Who is near a point, on the map and
- * for the email of a local group established near them (rule 64 of data/rules.ts).
+ * miles (Spec, Terms, 6), or `within`; null farther, and off the map. Who is near a point on
+ * the map, and within 40 who gets the email of a local group established near them (rule 64 of
+ * data/rules.ts).
  */
-export function milesWithin(zip: string, spot: Pick<Spot, 'lat' | 'lon'>): number | null {
+export function milesWithin(
+  zip: string,
+  spot: Pick<Spot, 'lat' | 'lon'>,
+  within = NEARBY_MILES,
+): number | null {
   const point = placeOfZip(zip) && pointOfZip(zip)
   const miles = point ? milesApart([spot.lat, spot.lon], point) : null
-  return miles !== null && miles <= NEARBY_MILES ? miles : null
+  return miles !== null && miles <= within ? miles : null
 }
 
 const centroids: Record<string, number[]> = centroidData
