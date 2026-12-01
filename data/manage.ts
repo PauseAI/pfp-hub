@@ -66,8 +66,6 @@ const managedFields = {
   requests: { where: { kind: 'listing', status: 'pending' }, select: { id: true } },
   ended: true,
   hidden: true,
-  discordChannelId: true,
-  discordRoleId: true,
   leadId: true,
   steps: {
     orderBy: stepOrder,
@@ -798,8 +796,8 @@ const UNNAMED: Record<GroupKind, string> = {
  * `leadUnknown` says that nobody has the address that was named. The lead is a member with
  * that. One of the same kind and name added within the last minute is the same form sent
  * twice: that one is returned. Null, adding nothing, for anybody else, and for a name longer
- * than a name may be (`NAME_MAX`). The action then has the bot make the Discord role and
- * channel of what carries them (lib/discord.ts, `ensureGroupDiscord`).
+ * than a name may be (`NAME_MAX`). Nothing of it goes on Discord (lib/kinds.ts,
+ * `carriesDiscord`).
  */
 export async function addGroup(
   person: Person,
@@ -822,7 +820,7 @@ export async function addGroup(
     select: { ...PLACE, id: true },
   })
   if (twin) return { ...twin, leadUnknown }
-  // A membership that begins without an application; the action gives the Discord role.
+  // A membership that begins without an application.
   const admitted = { status: 'member', decidedAt: new Date(), decidedById: person.id } as const
   const { id, slug } = await createAtFreeAddress(kind, name, (slug) =>
     prisma.group.create({
@@ -1015,7 +1013,7 @@ export async function updateSettings(
  * Rule 11: an admin takes a group out of the hub, with all that hangs on it: its steps and
  * tasks, its memberships and applications, its members' progress, and a team's projects.
  * Returns its kind; null, removing nothing, for anybody else and for a quest nobody joins.
- * The action then has the bot delete its Discord role.
+ * The action then has the bot delete its Discord role, where it has one from before.
  */
 export async function removeGroup(person: Person, groupId: string): Promise<GroupKind | null> {
   if (!isAdmin(person)) return null

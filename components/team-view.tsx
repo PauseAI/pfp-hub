@@ -46,8 +46,8 @@ import {
 // local circle, a local group or a national team: Spec 12); the description, what the
 // team does and who should apply, with Join or "Apply to join" for whoever has no part in it,
 // and folded away for whoever is in it; for those the Discord channel, where its projects are
-// talked about too (a local group has one only from before 2026-11-24: Spec 17.3), below it in
-// a local team, to whoever has connected Discord, the channel of everyone who organizes
+// talked about too (where it has one from before: lib/kinds.ts, `carriesDiscord`), below it
+// in a local team, to whoever has connected Discord, the channel of everyone who organizes
 // locally (`LOCAL_ORGANIZING`), and the team's resources; its projects, all of them, for the
 // members of a local circle first the quest that comes with one, and for whoever is in
 // the team "Create team project" below them (Spec 21.4); who is in it, by what they are there,

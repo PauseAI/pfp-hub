@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { Suspense } from 'react'
 import { Marks, NotSaved, Refused } from '@/components/form'
 import { SHARED, ShareWith } from '@/components/project-form'
 import { SizeCheck } from '@/components/size-check'
@@ -24,7 +23,6 @@ import {
   Crumb,
   EmailedNearby,
   Empty,
-  ExternalMark,
   HiddenBadge,
   PageHead,
   quietAction,
@@ -33,7 +31,6 @@ import {
 import { getManaged, listReports, type ManagedGroup } from '@/data/manage'
 import { listApplications, listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
-import { channelNameOf, discordFor, discordLink } from '@/lib/discord'
 import {
   dayOf,
   dueLabel,
@@ -110,13 +107,13 @@ import {
 // (since 2026-11-30, when the quests that took applications stopped); a quest nobody joins has
 // none.
 //
-// Discord: Admin names the channel the group has, and takes the link or id of one that exists
-// already to use in its place (lib/discord.ts). Why a form came back stands where its fields
-// are: at the top for a form that was not saved, which shows again as it was typed (`?kept=`,
-// lib/kept.ts); in Admin for what admins set, where the page then opens, the content being
-// saved and what Admin had as it was typed: an address that is taken, a Discord channel, and
-// Template of a project that somebody has a part in, counted as they are now (`inIt`; since
-// 2026-11-29). Whoever may no longer manage it finds what they typed to copy (`NotSaved`).
+// Why a form came back stands where its fields are: at the top for a form that was not saved,
+// which shows again as it was typed (`?kept=`, lib/kept.ts); in Admin for what admins set,
+// where the page then opens, the content being saved and what Admin had as it was typed: an
+// address that is taken, and Template of a project that somebody has a part in, counted as
+// they are now (`inIt`; since 2026-11-29). Whoever may no longer manage it finds what they
+// typed to copy (`NotSaved`). Nothing here is of Discord (since 2026-12-01): nothing new goes
+// on it, and what has a channel from before keeps it.
 
 export default async function ManagePage({ params, searchParams }: PageProps<'/manage/[slug]'>) {
   const person = await requireInHub()
@@ -187,8 +184,6 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   // A team's roles are whoever manages it's to change: not a local circle's members'
   // (rule 53).
   const roles = group.manages && isTeam(group.kind) ? group.roles : null
-  const hasDiscord = discordFor(group)
-  const channel = hasDiscord && person.isAdmin ? <Channel group={group} /> : null
   // A project of its own is ended, and reopened (rule 35): not a quest nobody joins, nor a template.
   const ends = isProject(group.kind) && group.enrolls === null && !group.template
   // A project's member is made a manager (rule 29), but not who manages it already as its lead,
@@ -333,7 +328,6 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
             <AdminFields
               group={group}
               slug={group.slug}
-              discord={channel}
               project={project}
               hidden={group.hidden}
               kept={kept}
@@ -417,50 +411,6 @@ function Sharing({
       <option value={now}>{now}</option>
     </ShareWith>
   )
-}
-
-/**
- * What stands above the field "Discord channel" in Admin: the channel the group has, and what
- * the field is for.
- */
-function Channel({ group }: { group: ManagedGroup }) {
-  const id = group.discordChannelId
-  return (
-    <>
-      {id ? (
-        <>
-          Now{' '}
-          <a
-            href={discordLink(id)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={textLink}
-            data-testid="channel-now"
-          >
-            <Suspense fallback={UNNAMED}>
-              <ChannelName id={id} />
-            </Suspense>
-            <ExternalMark />
-          </a>
-          .
-        </>
-      ) : (
-        <>None yet: the bot makes a Discord role and a private channel when you save.</>
-      )}{' '}
-      Fill this in only to use a channel that exists already instead: its link or ID.
-    </>
-  )
-}
-
-const UNNAMED = 'this channel'
-
-/**
- * The channel by its name on the server. Discord is asked for it while the page is on its
- * way already: the name follows when Discord has answered, and stays away when it does not.
- */
-async function ChannelName({ id }: { id: string }) {
-  const name = await channelNameOf(id)
-  return name ? `#${name}` : UNNAMED
 }
 
 /**

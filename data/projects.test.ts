@@ -100,6 +100,8 @@ beforeEach(async () => {
     name: 'Comms',
     slug: 'comms',
     leadId: teamLead.id,
+    // Its Discord role and channel from before 2026-12-01 (lib/kinds.ts, `carriesDiscord`).
+    discordRoleId: '1111',
     discordChannelId: '111',
   })
   await createMembership(teamLead.id, team.id, 'member')
@@ -118,6 +120,7 @@ beforeEach(async () => {
     name: 'Meet your representative',
     slug: 'meet',
     recommended: 1,
+    discordRoleId: '2222',
     discordChannelId: '222',
   })
 })
@@ -683,8 +686,12 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
       name: 'Comms',
       channelId: '111',
     })
-    // An unlisted project of no team has none.
+    // An unlisted project of no team has none, nor one listed since 2026-12-01, which has no
+    // Discord role from before.
     expect((await getProject(creator, 'a-talk'))?.discord).toBeNull()
+    const listed = await createGroup({ kind: 'quest', byApplication: false, slug: 'tabling' })
+    expect(await joinOpen(stranger, listed.slug)).not.toBeNull()
+    expect((await getProject(stranger, listed.slug))?.discord).toBeNull()
     // Nor has a local group's project where the group has none (Spec 17.3).
     const local = await createGroup({
       kind: 'local_community',

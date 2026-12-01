@@ -85,12 +85,12 @@ import type { Person } from './people'
  * 15. Everyone in the hub connects Discord (Spec 17): links a Discord account to themselves,
  *     one that no other person has linked. The bot then gives them on the server the Discord
  *     roles of what they are a member of, of what carries one (lib/kinds.ts, `carriesDiscord`:
- *     a team, a listed project that is no template), and only those of the hub's Discord roles
- *     (lib/discord.ts). Nobody else gets onto the server through the hub, nor a Discord role
- *     there: of whoever connected before v2, the bot gives those of what they are a member of to
- *     whoever is invited (24), whom a lead let in, and none to whoever has only signed up or
- *     applied, whom nobody let in (a member of a project anybody joins since before v2:
- *     `vetted`).
+ *     of what has its role from before 2026-12-01, a team, a listed project that is no
+ *     template), and only those of the hub's Discord roles (lib/discord.ts). Nobody else gets
+ *     onto the server through the hub, nor a Discord role there: of whoever connected before
+ *     v2, the bot gives those of what they are a member of to whoever is invited (24), whom a
+ *     lead let in, and none to whoever has only signed up or applied, whom nobody let in (a
+ *     member of a project anybody joins since before v2: `vetted`).
  * 16. Anyone signed in reads the announcement until its last day has passed, and the Resources
  *     page (Spec 14.5); admins alone set the announcement, change it, and take it down
  *     (data/announcement.ts), and change the Resources page (data/resources.ts).
