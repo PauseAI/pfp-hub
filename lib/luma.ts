@@ -1,7 +1,8 @@
 // Our events, from PFP's public Luma calendar (the vault's task "add a events and groups map",
 // Spec, Events): its iCalendar feed, the address a calendar app subscribes to, read at most
 // every 15 minutes. Nothing is entered in the hub. Without `LUMA_CALENDAR_ICS` production has
-// no events, and a local run or a test those of a fixture in the repository,
+// no events (with `fixture`, the fixture's: the walkthrough against a production build), and a
+// local run or a test those of a fixture in the repository,
 // lib/luma-fixture.ics: the feed as it was on 2026-11-29, without its hosts' names, each event
 // as many days later as the fixture is old. Local work touches no service.
 import { readFileSync } from 'node:fs'
@@ -159,10 +160,12 @@ function fixtureEvents(now: number): LumaEvent[] {
  * or answers with something else, the events are those of the last read that worked, or none,
  * and one line says so in the log; the next try is 15 minutes on. Without the feed's address
  * there are none in production (`validateEnv` says so at its start), and the fixture's
- * anywhere else. `fetchFeed` is the tests'.
+ * anywhere else; `fixture` as the address gives the fixture's in production too. `fetchFeed` is the
+ * tests'.
  */
 async function allEvents(fetchFeed: typeof fetch, now: number): Promise<LumaEvent[]> {
   const address = env.LUMA_CALENDAR_ICS
+  if (address === 'fixture') return fixtureEvents(now)
   if (!address) return env.isProduction ? [] : fixtureEvents(now)
   if (kept && now - kept.at < FRESH_MS) return kept.events
   try {

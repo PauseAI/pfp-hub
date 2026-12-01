@@ -83,6 +83,10 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+# What a check waits for before it fails: 15 s, not Playwright's 5, which a busy machine (other sessions' servers and
+# tests beside this one) overran at random, mostly in Messages.
+expect.set_options(timeout=15_000)
+
 
 def env_url():
     """The hub's address of this worktree's .env, where a second worktree has a port of its own."""
@@ -4038,12 +4042,12 @@ def projects(browser, width, options, shots, errors, emails):
     expect(new.tid("yours-past")).to_contain_text("Flyers at the farmers market · Done")
     expect(new.tid("yours").get_by_test_id("card-flyers-at-the-farmers-market")).to_have_count(0)
     assert new.context.request.get(URL + "/projects/past").status == 404
-    # Shared with everyone, the request waits from the start; a quest by application.
+    # Shared with everyone, the request waits from the start; a quest. "Create a project" asks nothing of joining
+    # (since #153): how it is joined follows from whom it is shared with.
     new.goto("/projects/new")
     new.page.locator("input[name=name]").fill("Letters to the editor")
     new.tid("kind").get_by_text("Quest").click()
-    new.tid("join").get_by_text("By application").click()
-    new.tid("questions").fill("What would you write about?")
+    expect(new.tid("join")).to_have_count(0)
     new.tid("share").select_option("listed")
     new.shot("projects-new-filled")
     new.tid("create").click()
