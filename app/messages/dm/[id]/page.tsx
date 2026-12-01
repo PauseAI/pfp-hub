@@ -5,13 +5,13 @@ import { getDm, listConversations } from '@/data/messages'
 import { requireInHub } from '@/lib/session'
 
 // A direct message (the vault's project ",implement messaging in the hub", Spec 5, 13, 23): at
-// the other person's id, with its messages, from the one `from` names where "Show earlier
-// messages" led, and the box to write in; on a laptop beside the list. With anybody who has
-// messaging, also before its first message; for its two people alone (rule 57): for anybody
-// else, and with whoever has no messaging and no message yet, there is no such page. `about`
-// (a team's or project's id) or `feedback` (a piece of feedback's) names the card that the
-// reader's next message carries (Spec 10; lib/links.ts, `dmPath`), and `edit` a message open to
-// edit.
+// the other person's id, or at its own once they deleted their account (Spec 6), with its
+// messages, from the one `from` names where "Show earlier messages" led, and the box to write
+// in; on a laptop beside the list. With anybody who has messaging, also before its first
+// message; for its two people alone (rule 57): for anybody else, and with whoever has no
+// messaging and no message yet, there is no such page. `about` (a team's or project's id) or
+// `feedback` (a piece of feedback's) names the card that the reader's next message carries
+// (Spec 10; lib/links.ts, `dmPath`), and `edit` a message open to edit.
 export default async function DmPage({ params, searchParams }: PageProps<'/messages/dm/[id]'>) {
   const person = await requireInHub()
   const { id } = await params

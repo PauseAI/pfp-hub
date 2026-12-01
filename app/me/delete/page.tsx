@@ -11,9 +11,9 @@ import { deleteAccount } from '../actions'
 // Deleting your own account (rule 20), from your profile, and before acceptance from the foot
 // of the way in (the project ",create hub v2", Spec 6): what goes, that the newsletter stays
 // (it has its own way out), and the button that does it. An admin or a lead is told why it
-// cannot be done yet, and how to get there. For whoever has messaging (rule 55), what goes
-// names what they wrote in Messages and their direct messages too, which go whole (the vault's
-// project ",implement messaging in the hub", Spec 6).
+// cannot be done yet, and how to get there. Whoever has messaging (rule 55) is told that what
+// they wrote there stays, under "Deleted account", and how to take it away (the vault's project
+// ",implement messaging in the hub", Spec 6, as Simon answered its checkpoint on 2026-12-01).
 export default async function DeleteAccountPage({ searchParams }: PageProps<'/me/delete'>) {
   const person = await requirePerson()
   const account = await ownAccount(person)
@@ -55,12 +55,14 @@ export default async function DeleteAccountPage({ searchParams }: PageProps<'/me
         >
           <p data-testid="delete-what">
             This deletes everything the hub has about you: your profile, your applications, the
-            teams and projects you’re in,{' '}
-            {hasMessaging(person)
-              ? 'your progress, what you wrote in Messages, and your direct messages'
-              : 'and your progress'}
-            . You can’t undo it.
+            teams and projects you’re in, and your progress. You can’t undo it.
           </p>
+          {hasMessaging(person) && (
+            <p data-testid="delete-messages">
+              Your messages stay where you wrote them, under “Deleted account”. Delete any you want
+              gone first.
+            </p>
+          )}
           <p data-testid="delete-newsletter">
             You stay on our newsletter. To leave it, use the unsubscribe link in any of its emails.
           </p>

@@ -1,9 +1,12 @@
-// `npm run delete-person -- <email> [--dry-run]`
+// `npm run delete-person -- <email> [--with-messages] [--dry-run]`
 //
 // Deletes a person who asked the team for it (README, Deleting a person; a signed-in person
 // can delete their own account from their profile, which keeps them on the newsletter): the
 // hub's Discord roles of their account, their subscriber at MailerLite (Forget, which erases
 // the data; Delete would keep it), and their row in `users` with everything that hangs on it.
+// What they wrote in Messages stays, under "Deleted account", as when they delete their account
+// themselves; `--with-messages` deletes it too, and their direct messages whole (on their
+// request, or against a flood: the vault's project ",implement messaging in the hub", Spec 6).
 // `--dry-run` only says what it would do. It refuses an admin, and a lead until someone else
 // leads their groups. Discord and MailerLite go first (lib/deletion.ts): if one fails, the row
 // stays, and a second run finishes the work. Uses DATABASE_URL, MAILERLITE_API_KEY and the
@@ -17,16 +20,20 @@ import { discordOn } from '@/lib/discord'
 import { normalizeEmail } from '@/lib/email-address'
 import { env } from '@/lib/env'
 
-const USAGE = 'Usage: npm run delete-person -- <email> [--dry-run]'
+const USAGE = 'Usage: npm run delete-person -- <email> [--with-messages] [--dry-run]'
 
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { 'dry-run': { type: 'boolean', default: false } },
+    options: {
+      'dry-run': { type: 'boolean', default: false },
+      'with-messages': { type: 'boolean', default: false },
+    },
   })
   const email = normalizeEmail(positionals[0] ?? '')
   if (!email || positionals.length !== 1) throw new Error(USAGE)
   const dryRun = values['dry-run']
+  const withMessages = values['with-messages']
   // Without them it would leave the person at MailerLite or on Discord unseen.
   if (!env.MAILERLITE_API_KEY) throw new Error('MAILERLITE_API_KEY is not set')
   if (!discordOn()) throw new Error('Discord is off: a DISCORD_* variable is not set')
@@ -48,12 +55,17 @@ async function main() {
   console.log(`${dryRun ? 'Would delete' : 'Deleting'} ${email}:`)
   if (person) {
     const { memberships, stepProgress, sessions, signInLinks, feedback, messages } = person.rows
-    const { directMessages, readMarks, hubLines, reactions, mentions } = person.rows
+    const { readMarks, hubLines, reactions, mentions } = person.rows
     console.log(
       `  hub: the person, ${memberships} applications and memberships, ${stepProgress} steps done, ` +
-        `${feedback} feedback, ${messages} messages, ${directMessages} direct messages whole, ` +
-        `${readMarks} read marks, ${reactions} reactions, ${mentions} mentions of them, ` +
-        `${hubLines} of the hub's lines about them, ${sessions} sessions, ${signInLinks} sign-in links`,
+        `${feedback} feedback, ${readMarks} read marks, ${reactions} reactions, ` +
+        `${mentions} mentions of them, ${hubLines} of the hub's lines about them, ` +
+        `${sessions} sessions, ${signInLinks} sign-in links`,
+    )
+    console.log(
+      withMessages
+        ? `  Messages: their ${messages} messages go too, and their direct messages whole`
+        : `  Messages: their ${messages} messages stay, under "Deleted account" (--with-messages deletes them)`,
     )
   } else {
     console.log('  hub: nobody with this address')
@@ -74,7 +86,7 @@ async function main() {
   if (!person && !subscriber) return
 
   await eraseTraces(person, traces)
-  if (person) await deletePersonRow(person.id)
+  if (person) await deletePersonRow(person.id, withMessages)
   console.log(deletionRecord('delete-person', person?.id ?? null, traces))
 }
 

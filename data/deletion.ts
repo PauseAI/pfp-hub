@@ -1,11 +1,12 @@
+import { deleteWritten } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
 
-// Deleting a person, with everything the hub has of them; lib/deletion.ts does the rest
-// (MailerLite, Discord). Two ways: the person themselves, from their profile (rule 20), and
-// the team on a request through the contact form, with `npm run delete-person`, which no
-// signed-in person runs, so that no access rule applies: whoever runs it holds the database's
-// address.
+// Deleting a person, with everything the hub has of them but what they wrote in Messages,
+// which stays without their name; lib/deletion.ts does the rest (MailerLite, Discord). Two
+// ways: the person themselves, from their profile (rule 20), and the team on a request through
+// the contact form, with `npm run delete-person`, also with all they wrote, which no signed-in
+// person runs, so that no access rule applies: whoever runs it holds the database's address.
 
 async function toDelete(where: { email: string } | { id: string }) {
   const user = await prisma.user.findUnique({
@@ -24,8 +25,6 @@ async function toDelete(where: { email: string } | { id: string }) {
           signInLinks: true,
           feedback: true,
           messages: true,
-          dmsFirst: true,
-          dmsSecond: true,
           readMarks: true,
           threadReads: true,
           linesAbout: true,
@@ -50,10 +49,10 @@ async function toDelete(where: { email: string } | { id: string }) {
       sessions: user._count.sessions,
       signInLinks: user._count.signInLinks,
       feedback: user._count.feedback,
-      messages: user._count.messages,
-      // A DM goes whole, the other person's half too (the vault's project ",implement
+      // What they wrote in Messages, in channels and in DMs: it stays, under "Deleted account",
+      // unless they are deleted with it (`deletePersonRow`; the vault's project ",implement
       // messaging in the hub", Spec 6).
-      directMessages: user._count.dmsFirst + user._count.dmsSecond,
+      messages: user._count.messages,
       readMarks: user._count.readMarks + user._count.threadReads,
       // The hub's lines that name them: that they joined, that they marked a task done, that a
       // task of theirs is past its day; this one stays without their name where it begins a
@@ -86,25 +85,39 @@ export function ownAccount(person: Person) {
 /**
  * For the command: deletes the person's row, and with it (the schema's cascades) their
  * applications and memberships, step progress, feedback with what an admin replied to it by
- * email, sessions, sign-in links, linked accounts, the pages they opened, what they wrote in Messages and how far they read it, their
- * reactions, whom their messages mentioned and the mentions of them, the hub's lines that name
- * them, and their direct messages whole, the other person's half too (the vault's project
- * ",implement messaging in the hub", Spec 6); a message of theirs that somebody else answered in
- * its thread stays, as "Message deleted", without its text, their name, its mentions and its
- * reactions, and its replies with it (Spec 2.5: the trigger `keep_answered` of the migrations
- * `threads_and_lines` and `mentions_reactions_cards`). A decision they made on someone's application stays, without their
- * name. What history has of them goes too, their messages and their DMs among it: the database
- * does that for whatever deletes the row (the migrations `history` and `dms_and_reads`). False
- * if the row was gone already.
+ * email, sessions, sign-in links, linked accounts, the pages they opened, how far they read in
+ * Messages, their reactions, the mentions of them, what they set of its emails and the hub's
+ * lines that name them. What they wrote in Messages stays where it stands, in channels and in
+ * DMs, without their name: a page shows it under "Deleted account" (the vault's project
+ * ",implement messaging in the hub", Spec 6; the migration `deleted_accounts_keep_messages`). A
+ * DM of theirs stays for its other person, and goes whole once that one is deleted too.
+ * `withMessages`: all they wrote goes with them, as `deleteWritten` takes it (data/messages.ts:
+ * on request, against a flood, the accounts of a check). A decision they made on someone's
+ * application stays, without their name. What history has of them goes too, what their
+ * messages said before an edit and what they deleted among it: the database does that for
+ * whatever deletes the row (the migrations `history` and `deleted_accounts_keep_messages`).
+ * False if the row was gone already.
  */
-export async function deletePersonRow(id: string): Promise<boolean> {
-  const { count } = await prisma.user.deleteMany({ where: { id } })
-  return count > 0
+export async function deletePersonRow(id: string, withMessages = false): Promise<boolean> {
+  if (!withMessages) {
+    const { count } = await prisma.user.deleteMany({ where: { id } })
+    return count > 0
+  }
+  // A flood within the limits is tens of thousands of messages, each recorded in history,
+  // which the deletion's end searches through (README, Messaging, 12).
+  return prisma.$transaction(
+    async (tx) => {
+      await deleteWritten(tx, id)
+      const { count } = await tx.user.deleteMany({ where: { id } })
+      return count > 0
+    },
+    { maxWait: 10_000, timeout: 300_000 },
+  )
 }
 
 /**
- * Rule 20: deletes the signed-in person's own row as `deletePersonRow` does, unless they are an
- * admin or lead a group. False if it was not deleted.
+ * Rule 20: deletes the signed-in person's own row as `deletePersonRow` does, what they wrote in
+ * Messages staying, unless they are an admin or lead a group. False if it was not deleted.
  */
 export async function deleteOwnAccount(person: Person): Promise<boolean> {
   const { count } = await prisma.user.deleteMany({

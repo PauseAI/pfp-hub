@@ -111,9 +111,10 @@ import type { Person } from './people'
  *     was removed may apply, or join, again. An admin removes anyone, themselves included;
  *     nobody removes the group's lead, who is a member while they lead it (11).
  * 20. A person deletes their own account, in the hub or not, and with it everything the hub
- *     has of them (data/deletion.ts): not while they are an admin or lead a group, which
- *     someone else takes over first. Nobody deletes anyone else's in the hub; the team does, on request,
- *     with `npm run delete-person`.
+ *     has of them (data/deletion.ts) but what they wrote in Messages, which stays without their
+ *     name (56, 57; M 6): not while they are an admin or lead a group, which someone else takes
+ *     over first. Nobody deletes anyone else's in the hub; the team does, on request, with
+ *     `npm run delete-person`, also with all they wrote.
  * 21. A person withdraws an application of theirs that waits, and leaves a project or a team
  *     they are a member of: not one they lead, which someone else leads first (11). The
  *     membership ends as if there had been none (19), with what they wrote, and nobody is
@@ -379,7 +380,8 @@ import type { Person } from './people'
  *     leaves the group or is removed is out at once; what they wrote stays, under their name,
  *     as it does of whoever is taken out of the hub (M 4.4). In the channel of a project that
  *     has ended nobody sends: it leaves the lists, and still opens (M 4.5). A channel goes with
- *     its group (11), and what somebody wrote with their account (20; M 6).
+ *     its group (11). What somebody wrote stays when they delete their account, under "Deleted
+ *     account", without their name (20; M 6).
  * 57. A direct message (DM) is between two people (M 5): any two who have messaging (55), and
  *     two people have one, which begins with its first message. It is read by its two people
  *     and by nobody else: no function of data/ gives it to anybody else, an admin included, and
@@ -387,8 +389,9 @@ import type { Person } from './people'
  *     an admin answered a piece of feedback in one, who and when, never a word of it (18;
  *     `feedbackAnswers`). When one of them has no messaging any more (taken out
  *     of the hub, or the switch), the other still reads it and writes there no more, and nobody
- *     is offered a DM with someone who has none. It goes with either of them, the other's half
- *     too, from history as well (20; M 6).
+ *     is offered a DM with someone who has none. When one of them deletes their account, the
+ *     other reads what both wrote there, under "Deleted account", and writes no more; it goes
+ *     once both are deleted (20; M 6).
  * 58. What is done to a message (the prototype's Spec 10 and 13; M 2.5, 4.3, 4.5): its author
  *     edits it where they write (56, 57), which marks it edited and mentions nobody anew, and
  *     deletes it where they read it; nobody else edits or deletes it, whoever manages the

@@ -19,6 +19,7 @@ import { mentionsIn, saysChannel, type Mentionable } from '@/lib/messages'
 import { INTERESTS } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
 import {
+  DELETED,
   DIRECT_MESSAGES,
   LEADING,
   EMAIL_CHOICES,
@@ -563,6 +564,44 @@ export async function seed(): Promise<void> {
       data: { userId: people[by], conversationId: id, line, frequency },
     })
   }
+
+  // Somebody who wrote in the Asheville group's channel and to Hannah, and deleted their account
+  // since (Spec 6, as Simon answered on 2026-12-01): made, written and deleted as the hub deletes,
+  // which leaves what they wrote under "Deleted account" and nothing else of them.
+  const deleted = await prisma.user.create({
+    data: { name: DELETED.name, email: `deleted@${DOMAIN}`, standing: 'member' },
+  })
+  await prisma.membership.create({
+    data: { userId: deleted.id, groupId: channels[DELETED.in], status: 'member' },
+  })
+  await prisma.message.create({
+    data: {
+      conversationId: conversations[DELETED.in],
+      authorId: deleted.id,
+      text: DELETED.text,
+      createdAt: written(DELETED.at),
+    },
+  })
+  const [first, second] = [deleted.id, people[DELETED.with]].sort()
+  const goodbye = await prisma.conversation.create({ data: { firstId: first, secondId: second } })
+  for (const { by, at, text } of DELETED.dm) {
+    await prisma.message.create({
+      data: {
+        conversationId: goodbye.id,
+        authorId: by ? people[by] : deleted.id,
+        text,
+        createdAt: written(at),
+      },
+    })
+  }
+  await prisma.readMark.create({
+    data: {
+      userId: people[DELETED.with],
+      conversationId: goodbye.id,
+      upTo: written(DELETED.dm.at(-1)!.at),
+    },
+  })
+  await prisma.user.delete({ where: { id: deleted.id } })
 
   // "Apply to lead a local group", and a vacancy of before v2 that the switch hid.
   await prisma.group.create({

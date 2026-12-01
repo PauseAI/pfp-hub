@@ -1694,6 +1694,36 @@ export type Read = { by: PersonKey; upTo: Message['at'] } & (
   { in: string; thread?: string } | { with: PersonKey }
 )
 
+/**
+ * Somebody who wrote in the Asheville group's channel and to Hannah before moving away, and
+ * deleted their account since (M 6; Simon, 2026-12-01: "messages stay. account says "deleted
+ * account""): the seed makes them, writes what they wrote and Hannah's answer (`by`), and
+ * deletes them as the hub does (scripts/seeding.ts), which leaves what they wrote under
+ * "Deleted account" and nothing else of them. Nobody signs in as them.
+ */
+export const DELETED: {
+  name: string
+  in: string
+  at: Message['at']
+  text: string
+  with: PersonKey
+  dm: readonly { by?: PersonKey; at: Message['at']; text: string }[]
+} = {
+  name: 'Sam Pickett',
+  in: 'asheville',
+  at: [11, '19:30'],
+  text: 'Sorry I missed Tuesday. I got a job in Charlotte and we move at the end of the month, so this is goodbye from me. Good luck with movie night!',
+  with: 'hannah',
+  dm: [
+    { at: [11, '19:41'], text: 'Thank you for the pantry schedule. I’ll miss our Saturdays' },
+    {
+      by: 'hannah',
+      at: [11, '20:15'],
+      text: 'We’ll miss you too! Send us a picture of the new place',
+    },
+  ],
+}
+
 // Hannah, for the prototype's Dana: the Asheville group's two newest messages are unread, as
 // Priya's DM is, whose question came after the last she wrote to anybody, and Priya's newest
 // reply about the poster; Laura's answers she has read, about the film and in their DM. Laura,

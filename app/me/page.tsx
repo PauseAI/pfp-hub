@@ -9,6 +9,7 @@ import { Block, button, quietAction } from '@/components/ui'
 import { canConnectDiscord } from '@/data/discord'
 import { listEmailSettings } from '@/data/messages'
 import { getProfile } from '@/data/profiles'
+import { hasMessaging } from '@/data/rules'
 import { hubToday } from '@/lib/days'
 import { discordOn } from '@/lib/discord'
 import { requireInHub } from '@/lib/session'
@@ -20,13 +21,19 @@ import { saveEmails } from './actions'
 // emails them (the vault's project ",implement messaging in the hub", Spec 16; its prototype's
 // screen 24).
 // Whoever has not connected Discord gets "Connect Discord" here (rule 15: everyone in the hub
-// may); once connected, the profile shows the Discord name. Signing out is here as well, and
-// the way to delete your account (rule 20).
+// may), but whoever has messaging (rule 55), who connects on the page of a team or a project
+// that is linked to Discord (Simon, 2026-12-01: "connect discord only on the projects that are
+// still linked to discord"); once connected, the profile shows the Discord name. Signing out is
+// here as well, and the way to delete your account (rule 20).
 export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>) {
   const person = await requireInHub()
   const profile = await getProfile(person, person.id)
   if (!profile) notFound()
-  const connects = discordOn() && person.discordUserId === null && canConnectDiscord(person)
+  const connects =
+    discordOn() &&
+    person.discordUserId === null &&
+    canConnectDiscord(person) &&
+    !hasMessaging(person)
   const emails = await listEmailSettings(person)
   const { discord, emails: saved } = await searchParams
 

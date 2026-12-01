@@ -93,6 +93,32 @@ const texts = async (person: Person, id: string) =>
   (await getChannel(person, id))?.messages.map(({ text }) => text) ?? null
 const dmTexts = async (person: Person, other: Person) =>
   (await getDm(person, other.id))?.messages.map(({ text }) => text) ?? null
+/** How many rows of history hold these words, anywhere in them. */
+async function historySaying(words: string): Promise<number> {
+  const like = `%${words}%`
+  const [{ count }] = await prisma.$queryRaw<{ count: number }[]>`
+    SELECT count(*)::int AS count FROM history WHERE before::text LIKE ${like} OR after::text LIKE ${like}`
+  return count
+}
+/** The tables, but history, that hold one of these words in a row, as "<table>: <word>". */
+async function tablesHolding(...words: string[]): Promise<string[]> {
+  const tables = await prisma.$queryRaw<{ name: string }[]>`
+    SELECT c.relname AS name FROM pg_class c
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+      AND c.relname NOT IN ('history', '_prisma_migrations')
+    ORDER BY 1`
+  const holding: string[] = []
+  for (const { name } of tables) {
+    for (const word of words) {
+      const [{ count }] = await prisma.$queryRawUnsafe<{ count: number }[]>(
+        `SELECT count(*)::int AS count FROM "${name}" t WHERE t::text LIKE $1`,
+        `%${word}%`,
+      )
+      if (count > 0) holding.push(`${name}: ${word}`)
+    }
+  }
+  return holding
+}
 /** How much of each conversation of the person's list is unread, by its name. */
 const unread = async (person: Person) =>
   Object.fromEntries(rowsOf(await listConversations(person)).map((row) => [row.name, row.unread]))
@@ -493,7 +519,7 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
   it('opens with anybody who has messaging, also before its first message, which begins it', async () => {
     const page = await getDm(member, stranger.id)
     expect(page).toEqual({
-      other: { id: stranger.id, name: 'Stranger', town: null, inHub: true },
+      other: { id: stranger.id, name: 'Stranger', town: null, inHub: true, deleted: false },
       writes: true,
       messages: [],
       earlier: null,
@@ -605,6 +631,8 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
       // The command that takes a message out (rule 58), which no signed-in person runs and which
       // says nothing of a message's words; here as a dry run, which takes nothing out.
       takeOutMessage: (_, id) => takeOutMessage(id, true),
+      // What a person wrote, taken away with them by the command (M 6): no signed-in person runs it.
+      deleteWritten: async () => null,
       // That an admin answered a piece of feedback in a DM, who and when (rule 18), is all that
       // anybody else has of a DM: data/rules.test.ts holds that it says nothing of what was written.
       feedbackAnswers: (person, id) => feedbackAnswers(person, [id]),
@@ -676,33 +704,55 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
     expect(heard.sort()).toEqual(['Member', 'Stranger'])
   })
 
-  it('goes whole with either of its two people, the other one’s half too, also from history', async () => {
-    await sendDm(member, stranger.id, 'Mine to you')
-    await sendDm(stranger, member.id, 'Yours to me')
-    await sendDm(stranger, lead.id, 'To somebody else')
-    await createMembership(stranger.id, quest.id, 'member')
-    await sendMessage(stranger, quest.id, 'In a channel')
-    expect((await ownAccount(member))?.rows).toMatchObject({
-      messages: 1,
-      directMessages: 1,
-      readMarks: 1,
+  it('stays for the other person once one of the two deletes their account, who reads it and writes no more, and goes once both are deleted (M 6)', async () => {
+    await wroteTo(member, stranger, 'Mine to you', 300)
+    await wroteTo(stranger, member, 'Yours to me', 200)
+    await wroteTo(stranger, lead, 'To somebody else', 100)
+    const dm = await prisma.conversation.findFirstOrThrow({
+      where: { groupId: null, OR: [{ firstId: member.id }, { secondId: member.id }] },
     })
-    const kept = async () =>
-      (
-        await prisma.$queryRaw<{ text: string }[]>`
-          SELECT DISTINCT coalesce(after, before)->>'text' AS text FROM history
-          WHERE table_name = 'messages' ORDER BY 1`
-      ).map(({ text }) => text)
-    expect(await kept()).toEqual(['In a channel', 'Mine to you', 'To somebody else', 'Yours to me'])
+    expect((await ownAccount(member))?.rows).toMatchObject({ messages: 1 })
     expect(await deleteOwnAccount(member)).toBe(true)
-    // The stranger's half went with it, here and in history; their other DM and channel stay.
-    expect(
-      await prisma.message.findMany({ select: { text: true }, orderBy: { text: 'asc' } }),
-    ).toEqual([{ text: 'In a channel' }, { text: 'To somebody else' }])
-    expect(await kept()).toEqual(['In a channel', 'To somebody else'])
+    // The stranger reads both halves at the DM's own id, the member's under "Deleted account".
+    expect(await getDm(stranger, dm.id)).toMatchObject({
+      other: { id: dm.id, name: 'Deleted account', town: null, inHub: false, deleted: true },
+      writes: false,
+      offered: null,
+      email: null,
+      messages: [
+        { text: 'Mine to you', author: null, byDeletedAccount: true },
+        { text: 'Yours to me', author: { id: stranger.id }, byDeletedAccount: false },
+      ],
+    })
+    expect((await listConversations(stranger))?.dms).toMatchObject([
+      { name: 'Lead', last: { by: 'You', text: 'To somebody else' } },
+      { id: dm.id, kind: 'dm', name: 'Deleted account', deleted: true, unread: 0 },
+    ])
+    // Nothing more is written there, nor is anything more emailed of it.
+    expect(await sendDm(stranger, dm.id, 'Hello?')).toBeNull()
+    expect(await setEmailSetting(stranger, { conversation: dm.id }, 'mentions', 'never')).toBe(
+      false,
+    )
+    expect(await listEmailSettings(stranger)).toEqual([
+      { of: { dm: lead.id }, kind: 'dm', name: 'Lead', email: { mentions: 'soon', rest: null } },
+    ])
+    // Nobody else opens it, by its id or any other.
+    for (const other of [admin, lead, creator]) expect(await getDm(other, dm.id)).toBeNull()
     expect(await historyNaming(member.id)).toBe(0)
-    expect(await dmTexts(stranger, lead)).toEqual(['To somebody else'])
-    expect((await listConversations(stranger))?.dms.map(({ name }) => name)).toEqual(['Lead'])
+    // Once the stranger deletes their account too, it goes, with what both wrote, also from
+    // history; their other DM stays for the lead.
+    expect(await deleteOwnAccount(stranger)).toBe(true)
+    expect(await prisma.conversation.count({ where: { id: dm.id } })).toBe(0)
+    expect(await historySaying('Mine to you')).toBe(0)
+    expect(await historySaying('Yours to me')).toBe(0)
+    expect(await historyNaming(dm.id)).toBe(0)
+    expect((await listConversations(lead))?.dms).toMatchObject([
+      {
+        name: 'Deleted account',
+        deleted: true,
+        last: { by: 'Deleted account', text: 'To somebody else' },
+      },
+    ])
   })
 })
 
@@ -1092,30 +1142,160 @@ describe('the switch’s moments (Spec 7 and 34)', () => {
 })
 
 describe('what deleting an account takes of messaging, and what history keeps (Spec 6, 27)', () => {
-  it('counts what the person wrote among what goes, and deletes it with them, from history too', async () => {
-    await sendMessage(member, team.id, 'Mine, one')
-    await sendMessage(member, project.id, 'Mine, two')
-    await sendMessage(lead, team.id, 'The lead’s')
-    expect((await ownAccount(member))?.rows).toMatchObject({ messages: 2, readMarks: 2 })
-    // History has each message whole (the migration `history`): what it said stays there.
-    const kept = async () =>
-      (
-        await prisma.$queryRaw<{ text: string }[]>`
-          SELECT after->>'text' AS text FROM history
-          WHERE table_name = 'messages' AND op = 'INSERT' ORDER BY id`
-      ).map(({ text }) => text)
-    expect(await kept()).toEqual(['Mine, one', 'Mine, two', 'The lead’s'])
-    expect(await prisma.messageAct.count({ where: { userId: member.id } })).toBe(2)
+  it('keeps what the person wrote where it stands, without their name, and nothing of it in history', async () => {
+    const one = await wrote(member, team.id, 'Mine, one', 30)
+    await wrote(member, project.id, 'Mine, two', 20)
+    await wrote(lead, team.id, 'The lead’s', 10)
+    // An edit and a deletion of theirs, which history keeps until they delete their account (M 27).
+    expect(await editMessage(member, one.id, 'Mine, one, edited')).toBe('edited')
+    const gone = await sent(member, team.id, 'Taken back')
+    expect(await deleteMessage(member, gone)).toBe(true)
+    expect(await historySaying('Taken back')).toBe(2)
+    expect((await ownAccount(member))?.rows).toMatchObject({ messages: 2, readMarks: 1 })
     expect(await deleteOwnAccount(member)).toBe(true)
-    expect(await texts(lead, team.id)).toEqual(['The lead’s'])
-    expect(await prisma.message.count()).toBe(1)
+    // Their messages stand, with their words and "(edited)", under "Deleted account".
+    expect(await texts(lead, team.id)).toEqual(['Mine, one, edited', 'The lead’s'])
+    expect(await texts(manager, project.id)).toEqual(['Mine, two'])
+    expect(await shown(lead, team.id, one.id)).toMatchObject({
+      author: null,
+      byDeletedAccount: true,
+      edited: true,
+    })
+    expect((await listConversations(manager))?.projects).toMatchObject([
+      { name: 'Movie night', last: { by: 'Deleted account', text: 'Mine, two' }, unread: 0 },
+    ])
+    // History names them nowhere, and holds no word of theirs: not what stands, not what it said
+    // before the edit, not what they deleted. What the lead wrote stays the lead's.
     expect(await historyNaming(member.id)).toBe(0)
-    expect(await kept()).toEqual(['The lead’s'])
-    // What the limit of a minute counted of them goes with them too (M 14).
-    expect(await prisma.messageAct.count()).toBe(1)
-    // The channels stay, with what the others wrote; their read marks went with them.
-    expect(await prisma.conversation.count()).toBe(2)
-    expect(await prisma.readMark.count()).toBe(1)
+    for (const words of ['Mine, one', 'Mine, two', 'Taken back']) {
+      expect(await historySaying(words), words).toBe(0)
+    }
+    expect(await historySaying('The lead’s')).toBe(1)
+    // What the limit of a minute counted of them goes with them (M 14), and so do their read marks.
+    expect(await prisma.messageAct.count({ where: { userId: member.id } })).toBe(0)
+    expect(await prisma.readMark.count()).toBe(0)
+    // Taken away later, with its channel, it leaves nothing in history either.
+    await prisma.group.delete({ where: { id: team.id } })
+    expect(await historySaying('Mine, one')).toBe(0)
+    expect(await historySaying('The lead’s')).toBe(2)
+  })
+
+  it('leaves nothing of a deleted account but its words where they stand: in no table and nowhere in history, by id, name or address (M 6)', async () => {
+    // Everything one can have in messaging: messages in two channels, a thread of theirs that
+    // somebody answered and a reply of theirs in somebody else's, `@channel` and a mention, an
+    // edit, a deletion, DMs both ways with a card, reactions given and got, a mention of them,
+    // read marks of conversations and threads, email settings and an email, the hub's lines
+    // about them, and what the limit of a minute counted.
+    const gone = await createPerson({ name: 'Quinn Zebulon', email: 'quinn.zebulon@example.com' })
+    for (const group of [team, project]) {
+      await createMembership(gone.id, group.id, 'member', null, secondsAgo(3600))
+    }
+    await prisma.manager.create({ data: { userId: gone.id, groupId: project.id } })
+    await noteSwitch()
+    await joinOpen(gone, quest.slug)
+    const task = await prisma.task.create({
+      data: { groupId: project.id, position: 1, title: 'Book the hall', done: true },
+    })
+    await noteDone(gone, task.id)
+    const one = await sent(gone, project.id, '@channel Gamma words one, ask @Creator')
+    const two = await sent(gone, team.id, 'Gamma words two')
+    await sent(member, team.id, 'An answer to Quinn', { thread: two })
+    const asks = await sent(member, team.id, 'The member asks')
+    await sent(gone, team.id, 'Gamma words three', { thread: asks })
+    const four = await sent(gone, team.id, 'Gamma words four')
+    expect(await editMessage(gone, four, 'Gamma words four, edited')).toBe('edited')
+    expect(await deleteMessage(gone, await sent(gone, team.id, 'Gamma words five'))).toBe(true)
+    expect(await sendDm(gone, stranger.id, 'Gamma words six')).toBe('sent')
+    expect(await sendDm(stranger, gone.id, 'The stranger to Quinn')).toBe('sent')
+    expect(await sendDm(gone, lead.id, 'Gamma words seven', undefined, { group: team.id })).toBe(
+      'sent',
+    )
+    await react(gone, asks, '👍', true)
+    await react(member, two, '🎉', true)
+    await sent(member, team.id, '@Quinn are you there?')
+    await markRead(gone, asks, true)
+    await setEmailSetting(gone, { channel: team.id }, 'rest', 'never')
+    await setEmailSetting(gone, { dm: stranger.id }, 'mentions', 'daily')
+    await claimEmails(new Date(Date.now() + 10 * 60_000))
+    expect(await prisma.messageEmail.count({ where: { userId: gone.id } })).toBe(1)
+
+    expect(await deleteOwnAccount(gone)).toBe(true)
+    // Nothing names them anywhere, by id, name or address, but where somebody else typed their
+    // first name into a message ("@Quinn"), which stays as it was written.
+    const named = [gone.id, 'Zebulon', 'Quinn Z', gone.email]
+    expect(await tablesHolding(...named)).toEqual([])
+    for (const word of named) expect(await historySaying(word), word).toBe(0)
+    // Their words stand where they stood, under "Deleted account", in channels and in DMs, and
+    // nowhere else: not in history, not what they said before an edit, not what they deleted.
+    const words = await prisma.message.findMany({
+      where: { text: { contains: 'Gamma words' } },
+      orderBy: { text: 'asc' },
+      select: { text: true, authorId: true },
+    })
+    expect(words).toEqual(
+      ['one, ask @Creator', 'two', 'three', 'four, edited', 'six', 'seven']
+        .map((said) => ({
+          text: `${said === 'one, ask @Creator' ? '@channel ' : ''}Gamma words ${said}`,
+          authorId: null,
+        }))
+        .sort((a, b) => a.text.localeCompare(b.text)),
+    )
+    expect(await tablesHolding('Gamma words')).toEqual(['messages: Gamma words'])
+    expect(await historySaying('Gamma words')).toBe(0)
+    // As the others read them: the `@channel` and the mention as they were sent, the reaction on
+    // it, the DM with its card, which the lead and the stranger read and write in no more.
+    expect(await shown(manager, project.id, one)).toMatchObject({
+      byDeletedAccount: true,
+      atChannel: true,
+      mentions: ['Creator'],
+    })
+    expect(await shown(lead, team.id, two)).toMatchObject({
+      reactions: [{ emoji: '🎉', count: 1 }],
+    })
+    const toLead = (await listConversations(lead))!.dms.find(({ deleted }) => deleted)!
+    expect(await getDm(lead, toLead.id)).toMatchObject({
+      writes: false,
+      messages: [{ text: 'Gamma words seven', card: { kind: 'group' } }],
+    })
+    expect(
+      (await listConversations(stranger))!.dms.map(({ name, last }) => [name, last?.text]),
+    ).toEqual([['Deleted account', 'The stranger to Quinn']])
+  })
+
+  it('deletes a person with all they wrote by the command: their messages, an answered one as "Message deleted", and their DMs whole, also from history (M 6)', async () => {
+    const answered = await sent(member, team.id, 'Answered, to go')
+    await sent(lead, team.id, 'An answer that stays', { thread: answered })
+    const alone = await sent(member, team.id, 'Alone, to go')
+    const asks = await sent(lead, team.id, 'The lead asks')
+    await sent(member, team.id, 'My reply, to go', { thread: asks })
+    await react(lead, answered, '👀', true)
+    await sendDm(member, stranger.id, 'In a DM, to go')
+    await sendDm(stranger, member.id, 'The stranger’s half, to go too')
+    await react(
+      stranger,
+      (await prisma.message.findFirstOrThrow({ where: { text: 'In a DM, to go' } })).id,
+      '👍',
+      true,
+    )
+    expect(await deletePersonRow(member.id, true)).toBe(true)
+    expect(await texts(lead, team.id)).toEqual(['', 'The lead asks'])
+    expect(await shown(lead, team.id, answered)).toMatchObject({
+      author: null,
+      byDeletedAccount: false,
+      reactions: [],
+      replies: { count: 1 },
+    })
+    expect(await thread(lead, team.id, asks)).toEqual([])
+    expect(await prisma.message.count({ where: { id: alone } })).toBe(0)
+    expect(await prisma.conversation.count({ where: { groupId: null } })).toBe(0)
+    expect((await listConversations(stranger))?.dms).toEqual([])
+    expect(await historyNaming(member.id)).toBe(0)
+    expect(await historySaying(', to go')).toBe(0)
+    // The stranger's reaction in the DM went with it from history; the lead's to a message of
+    // theirs in the channel stays the lead's, as their answer does.
+    expect(await historySaying('👍')).toBe(0)
+    expect(await historySaying('👀')).toBe(2)
+    expect(await historySaying('An answer that stays')).toBe(1)
   })
 
   it('keeps in history what a message said when its row is removed, until its author is deleted', async () => {
@@ -1603,10 +1783,10 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
 })
 
 describe('what deleting an account keeps of a thread (M 2.5, 6)', () => {
-  it('keeps a message that somebody else answered as "Message deleted", with its replies, and takes the rest with its author', async () => {
+  it('keeps their first messages and replies with their words and replies, under "Deleted account", and takes the lines about them', async () => {
     const answered = await wrote(member, team.id, 'Answered', 600)
     const alone = await wrote(member, team.id, 'Only mine below', 500)
-    await replied(lead, answered, 'An answer', 400)
+    const answer = await replied(lead, answered, 'An answer', 400)
     await replied(member, alone, 'My own reply', 300)
     await markRead(lead, answered.id, true)
     await markRead(member, answered.id, true)
@@ -1615,17 +1795,44 @@ describe('what deleting an account keeps of a thread (M 2.5, 6)', () => {
     await joinOpen(member, quest.slug)
     expect((await ownAccount(member))?.rows).toMatchObject({ messages: 3, hubLines: 1 })
     expect(await deleteOwnAccount(member)).toBe(true)
-    const [kept] = (await getChannel(lead, team.id))!.messages
-    expect(kept).toMatchObject({ id: answered.id, author: null, text: '', line: null })
-    expect(kept.replies).toMatchObject({ count: 1, who: ['Lead'] })
-    expect(await thread(lead, team.id, answered.id)).toEqual(['An answer'])
-    expect(await prisma.message.count({ where: { id: alone.id } })).toBe(0)
+    const [first, second] = (await getChannel(lead, team.id))!.messages
+    expect(first).toMatchObject({
+      id: answered.id,
+      author: null,
+      text: 'Answered',
+      byDeletedAccount: true,
+    })
+    expect(first.replies).toMatchObject({ count: 1, who: ['Lead'], last: 'Lead' })
+    expect(second).toMatchObject({ id: alone.id, text: 'Only mine below', byDeletedAccount: true })
+    expect(second.replies).toMatchObject({ count: 1, who: [], last: 'Deleted account' })
+    expect(await thread(lead, team.id, alone.id)).toEqual(['My own reply'])
     expect(await prisma.message.count({ where: { line: 'joined' } })).toBe(0)
     expect(await prisma.threadRead.count()).toBe(1)
     expect(await historyNaming(member.id)).toBe(0)
-    const said = await prisma.$queryRaw<{ count: number }[]>`
-      SELECT count(*)::int AS count FROM history WHERE before::text LIKE '%Answered%' OR after::text LIKE '%Answered%'`
-    expect(said).toEqual([{ count: 0 }])
+    for (const words of ['Answered', 'Only mine below', 'My own reply']) {
+      expect(await historySaying(words), words).toBe(0)
+    }
+    // It is answered and reacted to as any message, and stays when the last answer to it goes;
+    // nobody edits it.
+    expect(await deleteMessage(lead, answer.id)).toBe(true)
+    expect(await texts(lead, team.id)).toEqual(['Answered', 'Only mine below'])
+    expect(await react(lead, answered.id, '👍', true)).toBe(true)
+    expect(await sent(lead, team.id, 'Another answer', { thread: answered.id })).toBeTruthy()
+    expect(await thread(lead, team.id, answered.id)).toEqual(['Another answer'])
+    expect(await editMessage(lead, answered.id, 'Changed')).toBeNull()
+    expect(await shown(lead, team.id, answered.id)).toMatchObject({
+      text: 'Answered',
+      reactions: [{ emoji: '👍', count: 1, mine: true }],
+    })
+    // Whoever administers the hub takes one out with the command, which leaves "Message deleted"
+    // where it has replies, and nothing of it in history.
+    expect(await takeOutMessage(alone.id)).toMatchObject({ author: null, answered: true })
+    expect(await shown(lead, team.id, alone.id)).toMatchObject({
+      author: null,
+      byDeletedAccount: false,
+      text: '',
+    })
+    expect(await historySaying('Only mine below')).toBe(0)
   })
 })
 
@@ -2061,31 +2268,29 @@ describe('rule 60: a DM’s card says what it was begun from, as the server deci
 })
 
 describe('what deleting an account takes of mentions and reactions (M 6, 27)', () => {
-  it('takes their reactions, whom their messages mentioned, and their mentions, also from history', async () => {
+  it('takes their reactions and the mentions of them, and their messages keep whom they mentioned, but in history', async () => {
     const theirs = await sent(member, team.id, '@Lead and @Creator, Wednesday?')
     const lead_s = await sent(lead, team.id, '@Member yes')
     await react(member, lead_s, '👍', true)
     await react(lead, theirs, '🎉', true)
-    // A message of theirs that somebody answered stays as "Message deleted", without its mentions and reactions.
-    const answered = await sent(member, team.id, '@Manager could you bring it?')
-    await react(lead, answered, '👀', true)
-    await sent(manager, team.id, 'Yes', { thread: answered })
     expect((await ownAccount(member))?.rows).toMatchObject({ reactions: 1, mentions: 1 })
     expect(await deleteOwnAccount(member)).toBe(true)
-    expect(await prisma.reaction.findMany({ select: { emoji: true } })).toEqual([])
-    expect(await prisma.mention.findMany({ select: { messageId: true } })).toEqual([])
-    expect(await shown(lead, team.id, answered)).toMatchObject({
-      author: null,
-      reactions: [],
-      mentions: [],
+    // Their reaction went, the lead's on their message stays; the lead's text keeps "@Member" as
+    // it was typed, and mentions nobody now.
+    expect(await prisma.reaction.findMany({ select: { emoji: true } })).toEqual([{ emoji: '🎉' }])
+    expect(await shown(lead, team.id, lead_s)).toMatchObject({ text: '@Member yes', mentions: [] })
+    expect(await shown(lead, team.id, theirs)).toMatchObject({
+      byDeletedAccount: true,
+      mentions: ['Lead', 'Creator'],
+      reactions: [{ emoji: '🎉', count: 1 }],
     })
     expect(await historyNaming(member.id)).toBe(0)
+    // Whom their message mentioned is what they wrote: history keeps none of it (M 27).
     const kept = await prisma.$queryRaw<{ id: string }[]>`
       SELECT coalesce(after, before)->>'message_id' AS id FROM history WHERE table_name = 'mentions'`
     expect(kept).toEqual([])
-    // What the others did stays theirs: the lead's message, and their reactions' history.
-    expect(await texts(lead, team.id)).toEqual(['@Member yes', ''])
-    expect(await prisma.history.count({ where: { table: 'reactions', op: 'INSERT' } })).toBe(2)
+    // What the others did stays theirs: the lead's message, and their reaction's history.
+    expect(await prisma.history.count({ where: { table: 'reactions', op: 'INSERT' } })).toBe(1)
   })
 })
 
@@ -2179,20 +2384,26 @@ describe('rule 61: what somebody is emailed of messaging is theirs to set (M 16 
     expect(await holds(await fresh(member))).toBeNull()
   })
 
-  it('goes with the person’s account, a DM’s with the DM, also from history (M 6, 27)', async () => {
+  it('goes with the person’s account, also from history; the other person’s setting of their DM stays theirs (M 6, 27)', async () => {
     await sendDm(stranger, member.id, 'Hi')
     await setEmailSetting(member, { channel: team.id }, 'rest', 'never')
     await setEmailSetting(stranger, { dm: member.id }, 'mentions', 'daily')
+    await sendDm(member, stranger.id, 'Hi, unread')
     await sendMessage(lead, team.id, '@Member hello')
     await claimEmails(new Date(Date.now() + 10 * 60_000))
     expect((await ownAccount(member))?.rows).toMatchObject({ emailSettings: 1, emails: 1 })
     expect(await prisma.history.count({ where: { table: 'email_settings' } })).toBe(2)
     expect(await deleteOwnAccount(member)).toBe(true)
-    expect(await prisma.emailSetting.count()).toBe(0)
+    expect(await prisma.emailSetting.findMany({ select: { userId: true } })).toEqual([
+      { userId: stranger.id },
+    ])
     expect(await prisma.messageEmail.count()).toBe(0)
     expect(await prisma.emailed.count()).toBe(0)
     expect(await historyNaming(member.id)).toBe(0)
-    expect(await prisma.history.count({ where: { table: 'email_settings' } })).toBe(0)
+    expect(await prisma.history.count({ where: { table: 'email_settings' } })).toBe(1)
+    // A message of a deleted account is emailed to nobody: the one the stranger has not read.
+    await claimEmails(new Date(Date.now() + 2 * 86_400_000))
+    expect(await prisma.messageEmail.count({ where: { userId: stranger.id } })).toBe(0)
   })
 })
 
