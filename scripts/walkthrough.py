@@ -821,6 +821,8 @@ def map_checks(w, state, path):
         expect(w.tid("map-below").locator("h2")).to_have_text("States")
         expect(states.first).to_have_text("North CarolinaMembers: 6")
         carried = "?shade=1" if shaded else ""
+        # People, 1 and 2: the viewer first, marked, also without a ZIP code (since 2026-12-01).
+        expect(rows.first.get_by_test_id("you-row")).to_have_text("You")
         if state == "no-zip":
             # Without a ZIP code: asked for one, nothing is so many miles from her, and every group has Join.
             expect(w.tid("add-zip")).to_have_attribute("href", "/me/edit")
@@ -829,7 +831,6 @@ def map_checks(w, state, path):
         else:
             expect(w.tid("near-you")).to_have_text("See what’s near you")
             expect(w.tid("near-you")).to_have_attribute("href", "/map/you" + carried)
-            expect(rows.first).to_contain_text("You")
         if "people=" in path:
             # People, 1, 2 and 4: every member, nearest first, whoever has no ZIP code last; an admin is "Admin" in
             # place of "Member", and a team's lead says what kind of team they lead (Spec 16).

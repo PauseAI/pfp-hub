@@ -55,11 +55,28 @@ describe('names', () => {
     expect(shortNameOf('Chloé Émond')).toBe('Chloé É.')
     expect(shortNameOf('Jordan')).toBe('Jordan')
     expect(shortNameOf('')).toBe('')
-    for (const name of ['Jordan Lee Miller', 'Jordan', 'Ludwig van Beethoven', 'Mei 赵']) {
+    const names = ['Jordan Lee Miller', 'Jordan', 'Ludwig van Beethoven', 'Mei 赵']
+    for (const name of [...names, 'Doe, Jane', 'van Dyke, Mary Ann', 'John Smith, Jr.']) {
       expect(shortNameOf(shortNameOf(name))).toBe(shortNameOf(name))
       expect(firstNameOf(shortNameOf(name))).toBe(firstNameOf(name))
       expect(initialsOf(shortNameOf(name))).toBe(initialsOf(name))
     }
+  })
+
+  it('reads a name typed last name first in the order it is said, and leaves out a suffix', () => {
+    expect(shortNameOf('Doe, Jane')).toBe('Jane D.')
+    expect(shortNameOf(' van Dyke ,  Mary Ann ')).toBe('Mary D.')
+    expect(shortNameOf('Doe,Jane')).toBe('Jane D.')
+    expect(shortNameOf('John Smith, Jr.')).toBe('John S.')
+    expect(shortNameOf('Smith Jr., John')).toBe('John S.')
+    expect(shortNameOf('Doe, Jane, PhD')).toBe('Jane D.')
+    expect(shortNameOf('John Smith III')).toBe('John S.')
+    expect(shortNameOf('Doe,')).toBe('Doe')
+    expect(shortNameOf('Jr.')).toBe('Jr.')
+    expect(firstNameOf('Doe, Jane')).toBe('Jane')
+    expect(greetingNameOf('doe, jane')).toBe('Jane')
+    expect(initialsOf('Doe, Jane')).toBe('JD')
+    expect(initialsOf('John Smith, Jr.')).toBe('JS')
   })
 })
 
