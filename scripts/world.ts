@@ -72,6 +72,21 @@ export const RESOURCE_SECTIONS: { name: string; resources: Resource[] }[] = [
   // The tools have a section of their own below the templates, in code (README, Materials).
 ]
 
+/**
+ * The welcome's text for everyone (the vault's item `make the hub's acceptance email a personal
+ * welcome from the admin who accepted`, Spec 9 and 12), as the migration `shared_welcome` wrote
+ * it: each seeding writes it again, which a walkthrough's admin may have changed. Its paragraphs.
+ */
+export const WELCOME_FOR_EVERYONE = [
+  'On behalf of the People for a Pause team, welcome. We’re glad to have you onboard. [A sentence about something they wrote in their application.]',
+  "I'm here to help you and our other volunteers to play to their strengths and build a movement unlike anything the world has seen before, because we both know the occasion calls for it.",
+  "So what now? Please explore our Volunteer Hub. You'll find resources, and projects and teams you can apply to join. Start with “Get started” on the Projects page for the first steps.",
+  "We're committed to building this movement as fast as possible, so we're relying on the Hub to give you the interface you need with the community and the projects we're all working on together, but you can reach out to our team if you need anything; you can reply to this email or find me in the Hub. Our events are on our calendar: https://www.luma.com/pfp",
+  "Some of us use AI tools; of course, you don't have to, and plenty of what needs doing can be done as well or better without them.",
+  'I look forward to us playing our parts together to ensure humanity stays in control of AI.',
+  'Speak soon,',
+].join('\n\n')
+
 export type Person = {
   name: string
   /** None: a member the core team added by hand, who is on no dot of the map and in no area but the US. */

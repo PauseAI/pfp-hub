@@ -7,7 +7,7 @@ import { lines, refuse } from './text'
 
 // An email that an admin writes in the hub and sends from there, in their own name: the welcome
 // of whoever they accept into the hub (the vault's item `make the hub's acceptance email a
-// personal welcome from the admin who accepted`, Spec 2 and 3; `tellOfAcceptance` in
+// personal welcome from the admin who accepted`, Spec 2, 3 and 9 to 11; `tellOfAcceptance` in
 // lib/hub.ts, with the other emails of the way in), and the reply to a piece of feedback (the
 // vault's item `let admins reply to feedback by email from the hub`, whose Spec 5 asks for these
 // same parts; `tellOfReply`). Its page shows it as it goes (`EmailDraft` in
@@ -42,13 +42,12 @@ export async function handOver(what: string, send: () => Promise<void>): Promise
 }
 
 /**
- * Whom it comes from, and where replies go (the welcome's Spec 3 and 7, the reply's Spec 2): from
- * the admin by first name, "Matilda from People for a Pause" (`greetingNameOf`; CLAUDE.md, rule
- * 8), at their own address where the hub can send from it and else at the hub's (`fromOf`), or
- * as the hub where their name gives none; replies to the address they sign in with.
+ * Whom it comes from, and where replies go (the welcome's Spec 3, 7 and 14, the reply's Spec 2):
+ * from "People for a Pause", at the admin's own address where the hub can send from it and else
+ * at the hub's (`fromOf`); replies to the address they sign in with.
  */
-export function senderOf(admin: Pick<Person, 'name' | 'email'>): { from: string; replyTo: string } {
-  return { from: fromOf(greetingNameOf(admin.name), admin.email), replyTo: admin.email }
+export function senderOf(admin: Pick<Person, 'email'>): { from: string; replyTo: string } {
+  return { from: fromOf(admin.email), replyTo: admin.email }
 }
 
 /** The line its field begins with: whom it is to, by first name where `greetingNameOf` takes it. */
@@ -74,8 +73,9 @@ function named(slots: string[]): string {
  * Its text as its field sends it: plain, with its line breaks, at most one empty line in a row
  * (`lines`). Null where it is empty, where it says no more than `draft`, what its page put in
  * (a reply's greeting and the admin's name: `replyDraft`), and, with `slots`, where a slot in
- * square brackets is left in it, which an admin's own welcome text keeps for what differs per
- * applicant, so that none reaches a volunteer (the welcome's Spec 3). `why` says why not.
+ * square brackets is left in it, which the welcome's texts keep for what differs per applicant
+ * (`readWelcomeTexts`), so that none reaches a volunteer (the welcome's Spec 3). `why` says why
+ * not.
  */
 export function readEmailText(
   form: FormData,
@@ -94,6 +94,39 @@ export function readEmailText(
       `${left.length === 1 ? 'A slot is' : 'Slots are'} left to fill in or delete: ${named(left)}.`,
   ])
   return refused ? null : text
+}
+
+/**
+ * The field of the welcome, as the page of an Accept opens it (the welcome's Spec 2, 11 and 15):
+ * the greeting of whoever applied, the admin's text, and on the line below its last the admin's
+ * first name, which the hub adds as it adds the greeting, so that the text names no admin and a
+ * closing such as "Speak soon," and the name read as one sign-off; none where their name gives
+ * none.
+ */
+export function welcomeDraft(applicant: string, text: string, admin: string): string {
+  const signed = [text, greetingNameOf(admin)].filter(Boolean).join('\n')
+  return [greetingOf(applicant), signed].filter(Boolean).join('\n\n')
+}
+
+/**
+ * The texts of the welcome email's page (the welcome's Spec 9 and 10), as their fields send them
+ * (`lines`): the text for everyone, and the admin's own version where the form holds one, unless
+ * `own` is false (it is being turned off). Each is saved with its slots: only an empty one is
+ * refused. Null where one is; `why` says which.
+ */
+export function readWelcomeTexts(
+  form: FormData,
+  why: string[],
+  own = true,
+): { shared: string; own?: string } | null {
+  const shared = lines(form.get('shared'))
+  const theirs = own && form.has('own') ? lines(form.get('own')) : undefined
+  const refused = refuse(why, [
+    shared === '' && 'The text for everyone is empty.',
+    theirs === '' && 'Your own version is empty.',
+  ])
+  if (refused) return null
+  return theirs === undefined ? { shared } : { shared, own: theirs }
 }
 
 /**

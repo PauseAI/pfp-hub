@@ -5,8 +5,9 @@
 // For the local stack only (all of it is invented; none of it may reach production): it
 // refuses a database that is not on this machine, and it replaces every project, team and
 // vacancy of the one it is given, with their members and applications, and their channels with
-// what was written in them, every request and direct link, the announcement and the Resources
-// page; the seed's people go with what hangs on them, their feedback among it.
+// what was written in them, every request and direct link, the announcement, the welcome's text
+// for everyone and the Resources page; the seed's people go with what hangs on them, their
+// feedback among it.
 import { randomUUID } from 'node:crypto'
 import { noteSwitch } from '@/data/messages'
 import { prisma } from '@/data/prisma'
@@ -29,6 +30,7 @@ import {
   READ,
   RESOURCE_SECTIONS,
   TEAMS,
+  WELCOME_FOR_EVERYONE,
   type Message,
   type Person,
   type PersonKey,
@@ -219,6 +221,10 @@ export async function seed(): Promise<void> {
     create: { id: 1, ...announcement },
     update: announcement,
   })
+  // The welcome's text for everyone, as its migration wrote it; the seed's admins use none of
+  // their own.
+  const welcome = { text: WELCOME_FOR_EVERYONE }
+  await prisma.sharedWelcome.upsert({ where: { id: 1 }, create: welcome, update: welcome })
   await prisma.resourceSection.deleteMany()
   for (const [index, { name, resources }] of RESOURCE_SECTIONS.entries()) {
     await prisma.resourceSection.create({

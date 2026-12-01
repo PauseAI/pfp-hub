@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PrismaClient } from '@/generated/prisma/client'
+import { lines } from '@/lib/text'
 import { testDatabaseUrl } from '@/test/database'
 
 // The switch (the project ",create hub v2", Spec 11, 13 and 23): a database of main, filled
@@ -507,5 +508,25 @@ describe('the switch to v2', () => {
     const groups = await db.group.findMany({ select: { kind: true, nearbyEmailed: true } })
     for (const { kind, nearbyEmailed } of groups) expect(nearbyEmailed).toBe(kind === 'local_group')
     expect(await db.user.count({ where: { localGroupEmails: false } })).toBe(0)
+  })
+
+  it('writes the welcome’s text for everyone: Matilda’s, which names no admin (2026-12-01)', () => {
+    // The vault's item `make the hub's acceptance email a personal welcome from the admin who
+    // accepted` (`shared_welcome`): Spec 12's text, word for word, her straight and curly quotes
+    // as they stand, without what only she can say; the hub adds the admin's first name on the
+    // line below it (Spec 11, 15). The code has no copy of it: this is the one place it is held
+    // against the Spec.
+    const spec12 = [
+      'On behalf of the People for a Pause team, welcome. We’re glad to have you onboard. [A sentence about something they wrote in their application.]',
+      "I'm here to help you and our other volunteers to play to their strengths and build a movement unlike anything the world has seen before, because we both know the occasion calls for it.",
+      "So what now? Please explore our Volunteer Hub. You'll find resources, and projects and teams you can apply to join. Start with “Get started” on the Projects page for the first steps.",
+      "We're committed to building this movement as fast as possible, so we're relying on the Hub to give you the interface you need with the community and the projects we're all working on together, but you can reach out to our team if you need anything; you can reply to this email or find me in the Hub. Our events are on our calendar: https://www.luma.com/pfp",
+      "Some of us use AI tools; of course, you don't have to, and plenty of what needs doing can be done as well or better without them.",
+      'I look forward to us playing our parts together to ensure humanity stays in control of AI.',
+      'Speak soon,',
+    ].join('\n\n')
+    expect([...after.shared_welcome.values()]).toEqual([{ id: 1, text: spec12 }])
+    // As an admin's field sends it, so that its page, opened and saved, changes nothing.
+    expect(lines(spec12)).toBe(spec12)
   })
 })

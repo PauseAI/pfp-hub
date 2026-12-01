@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { getChannel, getDm, getThread, listConversations, listEmailSettings } from '@/data/messages'
 import { prisma } from '@/data/prisma'
 import { CAST, emailOf, roleId, seed } from './seeding'
-import { DIRECT_MESSAGES, EMAIL_CHOICES, LINES, MESSAGES, PEOPLE, type PersonKey } from './world'
+import {
+  DIRECT_MESSAGES,
+  EMAIL_CHOICES,
+  LINES,
+  MESSAGES,
+  PEOPLE,
+  WELCOME_FOR_EVERYONE,
+  type PersonKey,
+} from './world'
 
 // The seed (the project ",create hub v2", Spec 22) has someone to sign in as for every state:
 // held here, so that an item that changes the schema or the world keeps each of them in theirs.
@@ -497,5 +505,15 @@ describe('the seed', () => {
     const announcement = await prisma.announcement.findUniqueOrThrow({ where: { id: 1 } })
     expect(announcement.lastDay.getTime()).toBeGreaterThan(Date.now())
     expect(announcement.text).toMatch(/^Workshop \w{3}, \w{3} \d+, 8 pm ET: /)
+  })
+
+  it('has the welcome’s text for everyone, which names no admin, and no admin’s own version', async () => {
+    await prisma.sharedWelcome.create({ data: { text: 'Changed in a walkthrough.' } })
+    await seed()
+    expect(await prisma.sharedWelcome.findMany()).toEqual([{ id: 1, text: WELCOME_FOR_EVERYONE }])
+    expect(WELCOME_FOR_EVERYONE).toMatch(
+      /^On behalf of the People for a Pause team, .*\n\nSpeak soon,$/s,
+    )
+    expect(await prisma.user.count({ where: { welcomeText: { not: null } } })).toBe(0)
   })
 })

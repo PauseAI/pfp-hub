@@ -31,7 +31,7 @@ type Action = (formData: FormData) => Promise<void>
 // for the core team, each decided here: the applications to the hub, with all they say (Spec
 // 7), whose Accept opens the page of the welcome it sends (./accept; the vault's item `make the
 // hub's acceptance email a personal welcome from the admin who accepted`, Spec 2), and beside
-// the title the way to one's own text of it (./welcome; Spec 4 there); the requests to become a
+// the title the way to its texts (./welcome; Spec 9 and 10 there); the requests to become a
 // member (Spec 9); the requests to list a project (Spec 14.3);
 // the forming local groups' applications to become established, with the lead each names and
 // what it has done; and the applications to lead a local group, with their answers (Spec 15). Then
@@ -67,8 +67,8 @@ export default async function ApplicationsPage({ searchParams }: PageProps<'/app
         title="Applications"
         action={
           <div className="flex flex-wrap gap-2">
-            <Link href={WELCOME_PATH} className={button.tool} data-testid="own-welcome">
-              Your welcome email
+            <Link href={WELCOME_PATH} className={button.tool} data-testid="welcome-email">
+              Welcome email
             </Link>
             <Link href="/applications/past" className={button.tool} data-testid="past-applications">
               Past applications to the hub

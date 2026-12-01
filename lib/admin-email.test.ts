@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { createPerson } from '@/test/factories'
 import { outbox } from '@/test/outbox'
-import { greetingOf, readEmailText, replyDraft, senderOf, tellOfReply } from './admin-email'
+import {
+  greetingOf,
+  readEmailText,
+  readWelcomeTexts,
+  replyDraft,
+  senderOf,
+  tellOfReply,
+  welcomeDraft,
+} from './admin-email'
 
 // An email that an admin writes in the hub (the vault's items `make the hub's acceptance email a
 // personal welcome from the admin who accepted`, Spec 2 and 3, and `let admins reply to feedback
@@ -15,20 +23,20 @@ const form = (text: string) => {
 }
 
 describe('whom it comes from', () => {
-  it('is the admin by first name at the hub’s address, with replies to their own', () => {
-    expect(senderOf({ name: 'Matilda Ström', email: 'matilda@example.org' })).toEqual({
-      from: 'Matilda from People for a Pause <hello@peopleforapause.org>',
+  it('is People for a Pause at the hub’s address, with replies to the admin’s own (Spec 14)', () => {
+    expect(senderOf({ email: 'matilda@example.org' })).toEqual({
+      from: 'People for a Pause <hello@peopleforapause.org>',
       replyTo: 'matilda@example.org',
     })
   })
 
   it('is at their own address where the hub can send from its domain', () => {
-    expect(senderOf({ name: 'Simon Skade', email: 'simon@peopleforapause.net' })).toEqual({
-      from: 'Simon from People for a Pause <simon@peopleforapause.net>',
+    expect(senderOf({ email: 'simon@peopleforapause.net' })).toEqual({
+      from: 'People for a Pause <simon@peopleforapause.net>',
       replyTo: 'simon@peopleforapause.net',
     })
-    expect(senderOf({ name: 'Felix', email: 'felix@peopleforapause.org' }).from).toBe(
-      'Felix from People for a Pause <felix@peopleforapause.org>',
+    expect(senderOf({ email: 'felix@peopleforapause.org' }).from).toBe(
+      'People for a Pause <felix@peopleforapause.org>',
     )
   })
 
@@ -38,19 +46,8 @@ describe('whom it comes from', () => {
       'simon@evilpeopleforapause.net',
       'simon@peopleforapause.net.example',
     ]) {
-      expect(senderOf({ name: 'Simon Skade', email }).from).toBe(
-        'Simon from People for a Pause <hello@peopleforapause.org>',
-      )
+      expect(senderOf({ email }).from).toBe('People for a Pause <hello@peopleforapause.org>')
     }
-  })
-
-  it('is the hub where their name has no plain first name (CLAUDE.md, rule 8)', () => {
-    expect(senderOf({ name: 'https://spam.example', email: 'a@example.org' }).from).toBe(
-      'People for a Pause <hello@peopleforapause.org>',
-    )
-    expect(senderOf({ name: 'https://spam.example', email: 'a@peopleforapause.net' }).from).toBe(
-      'People for a Pause <hello@peopleforapause.org>',
-    )
   })
 })
 
@@ -110,6 +107,41 @@ describe('what its field may hold', () => {
   })
 })
 
+describe('the welcome', () => {
+  it('opens with the greeting, the text, and the admin’s first name, which the hub adds (Spec 11, 15)', () => {
+    const text = 'On behalf of the team, welcome.\n\nSpeak soon,'
+    // Its closing and the name are one sign-off (Spec 15): on the next line, without an empty one.
+    expect(welcomeDraft('olivia hartman', text, 'Renee Calloway')).toBe(
+      `Hi Olivia,\n\n${text}\nRenee`,
+    )
+    // Without a first name, neither's: no line for the admin's, and the greeting alone.
+    expect(welcomeDraft('www.spam.example', text, 'https://odd.example')).toBe(`Hi,\n\n${text}`)
+  })
+
+  it('has its page’s texts, each with its slots, and none empty (Spec 9, 10)', () => {
+    const page = (fields: Record<string, string>) => {
+      const data = new FormData()
+      for (const [name, value] of Object.entries(fields)) data.set(name, value)
+      return data
+    }
+    const why: string[] = []
+    expect(readWelcomeTexts(page({ shared: 'Welcome,\r\n\r\n\r\n[a line].' }), why)).toEqual({
+      shared: 'Welcome,\n\n[a line].',
+    })
+    expect(readWelcomeTexts(page({ shared: 'All.', own: ' Mine, [role]. ' }), why)).toEqual({
+      shared: 'All.',
+      own: 'Mine, [role].',
+    })
+    expect(why).toEqual([])
+    expect(readWelcomeTexts(page({ shared: ' ', own: '\n' }), why)).toBeNull()
+    expect(why).toEqual(['The text for everyone is empty.', 'Your own version is empty.'])
+    // Turned off, one's own version is not read: an empty one is no matter.
+    expect(readWelcomeTexts(page({ shared: 'All.', own: '' }), [], false)).toEqual({
+      shared: 'All.',
+    })
+  })
+})
+
 describe('the reply to a piece of feedback', () => {
   it('opens with the greeting, room to write, and the admin’s first name', () => {
     expect(replyDraft('laura whitfield', 'Renee Calloway')).toBe('Hi Laura,\n\n\n\nRenee')
@@ -139,7 +171,7 @@ describe('the reply to a piece of feedback', () => {
     const [email] = outbox
     expect(email).toMatchObject({
       to: 'laura@example.org',
-      from: 'Renee from People for a Pause <hello@peopleforapause.org>',
+      from: 'People for a Pause <hello@peopleforapause.org>',
       replyTo: 'renee@example.org',
       subject: 'Your feedback on the volunteer hub',
       idempotencyKey: 'feedback-reply/a-key',

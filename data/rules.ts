@@ -135,10 +135,11 @@ import type { Person } from './people'
  *     makes a trial member, Reject leaves them signed up, to apply again. A decision stands:
  *     whoever was let in by mistake is taken out (27). Admins read the past applications too,
  *     newest first, and how people heard about us, counted (since 2026-11-30). An application to the hub is accepted only with the welcome its admin
- *     sends, never by the one click that accepts a request to become a member (26), and each
- *     admin saves a welcome text of their own, which nobody else reads or changes (since
- *     2026-11-30; the vault's item "make the hub's acceptance email a personal welcome from
- *     the admin who accepted").
+ *     sends, never by the one click that accepts a request to become a member (26). Admins
+ *     alone read and change the welcome's text for everyone (since 2026-12-01), and each admin
+ *     may use a version of their own, which nobody else reads or changes (since 2026-11-30;
+ *     the vault's item "make the hub's acceptance email a personal welcome from the admin who
+ *     accepted").
  * 24. Whoever is invited lets themselves in with one click, a trial member at once: at the
  *     switch, whoever a lead had accepted or who leads a group; later, whoever a lead or an
  *     admin accepts into a project or a team, or names its lead, while they are outside the

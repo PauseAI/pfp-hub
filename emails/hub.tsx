@@ -1,4 +1,3 @@
-import { EVENTS_URL } from '@/lib/links'
 import { ActionButton, AdminEmail, EmailLayout, Foot, Paragraph } from './layout'
 
 // The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9, 14.3,
@@ -42,14 +41,16 @@ export function NewRequestEmail({ kind, url }: { kind: keyof typeof NEW_REQUEST;
   )
 }
 
-export const hubAcceptedSubject = 'Your application was accepted'
+/** The welcome's subject (Spec 13 of the item below; "Your application was accepted" before). */
+export const hubAcceptedSubject = 'You’re now a member of People for a Pause. Ready to get started?'
 
 // The welcome of whoever an admin accepts into the hub (the vault's item `make the hub's
-// acceptance email a personal welcome from the admin who accepted`, Spec 1 to 5): the admin's
-// text (lib/admin-email.ts), which the page of their Accept loads below the hub's greeting and
-// sends as they edited it, and below it what the hub adds, the button and the line on the trial
-// month, which that page shows as they stand here (`WelcomeAdds` in
-// components/hub-application.tsx).
+// acceptance email a personal welcome from the admin who accepted`, Spec 1 to 3 and 9 to 15): the
+// text the page of their Accept loads, between the hub's greeting and their first name, the text
+// for everyone or their own version of it, which the hub keeps (`getSharedWelcome` in data/hub.ts,
+// `users.welcome_text`), sent as they edited it (lib/admin-email.ts); and below it what the hub
+// adds, the button and the line on the trial month, which that page shows as they stand here
+// (`WelcomeAdds` in components/hub-application.tsx).
 
 /** The button below an admin's text, which signs in. */
 export const OPEN_THE_HUB = 'Open the volunteer hub'
@@ -57,22 +58,6 @@ export const OPEN_THE_HUB = 'Open the volunteer hub'
 /** The line below it, on the trial month (Spec 9): the hub's, as the email said it before. */
 export const TRIAL_LINE =
   'You start as a trial member, and after your first month the hub will ask whether you want to renew your commitment and become a permanent member.'
-
-/**
- * The standard text of an admin's welcome, theirs until they save their own (Spec 4 and 5
- * there): Matilda's draft with its open slots closed, until Felix or Matilda have written the
- * final one. `name` is `greetingNameOf` of the admin's name, which it says and signs with; null
- * leaves out both.
- */
-export function welcomeText(name: string | null): string {
-  return [
-    `${name ? `I’m ${name}. ` : ''}On behalf of the People for a Pause team, welcome. I’m here to help you and our other volunteers to play to their strengths and build a movement unlike anything the world has seen before, because we both know the occasion calls for it.`,
-    'So what now? Please explore our Volunteer Hub. You’ll find resources and projects and teams you can apply to join.',
-    `We’re committed to building this movement as fast as possible, so we’re relying on the Hub to give you the interface you need with the community and the projects we’re all working on together, but you can reach out to our team if you need anything, of course. Just reply to this email. Our events are on our calendar: ${EVENTS_URL}`,
-    'I look forward to us playing our parts together to ensure humanity stays in control of AI.',
-    ...(name ? [name] : []),
-  ].join('\n\n')
-}
 
 /**
  * To the applicant, accepted (P 13): the text the admin sent from the page of their Accept, as

@@ -7,7 +7,6 @@ import { redeemSignInToken } from '@/data/sign-in-links'
 import { createCommunity } from '@/data/teams'
 import { createPerson } from '@/test/factories'
 import { outbox } from '@/test/outbox'
-import { welcomeText } from '@/emails/hub'
 import { EmailError, setEmailTransport, type EmailTransport } from './email'
 import { forgetEmailLinkKey, readStops } from './email-links'
 import {
@@ -279,28 +278,32 @@ describe('the welcome of whoever an admin accepted into the hub', () => {
   )
 
   it('is the admin’s text from them, with replies to them, and a link that signs in', async () => {
-    const text = 'Hi Jordan,\n\nWelcome! Our calls:\nhttps://luma.com/pfp.\n\nMatilda'
+    const text = 'Hi Jordan,\n\nWelcome! Our calls:\nhttps://luma.com/pfp.\n\nSpeak soon,\nMatilda'
     const { person, email } = await accepted(text)
     expect(outbox).toHaveLength(1)
     expect(email).toMatchObject({
       to: person.email,
-      from: 'Matilda from People for a Pause <hello@peopleforapause.org>',
+      from: 'People for a Pause <hello@peopleforapause.org>',
       replyTo: 'matilda@example.org',
-      subject: 'Your application was accepted',
+      subject: 'You’re now a member of People for a Pause. Ready to get started?',
       // The key of that acceptance: sent again, Resend sends it once.
       idempotencyKey: `accepted/the-request/${decidedAt.getTime()}`,
     })
-    // The text as plain paragraphs, its line break kept, then the button and the trial month.
+    // The text as plain paragraphs, its line breaks kept, so that the closing and the name the
+    // hub put below it are one sign-off (Spec 15), then the button and the trial month.
     expect(email.text).toContain(
-      'Hi Jordan,\n\nWelcome! Our calls:\nhttps://luma.com/pfp.\n\nMatilda\n\nOpen the volunteer hub https://hub.test/sign-in/link?token=',
+      'Hi Jordan,\n\nWelcome! Our calls:\nhttps://luma.com/pfp.\n\nSpeak soon,\nMatilda\n\nOpen the volunteer hub https://hub.test/sign-in/link?token=',
     )
+    expect(email.html).toMatch(/Speak soon,<br\/?>Matilda/)
     expect(email.text).toMatch(
       /\n\nYou start as a trial member, and after your first month the hub will ask whether you want to renew your commitment and become a permanent member\.$/,
     )
     // A web address is a link, without what closes the sentence; the rest is no markup.
     expect(email.html).toContain('href="https://luma.com/pfp"')
     expect(email.html).toMatch(/Our calls:<br\/>/)
-    expect(email.html).toContain('Hi Jordan, Welcome! Our calls: https://luma.com/pfp. Matilda')
+    expect(email.html).toContain(
+      'Hi Jordan, Welcome! Our calls: https://luma.com/pfp. Speak soon, Matilda',
+    )
     expect(await redeemSignInToken(tokenIn(email.text))).toBe(person.id)
     const link = await prisma.signInLink.findFirstOrThrow()
     expect(link.expiresAt.getTime() - Date.now()).toBeGreaterThan(13 * 86_400_000)
@@ -344,17 +347,6 @@ describe('the welcome of whoever an admin accepted into the hub', () => {
       setEmailTransport(failing(error))
       expect(await tellOfAcceptance(acceptanceOf(person), admin, 'Hi,\n\nWelcome.')).toBe(outcome)
     }
-  })
-
-  it('has as its standard text Matilda’s draft, as the Spec has it, with each admin’s name', () => {
-    expect(welcomeText('Matilda')).toBe(
-      'I’m Matilda. On behalf of the People for a Pause team, welcome. I’m here to help you and our other volunteers to play to their strengths and build a movement unlike anything the world has seen before, because we both know the occasion calls for it.\n\nSo what now? Please explore our Volunteer Hub. You’ll find resources and projects and teams you can apply to join.\n\nWe’re committed to building this movement as fast as possible, so we’re relying on the Hub to give you the interface you need with the community and the projects we’re all working on together, but you can reach out to our team if you need anything, of course. Just reply to this email. Our events are on our calendar: https://luma.com/pfp\n\nI look forward to us playing our parts together to ensure humanity stays in control of AI.\n\nMatilda',
-    )
-    expect(welcomeText('Felix')).toMatch(/^I’m Felix\. On behalf .*\n\nFelix$/s)
-    // Without a first name it says none, and signs with none.
-    expect(welcomeText(null)).toMatch(/^On behalf .* in control of AI\.$/s)
-    // It has no slot: an admin who never saved a text of their own sends it as it is.
-    expect(welcomeText('Matilda')).not.toMatch(/[[\]]/)
   })
 })
 
