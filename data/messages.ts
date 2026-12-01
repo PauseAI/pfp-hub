@@ -71,9 +71,10 @@ import { hasMessaging, inHub, managedBy, visibleTo, withMessaging, writesTo } fr
 // What is done to a message (rules 58 to 60): a message of a channel mentions some of the
 // channel's people (M 9, `mentions`), and says `@channel` to all of them where whoever manages
 // its group wrote it (M 4.3), both fixed when it is sent; people react to it with an emoji
-// (`reactions`); its author edits it where they write, and deletes it, as whoever manages the
-// channel's group deletes any message there (M 4.3, 4.5); a message that somebody answered in
-// its thread leaves "Message deleted" in its place (M 2.5). A DM's message may carry a card, what
+// (`reactions`); its author edits it where they write, and deletes it where they read it, and
+// nobody else does on a page (M 4.3, 4.5): whoever administers the hub takes one out with a
+// command (`takeOutMessage`); a message that somebody answered in its thread leaves "Message
+// deleted" in its place (M 2.5). A DM's message may carry a card, what
 // the DM was begun from (M 10): a team or project the sender asks about, or the feedback an admin
 // answers its writer about.
 
@@ -175,11 +176,8 @@ export type ThreadCard = {
  */
 export type ConversationList = { teams: Row[]; projects: Row[]; dms: Row[]; threads: ThreadCard[] }
 
-/**
- * Who wrote a message, or whom the hub's line names. `inHub`: their profile opens (rule 6);
- * `messaging`: a DM with them is offered (rule 57).
- */
-type Who = { id: string; name: string; inHub: boolean; messaging: boolean }
+/** Who wrote a message, or whom the hub's line names. `inHub`: their profile opens (rule 6). */
+type Who = { id: string; name: string; inHub: boolean }
 
 /**
  * A reaction as a message shows it (the prototype's Spec 10): the emoji, how many put it there,
@@ -293,10 +291,7 @@ export type ChannelPage = Channel &
      * the reader too, has that first name).
      */
     mentionable: (Mentionable & { written: string })[]
-    /**
-     * The reader manages its group (rules 29, 39): they delete any message in it and write
-     * `@channel` (M 4.3).
-     */
+    /** The reader manages its group (rules 29, 39): they write `@channel` (M 4.3). */
     manages: boolean
     /** Its project has ended: nobody sends, edits or reacts (M 4.5). */
     ended: boolean
@@ -426,7 +421,6 @@ const whoOf = (
   id: one.id,
   name: named(one),
   inHub: inHub(one),
-  messaging: hasMessaging(one),
 })
 
 /** A message's reactions, one for each emoji, in the order it was first put there. */
@@ -1988,9 +1982,8 @@ const ACTED_ON = {
 /**
  * Rules 56 to 58: the message with this id, which somebody wrote, where the person reads it (a
  * channel they open, their own DM), with whether they write in its conversation (`writes`: a
- * channel whose project runs, a DM whose other person has messaging: M 4.5, rule 57) and
- * manage its channel's group (`manages`). Null for the hub's line, a message deleted, and
- * anything the person does not read.
+ * channel whose project runs, a DM whose other person has messaging: M 4.5, rule 57). Null for
+ * the hub's line, a message deleted, and anything the person does not read.
  */
 async function actedOn(person: Person, messageId: string) {
   const message = await prisma.message.findFirst({
@@ -2004,14 +1997,12 @@ async function actedOn(person: Person, messageId: string) {
   })
   if (!message) return null
   const { groupId, firstId, secondId, group } = message.conversation
-  if (groupId) {
-    return { message, writes: group?.ended === null, manages: await managesGroup(person, groupId) }
-  }
+  if (groupId) return { message, writes: group?.ended === null }
   const other = await prisma.user.findUnique({
     where: { id: firstId === person.id ? secondId! : firstId! },
     select: { id: true, standing: true, isAdmin: true, email: true },
   })
-  return { message, writes: other !== null && writesTo(person, other), manages: false }
+  return { message, writes: other !== null && writesTo(person, other) }
 }
 
 /**
@@ -2048,19 +2039,69 @@ export async function editMessage(
 }
 
 /**
- * Rule 58: deletes the message with this id, the person's own, or any in the channel of a group
- * they manage (M 4.3), also in a project that has ended (M 4.5), and says so to whoever has it on
- * a page. A thread's first message that has replies leaves "Message deleted" in its place, with
- * its replies (M 2.5): its text, its author, whom it mentioned and its reactions go, its task
- * stays. A message without replies goes whole, and so does such a "Message deleted" with its
- * last reply. What it said stays in history until its author's account is deleted (M 27).
- * False where nothing was deleted.
+ * Rule 58: deletes the person's own message with this id, where they read it, also in a project
+ * that has ended (M 4.5), and says so to whoever has it on a page. Nobody deletes somebody else's
+ * on a page, whoever manages the group and an admin neither (M 4.3): whoever administers the hub
+ * takes one out with a command (`takeOutMessage`). False where nothing was deleted.
  */
 export async function deleteMessage(person: Person, messageId: string): Promise<boolean> {
   if (!hasMessaging(person)) return false
   const found = await actedOn(person, messageId)
-  if (!found || (found.message.authorId !== person.id && !found.manages)) return false
+  if (!found || found.message.authorId !== person.id) return false
   const { threadId, conversation } = found.message
+  await removeMessage(messageId, threadId)
+  await tell(conversation, threadId ?? messageId)
+  return true
+}
+
+/** What whoever administers the hub took out, or would (`takeOutMessage`), without its words. */
+export type TakenOut = {
+  /** Its channel's team or project, by name; null of a DM. */
+  channel: string | null
+  author: { name: string; email: string }
+  at: Date
+  /** It begins a thread that has replies, and leaves "Message deleted" in its place (M 2.5). */
+  answered: boolean
+}
+
+/**
+ * The message with this id, of a channel or a DM, taken out by whoever administers the hub
+ * (`npm run delete-message`; README, Messaging), as its author's Delete takes it
+ * (`deleteMessage`): on a report, or on request, as the privacy page offers of a message in a
+ * channel its writer has left. What it was, for the command to say, without its words (CLAUDE.md,
+ * Layout, 9); null where there is no such message, the hub's line or one deleted already.
+ * `dryRun` deletes nothing. It runs outside the server, whose open pages show it at their next
+ * render (the signal is the server's: lib/live.ts).
+ */
+export async function takeOutMessage(messageId: string, dryRun = false): Promise<TakenOut | null> {
+  const message = await prisma.message.findFirst({
+    where: { id: messageId, line: null, author: { isNot: null } },
+    select: {
+      threadId: true,
+      createdAt: true,
+      author: { select: { name: true, email: true } },
+      conversation: { select: { group: { select: { name: true } } } },
+      _count: { select: { replies: true } },
+    },
+  })
+  if (!message?.author) return null
+  if (!dryRun) await removeMessage(messageId, message.threadId)
+  return {
+    channel: message.conversation.group?.name ?? null,
+    author: message.author,
+    at: message.createdAt,
+    answered: message.threadId === null && message._count.replies > 0,
+  }
+}
+
+/**
+ * Deletes the message with this id, of the thread `threadId` where it is a reply (M 2.5): a
+ * thread's first message that has replies leaves "Message deleted" in its place, with its
+ * replies: its text, its author, whom it mentioned and its reactions go, its task stays. A
+ * message without replies goes whole, and so does such a "Message deleted" with its last reply.
+ * What it said stays in history until its author's account is deleted (M 27).
+ */
+async function removeMessage(messageId: string, threadId: string | null): Promise<void> {
   await prisma.$transaction(async (tx) => {
     await lockThread(tx, threadId ?? messageId)
     const answered =
@@ -2081,8 +2122,6 @@ export async function deleteMessage(person: Person, messageId: string): Promise<
       })
     }
   })
-  await tell(conversation, threadId ?? messageId)
-  return true
 }
 
 /** Every emoji a reaction may be (lib/emoji.ts). */
