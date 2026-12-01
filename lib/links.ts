@@ -334,13 +334,29 @@ export function fromPath(path: string, messageId: string): string {
 }
 
 /**
+ * A page with a thread's replies from the one with this id on (Spec 13): "Show earlier
+ * replies", of a thread beside its channel and of a task's discussion. As `fromPath`, which
+ * stays the channel's.
+ */
+export function repliesPath(path: string, replyId: string): string {
+  return `${path}${path.includes('?') ? '&' : '?'}replies=${encodeURIComponent(replyId)}`
+}
+
+/**
  * A channel's page with the thread of its message with this id open (Spec 23): beside the
  * channel on a laptop, a screen of its own on a phone. In the query, so that a link and a
- * reload open the same, and `from` (`fromPath`) stays the channel's.
+ * reload open the same; `from` (`fromPath`) stays the channel's, and `replies` (`repliesPath`)
+ * is the thread's.
  */
-export function threadPath(groupId: string, firstId: string, from?: string | null): string {
+export function threadPath(
+  groupId: string,
+  firstId: string,
+  from?: string | null,
+  replies?: string | null,
+): string {
   const path = `${channelPath(groupId)}?thread=${encodeURIComponent(firstId)}`
-  return from ? fromPath(path, from) : path
+  const channel = from ? fromPath(path, from) : path
+  return replies ? repliesPath(channel, replies) : channel
 }
 
 /** Threads: the threads one follows (the messaging prototype's Spec 9). */

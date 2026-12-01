@@ -12,7 +12,7 @@ import {
 } from '@/emails/applications'
 import { sendEmail } from './email'
 import { env } from './env'
-import { firstNameOf } from './format'
+import { emailName, firstNameOf } from './format'
 import { isProject } from './kinds'
 import { groupPath, managePath, START_A_GROUP_SLUG } from './links'
 import { mark } from './manage'
@@ -105,11 +105,12 @@ export async function notifyReviewers({ group, reviewers }: Application): Promis
   const leading = group.kind === 'vacancy' && group.slug === START_A_GROUP_SLUG
   const where = leading ? '/applications' : `${managePath(group)}#applications`
   const url = `${env.BETTER_AUTH_URL}${where}`
+  const name = emailName(group.name)
   for (const to of reviewers) {
     await send('new-application', {
       to,
-      subject: newApplicationSubject(group.name),
-      body: NewApplicationEmail({ group: group.name, url }),
+      subject: newApplicationSubject(name),
+      body: NewApplicationEmail({ group: name, url }),
     })
   }
 }
@@ -122,28 +123,29 @@ export async function notifyReviewers({ group, reviewers }: Application): Promis
 export async function notifyApplicant({ status, group, applicant, decider }: Decision) {
   const to = applicant.email
   const url = `${env.BETTER_AUTH_URL}${groupPath(group)}`
+  const name = emailName(group.name)
   if (status === 'rejected') {
     const vacancy = group.kind === 'vacancy'
     await send('rejection', {
       to,
-      subject: rejectedSubject(group.name),
-      body: RejectedEmail({ group: group.name, url: env.BETTER_AUTH_URL, vacancy }),
+      subject: rejectedSubject(name),
+      body: RejectedEmail({ group: name, url: env.BETTER_AUTH_URL, vacancy }),
     })
   } else if (group.kind === 'vacancy') {
     await send('vacancy-reply', {
       to,
       replyTo: decider.email,
-      subject: vacancyReplySubject(group.name),
+      subject: vacancyReplySubject(name),
       body: VacancyReplyEmail({
-        group: group.name,
-        decider: firstNameOf(decider.name) || 'The core team',
+        group: name,
+        decider: emailName(firstNameOf(decider.name)) || 'The core team',
       }),
     })
   } else {
     await send('acceptance', {
       to,
-      subject: acceptedSubject(group.name),
-      body: AcceptedEmail({ group: group.name, url }),
+      subject: acceptedSubject(name),
+      body: AcceptedEmail({ group: name, url }),
     })
   }
 }

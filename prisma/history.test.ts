@@ -28,7 +28,7 @@ const UNRECORDED: Record<string, string> = {
   email_states: 'the loop’s mark of each person, written with every email and every morning',
   email_link_key: 'the key that signs the links of messaging’s emails: a secret',
   message_acts:
-    'what one person did in messaging in the last minute, for its limit, which bounds how fast history grows',
+    'what one person did in messaging in the last day, for its limits, which bound how fast history grows',
 }
 
 /**
@@ -182,6 +182,16 @@ describe('history', () => {
       expect(at.getTime()).toBeGreaterThanOrEqual(started - 1000)
       expect((before ?? after)!.id).toBe(group.id)
     }
+  })
+
+  it('tells a change of a long text without letters at once, byte for byte (the item of a limit by the day)', async () => {
+    // Compared as jsonb, by the database's collation, two texts of 40,000 emoji took 169 s.
+    const person = await createPerson({ about: '🎈'.repeat(40_000) })
+    const started = Date.now()
+    await prisma.user.update({ where: { id: person.id }, data: { about: '🎉'.repeat(40_000) } })
+    await prisma.user.update({ where: { id: person.id }, data: { about: '🎉'.repeat(40_000) } })
+    expect(Date.now() - started).toBeLessThan(2000)
+    expect((await historyOf('users')).map(({ op }) => op)).toEqual(['INSERT', 'UPDATE'])
   })
 
   it('records what a removal takes with it, as one act', async () => {

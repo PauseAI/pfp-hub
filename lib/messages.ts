@@ -1,4 +1,4 @@
-import { firstNameOf, shortNameOf, webLink } from './format'
+import { firstNameOf, firstOf, shortNameOf, webLink } from './format'
 import { markdown } from './text'
 
 // Messages (the vault's project ",implement messaging in the hub", whose Spec is "M N" here): what
@@ -29,25 +29,17 @@ export const LONGEST = 40_000
  */
 export const DELETED_ACCOUNT = 'Deleted account'
 
-/**
- * The first `count` characters of a text (code points, as Postgres counts them: an emoji is one),
- * or the text itself where it has no more. It reads no further than it needs.
- */
-export function firstOf(text: string, count: number): string {
-  if (text.length <= count) return text
-  let seen = 0
-  let end = 0
-  for (const char of text) {
-    if (seen === count) return text.slice(0, end)
-    seen += 1
-    end += char.length
-  }
-  return text
-}
-
 /** M 14: whether a message is longer than it may be (`LONGEST`). */
 export function tooLong(text: string): boolean {
   return firstOf(text, LONGEST) !== text
+}
+
+/**
+ * M 14: how many characters a message has, as `LONGEST` counts them (code points: an emoji is
+ * one), which the limit of a day counts of what one person writes.
+ */
+export function charactersOf(text: string): number {
+  return Array.from(text).length
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/

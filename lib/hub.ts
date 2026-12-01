@@ -39,7 +39,7 @@ import { handOver, type Outcome, senderOf } from './admin-email'
 import { sendEmail } from './email'
 import { stopLinks } from './email-links'
 import { env } from './env'
-import { greetingNameOf } from './format'
+import { emailName, greetingNameOf } from './format'
 import { groupPath } from './links'
 import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 
@@ -80,12 +80,13 @@ export async function tellAdminsOfRequest(kind: keyof typeof NEW_REQUEST): Promi
  * waits to be decided, so it stands in no list.
  */
 export async function tellAdminsOfNewGroup(creator: Person, group: NewGroup): Promise<void> {
+  const name = emailName(group.name)
   await tellAdmins(
     'new-local-group',
-    newLocalGroupSubject(group.name),
+    newLocalGroupSubject(name),
     async () =>
       NewLocalGroupEmail({
-        group: group.name,
+        group: name,
         place: group.place,
         creator: greetingNameOf(creator.name),
         url: `${env.BETTER_AUTH_URL}${groupPath(group)}`,
@@ -102,11 +103,12 @@ export async function tellAdminsOfNewGroup(creator: Person, group: NewGroup): Pr
  */
 export async function tellOfAdding({ email, group }: Adding, admin: Person): Promise<void> {
   const by = greetingNameOf(admin.name)
+  const name = emailName(group.name)
   try {
     await sendEmail({
       to: email,
-      subject: addedSubject(group.name, by),
-      body: AddedEmail({ group: group.name, url: `${env.BETTER_AUTH_URL}${groupPath(group)}`, by }),
+      subject: addedSubject(name, by),
+      body: AddedEmail({ group: name, url: `${env.BETTER_AUTH_URL}${groupPath(group)}`, by }),
     })
   } catch (error) {
     console.error('[hub] the email to whoever was added to a team could not be sent', error)
@@ -169,19 +171,20 @@ export function tellOfAcceptance(
  */
 export async function tellOfGroupDecision(decision: GroupDecision): Promise<void> {
   const { kind, status, group, sender, lead } = decision
-  const of = { group: group.name, url: `${env.BETTER_AUTH_URL}${groupPath(group)}` }
+  const name = emailName(group.name)
+  const of = { group: name, url: `${env.BETTER_AUTH_URL}${groupPath(group)}` }
   const to = [sender?.email, lead?.email].filter((email) => email !== undefined)
   const email =
     kind === 'listing'
       ? status === 'accepted'
-        ? { subject: listedSubject(group.name), body: ListedEmail(of) }
-        : { subject: notListedSubject(group.name), body: NotListedEmail(of) }
+        ? { subject: listedSubject(name), body: ListedEmail(of) }
+        : { subject: notListedSubject(name), body: NotListedEmail(of) }
       : status === 'accepted' && lead
         ? {
-            subject: localGroupSubject(group.name),
-            body: LocalGroupEmail({ ...of, lead: lead.name }),
+            subject: localGroupSubject(name),
+            body: LocalGroupEmail({ ...of, lead: emailName(lead.name) }),
           }
-        : { subject: noLocalGroupSubject(group.name), body: NoLocalGroupEmail(of) }
+        : { subject: noLocalGroupSubject(name), body: NoLocalGroupEmail(of) }
   for (const address of new Set(to)) {
     try {
       await sendEmail({ to: address, ...email })
@@ -228,14 +231,15 @@ export async function tellNearby(
   pauseMs = PAUSE_MS,
 ): Promise<void> {
   const url = `${env.BETTER_AUTH_URL}${groupPath(group)}`
+  const name = emailName(group.name)
   for (const [index, { id, email, miles }] of to.entries()) {
     if (index > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs))
     try {
       const { settings, unsubscribe } = await stopLinks({ person: id, lines: [], groups: true })
       await sendEmail({
         to: email,
-        subject: nearbyGroupSubject(group.name),
-        body: NearbyGroupEmail({ group: group.name, town, miles, url, settings }),
+        subject: nearbyGroupSubject(name),
+        body: NearbyGroupEmail({ group: name, town, miles, url, settings }),
         idempotencyKey: `nearby/${group.id}/${id}`,
         headers: {
           'List-Unsubscribe': `<${unsubscribe}>`,
@@ -277,14 +281,15 @@ export async function tellTeam(
   pauseMs = PAUSE_MS,
 ): Promise<void> {
   const url = `${env.BETTER_AUTH_URL}${groupPath(project)}`
+  const [name, of] = [emailName(project.name), emailName(team)]
   for (const [index, { id, email }] of to.entries()) {
     if (index > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs))
     try {
       const { settings, unsubscribe } = await stopLinks({ person: id, lines: [], projects: true })
       await sendEmail({
         to: email,
-        subject: teamProjectSubject(team, project.name),
-        body: TeamProjectEmail({ group: project.name, team, url, settings }),
+        subject: teamProjectSubject(of, name),
+        body: TeamProjectEmail({ group: name, team: of, url, settings }),
         idempotencyKey: `team-project/${project.id}/${id}`,
         headers: {
           'List-Unsubscribe': `<${unsubscribe}>`,

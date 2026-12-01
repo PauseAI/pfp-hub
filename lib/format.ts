@@ -49,6 +49,39 @@ export function greetingNameOf(name: string): string | null {
 }
 
 /**
+ * The first `count` characters of a text (code points, as Postgres counts them: an emoji is one),
+ * or the text itself where it has no more. It reads no further than it needs.
+ */
+export function firstOf(text: string, count: number): string {
+  if (text.length <= count) return text
+  let seen = 0
+  let end = 0
+  for (const char of text) {
+    if (seen === count) return text.slice(0, end)
+    seen += 1
+    end += char.length
+  }
+  return text
+}
+
+/** A text to its first `count` characters (`firstOf`), and "…" where it says more. */
+export function shortened(text: string, count: number): string {
+  const first = firstOf(text, count)
+  return first === text ? text : `${first.trimEnd()}…`
+}
+
+/**
+ * A name as an email says it, of a person, a team, a project or a task: its first 100 characters,
+ * and "…" where it has more (the vault's item "limit what one person writes in a day in messaging
+ * in the hub"). No form limits a name's length (README, Publishing 15), and an email's subject
+ * says it, where Resend may refuse a very long one, as an email of messaging does once with each
+ * message it quotes.
+ */
+export function emailName(name: string): string {
+  return shortened(name, 100)
+}
+
+/**
  * Up to two letters for a person's circle: of their first and last name as it is said
  * (`wordsOf`), else of their address.
  */

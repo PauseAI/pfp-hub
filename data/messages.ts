@@ -3,15 +3,15 @@ import { Prisma, type FeedbackKind, type GroupKind } from '@/generated/prisma/cl
 import { dayAfter, dayOfDate, lastMorning, MORNING, momentIn } from '@/lib/days'
 import { EMOJI } from '@/lib/emoji'
 import { env } from '@/lib/env'
-import { firstNameOf } from '@/lib/format'
+import { emailName, firstNameOf, shortened } from '@/lib/format'
 import { isProject, isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
 import { channelPath, dmPath, threadPath } from '@/lib/links'
 import { personTopic, signal } from '@/lib/live'
 import { timeZoneOf } from '@/lib/map'
 import {
+  charactersOf,
   DELETED_ACCOUNT,
   EMAIL_DEFAULTS,
-  firstOf,
   mentionsIn,
   mentionText,
   saysChannel,
@@ -345,13 +345,17 @@ export type ChannelTask = {
 
 /**
  * A thread as its pane shows it (M 12, 13; the prototype's Spec 7): its first message, and its
- * replies in the order written, the newest `FROM_AT_MOST` of them, with up to when it counts as
- * read for the reader, as the New line's place; none where it counts nothing for them (M 4.2:
- * of a channel they only manage, in which they did not write in it; 4.5).
+ * replies in the order written, as a conversation's messages show (`NEWEST` of them, or from the
+ * one "Show earlier replies" led to on: `shownFrom`), with how many it has, where "Show earlier
+ * replies" would show from (none: nothing earlier), and up to when it counts as read for the
+ * reader, as the New line's place; none where it counts nothing for them (M 4.2: of a channel
+ * they only manage, in which they did not write in it; 4.5).
  */
 export type ThreadPage = {
   first: ShownMessage
   replies: ShownMessage[]
+  count: number
+  earlier: string | null
   readUpTo: Date | null
 }
 
@@ -375,11 +379,16 @@ export type DmPage = Shown & {
 
 /**
  * How many of a conversation's messages a page shows: its newest (M 13), among which its
- * first unread one, unless more came since; and how many more "Show earlier messages" shows.
+ * first unread one, unless more came since; and how many more "Show earlier messages" shows. So
+ * too of a thread's replies, with "Show earlier replies".
  */
 export const NEWEST = 100
-/** What a page shows at most from a message on: of a long way back, the newest so many. */
-const FROM_AT_MOST = 1000
+/**
+ * What a page shows at most from a message on: of a long way back, the newest so many, and no
+ * way further back. A page renders anew with every message that comes (M 24), and a message may
+ * have 40,000 characters.
+ */
+export const FROM_AT_MOST = 1000
 
 /** Who a message is by, or whom a line names, as it is read with. */
 const WHO = {
@@ -527,9 +536,54 @@ function shownMessage(
 }
 
 /**
+ * M 13: of the messages that `here` names, a conversation's or a thread's replies, those that a
+ * page shows, in the order written: the newest `NEWEST`, or from the message with the id `from`
+ * on, the newest `FROM_AT_MOST` of them; and where "Show earlier messages" (or replies) would show
+ * from, `NEWEST` further back: none where nothing is earlier, nor where the page shows as many as
+ * it may already, where it would show the same again.
+ */
+async function shownFrom(
+  here: Prisma.MessageWhereInput,
+  from: string | null,
+): Promise<{ shown: Selected[]; earlier: string | null }> {
+  const start = from
+    ? await prisma.message.findFirst({
+        where: { AND: [{ id: from }, here] },
+        select: { createdAt: true },
+      })
+    : null
+  const newest = await prisma.message.findMany({
+    where: start ? { AND: [here, { createdAt: { gte: start.createdAt } }] } : here,
+    orderBy: NEWEST_FIRST,
+    take: start ? FROM_AT_MOST : NEWEST,
+    select: SHOWN,
+  })
+  const first = newest.at(-1)
+  const before =
+    first && newest.length < FROM_AT_MOST
+      ? await prisma.message.findMany({
+          where: {
+            AND: [
+              here,
+              {
+                OR: [
+                  { createdAt: { lt: first.createdAt } },
+                  { createdAt: first.createdAt, id: { lt: first.id } },
+                ],
+              },
+            ],
+          },
+          orderBy: NEWEST_FIRST,
+          take: NEWEST,
+          select: { id: true },
+        })
+      : []
+  return { shown: newest.reverse(), earlier: before.at(-1)?.id ?? null }
+}
+
+/**
  * M 13: the messages that a page shows of a conversation, of a channel what stands in it
- * (`IN_CHANNEL`), its newest `NEWEST`, or from the message with the id `from` on, and where
- * "Show earlier messages" would show from.
+ * (`IN_CHANNEL`), as `shownFrom` reads them, and where "Show earlier messages" would show from.
  */
 async function shownOf(
   person: Person,
@@ -538,47 +592,17 @@ async function shownOf(
   numbers: Numbers = new Map(),
 ): Promise<Pick<Shown, 'messages' | 'earlier'>> {
   if (!conversationId) return { messages: [], earlier: null }
-  const here = { conversationId, ...IN_CHANNEL } satisfies Prisma.MessageWhereInput
-  const start = from
-    ? await prisma.message.findFirst({ where: { id: from, ...here }, select: { createdAt: true } })
-    : null
-  const newest = await prisma.message.findMany({
-    where: { ...here, ...(start && { createdAt: { gte: start.createdAt } }) },
-    orderBy: NEWEST_FIRST,
-    take: start ? FROM_AT_MOST : NEWEST,
-    select: SHOWN,
-  })
+  const { shown, earlier } = await shownFrom({ conversationId, ...IN_CHANNEL }, from)
   const [opens, named] = await Promise.all([
     opening(
       person,
-      newest.flatMap(({ aboutGroup }) => (aboutGroup ? [aboutGroup.id] : [])),
+      shown.flatMap(({ aboutGroup }) => (aboutGroup ? [aboutGroup.id] : [])),
     ),
     namesFor(person),
   ])
-  const first = newest.at(-1)
-  const before = first
-    ? await prisma.message.findMany({
-        where: {
-          AND: [
-            here,
-            {
-              OR: [
-                { createdAt: { lt: first.createdAt } },
-                { createdAt: first.createdAt, id: { lt: first.id } },
-              ],
-            },
-          ],
-        },
-        orderBy: NEWEST_FIRST,
-        take: NEWEST,
-        select: { id: true },
-      })
-    : []
   return {
-    messages: newest
-      .reverse()
-      .map((message) => shownMessage(message, person.id, named, numbers, opens)),
-    earlier: before.at(-1)?.id ?? null,
+    messages: shown.map((message) => shownMessage(message, person.id, named, numbers, opens)),
+    earlier,
   }
 }
 
@@ -1174,15 +1198,17 @@ async function managesGroup(person: Person, groupId: string): Promise<boolean> {
 
 /**
  * Rule 56: of the channel of the group with this id, the thread whose first message has the id
- * `first` (the prototype's Spec 7): that message and its replies, and up to when it counts as
- * read for the person (M 12; the module's head). Null for whoever may not open the channel, has
- * no messaging (rule 55), and for a message that begins no thread there: a reply, or the hub's
- * line, which takes none (the prototype's Uncertain choice 29).
+ * `first` (the prototype's Spec 7): that message and its replies, its newest or from the reply
+ * `from` on (M 13: `ThreadPage`), and up to when it counts as read for the person (M 12; the
+ * module's head). Null for whoever may not open the channel, has no messaging (rule 55), and for
+ * a message that begins no thread there: a reply, or the hub's line, which takes none (the
+ * prototype's Uncertain choice 29).
  */
 export async function getThread(
   person: Person,
   id: string,
   first: string,
+  from: string | null = null,
 ): Promise<ThreadPage | null> {
   if (!hasMessaging(person)) return null
   const group = await prisma.group.findFirst({
@@ -1196,14 +1222,10 @@ export async function getThread(
   })
   if (!root) return null
   const named = await namesFor(person)
-  const [{ numbers }, replies, inList, followed, from, mark] = await Promise.all([
+  const [{ numbers }, replies, count, inList, followed, since, mark] = await Promise.all([
     tasksOf(group.id, group.kind, named),
-    prisma.message.findMany({
-      where: { threadId: root.id },
-      orderBy: NEWEST_FIRST,
-      take: FROM_AT_MOST,
-      select: SHOWN,
-    }),
+    shownFrom({ threadId: root.id }, from),
+    prisma.message.count({ where: { threadId: root.id } }),
     prisma.group.count({ where: { AND: [{ id }, listed(person)] } }),
     followedOf(person, [root.id]),
     countsFromIn(person, [group.id]),
@@ -1213,14 +1235,16 @@ export async function getThread(
     }),
   ])
   const counts = group.ended === null && (inList > 0 || followed.length > 0)
-  const counted = from.get(group.id) ?? new Date(0)
+  const counted = since.get(group.id) ?? new Date(0)
   return {
     first: shownMessage(root, person.id, named, numbers),
-    replies: replies.reverse().map((reply) => ({
+    replies: replies.shown.map((reply) => ({
       ...shownMessage(reply, person.id, named, numbers),
       // In its thread's pane a reply names no thread: it stands in it.
       repliedTo: null,
     })),
+    count,
+    earlier: replies.earlier,
     readUpTo: counts ? (mark && mark.upTo > counted ? mark.upTo : counted) : null,
   }
 }
@@ -1327,10 +1351,15 @@ export type Discussion = TaskTalk & {
 
 /**
  * Rule 62 (M 8, 31): the discussion of the task with this id, for whoever opens its project's
- * channel (rule 56), as its pane in the channel shows it (`getThread`); a task without one has
- * none yet, which its first message begins. Null for anybody else, and without messaging (55).
+ * channel (rule 56), as its pane in the channel shows it (`getThread`), its newest replies or
+ * those from the reply `from` on; a task without one has none yet, which its first message
+ * begins. Null for anybody else, and without messaging (55).
  */
-export async function getDiscussion(person: Person, taskId: string): Promise<Discussion | null> {
+export async function getDiscussion(
+  person: Person,
+  taskId: string,
+  from: string | null = null,
+): Promise<Discussion | null> {
   if (!hasMessaging(person)) return null
   const task = await prisma.task.findUnique({ where: { id: taskId }, select: { groupId: true } })
   if (!task) return null
@@ -1346,7 +1375,7 @@ export async function getDiscussion(person: Person, taskId: string): Promise<Dis
   const [people, manages, thread, unread] = await Promise.all([
     peopleOf(group.id),
     managesGroup(person, group.id),
-    first ? getThread(person, group.id, first.id) : null,
+    first ? getThread(person, group.id, first.id, from) : null,
     first ? unreadReplies(person, [first.id]) : new Map<string, number>(),
   ])
   return {
@@ -1364,7 +1393,7 @@ export async function getDiscussion(person: Person, taskId: string): Promise<Dis
       ended: group.ended !== null,
     },
     thread,
-    count: thread ? 1 + thread.replies.length : 0,
+    count: thread ? 1 + thread.count : 0,
     unread: first ? (unread.get(first.id) ?? 0) : 0,
   }
 }
@@ -1624,19 +1653,31 @@ async function cardOf(
 
 /**
  * What came of a message that was sent: `sent` (also one that had come before, and is stored
- * once: M 14), `ended` in a project that has ended (M 4.5), `minute` and `day` where one of the
- * limits of M 14 refuses it, `long` where it has more than `LONGEST` characters (M 14), and null
- * where the person may not write there (rules 55 to 57). Nothing but `sent` stores anything.
+ * once: M 14), `ended` in a project that has ended (M 4.5), `minute`, `day` and `dms` where one of
+ * the limits of M 14 refuses it (`LIMITS`), `long` where it has more than `LONGEST` characters
+ * (M 14), and null where the person may not write there (rules 55 to 57). Nothing but `sent`
+ * stores anything.
  */
-export type Sent = 'sent' | 'ended' | 'minute' | 'day' | 'long' | null
+export type Sent = 'sent' | 'ended' | 'minute' | 'day' | 'dms' | 'long' | null
 
 /**
- * M 14: what one person does at most, which nobody meets in normal use: in a minute, messages
- * sent, edits and reactions together (Simon, 2026-11-30: each of them is recorded in `history`,
- * an edit with the message whole, which a script would else fill), and DMs begun in a day. Both
- * are counted in the database. A message has `LONGEST` characters at most (lib/messages.ts).
+ * M 14: what one person does at most, which nobody meets in normal use, all of it counted in the
+ * database: in a minute, and in a day (the last 24 hours), messages sent, edits and reactions
+ * together (Simon, 2026-11-30: each of them is recorded in `history`, an edit with the message
+ * whole, which a script would else fill); in a day also the characters that their messages and
+ * edits wrote. So one person, or a script gone wrong, adds some 36 MB a day to the database,
+ * writing all they may into a channel of 20 (measured on 2026-12-01: history 16, the messages 7,
+ * and 11 that say which messages each email held, which grow with the channel's people), where
+ * 30 a minute of 40,000 characters added some 3.5 GB (M 14 as rewritten that day); and DMs begun
+ * in a day. A limit that is reached refuses what comes next: the day's characters may end one
+ * message beyond theirs. A message has `LONGEST` characters at most (lib/messages.ts).
  */
-export const LIMITS = { perMinute: 30, dmsPerDay: 50 }
+export const LIMITS = {
+  perMinute: 30,
+  perDay: 2_000,
+  charactersPerDay: 1_000_000,
+  dmsPerDay: 50,
+}
 
 /**
  * Where a message goes in its channel: in reply to a thread's first message (`threadId`), and
@@ -1669,17 +1710,30 @@ async function lockThread(tx: Prisma.TransactionClient, first: string): Promise<
 
 /** A limit of M 14 that refuses what the person does, found in the transaction that would do it. */
 class Limited extends Error {
-  constructor(readonly limit: 'minute' | 'day') {
+  constructor(readonly limit: 'minute' | 'day' | 'dms') {
     super(limit)
   }
 }
 
+const MINUTE = 60_000
+const DAY = 86_400_000
+
 /**
- * M 14: how much the person did in the last minute that its limit counts (`message_acts`): the
- * messages they sent, also those deleted since, their edits and their reactions.
+ * M 14: which of the limits of a minute and of a day (`LIMITS`) the person has reached, by what
+ * they did that those count (`message_acts`): the messages they sent, also those deleted since,
+ * their edits and their reactions, and what those wrote. The day's first, which lasts longer.
+ * Null where both leave room for one more.
  */
-const lately = (db: Db, person: Person) =>
-  db.messageAct.count({ where: { userId: person.id, at: { gt: new Date(Date.now() - 60_000) } } })
+async function limitReached(db: Db, person: Person): Promise<'minute' | 'day' | null> {
+  const now = Date.now()
+  const [done] = await db.$queryRaw<{ minute: number; day: number; characters: number }[]>`
+    SELECT count(*) FILTER (WHERE at > ${new Date(now - MINUTE)}::timestamptz)::int AS minute,
+      count(*)::int AS day, coalesce(sum(characters), 0)::int AS characters
+    FROM message_acts
+    WHERE user_id = ${person.id} AND at > ${new Date(now - DAY)}::timestamptz`
+  if (done.day >= LIMITS.perDay || done.characters >= LIMITS.charactersPerDay) return 'day'
+  return done.minute >= LIMITS.perMinute ? 'minute' : null
+}
 
 /**
  * M 14: holds the person's lock for the rest of the transaction, so that what they do at once,
@@ -1691,37 +1745,48 @@ async function holdActs(tx: Prisma.TransactionClient, person: Person): Promise<v
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sends ${person.id}`}))`
 }
 
-/** M 14: refuses (`Limited`) where the person did as much in the last minute as its limit allows. */
-async function withinMinute(tx: Prisma.TransactionClient, person: Person): Promise<void> {
-  if ((await lately(tx, person)) >= LIMITS.perMinute) throw new Limited('minute')
-}
-
-/** M 14: notes one more act of the person's, and takes away theirs that count no more. */
-async function noteAct(tx: Prisma.TransactionClient, person: Person): Promise<void> {
-  await tx.messageAct.deleteMany({
-    where: { userId: person.id, at: { lte: new Date(Date.now() - 60_000) } },
-  })
-  await tx.messageAct.create({ data: { userId: person.id } })
+/** M 14: refuses (`Limited`) where the person did as much as a limit of a minute or a day allows. */
+async function withinLimits(tx: Prisma.TransactionClient, person: Person): Promise<void> {
+  const reached = await limitReached(tx, person)
+  if (reached) throw new Limited(reached)
 }
 
 /**
- * M 14: does `act`, an edit or a reaction of the person's, behind their lock, where the limit of
- * a minute leaves room for it, and notes it. `minute` where it refuses it.
+ * M 14: notes one more act of the person's, which wrote this many characters, and takes away
+ * theirs that count no more.
+ */
+async function noteAct(
+  tx: Prisma.TransactionClient,
+  person: Person,
+  characters: number,
+): Promise<void> {
+  await tx.messageAct.deleteMany({
+    where: { userId: person.id, at: { lte: new Date(Date.now() - DAY) } },
+  })
+  await tx.messageAct.create({ data: { userId: person.id, characters } })
+}
+
+/**
+ * M 14: does `act`, an edit or a reaction of the person's, which writes this many characters,
+ * behind their lock, where the limits of a minute and of a day leave room for it, and notes it.
+ * `minute` or `day` where one of them refuses it.
  */
 async function counted<T>(
   person: Person,
+  characters: number,
   act: (tx: Prisma.TransactionClient) => Promise<T>,
-): Promise<T | 'minute'> {
+): Promise<T | 'minute' | 'day'> {
   try {
     return await prisma.$transaction(async (tx) => {
       await holdActs(tx, person)
-      await withinMinute(tx, person)
+      await withinLimits(tx, person)
       const done = await act(tx)
-      await noteAct(tx, person)
+      await noteAct(tx, person, characters)
       return done
     })
   } catch (error) {
-    if (error instanceof Limited || isLocked(error)) return 'minute'
+    if (error instanceof Limited && error.limit !== 'dms') return error.limit
+    if (isLocked(error)) return 'minute'
     throw error
   }
 }
@@ -1730,9 +1795,10 @@ async function counted<T>(
  * Writes a message into the conversation with this id (or the one `make` makes, for a first
  * message), by the person, under the id `key` that its box made (M 14: a message that arrives
  * twice is stored once), as read by them up to it, since they see where they wrote it (M 12):
- * its thread, and the conversation where it stands there. `place` says where it goes in a
- * channel, from within the transaction that writes it; `carried`, what it carries besides; `dm`,
- * that it is a DM's, which its first message begins, against the limit of a day (M 14).
+ * its thread, and the conversation where it stands there, where the limits of a minute and of a
+ * day leave room for it (M 14). `place` says where it goes in a channel, from within the
+ * transaction that writes it; `carried`, what it carries besides; `dm`, that it is a DM's, which
+ * its first message begins, against the limit of DMs begun in a day (M 14).
  */
 async function write(
   person: Person,
@@ -1742,7 +1808,7 @@ async function write(
   place: (tx: Prisma.TransactionClient) => Promise<Placed> = async () => ({}),
   carried: Carried = {},
   dm = false,
-): Promise<'sent' | 'minute' | 'day' | null> {
+): Promise<'sent' | 'minute' | 'day' | 'dms' | null> {
   const sent = await prisma.message.findUnique({
     where: { id: key },
     select: { authorId: true },
@@ -1750,7 +1816,8 @@ async function write(
   if (sent) return sent.authorId === person.id ? 'sent' : null
   // Before a conversation's row is made for it; the transaction asks again, for what was done
   // meanwhile.
-  if ((await lately(prisma, person)) >= LIMITS.perMinute) return 'minute'
+  const reached = await limitReached(prisma, person)
+  if (reached) return reached
   const { id: conversationId } = await conversation()
   try {
     await prisma.$transaction(async (tx) => {
@@ -1758,10 +1825,10 @@ async function write(
       // The same message twice at once: the second waits for the first, stores nothing (below)
       // and counts nothing, however near the limit the first brought it.
       if ((await tx.message.count({ where: { id: key } })) === 0) {
-        await withinMinute(tx, person)
+        await withinLimits(tx, person)
         const begins = dm && (await tx.message.count({ where: { conversationId } })) === 0
         if (begins && (await dmsBegunToday(tx, person)) >= LIMITS.dmsPerDay) {
-          throw new Limited('day')
+          throw new Limited('dms')
         }
       }
       const { threadId, alsoInChannel = false, taskId } = await place(tx)
@@ -1779,7 +1846,7 @@ async function write(
         },
         select: { createdAt: true },
       })
-      await noteAct(tx, person)
+      await noteAct(tx, person, charactersOf(text))
       if (mentions.length > 0) {
         await tx.mention.createMany({
           data: mentions.map((userId) => ({ messageId: key, userId })),
@@ -1968,7 +2035,7 @@ export async function noteDone(person: Person, taskId: string): Promise<void> {
 /**
  * Rule 57: writes the person's message into their DM with the person whose id this is, which
  * its first message begins, and says so to both. As `sendMessage`; null where either has no
- * messaging. Beginning a DM counts against the person's limit of a day (M 14). `about`: what
+ * messaging. Beginning a DM counts against the person's limit of DMs a day (M 14). `about`: what
  * the DM's address named for a card, which the message carries where `cardOf` allows it
  * (rule 60; M 10).
  */
@@ -1994,7 +2061,7 @@ export async function sendDm(
   // A DM is begun by its first message, also where its row stands without one (its email
   // setting makes it: `setEmailSetting`); `write` asks again as it writes.
   const begins = !there || there.messages.length === 0
-  if (begins && (await dmsBegunToday(prisma, person)) >= LIMITS.dmsPerDay) return 'day'
+  if (begins && (await dmsBegunToday(prisma, person)) >= LIMITS.dmsPerDay) return 'dms'
   const card = await cardOf(person, other.id, there?.id ?? null, about)
   const sent = await write(
     person,
@@ -2088,17 +2155,18 @@ async function actedOn(person: Person, messageId: string) {
 
 /**
  * What came of an edit: `edited` (also where the text was the same), `ended` in a project that
- * has ended (M 4.5), `long` and `minute` where M 14 refuses it (more than `LONGEST` characters;
- * the limit of a minute), and null where the person may not edit it: not theirs, or a
- * conversation they no longer write in (rules 56 to 58).
+ * has ended (M 4.5), `long`, `minute` and `day` where M 14 refuses it (more than `LONGEST`
+ * characters; the limits of a minute and of a day), and null where the person may not edit it:
+ * not theirs, or a conversation they no longer write in (rules 56 to 58).
  */
-export type Edited = 'edited' | 'ended' | 'long' | 'minute' | null
+export type Edited = 'edited' | 'ended' | 'long' | 'minute' | 'day' | null
 
 /**
  * Rule 58: the person's own message with this id now says `text` (read by `readMessage`; empty
  * is nothing), where they write (the prototype's Spec 10): marked "(edited)", and said to whoever
  * has it on a page. It mentions and emails nobody anew (M 9): whom it mentioned stays as it was
- * sent, and so does its `@channel`. An edit counts against the limit of a minute (M 14).
+ * sent, and so does its `@channel`. An edit counts against the limits of a minute and of a day,
+ * with its new text's characters (M 14).
  */
 export async function editMessage(
   person: Person,
@@ -2111,10 +2179,10 @@ export async function editMessage(
   if (!found || found.message.authorId !== person.id) return null
   if (!found.writes) return found.message.conversation.groupId ? 'ended' : null
   if (found.message.text === text) return 'edited'
-  const done = await counted(person, (tx) =>
+  const done = await counted(person, charactersOf(text), (tx) =>
     tx.message.update({ where: { id: messageId }, data: { text, editedAt: new Date() } }),
   )
-  if (done === 'minute') return 'minute'
+  if (done === 'minute' || done === 'day') return done
   await tell(found.message.conversation, found.message.threadId)
   return 'edited'
 }
@@ -2267,9 +2335,10 @@ const REACTIONS = new Set(EMOJI.flatMap(([, emoji]) => emoji.map(([one]) => one)
 /**
  * Rule 58: the person's reaction `emoji` (one of lib/emoji.ts) on the message with this id is
  * there (`on`) or not, where they write (the prototype's Spec 10; M 4.5), and whoever has it on
- * a page is told. The same twice changes nothing the second time. Each counts against the limit
- * of a minute (M 14). False where the person may not react there, and where that limit refuses
- * it: nothing changes, and nothing says why (the vault's project's Uncertain choices).
+ * a page is told. The same twice changes nothing the second time. Each counts against the limits
+ * of a minute and of a day, writing no characters (M 14). False where the person may not react
+ * there, and where a limit refuses it: nothing changes, and nothing says why (the vault's
+ * project's Uncertain choices).
  */
 export async function react(
   person: Person,
@@ -2281,12 +2350,12 @@ export async function react(
   const found = await actedOn(person, messageId)
   if (!found?.writes) return false
   const theirs = { messageId, userId: person.id, emoji }
-  const done = await counted(person, (tx) =>
+  const done = await counted(person, 0, (tx) =>
     on
       ? tx.reaction.createMany({ data: [theirs], skipDuplicates: true })
       : tx.reaction.deleteMany({ where: theirs }),
   )
-  if (done === 'minute') return false
+  if (done === 'minute' || done === 'day') return false
   await tell(found.message.conversation, found.message.threadId)
   return true
 }
@@ -3117,10 +3186,7 @@ export type EmailContent = {
 export const QUOTED = { characters: 2_000, messages: 50 }
 
 /** A message's words as an email quotes them: its first `QUOTED.characters`, and "…" where it says more. */
-function quoteOf(text: string): string {
-  const quoted = firstOf(text, QUOTED.characters)
-  return quoted === text ? text : `${quoted.trimEnd()}…`
-}
+const quoteOf = (text: string) => shortened(text, QUOTED.characters)
 
 /**
  * M 17.3: the person's email with this id as it is to leave: of what it was claimed with, what
@@ -3128,8 +3194,9 @@ function quoteOf(text: string): string {
  * their setting (M 16), as it stands now, edited, and nothing deleted, of which it quotes the
  * first `QUOTED.messages` as it lists them (within 10 minutes in the order written, the
  * morning's conversation by conversation), each to its first `QUOTED.characters`, and counts the
- * rest of each conversation (`more`). Null where nothing is left, for an email that is not theirs
- * or is done, and for whoever has no messaging.
+ * rest of each conversation (`more`). Each name in it, of a person, a team or a project, and each
+ * task's, to its first 100 characters (`emailName`). Null where nothing is left, for an email
+ * that is not theirs or is done, and for whoever has no messaging.
  */
 export async function readEmail(person: Person, emailId: string): Promise<EmailContent | null> {
   if (!hasMessaging(person)) return null
@@ -3195,14 +3262,17 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
     where: { id: { in: held.flatMap((c) => (c.groupId ? [] : [otherOf(c) ?? ''])) } },
     select: { id: true, name: true },
   })
-  const named = await namesFor(person)
+  const read = await namesFor(person)
+  const named = (one: { id: string; name: string }) => emailName(read(one))
+  const titleOf = (task: { title: string } | null | undefined) =>
+    task ? emailName(task.title) : null
   const names = new Map(others.map((other) => [other.id, named(other)]))
   const conversations = new Map<string, EmailedConversation>()
   for (const [id, its] of byConversation) {
     const c = held.find((each) => each.id === id)
     const other = c && otherOf(c)
     if (!c || (!c.groupId && !other)) continue
-    const name = c.group?.name ?? names.get(other!) ?? ''
+    const name = c.group ? emailName(c.group.name) : (names.get(other!) ?? '')
     conversations.set(id, {
       id,
       name,
@@ -3223,22 +3293,22 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
       by: row.author ? named(row.author) : null,
       conversation,
       page: groupId && row.threadId ? threadPath(groupId, row.threadId) : conversation.page,
-      thread: row.threadId ? { task: row.thread?.task?.title ?? null } : null,
-      task: !row.line && !row.threadId ? (row.task?.title ?? null) : null,
+      thread: row.threadId ? { task: titleOf(row.thread?.task) } : null,
+      task: !row.line && !row.threadId ? titleOf(row.task) : null,
       mentionsMe: row.mentions.length > 0,
       atChannel: row.atChannel,
       card: row.aboutGroup
-        ? { group: row.aboutGroup.name }
+        ? { group: emailName(row.aboutGroup.name) }
         : row.aboutFeedbackId
           ? { feedback: true }
           : null,
       line:
         row.line === 'done'
-          ? { kind: 'done', who: row.person ? named(row.person) : '', task: row.text }
+          ? { kind: 'done', who: row.person ? named(row.person) : '', task: emailName(row.text) }
           : row.line === 'overdue'
             ? {
                 kind: 'overdue',
-                task: row.text,
+                task: emailName(row.text),
                 day: dayOfDate(row.day) ?? '',
                 who: row.person ? named(row.person) : null,
               }

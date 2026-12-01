@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { firstOf } from './format'
 import {
+  charactersOf,
   draftKey,
-  firstOf,
   LONGEST,
   mentionsIn,
   mentionsTyped,
@@ -48,6 +49,9 @@ describe('what the box held, as a message', () => {
     expect(tooLong(`${'😀'.repeat(LONGEST)}a`)).toBe(true)
     expect(firstOf('😀😀😀', 2)).toBe('😀😀')
     expect(firstOf('ab', 2)).toBe('ab')
+    // What the limit of a day counts of it, as Postgres counts it.
+    expect(charactersOf('Popcorn 🍿')).toBe(9)
+    expect(charactersOf('😀'.repeat(LONGEST))).toBe(LONGEST)
     // A megabyte is read no further than the limit.
     const started = Date.now()
     expect(tooLong('a '.repeat(500_000))).toBe(true)

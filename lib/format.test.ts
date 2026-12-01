@@ -4,6 +4,7 @@ import {
   clockLabel,
   dayIn,
   dayLine,
+  emailName,
   eventDayLabel,
   firstNameOf,
   greetingNameOf,
@@ -77,6 +78,18 @@ describe('names', () => {
     expect(greetingNameOf('doe, jane')).toBe('Jane')
     expect(initialsOf('Doe, Jane')).toBe('JD')
     expect(initialsOf('John Smith, Jr.')).toBe('JS')
+  })
+
+  it('says a name in an email to its first 100 characters, an emoji counting one', () => {
+    expect(emailName('Jordan Lee Miller')).toBe('Jordan Lee Miller')
+    expect(emailName('A'.repeat(100))).toBe('A'.repeat(100))
+    expect(emailName('A'.repeat(101))).toBe(`${'A'.repeat(100)}…`)
+    expect(emailName(`${'A'.repeat(99)} B`)).toBe(`${'A'.repeat(99)}…`)
+    expect(emailName('😀'.repeat(150))).toBe(`${'😀'.repeat(100)}…`)
+    // A megabyte is read no further than it says.
+    const started = Date.now()
+    expect(emailName('a '.repeat(500_000))).toHaveLength(100)
+    expect(Date.now() - started).toBeLessThan(100)
   })
 })
 

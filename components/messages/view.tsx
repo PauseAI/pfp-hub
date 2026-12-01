@@ -86,6 +86,8 @@ export type Open =
       channel: ChannelPage
       thread: ThreadPage | null
       from?: string | null
+      /** Where "Show earlier replies" led the thread (`repliesPath`). */
+      replies?: string | null
       /** Where the thread's way back leads, where the page was told one (`backTo`): Threads. */
       back?: string | null
     }
@@ -169,8 +171,11 @@ export function MessagesView({
   const here = channel
     ? thread
       ? channel.back
-        ? withBack(threadPath(channel.channel.id, thread.first.id, channel.from), channel.back)
-        : threadPath(channel.channel.id, thread.first.id, channel.from)
+        ? withBack(
+            threadPath(channel.channel.id, thread.first.id, channel.from, channel.replies),
+            channel.back,
+          )
+        : threadPath(channel.channel.id, thread.first.id, channel.from, channel.replies)
       : channel.from
         ? fromPath(channelPath(channel.channel.id), channel.from)
         : channelPath(channel.channel.id)
@@ -203,6 +208,7 @@ export function MessagesView({
               channel={channel.channel}
               thread={thread?.first.id ?? null}
               from={channel.from ?? null}
+              replies={channel.replies ?? null}
               person={person}
               now={now}
               zone={zone}
@@ -502,6 +508,7 @@ function ChannelPane({
   channel,
   thread,
   from,
+  replies,
   person,
   now,
   zone,
@@ -512,6 +519,8 @@ function ChannelPane({
   /** The thread the page has open beside it, which "Show earlier messages" keeps open. */
   thread: string | null
   from: string | null
+  /** Where "Show earlier replies" led that thread, which "Show earlier messages" keeps. */
+  replies: string | null
   person: Person
   now: Date
   zone: string
@@ -555,7 +564,9 @@ function ChannelPane({
       </PaneHead>
       <MessagesPane
         shown={channel}
-        earlier={(id) => (thread ? threadPath(channel.id, thread, id) : fromPath(path, id))}
+        earlier={(id) =>
+          thread ? threadPath(channel.id, thread, id, replies) : fromPath(path, id)
+        }
         person={person}
         now={now}
         zone={zone}
@@ -653,11 +664,20 @@ function ThreadPane({
             inThread
             first
           />
-          {replies.length > 0 && (
+          {thread.count > 0 && (
             <p className="my-2 flex items-center gap-3 px-4 text-[13px] font-bold text-muted sm:px-5">
-              {replies.length} {replies.length === 1 ? 'reply' : 'replies'}
+              {thread.count.toLocaleString('en-US')} {thread.count === 1 ? 'reply' : 'replies'}
               <span className="h-px flex-1 bg-line" />
             </p>
+          )}
+          {thread.earlier && (
+            <EarlierReplies
+              href={
+                back
+                  ? withBack(threadPath(channel.id, first.id, from, thread.earlier), back)
+                  : threadPath(channel.id, first.id, from, thread.earlier)
+              }
+            />
           )}
           <MessageRun
             messages={replies}
@@ -710,6 +730,7 @@ export function TaskDiscussion({
   now,
   zone,
   here,
+  earlier,
   open,
   edit,
 }: {
@@ -720,6 +741,8 @@ export function TaskDiscussion({
   zone: string
   /** The task's page with its discussion open, as its address names it. */
   here: string
+  /** The task's page with its discussion open and its replies from the one with this id on. */
+  earlier: (replyId: string) => string
   open: boolean
   /** The message the page has open to edit, by its id (`editPath`). */
   edit: string | null
@@ -728,6 +751,19 @@ export function TaskDiscussion({
   const places = placesOf(channel, null, null)
   const acts = actsOf(channel, person, here, edit, null)
   const box = thread ? threadPath(channel.id, thread.first.id) : here
+  const run = (messages: ShownMessage[], counts: boolean) => (
+    <MessageRun
+      messages={messages}
+      counts={counts}
+      person={person}
+      now={now}
+      zone={zone}
+      places={places}
+      acts={acts}
+      inThread
+      onTask
+    />
+  )
   return (
     <>
       <DiscussionBox
@@ -756,19 +792,18 @@ export function TaskDiscussion({
             inline
           >
             <div className="pb-2" data-pane data-testid="thread">
-              {thread && (
-                <MessageRun
-                  messages={[thread.first, ...thread.replies]}
-                  counts={thread.readUpTo !== null}
-                  person={person}
-                  now={now}
-                  zone={zone}
-                  places={places}
-                  acts={acts}
-                  inThread
-                  onTask
-                />
-              )}
+              {thread &&
+                (thread.earlier ? (
+                  // Its first message, then the way to earlier replies than those it shows,
+                  // which stand below with the New line where they have it.
+                  <>
+                    {run([thread.first], false)}
+                    <EarlierReplies href={earlier(thread.earlier)} />
+                    {run(thread.replies, thread.readUpTo !== null)}
+                  </>
+                ) : (
+                  run([thread.first, ...thread.replies], thread.readUpTo !== null)
+                ))}
               <PendingMessages name={person.name} />
             </div>
             {channel.ended ? (
@@ -1066,6 +1101,28 @@ function MessagesPane({
         <PendingMessages name={person.name} />
       </div>
     </div>
+  )
+}
+
+/**
+ * "Show earlier replies" (M 13), above a thread's replies where it has earlier ones than it
+ * shows, as "Show earlier messages" stands above a conversation's: `href`, the page with them
+ * from `NEWEST` further back on (`repliesPath`), where the reader stays.
+ */
+function EarlierReplies({ href }: { href: string }) {
+  return (
+    <p className="flex justify-center px-4 pt-1 pb-1">
+      <Link
+        href={href}
+        replace
+        scroll={false}
+        prefetch={false}
+        className={quietAction}
+        data-testid="earlier-replies"
+      >
+        Show earlier replies
+      </Link>
+    </p>
   )
 }
 
