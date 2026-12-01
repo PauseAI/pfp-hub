@@ -38,6 +38,7 @@ import {
   stepPath,
   threadPath,
   THREADS_PATH,
+  withBack,
 } from '@/lib/links'
 import { timeZoneOf } from '@/lib/map'
 import { partsOf, QUICK_REACTIONS } from '@/lib/messages'
@@ -52,7 +53,7 @@ import { Conversation, DiscussionBox, NewLine, PendingMessages } from './convers
 import { EditForm } from './edit'
 import { AddReaction } from './emoji-picker'
 import { LiveSignal } from './live'
-import { MessageMenu } from './menu'
+import { CopyText, MessageMenu } from './menu'
 import { EmailMenu } from './notify'
 import { Avatar, GroupMark, MENU_ITEM } from './parts'
 import { ZoneNote } from './zone'
@@ -81,7 +82,13 @@ export async function zoneOf(person: Person): Promise<string> {
  * or Threads, the threads the reader follows (the prototype's Spec 9).
  */
 export type Open =
-  | { channel: ChannelPage; thread: ThreadPage | null; from?: string | null }
+  | {
+      channel: ChannelPage
+      thread: ThreadPage | null
+      from?: string | null
+      /** Where the thread's way back leads, where the page was told one (`backTo`): Threads. */
+      back?: string | null
+    }
   | { dm: DmPage; from?: string | null }
   | { threads: true }
 
@@ -89,13 +96,16 @@ export type Open =
  * What the reader may do to the messages of a pane (rule 58; the prototype's Spec 10 and 13),
  * besides what it says of each: react, and edit their own, where they write (`writes`); and
  * delete their own. `me`: the reader; `here`: the page's address, where a form leads back to
- * without scripts; `editing`: the message the page has open to edit.
+ * without scripts; `editing`: the message the page has open to edit; `back`: where a profile or
+ * a task's page opened from the pane leads back to (`withBack`), a page of Messages, the
+ * conversation as it stands; none on a task's page.
  */
 type Acts = {
   me: string
   writes: boolean
   here: string
   editing: string | null
+  back: string | null
 }
 
 /** What names a conversation among a list's rows and on its page. */
@@ -158,7 +168,9 @@ export function MessagesView({
   // The page's address as it stands, but for an edit: where a form leads back to.
   const here = channel
     ? thread
-      ? threadPath(channel.channel.id, thread.first.id, channel.from)
+      ? channel.back
+        ? withBack(threadPath(channel.channel.id, thread.first.id, channel.from), channel.back)
+        : threadPath(channel.channel.id, thread.first.id, channel.from)
       : channel.from
         ? fromPath(channelPath(channel.channel.id), channel.from)
         : channelPath(channel.channel.id)
@@ -226,6 +238,7 @@ export function MessagesView({
             channel={channel.channel}
             thread={thread}
             from={channel.from ?? null}
+            back={channel.back ?? null}
             person={person}
             now={now}
             zone={zone}
@@ -455,9 +468,9 @@ function Back({ to = MESSAGES_PATH }: { to?: string }) {
 }
 
 /**
- * Where a message of a channel leads: its thread, its task's page, and its author's profile,
- * for the pieces that a message is drawn of (`MessageItem`). `from`: where "Show earlier
- * messages" led the channel, which its thread's address keeps.
+ * Where a message of a channel leads: its thread, and its task's page, for the pieces that a
+ * message is drawn of (`MessageItem`). `from`: where "Show earlier messages" led the channel,
+ * which its thread's address keeps; `back`: where the task's page leads back to (`Acts`).
  */
 type Places = {
   thread: (firstId: string) => string
@@ -465,10 +478,15 @@ type Places = {
 }
 
 /** A channel's places, of its group, and of the channel's page as its address has it. */
-function placesOf(channel: Pick<ChannelPage, 'id' | 'kind' | 'slug'>, from: string | null): Places {
+function placesOf(
+  channel: Pick<ChannelPage, 'id' | 'kind' | 'slug'>,
+  from: string | null,
+  back: string | null,
+): Places {
   return {
     thread: (firstId) => threadPath(channel.id, firstId, from),
-    task: (number) => stepPath(channel, number),
+    task: (number) =>
+      back ? withBack(stepPath(channel, number), back) : stepPath(channel, number),
   }
 }
 
@@ -537,8 +555,8 @@ function ChannelPane({
         person={person}
         now={now}
         zone={zone}
-        places={placesOf(channel, from)}
-        acts={actsOf(channel, person, here, edit)}
+        places={placesOf(channel, from, here)}
+        acts={actsOf(channel, person, here, edit, here)}
       />
       {channel.ended ? (
         <ClosedLine testId="channel-ended">This project has ended.</ClosedLine>
@@ -560,14 +578,16 @@ function ChannelPane({
 
 /**
  * A thread (the prototype's Spec 7; screen 3): its head, which names its channel and closes it
- * on a laptop, where it stands beside the channel, or leads back to the channel on a phone,
- * where it is a screen of its own; its first message, its replies, and the box to reply, with
- * "Also send to" the channel; in a project that has ended a line where the box stood.
+ * on a laptop, where it stands beside the channel, or leads back on a phone, where it is a
+ * screen of its own: to the channel, or to Threads where it was opened there (`back`); its first
+ * message, its replies, and the box to reply, with "Also send to" the channel; in a project that
+ * has ended a line where the box stood.
  */
 function ThreadPane({
   channel,
   thread,
   from,
+  back,
   person,
   now,
   zone,
@@ -577,15 +597,16 @@ function ThreadPane({
   channel: ChannelPage
   thread: ThreadPage
   from: string | null
+  back: string | null
   person: Person
   now: Date
   zone: string
   here: string
   edit: string | null
 }) {
-  const back = from ? fromPath(channelPath(channel.id), from) : channelPath(channel.id)
-  const places = placesOf(channel, from)
-  const acts = actsOf(channel, person, here, edit)
+  const toChannel = from ? fromPath(channelPath(channel.id), from) : channelPath(channel.id)
+  const places = placesOf(channel, from, here)
+  const acts = actsOf(channel, person, here, edit, here)
   const { first, replies } = thread
   return (
     <Conversation
@@ -594,7 +615,7 @@ function ThreadPane({
       thread
     >
       <PaneHead>
-        <Back to={back} />
+        <Back to={back ?? toChannel} />
         <div className="min-w-0 flex-1">
           <h2 className="text-lg leading-tight font-extrabold">Thread</h2>
           <p className="truncate text-[13px] text-muted" data-testid="thread-channel">
@@ -602,7 +623,7 @@ function ThreadPane({
           </p>
         </div>
         <Link
-          href={back}
+          href={toChannel}
           prefetch={false}
           className="hidden size-9 place-items-center rounded-full text-lg hover:bg-paper-2 lg:grid"
           aria-label="Close the thread"
@@ -653,6 +674,7 @@ function ThreadPane({
         <Composer
           to={{ channel: channel.id, thread: first.id }}
           path={threadPath(channel.id, first.id)}
+          back={back ? here : undefined}
           placeholder="Reply"
           sentAs={crypto.randomUUID()}
           alsoTo={channel.name}
@@ -699,8 +721,8 @@ export function TaskDiscussion({
   edit: string | null
 }) {
   const { channel, thread, count, unread } = discussion
-  const places = placesOf(channel, null)
-  const acts = actsOf(channel, person, here, edit)
+  const places = placesOf(channel, null, null)
+  const acts = actsOf(channel, person, here, edit, null)
   const box = thread ? threadPath(channel.id, thread.first.id) : here
   return (
     <>
@@ -810,7 +832,7 @@ function ThreadsPane({ threads, now, zone }: { threads: ThreadCard[]; now: Date;
             {threads.map((card) => (
               <li key={card.id}>
                 <Link
-                  href={threadPath(card.groupId, card.id)}
+                  href={withBack(threadPath(card.groupId, card.id), THREADS_PATH)}
                   prefetch={false}
                   className="block panel px-4 py-3.5 hover:border-line-strong hover:shadow-md"
                   data-testid="thread-card"
@@ -875,7 +897,7 @@ function DmPane({
 }) {
   const { other, offered } = dm
   const path = dmPath(other.id)
-  const acts: Acts = { me: person.id, writes: dm.writes, here, editing: edit }
+  const acts: Acts = { me: person.id, writes: dm.writes, here, editing: edit, back: here }
   return (
     <Conversation readUpTo={dm.readUpTo?.getTime() ?? null} newest={dm.messages.at(-1)?.id ?? null}>
       <PaneHead>
@@ -884,7 +906,7 @@ function DmPane({
         <h1 className="min-w-0 flex-1 truncate text-lg leading-tight font-extrabold tracking-[-0.01em] sm:text-xl">
           {other.inHub ? (
             <Link
-              href={profilePath(other.id)}
+              href={withBack(profilePath(other.id), here)}
               prefetch={false}
               className="hover:underline"
               data-testid="dm-name"
@@ -1110,7 +1132,9 @@ function MessageRun({
         )}
         {counts && theirs && (
           <NewLine at={message.at.getTime()} after={after?.at.getTime() ?? null}>
-            {follows && <AuthorLine message={message} own={person.id} zone={zone} />}
+            {follows && (
+              <AuthorLine message={message} own={person.id} zone={zone} back={acts.back} />
+            )}
           </NewLine>
         )}
         <MessageItem
@@ -1128,15 +1152,34 @@ function MessageRun({
   })
 }
 
-/** Where a message's author opens: one's own profile, another's while they are in the hub. */
-function profileOf(author: { id: string; inHub: boolean }, own: string): string | null {
-  return author.id === own ? '/me' : author.inHub ? profilePath(author.id) : null
+/**
+ * Where a message's author opens: one's own profile, another's while they are in the hub, whose
+ * way back leads to `back`, the conversation it was opened from (`Acts`).
+ */
+function profileOf(
+  author: { id: string; inHub: boolean },
+  own: string,
+  back: string | null,
+): string | null {
+  if (author.id === own) return '/me'
+  if (!author.inHub) return null
+  return back ? withBack(profilePath(author.id), back) : profilePath(author.id)
 }
 
 /** A message's author and hour, as its first line. */
-function Byline({ message, own, zone }: { message: ShownMessage; own: string; zone: string }) {
+function Byline({
+  message,
+  own,
+  zone,
+  back,
+}: {
+  message: ShownMessage
+  own: string
+  zone: string
+  back: string | null
+}) {
   const { author } = message
-  const profile = author && profileOf(author, own)
+  const profile = author && profileOf(author, own, back)
   return (
     <p className="flex flex-wrap items-baseline gap-x-2">
       {profile ? (
@@ -1161,8 +1204,16 @@ function Byline({ message, own, zone }: { message: ShownMessage; own: string; zo
 }
 
 /** A person's circle beside their message, which opens their profile, as the name does. */
-function AuthorMark({ author, own }: { author: NonNullable<ShownMessage['author']>; own: string }) {
-  const profile = profileOf(author, own)
+function AuthorMark({
+  author,
+  own,
+  back,
+}: {
+  author: NonNullable<ShownMessage['author']>
+  own: string
+  back: string | null
+}) {
+  const profile = profileOf(author, own, back)
   // The name beside it is the link a keyboard and a screen reader get.
   return profile ? (
     <Link href={profile} prefetch={false} tabIndex={-1} aria-hidden="true">
@@ -1174,15 +1225,25 @@ function AuthorMark({ author, own }: { author: NonNullable<ShownMessage['author'
 }
 
 /** The author's circle, name and hour above a message that stands without them, below the New line. */
-function AuthorLine({ message, own, zone }: { message: ShownMessage; own: string; zone: string }) {
+function AuthorLine({
+  message,
+  own,
+  zone,
+  back,
+}: {
+  message: ShownMessage
+  own: string
+  zone: string
+  back: string | null
+}) {
   if (!message.author) return null
   return (
     <div className="flex gap-3 px-4 pt-2.5 sm:px-5">
       <div className="w-9 flex-none">
-        <AuthorMark author={message.author} own={own} />
+        <AuthorMark author={message.author} own={own} back={back} />
       </div>
       <div className="min-w-0 flex-1">
-        <Byline message={message} own={own} zone={zone} />
+        <Byline message={message} own={own} zone={zone} back={back} />
       </div>
     </div>
   )
@@ -1202,6 +1263,7 @@ function HubLineItem({
   own,
   zone,
   places,
+  back,
   begins = false,
   thread = null,
 }: {
@@ -1209,13 +1271,14 @@ function HubLineItem({
   own: string
   zone: string
   places: Places | null
+  back: string | null
   begins?: boolean
   thread?: string | null
 }) {
   const { line, task, replies } = message
   if (!line) return null
   const { about } = line
-  const profile = about && profileOf(about, own)
+  const profile = about && profileOf(about, own, back)
   const name = profile ? (
     <Link href={profile} prefetch={false} className="font-bold hover:underline">
       {about?.name}
@@ -1323,8 +1386,9 @@ function actsOf(
   person: Person,
   here: string,
   edit: string | null,
+  back: string | null,
 ): Acts {
-  return { me: person.id, writes: !channel.ended, here, editing: edit }
+  return { me: person.id, writes: !channel.ended, here, editing: edit, back }
 }
 
 /**
@@ -1382,6 +1446,7 @@ function MessageItem({
         own={own}
         zone={zone}
         places={places}
+        back={acts.back}
         begins={begins}
         thread={begins && !inThread ? thread : null}
       />
@@ -1393,17 +1458,19 @@ function MessageItem({
       // Its edit's address leads to it (`editPath`): without scripts the page loads there. One
       // pane alone has it open to edit, so that no id stands twice.
       id={editing ? message.id : undefined}
-      className={`group relative flex gap-3 px-4 hover:bg-paper-2/60 has-[details[open]]:z-20 sm:px-5 ${follows ? 'py-0.5' : 'pt-2.5 pb-1'}`}
+      // Its menu open, it stands out; on a phone, where a long press opens the menu (menu.tsx),
+      // its text is not selected by it.
+      className={`group relative flex gap-3 px-4 hover:bg-paper-2/60 has-[details[open]]:z-20 has-[details[open]]:bg-paper-2/60 sm:px-5 pointer-coarse:has-[details]:select-none ${follows ? 'py-0.5' : 'pt-2.5 pb-1'}`}
       data-testid="message"
       data-id={message.id}
       data-at={message.at.getTime()}
     >
       <div className="w-9 flex-none">
-        {!follows && author && <AuthorMark author={author} own={own} />}
+        {!follows && author && <AuthorMark author={author} own={own} back={acts.back} />}
       </div>
       <div className="min-w-0 flex-1">
         {!editing && <MessageActions message={message} thread={thread} acts={acts} />}
-        {!follows && author && <Byline message={message} own={own} zone={zone} />}
+        {!follows && author && <Byline message={message} own={own} zone={zone} back={acts.back} />}
         {thread && repliedTo && (
           <Link
             href={thread}
@@ -1578,8 +1645,9 @@ function Reactions({ message, acts }: { message: ShownMessage; acts: Acts }) {
  * A message's bar (the prototype's Uncertain choice 28; screen 5): "Add a reaction" where the
  * reader writes, with scripts, on a laptop; "Reply" in a channel's pane; and ⋯, its menu, where
  * it holds something for the reader (the prototype's Uncertain choice 18; screens 5 and 12): the
- * six reactions and "More reactions", where they write; Edit, of their own, where they write;
- * and Delete, of their own alone, also in a project that has ended (M 4.3, 4.5). Who wrote it
+ * six reactions and "More reactions", where they write; on a phone "Copy text" (menu.tsx); Edit,
+ * of their own, where they write; and Delete, of their own alone, also in a project that has
+ * ended (M 4.3, 4.5). Who wrote it
  * is written to from their profile, which their name opens (Simon, 2026-12-01: no "Message" and
  * their name here). A message deleted has its Reply alone.
  */
@@ -1642,6 +1710,7 @@ function MessageActions({
               <AddReaction message={message.id} mine={mine} back={acts.here} more />
             </form>
           )}
+          <CopyText />
           {edits && (
             <Link
               href={editPath(acts.here, message.id)}

@@ -4,15 +4,17 @@ import {
   startTransition,
   useActionState,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
   type RefObject,
 } from 'react'
 import { send, type SendState } from '@/app/messages/actions'
 import type { About, ChannelTask } from '@/data/messages'
 import { dueLabel, membersLabel } from '@/lib/format'
-import { draftKey, LONGEST, tooLong, type Mentionable } from '@/lib/messages'
+import { draftKey, LONGEST, mentionsTyped, tooLong, type Mentionable } from '@/lib/messages'
 import { Icon } from '../icon'
 import { button } from '../ui'
 import { useConversation } from './conversation'
@@ -43,7 +45,11 @@ import { Avatar } from './parts'
 // nobody else there has it, and the person goes with the message (`mention`), which tells two of
 // the same name apart; the arrows move through what is offered, Enter and Tab pick, Escape
 // closes it. Without scripts, @ and a name that only one of them has mentions them all the same
-// (lib/messages.ts, `mentionsIn`). A DM's box carries the card its address named (`about`: M 10).
+// (lib/messages.ts, `mentionsIn`). While it is typed, what will be a mention once it is sent, and
+// `@channel` where it will reach everyone, stands on the blue of a sent mention (Simon,
+// 2026-12-01: "people see oh, okay, the mention actually works"), drawn behind the box's own
+// text (`Marks`), which stays the browser's to type, select and correct in. A DM's box carries
+// the card its address named (`about`: M 10).
 
 type Refusal = NonNullable<SendState>['refused'] | 'failed'
 
@@ -127,13 +133,19 @@ export function Composer({
   const [typed, setTyped] = useState<{ start: number; text: string } | null>(null)
   const [active, setActive] = useState(0)
   const offered = offeredFor(typed?.text ?? null, mentionable, everyone)
+  // What it holds, for what of it will be a mention (`Marks`).
+  const [text, setText] = useState('')
+  const marks = text.includes('@')
+    ? mentionsTyped(text, mentionable, mentions, everyone !== null)
+    : []
 
-  // As tall as what it holds, up to a few lines.
+  // As tall as what it holds, up to a few lines; and what it holds, for its marks.
   const fit = () => {
     const field = box.current
     if (!field) return
     field.style.height = 'auto'
     field.style.height = `${Math.min(field.scrollHeight, 160)}px`
+    setText(field.value)
   }
 
   // What it held before the page loaded, once React has hydrated it (CLAUDE.md, Layout, 10.6).
@@ -292,54 +304,57 @@ export function Composer({
               picker={picker}
             />
           )}
-          <textarea
-            ref={box}
-            name="text"
-            rows={1}
-            required
-            defaultValue={state?.text}
-            onInput={(event) => {
-              fit()
-              keep(path, event.currentTarget.value)
-              look()
-            }}
-            onClick={look}
-            // What is offered stays while the focus goes to one of it (a phone's tap may move it).
-            onBlur={(event) => {
-              if (!event.currentTarget.form?.contains(event.relatedTarget)) setTyped(null)
-            }}
-            onKeyUp={(event) => {
-              // The caret moved along the text: what it stands after is looked at anew.
-              if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) look()
-            }}
-            onKeyDown={(event) => {
-              if (offered.length > 0 && typed && !event.nativeEvent.isComposing) {
-                const keys: Record<string, () => void> = {
-                  ArrowDown: () => setActive((active + 1) % offered.length),
-                  ArrowUp: () => setActive((active + offered.length - 1) % offered.length),
-                  Enter: () => mention(offered[active] ?? offered[0]),
-                  Tab: () => mention(offered[active] ?? offered[0]),
-                  Escape: () => setTyped(null),
+          <div className="relative min-w-0 flex-1">
+            {marks.length > 0 && <Marks text={text} marks={marks} box={box} />}
+            <textarea
+              ref={box}
+              name="text"
+              rows={1}
+              required
+              defaultValue={state?.text}
+              onInput={(event) => {
+                fit()
+                keep(path, event.currentTarget.value)
+                look()
+              }}
+              onClick={look}
+              // What is offered stays while the focus goes to one of it (a phone's tap may move it).
+              onBlur={(event) => {
+                if (!event.currentTarget.form?.contains(event.relatedTarget)) setTyped(null)
+              }}
+              onKeyUp={(event) => {
+                // The caret moved along the text: what it stands after is looked at anew.
+                if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) look()
+              }}
+              onKeyDown={(event) => {
+                if (offered.length > 0 && typed && !event.nativeEvent.isComposing) {
+                  const keys: Record<string, () => void> = {
+                    ArrowDown: () => setActive((active + 1) % offered.length),
+                    ArrowUp: () => setActive((active + offered.length - 1) % offered.length),
+                    Enter: () => mention(offered[active] ?? offered[0]),
+                    Tab: () => mention(offered[active] ?? offered[0]),
+                    Escape: () => setTyped(null),
+                  }
+                  const key = !event.shiftKey ? keys[event.key] : undefined
+                  if (key) {
+                    event.preventDefault()
+                    key()
+                    return
+                  }
                 }
-                const key = !event.shiftKey ? keys[event.key] : undefined
-                if (key) {
-                  event.preventDefault()
-                  key()
-                  return
-                }
-              }
-              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
-              // A phone's Enter is a new line: its button sends.
-              if (!matchMedia('(pointer: fine)').matches) return
-              event.preventDefault()
-              // An empty box sends nothing, and says nothing either.
-              if (event.currentTarget.value.trim()) event.currentTarget.form?.requestSubmit()
-            }}
-            placeholder={placeholder}
-            aria-label={placeholder}
-            className="min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1.5 leading-snug outline-none placeholder:text-muted focus-visible:outline-none!"
-            data-testid="composer-text"
-          />
+                if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+                // A phone's Enter is a new line: its button sends.
+                if (!matchMedia('(pointer: fine)').matches) return
+                event.preventDefault()
+                // An empty box sends nothing, and says nothing either.
+                if (event.currentTarget.value.trim()) event.currentTarget.form?.requestSubmit()
+              }}
+              placeholder={placeholder}
+              aria-label={placeholder}
+              className="relative block min-h-9 w-full resize-none bg-transparent px-1.5 py-1.5 leading-snug whitespace-pre-wrap outline-none [overflow-wrap:break-word] placeholder:text-muted focus-visible:outline-none!"
+              data-testid="composer-text"
+            />
+          </div>
           <button
             className={`${button.primary} min-h-9 px-3 py-1.5`}
             aria-label="Send"
@@ -365,6 +380,65 @@ export function Composer({
         </label>
       )}
     </form>
+  )
+}
+
+/**
+ * What of the box's text will be a mention once it is sent (`marks`, as [start, end]), on the
+ * blue of a sent mention, behind the box (`box`), whose own text stands on it: here the words are
+ * transparent, and wrap and scroll as the box's do, so that each mark stands under its words.
+ */
+function Marks({
+  text,
+  marks,
+  box,
+}: {
+  text: string
+  marks: [number, number][]
+  box: RefObject<HTMLTextAreaElement | null>
+}) {
+  const shown = useRef<HTMLDivElement>(null)
+  // As wide as the box's lines, which the box's scroll bar narrows, and scrolled as the box is.
+  useLayoutEffect(() => {
+    const field = box.current
+    const marked = shown.current
+    if (!field || !marked) return
+    marked.style.width = `${field.clientWidth}px`
+    marked.scrollTop = field.scrollTop
+  })
+  useEffect(() => {
+    const field = box.current
+    const follow = () => {
+      if (field && shown.current) shown.current.scrollTop = field.scrollTop
+    }
+    field?.addEventListener('scroll', follow, { passive: true })
+    return () => field?.removeEventListener('scroll', follow)
+  }, [box])
+  const pieces: ReactNode[] = []
+  let at = 0
+  for (const [start, end] of marks) {
+    pieces.push(
+      text.slice(at, start),
+      <span
+        key={start}
+        className="rounded-[3px] bg-blue-tint shadow-[0_0_0_2px_var(--color-blue-tint)]"
+        data-testid="composer-mention"
+      >
+        {text.slice(start, end)}
+      </span>,
+    )
+    at = end
+  }
+  // A last line that is empty is a line of the box's too.
+  pieces.push(`${text.slice(at)}\u200b`)
+  return (
+    <div
+      ref={shown}
+      aria-hidden="true"
+      className="pointer-events-none absolute top-0 left-0 h-full overflow-hidden px-1.5 py-1.5 leading-snug whitespace-pre-wrap text-transparent [overflow-wrap:break-word]"
+    >
+      {pieces}
+    </div>
   )
 }
 

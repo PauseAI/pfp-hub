@@ -3199,39 +3199,52 @@ export async function noteOverdue(now = new Date()): Promise<number> {
   return written
 }
 
-/** A week of messaging (M 32.5): from its Monday, by the hub's day. */
-export type WeekOfUse = { week: string; writers: number; messages: number; emails: number }
+/**
+ * A week of messaging (M 32.5): from its Monday, by the hub's day; `most`, the most of its emails
+ * that one person got that week.
+ */
+export type WeekOfUse = {
+  week: string
+  writers: number
+  messages: number
+  emails: number
+  most: number
+}
 
 /**
  * M 32.5: per week, from its Monday by the hub's day (Pacific: lib/days.ts), how many people
- * wrote in messaging, how many messages they wrote (in channels, threads and DMs), and how many
- * of its emails went out, the oldest week first. It counts what stands: the hub's own lines are
- * nobody's, and a message deleted, or of an account deleted, counts no more, nor an email to
- * whoever was deleted. Numbers alone, no person and no text. No signed-in person runs it
- * (`npm run messaging-use`).
+ * wrote in messaging, how many messages they wrote (in channels, threads and DMs), how many of
+ * its emails went out, and the most of them that one person got (Simon, 2026-12-01: whether
+ * somebody gets too many is what to watch), the oldest week first. It counts what stands: the
+ * hub's own lines are nobody's, and a message deleted, or of an account deleted, counts no more,
+ * nor an email to whoever was deleted. Numbers alone, no person and no text. No signed-in person
+ * runs it (`npm run messaging-use`).
  */
 export async function weeklyUse(): Promise<WeekOfUse[]> {
   const rows = await prisma.$queryRaw<
-    { week: Date; writers: bigint; messages: bigint; emails: bigint }[]
+    { week: Date; writers: bigint; messages: bigint; emails: bigint; most: bigint }[]
   >`
     WITH written AS (
       SELECT date_trunc('week', created_at AT TIME ZONE 'America/Los_Angeles')::date AS week,
         count(DISTINCT author_id) AS writers, count(*) AS messages
       FROM messages WHERE author_id IS NOT NULL GROUP BY 1
     ),
-    sent AS (
+    each AS (
       SELECT date_trunc('week', done_at AT TIME ZONE 'America/Los_Angeles')::date AS week,
         count(*) AS emails
-      FROM message_emails WHERE outcome = 'sent' GROUP BY 1
-    )
+      FROM message_emails WHERE outcome = 'sent' GROUP BY 1, user_id
+    ),
+    sent AS (SELECT week, sum(emails) AS emails, max(emails) AS most FROM each GROUP BY 1)
     SELECT coalesce(w.week, s.week) AS week, coalesce(w.writers, 0) AS writers,
-      coalesce(w.messages, 0) AS messages, coalesce(s.emails, 0) AS emails
+      coalesce(w.messages, 0) AS messages, coalesce(s.emails, 0) AS emails,
+      coalesce(s.most, 0) AS most
     FROM written w FULL JOIN sent s ON s.week = w.week
     ORDER BY 1`
-  return rows.map(({ week, writers, messages, emails }) => ({
+  return rows.map(({ week, writers, messages, emails, most }) => ({
     week: dayOfDate(week)!,
     writers: Number(writers),
     messages: Number(messages),
     emails: Number(emails),
+    most: Number(most),
   }))
 }

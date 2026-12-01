@@ -9,7 +9,7 @@ import { button, Crumb, quietAction } from '@/components/ui'
 import { canTakeOut } from '@/data/hub'
 import { getProfile, type Outside } from '@/data/profiles'
 import { hubToday } from '@/lib/days'
-import { dmPath } from '@/lib/links'
+import { backTo, dmPath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { personMiles, pointOfZip } from '@/lib/zip'
 import { takeOutOfHub } from './actions'
@@ -23,20 +23,22 @@ import { takeOutOfHub } from './actions'
 // "Take out of the hub" at its foot (Spec 10; rule 27), which opens the button that does it:
 // not on an admin's or a lead's profile. With messaging, "Message" beside the name, the DM with
 // them, where they have it too (the vault's project ",implement messaging in the hub", Spec 31;
-// its prototype's Spec 16, screen 23; data/rules.ts, rule 62).
+// its prototype's Spec 16, screen 23; data/rules.ts, rule 62). Opened from a conversation, its
+// way back leads there, "Messages" (`back`, lib/links.ts), and else to the map.
 export default async function ProfilePage({ params, searchParams }: PageProps<'/people/[id]'>) {
   const person = await requireInHub()
   const { id } = await params
   if (id === person.id) redirect('/me')
   const profile = await getProfile(person, id)
   if (!profile) notFound()
-  const { out } = await searchParams
+  const { out, back: from } = await searchParams
+  const back = backTo(from)
   // In steps of 5, as on the map (the map's Spec, Access and privacy, 4).
   const miles = personMiles(person.zip ? pointOfZip(person.zip) : null, profile.zip)
 
   return (
     <HubFrame person={person} tab="map">
-      <Crumb href="/map">Map</Crumb>
+      <Crumb href={back ?? '/map'}>{back ? 'Messages' : 'Map'}</Crumb>
       <ProfileView
         profile={profile}
         own={false}

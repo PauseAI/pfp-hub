@@ -36,7 +36,8 @@ import { button, Crumb, DoneLine, MetaItem, MetaList, PageHead, quietAction } fr
 // step can no longer be marked, to copy (`kept`, lib/kept.ts). A task's page has its
 // discussion for whoever opens its project's channel (data/messages.ts, `getDiscussion`),
 // which `discussion` opens and `edit` has a message of open to edit; `now` is the moment the
-// page was asked for, before anything was read, from which its signal asks what changed.
+// page was asked for, before anything was read, from which its signal asks what changed; `back`:
+// the conversation a task's page was opened from, which its way back leads to.
 export async function StepView({
   person,
   project,
@@ -46,6 +47,7 @@ export async function StepView({
   now = new Date(),
   discussion = false,
   edit = null,
+  back = null,
 }: {
   person: Person
   project: ProjectPage
@@ -56,6 +58,7 @@ export async function StepView({
   now?: Date
   discussion?: boolean
   edit?: string | null
+  back?: string | null
 }) {
   const index = /^[1-9]\d{0,3}$/.test(number) ? Number(number) - 1 : -1
   const task = project.kind === 'collab' ? project.tasks[index] : null
@@ -67,6 +70,7 @@ export async function StepView({
         project={project}
         task={task}
         kept={kept}
+        back={back}
         discussion={
           talk && {
             talk,
