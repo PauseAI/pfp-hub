@@ -164,7 +164,7 @@ export async function makeTeamMember(
 }
 
 /**
- * Rule 51: what an admin adds people to: a team (a local group, forming or established, a
+ * Rule 51: what an admin adds people to: a team (a local group, an informal community, a
  * national team) that is not hidden.
  */
 const ADDS_TO = { kind: { in: [...TEAMS] }, hidden: false } satisfies Prisma.GroupWhereInput
@@ -358,7 +358,7 @@ export async function listLeadApplications(person: Person) {
 
 /**
  * Rule 7: joins what anybody joins, at once: a project that is not joined by application,
- * until it has ended, and a local group, forming or established; a team's project only from
+ * until it has ended, and a local group or an informal community; a team's project only from
  * within the team (rule 32). Returns the group. Anything else is joined by an application
  * that its lead accepts, or not at all (a quest nobody joins, a template): for anything else
  * this returns null and changes nothing, as it does for a hidden one (rule 14).

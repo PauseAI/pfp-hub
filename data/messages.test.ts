@@ -2179,13 +2179,13 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
     expect((await groupMessaging(stranger, led.id))?.asks?.id).toBe(manager.id)
     const teams = await createGroup({ kind: 'collab', byApplication: false, teamId: team.id })
     expect((await groupMessaging(stranger, teams.id))?.asks?.id).toBe(lead.id)
-    // A team without a lead (a forming group) and a project of nobody's: nobody to ask.
-    const forming = await createGroup({
+    // A team without a lead (an informal community) and a project of nobody's: nobody to ask.
+    const community = await createGroup({
       kind: 'local_community',
       byApplication: false,
       creatorId: member.id,
     })
-    expect(await groupMessaging(stranger, forming.id)).toEqual({ opens: false, asks: null })
+    expect(await groupMessaging(stranger, community.id)).toEqual({ opens: false, asks: null })
     const nobodys = await createGroup({ kind: 'collab', byApplication: false })
     expect(await groupMessaging(stranger, nobodys.id)).toEqual({ opens: false, asks: null })
     // Nothing of what has no channel, nor of what the person may not see.

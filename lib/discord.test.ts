@@ -253,7 +253,7 @@ describe('a group’s role and channel', () => {
     expect(roles.size).toBe(1 + carrying.length)
   })
 
-  it('are not made for a local group, forming or established, a team’s project, an unlisted one, a quest nobody joins or a vacancy', async () => {
+  it('are not made for a local group, an informal community, a team’s project, an unlisted one, a quest nobody joins or a vacancy', async () => {
     const team = await createGroup({ kind: 'national_team' })
     const without = [
       // Spec 17.3: a local group organizes where its people are.
@@ -287,7 +287,7 @@ describe('a group’s role and channel', () => {
     expect(members.get(USER)).toEqual([(await groupRow(group.id)).discordRoleId])
   })
 
-  it('are not made for a local group once it is created, nor once it becomes established (Spec 17.3)', async () => {
+  it('are not made for an informal community once it is created, nor once it becomes a local group (Spec 17.3)', async () => {
     const admin = await createPerson({ isAdmin: true })
     const person = await createPerson({ discordUserId: USER, zip: '28804', state: 'NC' })
     members.set(USER, [])
@@ -715,7 +715,7 @@ describe('Spec 17 as a whole: one volunteer’s way through the hub', () => {
     expect(await connectDiscord(laura, 'code')).toBe('connected')
     expect(held()).toEqual([])
 
-    // She creates a local group, a forming one: it gets no role or channel (Spec 17.3).
+    // She creates an informal community: it gets no role or channel (Spec 17.3).
     const community = (await createCommunity(laura, { town: 'Asheville', description: '' }))!
     expect(await ensureGroupDiscord(community.id)).toBe(false)
     expect(held()).toEqual([])
@@ -754,7 +754,7 @@ describe('Spec 17 as a whole: one volunteer’s way through the hub', () => {
     const two = [team, listed]
     expect(held()).toEqual((await Promise.all(two.map(({ id }) => roleOf(id)))).sort())
 
-    // Her group becomes established: still without a role or channel, and hers are as they were.
+    // It becomes a local group: still without a role or channel, and hers are as they were.
     expect(await requestLocalGroup(laura, community.slug, laura.id, 'Two tables.')).toBe(true)
     const request = await prisma.request.findFirstOrThrow({ where: { groupId: community.id } })
     expect(await decideGroupRequest(admin, request.id, 'accepted')).not.toBeNull()

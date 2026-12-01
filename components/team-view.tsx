@@ -23,7 +23,7 @@ import { DiscordBar, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
 import { ProjectCard } from './project-card'
 import { ChannelActions } from './project-view'
-import { GroupStatus, JoinTeam, AccessBadge } from './team-card'
+import { JoinTeam, AccessBadge } from './team-card'
 import {
   Block,
   button,
@@ -42,25 +42,25 @@ import {
   WaitingCount,
 } from './ui'
 
-// A team's page (P 19; rule 40), the same for everyone in the hub, top to bottom: its kind, and
-// beside its name a local group's status (Spec 12); the description, what the team does and
-// who should apply, with Join or "Apply to join" for whoever has no part in it, and folded away
-// for whoever is in it; for those the Discord channel, where its projects are talked about
-// too (a local group has one only from before 2026-11-24: Spec 17.3), below it in a local
-// group, to whoever has connected Discord, the channel of everyone who organizes locally
-// (`LOCAL_ORGANIZING`), and the team's resources; its projects, all of them, for the members
-// of a forming group first the quest that comes with one, and for whoever is in the team
-// "Create team project" below them (Spec 21.4); who is in it, by what they are there, each
-// with the roles they hold, and below them the roles nobody holds, each role opening its page
-// (rule 53; since 2026-11-29). At the foot, for a forming group's member its application to
-// become established (Spec 15), and Leave (rule 21). Whoever manages it gets Manage beside the
-// link back, with the number of applications that wait, and so does a forming group's member,
-// who edits its description and resources there (rule 39). What differs follows from the data
-// (`TeamPage`): nothing here asks who the person is. No page shows its invite link (rule 52;
-// since 2026-11-29). With messaging (the vault's project ",implement messaging in the hub",
-// Spec 31.1; its prototype's screens 18 and 19): "Open channel" beside its name for whoever
-// opens its channel, "Ask a question" beside Join for anyone else, which goes to its lead, and
-// "Message" beside each member who has messaging.
+// A team's page (P 19; rule 40), the same for everyone in the hub, top to bottom: its kind (an
+// informal community, a local group or a national team: Spec 12); the description, what the
+// team does and who should apply, with Join or "Apply to join" for whoever has no part in it,
+// and folded away for whoever is in it; for those the Discord channel, where its projects are
+// talked about too (a local group has one only from before 2026-11-24: Spec 17.3), below it in
+// a local team, to whoever has connected Discord, the channel of everyone who organizes
+// locally (`LOCAL_ORGANIZING`), and the team's resources; its projects, all of them, for the
+// members of an informal community first the quest that comes with one, and for whoever is in
+// the team "Create team project" below them (Spec 21.4); who is in it, by what they are there,
+// each with the roles they hold, and below them the roles nobody holds, each role opening its
+// page (rule 53; since 2026-11-29). At the foot, for an informal community's member its
+// application to become a local group (Spec 15), and Leave (rule 21). Whoever manages it gets
+// Manage beside the link back, with the number of applications that wait, and so does an
+// informal community's member, who edits its description and resources there (rule 39). What
+// differs follows from the data (`TeamPage`): nothing here asks who the person is. No page
+// shows its invite link (rule 52; since 2026-11-29). With messaging (the vault's project
+// ",implement messaging in the hub", Spec 31.1; its prototype's screens 18 and 19): "Open
+// channel" beside its name for whoever opens its channel, "Ask a question" beside Join for
+// anyone else, which goes to its lead, and "Message" beside each member who has messaging.
 
 const NOTES = { lead: 'lead', member: undefined, trial: 'trial team member' }
 
@@ -129,7 +129,6 @@ export function TeamView({
         title={team.name}
         badge={
           <>
-            <GroupStatus kind={team.kind} />
             <AccessBadge access={team.access} />
             <HiddenBadge hidden={team.hidden} />
           </>
@@ -221,7 +220,7 @@ export function TeamView({
       </Block>
 
       <Block title="Members" testId="members">
-        {/* A forming group that an admin added has nobody in it yet (since 2026-11-30). */}
+        {/* An informal community that an admin added has nobody in it yet (since 2026-11-30). */}
         {team.size === 0 ? (
           <Empty testId="no-members">No members yet.</Empty>
         ) : (
@@ -247,13 +246,13 @@ export function TeamView({
         <FootLink
           href={becomeGroupPath(team)}
           testId="become-group"
-          label="Apply to become an established group"
+          label="Apply to become a local group"
         />
       )}
       {team.becoming === 'waiting' && (
         <div className="mt-11 border-t border-line pt-6">
           <p role="status" className="border-l-4 border-blue pl-3 font-bold" data-testid="becoming">
-            Your group’s application to become established is in.
+            Your community’s application to become a local group is in.
           </p>
         </div>
       )}

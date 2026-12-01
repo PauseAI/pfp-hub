@@ -63,8 +63,8 @@ import type { Person } from './people'
  *     hide it and show it again, and take it out of the hub. What has a lead (a national team,
  *     a project joined by application: lib/kinds.ts, `hasLead`) is added with its lead, who is
  *     a member with that: the admin who adds it, unless they name another. A local group is
- *     added established with the lead they name, and without one who has signed up as a
- *     forming group, which nobody is in yet (since 2026-11-30; before, the admin led it).
+ *     added with the lead they name, and without one who has signed up as an informal
+ *     community, which nobody is in yet (since 2026-11-30; before, the admin led it).
  *     Later they make one of its members its lead, and the one before stays a member (since
  *     2026-11-29; before, they named whoever had signed up, by their email); not in a template,
  *     which nobody is in (30). A quest nobody joins (7) is there for everyone it enrolls:
@@ -308,7 +308,7 @@ import type { Person } from './people'
  * managing.test.ts:
  *
  * 51. Admins alone add someone who is in the hub to a team that is not hidden (a local group,
- *     forming or established, or a national team), finding them by name among whoever is in
+ *     an informal community or a national team), finding them by name among whoever is in
  *     the hub and not in the team: a team member at once, as a lead who is named is (41), also
  *     where others apply, where an application of theirs, waiting or rejected, is settled as
  *     accepted by the admin. They are emailed that they were added (since 2026-11-29), unless
@@ -317,7 +317,7 @@ import type { Person } from './people'
  * A team's invite link (data/teams.ts, lib/group-invite.ts; since 2026-11-29), tested in
  * teams.test.ts:
  *
- * 52. A team that is not hidden (a local group, forming or established, or a national team)
+ * 52. A team that is not hidden (a local group, an informal community or a national team)
  *     has its invite link: its address, with nothing secret in it, to send to anybody, which
  *     no page shows (since 2026-11-29: the hub's messaging is to send it; before, whoever was
  *     in the team, and every admin, had it beside its title). It lets nobody into the hub,
@@ -330,7 +330,7 @@ import type { Person } from './people'
  * A team's roles (data/teams.ts, data/manage.ts; since 2026-11-29; the vault's item "create a
  * role feature within Teams in the hub"), tested in teams.test.ts:
  *
- * 53. A team (a local group, forming or established, or a national team) has roles, and a
+ * 53. A team (a local group, an informal community or a national team) has roles, and a
  *     project none: a role is a responsibility by name, with a text that says all else of it,
  *     and its holders, any number of the team's members, its lead and its trial team members
  *     among them; one that nobody holds is open. Whoever reads a team's page (40) reads its
@@ -444,8 +444,8 @@ import type { Person } from './people'
  * The email of a local group established near a member (data/teams.ts; since 2026-11-30, the
  * vault's item "alert members when a local group starts near them"), tested in teams.test.ts:
  *
- * 64. When an admin makes a local group established (11, 43, 48: an application accepted, a
- *     forming group's lead named, a group added with its lead), whoever is in the hub with a
+ * 64. When an admin makes a local group established (11, 43, 48: an application accepted, an
+ *     informal community's lead named, a group added with its lead), whoever is in the hub with a
  *     ZIP code on the map within 50 miles of its town area's centre (54), and is not in it, is
  *     emailed that it is, once per group, ever: not again with a new lead, not of a group
  *     established before 2026-11-30, not of a hidden one, then or later. Each sets for

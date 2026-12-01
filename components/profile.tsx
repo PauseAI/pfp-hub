@@ -7,7 +7,7 @@ import { TEAM_ACCESS } from '@/lib/kinds'
 import { groupPath } from '@/lib/links'
 import { heardLabels } from '@/lib/profile'
 import { TextField } from './form'
-import { kindLine } from './group-cards'
+import { KIND } from './group-cards'
 import { Facts, Initials, Interests, StandingChip } from './person'
 import { Block, PageHead, textLink } from './ui'
 
@@ -115,7 +115,7 @@ export function ProfileView({
                   {team.name}
                 </Link>
                 <span className="text-[15px] text-muted">
-                  {kindLine(team.kind)} · {TEAM_ACCESS[team.access]}
+                  {KIND[team.kind]} · {TEAM_ACCESS[team.access]}
                 </span>
               </li>
             ))}

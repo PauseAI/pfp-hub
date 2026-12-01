@@ -784,9 +784,9 @@ const UNNAMED: Record<GroupKind, string> = {
  * town-halls; a second one town-halls-2). A project an admin adds is listed for everyone, as
  * every stream was. What has a lead (lib/kinds.ts, `hasLead`: a national team, a project
  * joined by application) has it from its first moment: whoever has the address that was
- * named, else the admin who adds it. A local group is established by its lead, whoever has
- * the address that was named, and is else a forming one (a local community), which nobody is
- * in yet and anyone joins with one click (since 2026-11-30; before, the admin led it).
+ * named, else the admin who adds it. A local group is led by its lead, whoever has the
+ * address that was named, and is else an informal community (a local community), which nobody
+ * is in yet and anyone joins with one click (since 2026-11-30; before, the admin led it).
  * `leadUnknown` says that nobody has the address that was named. The lead is a member with
  * that. One of the same kind and name added within the last minute is the same form sent
  * twice: that one is returned. Null, adding nothing, for anybody else. The action then has
@@ -911,9 +911,9 @@ export async function setLead(person: Person, groupId: string, userId: string): 
       select: { kind: true, byApplication: true, leadId: true },
     })
     if (!group) return false
-    const forming = group.kind === 'local_community'
-    if (!forming && !hasLead(group) && group.leadId === null) return false
-    const statements = forming
+    const informal = group.kind === 'local_community'
+    if (!informal && !hasLead(group) && group.leadId === null) return false
+    const statements = informal
       ? makeLocalGroup(groupId, userId, person.id, tx)
       : [
           tx.group.updateMany({ where: { id: groupId }, data: { leadId: userId } }),

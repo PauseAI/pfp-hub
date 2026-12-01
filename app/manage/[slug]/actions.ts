@@ -357,9 +357,9 @@ export async function addToTeam(userId: string, formData: FormData): Promise<voi
 
 /**
  * "Make … lead", below "Make lead" beside a member, for admins (rules 11, 48; since 2026-11-29):
- * they lead the group from then on, and the one before stays a member; a forming local group is
- * established with that, which is emailed to the members within 50 miles (rule 64), and the
- * page then says to how many. Their Discord roles follow, which an invitation may change.
+ * they lead the group from then on, and the one before stays a member; an informal community
+ * becomes a local group with that, which is emailed to the members within 50 miles (rule 64),
+ * and the page then says to how many. Their Discord roles follow, which an invitation may change.
  */
 export async function makeLead(userId: string, formData: FormData): Promise<void> {
   const saved = await save(formData)

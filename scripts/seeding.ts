@@ -57,15 +57,15 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'accepted',
     'carmen',
-    'just accepted; no local group within 50 miles: her own view of the map offers "Create your local group"',
+    'just accepted; no local group or informal community within 50 miles: her own view of the map offers "Create an informal community"',
   ],
   [
     'active',
     'laura',
-    'some weeks in: created the Asheville group (forming), trial team member of Comms, where she is Newsletter editor with Diane, waits on Community engagement, a project of her own that waits to be listed',
+    'some weeks in: created the Asheville informal community, trial team member of Comms, where she is Newsletter editor with Diane, waits on Community engagement, a project of her own that waits to be listed',
   ],
   ['month-end', 'hannah', 'as active, and her trial month is over'],
-  ['accepted-nearby', 'marcus', 'just accepted; the Asheville group (forming) is 4 miles away'],
+  ['accepted-nearby', 'marcus', 'just accepted; the Asheville informal community is 4 miles away'],
   [
     'direct-link',
     'isaac',
@@ -86,7 +86,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'member',
     'curtis',
-    'a member: in the Asheville group, through Talk to friends with its report, waits on T-shirts and stickers',
+    'a member: in the Asheville informal community, through Talk to friends with its report, waits on T-shirts and stickers',
   ],
   [
     'team-lead',
@@ -101,12 +101,12 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'creator',
     'mei',
-    'created T-shirts and stickers (two applications wait) and the Boise group (forming), whose application to become established waits',
+    'created T-shirts and stickers (two applications wait) and the Boise informal community, whose application to become a local group waits',
   ],
   [
     'manager',
     'priya',
-    'a member, in the Asheville group: Laura made her a manager of its Movie night, which she manages as Laura does',
+    'a member, in the Asheville informal community: Laura made her a manager of its Movie night, which she manages as Laura does',
   ],
   [
     'no-zip',
@@ -116,7 +116,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'admin',
     'renee',
-    'an admin: in Applications waits one of every kind (to the hub, to become a member, to list a project, to become an established group, to lead one); three direct links; Add to the hub; New national team and New local group on Teams; the roles of the Comms team and of the Madison group in their Manage; on the map, the rally at the Capitol is 2 miles from her',
+    'an admin: in Applications waits one of every kind (to the hub, to become a member, to list a project, to become a local group, to lead one); three direct links; Add to the hub; New national team and New local group on Teams; the roles of the Comms team and of the Madison group in their Manage; on the map, the rally at the Capitol is 2 miles from her',
   ],
 ]
 
@@ -249,7 +249,7 @@ export async function seed(): Promise<void> {
 
   const teams: Record<string, string> = {}
   for (const team of TEAMS) {
-    // A local group, forming or established, is joined with one click (since 2026-11-28).
+    // A local group and an informal community are joined with one click (since 2026-11-28).
     const byApplication = team.kind === 'national_team'
     const reviewer = team.lead ? people[team.lead] : admin
     const { id } = await prisma.group.create({
@@ -264,13 +264,13 @@ export async function seed(): Promise<void> {
         resources: team.resources,
         creatorId: team.creator && people[team.creator],
         leadId: team.lead && people[team.lead],
-        // A national team carries a Discord role and channel, and so does an established local
-        // group, as one from before 2026-11-24 does; a forming one has none, as no local group
-        // made since (lib/kinds.ts).
+        // A national team carries a Discord role and channel, and so does a local group, as one
+        // from before 2026-11-24 does; an informal community has none, as no local team made
+        // since (lib/kinds.ts).
         discordChannelId: team.kind === 'local_community' ? null : discordId(1),
         discordRoleId: team.kind === 'local_community' ? null : discordId(3),
-        // An established one was emailed to the members near it, as each on production was
-        // marked so (rule 64): only one made established in the hub emails anybody.
+        // A local group was emailed to the members near it, as each on production was marked so
+        // (rule 64): only one that becomes a local group in the hub emails anybody.
         nearbyEmailed: team.kind === 'local_group',
         memberships: {
           create: [
