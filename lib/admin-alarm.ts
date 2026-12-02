@@ -25,7 +25,9 @@ export async function tellAdmins(
   if (!allow('admin-alarm', what, limit)) return
   try {
     const email = await body()
-    const mails = (await to()).map((one) => sendEmail({ to: one, subject, body: email }))
+    const mails = (await to()).map((one) =>
+      sendEmail({ kind: 'to-admins', to: one, subject, body: email }),
+    )
     for (const mail of await Promise.allSettled(mails)) {
       if (mail.status === 'rejected') throw mail.reason
     }

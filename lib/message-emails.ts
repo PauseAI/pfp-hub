@@ -95,6 +95,7 @@ async function deliver(id: string, from: string, now: Date): Promise<boolean> {
   }
   try {
     await sendEmail({
+      kind: 'messaging',
       to: person.email,
       from,
       subject: messageEmailSubject(content),

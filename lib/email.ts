@@ -1,6 +1,7 @@
 import { render } from '@react-email/components'
 import type { ReactElement } from 'react'
 import { Resend } from 'resend'
+import { alertOfRefusal } from './email-alerts'
 import { env } from './env'
 
 // Every email of the hub leaves through this module (Spec 2, 22): templates in emails/ are
@@ -37,7 +38,30 @@ export function fromOf(own: string): string {
   return sendsFrom(own) ? `People for a Pause <${own}>` : FROM
 }
 
+/**
+ * What each email of the hub is, in words: Resend gets the key as the tag `kind` of the email,
+ * and its webhook gives it back, so that an alert can say which email a bounce or a complaint
+ * was about (lib/email-alerts.ts).
+ */
+export const EMAIL_KINDS = {
+  'sign-in': 'a sign-in link',
+  welcome: 'a welcome email',
+  'to-admins': 'an email to the admins',
+  'admin-welcome': 'an admin’s welcome into the hub',
+  'feedback-reply': 'a reply to feedback',
+  decision: 'an email about a decision',
+  application: 'an email about an application',
+  'added-to-team': 'an email about being added to a team',
+  'group-nearby': 'an email about a local group nearby',
+  'team-project': 'an email about a team’s new project',
+  messaging: 'an email of messaging',
+  test: 'a test email',
+} as const
+
+export type EmailKind = keyof typeof EMAIL_KINDS
+
 export type OutgoingEmail = {
+  kind: EmailKind
   from: string
   to: string
   subject: string
@@ -62,9 +86,16 @@ export class EmailError extends Error {
   constructor(
     readonly outcome: 'refused' | 'unknown' | 'sent' | 'busy',
     message: string,
+    /** Resend's answer: its status and the name of its error. */
+    readonly answer?: { status: number; name: string; message: string },
   ) {
     super(message)
   }
+}
+
+/** Resend's text of an error, without the addresses that some of them name (an account's own). */
+export function withoutAddresses(text: string): string {
+  return text.slice(0, 500).replace(/[^\s<>()"',;]+@[^\s<>()"',;]+/g, '[address]')
 }
 
 export interface EmailTransport {
@@ -82,10 +113,10 @@ class ResendTransport implements EmailTransport {
     this.resend = new Resend(apiKey)
   }
 
-  async send({ idempotencyKey, ...email }: OutgoingEmail): Promise<void> {
+  async send({ idempotencyKey, kind, ...email }: OutgoingEmail): Promise<void> {
     // `to` as a list of one: never a string the API could split into several recipients.
     const { error } = await this.resend.emails.send(
-      { ...email, to: [email.to] },
+      { ...email, to: [email.to], tags: [{ name: 'kind', value: kind }] },
       { ...(idempotencyKey && { idempotencyKey }), signal: AbortSignal.timeout(ANSWER_WITHIN) },
     )
     if (!error) return
@@ -102,7 +133,12 @@ class ResendTransport implements EmailTransport {
           : status === null || status >= 500
             ? 'unknown'
             : 'refused'
-    throw new EmailError(outcome, `Resend refused the email: ${error.message}`)
+    const message = withoutAddresses(error.message)
+    throw new EmailError(outcome, `Resend refused the email: ${message}`, {
+      status: status ?? 0,
+      name: error.name,
+      message,
+    })
   }
 }
 
@@ -136,7 +172,12 @@ export function canSendEmail(): boolean {
   )
 }
 
+/**
+ * Hands one email to the transport. Throws if it was not accepted; where Resend refused it for
+ * a reason that is not this email's (`alertOfRefusal`), the core team is told first.
+ */
 export async function sendEmail(email: {
+  kind: EmailKind
   to: string
   subject: string
   body: ReactElement
@@ -147,7 +188,8 @@ export async function sendEmail(email: {
 }): Promise<void> {
   const apiKey = env.RESEND_API_KEY
   transport ??= apiKey ? new ResendTransport(apiKey) : new LogTransport()
-  await transport.send({
+  const outgoing: OutgoingEmail = {
+    kind: email.kind,
     from: email.from ?? FROM,
     to: email.to,
     subject: email.subject,
@@ -156,5 +198,11 @@ export async function sendEmail(email: {
     ...(email.headers && { headers: email.headers }),
     html: await render(email.body),
     text: await render(email.body, { plainText: true }),
-  })
+  }
+  try {
+    await transport.send(outgoing)
+  } catch (error) {
+    if (error instanceof EmailError && error.answer) await alertOfRefusal(email.kind, error.answer)
+    throw error
+  }
 }

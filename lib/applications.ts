@@ -89,9 +89,12 @@ export function readApplication(
   return asked ? { text: null, answers } : { text, answers: [] }
 }
 
-async function send(what: string, email: Parameters<typeof sendEmail>[0]): Promise<void> {
+async function send(
+  what: string,
+  email: Omit<Parameters<typeof sendEmail>[0], 'kind'>,
+): Promise<void> {
   try {
-    await sendEmail(email)
+    await sendEmail({ kind: 'application', ...email })
   } catch (error) {
     console.error(`[applications] the ${what} email could not be sent`, error)
   }

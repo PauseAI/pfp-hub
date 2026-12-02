@@ -53,6 +53,25 @@ export async function listAdminEmails(): Promise<string[]> {
 }
 
 /**
+ * The Discord accounts of the admins in the hub who connected one: whom the alerts about the
+ * hub's emails reach (lib/email-alerts.ts), which go another way than email.
+ */
+export async function listAdminDiscordIds(): Promise<string[]> {
+  const admins = await prisma.user.findMany({
+    where: { isAdmin: true, ...IN_HUB, discordUserId: { not: null } },
+    select: { discordUserId: true },
+  })
+  return admins.flatMap(({ discordUserId }) => (discordUserId ? [discordUserId] : []))
+}
+
+/** Whose address this is, for an alert's link to their profile: their id, or null. */
+export async function personIdOfAddress(address: string): Promise<string | null> {
+  const email = address.trim().toLowerCase()
+  const person = await prisma.user.findUnique({ where: { email }, select: { id: true } })
+  return person?.id ?? null
+}
+
+/**
  * Who is emailed about what waits for the core team (Spec 19): an application to the hub, a
  * request, an application that nobody else reviews. The admins marked `reviewer`; while none
  * is marked, every admin, so that nothing comes in unheard. Every admin reads and decides

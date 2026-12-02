@@ -17,6 +17,7 @@
     "mirror-newsletter": "tsx scripts/mirror-newsletter.ts",
     "welcome-everyone": "tsx scripts/welcome-everyone.ts",
     "discord-sync": "tsx scripts/discord-sync.ts",
+    "email-alert-test": "tsx scripts/email-alert-test.ts",
     "delete-person": "tsx scripts/delete-person.ts",
     "delete-message": "tsx scripts/delete-message.ts",
     "check-accounts": "tsx scripts/check-accounts.ts",

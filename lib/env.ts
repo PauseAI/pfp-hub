@@ -28,6 +28,10 @@ export const env = {
   get MAILERLITE_WEBHOOK_SECRET(): string | undefined {
     return process.env.MAILERLITE_WEBHOOK_SECRET || undefined
   },
+  /** Signs Resend's webhook requests, whose events the alerts read (lib/email-alerts.ts). */
+  get RESEND_WEBHOOK_SECRET(): string | undefined {
+    return process.env.RESEND_WEBHOOK_SECRET || undefined
+  },
   /** Netlify signs the website's proxied signups with it (lib/netlify.ts). */
   get JOIN_SIGNING_SECRET(): string | undefined {
     return process.env.JOIN_SIGNING_SECRET || undefined
@@ -109,6 +113,8 @@ export function validateEnv(): void {
   )
   if (missing.length > 0) throw new Error(`Missing environment variables: ${missing.join(', ')}`)
   if (!env.RESEND_API_KEY) console.warn('[env] RESEND_API_KEY is not set: no email will be sent')
+  if (env.RESEND_API_KEY && !env.RESEND_WEBHOOK_SECRET)
+    console.warn('[env] RESEND_WEBHOOK_SECRET is not set: nobody hears of a suppressed address')
   if (!env.MAILERLITE_API_KEY)
     console.warn('[env] MAILERLITE_API_KEY is not set: no signup reaches the newsletter')
   if (!env.JOIN_SIGNING_SECRET)
