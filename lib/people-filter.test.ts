@@ -6,10 +6,11 @@ import { filterOf, filterQuery, filters, passes, SHOWN, shownOf } from './people
 
 describe('the people’s filters', () => {
   it('are read from the address: interests that there are, in the page’s order, and the hours', () => {
-    expect(filterOf({})).toEqual({ interests: [], least: 'any' })
-    expect(filterOf({ interests: 'writing', hours: 'from_5_to_10' })).toEqual({
+    expect(filterOf({})).toEqual({ interests: [], least: 'any', name: '' })
+    expect(filterOf({ interests: 'writing', hours: 'from_5_to_10', name: ' Jane D. ' })).toEqual({
       interests: ['writing'],
       least: 'from_5_to_10',
+      name: 'Jane D.',
     })
     expect(filterOf({ interests: ['design', 'nothing', 'writing'] }).interests).toEqual([
       'writing',
@@ -19,10 +20,11 @@ describe('the people’s filters', () => {
     expect(filterOf({ hours: 'any' }).least).toBe('any')
     expect(filterOf({ hours: 'under_1' }).least).toBe('any')
     expect(filterOf({ hours: ['over_10', 'over_10'] }).least).toBe('any')
+    expect(filterOf({ name: ['Jane', 'Doe'] }).name).toBe('')
   })
 
-  it('leave whoever has every interest picked, and at least the hours', () => {
-    const ida = { interests: ['design', 'writing'], hours: 'from_5_to_10' as const }
+  it('leave whoever has every interest picked, at least the hours, and the name in any part of theirs', () => {
+    const ida = { name: 'Ida I.', interests: ['design', 'writing'], hours: 'from_5_to_10' as const }
     expect(passes(ida, filterOf({}))).toBe(true)
     expect(passes(ida, filterOf({ interests: ['design', 'writing'] }))).toBe(true)
     expect(passes(ida, filterOf({ interests: ['design', 'video'] }))).toBe(false)
@@ -30,20 +32,31 @@ describe('the people’s filters', () => {
     expect(passes(ida, filterOf({ hours: 'from_5_to_10' }))).toBe(true)
     expect(passes(ida, filterOf({ hours: 'over_10' }))).toBe(false)
     // Whoever named no hours passes no filter of hours.
-    expect(passes({ interests: [], hours: null }, filterOf({ hours: 'from_2_to_5' }))).toBe(false)
-    expect(passes({ interests: [], hours: null }, filterOf({}))).toBe(true)
+    const nobody = { name: 'Ned N.', interests: [], hours: null }
+    expect(passes(nobody, filterOf({ hours: 'from_2_to_5' }))).toBe(false)
+    expect(passes(nobody, filterOf({}))).toBe(true)
+    // The name as the reader reads it, any part of it, capitals aside.
+    for (const name of ['Ida I.', 'ida', 'DA I', 'i.', '  ']) {
+      expect(passes(ida, filterOf({ name }))).toBe(true)
+    }
+    for (const name of ['Idaho', 'Ida Ingram', 'I. Ida']) {
+      expect(passes(ida, filterOf({ name }))).toBe(false)
+    }
+    expect(passes(ida, filterOf({ name: 'ida', interests: 'video' }))).toBe(false)
   })
 
   it('ride in the address as they were read, and say whether they leave anybody out', () => {
-    const filter = filterOf({ interests: ['writing', 'design'], hours: 'over_10' })
+    const filter = filterOf({ interests: ['writing', 'design'], hours: 'over_10', name: 'ida' })
     expect(filterQuery(filter)).toEqual([
       ['interests', 'writing'],
       ['interests', 'design'],
       ['hours', 'over_10'],
+      ['name', 'ida'],
     ])
     expect(filters(filter)).toBe(true)
+    expect(filters(filterOf({ name: 'ida' }))).toBe(true)
     expect(filterQuery(filterOf({}))).toEqual([])
-    expect(filters(filterOf({ hours: 'any' }))).toBe(false)
+    expect(filters(filterOf({ hours: 'any', name: ' ' }))).toBe(false)
   })
 })
 
