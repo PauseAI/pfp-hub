@@ -147,7 +147,7 @@ describe('Resend’s webhook', () => {
     expect(content).toContain('email of messaging')
     expect(content).toContain('marked as spam (complaint)')
     expect(content).toContain(`https://hub.test/people/${member.id}`)
-    expect(content).toContain('https://resend.com/suppressions')
+    expect(content).toContain('https://resend.com/emails/suppressions')
     expect(content).not.toMatch(/jane|doe|@/i)
   })
 

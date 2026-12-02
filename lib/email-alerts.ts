@@ -24,7 +24,7 @@ import { allow } from './rate-limit'
 const HOUR = 60 * 60 * 1000
 
 /** Where the team's suppressed addresses are listed, and one is lifted. */
-const SUPPRESSIONS = 'https://resend.com/suppressions'
+const SUPPRESSIONS = 'https://resend.com/emails/suppressions'
 
 /**
  * Sends `text` to every admin in the hub who connected Discord, and logs it. Fails nothing: a
