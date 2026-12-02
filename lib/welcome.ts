@@ -21,6 +21,7 @@ export async function sendWelcome(email: string): Promise<'sent' | 'skipped' | '
   try {
     const url = await createSignInUrl(person.id, LINK_LIFETIME.welcome)
     await sendEmail({
+      kind: 'welcome',
       to: person.email,
       subject: welcomeSubject,
       body: WelcomeEmail({ url, name: greetingNameOf(person.name) }),

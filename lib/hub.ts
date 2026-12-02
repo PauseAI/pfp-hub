@@ -106,6 +106,7 @@ export async function tellOfAdding({ email, group }: Adding, admin: Person): Pro
   const name = emailName(group.name)
   try {
     await sendEmail({
+      kind: 'added-to-team',
       to: email,
       subject: addedSubject(name, by),
       body: AddedEmail({ group: name, url: `${env.BETTER_AUTH_URL}${groupPath(group)}`, by }),
@@ -132,7 +133,7 @@ export async function tellOfDecision({ kind, status, person }: RequestDecision):
         : null
   if (!email) return
   try {
-    await sendEmail({ to: person.email, ...email })
+    await sendEmail({ kind: 'decision', to: person.email, ...email })
   } catch (error) {
     console.error(`[hub] the email about a ${kind} request could not be sent`, error)
   }
@@ -155,6 +156,7 @@ export function tellOfAcceptance(
   return handOver('[hub] the welcome of whoever was accepted into the hub', async () => {
     const url = await createSignInUrl(person.id, LINK_LIFETIME.welcome)
     await sendEmail({
+      kind: 'admin-welcome',
       to: person.email,
       ...senderOf(admin),
       subject: hubAcceptedSubject,
@@ -187,7 +189,7 @@ export async function tellOfGroupDecision(decision: GroupDecision): Promise<void
         : { subject: noLocalGroupSubject(name), body: NoLocalGroupEmail(of) }
   for (const address of new Set(to)) {
     try {
-      await sendEmail({ to: address, ...email })
+      await sendEmail({ kind: 'decision', to: address, ...email })
     } catch (error) {
       console.error(`[hub] the email about a ${kind} request could not be sent`, error)
     }
@@ -237,6 +239,7 @@ export async function tellNearby(
     try {
       const { settings, unsubscribe } = await stopLinks({ person: id, lines: [], groups: true })
       await sendEmail({
+        kind: 'group-nearby',
         to: email,
         subject: nearbyGroupSubject(name),
         body: NearbyGroupEmail({ group: name, town, miles, url, settings }),
@@ -287,6 +290,7 @@ export async function tellTeam(
     try {
       const { settings, unsubscribe } = await stopLinks({ person: id, lines: [], projects: true })
       await sendEmail({
+        kind: 'team-project',
         to: email,
         subject: teamProjectSubject(of, name),
         body: TeamProjectEmail({ group: name, team: of, url, settings }),

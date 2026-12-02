@@ -86,7 +86,12 @@ export async function deliverSignInLink(
       signedUpAgain: signedUpAgainSubject,
       signIn: signInSubject,
     }
-    await sendEmail({ to: person.email, subject: subjects[as], body: SignInEmail({ url, as }) })
+    await sendEmail({
+      kind: 'sign-in',
+      to: person.email,
+      subject: subjects[as],
+      body: SignInEmail({ url, as }),
+    })
   } catch (error) {
     console.error('[sign-in] the link could not be sent', error)
   }

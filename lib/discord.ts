@@ -264,3 +264,18 @@ export async function syncEverything(): Promise<{ people: number; failed: string
   }
   return { people: people.length, failed }
 }
+
+/**
+ * Sends `content` to a person in a direct message from the bot (the alerts about the hub's
+ * emails: lib/email-alerts.ts), mentioning nobody. Discord lets a bot write to whoever shares a
+ * server with it, unless they turned off direct messages from that server's members. Throws if
+ * Discord is off or refuses.
+ */
+export async function directMessage(discordUserId: string, content: string): Promise<void> {
+  const { data: channel } = await call<{ id: string }>('POST', '/users/@me/channels', {
+    body: { recipient_id: discordUserId },
+  })
+  await call('POST', `/channels/${channel.id}/messages`, {
+    body: { content: content.slice(0, 2000), allowed_mentions: { parse: [] } },
+  })
+}

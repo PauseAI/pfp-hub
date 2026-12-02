@@ -153,6 +153,7 @@ export function tellOfReply(
 ): Promise<Outcome> {
   return handOver('[feedback] the reply', () =>
     sendEmail({
+      kind: 'feedback-reply',
       to: writer.email,
       ...senderOf(admin),
       subject: feedbackReplySubject,
