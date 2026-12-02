@@ -19,7 +19,7 @@ describe('formats', () => {
   })
 
   it('falls back to the default format for unknown ids', () => {
-    expect(getFormat('nope').id).toBe('ig-square')
+    expect(getFormat('nope').id).toBe('letter')
   })
 
   it('uses exact pixel sizes for digital formats', () => {
