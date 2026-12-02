@@ -169,7 +169,11 @@ export const FORMATS: Format[] = [
   },
 ]
 
-export const DEFAULT_FORMAT_ID = 'ig-square'
+/**
+ * What the maker shows first: the US Letter flyer (Simon, 2026-11-30: the vault's item "make the
+ * flyer the materials maker's default format and Ben's copy its default text").
+ */
+export const DEFAULT_FORMAT_ID = 'letter'
 
 /** The business card, US size (3.5 × 2 in). Kept apart from FORMATS, as only the card designs fit it. */
 export const CARD_FORMAT: PrintFormat = {
