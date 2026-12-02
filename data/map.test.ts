@@ -12,6 +12,7 @@ import {
   type Selection,
 } from '@/lib/map'
 import { forgetEvents } from '@/lib/luma'
+import { filterOf, passes } from '@/lib/people-filter'
 import { milesBetween } from '@/lib/zip'
 import { getMap, type AreaPanel, type MapData, type PointPanel } from './map'
 import type { Person } from './people'
@@ -425,6 +426,32 @@ describe('the people of the map', () => {
     await createPerson({ name: 'Abe Also', zip: '28803', state: 'NC' })
     expect(milesBetween('28801', '28803')).toBeGreaterThan(milesBetween('28801', '28806')!)
     expect(names(area(await us()).people).slice(0, 3)).toEqual(['Vera Viewer', 'Abe A.', 'Nell N.'])
+  })
+
+  it('finds a name typed into the page’s field as the viewer reads it, so a last name they read as its initial finds nobody (rule 6)', async () => {
+    // As the panel filters the people it was given (lib/people-filter.ts).
+    const found = async (name: string, person = viewer) =>
+      names(area(await us(person)).people.filter((one) => passes(one, filterOf({ name }))))
+    // Vera reads Nell Near as "Nell N.": her last name, whole or in part, finds nobody, as it
+    // would if the search ran over the name as it is stored.
+    expect((await prisma.user.findUnique({ where: { id: near.id } }))?.name).toBe('Nell Near')
+    for (const typed of ['Near', 'near', 'ear', 'Nell Near', 'l ne']) {
+      expect(await found(typed)).toEqual([])
+    }
+    // What she reads finds her, any part of it, capitals aside; her own name whole.
+    expect(await found('nell')).toEqual(['Nell N.'])
+    expect(await found(' NELL N. ')).toEqual(['Nell N.'])
+    expect(await found('l n')).toEqual(['Nell N.'])
+    expect(await found('viewer')).toEqual(['Vera Viewer'])
+    // An admin reads every name whole, and finds it so; and so does the lead of a group that
+    // somebody is in, of its members' names.
+    expect(await found('near', asAdmin(viewer))).toEqual(['Nell Near'])
+    const lead = await createPerson({ name: 'Lou Lead' })
+    const group = await createGroup({ kind: 'national_team', leadId: lead.id })
+    await createMembership(inNewYork.id, group.id, 'member')
+    expect(await found('york', lead)).toEqual(['Nat York'])
+    expect(await found('york')).toEqual([])
+    expect(await found('near', lead)).toEqual([])
   })
 })
 

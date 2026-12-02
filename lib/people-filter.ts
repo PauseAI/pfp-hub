@@ -1,10 +1,12 @@
 import type { Hours } from '@/generated/prisma/client'
 import { HOURS, INTERESTS, type Interest } from './profile'
 
-// The two filters of the map's people (the vault's task "add a events and groups map", Spec,
+// The filters of the map's people (the vault's task "add a events and groups map", Spec,
 // People, 3), as the People page had them: interests, of which whoever is shown has every one
-// picked, and hours a week, at least so many. They ride in the address: `interests` once per
-// interest, `hours`. And how many of the people a list shows (Spec, People, 4): `people`.
+// picked, and hours a week, at least so many; and a name, any part of it (since 2026-12-02, the
+// vault's item "add a name search to the map's people list"). They ride in the address:
+// `interests` once per interest, `hours`, `name`. And how many of the people a list shows
+// (Spec, People, 4): `people`.
 
 /** The filter of hours: whoever chose at least so many; "any" takes everyone. */
 export const AT_LEAST = {
@@ -15,7 +17,7 @@ export const AT_LEAST = {
 } as const satisfies Record<'any' | Exclude<Hours, 'under_1' | 'from_1_to_2'>, string>
 export type Least = keyof typeof AT_LEAST
 
-export type PeopleFilter = { interests: Interest[]; least: Least }
+export type PeopleFilter = { interests: Interest[]; least: Least; name: string }
 
 const ORDER = Object.keys(HOURS) as Hours[]
 
@@ -26,30 +28,42 @@ export function filterOf(query: Record<string, string | string[] | undefined>): 
   return {
     interests: (Object.keys(INTERESTS) as Interest[]).filter((key) => picked.includes(key)),
     least: Object.hasOwn(AT_LEAST, least) ? (least as Least) : 'any',
+    name: typeof query.name === 'string' ? query.name.trim() : '',
   }
 }
 
 /** Whether a filter leaves anybody out. */
-export function filters({ interests, least }: PeopleFilter): boolean {
-  return interests.length > 0 || least !== 'any'
+export function filters({ interests, least, name }: PeopleFilter): boolean {
+  return interests.length > 0 || least !== 'any' || name !== ''
 }
 
-/** Whoever has every one of the interests picked, and at least the hours: none picked, everyone. */
+/**
+ * Whoever has every one of the interests picked, at least the hours, and the name typed in any
+ * part of theirs, capitals aside: none picked, everyone. `person.name` is the name as the reader
+ * reads it (rule 6: "Jane D."), which the map's people carry (`listPeople`), and never one
+ * stored whole: a last name typed must find nobody whose name the reader does not read whole
+ * (data/map.test.ts holds it).
+ */
 export function passes(
-  person: { interests: string[]; hours: Hours | null },
-  { interests, least }: PeopleFilter,
+  person: { name: string; interests: string[]; hours: Hours | null },
+  { interests, least, name }: PeopleFilter,
 ): boolean {
   const hours =
     least === 'any' ||
     (person.hours !== null && ORDER.indexOf(person.hours) >= ORDER.indexOf(least))
-  return hours && interests.every((key) => person.interests.includes(key))
+  return (
+    hours &&
+    interests.every((key) => person.interests.includes(key)) &&
+    person.name.toLowerCase().includes(name.toLowerCase())
+  )
 }
 
 /** A filter as the address carries it: `[name, value]` pairs, none for a filter that takes everyone. */
-export function filterQuery({ interests, least }: PeopleFilter): [string, string][] {
+export function filterQuery({ interests, least, name }: PeopleFilter): [string, string][] {
   return [
     ...interests.map((key): [string, string] => ['interests', key]),
     ...(least === 'any' ? [] : [['hours', least] as [string, string]]),
+    ...(name === '' ? [] : [['name', name] as [string, string]]),
   ]
 }
 

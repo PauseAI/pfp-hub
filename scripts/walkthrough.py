@@ -21,7 +21,7 @@ sign-in link's button says "Apply now" where the application follows. Then `stor
 for real: applying, feedback from the waiting page, an admin's Accept, the invitation's one button, a direct link
 signed in and signed out, and one that turns away whoever was rejected or taken out, the request at the end of the
 trial month, the past applications, taking a person out. `people`
-goes the map's people, profiles and Resources (Spec 14.5, 16; the map's Spec, People): the two filters, a profile from
+goes the map's people, profiles and Resources (Spec 14.5, 16; the map's Spec, People): the three filters, a profile from
 the map's list and an admin's, Edit, with a name too long kept as typed, also without scripts, an admin's view of a profile, and an admin's Edit of Resources: a section, a
 resource, moved. And `projects` goes through Projects (P 14 to 16): joining a quest, a step marked
 done, a report, a task taken, which asks once to book the time for it, its steps ticked, which keeps what was typed
@@ -3832,19 +3832,19 @@ def people(browser, width, options, shots, errors, emails):
 
     interests.locator("summary").click()
     interests.get_by_text("Graphic design").click()
-    expect(active.page).to_have_url(URL + "/map?interests=design&hours=any")
+    expect(active.page).to_have_url(URL + "/map?interests=design&hours=any&name=")
     expect(listed("Mei Z.")).to_have_count(1)
     expect(listed("Priya Raman")).to_have_count(1)
     expect(listed("Laura Whitfield")).to_have_count(0)
     # The drop-down stays open while one picks.
     expect(interests).to_have_attribute("open", "")
     interests.get_by_text("Social media").click()
-    expect(active.page).to_have_url(URL + "/map?interests=social_media&interests=design&hours=any")
+    expect(active.page).to_have_url(URL + "/map?interests=social_media&interests=design&hours=any&name=")
     expect(listed("Mei Z.")).to_have_count(0)
     expect(listed("Priya Raman")).to_have_count(1)
     expect(listed("Diane Kowalski")).to_have_count(0)
     interests.get_by_text("Social media").click()
-    expect(active.page).to_have_url(URL + "/map?interests=design&hours=any")
+    expect(active.page).to_have_url(URL + "/map?interests=design&hours=any&name=")
     if width == "desktop":
         # Escape closes it, and gives the focus back to what opened it.
         active.page.keyboard.press("Escape")
@@ -3854,13 +3854,27 @@ def people(browser, width, options, shots, errors, emails):
         active.page.locator("#map-title").tap()
     expect(interests).not_to_have_attribute("open", "")
     active.tid("filter-hours").select_option("over_10")
-    expect(active.page).to_have_url(URL + "/map?interests=design&hours=over_10")
+    expect(active.page).to_have_url(URL + "/map?interests=design&hours=over_10&name=")
     expect(active.tid("nobody")).to_have_text("Nobody matches these filters.")
     active.tid("filter-hours").select_option("from_2_to_5")
-    expect(active.page).to_have_url(URL + "/map?interests=design&hours=from_2_to_5")
+    expect(active.page).to_have_url(URL + "/map?interests=design&hours=from_2_to_5&name=")
     expect(listed("Mei Z.")).to_have_count(1)
     expect(listed("Priya Raman")).to_have_count(1)
     active.shot("story-map-people-filtered")
+    # The name, the field below them (the vault's item "add a name search to the map's people list"): any part of it,
+    # capitals aside, as the reader reads it (rule 6), once the typing pauses. Mei Zhao is "Mei Z." to a volunteer, who
+    # finds her by that and not by her last name; an admin finds Carmen by hers, below.
+    name = active.tid("filter-name")
+    name.fill("zhao")
+    expect(active.page).to_have_url(URL + "/map?interests=design&hours=from_2_to_5&name=zhao")
+    expect(active.tid("nobody")).to_have_text("Nobody matches these filters.")
+    name.fill("MEI Z")
+    expect(active.page).to_have_url(URL + "/map?interests=design&hours=from_2_to_5&name=MEI+Z")
+    expect(rows.get_by_test_id("map-person-name")).to_have_text(["Mei Z."])
+    expect(name).to_be_focused()
+    active.shot("story-map-people-by-name")
+    name.fill("")
+    expect(active.page).to_have_url(URL + "/map?interests=design&hours=from_2_to_5&name=")
     # A row opens the profile, under the tab Map, with the miles from the reader, in steps of 5, and no email address.
     listed("Priya Raman").get_by_test_id("map-person-name").click()
     expect(active.page).to_have_url(re.compile(r"/people/[0-9a-f-]{36}$"))
@@ -3950,7 +3964,9 @@ def people(browser, width, options, shots, errors, emails):
 
     # An admin: the email address on a profile, and the way out of the hub; the old address leads there.
     admin = walk("admin")
-    admin.goto("/map?people=58")
+    admin.goto("/map")
+    admin.tid("filter-name").fill("ortiz")
+    expect(admin.page).to_have_url(URL + "/map?hours=any&name=ortiz")
     admin.tid("map-person").filter(has_text="Carmen Ortiz").get_by_test_id("map-person-name").click()
     expect(admin.tid("email")).to_have_text("carmen@seed.example")
     expect(admin.tid("take-out")).to_be_visible()
@@ -5343,7 +5359,7 @@ def the_map(browser, width, options, shots, errors, emails):
     page.get_by_test_id("filter-interests").locator("summary").click()
     page.get_by_test_id("filter-interests").get_by_text("Organizing events").click()
     page.get_by_test_id("filter").click()
-    expect(page).to_have_url(URL + "/map?interests=events&hours=any")
+    expect(page).to_have_url(URL + "/map?interests=events&hours=any&name=")
     page.get_by_test_id("state-WY").click()
     expect(page).to_have_url(URL + "/map/wy?interests=events")
     expect(page.locator("#map-title")).to_have_text("Wyoming")

@@ -6,7 +6,7 @@ import { TEAM_KINDS } from '@/lib/kinds'
 import { dmPath, groupPath, NEARBY_MILES, profilePath } from '@/lib/links'
 import { AT_LEAST, filters, passes, SHOWN, type PeopleFilter } from '@/lib/people-filter'
 import { INTERESTS } from '@/lib/profile'
-import { FilterForm, FilterMenu } from './filter-form'
+import { FilterForm, FilterMenu, TypedFilter } from './filter-form'
 import { Icon } from './icon'
 import { PanelFrame, PanelTitle, PeopleRows } from './map-arrival'
 import { Initials, StandingStamp } from './person'
@@ -326,11 +326,15 @@ function PersonRow({ person, fromYou }: { person: MapPerson; fromYou: boolean })
 const FIELD =
   'flex h-8 items-center gap-1.5 input-box px-2.5 text-[13px] font-semibold whitespace-nowrap hover:border-ink'
 
+/** The id of the form of the people's filters, whose field of the name stands below its row. */
+const FILTERS = 'people-filters'
+
 /**
  * The two filters of the people (Spec, People, 3), as two drop-downs in one row: the interests,
  * of which whoever shows has every one picked, and the hours a week, at least so many. A form
  * that sends itself on every change to the view's own address (`FilterForm`), so the filters
- * stay in the address, and with them the switch (`shading`); without a script, its button.
+ * stay in the address, and with them the switch (`shading`); without a script, its button. Its
+ * third filter, the name, is the field below the row (`People`).
  */
 function Filters({
   here,
@@ -343,6 +347,7 @@ function Filters({
 }) {
   return (
     <FilterForm
+      id={FILTERS}
       action={here}
       className="relative flex flex-wrap items-center justify-end gap-2"
       testId="people-filters"
@@ -404,8 +409,10 @@ function Filters({
 
 /**
  * The people of a panel (Spec, People): the members of the area or the ring, the viewer among
- * them, of those the two filters leave; the first 8, then 50 more with each "Show 50 more"
+ * them, of those the filters leave; the first 8, then 50 more with each "Show 50 more"
  * (`showMore`: the page's address with so many, `people=58`), never more than `SHOWN.most`.
+ * Above them the field of the name, as wide as the list (the vault's item "add a name search
+ * to the map's people list"), which finds a name as the viewer reads it (`passes`).
  */
 function People({
   people,
@@ -427,6 +434,13 @@ function People({
   const rest = passing.length - shown
   return (
     <Part title="People" aside={filterForm} testId="map-people">
+      <TypedFilter
+        form={FILTERS}
+        name="name"
+        label="Name"
+        defaultValue={filter.name}
+        testId="filter-name"
+      />
       {passing.length === 0 && (
         <p className="py-1.5 text-[15px] text-muted" data-testid="nobody">
           {filters(filter) ? 'Nobody matches these filters.' : 'No members here yet.'}
