@@ -1,117 +1,12 @@
-import Link from 'next/link'
-import { notFound } from 'next/navigation'
-import { KIND } from '@/components/group-cards'
-import { NotSaved, Refused } from '@/components/form'
-import { SizeCheck } from '@/components/size-check'
-import { HubFrame } from '@/components/hub-frame'
-import { AdminFields, blank, ContentBlocks, LABELS, SaveBar } from '@/components/manage-form'
-import { Crumb } from '@/components/crumb'
-import { Block, button, ManageRow, ManageRows, PageHead } from '@/components/ui'
-import type { Person } from '@/data/people'
-import { listEnrolling } from '@/data/projects'
-import { keptFor, type Kept } from '@/lib/kept'
-import { added, readKind, type Added } from '@/lib/manage'
+import { redirect } from 'next/navigation'
+import { readKind } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
-import { create } from './actions'
 
-// "Advanced" (the project ",create hub v2", Spec 18; "Add to the hub" until 2026-12-04, when the
-// announcements moved beside the title of Projects: the vault's task "make Advanced replace Add
-// to the hub, with Announcements on Projects"), from Projects, where only admins have it;
-// anybody else finds nothing here. On it: the way to the direct links (Spec 8), which have
-// their own page, with a line on what one is. A team's form is here too, at
-// `?kind=`, which "New national team" and "New local group" beside the title of Teams open
-// (since 2026-11-30, the vault's task "let admins create national teams and local groups
-// anywhere from Teams"; before, this page had them). Nothing is added before the form's
-// "Create …": whoever leaves it leaves nothing behind. A local group is added for whoever will
-// lead it (Spec 15), and without a lead as a local circle. A project is not added here: an
-// admin creates one like anyone, with "Create a project", and lists it, recommends it or makes
-// it a template in its Manage. Below stand the quests nobody joins (Spec 12), Get started and
-// the quest that comes with a local community, which no list of Projects has for an admin,
-// each with the way to its Manage. The templates stand on Resources since 2026-11-28 (the
-// project ",get protest project template live on the hub", Spec 14), and "Create a template"
-// below them since 2026-11-29.
-
-const ENROLLS = {
-  everyone: 'everyone in the hub',
-  communities: 'everyone in a local circle',
-}
-
-export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
-  const person = await requireInHub()
-  const { kind, kept: keptId } = await searchParams
-  const kept = keptFor(person, keptId)
-  if (!person.isAdmin) {
-    if (kept) return <NotSaved person={person} kept={kept} fields={LABELS} />
-    notFound()
-  }
-  const adding = readKind(kind)
-  if (adding) return <NewForm person={person} group={added(adding)} kept={kept} />
-  const enrolling = await listEnrolling(person)
-
-  return (
-    <HubFrame person={person}>
-      <Crumb href="/">Projects</Crumb>
-      <PageHead title="Advanced" />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Link href="/direct-links" className={button.tool} data-testid="direct-links-link">
-          Direct links
-        </Link>
-        <p className="text-[15px] text-muted" data-testid="direct-links-line">
-          Let people someone on the team has vetted, such as a workshop’s attendees, into the hub
-          without applying.
-        </p>
-      </div>
-      {enrolling && enrolling.length > 0 && (
-        <Block title="Quests everyone is in" testId="enrolling">
-          <ManageRows>
-            {enrolling.map((quest) => (
-              <ManageRow
-                key={quest.slug}
-                of={quest}
-                fact={ENROLLS[quest.enrolls]}
-                testId="enrolls"
-              />
-            ))}
-          </ManageRows>
-        </Block>
-      )}
-    </HubFrame>
-  )
-}
-
-/**
- * The form of what is added, from Teams: Manage's fields for it, empty, and what admins set of
- * it. A national team's lead is the admin who fills it in, unless they name another; a local
- * group's lead field is empty, and without one it is a local circle (since 2026-11-30).
- * Nothing new goes on Discord (since 2026-12-01). One that was not saved comes back as it was
- * sent (`kept`).
- */
-function NewForm({ person, group, kept }: { person: Person; group: Added; kept: Kept | null }) {
-  const { kind } = group
-  const word = KIND[kind].toLowerCase()
-  return (
-    <HubFrame person={person} tab="teams">
-      <Crumb href="/teams">Teams</Crumb>
-      <PageHead title={`New ${word}`} />
-      <form action={create} data-testid="new-form">
-        <input type="hidden" name="kind" value={kind} />
-        <Refused kept={kept} className="mb-5" />
-        <SizeCheck className="mb-5" />
-        <ContentBlocks group={blank(group)} kept={kept} />
-        <Block title="Admin" testId="admin">
-          <AdminFields
-            group={group}
-            leadEmail={kind === 'local_group' ? '' : person.email}
-            hidden={false}
-            kept={kept}
-          />
-        </Block>
-        <SaveBar>
-          <button className={button.ink} data-testid="create">
-            Create {word}
-          </button>
-        </SaveBar>
-      </form>
-    </HubFrame>
-  )
+// The address of "Advanced" and of an admin's form of a new team until 2026-12-04: it leads on
+// to where they are now, /advanced and /teams/new?kind=, so that links and bookmarks of before
+// still work. The groups' Manage pages stay below it (/manage/<slug>).
+export default async function ManagePage({ searchParams }: PageProps<'/manage'>) {
+  await requireInHub()
+  const kind = readKind((await searchParams).kind)
+  redirect(kind ? `/teams/new?kind=${kind}` : '/advanced')
 }

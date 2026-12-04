@@ -1,15 +1,28 @@
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
-import { FormActions, FormCard, NOT_BLANK, NotSaved, TextArea, TextField } from '@/components/form'
+import { notFound, redirect } from 'next/navigation'
+import {
+  FormActions,
+  FormCard,
+  NOT_BLANK,
+  NotSaved,
+  Refused,
+  TextArea,
+  TextField,
+} from '@/components/form'
+import { KIND } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { Crumb } from '@/components/crumb'
-import { button, PageHead, quietAction } from '@/components/ui'
+import { AdminFields, blank, ContentBlocks, LABELS, SaveBar } from '@/components/manage-form'
+import { SizeCheck } from '@/components/size-check'
+import { Block, button, PageHead, quietAction } from '@/components/ui'
+import type { Person } from '@/data/people'
 import { listTeams } from '@/data/teams'
-import { keptFor } from '@/lib/kept'
+import { keptFor, type Kept } from '@/lib/kept'
+import { added, readKind, type Added } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { COMMUNITY_SUFFIX } from '@/lib/teams'
 import { isState, placeOf, STATES_BY_NAME, townOfZip } from '@/lib/zip'
-import { createLocalCommunity } from '../actions'
+import { createLocalCommunity, createTeam } from '../actions'
 
 // "Start a local circle" (P 18; Spec 21.7; rule 42; since 2026-12-01, before "Create
 // your local group"), from Teams: the town, behind which stands the rest of the name that
@@ -20,13 +33,24 @@ import { createLocalCommunity } from '../actions'
 // exists already, and the state with theirs. "Start local circle" makes it (the data's
 // local community) and opens its page. Whoever is in a local team has no way here. A form that
 // was not saved comes back as it was sent (`?kept=`, lib/kept.ts), and to whoever has joined a
-// local team meanwhile, to copy.
+// local team meanwhile, to copy. At `?kind=` (`national_team`, `local_group`) it is an admin's
+// form of a new national team or local group instead (`NewTeamForm`), which "New national team"
+// and "New local group" beside the title of Teams open (since 2026-11-30, the vault's task "let
+// admins create national teams and local groups anywhere from Teams"; at /manage?kind= until
+// 2026-12-04, which leads here now): for anybody else it is not there.
 const TEXTS = { town: 'Town', description: 'Description' }
 
-export default async function NewCommunityPage({ searchParams }: PageProps<'/teams/new'>) {
+export default async function NewTeamPage({ searchParams }: PageProps<'/teams/new'>) {
   const person = await requireInHub()
+  const { kind, kept: keptId } = await searchParams
+  const kept = keptFor(person, keptId)
+  const adding = readKind(kind)
+  if (adding) {
+    if (person.isAdmin) return <NewTeamForm person={person} group={added(adding)} kept={kept} />
+    if (kept) return <NotSaved person={person} kept={kept} fields={LABELS} />
+    notFound()
+  }
   const { local, inLocal } = await listTeams(person)
-  const kept = keptFor(person, (await searchParams).kept)
   if (inLocal) {
     if (kept) return <NotSaved person={person} kept={kept} fields={TEXTS} />
     redirect('/teams')
@@ -88,6 +112,44 @@ export default async function NewCommunityPage({ searchParams }: PageProps<'/tea
           </Link>
         </FormActions>
       </FormCard>
+    </HubFrame>
+  )
+}
+
+/**
+ * An admin's form of a new national team or local group (the project ",create hub v2", Spec
+ * 18): Manage's fields for it, empty, and what admins set of it. Nothing is added before its
+ * "Create …": whoever leaves it leaves nothing behind. A national team's lead is the admin who
+ * fills it in, unless they name another; a local group's lead field is empty, and without one it
+ * is a local circle (since 2026-11-30; Spec 15). Nothing new goes on Discord (since
+ * 2026-12-01). One that was not saved comes back as it was sent (`kept`).
+ */
+function NewTeamForm({ person, group, kept }: { person: Person; group: Added; kept: Kept | null }) {
+  const { kind } = group
+  const word = KIND[kind].toLowerCase()
+  return (
+    <HubFrame person={person} tab="teams">
+      <Crumb href="/teams">Teams</Crumb>
+      <PageHead title={`New ${word}`} />
+      <form action={createTeam} data-testid="new-form">
+        <input type="hidden" name="kind" value={kind} />
+        <Refused kept={kept} className="mb-5" />
+        <SizeCheck className="mb-5" />
+        <ContentBlocks group={blank(group)} kept={kept} />
+        <Block title="Admin" testId="admin">
+          <AdminFields
+            group={group}
+            leadEmail={kind === 'local_group' ? '' : person.email}
+            hidden={false}
+            kept={kept}
+          />
+        </Block>
+        <SaveBar>
+          <button className={button.ink} data-testid="create">
+            Create {word}
+          </button>
+        </SaveBar>
+      </form>
     </HubFrame>
   )
 }

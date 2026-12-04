@@ -57,7 +57,7 @@ export default async function TeamsPage() {
               {KINDS.map((kind) => (
                 <Link
                   key={kind}
-                  href={`/manage?kind=${kind}`}
+                  href={`/teams/new?kind=${kind}`}
                   className={button.tool}
                   data-testid={`add-${kind}`}
                 >

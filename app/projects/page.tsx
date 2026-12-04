@@ -77,7 +77,7 @@ export default async function ProjectsPage() {
               >
                 Announcements
               </Link>
-              <Link href="/manage" className={button.tool} data-testid="advanced-link">
+              <Link href="/advanced" className={button.tool} data-testid="advanced-link">
                 Advanced
               </Link>
             </div>

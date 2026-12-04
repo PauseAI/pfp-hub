@@ -61,7 +61,7 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
 
   return (
     <HubFrame person={person}>
-      <Crumb href="/manage">Advanced</Crumb>
+      <Crumb href="/advanced">Advanced</Crumb>
       <PageHead title="Direct links">
         <p className="mt-3 max-w-[680px] text-[17px] text-muted" data-testid="direct-links-about">
           A direct link lets people into the hub without applying, as trial members: for people

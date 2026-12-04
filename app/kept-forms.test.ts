@@ -74,7 +74,6 @@ const plainOutbox = () =>
   })
 
 const manage = await import('@/app/manage/[slug]/actions')
-const adding = await import('@/app/manage/actions')
 const projects = await import('@/app/projects/actions')
 const teams = await import('@/app/teams/actions')
 const me = await import('@/app/me/actions')
@@ -387,7 +386,7 @@ describe('the forms of Manage', () => {
       leadEmail: 'someone@example.com',
       hidden: 'on',
     })
-    const { kept } = await refused(adding.create, sent, admin, '/manage?kind=national_team')
+    const { kept } = await refused(teams.createTeam, sent, admin, '/teams/new?kind=national_team')
     expectGivenBack(kept, sent)
     expect(kept.said).toEqual(['The name is empty.'])
     expect(await prisma.group.count({ where: { kind: 'national_team' } })).toBe(0)
@@ -1431,13 +1430,13 @@ describe('the email of a local group that an admin establishes (rule 64; since 2
         resources: '',
         leadEmail,
       })
-    expect(await run(() => adding.create(group('Hendersonville for a Pause', member.email)))).toBe(
-      'redirect /teams/hendersonville-for-a-pause?emailed=1',
-    )
+    expect(
+      await run(() => teams.createTeam(group('Hendersonville for a Pause', member.email))),
+    ).toBe('redirect /teams/hendersonville-for-a-pause?emailed=1')
     expect(emailed().map(({ to }) => to)).toEqual([volunteer.email])
     later.length = 0
     outbox.length = 0
-    expect(await run(() => adding.create(group('Weaverville for a Pause', '')))).toBe(
+    expect(await run(() => teams.createTeam(group('Weaverville for a Pause', '')))).toBe(
       'redirect /teams/weaverville-for-a-pause',
     )
     expect(emailed()).toEqual([])
