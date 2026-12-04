@@ -2199,14 +2199,15 @@ def deleted_account(browser, width, options, shots, errors, emails):
 
 
 def back_links(browser, width, options, shots, errors, emails):
-    """The link back above a page's head leads where one came from (lib/back.ts): from Projects to the current
-    announcement's form and back; past that form once it is saved, to where it was opened from; from the announcement's
-    page through its form, which leads back to that page and leaves it its own way back; and from outside the hub (an
-    email's link, a bookmark), to the page's own parent."""
+    """The link back above a page's head leads where one came from (lib/back.ts): from Projects to an announcement's
+    form and back; the form, once saved, back where it was opened from; from the announcement's page through its form,
+    which leads back to that page and leaves it its own way back; and from outside the hub (an email's link, a
+    bookmark), to the page's own parent."""
     renee = Walk(browser, width, options, shots, errors)
     renee.sign_in(emails["admin"])
     renee.goto("/projects")
-    renee.tid("announcement-line").get_by_test_id("edit-announcement").click()
+    line = renee.tid("announcement-line").filter(has=renee.page.locator("a[href='/announcements/3']"))
+    line.get_by_test_id("edit-announcement").click()
     expect(renee.page).to_have_url(URL + "/announcement?id=3")
     hydrated(renee.page)
     expect(renee.tid("back")).to_have_attribute("href", "/projects")
@@ -2216,25 +2217,23 @@ def back_links(browser, width, options, shots, errors, emails):
     expect(renee.page).to_have_url(URL + "/projects")
     hydrated(renee.page)
 
-    renee.tid("announcement-line").get_by_test_id("edit-announcement").click()
+    line.get_by_test_id("edit-announcement").click()
     hydrated(renee.page)
     renee.tid("save").click()
-    expect(renee.page).to_have_url(URL + "/announcements/3")
-    expect(renee.tid("back")).to_have_attribute("href", "/projects")
-    expect(renee.tid("back")).to_have_text("Projects")
-    renee.tid("back").click()
     expect(renee.page).to_have_url(URL + "/projects")
     hydrated(renee.page)
 
-    renee.tid("announcement-line").get_by_test_id("announcement-title").click()
+    line.get_by_test_id("announcement-title").click()
     expect(renee.page).to_have_url(URL + "/announcements/3")
     hydrated(renee.page)
+    expect(renee.tid("back")).to_have_attribute("href", "/projects")
     renee.tid("edit").click()
     hydrated(renee.page)
     expect(renee.tid("back")).to_have_attribute("href", "/announcements/3")
     renee.tid("save").click()
     expect(renee.page).to_have_url(URL + "/announcements/3")
     expect(renee.tid("back")).to_have_attribute("href", "/projects")
+    expect(renee.tid("back")).to_have_text("Projects")
 
     renee.goto("/announcements/3")
     expect(renee.tid("back")).to_have_attribute("href", "/announcements")
@@ -2288,12 +2287,18 @@ def announcements(browser, width, options, shots, errors, emails):
     expect(laura.tid("edit-announcement")).to_have_count(0)
     laura.shot("active-announcement-bar-done")
 
-    # A typo fixed keeps who marked it done; Take down then leaves the two that were kept up.
+    # A typo fixed keeps who marked it done, and its form leads back where it was opened from (lib/back.ts); Take down
+    # then leaves the two that were kept up.
     renee.tid("announcement-bar").get_by_test_id("edit-announcement").click()
     hydrated(renee.page)
     renee.page.locator("input[name=title]").fill("Sign the open letter to your senators")
     renee.tid("save").click()
+    expect(renee.page).to_have_url(URL + "/projects")
+    title = renee.tid("announcement").get_by_test_id("announcement-title")
+    expect(title).to_contain_text("Sign the open letter to your senators")
+    title.click()
     expect(renee.page).to_have_url(URL + "/announcements/5")
+    hydrated(renee.page)
     expect(renee.tid("page-head")).to_contain_text("Sign the open letter to your senators")
     expect(renee.tid("done-count")).to_have_text("1 person marked it done")
     renee.tid("edit").click()
