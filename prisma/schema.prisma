@@ -125,9 +125,10 @@ model User {
   state                    String?
   /// Where the signup came from: the form's `src`.
   source                   String?
-  /// Whether "I want to volunteer" was ticked on the website's signup form; null where the
-  /// form did not ask (before it had the box, and on a direct link's page). For the core
-  /// team's counts alone: no page shows it, and MailerLite does not get it.
+  /// Whether "I want to volunteer" was chosen on the website's signup form, rather than "I
+  /// only want to stay informed"; null where the form did not ask (before it did, and on a
+  /// direct link's page). For the core team's counts alone: no page shows it, and MailerLite
+  /// does not get it.
   wantsToVolunteer         Boolean?    @map("wants_to_volunteer")
   /// Where they stand with the hub: what every page asks first (Spec 6).
   standing                 Standing    @default(signed_up)

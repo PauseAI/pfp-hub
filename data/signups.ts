@@ -9,7 +9,7 @@ export type Signup = {
   state: string | null
   source: string | null
   /**
-   * Whether the website's form had "I want to volunteer" ticked (the vault's item "keep the
+   * Whether the website's form had "I want to volunteer" chosen (the vault's item "keep the
    * signup form's volunteer box in the hub"): for the core team's counts alone, shown by no
    * page and not mirrored to MailerLite. Left out on a direct link's page, which does not ask.
    */
