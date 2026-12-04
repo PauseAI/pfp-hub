@@ -191,7 +191,7 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
       title: 'Get quotes',
       body: 'From two shops.',
       people: [],
-      peopleNeeded: 1,
+      several: false,
       done: false,
       position: 1,
     })
@@ -326,26 +326,31 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
     expect(await removeTask(lead, task.id)).not.toBeNull()
   })
 
-  it('lets it give a task to several members, and set how many people it needs, never fewer than it has (since 2026-12-04)', async () => {
+  it('lets it give a task to several members, and tick that several people can claim it, which more than one ticks (since 2026-12-04)', async () => {
     const sorted = (ids: string[]) => [...ids].sort()
     expect(
       await addTask(creator, merch.id, {
         ...quotesTask,
         people: [creator.id, helper.id],
-        needed: 1,
+        several: false,
       }),
     ).toBe(true)
     const [quotes] = await tasksOf(merch)
-    // Given to two, it needs two.
+    // Given to two: several people can claim it, whatever the box said.
     expect(sorted(quotes.people)).toEqual(sorted([creator.id, helper.id]))
-    expect(quotes.peopleNeeded).toBe(2)
-    expect(await updateTask(creator, quotes.id, { needed: 1 })).not.toBeNull()
-    expect((await tasksOf(merch))[0].peopleNeeded).toBe(2)
-    expect(await updateTask(creator, quotes.id, { needed: 4 })).not.toBeNull()
-    // Whom it keeps keeps their place; and it needs as many as it was told.
+    expect(quotes.several).toBe(true)
+    expect(await updateTask(creator, quotes.id, { several: false })).not.toBeNull()
+    expect((await tasksOf(merch))[0].several).toBe(true)
+    // Whom it keeps keeps their place; down to one, the box says it.
     expect(await updateTask(creator, quotes.id, { people: [helper.id] })).not.toBeNull()
-    expect((await tasksOf(merch))[0]).toMatchObject({ people: [helper.id], peopleNeeded: 4 })
-    expect((await getProject(stranger, 'merch'))?.tasks[0]).toMatchObject({ needed: 4 })
+    expect((await tasksOf(merch))[0]).toMatchObject({ people: [helper.id], several: true })
+    expect(
+      await updateTask(creator, quotes.id, { people: [helper.id], several: false }),
+    ).not.toBeNull()
+    expect((await tasksOf(merch))[0]).toMatchObject({ people: [helper.id], several: false })
+    expect((await getProject(stranger, 'merch'))?.tasks[0]).toMatchObject({ claims: false })
+    expect(await updateTask(creator, quotes.id, { several: true })).not.toBeNull()
+    expect((await tasksOf(merch))[0]).toMatchObject({ people: [helper.id], several: true })
   })
 
   it('keeps a task with who did it and has left the project since, through its form (rule 38)', async () => {

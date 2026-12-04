@@ -99,7 +99,7 @@ const managedFields = {
       body: true,
       done: true,
       result: true,
-      peopleNeeded: true,
+      several: true,
       people: { orderBy: taskPeopleOrder, select: { user: { select: { id: true, name: true } } } },
       due: true,
       steps: { orderBy: taskStepOrder, select: { title: true } },
@@ -137,13 +137,12 @@ export type ManagedGroup = Omit<
   /**
    * Each with its due date as a day, its steps as its form has them, one to a line, its people
    * in the order they got it, by name (rule 6), also who has left the project since and keeps a
-   * task they did (rule 38), and how many people it needs (rule 45).
+   * task they did (rule 38).
    */
-  tasks: (Omit<ManagedTask, 'due' | 'steps' | 'people' | 'peopleNeeded'> & {
+  tasks: (Omit<ManagedTask, 'due' | 'steps' | 'people'> & {
     due: string | null
     steps: string
     people: { id: string; name: string }[]
-    needed: number
   })[]
   /**
    * A team's roles, by name, each with who holds it, as its form has them (`holdersOf`); none
@@ -213,12 +212,11 @@ export async function getManaged(
       const shown = { ...step, day: dayOfDate(step.day) }
       return { ...shown, past: hasPassed(shown, today) }
     }),
-    tasks: tasks.map(({ people, peopleNeeded, ...task }) => ({
+    tasks: tasks.map(({ people, ...task }) => ({
       ...task,
       due: dayOfDate(task.due),
       steps: task.steps.map(({ title }) => title).join('\n'),
       people: people.map(({ user }) => ({ id: user.id, name: named(user) })),
-      needed: peopleNeeded,
     })),
     roles: manages
       ? roles.map(({ holders, ...role }) => ({
@@ -502,8 +500,8 @@ const stepRows = (steps: string) =>
 
 /**
  * Rule 45: whoever manages a collab that runs adds a task to it, as the last, with its how-to,
- * unclaimed or given to members of it, any number, needing as many people as it is given and
- * never fewer than it has (1 by default), with its steps, none ticked, and its due date. One
+ * unclaimed or given to members of it, any number, for several people where it is ticked so or
+ * given to more than one (rule 36), with its steps, none ticked, and its due date. One
  * that is the last one over again, within a minute, is the same Save sent twice and adds
  * nothing. False, changing nothing, for anybody else, for a quest, for a project that has
  * ended, and for somebody who is no member of it.
@@ -515,7 +513,7 @@ export async function addTask(
     title,
     body,
     people = [],
-    needed = 1,
+    several = false,
     steps = '',
     due = null,
   }: Pick<TaskContent, 'title' | 'body'> & Partial<TaskContent>,
@@ -535,7 +533,7 @@ export async function addTask(
         title,
         body,
         people: { create: people.map(holding) },
-        peopleNeeded: Math.max(needed, people.length),
+        several: several || people.length > 1,
         due: dateOfDay(due),
         position: (last?.position ?? 0) + 1,
         steps: { create: stepRows(steps) },
@@ -558,7 +556,7 @@ async function managedTaskPlace(person: Person, taskId: string) {
     where: managedTask(person, taskId),
     select: {
       done: true,
-      peopleNeeded: true,
+      several: true,
       people: { select: { userId: true } },
       steps: { orderBy: taskStepOrder, select: { id: true, title: true } },
       group: {
@@ -570,9 +568,9 @@ async function managedTaskPlace(person: Person, taskId: string) {
   const { tasks, id, ...group } = task.group
   const ids = tasks.map((one) => one.id)
   const number = ids.indexOf(taskId) + 1
-  const { steps, done, peopleNeeded: needed } = task
+  const { steps, done, several } = task
   const people = task.people.map(({ userId }) => userId)
-  return { group, groupId: id, ids, number, steps, done, needed, people }
+  return { group, groupId: id, ids, number, steps, done, several, people }
 }
 
 /**
@@ -599,8 +597,7 @@ function stepsAfter(old: { id: string; title: string }[], steps: string) {
  * Rule 45: whoever manages a collab that runs changes a task: its title, its how-to, whose it
  * is (members of the project, any number, who keep the place they had, and who has it already,
  * a member or not, as a task they did stays theirs once they left: rule 38; none: unclaimed),
- * how many people it needs, never fewer than it has (more people given than it needs raise
- * it), whether it is done, where its result is (done needs none from them), its steps
+ * whether several people can claim it (more than one given ticks it), whether it is done, where its result is (done needs none from them), its steps
  * (`stepsAfter`) and its due date, of them what it is given. Returns where the task is (its
  * collab, and its number among its tasks); null, changing nothing, for anybody else, in a
  * project that has ended, and for somebody it is given to who is no member of it.
@@ -608,12 +605,11 @@ function stepsAfter(old: { id: string; title: string }[], steps: string) {
 export async function updateTask(
   person: Person,
   taskId: string,
-  { title, body, people, needed, done, result, steps, due }: Partial<TaskContent>,
+  { title, body, people, several, done, result, steps, due }: Partial<TaskContent>,
 ): Promise<(GroupPlace & { number: number }) | null> {
   const found = await managedTaskPlace(person, taskId)
   const added = people?.filter((id) => !found?.people.includes(id)) ?? []
   if (!found || !(await areMembersOf(found.groupId, added))) return null
-  const changesPeople = people !== undefined || needed !== undefined
   try {
     await prisma.task.update({
       where: managedTask(person, taskId),
@@ -624,9 +620,10 @@ export async function updateTask(
           deleteMany: { userId: { notIn: people } },
           createMany: { data: people.map(holding), skipDuplicates: true },
         },
-        peopleNeeded: changesPeople
-          ? Math.max(needed ?? found.needed, (people ?? found.people).length)
-          : undefined,
+        several:
+          people !== undefined || several !== undefined
+            ? (several ?? found.several) || (people ?? found.people).length > 1
+            : undefined,
         done,
         result,
         due: dateOf(due),

@@ -575,7 +575,6 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
         due: null,
         steps: [],
         people: [{ id: creator.id, name: 'Creator', you: false }],
-        needed: 1,
         mine: false,
         claims: false,
       },
@@ -588,7 +587,6 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
         due: null,
         steps: [],
         people: [],
-        needed: 1,
         mine: false,
         claims: false,
       },
@@ -601,7 +599,6 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
         due: null,
         steps: [],
         people: [{ id: creator.id, name: 'Creator', you: false }],
-        needed: 1,
         mine: false,
         claims: false,
       },
@@ -793,14 +790,14 @@ describe('rule 33: anyone in the hub creates a project', () => {
     })
     expect(await createProject(creator, { ...NEW, template: 'a-talk' })).toBeNull()
     // A collab's tasks come with their how-tos, and are nobody's, not done and without a result;
-    // with their steps, none ticked, and without a due date (since 2026-11-28); with how many
-    // people each needs (since 2026-12-04).
+    // with their steps, none ticked, and without a due date (since 2026-11-28); with whether
+    // several people can claim each (since 2026-12-04).
     await prisma.group.update({ where: { id: talk.id }, data: { template: true } })
     await prisma.task.update({
       where: { id: mine.id },
       data: {
         body: 'Twenty minutes.',
-        peopleNeeded: 3,
+        several: true,
         due: new Date('2026-12-03'),
         steps: {
           create: [
@@ -816,7 +813,6 @@ describe('rule 33: anyone in the hub creates a project', () => {
         title: 'Draft',
         body: 'Twenty minutes.',
         people: [],
-        needed: 3,
         done: false,
         result: '',
         due: null,
@@ -825,9 +821,15 @@ describe('rule 33: anyone in the hub creates a project', () => {
           { title: 'Slides', done: false },
         ],
       },
-      { title: 'Handout', body: '', people: [], needed: 1, done: false, result: '', steps: [] },
+      { title: 'Handout', body: '', people: [], done: false, result: '', steps: [] },
       { title: 'Ask', body: '', people: [], done: false, result: '', steps: [] },
     ])
+    const several = await prisma.task.findMany({
+      where: { group: { slug: copy!.slug } },
+      orderBy: { position: 'asc' },
+      select: { several: true },
+    })
+    expect(several.map((one) => one.several)).toEqual([true, false, false])
     // The template keeps its own.
     expect(await ticks(mine.id)).toEqual([true, false])
   })
@@ -1003,32 +1005,31 @@ describe('rule 36: a member claims a task, and whoever has one marks it done', (
     expect(await task(mine.id)).toMatchObject({ people: [], result: 'In the plan' })
   })
 
-  it('lets as many members claim a task as it needs, equals, in the order they got it (since 2026-12-04)', async () => {
-    await prisma.task.update({ where: { id: open.id }, data: { peopleNeeded: 2 } })
+  it('lets any number of members claim a task that several people can claim, equals, in the order they got it (since 2026-12-04)', async () => {
     await joinOpen(stranger, 'a-talk')
     await joinOpen(inTeam, 'a-talk')
     expect(await takeTask(stranger, open.id)).toMatchObject({ number: 2 })
+    // A task for one person: nobody else claims it once it has one.
+    const handout = async (person: Person) => (await getProject(person, 'a-talk'))?.tasks[1]
+    expect(await handout(inTeam)).toMatchObject({ mine: false, claims: false })
+    expect(await takeTask(inTeam, open.id)).toBeNull()
+    await prisma.task.update({ where: { id: open.id }, data: { several: true } })
     // Once each.
     expect(await takeTask(stranger, open.id)).toBeNull()
     // Who has it, and who may still claim it, as its project's page says.
-    const handout = async (person: Person) => (await getProject(person, 'a-talk'))?.tasks[1]
     expect(await handout(stranger)).toMatchObject({
       people: [{ id: stranger.id, you: true }],
-      needed: 2,
       mine: true,
       claims: false,
     })
     expect(await handout(inTeam)).toMatchObject({ mine: false, claims: true })
     expect(await takeTask(creator, open.id)).not.toBeNull()
-    expect(await peopleOf(open.id)).toEqual([stranger.id, creator.id])
-    // It has the people it needs: nobody else claims it.
-    expect(await handout(inTeam)).toMatchObject({ claims: false })
-    expect(await takeTask(inTeam, open.id)).toBeNull()
-    // Each gives back their own place alone, which another then claims.
-    expect(await giveTaskBack(stranger, open.id)).not.toBeNull()
-    expect(await peopleOf(open.id)).toEqual([creator.id])
     expect(await takeTask(inTeam, open.id)).not.toBeNull()
+    expect(await peopleOf(open.id)).toEqual([stranger.id, creator.id, inTeam.id])
+    // Each gives back their own place alone, and claims it again, last.
+    expect(await giveTaskBack(stranger, open.id)).not.toBeNull()
     expect(await peopleOf(open.id)).toEqual([creator.id, inTeam.id])
+    expect(await handout(stranger)).toMatchObject({ mine: false, claims: true })
     // Any of them marks it done, for all of them, and not done again.
     expect(await setTaskDone(inTeam, open.id, true, 'Handed out')).not.toBeNull()
     expect(await task(open.id)).toMatchObject({ done: true, people: [creator.id, inTeam.id] })
@@ -1036,7 +1037,7 @@ describe('rule 36: a member claims a task, and whoever has one marks it done', (
     expect((await task(open.id)).done).toBe(false)
   })
 
-  it('gives the last place of a task to one of two who claim it at once', async () => {
+  it('gives a task for one person to one of two who claim it at once', async () => {
     await joinOpen(stranger, 'a-talk')
     await joinOpen(inTeam, 'a-talk')
     const taken = await Promise.all([takeTask(stranger, open.id), takeTask(inTeam, open.id)])
@@ -1216,7 +1217,7 @@ describe('rule 38: with a membership end the places of whoever left on tasks not
   })
 
   it('frees only the place of whoever leaves, of a task that several have (since 2026-12-04)', async () => {
-    await prisma.task.update({ where: { id: open.id }, data: { peopleNeeded: 3 } })
+    await prisma.task.update({ where: { id: open.id }, data: { several: true } })
     await joinOpen(stranger, 'a-talk')
     await takeTask(stranger, open.id)
     await takeTask(creator, open.id)

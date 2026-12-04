@@ -543,41 +543,40 @@ describe('readTask', () => {
     const sent = form({
       title: ' Book a  room ',
       body: 'A library.\r\n\r\n- [Rooms](https://example.org/rooms)',
-      needed: ' 3 ',
       done: 'on',
       result: '\r\nIn the plan:\r\nhttps://example.org/plan\r\n\r\n',
     })
+    // "Several people can claim it": a hidden field, then the box, ticked.
+    sent.append('several', '')
+    sent.append('several', 'on')
     // "Claimed by": a box for each member, of which those ticked are sent, read sorted.
     for (const id of ['priya', 'laura', 'priya']) sent.append('person', id)
     expect(readTask(sent)).toEqual({
       title: 'Book a room',
       body: 'A library.\n\n- [Rooms](https://example.org/rooms)',
       people: ['laura', 'priya'],
-      needed: 3,
+      several: true,
       done: true,
       result: 'In the plan:\nhttps://example.org/plan',
     })
-    // Given to nobody: unclaimed. A box that is not ticked, or a new task's form without one: not
-    // done. Without the result's field (a new task's form, or one opened before it was there) the
-    // result stays as it is; with it emptied, there is none.
-    expect(readTask(form({ title: 'Book a room', needed: '1' }))).toEqual({
+    // Given to nobody: unclaimed; the box for several not ticked: one person. A box that is not
+    // ticked, or a new task's form without one: not done. Without the result's field (a new
+    // task's form, or one opened before it was there) the result stays as it is; with it
+    // emptied, there is none.
+    expect(readTask(form({ title: 'Book a room', several: '' }))).toEqual({
       title: 'Book a room',
       body: '',
       people: [],
-      needed: 1,
+      several: false,
       done: false,
     })
-    // Without "People needed", a form opened before the hub had it, whose it is stays as it is
-    // (since 2026-12-04).
-    expect(readTask(form({ title: 'Book a room', assigneeId: 'laura' }))).toEqual({
+    // Without the field `several`, a form opened before the hub had it (one with "People
+    // needed", or before), whose it is stays as it is (since 2026-12-04).
+    expect(readTask(form({ title: 'Book a room', needed: '3', person: 'laura' }))).toEqual({
       title: 'Book a room',
       body: '',
       done: false,
     })
-    // A whole number from 1.
-    for (const needed of ['0', '-1', '1.5', '', 'two', '1001']) {
-      expect(readTask(form({ title: 'Book a room', needed }))).toBeNull()
-    }
     expect(readTask(form({ title: 'Book a room', result: ' ' }))).toMatchObject({ result: '' })
   })
 
@@ -609,7 +608,7 @@ describe('readTask', () => {
   })
 
   it('wants a title, and takes every text, a step and the steps as long and as many as they are', () => {
-    expect(readTask(form({ title: ' ', needed: '1' }))).toBeNull()
+    expect(readTask(form({ title: ' ', several: '' }))).toBeNull()
     // Since 2026-11-29, Simon's word in the vault's item "keep what was typed when a hub form
     // refuses a save": before, a title and a step had 200 characters at most, a text 20,000,
     // and a task 20 steps.

@@ -218,31 +218,24 @@ export function whoHasLabel(people: { name: string; you?: boolean }[]): string {
   return people.map((one) => (one.you ? 'You' : one.name)).join(', ') || 'Unclaimed'
 }
 
-/**
- * How many more people a task that is not done needs, beside who has it (rule 45): "needs 2
- * more", or "needs 3 people" where nobody has it yet. Null where it has the people it needs,
- * and where it needs one and has nobody, which "Unclaimed" says.
- */
-export function neededLabel(people: number, needed: number): string | null {
-  if (people >= needed || (people === 0 && needed === 1)) return null
-  return people === 0 ? `needs ${needed} people` : `needs ${needed - people} more`
+/** Names as a sentence says them: "Jane D.", "Jane D. and Sam K.", "Jane D., Sam K. and Ana L.". */
+export function namesLabel(names: string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
 /**
- * A task's facts below its title in a list (rule 31): who has it, how many more people it
- * needs, and "Done" or else the day it is due; of a task that is done and nobody's, "Done"
- * alone: "Jane D., You · needs 1 more · Due Thu, Dec 3".
+ * A task's facts below its title in a list (rule 31): who has it, and "Done" or else the day it
+ * is due; of a task that is done and nobody's, "Done" alone: "Jane D., You · Due Thu, Dec 3".
  */
 export function taskFactsLabel(task: {
   people: { name: string; you?: boolean }[]
-  needed: number
   done: boolean
   due: string | null
 }): string {
-  const { people, needed, done, due } = task
+  const { people, done, due } = task
   return [
     done && people.length === 0 ? null : whoHasLabel(people),
-    done ? 'Done' : neededLabel(people.length, needed),
+    done && 'Done',
     !done && due && dueLabel(due),
   ]
     .filter(Boolean)

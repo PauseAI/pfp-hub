@@ -200,7 +200,7 @@ import type { Person } from './people'
  *     community shows to whoever is in one, once it has steps: they are in it as everyone is
  *     in Get started (7), and nobody else sees it.
  * 31. Whoever opens a project reads all of it: its steps and its tasks, each with its how-to,
- *     whose each task is and how many people it needs (since 2026-12-04), its steps, ticked or
+ *     whose each task is (since 2026-12-04, any number of people), its steps, ticked or
  *     not, and the day it is due (since 2026-11-28),
  *     a collab's members (whatever 7 says of a project anybody joins), and those of a quest's
  *     who are in the hub, to whoever has messaging (62), its resources. Its
@@ -217,8 +217,8 @@ import type { Person } from './people'
  *     since 2026-11-30, before which its creator picked one click or application), on its
  *     own or as a project of a team they are a member of and may see, from nothing or from a
  *     template that shows to them (30), whose kind, time, resources and steps or tasks, with
- *     their how-tos, it copies, a task with its steps, none ticked, how many people it needs
- *     (since 2026-12-04) and no due date (since 2026-11-28). They are its creator and a
+ *     their how-tos, it copies, a task with its steps, none ticked, whether several people can
+ *     claim it (since 2026-12-04) and no due date (since 2026-11-28). They are its creator and a
  *     member, and it is unlisted. It is no template, from a template neither (47).
  * 34. The creator of a project outside a team asks to list it for everyone, when creating it
  *     or later (in its Manage, since 2026-11-29), and again after a refusal: the request waits
@@ -226,15 +226,15 @@ import type { Person } from './people'
  * 35. Whoever manages a project ends it, as done or cancelled: it is a past project, takes
  *     nobody, and nothing of it is deleted. Not a quest nobody joins, and not a template.
  *     They reopen one that has ended: it runs again, with all it had.
- * 36. A member of a collab claims a task that is not done while it has fewer people than it
- *     needs: they are among its people, who are equals (since 2026-12-04; before, a task was one
- *     person's). Whoever has a task marks it done, for all its people, saying where its result
+ * 36. A member of a collab claims a task that is not done while it has nobody, or any time
+ *     where several people can claim it: they are among its people, who are equals (since
+ *     2026-12-04; before, a task was one person's). Whoever has a task marks it done, for all its people, saying where its result
  *     is (since 2026-11-28), or not done again, while they are in the project, and gives their
- *     own place on it back while it is not done, which it then needs again (since 2026-11-28).
+ *     own place on it back while it is not done, which is free again (since 2026-11-28).
  *     Whoever has a task ticks its steps and unticks them while they are in the project, and so
  *     does whoever manages it (45); ticking marks nothing done (since 2026-11-28). Nobody claims
- *     a task that is theirs or has the people it needs, and no task changes in a project that
- *     has ended.
+ *     a task that is theirs, or somebody else's that is for one person, and no task changes in
+ *     a project that has ended.
  * 37. A step that asks for a report is marked done with one, which is saved with the done
  *     mark and is the person's own to read. A step whose action is "Connect Discord" is done
  *     for whoever has connected. An event is done no more once its day has passed
@@ -272,10 +272,10 @@ import type { Person } from './people'
  *
  * 44. Whoever manages a team makes a trial team member a team member (41). Nobody else does.
  * 45. Whoever manages a collab changes its tasks while it runs: adds one, changes its title
- *     and its how-to, gives it to members of the project, any number, or to nobody, sets how
- *     many people it needs, never fewer than it has (since 2026-12-04), marks it done or
- *     not done, changes where its result is (done needs none from them), writes its steps and
- *     ticks them, sets the day it is due, moves it up and down among the tasks (since
+ *     and its how-to, gives it to members of the project, any number, or to nobody, ticks
+ *     whether several people can claim it, which more than one ticks (since 2026-12-04), marks
+ *     it done or not done, changes where its result is (done needs none from them), writes its
+ *     steps and ticks them, sets the day it is due, moves it up and down among the tasks (since
  *     2026-11-28), and removes it. A member still claims a task and marks their own (36).
  * 46. Whoever manages a quest reads the reports its steps got, each with who sent it. Nobody
  *     else reads another's report (37).

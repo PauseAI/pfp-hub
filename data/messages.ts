@@ -247,11 +247,11 @@ export type ShownMessage = {
   /**
    * The hub's own line (M 11): that `about` joined, from their town while they are in the hub
    * (rule 6), or marked a task done (`task`); or that the task's due day (`day`) passed while it
-   * was not done, and who has it (`about`), where somebody does.
+   * was not done, and who had it then (`people`, by name, whom it mentions; none: nobody).
    */
   line:
     | { kind: 'joined' | 'done'; about: Who & { town: string | null } }
-    | { kind: 'overdue'; about: (Who & { town: string | null }) | null; day: string }
+    | { kind: 'overdue'; people: string[]; day: string }
     | null
   /**
    * Of a thread's first message, the task whose discussion its thread is (M 8); of the line
@@ -502,7 +502,13 @@ function shownMessage(
     byDeletedAccount: !author && !line && message.text !== '',
     line:
       line === 'overdue'
-        ? { kind: line, about, day: dayOfDate(message.day) ?? '' }
+        ? {
+            kind: line,
+            people: message.mentions
+              .map(({ user }) => named(user))
+              .sort((one, other) => one.localeCompare(other)),
+            day: dayOfDate(message.day) ?? '',
+          }
         : line && about
           ? { kind: line, about }
           : null,
@@ -717,10 +723,9 @@ async function followedOf(person: Person, roots?: string[]) {
 
 /** The threads that `followedOf` says the person follows, of those whose first message is one of `roots`. */
 function following(person: Person, roots?: string[]): Prisma.MessageWhereInput {
+  // A mention of them, the hub's line that a task of theirs is past its day too (`noteOverdue`;
+  // the prototype's `followedThreads`).
   const mentioned = { mentions: { some: { userId: person.id } } } satisfies Prisma.MessageWhereInput
-  // The hub's line that a task of theirs is past its day names them as a mention does (the
-  // prototype's `followedThreads`).
-  const named = { line: 'overdue', personId: person.id } satisfies Prisma.MessageWhereInput
   return {
     threadId: null,
     ...(roots && { id: { in: roots } }),
@@ -729,8 +734,7 @@ function following(person: Person, roots?: string[]): Prisma.MessageWhereInput {
     OR: [
       { authorId: person.id },
       mentioned,
-      named,
-      { replies: { some: { OR: [{ authorId: person.id }, mentioned, named] } } },
+      { replies: { some: { OR: [{ authorId: person.id }, mentioned] } } },
     ],
   }
 }
@@ -1431,18 +1435,15 @@ export async function countUnread(
       },
     }),
     // Of their list, whether anything is unread, not how much (`standingsOf`); of the threads
-    // they follow, found from what is theirs (their messages, the mentions of them, the lines
-    // of their tasks past their day: each by an index), not from every channel's threads
-    // (`followedOf`).
+    // they follow, found from what is theirs (their messages, and the mentions of them, the
+    // lines of their tasks past their day among them: each by an index), not from every
+    // channel's threads (`followedOf`).
     prisma.$queryRaw<{ thread: boolean; groupId: string | null }[]>`
       WITH theirs AS (
         SELECT coalesce(x.thread_id, x.id) AS id FROM messages x WHERE x.author_id = ${me}
         UNION
         SELECT coalesce(x.thread_id, x.id) FROM mentions n
           JOIN messages x ON x.id = n.message_id WHERE n.user_id = ${me}
-        UNION
-        SELECT coalesce(x.thread_id, x.id) FROM messages x
-          WHERE x.line = 'overdue' AND x.person_id = ${me}
       )
       SELECT false AS thread, c.group_id AS "groupId" ${standingOf(person)}
         WHERE (c.first_id = ${me} OR c.second_id = ${me} OR m.id IS NOT NULL OR g.lead_id = ${me})
@@ -2798,8 +2799,9 @@ type Candidate = {
  * count as unread for these people (M 7, 12: as `standingsOf` and `followedOf` count, where each
  * stands: in the channel, in its thread, or in both, read where either was read) and go by
  * `kind` as their setting of its conversation says for its line, since that was set (M 16):
- * "Mentions and replies" for a mention of them, `@channel`, a reply in a thread they wrote in
- * before it, the hub's line that their task is past its day, and every message of a DM;
+ * "Mentions and replies" for a mention of them (the hub's line that their task is past its day
+ * among them), `@channel`, a reply in a thread they wrote in before it, and every message of a
+ * DM;
  * "Everything else" for the rest; and with `unemailed`, none that an email of theirs took.
  * Whom a message reaches: of a DM its other person, of a channel its group's members and its
  * lead, of a reply whoever wrote in its thread. Who may read it now `readable` holds.
@@ -2853,7 +2855,7 @@ function candidatesOf(
     lined AS (
       SELECT p.id AS user_id, x.id AS message_id, x.conversation_id, x.group_id, x.thread_id,
         x.created_at, ${wroteBefore(Prisma.empty)} AS wrote,
-        CASE WHEN x.group_id IS NULL OR x.at_channel OR (x.line = 'overdue' AND x.person_id = p.id)
+        CASE WHEN x.group_id IS NULL OR x.at_channel
           OR EXISTS (SELECT FROM mentions n WHERE n.message_id = x.id AND n.user_id = p.id)
           OR ${wroteBefore(Prisma.sql`AND w.created_at < x.created_at`)}
         THEN 'mentions' ELSE 'rest' END AS line
@@ -3164,10 +3166,10 @@ export type EmailedMessage = {
   atChannel: boolean
   /** Of a DM's message, its card (M 10): the team or project asked about, or feedback answered. */
   card: { group: string } | { feedback: true } | null
-  /** The hub's line (M 11): a task done, and who did it; a task past its day, and who has it. */
+  /** The hub's line (M 11): a task done, and who did it; a task past its day, and who had it. */
   line:
     | { kind: 'done'; who: string; task: string }
-    | { kind: 'overdue'; task: string; day: string; who: string | null }
+    | { kind: 'overdue'; task: string; day: string; who: string[] }
     | null
 }
 
@@ -3242,7 +3244,7 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
         person: { select: { id: true, name: true } },
         task: { select: { title: true } },
         thread: { select: { task: { select: { title: true } } } },
-        mentions: { where: { userId: person.id }, select: { userId: true } },
+        mentions: { select: { user: { select: { id: true, name: true } } } },
         aboutGroup: { select: { name: true } },
         aboutFeedbackId: true,
       },
@@ -3298,7 +3300,7 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
       page: groupId && row.threadId ? threadPath(groupId, row.threadId) : conversation.page,
       thread: row.threadId ? { task: titleOf(row.thread?.task) } : null,
       task: !row.line && !row.threadId ? titleOf(row.task) : null,
-      mentionsMe: row.mentions.length > 0,
+      mentionsMe: row.mentions.some(({ user }) => user.id === person.id),
       atChannel: row.atChannel,
       card: row.aboutGroup
         ? { group: emailName(row.aboutGroup.name) }
@@ -3313,7 +3315,9 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
                 kind: 'overdue',
                 task: emailName(row.text),
                 day: dayOfDate(row.day) ?? '',
-                who: row.person ? named(row.person) : null,
+                who: row.mentions
+                  .map(({ user }) => named(user))
+                  .sort((one, other) => one.localeCompare(other)),
               }
             : null,
     }
@@ -3341,16 +3345,17 @@ export async function emailLinkKey(): Promise<string> {
 
 /**
  * M 11: the hub's line that a task's due day passed while it was not done, once per task and due
- * day, at 8 in the morning after it in the time zone of whoever has the task (M 15; Eastern
- * where nobody has it), written by the loop until the end of that day (so that a hub that was
- * down at 8 writes it when it is back, and nothing of before). It goes into the task's thread;
- * where the task has none it begins it, standing in the channel under the task's name (M 8). As
- * the hub's other lines (the vault's project's Uncertain choice 19): written where whoever has
- * the task has messaging, from the moment it counts for them (M 7), and of a task nobody has once
- * the switch stands at `everyone`; none in a project that has ended. Says so to whoever has the
- * channel on a page, and follows its thread. How many it wrote. No signed-in person runs it.
- * Of a task that several people have (since 2026-12-04), "whoever has it" is the first of them,
- * who got it first: a line names one person (`person_id`), whom it reaches as a mention does.
+ * day, at 8 in the morning after it in the time zone of whoever has the task (M 15; of several,
+ * the first who got it; Eastern where nobody has it), written by the loop until the end of that
+ * day (so that a hub that was down at 8 writes it when it is back, and nothing of before). It
+ * goes into the task's thread; where the task has none it begins it, standing in the channel
+ * under the task's name (M 8). As the hub's other lines (the vault's project's Uncertain choice
+ * 19): written where whoever has the task has messaging, from the moment it counts for them
+ * (M 7; of several, for the first it counts for), and of a task nobody has once the switch
+ * stands at `everyone`; none in a project that has ended. It mentions each of the task's people
+ * who has messaging, which reaches them as any mention does (since 2026-12-04, before which it
+ * named one person, `person_id`). Says so to whoever has the channel on a page, and follows its
+ * thread. How many it wrote. No signed-in person runs it.
  */
 export async function noteOverdue(now = new Date()): Promise<number> {
   if (env.messaging === 'off') return 0
@@ -3366,23 +3371,25 @@ export async function noteOverdue(now = new Date()): Promise<number> {
       title: true,
       due: true,
       groupId: true,
-      people: { orderBy: taskPeopleOrder, take: 1, select: { user: true } },
+      people: { orderBy: taskPeopleOrder, select: { user: true } },
     },
   })
   const noted = await prisma.messagingSwitch.findUnique({ where: { id: 1 } })
   let written = 0
   for (const { id, title, due, groupId, people } of tasks) {
-    const assignee = people[0]?.user ?? null
+    const named = people.map(({ user }) => user).filter((one) => hasMessaging(one))
     const day = dayOfDate(due)!
-    const at = momentIn(dayAfter(day), MORNING, zoneFor(assignee ?? { state: null }))
+    const at = momentIn(dayAfter(day), MORNING, zoneFor(named[0] ?? { state: null }))
     if (now < at || now.getTime() - at.getTime() >= 86_400_000) continue
-    const from = assignee
-      ? hasMessaging(assignee)
-        ? (countsFrom(assignee) ?? new Date(0))
-        : null
-      : env.messaging === 'everyone' && noted?.position === 'everyone'
-        ? noted.at
-        : null
+    const froms = named.map((one) => (countsFrom(one) ?? new Date(0)).getTime())
+    const from =
+      people.length > 0
+        ? froms.length > 0
+          ? new Date(Math.min(...froms))
+          : null
+        : env.messaging === 'everyone' && noted?.position === 'everyone'
+          ? noted.at
+          : null
     if (!from || from > at) continue
     const { id: conversationId } = await conversationOf({ groupId })
     const thread = await prisma.$transaction(async (tx) => {
@@ -3401,8 +3408,8 @@ export async function noteOverdue(now = new Date()): Promise<number> {
           line: 'overdue',
           day: due,
           taskId: id,
-          personId: assignee?.id,
           threadId: first?.id,
+          mentions: { create: named.map((one) => ({ userId: one.id })) },
         },
       })
       return first?.id ?? ''

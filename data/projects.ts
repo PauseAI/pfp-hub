@@ -270,7 +270,7 @@ const pageFields = (person: Person) =>
         result: true,
         due: true,
         steps: { orderBy: taskStepOrder, select: { id: true, title: true, done: true } },
-        peopleNeeded: true,
+        several: true,
         people: {
           orderBy: taskPeopleOrder,
           select: { user: { select: { id: true, name: true } } },
@@ -318,13 +318,11 @@ export type ProjectTask = {
    * none: it is unclaimed.
    */
   people: { id: string; name: string; you: boolean }[]
-  /** How many people it needs (rule 45): members claim it while it has fewer. */
-  needed: number
   /** The person is one of its people. */
   mine: boolean
   /**
    * The person may claim it (rule 36): they are a member of the project, which runs and is no
-   * template, and it is not done, not theirs, and has fewer people than it needs.
+   * template, and it is not done, not theirs, and has nobody yet, or several people can claim it.
    */
   claims: boolean
 }
@@ -451,14 +449,13 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
     listing: requests.length > 0,
     nextEvent: nextEventOf(shown, today),
     steps: shown,
-    tasks: tasks.map(({ result, due, people, peopleNeeded, ...task }) => ({
+    tasks: tasks.map(({ result, due, people, several, ...task }) => ({
       ...task,
       people: people.map(({ user }) => ({
         id: user.id,
         name: named(user),
         you: user.id === person.id,
       })),
-      needed: peopleNeeded,
       result: isMember || manages ? result : null,
       due: dayOfDate(due),
       mine: isMine({ people }),
@@ -468,7 +465,7 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
         !template &&
         !task.done &&
         !isMine({ people }) &&
-        people.length < peopleNeeded,
+        (several || people.length === 0),
     })),
     task: own[0]?.title ?? null,
     mine: membership !== null || leadId === person.id || creatorId === person.id || own.length > 0,
@@ -647,7 +644,7 @@ export async function createProject(
               position: true,
               title: true,
               body: true,
-              peopleNeeded: true,
+              several: true,
               steps: { orderBy: taskStepOrder, select: { position: true, title: true } },
             },
           },
@@ -943,16 +940,16 @@ async function placeOfTask(taskId: string): Promise<TaskPlace | null> {
 const TASKS_CHANGE = { ended: null, template: false } satisfies Prisma.GroupWhereInput
 
 /**
- * Rule 36: a member of a collab claims a task while it has fewer people than it needs: they
- * are one of its people, after those who got it before them. Returns where the task is; null,
- * changing nothing, for whoever is no member, for a task that is theirs, that has the people
- * it needs or that is done, and in a project that has ended or is a template.
+ * Rule 36: a member of a collab claims a task that has nobody yet, or any that several people
+ * can claim: they are one of its people, after those who got it before them. Returns where the
+ * task is; null, changing nothing, for whoever is no member, for a task that is theirs, that is
+ * somebody else's alone or that is done, and in a project that has ended or is a template.
  */
 export async function takeTask(person: Person, taskId: string): Promise<TaskPlace | null> {
   if (!inHub(person)) return null
   try {
     const taken = await prisma.$transaction(async (tx) => {
-      // One claim of a task at a time: two at once take no more places than it has.
+      // One claim of a task at a time: two at once of a task for one person give it one.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`task people ${taskId}`}))`
       const task = await tx.task.findFirst({
         where: {
@@ -964,9 +961,9 @@ export async function takeTask(person: Person, taskId: string): Promise<TaskPlac
             memberships: { some: { userId: person.id, status: 'member' } },
           },
         },
-        select: { peopleNeeded: true, _count: { select: { people: true } } },
+        select: { several: true, _count: { select: { people: true } } },
       })
-      if (!task || task._count.people >= task.peopleNeeded) return false
+      if (!task || (!task.several && task._count.people > 0)) return false
       await tx.taskPerson.create({ data: { taskId, userId: person.id } })
       return true
     })

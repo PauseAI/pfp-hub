@@ -362,15 +362,15 @@ export function readSettings(group: Set, form: FormData): Settings | null {
 /**
  * A collab's task as Manage changes it (Spec 14.1): its title, its how-to (markdown, like a
  * step's), whose it is (`people`, the ids of its people, sorted as `holdersOf` sorts them, so
- * that a form's mark of them tells whether they were changed; none: unclaimed), how many people
- * it needs (rule 45), done or not, where its result is (`readResult`), its steps, one to a line
+ * that a form's mark of them tells whether they were changed; none: unclaimed), whether several
+ * people can claim it (rule 45), done or not, where its result is (`readResult`), its steps, one to a line
  * (`readTaskSteps`), and the day it is due (null: none).
  */
 export type TaskContent = {
   title: string
   body: string
   people: string[]
-  needed: number
+  several: boolean
   done: boolean
   result: string
   steps: string
@@ -396,37 +396,29 @@ export function readResult(value: unknown): string {
   return markdown(value)
 }
 
-/** The most people a task may need (rule 45): a number to type, not a limit of the hub's. */
-export const NEEDED_MAX = 1000
-
 /**
  * A task's form in Manage: its title, its how-to, whose it is ("Claimed by", a box for each of
- * the project's members, of which those ticked are sent) and how many people it needs ("People
- * needed", a whole number from 1), whether it is done, where its result is (a new task's form
+ * the project's members, of which those ticked are sent) and whether several people can claim
+ * it (a box, `several`, which a hidden field of the same name stands before, so that the form
+ * sends the field ticked or not), whether it is done, where its result is (a new task's form
  * has neither: it is not done), its steps and its due date (a template's form has its title,
  * how-to and steps alone: its task is nobody's and not done, and a copy gets no due date). Whose
  * it is, the data-access module holds against the project's members. A form without the field
- * of the result, the steps, the due date or the people needed, opened before the hub had them,
- * leaves it as it is (a form of before the people needed also leaves whose it is). Null unless
- * there is a title, the due date, if any, is a day and the people needed a number from 1; `why`
- * says why not.
+ * of the result, the steps, the due date or `several`, opened before the hub had them, leaves
+ * it as it is (a form without `several` also leaves whose it is). Null unless there is a title
+ * and the due date, if any, is a day; `why` says why not.
  */
 export function readTask(
   form: FormData,
   why: string[] = [],
 ):
-  | (Omit<TaskContent, 'result' | 'steps' | 'due' | 'people' | 'needed'> & Partial<TaskContent>)
+  | (Omit<TaskContent, 'result' | 'steps' | 'due' | 'people' | 'several'> & Partial<TaskContent>)
   | null {
   const title = oneLine(form.get('title'))
   const due = oneLine(form.get('due'))
-  const typed = oneLine(form.get('needed'))
-  const needed = Number(typed)
   const refused = refuse(why, [
     !title && 'The title is empty.',
     due !== '' && !isDay(due) && 'The due date is no day.',
-    form.has('needed') &&
-      !(typed !== '' && Number.isInteger(needed) && needed >= 1 && needed <= NEEDED_MAX) &&
-      `People needed is a number from 1 to ${NEEDED_MAX}.`,
   ])
   if (refused) return null
   const body = markdown(form.get('body'))
@@ -437,7 +429,10 @@ export function readTask(
     title,
     body,
     done: form.get('done') === 'on',
-    ...(form.has('needed') && { people: holdersOf(people.filter(Boolean)), needed }),
+    ...(form.has('several') && {
+      people: holdersOf(people.filter(Boolean)),
+      several: form.getAll('several').includes('on'),
+    }),
     ...(result !== undefined && { result }),
     ...(steps !== undefined && { steps }),
     ...(form.has('due') && { due: due || null }),

@@ -409,7 +409,7 @@ export async function seed(): Promise<void> {
                 createdAt: new Date(Date.now() - (all.length - place) * 1000),
               })),
             },
-            peopleNeeded: task.needs,
+            several: task.several,
             done: task.done ?? false,
             result: task.result,
             due: task.due === undefined ? undefined : day(task.due),
@@ -544,7 +544,10 @@ export async function seed(): Promise<void> {
         text: task?.title ?? '',
         createdAt: written(line.at),
         line: line.line,
-        personId: people[line.by],
+        // Whom it names: who joined or did the task; of a task past its day, its person, as a
+        // mention (`noteOverdue`).
+        personId: line.line === 'overdue' ? undefined : people[line.by],
+        mentions: line.line === 'overdue' ? { create: { userId: people[line.by] } } : undefined,
         taskId: task?.id,
         // The line of a task past its day names that day (Spec 11): the task's own.
         day: line.line === 'overdue' ? task?.due : undefined,

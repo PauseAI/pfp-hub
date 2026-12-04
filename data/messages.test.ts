@@ -1876,7 +1876,13 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
       await updateTask(manager, other.id, { done: true, title: 'Design the posters' }),
     ).not.toBeNull()
     const lines = (await getChannel(creator, project.id))!.messages
-    expect(lines.map(({ line, task }) => [line?.kind, line?.about?.name, task])).toEqual([
+    expect(
+      lines.map(({ line, task }) => [
+        line?.kind,
+        line?.kind === 'overdue' ? '' : line?.about.name,
+        task,
+      ]),
+    ).toEqual([
       ['done', 'Member', { title: 'Book a room', number: 1 }],
       ['done', 'Manager', { title: 'Design the poster', number: 2 }],
     ])
@@ -2676,7 +2682,7 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
           await prisma.conversation.findUniqueOrThrow({ where: { groupId: project.id } })
         ).id,
         line: 'overdue',
-        personId: manager.id,
+        mentions: { create: { userId: manager.id } },
         taskId: room.id,
         text: 'Book a room',
         day: new Date('2026-11-25'),

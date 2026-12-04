@@ -1318,7 +1318,7 @@ function AuthorLine({
  * What the hub wrote itself (M 11; the prototype's Spec 11, its HubLine): that somebody joined,
  * from their town, or marked a task done, which leads to the task's page while it is there, with
  * its hour; these take no reply (the prototype's Uncertain choice 29). And that a task's due day
- * passed while it was not done, naming who has it, in its thread: where it begins the thread
+ * passed while it was not done, naming who had it then (each as a mention), in its thread: where it begins the thread
  * (`begins`), headed by the task as a task's discussion is, and in the channel with its replies
  * (`thread`, its thread's page), or "Reply" while it has none. Its id and moment are for the
  * browser, as a message's are (conversation.tsx).
@@ -1342,7 +1342,7 @@ function HubLineItem({
 }) {
   const { line, task, replies } = message
   if (!line) return null
-  const { about } = line
+  const about = line.kind === 'overdue' ? null : line.about
   const profile = about && profileOf(about, own, back)
   const name = profile ? (
     <Link href={profile} prefetch={false} className="font-bold hover:underline">
@@ -1365,10 +1365,15 @@ function HubLineItem({
           'clock',
           <>
             {dueLabel(line.day)} and still open.
-            {line.about && (
+            {line.people.length > 0 && (
               <>
-                {' '}
-                <span className={MENTION}>@{line.about.name}</span> has it.
+                {line.people.map((one, index) => (
+                  <Fragment key={index}>
+                    {index === 0 ? ' ' : index === line.people.length - 1 ? ' and ' : ', '}
+                    <span className={MENTION}>@{one}</span>
+                  </Fragment>
+                ))}{' '}
+                {line.people.length > 1 ? 'have' : 'has'} it.
               </>
             )}
           </>,
