@@ -1,10 +1,10 @@
 import { redirect } from 'next/navigation'
-import { CheckBox, FormActions, FormCard, Note } from '@/components/form'
+import { FormActions, FormCard } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
 import { Crumb } from '@/components/crumb'
 import { button, PageHead, PrivacyLink } from '@/components/ui'
-import { AccountFoot, AgreementFields, ApplicationFields, WhoSees } from '@/components/way-in'
+import { AccountFoot, ApplicationFields, ApplicationForm, WhoSees } from '@/components/way-in'
 import type { Person } from '@/data/people'
 import { entersWithoutApplying, inHub, isAdmin } from '@/data/rules'
 import { UNSIGNED } from '@/lib/agreement'
@@ -17,9 +17,11 @@ import { sendAnswers, updateAnswers } from './actions'
 // The way in for whoever has signed up (the project ",create hub v2", Spec 6, 7; P 11, 12),
 // where every page of the hub sends them: the application, and once it is sent the waiting
 // page, each with Sign out and Delete account at its foot and nothing of the hub around it.
-// Name and ZIP code came with the signup, so they are not asked again. Whoever was rejected
-// finds the form filled in with what they sent. What was sent can be neither read nor changed
-// while it waits. Whoever is invited does not apply: `/join` lets them in (Spec 11).
+// The landing of a link emailed to them shows the same application, signed out
+// (`ApplicationForm`; app/sign-in/link). Name and ZIP code came with the signup, so they are not
+// asked again. Whoever was rejected finds the form filled in with what they sent. What was sent
+// can be neither read nor changed while it waits. Whoever is invited does not apply: `/join`
+// lets them in (Spec 11).
 //
 // For whoever is in the hub without the answers their profile shows (Spec 8; `hasProfile`),
 // the same questions but the one on events and how they heard about us are behind the callout
@@ -49,8 +51,6 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
   const updating = inside && (admin || hasProfile(person))
   const answering = inside && !updating
   const kept = updating ? keptFor(person, keptId) : null
-  // What came back of the volunteer agreement's fields, of an application (`sendAnswers`).
-  const signing = inside ? null : keptFor(person, keptId)
 
   return (
     <HubFrame person={person} tab={inside ? 'projects' : undefined}>
@@ -70,52 +70,45 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
           You’re already in the hub, so this form updates your profile.
         </p>
       )}
-      <FormCard
-        action={updating ? updateAnswers : sendAnswers}
-        notice={
-          error && !updating ? (unsigned ? UNSIGNED : answersNotice(person, !inside)) : undefined
-        }
-        kept={kept}
-        testId="application"
-      >
-        <ApplicationFields person={person} application={!answering} kept={kept} />
-        {!inside && (
-          <div className="flex flex-col gap-1.5 border-l-4 border-red pl-3">
-            <CheckBox
-              name="commitment"
-              label="Over the next month I’ll put in at least 5 hours."
-              defaultChecked={Boolean(error && committed)}
-              required
-              testId="commitment"
-            />
-            <Note of="commitment">
-              Membership starts as a one-month trial. After it you can renew this and ask to become
-              a permanent member.
-            </Note>
-          </div>
-        )}
-        {!inside && <AgreementFields kept={signing} />}
-        <WhoSees
-          answers={
-            answering
-              ? 'what you answer here'
-              : 'your answers here, except how you heard about us and whether you’ve been to our events'
-          }
-        />
-        <FormActions>
-          {updating ? (
-            <button className={button.primary} data-testid="update-profile">
-              Update profile
-            </button>
-          ) : (
-            <button className={button.primary} data-testid="apply">
-              {inside ? 'Save' : 'Apply'}
-            </button>
-          )}
-          <PrivacyLink />
-        </FormActions>
-      </FormCard>
-      {!inside && <AccountFoot />}
+      {inside ? (
+        <FormCard
+          action={updating ? updateAnswers : sendAnswers}
+          notice={error && !updating ? answersNotice(person, false) : undefined}
+          kept={kept}
+          testId="application"
+        >
+          <ApplicationFields person={person} application={updating} kept={kept} />
+          <WhoSees
+            answers={
+              answering
+                ? 'what you answer here'
+                : 'your answers here, except how you heard about us and whether you’ve been to our events'
+            }
+          />
+          <FormActions>
+            {updating ? (
+              <button className={button.primary} data-testid="update-profile">
+                Update profile
+              </button>
+            ) : (
+              <button className={button.primary} data-testid="apply">
+                Save
+              </button>
+            )}
+            <PrivacyLink />
+          </FormActions>
+        </FormCard>
+      ) : (
+        <>
+          <ApplicationForm
+            person={person}
+            notice={error ? (unsigned ? UNSIGNED : answersNotice(person, true)) : undefined}
+            committed={Boolean(error && committed)}
+            signing={keptFor(person, keptId)}
+          />
+          <AccountFoot />
+        </>
+      )}
     </HubFrame>
   )
 }

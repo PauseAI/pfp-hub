@@ -29,16 +29,16 @@ export async function requestLink(formData: FormData): Promise<void> {
   redirect('/sign-in?sent=1')
 }
 
-/** The button on a link's landing page: uses the link up and opens the session. */
+/** Sign in, on a link's landing page: uses the link up and opens the session. */
 export async function redeemLink(formData: FormData): Promise<void> {
   const token = String(formData.get('token') ?? '')
   const next = pageAfterSignIn(formData.get('next'))
-  const { signedIn } = await auth().api.redeemSignInLink({
+  const { userId } = await auth().api.redeemSignInLink({
     body: { token },
     headers: await sessionHeaders(),
   })
   // Not signed in: the landing page says why and offers a fresh link.
-  redirect(signedIn ? next : withNext(`/sign-in/link?token=${encodeURIComponent(token)}`, next))
+  redirect(userId ? next : withNext(`/sign-in/link?token=${encodeURIComponent(token)}`, next))
 }
 
 export async function signOut(): Promise<void> {

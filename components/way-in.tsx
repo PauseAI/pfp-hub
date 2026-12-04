@@ -1,18 +1,77 @@
 import Link from 'next/link'
-import { requestMember } from '@/app/apply/actions'
+import { applyByLink, requestMember, sendAnswers } from '@/app/apply/actions'
 import { signOut } from '@/app/sign-in/actions'
 import type { Person } from '@/data/people'
 import { AGREEMENT_URL, CODE_OF_CONDUCT_URL } from '@/lib/agreement'
 import type { Kept } from '@/lib/kept'
 import { EVENTS_URL } from '@/lib/links'
 import { HEARD_FROM, HOURS_OFFERED, INTERESTS } from '@/lib/profile'
-import { CheckBox, Choice, Note, NOT_BLANK, TagPicker, TextArea, TextField } from './form'
-import { button, Callout, ExternalMark, quietAction, textLink } from './ui'
+import {
+  CheckBox,
+  Choice,
+  FormActions,
+  FormCard,
+  Note,
+  NOT_BLANK,
+  TagPicker,
+  TextArea,
+  TextField,
+} from './form'
+import { button, Callout, ExternalMark, PrivacyLink, quietAction, textLink } from './ui'
 
 // The pieces of the way into the hub (the project ",create hub v2", Spec 6 to 9): the
-// application's questions, the line on who sees what, the foot of the pages before
+// application and its questions, the line on who sees what, the foot of the pages before
 // acceptance, and the two things the hub asks on Projects of whoever is in: the answers of
 // whoever came in without applying, and the request at the end of the trial month.
+
+/**
+ * The application to join the hub (Spec 7; P 11), as whoever has signed up sends it: its
+ * questions, the box to commit, the volunteer agreement (rule 66) and Apply. At `/apply`, and
+ * on the landing of a link that leads to it, which sends its `token` along (`applyByLink`). Of a
+ * form that came back (`sendAnswers`): `notice` says why, `committed` is its box to commit as
+ * it was sent, `signing` the agreement's fields.
+ */
+export function ApplicationForm({
+  person,
+  token,
+  notice,
+  committed = false,
+  signing = null,
+}: {
+  person: Person
+  token?: string
+  notice?: string
+  committed?: boolean
+  signing?: Kept | null
+}) {
+  return (
+    <FormCard action={token ? applyByLink : sendAnswers} notice={notice} testId="application">
+      {token && <input type="hidden" name="token" value={token} />}
+      <ApplicationFields person={person} />
+      <div className="flex flex-col gap-1.5 border-l-4 border-red pl-3">
+        <CheckBox
+          name="commitment"
+          label="Over the next month I’ll put in at least 5 hours."
+          defaultChecked={committed}
+          required
+          testId="commitment"
+        />
+        <Note of="commitment">
+          Membership starts as a one-month trial. After it you can renew this and ask to become a
+          permanent member.
+        </Note>
+      </div>
+      <AgreementFields kept={signing} />
+      <WhoSees answers="your answers here, except how you heard about us and whether you’ve been to our events" />
+      <FormActions>
+        <button className={button.primary} data-testid="apply">
+          Apply
+        </button>
+        <PrivacyLink />
+      </FormActions>
+    </FormCard>
+  )
+}
 
 /**
  * The application's questions (P 11.1 to 11.5), filled in with what the person's row holds:

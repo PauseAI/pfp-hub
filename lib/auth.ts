@@ -12,7 +12,8 @@ const DAY = 24 * 60 * 60
 
 /**
  * Signing in with one of the hub's own links (Spec 5): the links are ours
- * (data/sign-in-links.ts), the session they open is Better Auth's.
+ * (data/sign-in-links.ts), the session they open is Better Auth's. `userId` is whom the link
+ * signed in, null where it signed in nobody.
  */
 const signInLinks = () =>
   ({
@@ -25,10 +26,10 @@ const signInLinks = () =>
         async (ctx) => {
           const userId = await redeemSignInToken(ctx.body.token)
           const user = userId ? await ctx.context.internalAdapter.findUserById(userId) : null
-          if (!user) return ctx.json({ signedIn: false })
+          if (!user) return ctx.json({ userId: null })
           const session = await ctx.context.internalAdapter.createSession(user.id)
           await setSessionCookie(ctx, { session, user })
-          return ctx.json({ signedIn: true })
+          return ctx.json({ userId: user.id })
         },
       ),
     },
