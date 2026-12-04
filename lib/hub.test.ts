@@ -401,6 +401,8 @@ describe('signing up on a direct link’s page', () => {
       zip: '52240',
       state: 'IA',
       source: 'direct-link',
+      // The link's page does not ask whether one wants to volunteer.
+      wantsToVolunteer: null,
       standing: 'signed_up',
       emailVerified: false,
     })
