@@ -65,6 +65,9 @@ async function main() {
     'Each link signs in once, in the browser that opens it: one private window per person\n' +
       'shows several side by side. A fresh link: npm run sign-in-link -- <name>@seed.example\n',
   )
+  // The one process ID to stop the stack by (README, Run it locally, 8): a session that looks
+  // for it by name finds the shell that started `npm run local` too, whose end stops nothing.
+  console.log(`Stop it: kill ${process.pid}\n`)
 
   // At the address of `BETTER_AUTH_URL` alone, not on the network too: whoever opens a page is
   // signed in at once.

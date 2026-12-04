@@ -112,10 +112,12 @@ export async function updateResource(
   const { sectionId = resource.sectionId, ...rest } = content
   const moves = sectionId !== resource.sectionId
   if (moves && !(await exists(sectionId))) return null
-  const { count } = await prisma.resource.updateMany({
-    where: { id },
-    data: moves ? { ...rest, sectionId, position: await endOf(sectionId) } : rest,
-  })
+  const data = moves ? { ...rest, sectionId, position: await endOf(sectionId) } : rest
+  // Given no field at all (a save with nothing changed), Prisma writes nothing and counts
+  // nothing: whether it is there is asked alone.
+  const count = Object.values(data).some((value) => value !== undefined)
+    ? (await prisma.resource.updateMany({ where: { id }, data })).count
+    : await prisma.resource.count({ where: { id } })
   return count ? sectionId : null
 }
 
