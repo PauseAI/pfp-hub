@@ -446,10 +446,20 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     removeRole: (person) => removeRole(person, 'a-role'),
     // Manage and the admins' one list (rules 44 to 48, 51).
     makeTeamMember: (person) => makeTeamMember(person, group.id, member.id),
-    // Someone in the hub who is not in the group: the admin.
-    addsTo: (person) => addsTo(person, group.id),
-    listAddable: (person) => listAddable(person, group.id, 'Admin'),
-    addMember: (person) => addMember(person, group.id, admin.id),
+    // Someone in the hub who is not in it, the admin, to their own project, which they created
+    // and would manage (rule 51, since 2026-12-04).
+    addsTo: async (person) => {
+      const theirs = await prisma.group.findUniqueOrThrow({ where: { slug: 'theirs' } })
+      return addsTo(person, theirs.id)
+    },
+    listAddable: async (person) => {
+      const theirs = await prisma.group.findUniqueOrThrow({ where: { slug: 'theirs' } })
+      return listAddable(person, theirs.id, 'Admin')
+    },
+    addMember: async (person) => {
+      const theirs = await prisma.group.findUniqueOrThrow({ where: { slug: 'theirs' } })
+      return addMember(person, theirs.id, admin.id)
+    },
     // A member of the group they lead: as an admin they would make them its lead.
     setLead: (person) => setLead(person, group.id, member.id),
     // A member of the quest they are in, themselves: as an admin they would manage it.

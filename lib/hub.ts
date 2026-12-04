@@ -98,12 +98,13 @@ export async function tellAdminsOfNewGroup(creator: Person, group: NewGroup): Pr
 }
 
 /**
- * Tells whoever an admin added to a team or a project that they are in it (rule 51; since
- * 2026-11-29, of a project since 2026-12-04): who added them, by the first name alone
- * (`greetingNameOf`), the way to its page, and that they leave it there. Nobody else hears of it.
+ * Tells whoever somebody added to a team or a project that they are in it (rule 51; since
+ * 2026-11-29, of a project since 2026-12-04): who added them, an admin or whoever manages the
+ * project, by the first name alone (`greetingNameOf`), the way to its page, and that they leave
+ * it there. Nobody else hears of it.
  */
-export async function tellOfAdding({ email, group }: Adding, admin: Person): Promise<void> {
-  const by = greetingNameOf(admin.name)
+export async function tellOfAdding({ email, group }: Adding, adder: Person): Promise<void> {
+  const by = greetingNameOf(adder.name)
   const name = emailName(group.name)
   const team = isTeam(group.kind)
   try {
@@ -119,7 +120,7 @@ export async function tellOfAdding({ email, group }: Adding, admin: Person): Pro
       }),
     })
   } catch (error) {
-    console.error('[hub] the email to whoever an admin added could not be sent', error)
+    console.error('[hub] the email to whoever was added could not be sent', error)
   }
 }
 

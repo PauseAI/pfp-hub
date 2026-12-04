@@ -319,14 +319,15 @@ import type { Person } from './people'
  * An admin adds a member to a team or a project (data/memberships.ts; since 2026-11-29, to a
  * project since 2026-12-04), tested in managing.test.ts:
  *
- * 51. Admins alone add someone who is in the hub to a team (a local group, a local circle or a
- *     national team) or a project that is not hidden (14) and takes people: not a quest
- *     nobody joins (7), a template (30) or a project that has ended (35). They find them by
- *     name among whoever is in the hub and not in it, nor its lead, and of a team's project
+ * 51. Admins add someone who is in the hub to a team (a local group, a local circle or a
+ *     national team) or a project, and whoever manages a project (29) to that project (since
+ *     2026-12-04; before, admins alone), where it is not hidden (14) and takes people: not a
+ *     quest nobody joins (7), a template (30) or a project that has ended (35). They find them
+ *     by name among whoever is in the hub and not in it, nor its lead, and of a team's project
  *     in its team (32): a member at once, of a team a team member, as a lead who is named is
  *     (41), also where others apply, where an application of theirs, waiting or rejected, is
- *     settled as accepted by the admin. They are emailed that they were added (since
- *     2026-11-29), unless they are the admin who added them.
+ *     settled as accepted by whoever added them. They are emailed that they were added (since
+ *     2026-11-29), unless they added themselves.
  *
  * A team's invite link (data/teams.ts, lib/group-invite.ts; since 2026-11-29), tested in
  * teams.test.ts:

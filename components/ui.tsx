@@ -96,10 +96,11 @@ export function MetaItem({ icon, children }: { icon?: IconName; children: ReactN
  * Below a page's head: what the hub asks of the volunteer at this moment, and the one thing to
  * do about it (P 14.4; Spec 8). It pairs a blue title with its red `action`, which stands
  * beside the text (on a phone below it). `kind` says what the thing is, as a card's stamp
- * does; `label` says in a word why it is there.
+ * does, in its `tone`; `label` says in a word why it is there.
  */
 export function Callout({
   kind,
+  tone,
   label,
   title,
   action,
@@ -107,6 +108,7 @@ export function Callout({
   children,
 }: {
   kind?: string
+  tone?: 'red' | 'blue'
   label?: string
   title: ReactNode
   action: ReactNode
@@ -121,7 +123,7 @@ export function Callout({
       <div className="min-w-0 flex-1 basis-[260px]">
         {(kind || label) && (
           <p className="mb-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            {kind && <Stamp>{kind}</Stamp>}
+            {kind && <Stamp tone={tone}>{kind}</Stamp>}
             {label && (
               <span className="text-xs font-extrabold tracking-[0.07em] text-blue uppercase">
                 {label}
