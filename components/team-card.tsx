@@ -47,10 +47,13 @@ export function JoinTeam({ team, className = button.primary }: { team: Team; cla
 }
 
 /**
- * A team's kind as a stamp: red on a local circle, blue on a local group and a national team,
- * so that a local group stands apart from a circle (Simon, 2026-12-04; before, red on both).
+ * A team's kind as a stamp: blue on a local group, red on a local circle and a national team,
+ * so that a local group stands apart from a circle (Simon, 2026-12-04; before, both local kinds
+ * were red and a national team blue). A national team's is red so that Teams stays in balance
+ * (`CLAUDE.md`, rule 5): blue on it too left a nearby local group's callout, all blue, and the
+ * national teams below it over 3 times as blue as red on a phone.
  */
-const toneOf = (kind: Team['kind']) => (kind === 'local_community' ? 'red' : 'blue')
+const toneOf = (kind: Team['kind']) => (kind === 'local_group' ? 'blue' : 'red')
 
 /**
  * A local group or circle near the person, at the top of Teams, with its way in
