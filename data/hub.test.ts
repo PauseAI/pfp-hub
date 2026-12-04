@@ -81,7 +81,7 @@ import {
   setManager,
   undoDecision,
 } from './memberships'
-import { getMap } from './map'
+import { getMap, nextOnlineEvent } from './map'
 import {
   countUnread,
   deleteMessage,
@@ -260,6 +260,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     listPeople: (person) => listPeople(person),
     // The map of the whole US (rule 54).
     getMap: (person) => getMap(person, { kind: 'us' }),
+    // Our next online event, the line below the title of Projects: the fixture's workshop.
+    nextOnlineEvent: (person) => nextOnlineEvent(person),
     // The step asks for a report: with one, as a member would send it.
     setStepDone: (person) => setStepDone(person, stepId, true, 'My report'),
     listFeedback: (person) => listFeedback(person),
