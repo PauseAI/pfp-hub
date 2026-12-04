@@ -18,8 +18,9 @@ import { isZip, stateOfZip } from './zip'
 
 // The website's signup form posts here through Netlify's proxy (Spec 4), by the page's script:
 // name, email, zip, _gotcha (a honeypot), optionally src, volunteer (`yes` where "I want to
-// volunteer" was ticked: kept with a new signup, data/signups.ts), and Turnstile's token once it
-// is on (cf-turnstile-response, lib/turnstile.ts); as form data or JSON. The answers are
+// volunteer" was chosen, `no` where "I only want to stay informed" was: kept with a new signup,
+// data/signups.ts), and Turnstile's token once it is on (cf-turnstile-response,
+// lib/turnstile.ts); as form data or JSON. The answers are
 // the contract the website was built against: {"ok":true}, or {"ok":false,"error":…} with 400,
 // 429 or 500; a post the browser makes itself is sent back to the form (`handleJoin`).
 

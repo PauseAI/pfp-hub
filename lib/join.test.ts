@@ -107,10 +107,11 @@ describe('a signup', () => {
     expect((await prisma.user.findFirst())?.id).not.toBe('x')
   })
 
-  it('keeps whether "I want to volunteer" was ticked, of a new address alone', async () => {
+  it('keeps whether "I want to volunteer" was chosen, of a new address alone', async () => {
     await join({ ...jane, volunteer: 'yes' })
+    await join({ ...jane, email: 'informed@example.com', volunteer: 'no' })
     await join({ ...jane, email: 'newsletter@example.com' })
-    // A known address changes nothing (CLAUDE.md, rule 8), the box neither.
+    // A known address changes nothing (CLAUDE.md, rule 8), the choice neither.
     await join({ ...jane, email: 'newsletter@example.com', volunteer: 'yes' })
 
     expect(
@@ -119,6 +120,7 @@ describe('a signup', () => {
         orderBy: { email: 'asc' },
       }),
     ).toEqual([
+      { email: 'informed@example.com', wantsToVolunteer: false },
       { email: 'jane@example.com', wantsToVolunteer: true },
       { email: 'newsletter@example.com', wantsToVolunteer: false },
     ])
@@ -449,7 +451,7 @@ describe('the newsletter mirror of a signup', () => {
     return sent
   }
 
-  it('sends a new signup to the group after the response, without the box to volunteer', async () => {
+  it('sends a new signup to the group after the response, without the choice to volunteer', async () => {
     const sent = mailerLite(async () => Response.json({ data: { status: 'active' } }))
     const response = await join({ ...jane, volunteer: 'yes' })
 
