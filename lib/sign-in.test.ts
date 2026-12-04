@@ -11,7 +11,10 @@ const DAY = 24 * 60 * MINUTE
 
 const tokenOf = (url: string) => new URL(url).searchParams.get('token') ?? ''
 
-/** What the landing page's button does; `cookie` is what the browser would keep. */
+/**
+ * What the landing page's button does, and the application's Apply there (`applyByLink`);
+ * `cookie` is what the browser would keep.
+ */
 async function redeem(token: string) {
   const { headers, response } = await auth().api.redeemSignInLink({
     body: { token },
@@ -22,7 +25,8 @@ async function redeem(token: string) {
     .getSetCookie()
     .map((line) => line.split(';')[0])
     .join('; ')
-  return { signedIn: response.signedIn, cookie, setCookie: headers.getSetCookie() }
+  const { userId } = response
+  return { userId, signedIn: userId !== null, cookie, setCookie: headers.getSetCookie() }
 }
 
 const sessionOf = (cookie: string) => auth().api.getSession({ headers: new Headers({ cookie }) })
@@ -189,9 +193,9 @@ describe('a sign-in link', () => {
     const first = await redeem(token)
     const second = await redeem(token)
 
-    expect(first.signedIn).toBe(true)
+    expect(first.userId).toBe(jane.id)
     expect((await sessionOf(first.cookie))?.user.id).toBe(jane.id)
-    expect(second).toMatchObject({ signedIn: false, cookie: '' })
+    expect(second).toMatchObject({ userId: null, cookie: '' })
     expect(await findSignInLink(token)).toEqual({
       status: 'used',
       userId: jane.id,
@@ -201,7 +205,7 @@ describe('a sign-in link', () => {
     expect(await prisma.session.count()).toBe(1)
   })
 
-  it('says where its button leads: to the application for whoever has signed up (Spec 6)', async () => {
+  it('lands on the application for whoever has signed up (Spec 6)', async () => {
     const applying = await createPerson({ standing: 'signed_up' })
     const token = tokenOf(await createSignInUrl(applying.id, LINK_LIFETIME.welcome))
     expect(await findSignInLink(token)).toMatchObject({ status: 'valid', applies: true })

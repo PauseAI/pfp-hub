@@ -33,7 +33,7 @@ export type SignInLinkState = {
   /** Whom it signs in. */
   userId: string
   email: string
-  /** Its button leads to the application, and says so (the project ",create hub v2", Spec 6). */
+  /** Its landing is the application (the project ",create hub v2", Spec 6; app/sign-in/link). */
   applies: boolean
 }
 
@@ -43,7 +43,7 @@ const DIRECT_LINK_PAGE = /^\/join\/([\w-]+)$/
 
 /**
  * What a link's landing page shows; null for a token that was never issued. Changes nothing.
- * `next` is the page its button leads on to: for whoever has signed up, the application, as
+ * `next` is the page it leads on to: for whoever has signed up, the application, as
  * every page behind acceptance is, but for their account's deletion and a direct link's page,
  * which has its own button or says that it has ended, unless the link turns them away (rule
  * 25). A link that carries a direct link's invitation leads on to that link's page.

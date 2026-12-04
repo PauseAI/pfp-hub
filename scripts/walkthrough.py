@@ -17,7 +17,7 @@ screenshotted, a page of the map on a desktop screenful by screenful, as someone
 place. An item that builds a page adds it to PAGES, for whoever has it, and what the page has to show to
 `checks`. Whoever is in the hub has the frame's tabs on every page, and nobody else has (Spec 6); whoever is signed in
 has the feedback button; every page has the switch between light and dark in its top bar, which is pressed once; a
-sign-in link's button says "Apply now" where the application follows. Then `story` goes the way into the hub, saved
+sign-in link opens the application itself, signed out, where the application follows. Then `story` goes the way into the hub, saved
 for real: applying, feedback from the waiting page, an admin's Accept, the invitation's one button, a direct link
 signed in and signed out, and one that turns away whoever was rejected or taken out, the request at the end of the
 trial month, the past applications, taking a person out. `people`
@@ -110,8 +110,8 @@ VIEWPORTS = {
 
 # Who is in the hub, of the states in `CAST`: they have the tabs. Everybody else has their way in, and nothing else.
 OUTSIDE = {"new", "waiting", "invited", "rejected"}
-# Who has signed up and not applied, of the states in `CAST`: a sign-in link's button says "Apply now" (Spec 6).
-APPLY_NOW = {"new", "rejected"}
+# Who has signed up and not applied, of the states in `CAST`: a sign-in link opens the application (Spec 6), signed out.
+APPLICANTS = {"new", "rejected"}
 
 # The rally at the Capitol, one of the two events in person of the calendar's fixture (lib/luma-fixture.ics), which a
 # local run has on whatever day it runs (lib/luma.ts): its view of the map is at its id.
@@ -346,7 +346,7 @@ def checks(w, state, path):
         if path == "/":
             expect(w.tid("sign-out")).to_be_visible()
             expect(w.tid("delete-account")).to_be_visible()
-    if path == "/" and state in APPLY_NOW:
+    if path == "/" and state in APPLICANTS:
         # Spec 7: the question on experience is optional, and reads so.
         expect(w.page.locator("[data-field=experience] label")).to_have_text(
             "What relevant experience do you have? (optional)"
@@ -2131,16 +2131,29 @@ class Walk:
         hydrated(self.page)
 
     def sign_in(self, email, state=None):
-        """Signs in with a fresh link. `state`, one of the seed's as it stands: its landing page's button says where it
-        leads (Spec 6), "Apply now" for whoever has signed up and not applied, and is screenshotted for two of them."""
-        link = npm("sign-in-link", "--", email)
-        self.goto(link[link.index("/sign-in/link") :])
-        expect(self.page.get_by_text(email)).to_be_visible()
+        """Signs in with a fresh link. Whoever has signed up and not applied finds the application on its landing (Spec
+        6), signed out (Simon, 2026-12-04): nothing there needs a session. Apply there would apply, so they sign in with
+        the link of their account's deletion, which has the address and "Sign in", as everyone else's link has. `state`,
+        one of the seed's as it stands: which of the two the landing is, screenshotted for "new" and "active"."""
+
+        def link(more=""):
+            printed = npm("sign-in-link", "--", email)
+            return printed[printed.index("/sign-in/link") :] + more
+
+        self.goto(link())
         if state:
-            expect(self.tid("sign-in")).to_have_text("Apply now" if state in APPLY_NOW else "Sign in")
-            expect(self.tid("page-head")).to_contain_text("Apply to join" if state in APPLY_NOW else "Sign in")
-            if state in ("new", "active"):
-                self.shot(f"{state}-sign-in-link")
+            expect(self.tid("application")).to_have_count(1 if state in APPLICANTS else 0)
+        if self.tid("application").count():
+            expect(self.tid("page-head")).to_contain_text("Apply to join")
+            for needs_session in ("sign-out", "delete-account", "feedback-button"):
+                expect(self.tid(needs_session)).to_have_count(0)
+            if state == "new":
+                self.shot("new-sign-in-link")
+            self.goto(link("&next=%2Fme%2Fdelete"))
+        expect(self.page.get_by_text(email)).to_be_visible()
+        expect(self.tid("page-head")).to_contain_text("Sign in")
+        if state == "active":
+            self.shot("active-sign-in-link")
         self.tid("sign-in").click()
         expect(self.page).not_to_have_url(re.compile("/sign-in"))
         expect(self.tid("home")).to_be_visible()

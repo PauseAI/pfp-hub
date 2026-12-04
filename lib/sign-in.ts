@@ -26,8 +26,9 @@ const PER_PEER = { limit: 30, windowMs: 10 * 60 * 1000 }
 const PER_INBOX = { limit: 5, windowMs: HOUR }
 
 /**
- * A fresh link that signs this person in: once, on its landing page's button, which leads on
- * to `next` where that is a page of the hub (`pageAfterSignIn`), and to the main page otherwise.
+ * A fresh link that signs this person in: once, with the button on its landing page, Sign in
+ * or the application's Apply (app/sign-in/link). Sign in leads on to `next` where that is a
+ * page of the hub (`pageAfterSignIn`), and to the main page otherwise.
  * `directLinkId`: it carries that direct link's invitation, and lets into the hub (Spec 8).
  */
 export async function createSignInUrl(

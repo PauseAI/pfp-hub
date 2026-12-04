@@ -274,31 +274,61 @@ async function main() {
 
   const landing = await (await get(link)).text()
   check(
-    'the landing page offers the button, which says that the application follows',
-    landing.includes('smoke@example.com') &&
-      landing.includes('$ACTION_ID_') &&
-      /data-testid="sign-in"[^>]*>Apply now</.test(landing),
+    'the link opens the application itself, signed out: nothing there needs a session',
+    landing.includes('Apply to join') &&
+      landing.includes('data-testid="application"') &&
+      landing.includes('name="token"') &&
+      !landing.includes('data-testid="sign-out"') &&
+      !landing.includes('data-testid="delete-account"') &&
+      !landing.includes('data-testid="feedback-button"'),
   )
   check(
     'opening the link has not used it',
-    (await (await get(link)).text()).includes('$ACTION_ID_'),
+    (await (await get(link)).text()).includes('data-testid="application"'),
   )
 
-  const foreign = await post(link, formOf(landing), { origin: 'https://evil.example' })
+  /** The application in `html` as the browser sends it, answered but for a tag to help with. */
+  const answered = (html) => {
+    const application = formOf(html, 'application')
+    application.set('about', 'I am the smoke test.')
+    application.set('why', 'So that the hub works.')
+    application.set('experience', 'Every deploy.')
+    application.set('other', 'Testing.')
+    application.set('hours', 'from_1_to_2')
+    application.set('event', 'yes')
+    application.set('which-event', 'The last deploy')
+    application.append('heard', 'news')
+    application.append('heard', 'other')
+    application.set('heard-other', 'A deploy log')
+    application.set('commitment', 'on')
+    // The volunteer agreement, signed with the application (rule 66).
+    application.set('agree', 'on')
+    application.set('adult', 'on')
+    application.set('signature', 'Smoke T. Test')
+    application.delete('interests')
+    return application
+  }
+
+  const foreign = await post(link, answered(landing), { origin: 'https://evil.example' })
   check(
     'a post from another site is refused',
     foreign.status >= 400 && foreign.headers.getSetCookie().length === 0,
   )
 
-  const redeemed = await post(link, formOf(landing))
-  const cookie = redeemed.headers
+  // Apply, without a tag: it comes back, at /apply (below).
+  const untagged = await post(link, answered(landing))
+  const backTo = untagged.headers.get('location') ?? ''
+  const cookie = untagged.headers
     .getSetCookie()
     .map((line) => line.split(';')[0])
     .join('; ')
-  const attributes = redeemed.headers.getSetCookie().join().toLowerCase()
+  const attributes = untagged.headers.getSetCookie().join().toLowerCase()
   check(
-    'the button signs in and goes to the hub',
-    redeemed.status === 303 && redeemed.headers.get('location') === '/',
+    'Apply sends the answers with the link, which only then is used up and signs in',
+    untagged.status === 303 &&
+      backTo.startsWith('/apply?') &&
+      (await (await get(link)).text()).includes('This link has already been used.'),
+    backTo,
   )
   check(
     'the session is an httpOnly cookie for 90 days',
@@ -313,6 +343,20 @@ async function main() {
     const response = await get(path, { cookie })
     return { status: response.status, html: (await response.text()).replaceAll('<!-- -->', '') }
   }
+
+  const cameBack = (await page(backTo)).html
+  check(
+    'an application without a tag comes back, signed in, and what was typed is kept, the box to commit and the signature too',
+    backTo.startsWith('/apply?error=1&committed=1&kept=') &&
+      sql(
+        "select standing, about, agreement_version from users where email = 'smoke@example.com'",
+      ) === 'signed_up|I am the smoke test.|' &&
+      cameBack.includes('I am the smoke test.') &&
+      /<input[^>]*name="commitment"[^>]*checked/.test(cameBack) &&
+      /<input[^>]*name="agree"[^>]*checked/.test(cameBack) &&
+      cameBack.includes('value="Smoke T. Test"'),
+    backTo,
+  )
 
   const cookieOf = (response) =>
     response.headers
@@ -369,40 +413,7 @@ async function main() {
       `${answer.status} ${answer.headers.get('location')}`,
     )
   }
-  // As the browser sends the form: its radio buttons and boxes are picked below.
-  const application = formOf(apply.html, 'application')
-  application.set('about', 'I am the smoke test.')
-  application.set('why', 'So that the hub works.')
-  application.set('experience', 'Every deploy.')
-  application.set('other', 'Testing.')
-  application.set('hours', 'from_1_to_2')
-  application.set('event', 'yes')
-  application.set('which-event', 'The last deploy')
-  application.append('heard', 'news')
-  application.append('heard', 'other')
-  application.set('heard-other', 'A deploy log')
-  application.set('commitment', 'on')
-  // The volunteer agreement, signed with the application (rule 66).
-  application.set('agree', 'on')
-  application.set('adult', 'on')
-  application.set('signature', 'Smoke T. Test')
-  application.delete('interests')
-  const untagged = await post('/apply', application, { cookie })
-  const backTo = untagged.headers.get('location') ?? ''
-  const cameBack = (await page(backTo)).html
-  check(
-    'an application without a tag comes back, and what was typed is kept, the box to commit and the signature too',
-    untagged.status === 303 &&
-      backTo.startsWith('/apply?error=1&committed=1&kept=') &&
-      sql(
-        "select standing, about, agreement_version from users where email = 'smoke@example.com'",
-      ) === 'signed_up|I am the smoke test.|' &&
-      cameBack.includes('I am the smoke test.') &&
-      /<input[^>]*name="commitment"[^>]*checked/.test(cameBack) &&
-      /<input[^>]*name="agree"[^>]*checked/.test(cameBack) &&
-      cameBack.includes('value="Smoke T. Test"'),
-    backTo,
-  )
+  const application = answered(apply.html)
   application.set('interests', 'writing')
   const applied = await post('/apply', application, { cookie })
   check(
@@ -927,16 +938,22 @@ async function main() {
     return `/sign-in/link?token=${token}&next=${encodeURIComponent(next)}`
   }
   const stepLink = linkFor('second@example.com', '/projects/social-media/1')
-  const arrived = await post(stepLink, formOf(await (await get(stepLink)).text()))
+  check(
+    'a link that was sent for from a page behind acceptance opens the application to whoever has only signed up',
+    (await (await get(stepLink)).text()).includes('data-testid="application"'),
+  )
+  // Their account's deletion is no such page: its link has the button that signs in.
+  const deleteLink = linkFor('second@example.com', '/me/delete')
+  const arrived = await post(deleteLink, formOf(await (await get(deleteLink)).text()))
   const second = cookieOf(arrived)
   check(
     'the button of a link that was sent for from a page goes on to that page',
-    arrived.status === 303 && arrived.headers.get('location') === '/projects/social-media/1',
+    arrived.status === 303 && arrived.headers.get('location') === '/me/delete',
     arrived.headers.get('location'),
   )
   const held = await get('/projects/social-media/1', { cookie: second })
   check(
-    'which is closed to whoever has only signed up: the application comes first',
+    'a page behind acceptance is closed to whoever has only signed up: the application comes first',
     held.status === 307 && held.headers.get('location') === '/apply',
     held.headers.get('location'),
   )

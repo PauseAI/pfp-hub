@@ -5,13 +5,15 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { signAgreement } from '@/data/agreement'
 import { applyToHub, requestMembership } from '@/data/hub'
+import { getPerson, type Person } from '@/data/people'
 import { updateOwnProfile } from '@/data/profiles'
 import { inHub } from '@/data/rules'
 import { readSignature } from '@/lib/agreement'
+import { auth } from '@/lib/auth'
 import { tellAdminsOfRequest } from '@/lib/hub'
 import { keep, sendBack } from '@/lib/kept'
 import { hasAnswers, hasProfile, readAnswers, readApplication } from '@/lib/profile'
-import { requireInHub, requirePerson } from '@/lib/session'
+import { requireInHub, requirePerson, sessionHeaders } from '@/lib/session'
 
 /**
  * Apply, of the application to join the hub (Spec 7; P 11), and Save, of the same questions
@@ -24,7 +26,31 @@ import { requireInHub, requirePerson } from '@/lib/session'
  * waits from here on, and the admins are told after the response.
  */
 export async function sendAnswers(formData: FormData): Promise<void> {
-  const person = await requirePerson()
+  await answer(await requirePerson(), formData)
+}
+
+/**
+ * Apply, of the application on the landing of a link that leads to it (app/sign-in/link): the
+ * answers come with the link's token, which only now is used up and opens the session, so that
+ * a mail scanner that opens the link uses up nothing (the vault's item "open the hub
+ * application straight from the emailed link"). From there on as `sendAnswers`: a form that
+ * comes back does so at `/apply`, signed in. A link used up or expired in the meantime leads
+ * back to its landing, which says so and offers a fresh one.
+ */
+export async function applyByLink(formData: FormData): Promise<void> {
+  const token = String(formData.get('token') ?? '')
+  const { userId } = await auth().api.redeemSignInLink({
+    body: { token },
+    headers: await sessionHeaders(),
+  })
+  // Whom the link signed in: the request's cookie may still hold somebody else's session.
+  const person = userId ? await getPerson(userId) : null
+  if (!person) redirect(`/sign-in/link?token=${encodeURIComponent(token)}`)
+  await answer(person, formData)
+}
+
+/** Apply or Save as `person`: not exported, so that no browser names whose answers they are. */
+async function answer(person: Person, formData: FormData): Promise<void> {
   // Whoever has applied or is invited has no form here: `/` leads them on.
   if (person.standing !== 'signed_up' && !inHub(person)) redirect('/')
   const answers = readAnswers(formData)

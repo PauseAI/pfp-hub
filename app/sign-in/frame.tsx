@@ -4,23 +4,12 @@ import { button, ExternalMark, PageHead, textLink } from '@/components/ui'
 import { JOIN_URL } from '@/lib/links'
 import { requestLink } from './actions'
 
-/**
- * The frame of the pages a signed-out visitor sees: the hub's, without a person. `title` is a
- * sign-in link's where its button leads to the application ("Apply to join").
- */
-export function SignInFrame({
-  title = 'Sign in',
-  notice,
-  children,
-}: {
-  title?: string
-  notice?: ReactNode
-  children: ReactNode
-}) {
+/** The frame of the pages a signed-out visitor sees: the hub's, without a person. */
+export function SignInFrame({ notice, children }: { notice?: ReactNode; children: ReactNode }) {
   return (
     <HubFrame person={null}>
       <div className="mx-auto max-w-sm sm:pt-8">
-        <PageHead title={title} />
+        <PageHead title="Sign in" />
         {notice && (
           <p role="status" className="font-bold text-red">
             {notice}
