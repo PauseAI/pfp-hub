@@ -26,7 +26,7 @@ import { save, takeDown } from './actions'
 // top bar of every page, while it is current, for what everyone should see wherever they are in
 // the hub. Post makes it current and takes the current ones down, unless the box below keeps them
 // up beside it (several at once; Simon, 2026-12-04). Take down, of a current one, makes it past.
-// From "New announcement" on the list of announcements, which "Add to the hub" leads to, and from
+// From "New announcement" on the list of announcements, which "Announcements" on Projects leads to, and from
 // Edit on a current one's line, its bar and its page. A form that was not saved comes back as it
 // was sent (`?kept=`, lib/kept.ts).
 const TEXTS = { title: 'Title', body: 'Instructions' }

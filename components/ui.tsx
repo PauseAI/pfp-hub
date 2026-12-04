@@ -527,7 +527,7 @@ export function HiddenBadge({ hidden }: { hidden: boolean }) {
 }
 
 /**
- * What admins find in no list of Projects, in ink: the quests nobody joins on "Add to the hub".
+ * What admins find in no list of Projects, in ink: the quests nobody joins on "Advanced".
  * Each row is a `ManageRow`.
  */
 export function ManageRows({ children }: { children: ReactNode }) {
