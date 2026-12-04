@@ -59,3 +59,21 @@ export function createMembership(
     data: { userId, groupId, status, applicationText, createdAt },
   })
 }
+
+/** A task's people, as a task is created with them: `{ people: given(…) }`. */
+export const given = (...userIds: string[]) => ({
+  create: userIds.map((userId, place) => ({
+    userId,
+    createdAt: secondsAgo(userIds.length - place),
+  })),
+})
+
+/** The ids of a task's people, in the order they got it (rule 36). */
+export async function peopleOf(taskId: string): Promise<string[]> {
+  const rows = await prisma.taskPerson.findMany({
+    where: { taskId },
+    orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
+    select: { userId: true },
+  })
+  return rows.map(({ userId }) => userId)
+}

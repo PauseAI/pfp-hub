@@ -18,7 +18,15 @@ import {
   type TaskContent,
 } from '@/lib/manage'
 import { nameTooLong } from '@/lib/text'
-import { HOLDS, moved, roleOrder, stepOrder, taskOrder, taskStepOrder } from './groups'
+import {
+  HOLDS,
+  moved,
+  roleOrder,
+  stepOrder,
+  taskOrder,
+  taskPeopleOrder,
+  taskStepOrder,
+} from './groups'
 import { admit, decide, type Decision } from './memberships'
 import { noteDone } from './messages'
 import type { Person } from './people'
@@ -91,7 +99,8 @@ const managedFields = {
       body: true,
       done: true,
       result: true,
-      assigneeId: true,
+      peopleNeeded: true,
+      people: { orderBy: taskPeopleOrder, select: { user: { select: { id: true, name: true } } } },
       due: true,
       steps: { orderBy: taskStepOrder, select: { title: true } },
     },
@@ -125,8 +134,17 @@ export type ManagedGroup = Omit<
   listing: boolean
   /** Each with an event's day as a day, and whether it has passed (lib/days.ts). */
   steps: (Omit<ManagedStep, 'day'> & { day: string | null; past: boolean })[]
-  /** Each with its due date as a day, and its steps as its form has them, one to a line. */
-  tasks: (Omit<ManagedTask, 'due' | 'steps'> & { due: string | null; steps: string })[]
+  /**
+   * Each with its due date as a day, its steps as its form has them, one to a line, its people
+   * in the order they got it, by name (rule 6), also who has left the project since and keeps a
+   * task they did (rule 38), and how many people it needs (rule 45).
+   */
+  tasks: (Omit<ManagedTask, 'due' | 'steps' | 'people' | 'peopleNeeded'> & {
+    due: string | null
+    steps: string
+    people: { id: string; name: string }[]
+    needed: number
+  })[]
   /**
    * A team's roles, by name, each with who holds it, as its form has them (`holdersOf`); none
    * for a local community's member, who does not manage it (rule 53).
@@ -185,6 +203,7 @@ export async function getManaged(
   const manages = canManage(person, group)
   const today = hubToday()
   const inIt = isAdmin(person) ? await inGroup(managed.id) : null
+  const named = await namesFor(person)
   return {
     ...managed,
     manages,
@@ -194,10 +213,12 @@ export async function getManaged(
       const shown = { ...step, day: dayOfDate(step.day) }
       return { ...shown, past: hasPassed(shown, today) }
     }),
-    tasks: tasks.map((task) => ({
+    tasks: tasks.map(({ people, peopleNeeded, ...task }) => ({
       ...task,
       due: dayOfDate(task.due),
       steps: task.steps.map(({ title }) => title).join('\n'),
+      people: people.map(({ user }) => ({ id: user.id, name: named(user) })),
+      needed: peopleNeeded,
     })),
     roles: manages
       ? roles.map(({ holders, ...role }) => ({
@@ -221,7 +242,7 @@ async function inGroup(groupId: string): Promise<InIt> {
       where: { groupId, status: { in: ['member', 'pending'] } },
       _count: true,
     }),
-    prisma.task.count({ where: { groupId, assigneeId: { not: null } } }),
+    prisma.task.count({ where: { groupId, people: { some: {} } } }),
   ])
   const counted = (status: string) => memberships.find((row) => row.status === status)?._count ?? 0
   return { members: counted('member'), applications: counted('pending'), tasks }
@@ -353,7 +374,8 @@ function stepFields<Step extends Partial<StepContent>>(step: Step) {
   }
 }
 
-const isCode = (error: unknown, code: string) =>
+/** A refusal of the database's, by Prisma's code: P2003 a key that has gone, P2025 a row. */
+export const isCode = (error: unknown, code: string) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === code
 
 /**
@@ -463,12 +485,16 @@ const managedCollab = (person: Person) =>
 const managedTask = (person: Person, taskId: string) =>
   ({ id: taskId, group: managedCollab(person) }) satisfies Prisma.TaskWhereInput
 
-/** Whether these are both a member of the group, or `userId` is nobody. */
-async function isMemberOf(groupId: string, userId: string | null | undefined): Promise<boolean> {
-  if (!userId) return true
-  const count = await prisma.membership.count({ where: { groupId, userId, status: 'member' } })
-  return count > 0
+/** Whether each of these, no one twice, is a member of the group. */
+async function areMembersOf(groupId: string, userIds: readonly string[]): Promise<boolean> {
+  const count = await prisma.membership.count({
+    where: { groupId, userId: { in: [...userIds] }, status: 'member' },
+  })
+  return count === userIds.length
 }
+
+// Whom a role or a task is given, as its row: a role's team is the membership's.
+const holding = (userId: string) => ({ userId })
 
 /** A task's steps, one to a line (`readTaskSteps` in lib/manage.ts), each with its place, from 1. */
 const stepRows = (steps: string) =>
@@ -476,10 +502,11 @@ const stepRows = (steps: string) =>
 
 /**
  * Rule 45: whoever manages a collab that runs adds a task to it, as the last, with its how-to,
- * open or given to one of its members, with its steps, none ticked, and its due date. One that
- * is the last one over again, within a minute, is the same Save sent twice and adds nothing.
- * False, changing nothing, for anybody else, for a quest, for a project that has ended, and
- * for somebody who is no member of it.
+ * unclaimed or given to members of it, any number, needing as many people as it is given and
+ * never fewer than it has (1 by default), with its steps, none ticked, and its due date. One
+ * that is the last one over again, within a minute, is the same Save sent twice and adds
+ * nothing. False, changing nothing, for anybody else, for a quest, for a project that has
+ * ended, and for somebody who is no member of it.
  */
 export async function addTask(
   person: Person,
@@ -487,16 +514,17 @@ export async function addTask(
   {
     title,
     body,
-    assigneeId,
+    people = [],
+    needed = 1,
     steps = '',
     due = null,
-  }: Pick<TaskContent, 'title' | 'body' | 'assigneeId'> & Partial<TaskContent>,
+  }: Pick<TaskContent, 'title' | 'body'> & Partial<TaskContent>,
 ): Promise<boolean> {
   const group = await prisma.group.findFirst({
     where: { id: groupId, ...managedCollab(person) },
     select: { tasks: { orderBy: [{ position: 'desc' }, { id: 'desc' }], take: 1 } },
   })
-  if (!group || !(await isMemberOf(groupId, assigneeId))) return false
+  if (!group || !(await areMembersOf(groupId, people))) return false
   const last = group.tasks.at(0)
   const again = last?.title === title && last.createdAt.getTime() > Date.now() - 60_000
   if (again) return true
@@ -506,7 +534,8 @@ export async function addTask(
         groupId,
         title,
         body,
-        assigneeId,
+        people: { create: people.map(holding) },
+        peopleNeeded: Math.max(needed, people.length),
         due: dateOfDay(due),
         position: (last?.position ?? 0) + 1,
         steps: { create: stepRows(steps) },
@@ -529,6 +558,8 @@ async function managedTaskPlace(person: Person, taskId: string) {
     where: managedTask(person, taskId),
     select: {
       done: true,
+      peopleNeeded: true,
+      people: { select: { userId: true } },
       steps: { orderBy: taskStepOrder, select: { id: true, title: true } },
       group: {
         select: { ...PLACE, id: true, tasks: { orderBy: taskOrder, select: { id: true } } },
@@ -539,7 +570,9 @@ async function managedTaskPlace(person: Person, taskId: string) {
   const { tasks, id, ...group } = task.group
   const ids = tasks.map((one) => one.id)
   const number = ids.indexOf(taskId) + 1
-  return { group, groupId: id, ids, number, steps: task.steps, done: task.done }
+  const { steps, done, peopleNeeded: needed } = task
+  const people = task.people.map(({ userId }) => userId)
+  return { group, groupId: id, ids, number, steps, done, needed, people }
 }
 
 /**
@@ -564,26 +597,36 @@ function stepsAfter(old: { id: string; title: string }[], steps: string) {
 
 /**
  * Rule 45: whoever manages a collab that runs changes a task: its title, its how-to, whose it
- * is (one of the project's members; null: open), whether it is done, where its result is
- * (done needs none from them), its steps (`stepsAfter`) and its due date, of them what it is
- * given. Returns where the task is (its collab, and its number among its tasks); null,
- * changing nothing, for anybody else, in a project that has ended, and for somebody who is no
- * member of it.
+ * is (members of the project, any number, who keep the place they had, and who has it already,
+ * a member or not, as a task they did stays theirs once they left: rule 38; none: unclaimed),
+ * how many people it needs, never fewer than it has (more people given than it needs raise
+ * it), whether it is done, where its result is (done needs none from them), its steps
+ * (`stepsAfter`) and its due date, of them what it is given. Returns where the task is (its
+ * collab, and its number among its tasks); null, changing nothing, for anybody else, in a
+ * project that has ended, and for somebody it is given to who is no member of it.
  */
 export async function updateTask(
   person: Person,
   taskId: string,
-  { title, body, assigneeId, done, result, steps, due }: Partial<TaskContent>,
+  { title, body, people, needed, done, result, steps, due }: Partial<TaskContent>,
 ): Promise<(GroupPlace & { number: number }) | null> {
   const found = await managedTaskPlace(person, taskId)
-  if (!found || !(await isMemberOf(found.groupId, assigneeId))) return null
+  const added = people?.filter((id) => !found?.people.includes(id)) ?? []
+  if (!found || !(await areMembersOf(found.groupId, added))) return null
+  const changesPeople = people !== undefined || needed !== undefined
   try {
     await prisma.task.update({
       where: managedTask(person, taskId),
       data: {
         title,
         body,
-        assigneeId,
+        people: people && {
+          deleteMany: { userId: { notIn: people } },
+          createMany: { data: people.map(holding), skipDuplicates: true },
+        },
+        peopleNeeded: changesPeople
+          ? Math.max(needed ?? found.needed, (people ?? found.people).length)
+          : undefined,
         done,
         result,
         due: dateOf(due),
@@ -591,11 +634,13 @@ export async function updateTask(
       },
     })
   } catch (error) {
-    // P2025: the task, or the person's right to change it, has gone in the meantime.
-    if (isCode(error, 'P2025')) return null
+    // P2025: the task, or the person's right to change it, has gone in the meantime; P2003:
+    // somebody it was given to.
+    if (isCode(error, 'P2025') || isCode(error, 'P2003')) return null
     throw error
   }
-  // The hub's line in its project's channel, where it went from open to done (messaging's M 11).
+  // The hub's line in its project's channel, where it went from not done to done (messaging's
+  // M 11).
   if (done === true && !found.done) await noteDone(person, taskId)
   return { ...found.group, number: found.number }
 }
@@ -636,17 +681,6 @@ const managedTeam = (person: Person) =>
   ({ kind: { in: [...TEAMS] }, AND: [managedBy(person)] }) satisfies Prisma.GroupWhereInput
 const managedRole = (person: Person, roleId: string) =>
   ({ id: roleId, group: managedTeam(person) }) satisfies Prisma.RoleWhereInput
-
-/** Whether each of these, no one twice, is a member of the group. */
-async function areMembersOf(groupId: string, userIds: readonly string[]): Promise<boolean> {
-  const count = await prisma.membership.count({
-    where: { groupId, userId: { in: [...userIds] }, status: 'member' },
-  })
-  return count === userIds.length
-}
-
-// A holder's row as a role is given it: the role's team is the membership's.
-const holding = (userId: string) => ({ userId })
 
 /**
  * Rule 53: whoever manages a team adds a role to it: its name and its text, open or given to

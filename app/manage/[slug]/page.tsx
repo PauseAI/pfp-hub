@@ -33,11 +33,11 @@ import { addsTo, listApplications, listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
 import {
   dayOf,
-  dueLabel,
   eventDayLabel,
   firstNameOf,
   minutesLabel,
   removalLabel,
+  taskFactsLabel,
 } from '@/lib/format'
 import { keptFor, type Kept } from '@/lib/kept'
 import { hasLead, hasSteps, isProject, isTeam, listedByApplication } from '@/lib/kinds'
@@ -281,7 +281,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
 
         {hasSteps(group.kind) && <Steps group={group} />}
         {reports && reports.length > 0 && <Reports reports={reports} />}
-        {tasks && <Tasks tasks={tasks} members={members ?? []} template={group.template} />}
+        {tasks && <Tasks tasks={tasks} template={group.template} />}
         {resourcesBelow && <ResourcesBlock group={group} kept={keptContent} />}
 
         {ends && (
@@ -514,22 +514,14 @@ function Move({
 type Member = NonNullable<Awaited<ReturnType<typeof listMembers>>>[number]
 
 /**
- * A collab's tasks as a list (Spec 14.1; rule 45), each with whose it is, and whether it is
- * done or else the day it is due; a template's with its number alone, as a quest's steps,
+ * A collab's tasks as a list (Spec 14.1; rule 45), each with whose it is, how many more people
+ * it needs, and whether it is done or else the day it is due; a template's with its number
+ * alone, as a quest's steps,
  * whom nobody is on (since 2026-11-28): each line opens the task's form; the arrows move it
  * (since 2026-11-28, the vault's project ",get protest project template live on the hub",
  * Spec 22); below, a new one. Buttons of Manage's form, which save it first.
  */
-function Tasks({
-  tasks,
-  members,
-  template,
-}: {
-  tasks: ManagedGroup['tasks']
-  members: Member[]
-  template: boolean
-}) {
-  const nameOf = (id: string | null) => members.find((member) => member.id === id)?.name
+function Tasks({ tasks, template }: { tasks: ManagedGroup['tasks']; template: boolean }) {
   const last = tasks.length - 1
   return (
     <Block title="Tasks" id="tasks" testId="manage-tasks">
@@ -562,8 +554,7 @@ function Tasks({
                 </button>
                 {!template && (
                   <span className="block text-sm text-muted" data-testid="task-facts">
-                    {nameOf(task.assigneeId) ?? 'Open'}
-                    {task.done ? ' · Done' : task.due && ` · ${dueLabel(task.due)}`}
+                    {taskFactsLabel(task)}
                   </span>
                 )}
               </div>

@@ -209,6 +209,47 @@ export function dueLabel(day: string): string {
 }
 
 /**
+ * Who has a task, as its facts say it (rule 36): its people's names in the order they got it,
+ * "You" for the reader (`you`); "Unclaimed" where it has nobody, as "Open" read like a call to
+ * open it (the vault's item "let several people claim one hub task and replace Open with a
+ * Claim button").
+ */
+export function whoHasLabel(people: { name: string; you?: boolean }[]): string {
+  return people.map((one) => (one.you ? 'You' : one.name)).join(', ') || 'Unclaimed'
+}
+
+/**
+ * How many more people a task that is not done needs, beside who has it (rule 45): "needs 2
+ * more", or "needs 3 people" where nobody has it yet. Null where it has the people it needs,
+ * and where it needs one and has nobody, which "Unclaimed" says.
+ */
+export function neededLabel(people: number, needed: number): string | null {
+  if (people >= needed || (people === 0 && needed === 1)) return null
+  return people === 0 ? `needs ${needed} people` : `needs ${needed - people} more`
+}
+
+/**
+ * A task's facts below its title in a list (rule 31): who has it, how many more people it
+ * needs, and "Done" or else the day it is due; of a task that is done and nobody's, "Done"
+ * alone: "Jane D., You · needs 1 more · Due Thu, Dec 3".
+ */
+export function taskFactsLabel(task: {
+  people: { name: string; you?: boolean }[]
+  needed: number
+  done: boolean
+  due: string | null
+}): string {
+  const { people, needed, done, due } = task
+  return [
+    done && people.length === 0 ? null : whoHasLabel(people),
+    done ? 'Done' : neededLabel(people.length, needed),
+    !done && due && dueLabel(due),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/**
  * When someone was last in the hub, from the hub's day of their last visit (Spec 16): "Active
  * today", "Active yesterday", "Active 3 days ago", "Active 2 weeks ago", "Active 3 months ago".
  */

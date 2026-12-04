@@ -163,9 +163,10 @@ import type { Person } from './people'
  * 26. A trial member whose month is over, 30 days after they got in, asks to become a member.
  *     Admins alone decide it: Accept makes a member, Decline leaves a trial member, who may
  *     ask again.
- * 27. Admins alone take a person out of the hub: their memberships and applications end, their
- *     open tasks are open again, and they are signed up again, on record as rejected. Not an
- *     admin, and not who leads a group, which someone else leads first.
+ * 27. Admins alone take a person out of the hub: their memberships and applications end, they
+ *     give back their place on each of their tasks that is not done (36), and they are signed
+ *     up again, on record as rejected. Not an admin, and not who leads a group, which someone
+ *     else leads first.
  * 28. What a rejected applicant wrote, their answers and what they wrote applying to a project
  *     or a team, is deleted 30 days after the rejection, with its record, unless they have
  *     applied again or got in since.
@@ -199,7 +200,8 @@ import type { Person } from './people'
  *     community shows to whoever is in one, once it has steps: they are in it as everyone is
  *     in Get started (7), and nobody else sees it.
  * 31. Whoever opens a project reads all of it: its steps and its tasks, each with its how-to,
- *     whose each task is, its steps, ticked or not, and the day it is due (since 2026-11-28),
+ *     whose each task is and how many people it needs (since 2026-12-04), its steps, ticked or
+ *     not, and the day it is due (since 2026-11-28),
  *     a collab's members (whatever 7 says of a project anybody joins), and those of a quest's
  *     who are in the hub, to whoever has messaging (62), its resources. Its
  *     instructions, where each task's result is (36), its Discord channel and, of a team's
@@ -215,29 +217,33 @@ import type { Person } from './people'
  *     since 2026-11-30, before which its creator picked one click or application), on its
  *     own or as a project of a team they are a member of and may see, from nothing or from a
  *     template that shows to them (30), whose kind, time, resources and steps or tasks, with
- *     their how-tos, it copies, a task with its steps, none ticked, and no due date (since
- *     2026-11-28). They are its creator and a member, and it is unlisted. It is no template,
- *     from a template neither (47).
+ *     their how-tos, it copies, a task with its steps, none ticked, how many people it needs
+ *     (since 2026-12-04) and no due date (since 2026-11-28). They are its creator and a
+ *     member, and it is unlisted. It is no template, from a template neither (47).
  * 34. The creator of a project outside a team asks to list it for everyone, when creating it
  *     or later (in its Manage, since 2026-11-29), and again after a refusal: the request waits
  *     for the admins.
  * 35. Whoever manages a project ends it, as done or cancelled: it is a past project, takes
  *     nobody, and nothing of it is deleted. Not a quest nobody joins, and not a template.
  *     They reopen one that has ended: it runs again, with all it had.
- * 36. A member of a collab takes a task that is open; whoever has a task marks it done, saying
- *     where its result is (since 2026-11-28), or not done again, while they are in the project,
- *     and gives it back while it is not done, which opens it again (since 2026-11-28). Whoever
- *     has a task ticks its steps and unticks them while they are in the project, and so does
- *     whoever manages it (45); ticking marks nothing done (since 2026-11-28). Nobody takes a
- *     task another has, and no task changes in a project that has ended.
+ * 36. A member of a collab claims a task that is not done while it has fewer people than it
+ *     needs: they are among its people, who are equals (since 2026-12-04; before, a task was one
+ *     person's). Whoever has a task marks it done, for all its people, saying where its result
+ *     is (since 2026-11-28), or not done again, while they are in the project, and gives their
+ *     own place on it back while it is not done, which it then needs again (since 2026-11-28).
+ *     Whoever has a task ticks its steps and unticks them while they are in the project, and so
+ *     does whoever manages it (45); ticking marks nothing done (since 2026-11-28). Nobody claims
+ *     a task that is theirs or has the people it needs, and no task changes in a project that
+ *     has ended.
  * 37. A step that asks for a report is marked done with one, which is saved with the done
  *     mark and is the person's own to read. A step whose action is "Connect Discord" is done
  *     for whoever has connected. An event is done no more once its day has passed
  *     (lib/days.ts, `hasPassed`), but a workshop, an event with its recording, which is done
  *     after its day too.
- * 38. When a membership ends (19, 21), the open tasks of whoever left are open again, and the
- *     tasks they had done stay theirs, as they are (36); with a team's, also their memberships
- *     and applications in the team's projects (32), and the roles they hold in it (53).
+ * 38. When a membership ends (19, 21), whoever left gives back their place on each of their
+ *     tasks there that is not done, and the tasks they had done stay theirs, as they are (36);
+ *     with a team's, also their memberships and applications in the team's projects (32), and
+ *     the roles they hold in it (53).
  *
  * Teams (data/teams.ts; Spec 12, 14 and 15, P 17 to 19), tested in teams.test.ts:
  *
@@ -266,16 +272,17 @@ import type { Person } from './people'
  *
  * 44. Whoever manages a team makes a trial team member a team member (41). Nobody else does.
  * 45. Whoever manages a collab changes its tasks while it runs: adds one, changes its title
- *     and its how-to, gives it to a member of the project or opens it again, marks it done or
+ *     and its how-to, gives it to members of the project, any number, or to nobody, sets how
+ *     many people it needs, never fewer than it has (since 2026-12-04), marks it done or
  *     not done, changes where its result is (done needs none from them), writes its steps and
  *     ticks them, sets the day it is due, moves it up and down among the tasks (since
- *     2026-11-28), and removes it. A member still takes an open task and marks their own (36).
+ *     2026-11-28), and removes it. A member still claims a task and marks their own (36).
  * 46. Whoever manages a quest reads the reports its steps got, each with who sent it. Nobody
  *     else reads another's report (37).
  * 47. Admins alone list a project for everyone and unlist it, give it its place among the
  *     recommended ones, and make it a template: never a team's project listed, none of these
  *     for a quest nobody joins, and no template of a project that somebody has a part in: a
- *     member, an application that waits, a task that somebody has, open or done (30; since
+ *     member, an application that waits, a task that somebody has, done or not (30; since
  *     2026-11-29, when, that morning, making one ended its memberships and applications). Its
  *     Manage then says so, with how many, and nothing of what an admin set there is taken.
  *     A template they neither list nor recommend: what it had of both stays, and counts again

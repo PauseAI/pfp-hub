@@ -142,7 +142,7 @@ export async function deleteAccounts(typed: string[]): Promise<string[]> {
         where: { userId: { notIn: ids } },
         select: { user: { select: { name: true } } },
       },
-      tasks: { where: { assigneeId: { notIn: ids } }, select: { id: true } },
+      tasks: { where: { people: { some: { userId: { notIn: ids } } } }, select: { id: true } },
     },
   })
   const shared = projects.filter(({ memberships, tasks }) => memberships.length + tasks.length > 0)

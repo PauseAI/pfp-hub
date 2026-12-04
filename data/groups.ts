@@ -76,6 +76,12 @@ export const taskStepOrder = [
   { id: 'asc' },
 ] satisfies Prisma.TaskStepOrderByWithRelationInput[]
 
+/** A task's people in the order they got it (rule 36), wherever they are listed. */
+export const taskPeopleOrder = [
+  { createdAt: 'asc' },
+  { userId: 'asc' },
+] satisfies Prisma.TaskPersonOrderByWithRelationInput[]
+
 /** A team's roles by name, wherever they are listed (rule 53): nothing reorders them. */
 export const roleOrder = [
   { name: 'asc' },

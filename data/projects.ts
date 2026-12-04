@@ -10,9 +10,10 @@ import {
   stepOrder,
   stepState,
   taskOrder,
+  taskPeopleOrder,
   taskStepOrder,
 } from './groups'
-import { createAtFreeAddress, PLACE, type GroupPlace } from './manage'
+import { createAtFreeAddress, isCode, PLACE, type GroupPlace } from './manage'
 import { noteDone } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -59,8 +60,8 @@ const cardFields = {
   hidden: true,
 } satisfies Prisma.GroupSelect
 
-// Rule 2: the person's own part in a project: their membership, their open tasks, their
-// progress on its steps; and whether it waits to be listed (rule 34).
+// Rule 2: the person's own part in a project: their membership, their tasks that are not
+// done, their progress on its steps; and whether it waits to be listed (rule 34).
 const ownPart = (person: Person) =>
   ({
     memberships: { where: { userId: person.id }, select: { status: true } },
@@ -69,7 +70,7 @@ const ownPart = (person: Person) =>
 
 const ownTasks = (person: Person) =>
   ({
-    where: { assigneeId: person.id, done: false },
+    where: { people: { some: { userId: person.id } }, done: false },
     orderBy: taskOrder,
     select: { title: true },
   }) satisfies Prisma.Group$tasksArgs
@@ -134,7 +135,7 @@ export async function listProjects(person: Person): Promise<ProjectLists> {
     { memberships: { some: { userId: person.id, status: { in: ['pending', 'member'] } } } },
     { creatorId: person.id },
     { leadId: person.id },
-    { tasks: { some: { assigneeId: person.id, done: false } } },
+    { tasks: { some: { people: { some: { userId: person.id } }, done: false } } },
     FOR_EVERYONE,
     ...(enrolled ? [FOR_COMMUNITIES] : []),
   ]
@@ -269,7 +270,11 @@ const pageFields = (person: Person) =>
         result: true,
         due: true,
         steps: { orderBy: taskStepOrder, select: { id: true, title: true, done: true } },
-        assignee: { select: { id: true, name: true } },
+        peopleNeeded: true,
+        people: {
+          orderBy: taskPeopleOrder,
+          select: { user: { select: { id: true, name: true } } },
+        },
       },
     },
   }) satisfies Prisma.GroupSelect
@@ -308,9 +313,20 @@ export type ProjectTask = {
    * project (`tickTaskStep`).
    */
   steps: { id: string; title: string; done: boolean }[]
-  /** Whose it is; null: open. */
-  assignee: { id: string; name: string } | null
+  /**
+   * Whose it is: its people, in the order they got it (rule 36), `you` the person's own place;
+   * none: it is unclaimed.
+   */
+  people: { id: string; name: string; you: boolean }[]
+  /** How many people it needs (rule 45): members claim it while it has fewer. */
+  needed: number
+  /** The person is one of its people. */
   mine: boolean
+  /**
+   * The person may claim it (rule 36): they are a member of the project, which runs and is no
+   * template, and it is not done, not theirs, and has fewer people than it needs.
+   */
+  claims: boolean
 }
 
 export type ProjectPage = Omit<ProjectCard, 'steps'> &
@@ -392,8 +408,8 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
     const upcoming = step.isEvent && step.day !== null && step.day >= today
     return { ...step, upcoming, report: row.progress[0]?.report ?? null }
   })
-  const isMine = (task: { assignee: { id: string } | null }) =>
-    !template && task.assignee?.id === person.id
+  const isMine = (task: { people: { user: { id: string } }[] }) =>
+    !template && task.people.some(({ user }) => user.id === person.id)
   const own = tasks.filter((task) => isMine(task) && !task.done)
   const joined = row.enrolls === null && isMember
   const inTeam = team !== null && team.memberships.length > 0
@@ -435,12 +451,24 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
     listing: requests.length > 0,
     nextEvent: nextEventOf(shown, today),
     steps: shown,
-    tasks: tasks.map(({ result, due, assignee, ...task }) => ({
+    tasks: tasks.map(({ result, due, people, peopleNeeded, ...task }) => ({
       ...task,
-      assignee: assignee && { id: assignee.id, name: named(assignee) },
+      people: people.map(({ user }) => ({
+        id: user.id,
+        name: named(user),
+        you: user.id === person.id,
+      })),
+      needed: peopleNeeded,
       result: isMember || manages ? result : null,
       due: dayOfDate(due),
-      mine: isMine({ assignee }),
+      mine: isMine({ people }),
+      claims:
+        isMember &&
+        !row.ended &&
+        !template &&
+        !task.done &&
+        !isMine({ people }) &&
+        people.length < peopleNeeded,
     })),
     task: own[0]?.title ?? null,
     mine: membership !== null || leadId === person.id || creatorId === person.id || own.length > 0,
@@ -619,6 +647,7 @@ export async function createProject(
               position: true,
               title: true,
               body: true,
+              peopleNeeded: true,
               steps: { orderBy: taskStepOrder, select: { position: true, title: true } },
             },
           },
@@ -914,52 +943,65 @@ async function placeOfTask(taskId: string): Promise<TaskPlace | null> {
 const TASKS_CHANGE = { ended: null, template: false } satisfies Prisma.GroupWhereInput
 
 /**
- * Rule 36: a member of a collab takes a task that is open: it is theirs. Returns where the
- * task is; null, changing nothing, for whoever is no member, for a task that somebody has or
- * that is done, and in a project that has ended or is a template.
+ * Rule 36: a member of a collab claims a task while it has fewer people than it needs: they
+ * are one of its people, after those who got it before them. Returns where the task is; null,
+ * changing nothing, for whoever is no member, for a task that is theirs, that has the people
+ * it needs or that is done, and in a project that has ended or is a template.
  */
 export async function takeTask(person: Person, taskId: string): Promise<TaskPlace | null> {
   if (!inHub(person)) return null
-  const { count } = await prisma.task.updateMany({
-    where: {
-      id: taskId,
-      assigneeId: null,
-      done: false,
-      group: {
-        ...TASKS_CHANGE,
-        memberships: { some: { userId: person.id, status: 'member' } },
-      },
-    },
-    data: { assigneeId: person.id },
-  })
-  return count > 0 ? placeOfTask(taskId) : null
+  try {
+    const taken = await prisma.$transaction(async (tx) => {
+      // One claim of a task at a time: two at once take no more places than it has.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`task people ${taskId}`}))`
+      const task = await tx.task.findFirst({
+        where: {
+          id: taskId,
+          done: false,
+          people: { none: { userId: person.id } },
+          group: {
+            ...TASKS_CHANGE,
+            memberships: { some: { userId: person.id, status: 'member' } },
+          },
+        },
+        select: { peopleNeeded: true, _count: { select: { people: true } } },
+      })
+      if (!task || task._count.people >= task.peopleNeeded) return false
+      await tx.taskPerson.create({ data: { taskId, userId: person.id } })
+      return true
+    })
+    return taken ? placeOfTask(taskId) : null
+  } catch (error) {
+    // P2003: the task has been removed in the meantime.
+    if (isCode(error, 'P2003')) return null
+    throw error
+  }
 }
 
 /**
- * Rule 36: whoever has a task that is not done gives it back: it is open again, for the
- * project's members to take (the vault's project ",get protest project template live on the
- * hub", Spec 11.1). What they wrote of where its result is stays, as Undo keeps it. Returns
- * where the task is; null, changing nothing, for a task that is not the person's, one that is
- * done (whoever manages the project reopens it), and in a project that has ended or is a
- * template.
+ * Rule 36: whoever has a task that is not done gives their place on it back, for the
+ * project's members to claim (the vault's project ",get protest project template live on the
+ * hub", Spec 11.1); its other people keep theirs. What they wrote of where its result is
+ * stays, as Undo keeps it. Returns where the task is; null, changing nothing, for a task that
+ * is not the person's, one that is done (whoever manages the project reopens it), and in a
+ * project that has ended or is a template.
  */
 export async function giveTaskBack(person: Person, taskId: string): Promise<TaskPlace | null> {
   if (!inHub(person)) return null
-  const { count } = await prisma.task.updateMany({
-    where: { id: taskId, assigneeId: person.id, done: false, group: TASKS_CHANGE },
-    data: { assigneeId: null },
+  const { count } = await prisma.taskPerson.deleteMany({
+    where: { taskId, userId: person.id, task: { done: false, group: TASKS_CHANGE } },
   })
   return count > 0 ? placeOfTask(taskId) : null
 }
 
 /**
- * Rule 36: whoever has a task marks it done, saying where its result is (`result`, which is
- * saved with the mark), or not done again, which keeps what they wrote, for when they mark it
- * done again; both while they are in its project: whoever left keeps what they did (rule 38)
- * and changes it no more, or a task that is open again would be somebody's outside the
- * project. Returns where the task is; null, changing nothing, for a task that is not the
- * person's, for whoever is no member of its project, in a project that has ended or is a
- * template, and for "done" without a result.
+ * Rule 36: whoever has a task marks it done, for all its people, saying where its result is
+ * (`result`, which is saved with the mark), or not done again, which keeps what they wrote,
+ * for when they mark it done again; both while they are in its project: whoever left keeps
+ * what they did (rule 38) and changes it no more, or a task that is not done again would be
+ * somebody's outside the project. Returns where the task is; null, changing nothing, for a
+ * task that is not the person's, for whoever is no member of its project, in a project that
+ * has ended or is a template, and for "done" without a result.
  */
 export async function setTaskDone(
   person: Person,
@@ -970,14 +1012,14 @@ export async function setTaskDone(
   if (!inHub(person) || (done && !result)) return null
   const where = {
     id: taskId,
-    assigneeId: person.id,
+    people: { some: { userId: person.id } },
     group: {
       ...TASKS_CHANGE,
       memberships: { some: { userId: person.id, status: 'member' } },
     },
   } satisfies Prisma.TaskWhereInput
   const data = done ? { done, result: result ?? undefined } : { done }
-  // Marked done from open: the hub's line in its project's channel (messaging's M 11).
+  // Marked done from not done: the hub's line in its project's channel (messaging's M 11).
   const marked = done
     ? await prisma.task.updateMany({ where: { ...where, done: false }, data })
     : null
@@ -1006,7 +1048,7 @@ export async function tickTaskStep(
     task: {
       OR: [
         {
-          assigneeId: person.id,
+          people: { some: { userId: person.id } },
           group: {
             ...TASKS_CHANGE,
             memberships: { some: { userId: person.id, status: 'member' } },

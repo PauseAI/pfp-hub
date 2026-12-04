@@ -14,8 +14,8 @@ const BUTTON = `${SHAPE} min-h-11 border-2 px-[18px] py-2.5 text-base`
  * A page's one main action is `primary`, red; an action beside it `secondary`, blue. What only
  * leads and admins get is ink, so that their tools tip no screen's balance of red and blue:
  * `ink` saves a form of Manage, `tool` is every smaller one (Manage itself, Edit, Add, a step's
- * way up and down), and an action in a row of a list, of which a page may have many ("Take
- * this task"). `danger` takes something out of the hub. `discord` is Discord's, `onDiscord`
+ * way up and down), and an action in a row of a list, of which a page may have many ("Claim"
+ * on a task's line). `danger` takes something out of the hub. `discord` is Discord's, `onDiscord`
  * the same on Discord's blurple.
  */
 export const button = {

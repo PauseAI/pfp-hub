@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createGroup, createMembership, createPerson } from '@/test/factories'
+import { createGroup, createMembership, createPerson, given, peopleOf } from '@/test/factories'
 import { START_A_GROUP_SLUG } from '@/lib/links'
 import {
   addTask,
@@ -65,8 +65,13 @@ const membership = (person: Person, group: { id: string }) =>
   prisma.membership.findUnique({
     where: { userId_groupId: { userId: person.id, groupId: group.id } },
   })
-const tasksOf = (group: { id: string }) =>
-  prisma.task.findMany({ where: { groupId: group.id }, orderBy: { position: 'asc' } })
+const tasksOf = async (group: { id: string }) => {
+  const tasks = await prisma.task.findMany({
+    where: { groupId: group.id },
+    orderBy: { position: 'asc' },
+  })
+  return Promise.all(tasks.map(async (task) => ({ ...task, people: await peopleOf(task.id) })))
+}
 const stepsOf = (task: { id: string }) =>
   prisma.taskStep.findMany({
     where: { taskId: task.id },
@@ -174,22 +179,23 @@ describe('rule 44: whoever manages a team makes a trial team member a team membe
 })
 
 describe('rule 45: whoever manages a collab changes its tasks while it runs', () => {
-  const quotesTask = { title: 'Get quotes', body: 'From two shops.', assigneeId: null }
+  const quotesTask = { title: 'Get quotes', body: 'From two shops.' }
 
   it('lets its creator add a task with its how-to, give it to a member, change it, mark it done and reopen it', async () => {
     expect(await addTask(creator, merch.id, quotesTask)).toBe(true)
     expect(
-      await addTask(creator, merch.id, { title: 'Draw designs', body: '', assigneeId: helper.id }),
+      await addTask(creator, merch.id, { title: 'Draw designs', body: '', people: [helper.id] }),
     ).toBe(true)
     const [quotes, designs] = await tasksOf(merch)
     expect(quotes).toMatchObject({
       title: 'Get quotes',
       body: 'From two shops.',
-      assigneeId: null,
+      people: [],
+      peopleNeeded: 1,
       done: false,
       position: 1,
     })
-    expect(designs).toMatchObject({ title: 'Draw designs', assigneeId: helper.id, position: 2 })
+    expect(designs).toMatchObject({ title: 'Draw designs', people: [helper.id], position: 2 })
     expect((await getManaged(creator, { slug: 'merch' }))?.tasks).toMatchObject([
       { title: 'Get quotes', body: 'From two shops.' },
       { title: 'Draw designs', body: '' },
@@ -197,7 +203,7 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
 
     // Each change says where the task's page is: its project, and its number there.
     const place = { kind: 'collab', slug: 'merch', template: false, number: 1 }
-    expect(await updateTask(creator, quotes.id, { assigneeId: helper.id })).toEqual(place)
+    expect(await updateTask(creator, quotes.id, { people: [helper.id] })).toEqual(place)
     expect(
       await updateTask(creator, quotes.id, {
         title: 'Get three quotes',
@@ -208,16 +214,16 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
     expect((await tasksOf(merch))[0]).toMatchObject({
       title: 'Get three quotes',
       body: 'From three shops.',
-      assigneeId: helper.id,
+      people: [helper.id],
       done: true,
     })
     // Its page shows the how-to to whoever opens the project (rule 31).
     expect((await getProject(stranger, 'merch'))?.tasks[0]).toMatchObject({
       body: 'From three shops.',
     })
-    // Reopened, and open again for a member to take (rule 36), who marks it done with where its
-    // result is; whoever manages it changes that, and ticks Done without one.
-    expect(await updateTask(creator, quotes.id, { done: false, assigneeId: null })).toEqual(place)
+    // Reopened, and unclaimed again for a member to claim (rule 36), who marks it done with where
+    // its result is; whoever manages it changes that, and ticks Done without one.
+    expect(await updateTask(creator, quotes.id, { done: false, people: [] })).toEqual(place)
     expect(await takeTask(helper, quotes.id)).toEqual(place)
     expect(await setTaskDone(helper, quotes.id, true, 'In the sheet')).toEqual(place)
     expect(
@@ -316,8 +322,46 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
   it('lets its team’s lead and an admin, of a team’s project too', async () => {
     expect(await addTask(lead, teamProject.id, { ...quotesTask, title: 'Send it' })).toBe(true)
     const [task] = await tasksOf(teamProject)
-    expect(await updateTask(admin, task.id, { assigneeId: teamMember.id })).not.toBeNull()
+    expect(await updateTask(admin, task.id, { people: [teamMember.id] })).not.toBeNull()
     expect(await removeTask(lead, task.id)).not.toBeNull()
+  })
+
+  it('lets it give a task to several members, and set how many people it needs, never fewer than it has (since 2026-12-04)', async () => {
+    const sorted = (ids: string[]) => [...ids].sort()
+    expect(
+      await addTask(creator, merch.id, {
+        ...quotesTask,
+        people: [creator.id, helper.id],
+        needed: 1,
+      }),
+    ).toBe(true)
+    const [quotes] = await tasksOf(merch)
+    // Given to two, it needs two.
+    expect(sorted(quotes.people)).toEqual(sorted([creator.id, helper.id]))
+    expect(quotes.peopleNeeded).toBe(2)
+    expect(await updateTask(creator, quotes.id, { needed: 1 })).not.toBeNull()
+    expect((await tasksOf(merch))[0].peopleNeeded).toBe(2)
+    expect(await updateTask(creator, quotes.id, { needed: 4 })).not.toBeNull()
+    // Whom it keeps keeps their place; and it needs as many as it was told.
+    expect(await updateTask(creator, quotes.id, { people: [helper.id] })).not.toBeNull()
+    expect((await tasksOf(merch))[0]).toMatchObject({ people: [helper.id], peopleNeeded: 4 })
+    expect((await getProject(stranger, 'merch'))?.tasks[0]).toMatchObject({ needed: 4 })
+  })
+
+  it('keeps a task with who did it and has left the project since, through its form (rule 38)', async () => {
+    await addTask(creator, merch.id, { ...quotesTask, people: [helper.id] })
+    const [quotes] = await tasksOf(merch)
+    await setTaskDone(helper, quotes.id, true, 'In the sheet')
+    await leave(helper, 'merch', 'member')
+    // Its form has their box, ticked: Save keeps them, and gives it to a member besides.
+    expect((await getManaged(creator, { slug: 'merch' }))?.tasks[0].people).toEqual([
+      { id: helper.id, name: 'Helper' },
+    ])
+    expect(await updateTask(creator, quotes.id, { people: [creator.id, helper.id] })).not.toBeNull()
+    expect([...(await tasksOf(merch))[0].people].sort()).toEqual([creator.id, helper.id].sort())
+    // Nobody who is not in the project is given it anew.
+    expect(await updateTask(creator, quotes.id, { people: [creator.id] })).not.toBeNull()
+    expect(await updateTask(creator, quotes.id, { people: [creator.id, helper.id] })).toBeNull()
   })
 
   it('adds a task once when its Save is sent twice', async () => {
@@ -336,14 +380,14 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
       ).toBeNull()
       expect(await removeTask(person, task.id)).toBeNull()
     }
-    // Whose it is: a member of the project.
-    expect(await updateTask(creator, task.id, { assigneeId: stranger.id })).toBeNull()
+    // Whose it is: members of the project.
+    expect(await updateTask(creator, task.id, { people: [helper.id, stranger.id] })).toBeNull()
     expect(
-      await addTask(creator, merch.id, { ...quotesTask, title: 'Theirs', assigneeId: stranger.id }),
+      await addTask(creator, merch.id, { ...quotesTask, title: 'Theirs', people: [stranger.id] }),
     ).toBe(false)
     expect(await addTask(questLead, quest.id, { ...quotesTask, title: 'A task' })).toBe(false)
     expect(await tasksOf(merch)).toMatchObject([
-      { title: 'Get quotes', body: 'From two shops.', assigneeId: null, result: '' },
+      { title: 'Get quotes', body: 'From two shops.', people: [], result: '' },
     ])
 
     await endProject(creator, 'merch', 'done')
@@ -399,7 +443,7 @@ describe('rule 46: whoever manages a quest reads the reports its steps got', () 
 
 describe('rule 35: whoever manages a project that has ended reopens it', () => {
   it('lets its creator and an admin: it runs again, with all it had', async () => {
-    await addTask(creator, merch.id, { title: 'Get quotes', body: '', assigneeId: helper.id })
+    await addTask(creator, merch.id, { title: 'Get quotes', body: '', people: [helper.id] })
     await endProject(creator, 'merch', 'cancelled')
     expect((await listProjects(helper)).yoursPast.map(({ slug }) => slug)).toEqual(['merch'])
     expect(await reopenProject(creator, 'merch')).toMatchObject({ slug: 'merch' })
@@ -586,11 +630,11 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
     expect(await applyTo(stranger, merch.id, 'Please')).not.toBeNull()
     const rejected = await createMembership(third.id, merch.id, 'rejected', 'Me too')
     await prisma.manager.create({ data: { userId: helper.id, groupId: merch.id } })
-    const [open, done] = await prisma.task.createManyAndReturn({
-      data: [
-        { groupId: merch.id, position: 1, title: 'Print', assigneeId: helper.id },
-        { groupId: merch.id, position: 2, title: 'Sell', assigneeId: helper.id, done: true },
-      ],
+    const open = await prisma.task.create({
+      data: { groupId: merch.id, position: 1, title: 'Print', people: given(helper.id) },
+    })
+    const done = await prisma.task.create({
+      data: { groupId: merch.id, position: 2, title: 'Sell', people: given(helper.id), done: true },
     })
     const memberships = () =>
       prisma.membership.findMany({
@@ -619,9 +663,9 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
     })
     expect(await memberships()).toEqual(before)
     expect(await prisma.manager.count({ where: { groupId: merch.id } })).toBe(1)
-    expect(await prisma.task.findMany({ where: { groupId: merch.id } })).toMatchObject([
-      { id: open.id, assigneeId: helper.id, done: false },
-      { id: done.id, assigneeId: helper.id, done: true },
+    expect(await tasksOf(merch)).toMatchObject([
+      { id: open.id, people: [helper.id], done: false },
+      { id: done.id, people: [helper.id], done: true },
     ])
     expect(await countAllWaiting(admin)).toBe(1)
 
@@ -637,7 +681,10 @@ describe('rule 47: admins alone list a project, recommend it and make it a templ
 
     // Nobody's: it is made a template, and the applications it rejected go with it, so that a
     // template has no memberships (since 2026-11-29). Its creator manages it still.
-    await prisma.task.update({ where: { id: done.id }, data: { assigneeId: null, done: false } })
+    await prisma.task.update({
+      where: { id: done.id },
+      data: { done: false, people: { deleteMany: {} } },
+    })
     expect(await updateSettings(admin, merch.id, { template: true })).toEqual({
       kind: 'collab',
       slug: 'merch',

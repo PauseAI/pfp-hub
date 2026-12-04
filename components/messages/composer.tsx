@@ -13,7 +13,7 @@ import {
 } from 'react'
 import { send, type SendState } from '@/app/messages/actions'
 import type { About, ChannelTask } from '@/data/messages'
-import { dueLabel, membersLabel } from '@/lib/format'
+import { dueLabel, membersLabel, whoHasLabel } from '@/lib/format'
 import { draftKey, LONGEST, mentionsTyped, tooLong, type Mentionable } from '@/lib/messages'
 import { Icon } from '../icon'
 import { button } from '../ui'
@@ -527,7 +527,7 @@ function TaskPicker({
                   {each.title}
                 </span>
                 <span className="text-[13px] text-muted">
-                  {each.who ?? 'Open'}
+                  {each.who ?? whoHasLabel([])}
                   {each.done ? ' · Done' : each.due ? ` · ${dueLabel(each.due)}` : ''}
                 </span>
               </label>

@@ -586,7 +586,7 @@ describe('the hub’s line of a task past its day (Spec 11)', () => {
         groupId: project.id,
         title: 'Book a room',
         due: new Date(day),
-        assigneeId: member.id,
+        people: { create: { userId: member.id } },
         position: 1,
       },
     })
@@ -624,7 +624,7 @@ describe('what deleting an account keeps of the line of a task past its day (M 2
         groupId: project.id,
         title: 'Book a room',
         due: new Date(day),
-        assigneeId: member.id,
+        people: { create: { userId: member.id } },
         position: 1,
       },
     })

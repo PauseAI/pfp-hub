@@ -279,7 +279,12 @@ describe('history', () => {
     await prisma.feedback.create({ data: { userId: person.id, text: 'Hi', page: '/' } })
     await prisma.request.create({ data: { kind: 'member', userId: person.id } })
     await prisma.task.create({
-      data: { groupId: group.id, position: 1, title: 'T', assigneeId: person.id },
+      data: {
+        groupId: group.id,
+        position: 1,
+        title: 'T',
+        people: { create: { userId: person.id } },
+      },
     })
     // A decision of theirs on somebody else's application names them too.
     const decided = await createMembership(other.id, group.id, 'pending')

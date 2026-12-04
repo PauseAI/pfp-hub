@@ -62,19 +62,16 @@ async function standing(person: Person, groupId: string) {
 
 /**
  * Rule 38: what ends with a person's membership of a group, for the transaction that ends
- * it: their open tasks there are open again, a project's manager is one no more (rule 29;
- * a membership that is deleted takes it with it, one that waits again by this), and so are a
- * team's roles theirs no more (rule 53: the role stays, open if nobody else holds it), and with
- * a team's membership go their memberships and applications in the team's projects, which only
- * its members are in (32), with their open tasks there.
+ * it: their place on each of their tasks there that is not done (rule 36), a project's manager
+ * is one no more (rule 29; a membership that is deleted takes it with it, one that waits again
+ * by this), and so are a team's roles theirs no more (rule 53: the role stays, open if nobody
+ * else holds it), and with a team's membership go their memberships and applications in the
+ * team's projects, which only its members are in (32), with their places on tasks there.
  */
 export function ending(tx: Prisma.TransactionClient, userId: string, groupId: string) {
   const here = { OR: [{ id: groupId }, { teamId: groupId }] } satisfies Prisma.GroupWhereInput
   return Promise.all([
-    tx.task.updateMany({
-      where: { assigneeId: userId, done: false, group: here },
-      data: { assigneeId: null },
-    }),
+    tx.taskPerson.deleteMany({ where: { userId, task: { done: false, group: here } } }),
     tx.manager.deleteMany({ where: { userId, groupId } }),
     tx.roleHolder.deleteMany({ where: { userId, groupId } }),
     tx.membership.deleteMany({ where: { userId, group: { teamId: groupId } } }),

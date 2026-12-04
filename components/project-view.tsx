@@ -6,7 +6,13 @@ import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectTask } from '@/data/projects'
 import { discordOn } from '@/lib/discord'
 import { env } from '@/lib/env'
-import { dueLabel, eventDayLabel, firstNameOf, membersLabel, minutesLabel } from '@/lib/format'
+import {
+  eventDayLabel,
+  firstNameOf,
+  membersLabel,
+  minutesLabel,
+  taskFactsLabel,
+} from '@/lib/format'
 import {
   allTasksPath,
   applyPath,
@@ -527,11 +533,15 @@ function Steps({ project }: { project: ProjectPage }) {
 }
 
 /**
- * A collab's tasks (P 15.2), each with who has it, or "Open", and whether it is done or else
- * the day it is due (since 2026-11-28), each opening its own page (components/task-view.tsx),
- * where a member takes it and whoever has it marks it done. A member's own that is not done
- * stands out, as their next step does. A template's, which are nobody's, have none of that:
- * their numbers stand in their marks, as a quest's steps' do (since 2026-11-28). Below them
+ * A collab's tasks (P 15.2), each with who has it, or "Unclaimed", how many more people it
+ * needs, and whether it is done or else the day it is due (`TaskFacts`), each opening its own
+ * page (components/task-view.tsx), where a member claims it and whoever has it marks it done.
+ * One the person may claim has Claim, which opens that page too, as a quest's next step has
+ * Start (Matilda, 2026-12-04: that a task can be claimed shows at a glance; the vault's item
+ * "let several people claim one hub task and replace Open with a Claim button"); a row's
+ * action, of which the list may have many, so ink (components/ui.tsx). A member's own that is
+ * not done stands out, as their next step does. A template's, which are nobody's, have none of
+ * that: their numbers stand in their marks, as a quest's steps' do (since 2026-11-28). Below them
  * "Add a task" for whoever manages it (`Add`), and the way to all of them in full on one page
  * (since 2026-11-28, the vault's project ",get protest project template live on the hub", Spec
  * 19: `allTasksPath`).
@@ -567,7 +577,11 @@ function Tasks({
               key={task.id}
               className={`relative flex items-start gap-3.5 border-line px-4 py-3.5 not-first:border-t ${toDo ? 'bg-blue-tint shadow-[inset_6px_0_0_var(--color-blue)]' : ''}`}
               data-testid={
-                done ? 'task-done' : task.assignee || project.template ? 'task' : 'task-open'
+                done
+                  ? 'task-done'
+                  : task.people.length > 0 || project.template
+                    ? 'task'
+                    : 'task-unclaimed'
               }
             >
               <span
@@ -584,6 +598,15 @@ function Tasks({
                 </Link>
                 {!project.template && <TaskFacts task={task} />}
               </div>
+              {task.claims && (
+                <span
+                  className={`${button.tool} flex-none self-center`}
+                  aria-hidden="true"
+                  data-testid="claim"
+                >
+                  Claim
+                </span>
+              )}
               {talks?.[task.id] && <TaskCount talk={talks[task.id]} />}
             </li>
           )
@@ -624,22 +647,14 @@ function TaskCount({ talk }: { talk: TaskTalk }) {
 }
 
 /**
- * Below a task's title: who has it ("You", their name, or "Open"), and whether it is done or
- * else the day it is due.
+ * Below a task's title: who has it (their names, "You" among them, or "Unclaimed"), how many
+ * more people it needs, and whether it is done or else the day it is due; of a task that is
+ * done and nobody's, "Done" alone.
  */
 export function TaskFacts({ task }: { task: ProjectTask }) {
   return (
-    <p className="text-[15px] text-muted">
-      {task.assignee ? (
-        task.mine ? (
-          'You'
-        ) : (
-          task.assignee.name
-        )
-      ) : (
-        <span className="text-xs font-extrabold tracking-[0.07em] text-red uppercase">Open</span>
-      )}
-      {task.done ? ' · Done' : task.due && ` · ${dueLabel(task.due)}`}
+    <p className="text-[15px] text-muted" data-testid="task-facts">
+      {taskFactsLabel(task)}
     </p>
   )
 }
