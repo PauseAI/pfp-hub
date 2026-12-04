@@ -20,7 +20,7 @@ import { trialMonthOf } from '@/data/hub'
 import { nextOnlineEvent, type NextEvent } from '@/data/map'
 import { listProjects, type ProjectCard as Card } from '@/data/projects'
 import { countAllWaiting } from '@/data/requests'
-import { EVENTS_URL, groupPath, newProjectPath } from '@/lib/links'
+import { ANNOUNCEMENTS_PATH, EVENTS_URL, groupPath, newProjectPath } from '@/lib/links'
 import { hasProfile } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 
@@ -34,10 +34,12 @@ import { requireInHub } from '@/lib/session'
 // in without them); your projects, Get started among them from the first minute, and below them,
 // small, your past projects; the recommended projects you are not in, with the way to all of
 // them; "Create a project". The local team near you is on Teams, at its top. An admin has
-// three tools beside the title: every application and request that waits, with their number,
-// what came in through the feedback button, with the number of what is open, and "Add to the
-// hub", behind which is all they add, the announcements included; and at the foot "Past
-// projects", every one of them.
+// four tools beside the title: every application and request that waits, with their number,
+// what came in through the feedback button, with the number of what is open, every
+// announcement (`/announcements`), and "Advanced": the direct links and the quests nobody joins
+// (since 2026-12-04, the vault's task "make Advanced replace Add to the hub, with Announcements
+// on Projects"; before, "Add to the hub", which had the announcements too); and at the foot
+// "Past projects", every one of them.
 export default async function ProjectsPage() {
   const person = await requireInHub()
   const [{ yours, yoursPast, recommended, past }, waiting, feedback, month, event, announcements] =
@@ -68,8 +70,15 @@ export default async function ProjectsPage() {
               <Link href="/feedback" className={`${button.tool} gap-2`} data-testid="feedback-link">
                 Feedback <WaitingCount count={feedback} />
               </Link>
-              <Link href="/manage" className={button.tool} data-testid="add-to-hub">
-                Add to the hub
+              <Link
+                href={ANNOUNCEMENTS_PATH}
+                className={button.tool}
+                data-testid="announcements-link"
+              >
+                Announcements
+              </Link>
+              <Link href="/manage" className={button.tool} data-testid="advanced-link">
+                Advanced
               </Link>
             </div>
           )

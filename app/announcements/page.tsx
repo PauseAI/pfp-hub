@@ -9,7 +9,8 @@ import { eventDayLabel } from '@/lib/format'
 import { announcementFormPath, announcementPath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 
-// Every announcement, for admins alone (rule 16; data/announcement.ts), from "Add to the hub":
+// Every announcement, for admins alone (rule 16; data/announcement.ts), from "Announcements" beside the title of Projects (since 2026-12-04;
+// before, from "Add to the hub"):
 // the current ones, marked, then the past ones, each the newest first. Of each the day it was
 // posted, its title, which opens its page where it has instructions or is a task, "Done" where
 // the reader marked a task done, and of a task how many marked it done; "New announcement"
@@ -21,7 +22,7 @@ export default async function AnnouncementsPage() {
 
   return (
     <HubFrame person={person} tab="projects">
-      <Crumb href="/manage">Add to the hub</Crumb>
+      <Crumb href="/">Projects</Crumb>
       <PageHead
         title="Announcements"
         action={

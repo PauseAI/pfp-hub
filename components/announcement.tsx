@@ -10,7 +10,7 @@ import { quietAction, textLink } from './ui'
 // (`AnnouncementBar`, which components/hub-frame.tsx shows, its lines stacked): its title, which
 // opens its page where it has instructions or is a task; "Done" once the reader marked a task
 // done; and for admins Edit. Mark done is on its page, below its instructions, and never in the
-// line (Simon, 2026-12-04). The list of all announcements is the admins', from "Add to the hub".
+// line (Simon, 2026-12-04). The list of all announcements is the admins', from "Announcements" beside the title of Projects.
 
 /** What the line and the bar say. */
 function AnnouncementText({ announcement }: { announcement: CurrentAnnouncement }) {

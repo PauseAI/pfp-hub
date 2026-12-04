@@ -532,7 +532,7 @@ export async function listTemplates(person: Person): Promise<Template[]> {
 /**
  * Rules 5 and 7: the quests nobody joins, for admins: Get started, which everyone in the hub
  * is in, then the quest that comes with a local community. No list of Projects has the
- * second for whoever is in no community, so "Add to the hub" leads to their Manage. Null for
+ * second for whoever is in no community, so "Advanced" leads to their Manage. Null for
  * anybody else.
  */
 export async function listEnrolling(person: Person) {

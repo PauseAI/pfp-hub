@@ -441,6 +441,8 @@ def checks(w, state, path):
     teams_checks(w, state, path)
     manage_checks(w, state, path)
     if state == "admin" and path == "/direct-links":
+        # Since 2026-12-04: what a direct link is, at the top.
+        expect(w.tid("direct-links-about")).to_contain_text("without applying")
         expect(w.tid("link")).to_have_count(3)
         expect(w.tid("end-link")).to_have_count(1)
         # Its last day, to change, beside each but the one an admin ended.
@@ -1685,6 +1687,9 @@ def manage_checks(w, state, path):
         expect(w.tid("applications-link").get_by_test_id("waiting")).to_have_text("12")
         # Rule 18: the count of the feedback that is open.
         expect(w.tid("feedback-link").get_by_test_id("waiting")).to_have_text("5")
+        # Since 2026-12-04: every announcement, and "Advanced" (until then "Add to the hub").
+        expect(w.tid("announcements-link")).to_have_attribute("href", "/announcements")
+        expect(w.tid("advanced-link")).to_have_attribute("href", "/manage")
     if state == "admin" and path == "/applications":
         # Spec 19: first what waits for the core team, each decided here; then the rest, by what was applied to.
         expect(w.page.locator("h2")).to_have_text(
@@ -1797,13 +1802,16 @@ def manage_checks(w, state, path):
         for absent in ("accept", "reject", "undo-request"):
             expect(w.tid(absent)).to_have_count(0)
     if state == "admin" and path == "/manage":
-        # Spec 18: a direct link; the announcement stays. And the quests nobody joins; the templates stand on
+        # Spec 18: "Advanced" (until 2026-12-04 "Add to the hub", which had the announcements too): the direct
+        # links, with a line on what one is. And the quests nobody joins; the templates stand on
         # Resources (the project ",get protest project template live on the hub", Spec 14), and the team forms
         # beside the title of Teams (since 2026-11-30).
         for kind in ("national_team", "local_group", "quest"):
             expect(w.tid(f"add-{kind}")).to_have_count(0)
+        expect(w.tid("page-head").locator("h1")).to_have_text("Advanced")
         expect(w.tid("direct-links-link")).to_be_visible()
-        expect(w.tid("announcement-link")).to_have_attribute("href", "/announcements")
+        expect(w.tid("direct-links-line")).to_contain_text("without applying")
+        expect(w.tid("announcement-link")).to_have_count(0)
         expect(w.tid("templates")).to_have_count(0)
         expect(w.tid("enrolls").locator("span.font-bold")).to_have_text(
             ["Get started", "Getting started with local organizing"]
@@ -5170,7 +5178,7 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.page.locator("input[name=actionLabel]")).to_have_value("Open Teams")
     admin.shot("manage-admin-get-started-step")
 
-    # Spec 14.4: a project an admin marks Template is what "Create from template" copies; "Add to the hub" lists it.
+    # Spec 14.4: a project an admin marks Template is what "Create from template" copies; Resources lists it.
     admin.goto("/projects/new")
     admin.page.locator("input[name=name]").fill("Letter-writing evening")
     admin.tid("kind").get_by_text("Collab").click()

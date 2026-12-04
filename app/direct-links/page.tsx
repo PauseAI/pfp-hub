@@ -37,8 +37,9 @@ function pageLine({ group, state }: DirectLink): string | null {
 const dayFrom = (days: number) =>
   new Date(Date.parse(hubToday()) + days * 86_400_000).toISOString().slice(0, 10)
 
-// Direct links (the project ",create hub v2", Spec 8), from "Add to the hub", where only
-// admins have them; anybody else finds nothing here. A link lets into the hub, without an
+// Direct links (the project ",create hub v2", Spec 8), from "Advanced", where only
+// admins have them; anybody else finds nothing here. At the top, what a direct link is, in
+// plain words (since 2026-12-04, Simon's word). A link lets into the hub, without an
 // application, whoever a human has vetted already: the attendees of a workshop, say. The
 // form makes one, with a label for the admins, the page it leads on to (a project, which it
 // also enrolls in: rule 49; a team; none: Projects) and its last day, a week on unless they
@@ -60,8 +61,18 @@ export default async function DirectLinksPage({ searchParams }: PageProps<'/dire
 
   return (
     <HubFrame person={person}>
-      <Crumb href="/manage">Add to the hub</Crumb>
-      <PageHead title="Direct links" />
+      <Crumb href="/manage">Advanced</Crumb>
+      <PageHead title="Direct links">
+        <p className="mt-3 max-w-[680px] text-[17px] text-muted" data-testid="direct-links-about">
+          A direct link lets people into the hub without applying, as trial members: for people
+          someone on the team has vetted already, such as a workshop’s attendees. One link works for
+          everyone who has it, also whoever it is forwarded to, through its last day (a week from
+          today unless you pick another) and until you end it. Whoever opens it gets in at once;
+          someone new confirms their email address first. It can also lead them on to a team’s page,
+          or straight into a project. Whoever was rejected or taken out of the hub in the last 30
+          days gets the application instead.
+        </p>
+      </PageHead>
       <FormCard action={makeLink} kept={making} testId="link-form">
         <TextField name="label" label="Label" defaultValue="" kept={making} required />
         <div className="flex flex-col gap-1.5" data-field="page">
