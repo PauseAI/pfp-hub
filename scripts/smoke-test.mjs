@@ -577,8 +577,9 @@ async function main() {
 
   console.log('Manage')
   check(
-    'a volunteer has no way to add to the hub, nor a team',
-    !home.html.includes('Add to the hub') &&
+    'a volunteer has neither Advanced nor the list of announcements, nor a way to add a team',
+    !home.html.includes('href="/manage"') &&
+      !home.html.includes('href="/announcements"') &&
       (await page('/manage')).status === 404 &&
       !(await page('/teams')).html.includes('/manage?kind='),
   )
@@ -605,14 +606,16 @@ async function main() {
   asAdmin(true)
   const addPage = await page('/manage')
   const teamsPage = await page('/teams')
+  const projectsPage = await page('/projects')
   check(
-    'an admin has a national team and a local group beside the title of Teams, each opening its form, and "Add to the hub" on Projects',
+    'an admin has a national team and a local group beside the title of Teams, each opening its form, and "Announcements" and "Advanced" (until 2026-12-04 "Add to the hub") on Projects',
     teamsPage.status === 200 &&
       teamsPage.html.includes('href="/manage?kind=national_team"') &&
       teamsPage.html.includes('href="/manage?kind=local_group"') &&
       addPage.status === 200 &&
       !addPage.html.includes('/manage?kind=') &&
-      (await page('/projects')).html.includes('Add to the hub'),
+      projectsPage.html.includes('href="/manage"') &&
+      projectsPage.html.includes('href="/announcements"'),
   )
   const newForm = await page('/manage?kind=national_team')
   const adding = formOf(newForm.html, 'new-form')
