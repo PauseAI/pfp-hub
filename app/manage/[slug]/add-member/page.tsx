@@ -5,26 +5,27 @@ import { HubFrame } from '@/components/hub-frame'
 import { Crumb } from '@/components/crumb'
 import { button, Empty, PageHead } from '@/components/ui'
 import { getManaged } from '@/data/manage'
-import { listAddable, listMembers } from '@/data/memberships'
-import { isTeam } from '@/lib/kinds'
+import { addsTo, listAddable, listMembers } from '@/data/memberships'
 import { addMemberPath, managePath, profilePath } from '@/lib/links'
 import { readSought } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 import { placeOf } from '@/lib/zip'
-import { addToTeam } from '../actions'
+import { addToGroup } from '../actions'
 
-// "Add a member" (rule 51; since 2026-11-29), from the members in a team's Manage, for admins:
-// a name, or a part of one, and Find; then whoever is in the hub by that name and not in the
-// team yet, by name, each with where they live and Add, which makes them a team member at once,
-// emails them (since 2026-11-29), and comes back here with the same name, saying whom it added.
-// Not for a hidden team, which whoever was added could not open (rule 14).
+// "Add a member" (rule 51; since 2026-11-29, of a project since 2026-12-04), from the members in
+// the Manage of a team or a project, for admins: a name, or a part of one, and Find; then
+// whoever is in the hub by that name and not in it yet (of a team's project: in its team), by
+// name, each with where they live and Add, which makes them a member at once, emails them
+// (since 2026-11-29), and comes back here with the same name, saying whom it added. Not for a
+// hidden one, which whoever was added could not open (rule 14), nor for what takes nobody: a
+// quest nobody joins, a template, a project that has ended.
 export default async function AddMemberPage({
   params,
   searchParams,
 }: PageProps<'/manage/[slug]/add-member'>) {
   const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
-  if (!group || !person.isAdmin || !isTeam(group.kind) || group.hidden) notFound()
+  if (!group || !(await addsTo(person, group.id))) notFound()
   const query = await searchParams
   const name = readSought(query.name)
   const [found, members] = await Promise.all([
@@ -71,7 +72,7 @@ export default async function AddMemberPage({
                     </Link>
                     {place && <span className="text-muted"> · {place}</span>}
                   </span>
-                  <form action={addToTeam.bind(null, one.id)} className="ml-auto">
+                  <form action={addToGroup.bind(null, one.id)} className="ml-auto">
                     <input type="hidden" name="group" value={group.id} />
                     <input type="hidden" name="name" value={name} />
                     <button className={button.tool} data-testid="add">

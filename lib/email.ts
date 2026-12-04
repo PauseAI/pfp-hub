@@ -52,6 +52,7 @@ export const EMAIL_KINDS = {
   decision: 'an email about a decision',
   application: 'an email about an application',
   'added-to-team': 'an email about being added to a team',
+  'added-to-project': 'an email about being added to a project',
   'group-nearby': 'an email about a local group nearby',
   'team-project': 'an email about a team’s new project',
   messaging: 'an email of messaging',

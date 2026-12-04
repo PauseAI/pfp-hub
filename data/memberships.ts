@@ -1,5 +1,5 @@
 import { Prisma, type GroupKind } from '@/generated/prisma/client'
-import { isProject, isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
+import { isProject, isTeam, PROJECTS } from '@/lib/kinds'
 import { START_A_GROUP_SLUG } from '@/lib/links'
 import { listReviewerEmails, type Person } from './people'
 import { prisma } from './prisma'
@@ -22,8 +22,8 @@ import {
 
 // Where a membership begins and ends (for the Discord roles: README, Discord): it begins in
 // `decide` (Accept), in `joinOpen` (Join, of what anybody joins), in `admitAdmin` (an admin's
-// Join of what others apply to), in `addMember` (an admin's "Add a member" in a team's Manage:
-// rule 51), in `enterByLink` of data/direct-links.ts (a direct link to a
+// Join of what others apply to), in `addMember` (an admin's "Add a member" in the Manage of a
+// team or a project: rule 51), in `enterByLink` of data/direct-links.ts (a direct link to a
 // project: rule 49) and, for a lead, in `addGroup`, `setLead` and
 // `makeLocalGroup` of data/manage.ts (a community's lead, made in Manage or accepted with its
 // application: data/requests.ts); it ends in `undoDecision` (Undo of an acceptance: rejecting someone accepted
@@ -164,53 +164,83 @@ export async function makeTeamMember(
 }
 
 /**
- * Rule 51: what an admin adds people to: a team (a local group, a local circle, a
- * national team) that is not hidden.
+ * Rule 51: what an admin adds people to: a team (a local group, a local circle, a national
+ * team) or a project (since 2026-12-04) that is not hidden, nor a hidden team's project, and
+ * takes people: not a quest nobody joins (`LEAVABLE`), a template or a project that has ended.
  */
-const ADDS_TO = { kind: { in: [...TEAMS] }, hidden: false } satisfies Prisma.GroupWhereInput
+const ADDS_TO = {
+  ...LEAVABLE,
+  ...SHOWN,
+  template: false,
+  ended: null,
+} satisfies Prisma.GroupWhereInput
 
-/** Rule 51: whom an admin adds to it: whoever is in the hub and is neither in it nor its lead. */
-const addableTo = (groupId: string) =>
+/**
+ * Rule 51: whom an admin adds to it: whoever is in the hub and is neither in it nor its lead,
+ * and of a team's project (`teamId`) only a member of its team, as nobody else joins one (32).
+ */
+const addableTo = (groupId: string, teamId: string | null) =>
   ({
     ...IN_HUB,
-    memberships: { none: { groupId, status: 'member' } },
+    AND: [
+      { memberships: { none: { groupId, status: 'member' } } },
+      ...(teamId
+        ? [{ memberships: { some: { groupId: teamId, status: 'member' as const } } }]
+        : []),
+    ],
     ledGroups: { none: { id: groupId } },
   }) satisfies Prisma.UserWhereInput
+
+/**
+ * Rule 51: whether the person adds people to the group: an admin, to what `ADDS_TO` holds
+ * ("Add a member" below its members in Manage, and its page).
+ */
+export async function addsTo(person: Person, groupId: string): Promise<boolean> {
+  if (!isAdmin(person)) return false
+  return (await prisma.group.count({ where: { id: groupId, ...ADDS_TO } })) > 0
+}
 
 /** How many people "Add a member" shows for a name: the first by name. */
 const ADDABLE_MAX = 20
 
 /**
- * Rule 51: whom an admin may add to a team (`ADDS_TO`), of those whose name holds `name`,
- * capitals aside: by name, at most `ADDABLE_MAX`, each with where they live. Null for anybody
- * but an admin, and for anything but such a team.
+ * Rule 51: whom an admin may add to a team or a project (`ADDS_TO`), of those whose name holds
+ * `name`, capitals aside: by name, at most `ADDABLE_MAX`, each with where they live. Null for
+ * anybody but an admin, and for anything but such a team or project.
  */
 export async function listAddable(person: Person, groupId: string, name: string) {
   if (!isAdmin(person)) return null
-  const team = await prisma.group.count({ where: { id: groupId, ...ADDS_TO } })
-  if (team === 0) return null
+  const group = await prisma.group.findFirst({
+    where: { id: groupId, ...ADDS_TO },
+    select: { teamId: true },
+  })
+  if (!group) return null
   return prisma.user.findMany({
-    where: { ...addableTo(groupId), name: { contains: name, mode: 'insensitive' } },
+    where: { ...addableTo(groupId, group.teamId), name: { contains: name, mode: 'insensitive' } },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
     take: ADDABLE_MAX,
     select: { id: true, name: true, zip: true, state: true },
   })
 }
 
-/** Whom an admin added to a team, and the team, as the email to them names it (lib/hub.ts). */
+/**
+ * Whom an admin added to a team or a project, and what they added them to, as the email to
+ * them names it (lib/hub.ts).
+ */
 export type Adding = {
   email: string
   group: { kind: GroupKind; name: string; slug: string }
 }
 
 /**
- * Rule 51: an admin adds someone who is in the hub to a team that is not hidden: a team member
- * at once, as a lead who is named is (rule 41), also where others apply, where an application
- * of theirs, waiting or rejected, is settled as accepted by the admin (`admit`). Their Discord
- * role begins (the caller's `syncRolesLogged`), and they are emailed (since 2026-11-29: the
- * caller's `tellOfAdding`). Returns what the email needs; null, changing nothing, for anybody
- * else, for whoever is outside the hub, in the team already or its lead, and for anything but
- * such a team.
+ * Rule 51: an admin adds someone who is in the hub to a team or a project (`ADDS_TO`): a
+ * member at once, of a team a team member, as a lead who is named is (rule 41), also where
+ * others apply, where an application of theirs, waiting or rejected, is settled as accepted by
+ * the admin (`admit`). Their Discord role begins (the caller's `syncRolesLogged`), and they are
+ * emailed (since 2026-11-29: the caller's `tellOfAdding`). Returns what the email needs; null,
+ * changing nothing, for anybody else, for whoever is outside the hub, in it already or its
+ * lead, or outside the team of a team's project (rule 32), and for anything but such a team or
+ * project.
  */
 export async function addMember(
   person: Person,
@@ -218,19 +248,19 @@ export async function addMember(
   userId: string,
 ): Promise<Adding | null> {
   if (!isAdmin(person)) return null
-  const [group, added] = await Promise.all([
-    prisma.group.findFirst({
-      where: { id: groupId, ...ADDS_TO },
-      select: { kind: true, name: true, slug: true },
-    }),
-    prisma.user.findFirst({
-      where: { id: userId, ...addableTo(groupId) },
-      select: { email: true },
-    }),
-  ])
-  if (!group || !added) return null
+  const group = await prisma.group.findFirst({
+    where: { id: groupId, ...ADDS_TO },
+    select: { kind: true, name: true, slug: true, teamId: true },
+  })
+  if (!group) return null
+  const added = await prisma.user.findFirst({
+    where: { id: userId, ...addableTo(groupId, group.teamId) },
+    select: { email: true },
+  })
+  if (!added) return null
   await prisma.$transaction(admit(userId, groupId, person.id))
-  return { email: added.email, group }
+  const { teamId: _teamId, ...named } = group
+  return { email: added.email, group: named }
 }
 
 /**

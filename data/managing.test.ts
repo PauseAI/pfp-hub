@@ -15,6 +15,7 @@ import {
 } from './manage'
 import {
   addMember,
+  addsTo,
   applyTo,
   decide,
   joinOpen,
@@ -1017,12 +1018,13 @@ describe('rule 5: admins find what no list has', () => {
   })
 })
 
-describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-29)', () => {
+describe('rule 51: admins alone add someone in the hub to a team or a project (since 2026-11-29; to a project since 2026-12-04)', () => {
   const names = async (person: Person, group: { id: string }, name: string) =>
     (await listAddable(person, group.id, name))?.map((one) => one.name) ?? null
 
   it('finds by name whoever is in the hub and not in the team, and adds them: a team member at once', async () => {
     await createPerson({ name: 'Strangeway', standing: 'applied' })
+    expect(await addsTo(admin, comms.id)).toBe(true)
     // Capitals aside, a part of the name; not whoever is outside the hub, in the team already
     // (a trial team member too) or its lead.
     expect(await names(admin, comms, 'STRANGE')).toEqual(['Stranger'])
@@ -1059,6 +1061,47 @@ describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-
     expect((await getTeam(helper, 'greenville'))?.access).toBe('member')
   })
 
+  it('adds to a project the same, and to a team’s project only whoever is in its team', async () => {
+    expect(await addsTo(admin, merch.id)).toBe(true)
+    // Not its members, its creator among them, nor whom an admin named to lead it.
+    expect(await names(admin, merch, 'STRANGE')).toEqual(['Stranger'])
+    expect(await names(admin, merch, 'help')).toEqual([])
+    expect(await names(admin, merch, 'creat')).toEqual([])
+    expect(await names(admin, quest, 'quest')).toEqual([])
+    expect(await addMember(admin, merch.id, stranger.id)).toEqual({
+      email: stranger.email,
+      group: { kind: 'collab', name: 'Merch', slug: 'merch' },
+    })
+    expect(await membership(stranger, merch)).toMatchObject({
+      status: 'member',
+      decidedById: admin.id,
+    })
+    expect((await getProject(stranger, 'merch'))?.membership).toBe('member')
+    expect(await addMember(admin, merch.id, stranger.id)).toBeNull()
+
+    // A team's project is joined from within its team alone (rule 32): its lead and its trial
+    // team member, who are not in it; not its member, nor whoever is outside the team.
+    expect(await names(admin, teamProject, 'l')).toEqual(['Lead', 'Trial'])
+    expect(await names(admin, teamProject, 'strange')).toEqual([])
+    expect(await addMember(admin, teamProject.id, stranger.id)).toBeNull()
+    expect(await addMember(admin, teamProject.id, trial.id)).not.toBeNull()
+    expect((await membership(trial, teamProject))?.status).toBe('member')
+
+    // An application of theirs that waits is settled as accepted by the admin.
+    const applied = await createGroup({
+      kind: 'collab',
+      byApplication: true,
+      slug: 'by-application',
+    })
+    expect(await applyTo(helper, applied.id, 'Please')).not.toBeNull()
+    expect(await addMember(admin, applied.id, helper.id)).not.toBeNull()
+    expect(await membership(helper, applied)).toMatchObject({
+      status: 'member',
+      applicationText: 'Please',
+      decidedById: admin.id,
+    })
+  })
+
   it('settles an application of theirs, waiting or rejected, as accepted by the admin', async () => {
     expect(await applyTo(stranger, comms.id, 'Please')).not.toBeNull()
     expect(await addMember(admin, comms.id, stranger.id)).not.toBeNull()
@@ -1074,19 +1117,30 @@ describe('rule 51: admins alone add someone in the hub to a team (since 2026-11-
     expect(await membership(helper, comms)).toMatchObject({ status: 'member', trial: false })
   })
 
-  it('lets nobody else, and adds nobody outside the hub, to a hidden team or to a project', async () => {
+  it('lets nobody else, and adds nobody outside the hub, nor to what is hidden or takes nobody', async () => {
     const before = await prisma.membership.count()
-    for (const person of [lead, teamMember, founder, stranger]) {
-      expect(await addMember(person, comms.id, helper.id)).toBeNull()
-      expect(await listAddable(person, comms.id, 'Helper')).toBeNull()
+    for (const person of [lead, teamMember, creator, founder, stranger]) {
+      for (const group of [comms, merch]) {
+        expect(await addsTo(person, group.id)).toBe(false)
+        expect(await addMember(person, group.id, reporter.id)).toBeNull()
+        expect(await listAddable(person, group.id, 'Reporter')).toBeNull()
+      }
     }
     const outside = await createPerson({ name: 'Outside', standing: 'invited' })
     expect(await addMember(admin, comms.id, outside.id)).toBeNull()
-    expect(await addMember(admin, merch.id, stranger.id)).toBeNull()
-    expect(await listAddable(admin, merch.id, 'Stranger')).toBeNull()
+    expect(await addMember(admin, merch.id, outside.id)).toBeNull()
+    // Takes nobody: a quest nobody joins (rule 7), a template (30), a project that has ended
+    // (35); and what is hidden, a hidden team's project too (14).
+    const everyone = await createGroup({ kind: 'quest', enrolls: 'everyone', slug: 'start' })
+    const template = await createGroup({ kind: 'collab', template: true, slug: 'a-template' })
+    const ended = await createGroup({ kind: 'collab', slug: 'ended', ended: 'done' })
+    const hidden = await createGroup({ kind: 'collab', slug: 'hidden', hidden: true })
     await prisma.group.update({ where: { id: comms.id }, data: { hidden: true } })
-    expect(await addMember(admin, comms.id, stranger.id)).toBeNull()
-    expect(await listAddable(admin, comms.id, 'Stranger')).toBeNull()
+    for (const group of [everyone, template, ended, hidden, comms, teamProject]) {
+      expect(await addsTo(admin, group.id)).toBe(false)
+      expect(await addMember(admin, group.id, stranger.id)).toBeNull()
+      expect(await listAddable(admin, group.id, 'Stranger')).toBeNull()
+    }
     expect(await prisma.membership.count()).toBe(before)
   })
 })

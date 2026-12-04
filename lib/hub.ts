@@ -40,6 +40,7 @@ import { sendEmail } from './email'
 import { stopLinks } from './email-links'
 import { env } from './env'
 import { emailName, greetingNameOf } from './format'
+import { isTeam } from './kinds'
 import { groupPath } from './links'
 import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 
@@ -97,22 +98,28 @@ export async function tellAdminsOfNewGroup(creator: Person, group: NewGroup): Pr
 }
 
 /**
- * Tells whoever an admin added to a team that they are in it (rule 51; since 2026-11-29): who
- * added them, by the first name alone (`greetingNameOf`), the way to the team's page, and that
- * they leave it there. Nobody else hears of it.
+ * Tells whoever an admin added to a team or a project that they are in it (rule 51; since
+ * 2026-11-29, of a project since 2026-12-04): who added them, by the first name alone
+ * (`greetingNameOf`), the way to its page, and that they leave it there. Nobody else hears of it.
  */
 export async function tellOfAdding({ email, group }: Adding, admin: Person): Promise<void> {
   const by = greetingNameOf(admin.name)
   const name = emailName(group.name)
+  const team = isTeam(group.kind)
   try {
     await sendEmail({
-      kind: 'added-to-team',
+      kind: team ? 'added-to-team' : 'added-to-project',
       to: email,
       subject: addedSubject(name, by),
-      body: AddedEmail({ group: name, url: `${env.BETTER_AUTH_URL}${groupPath(group)}`, by }),
+      body: AddedEmail({
+        group: name,
+        url: `${env.BETTER_AUTH_URL}${groupPath(group)}`,
+        by,
+        what: team ? 'team' : 'project',
+      }),
     })
   } catch (error) {
-    console.error('[hub] the email to whoever was added to a team could not be sent', error)
+    console.error('[hub] the email to whoever an admin added could not be sent', error)
   }
 }
 
