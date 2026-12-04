@@ -317,7 +317,10 @@ export async function deleteRole(formData: FormData): Promise<void> {
   redirect(group ? `${managePath(group)}#roles` : '/')
 }
 
-/** "Add a member", below a team's or a project's members, for admins (rule 51): on to its page. */
+/**
+ * "Add a member", below a team's members for admins and a project's for whoever manages it
+ * (rule 51): on to its page.
+ */
 export async function openAddMember(formData: FormData): Promise<void> {
   const group = await save(formData)
   redirect(addMemberPath(group))
@@ -325,8 +328,8 @@ export async function openAddMember(formData: FormData): Promise<void> {
 
 /**
  * Add, beside someone "Add a member" found by name (rule 51): a member at once, whose Discord
- * role follows, and who is emailed after the response (since 2026-11-29), unless the admin
- * added themselves; back to the same name, saying whom it added.
+ * role follows, and who is emailed after the response (since 2026-11-29), unless they added
+ * themselves; back to the same name, saying whom it added.
  */
 export async function addToGroup(userId: string, formData: FormData): Promise<void> {
   const person = await requireInHub()

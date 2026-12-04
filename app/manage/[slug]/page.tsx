@@ -77,9 +77,10 @@ import {
 // and nothing else (rule 39). Top to bottom: the applications; the members, each but the lead
 // with Remove, beside a team's trial team member "Make team member", and beside a project's
 // member "Make manager", or "Remove as manager" beside a manager (rule 29; since 2026-11-28),
-// and below them, for admins, "Add a member" (rule 51; since 2026-11-29, of a project since
-// 2026-12-04), and beside each but the lead, for admins, "Make lead" (rules 11, 48; since
-// 2026-11-29); a team's roles as a list, each with who holds it (rule 53; since 2026-11-29);
+// and below them "Add a member", of a team for admins and of a project for whoever manages it
+// (rule 51; since 2026-11-29, of a project since 2026-12-04), and beside each but the lead, for
+// admins, "Make lead" (rules 11, 48; since 2026-11-29); a team's roles as a list, each with who
+// holds it (rule 53; since 2026-11-29);
 // what the group's pages show, first what everyone reads, of a project last who it is shared
 // with and below that, while that is
 // everyone, how it is joined (rule 63; since 2026-11-30), then what is kept for members; a
@@ -192,8 +193,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   const heads = isProject(group.kind)
     ? [group.leadId, group.creatorId, group.team?.leadId].filter((id) => typeof id === 'string')
     : null
-  // Admins add people to a team or a project that is not hidden and takes people (rule 51; to a
-  // project since 2026-12-04).
+  // Admins add people to a team or a project that is not hidden and takes people, and whoever
+  // manages a project to it (rule 51; to a project since 2026-12-04).
   const adds = members !== null && (await addsTo(person, group.id))
   // Admins make a member the lead of what has one, and of a local circle, which that
   // makes a local group (rules 11, 48; since 2026-11-29); of a project that kept its lead when

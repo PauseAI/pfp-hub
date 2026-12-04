@@ -13,7 +13,8 @@ import { placeOf } from '@/lib/zip'
 import { addToGroup } from '../actions'
 
 // "Add a member" (rule 51; since 2026-11-29, of a project since 2026-12-04), from the members in
-// the Manage of a team or a project, for admins: a name, or a part of one, and Find; then
+// the Manage of a team, for admins, or of a project, for whoever manages it (since 2026-12-04;
+// before, admins alone): a name, or a part of one, and Find; then
 // whoever is in the hub by that name and not in it yet (of a team's project: in its team), by
 // name, each with where they live and Add, which makes them a member at once, emails them
 // (since 2026-11-29), and comes back here with the same name, saying whom it added; of a team's

@@ -22,8 +22,8 @@ import {
 
 // Where a membership begins and ends (for the Discord roles: README, Discord): it begins in
 // `decide` (Accept), in `joinOpen` (Join, of what anybody joins), in `admitAdmin` (an admin's
-// Join of what others apply to), in `addMember` (an admin's "Add a member" in the Manage of a
-// team or a project: rule 51), in `enterByLink` of data/direct-links.ts (a direct link to a
+// Join of what others apply to), in `addMember` ("Add a member" in the Manage of a team, an
+// admin's, or of a project, whoever manages it: rule 51), in `enterByLink` of data/direct-links.ts (a direct link to a
 // project: rule 49) and, for a lead, in `addGroup`, `setLead` and
 // `makeLocalGroup` of data/manage.ts (a community's lead, made in Manage or accepted with its
 // application: data/requests.ts); it ends in `undoDecision` (Undo of an acceptance: rejecting someone accepted
@@ -161,9 +161,9 @@ export async function makeTeamMember(
 }
 
 /**
- * Rule 51: what an admin adds people to: a team (a local group, a local circle, a national
- * team) or a project (since 2026-12-04) that is not hidden, nor a hidden team's project, and
- * takes people: not a quest nobody joins (`LEAVABLE`), a template or a project that has ended.
+ * Rule 51: what people are added to: a team (a local group, a local circle, a national team)
+ * or a project (since 2026-12-04) that is not hidden, nor a hidden team's project, and takes
+ * people: not a quest nobody joins (`LEAVABLE`), a template or a project that has ended.
  */
 const ADDS_TO = {
   ...LEAVABLE,
@@ -173,7 +173,17 @@ const ADDS_TO = {
 } satisfies Prisma.GroupWhereInput
 
 /**
- * Rule 51: whom an admin adds to it: whoever is in the hub and is neither in it nor its lead,
+ * Rule 51: what the person adds people to, of what `ADDS_TO` holds: an admin, all of it;
+ * whoever else manages a project (rule 29), that project (since 2026-12-04; before, admins
+ * alone), never a team.
+ */
+function addingBy(person: Person): Prisma.GroupWhereInput {
+  if (isAdmin(person)) return ADDS_TO
+  return { AND: [ADDS_TO, managedBy(person), { kind: { in: [...PROJECTS] } }] }
+}
+
+/**
+ * Rule 51: whom one adds to it: whoever is in the hub and is neither in it nor its lead,
  * and of a team's project (`teamId`) only a member of its team, as nobody else joins one (32).
  */
 const addableTo = (groupId: string, teamId: string | null) =>
@@ -189,26 +199,26 @@ const addableTo = (groupId: string, teamId: string | null) =>
   }) satisfies Prisma.UserWhereInput
 
 /**
- * Rule 51: whether the person adds people to the group: an admin, to what `ADDS_TO` holds
- * ("Add a member" below its members in Manage, and its page).
+ * Rule 51: whether the person adds people to the group (`addingBy`): "Add a member" below its
+ * members in Manage, and its page.
  */
 export async function addsTo(person: Person, groupId: string): Promise<boolean> {
-  if (!isAdmin(person)) return false
-  return (await prisma.group.count({ where: { id: groupId, ...ADDS_TO } })) > 0
+  if (!inHub(person)) return false
+  return (await prisma.group.count({ where: { AND: [{ id: groupId }, addingBy(person)] } })) > 0
 }
 
 /** How many people "Add a member" shows for a name: the first by name. */
 const ADDABLE_MAX = 20
 
 /**
- * Rule 51: whom an admin may add to a team or a project (`ADDS_TO`), of those whose name holds
- * `name`, capitals aside: by name, at most `ADDABLE_MAX`, each with where they live. Null for
- * anybody but an admin, and for anything but such a team or project.
+ * Rule 51: whom the person may add to a team or a project (`addingBy`), of those whose name
+ * holds `name`, capitals aside: by name, at most `ADDABLE_MAX`, each with where they live. Null
+ * for anything the person adds nobody to.
  */
 export async function listAddable(person: Person, groupId: string, name: string) {
-  if (!isAdmin(person)) return null
+  if (!inHub(person)) return null
   const group = await prisma.group.findFirst({
-    where: { id: groupId, ...ADDS_TO },
+    where: { AND: [{ id: groupId }, addingBy(person)] },
     select: { teamId: true },
   })
   if (!group) return null
@@ -221,7 +231,7 @@ export async function listAddable(person: Person, groupId: string, name: string)
 }
 
 /**
- * Whom an admin added to a team or a project, and what they added them to, as the email to
+ * Whom somebody added to a team or a project, and what they added them to, as the email to
  * them names it (lib/hub.ts).
  */
 export type Adding = {
@@ -230,23 +240,22 @@ export type Adding = {
 }
 
 /**
- * Rule 51: an admin adds someone who is in the hub to a team or a project (`ADDS_TO`): a
+ * Rule 51: the person adds someone who is in the hub to a team or a project (`addingBy`): a
  * member at once, of a team a team member, as a lead who is named is (rule 41), also where
  * others apply, where an application of theirs, waiting or rejected, is settled as accepted by
- * the admin (`admit`). Their Discord role begins (the caller's `syncRolesLogged`), and they are
- * emailed (since 2026-11-29: the caller's `tellOfAdding`). Returns what the email needs; null,
- * changing nothing, for anybody else, for whoever is outside the hub, in it already or its
- * lead, or outside the team of a team's project (rule 32), and for anything but such a team or
- * project.
+ * the person (`admit`). Their Discord role begins (the caller's `syncRolesLogged`), and they
+ * are emailed (since 2026-11-29: the caller's `tellOfAdding`). Returns what the email needs;
+ * null, changing nothing, for whoever is outside the hub, in it already or its lead, or
+ * outside the team of a team's project (rule 32), and for anything the person adds nobody to.
  */
 export async function addMember(
   person: Person,
   groupId: string,
   userId: string,
 ): Promise<Adding | null> {
-  if (!isAdmin(person)) return null
+  if (!inHub(person)) return null
   const group = await prisma.group.findFirst({
-    where: { id: groupId, ...ADDS_TO },
+    where: { AND: [{ id: groupId }, addingBy(person)] },
     select: { kind: true, name: true, slug: true, teamId: true },
   })
   if (!group) return null

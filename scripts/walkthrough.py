@@ -244,7 +244,12 @@ PAGES = {
         "/manage/boise",
     ],
     "group-lead": ["/messages", "/me", "/teams/greenville", "/manage/greenville"],
-    "manager": ["/projects/movie-night", "/manage/movie-night", "/projects/movie-night/tasks"],
+    "manager": [
+        "/projects/movie-night",
+        "/manage/movie-night",
+        "/manage/movie-night/add-member?name=o",
+        "/projects/movie-night/tasks",
+    ],
     "no-zip": ["/map"],
     "admin": [
         "/messages",
@@ -1923,6 +1928,10 @@ def manage_checks(w, state, path):
     if state == "admin" and path == "/manage/media-outreach/add-member?name=a":
         # Rule 51 (since 2026-12-04): of a team's project, whoever is in its team and not in it, and nobody else.
         expect(w.tid("addable-person")).to_have_text([re.compile("Caleb Pike"), re.compile("Laura Whitfield")])
+    if state == "manager" and path == "/manage/movie-night/add-member?name=o":
+        # Rule 51 (since 2026-12-04): a team's project's manager finds whoever is in its team and not in it, as an
+        # admin does: of the Asheville circle, Curtis alone.
+        expect(w.tid("addable-person")).to_have_text([re.compile("Curtis Odom")])
     if state == "admin" and path == "/manage/start-a-local-group":
         # The vacancy behind "Apply to lead a local group": what its page says and asks; its address stays.
         expect(w.page.locator("textarea[name=questions]")).to_be_visible()
@@ -1999,7 +2008,7 @@ def manage_checks(w, state, path):
         expect(w.tid("make-member")).to_have_count(1)
         expect(w.tid("accept")).to_have_count(2)
         expect(w.page.locator("input[name=place]")).to_have_count(0)
-        # Rule 51: a lead adds nobody; admins alone do. Nor do they make another lead (rule 11).
+        # Rule 51: a team's lead adds nobody to the team; admins alone do. Nor do they make another lead (rule 11).
         expect(w.tid("add-member")).to_have_count(0)
         expect(w.tid("make-lead")).to_have_count(0)
         # Rule 53: a team's lead has its roles; this team has none yet.
@@ -2062,6 +2071,8 @@ def manage_checks(w, state, path):
         expect(members.filter(has_text="Laura Whitfield").get_by_test_id("make-manager")).to_have_count(0)
         expect(w.tid("make-manager")).to_have_count(1)
         expect(w.tid("admin")).to_have_count(0)
+        # Rule 51 (since 2026-12-04): whoever manages a project adds people to it, as admins do.
+        expect(w.tid("add-member")).to_be_visible()
         # A team's project: shared with its team, fixed.
         expect(w.tid("share")).to_be_disabled()
         expect(w.tid("share").locator("option")).to_have_text(["Asheville circle"])

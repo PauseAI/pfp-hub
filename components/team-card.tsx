@@ -47,6 +47,12 @@ export function JoinTeam({ team, className = button.primary }: { team: Team; cla
 }
 
 /**
+ * A team's kind as a stamp: red on a local circle, blue on a local group and a national team,
+ * so that a local group stands apart from a circle (Simon, 2026-12-04; before, red on both).
+ */
+const toneOf = (kind: Team['kind']) => (kind === 'local_community' ? 'red' : 'blue')
+
+/**
  * A local group or circle near the person, at the top of Teams, with its way in
  * on it (P 18): its kind as a stamp, like a card's, its name, miles and members, and Join, in
  * red on the one that is the page's main action.
@@ -55,6 +61,7 @@ export function NearbyTeam({ team, main }: { team: Team; main: boolean }) {
   return (
     <Callout
       kind={TEAM_KINDS[team.kind]}
+      tone={toneOf(team.kind)}
       title={
         <Link href={groupPath(team)} className="hover:underline" data-testid="nearby-team">
           {team.name}
@@ -72,10 +79,10 @@ export function NearbyTeam({ team, main }: { team: Team; main: boolean }) {
 }
 
 /**
- * A team's card (P 18): its name, its kind as a stamp, red on a local group and a local
- * circle and blue on a national team, a local one's town and miles, a national team's
- * description, how many are in it and who leads it. `standing` adds what the person is there.
- * Whoever manages it sees that it is hidden, and how many applications wait.
+ * A team's card (P 18): its name, its kind as a stamp (`toneOf`), a local one's town and
+ * miles, a national team's description, how many are in it and who leads it. `standing` adds
+ * what the person is there. Whoever manages it sees that it is hidden, and how many
+ * applications wait.
  */
 export function TeamCard({ team, standing = false }: { team: Team; standing?: boolean }) {
   const local = isLocal(team.kind)
@@ -84,7 +91,7 @@ export function TeamCard({ team, standing = false }: { team: Team; standing?: bo
       href={groupPath(team)}
       title={team.name}
       kind={TEAM_KINDS[team.kind]}
-      tone={local ? 'red' : 'blue'}
+      tone={toneOf(team.kind)}
       badge={
         <span className="flex flex-wrap gap-2">
           {standing && <AccessBadge access={team.access} />}
