@@ -366,16 +366,13 @@ const REMOVABLE = {
 
 /**
  * What ends when a person leaves the hub (Spec 10): their memberships and applications, a
- * request of theirs to become a member, and whose their open tasks are (Spec 14.7). The
- * steps they marked done stay marked, as when a member is removed.
+ * request of theirs to become a member, and their place on each of their tasks that is not
+ * done (Spec 14.7). The steps they marked done stay marked, as when a member is removed.
  */
 async function endAllOf(tx: Tx, userId: string): Promise<void> {
   await tx.membership.deleteMany({ where: { userId } })
   await tx.request.deleteMany({ where: { kind: 'member', userId } })
-  await tx.task.updateMany({
-    where: { assigneeId: userId, done: false },
-    data: { assigneeId: null },
-  })
+  await tx.taskPerson.deleteMany({ where: { userId, task: { done: false } } })
 }
 
 /**

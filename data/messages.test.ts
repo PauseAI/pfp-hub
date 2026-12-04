@@ -1858,7 +1858,12 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
     const [own, other] = await Promise.all(
       ['Book a room', 'Design the poster'].map((title, index) =>
         prisma.task.create({
-          data: { groupId: project.id, position: index + 1, title, assigneeId: member.id },
+          data: {
+            groupId: project.id,
+            position: index + 1,
+            title,
+            people: { create: { userId: member.id } },
+          },
         }),
       ),
     )
@@ -2658,7 +2663,12 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
     const cables = await sent(lead, team.id, '@Manager can you bring the cables?')
     await replied(creator, { id: cables, conversationId: asked.conversationId }, 'I have some too')
     const room = await prisma.task.create({
-      data: { groupId: project.id, position: 1, title: 'Book a room', assigneeId: manager.id },
+      data: {
+        groupId: project.id,
+        position: 1,
+        title: 'Book a room',
+        people: { create: { userId: manager.id } },
+      },
     })
     const line = await prisma.message.create({
       data: {

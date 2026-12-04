@@ -157,8 +157,8 @@ export async function undoDone(formData: FormData): Promise<void> {
 }
 
 /**
- * "Take this task", on the page of an open task of a collab the person is in (rule 36): back to
- * its page, which once asks them to book the time for it (`?taken=1`).
+ * "Claim this task", on the page of a task of a collab the person is in that needs more people
+ * (rule 36): back to its page, which once asks them to book the time for it (`?taken=1`).
  */
 export async function takeTask(formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -186,9 +186,9 @@ async function keepResult(
 
 /**
  * "Give this task back", beside Mark done on the page of the person's own task (rule 36; the
- * vault's project ",get protest project template live on the hub", Spec 11.1): open again, and
- * back to its page, where "Take this task" stands again, with what was typed of its result to
- * copy (`keepResult`).
+ * vault's project ",get protest project template live on the hub", Spec 11.1): their place on
+ * it is free again, and back to its page, where "Claim this task" stands again, with what was
+ * typed of its result to copy (`keepResult`).
  */
 export async function giveTaskBack(formData: FormData): Promise<void> {
   const person = await requireInHub()

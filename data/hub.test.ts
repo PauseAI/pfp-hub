@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createGroup, createMembership, createPerson, secondsAgo } from '@/test/factories'
+import { createGroup, createMembership, createPerson, peopleOf, secondsAgo } from '@/test/factories'
 import { historyNaming } from '@/test/history'
 import { added } from '@/lib/manage'
 import { hasAnswers, type Answers } from '@/lib/profile'
@@ -457,9 +457,9 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     listLeadApplications: (person) => listLeadApplications(person),
     addTask: async (person) => {
       const theirs = await prisma.group.findUniqueOrThrow({ where: { slug: 'theirs' } })
-      return addTask(person, theirs.id, { title: 'Mine', body: '', assigneeId: person.id })
+      return addTask(person, theirs.id, { title: 'Mine', body: '', people: [person.id] })
     },
-    updateTask: (person) => updateTask(person, taskId, { title: 'Mine', assigneeId: person.id }),
+    updateTask: (person) => updateTask(person, taskId, { title: 'Mine', people: [person.id] }),
     removeTask: (person) => removeTask(person, taskId),
     moveTask: (person) => moveTask(person, ownTaskId, -1),
     listReports: (person) => listReports(person, open.id),
@@ -643,11 +643,12 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       const tasks = await prisma.task.createManyAndReturn({
         data: [
           { groupId: theirs.id, position: 1, title: 'Open' },
-          { groupId: theirs.id, position: 2, title: 'Theirs', assigneeId: outsider.id },
+          { groupId: theirs.id, position: 2, title: 'Theirs' },
         ],
       })
       taskId = tasks[0].id
       ownTaskId = tasks[1].id
+      await prisma.taskPerson.create({ data: { taskId: ownTaskId, userId: outsider.id } })
       await prisma.taskStep.create({ data: { taskId: ownTaskId, position: 1, title: 'A step' } })
       await createGroup({ kind: 'collab', template: true, slug: 'a-template' })
       // A project they created as the group's, of which its members were not emailed (rule 65).
@@ -1567,16 +1568,19 @@ describe('rule 26: a trial member whose month is over asks to become a member', 
 })
 
 describe('rule 27: admins alone take a person out of the hub', () => {
-  it('ends their memberships, applications and request, and opens their tasks again', async () => {
+  it('ends their memberships, applications and request, and frees their places on tasks not done', async () => {
     const person = await createPerson({ standing: 'trial', acceptedAt: ago(31), about: 'Me' })
     const collab = await createGroup({ kind: 'collab', byApplication: false, slug: 'merch' })
     await createMembership(person.id, group.id, 'pending', 'Please')
     await createMembership(person.id, collab.id, 'member')
-    await prisma.task.createMany({
+    const tasks = await prisma.task.createManyAndReturn({
       data: [
-        { groupId: collab.id, position: 1, title: 'Open', assigneeId: person.id },
-        { groupId: collab.id, position: 2, title: 'Done', assigneeId: person.id, done: true },
+        { groupId: collab.id, position: 1, title: 'Open' },
+        { groupId: collab.id, position: 2, title: 'Done', done: true },
       ],
+    })
+    await prisma.taskPerson.createMany({
+      data: tasks.map(({ id }) => ({ taskId: id, userId: person.id })),
     })
     await setStepDone(await fresh(person), stepId, true)
     await requestMembership(person)
@@ -1593,10 +1597,8 @@ describe('rule 27: admins alone take a person out of the hub', () => {
     })
     expect(await prisma.membership.count({ where: { userId: person.id } })).toBe(0)
     expect(await request('member', person)).toBeNull()
-    expect(await prisma.task.findMany({ orderBy: { position: 'asc' } })).toMatchObject([
-      { assigneeId: null },
-      { assigneeId: person.id, done: true },
-    ])
+    expect(await peopleOf(tasks[0].id)).toEqual([])
+    expect(await peopleOf(tasks[1].id)).toEqual([person.id])
     // On record as rejected, by the admin: what they wrote goes after 30 days (rule 28).
     expect(await request('hub', person)).toMatchObject({
       status: 'rejected',

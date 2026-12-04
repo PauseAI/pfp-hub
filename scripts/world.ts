@@ -638,12 +638,15 @@ export type Step = {
 
 /**
  * A collab's task, with its how-to (Spec 14.1); one that is done with where its result is (the
- * vault's project ",get protest project template live on the hub", Spec 11).
+ * vault's project ",get protest project template live on the hub", Spec 11). `who` has it, one
+ * person or several, in the order they got it, and it needs `needs` people (1 where it says
+ * none; rule 45).
  */
 export type Task = {
   title: string
   body?: string
-  who?: PersonKey
+  who?: PersonKey | readonly PersonKey[]
+  needs?: number
   done?: true
   result?: string
   /** Its steps, of which the first `ticked` are ticked. */
@@ -939,6 +942,7 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Proofread the December issue',
         body: 'The draft is in the team’s channel from December 5. Check names, dates and links, and say there when you are through.',
+        needs: 2,
       },
     ],
     members: ['diane', 'caleb', 'laura'],
@@ -1030,6 +1034,8 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Put up 30 posters',
         body: 'Libraries, cafés, campus boards, laundromats. Ask before you put one up, and write down where, so that they come down after the evening.',
+        who: ['laura'],
+        needs: 3,
       },
       { title: 'Bring a projector and snacks' },
     ],

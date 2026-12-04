@@ -16,6 +16,7 @@ import {
   openLabel,
   removalLabel,
   shortNameOf,
+  taskFactsLabel,
   webLink,
   whenLabel,
 } from './format'
@@ -216,6 +217,26 @@ describe('openLabel (since 2026-11-30)', () => {
     expect(openLabel(0)).toBe('Anyone can join')
     expect(openLabel(1)).toBe('Anyone can join (accepts 1 waiting application)')
     expect(openLabel(3)).toBe('Anyone can join (accepts 3 waiting applications)')
+  })
+})
+
+describe('taskFactsLabel (since 2026-12-04)', () => {
+  const jane = { name: 'Jane D.' }
+  const you = { name: 'Sam K.', you: true }
+  const facts = (people: { name: string; you?: boolean }[], needed: number, done = false) =>
+    taskFactsLabel({ people, needed, done, due: null })
+
+  it('names a task’s people in the order they claimed it, the reader as "You"', () => {
+    expect(facts([jane, you], 2)).toBe('Jane D., You')
+    expect(facts([you], 1)).toBe('You')
+  })
+
+  it('says "Unclaimed", and how many more people a task that is not done needs', () => {
+    expect(facts([], 1)).toBe('Unclaimed')
+    expect(facts([], 3)).toBe('Unclaimed · needs 3 people')
+    expect(facts([jane], 3)).toBe('Jane D. · needs 2 more')
+    expect(facts([jane], 3, true)).toBe('Jane D. · Done')
+    expect(facts([], 2, true)).toBe('Done')
   })
 })
 

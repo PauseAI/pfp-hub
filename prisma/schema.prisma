@@ -200,7 +200,8 @@ model User {
   decisions         Membership[]       @relation("MembershipDecider")
   ledGroups         Group[]            @relation("GroupLead")
   createdGroups     Group[]            @relation("GroupCreator")
-  tasks             Task[]
+  /// The tasks they have, a row each (`TaskPerson`).
+  tasks             TaskPerson[]
   progress          StepProgress[]
   announcementsDone AnnouncementDone[]
   feedback          Feedback[]
@@ -438,33 +439,52 @@ model Step {
 }
 
 /// A collab's task: a title, its how-to, whose it is, done or not (Spec 12, 14.1); since
-/// 2026-11-28 also its due date and its steps.
+/// 2026-11-28 also its due date and its steps; since 2026-12-04 any number of people.
 model Task {
-  id         String     @id @default(uuid())
-  groupId    String     @map("group_id")
-  group      Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  position   Int
-  title      String
+  id           String       @id @default(uuid())
+  groupId      String       @map("group_id")
+  group        Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  position     Int
+  title        String
   /// The how-to, on the task's own page: markdown, like a step's.
-  body       String     @default("")
-  /// Whose it is; none: open, for a member to take.
-  assigneeId String?    @map("assignee_id")
-  assignee   User?      @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
-  done       Boolean    @default(false)
+  body         String       @default("")
+  /// Whose it is: its people (`TaskPerson`); none: unclaimed, for a member to claim.
+  people       TaskPerson[]
+  /// How many people it needs, which whoever manages the project sets: members claim it while
+  /// it has fewer. Since 2026-12-04, before which a task was one person's.
+  peopleNeeded Int          @default(1) @map("people_needed")
+  done         Boolean      @default(false)
   /// Where its result is: what whoever marked it done wrote (a link, a short note), markdown;
   /// empty: nothing written. Since 2026-11-28.
-  result     String     @default("")
+  result       String       @default("")
   /// The day it is due (lib/days.ts), which whoever manages the project sets; none: no day.
   /// Nothing is sent for it. Since 2026-11-28.
-  due        DateTime?  @db.Date
-  steps      TaskStep[]
+  due          DateTime?    @db.Date
+  steps        TaskStep[]
   /// Its discussion, a thread in its project's channel, and the hub's lines that it was done.
-  messages   Message[]
+  messages     Message[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([groupId, position])
   @@map("tasks")
+}
+
+/// One of a task's people (the vault's item "let several people claim one hub task and replace
+/// Open with a Claim button"; since 2026-12-04, before which `tasks.assignee_id` named its one
+/// person): a member who claimed it, or whom whoever manages the project gave it to. Its people
+/// are equals, in the order they got it. It goes with the person, and with the task.
+model TaskPerson {
+  taskId    String   @map("task_id")
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// When they got it, which orders a task's people.
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([taskId, userId])
+  @@index([userId])
+  @@map("task_people")
 }
 
 /// A task's step: a short line to tick on the task's page, with no page of its own. Ticking it

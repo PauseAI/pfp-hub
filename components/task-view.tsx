@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Fragment } from 'react'
 import {
   giveTaskBack,
   markTaskDone,
@@ -12,7 +13,7 @@ import type { Discussion } from '@/data/messages'
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectTask } from '@/data/projects'
 import { env } from '@/lib/env'
-import { dueLabel } from '@/lib/format'
+import { dueLabel, neededLabel, whoHasLabel } from '@/lib/format'
 import type { Kept } from '@/lib/kept'
 import { groupPath, profilePath, stepPath, taskFormPath } from '@/lib/links'
 import { KeptTexts, Refused, TextArea } from './form'
@@ -29,16 +30,20 @@ import { button, DoneLine, Empty, MetaItem, MetaList, PageHead, quietAction, tex
 // has one, for whoever may open its project: its title, whose it is, the day it is due, its
 // how-to, and its steps (since 2026-11-28, the vault's project ",get protest project template
 // live on the hub", Spec 17 and 18), which whoever has it ticks while the project runs, and so
-// does whoever manages it (`TaskSteps`). A member of the project takes it while it is open;
-// whoever has it marks it done, saying where its result is (the field above Mark done, filled
-// in with what they wrote before, if anything), which then says so on that line, with Undo,
-// and offers below it the next task: their own next one, else the first that is open. Where the
-// result is shows on a task that is done, to the project's members and to whoever manages it
-// (Spec 11 there). Until it is done, "Give this task back" stands beside Mark done, where "Take
-// this task" stood: it is open again (Spec 11.1 there). Nothing changes once the project has
-// ended, and whoever left the project changes nothing of the tasks they had done there (rule
-// 36); nobody is in a template, so its tasks' pages offer nobody any of it (rule 30), and say
-// nothing of whose a task is, whether it is done, or of its steps' ticks (since 2026-11-28).
+// does whoever manages it (`TaskSteps`). Whose it is names each of its people, with how many
+// more it needs (rule 36). A member of the project claims it while it has fewer people than it
+// needs ("Claim this task", since 2026-12-04: the vault's item "let several people claim one hub
+// task and replace Open with a Claim button"); whoever has it marks it done, for all its people,
+// saying where its result is (the field above Mark done, filled in with what they wrote before,
+// if anything), which then says so on that line, with Undo, and offers below it the next task:
+// their own next one, else the first they may claim. Where the result is shows on a task that
+// is done, to the project's members and to whoever manages it (Spec 11 there). Until it is
+// done, "Give this task back" stands beside Mark done, where "Claim this task" stood: it needs
+// somebody again, and its other people keep it (Spec 11.1 there). Nothing changes once the
+// project has ended, and whoever left the project changes nothing of the tasks they had done
+// there (rule 36); nobody is in a template, so its tasks' pages offer nobody any of it (rule
+// 30), and say nothing of whose a task is, whether it is done, or of its steps' ticks (since
+// 2026-11-28).
 // Whoever manages it gets Edit, the task's form in Manage, while it runs. The address is the
 // task's number among its project's tasks, from 1 (components/step-view.tsx). Where the result
 // is, if it was not saved, comes back in its field, or, where the task can no longer be marked
@@ -78,18 +83,17 @@ export function TaskView({
   kept?: Kept | null
   discussion?: DiscussionOnPage | null
   back?: string | null
-  /** The person has just taken it (`?taken=1`). */
+  /** The person has just claimed it (`?taken=1`). */
   taken?: boolean
 }) {
   const runs = !project.ended
   const isMember = project.membership === 'member'
   const acts = runs && isMember && task.mine
+  const needed = !task.done && neededLabel(task.people.length, task.needed)
   // Nobody ticks a template's steps (rule 30), whoever manages it neither.
   const ticks = acts || (runs && project.canManage && !project.template)
   const others = project.tasks.filter((other) => other.id !== task.id && !other.done)
-  const next =
-    others.find((other) => other.mine) ??
-    (isMember ? others.find((other) => !other.assignee) : undefined)
+  const next = others.find((other) => other.mine) ?? others.find((other) => other.claims)
   const pathOf = (one: ProjectTask) => stepPath(project, project.tasks.indexOf(one) + 1)
   const taskId = <input type="hidden" name="task" value={task.id} />
   // Whoever has it writes where its result is, in the form whose buttons are Mark done and
@@ -137,12 +141,12 @@ export function TaskView({
         </button>
       </div>
     )
-  } else if (runs && isMember && !task.assignee && !task.done) {
+  } else if (task.claims) {
     actions = (
       <form action={takeTask}>
         {taskId}
-        <button className={button.primary} data-testid="take-task">
-          Take this task
+        <button className={button.primary} data-testid="claim-task">
+          Claim this task
         </button>
       </form>
     )
@@ -181,17 +185,19 @@ export function TaskView({
           {!project.template && (
             <>
               <MetaItem icon="user">
-                {task.assignee ? (
-                  <Link
-                    href={profilePath(task.assignee.id)}
-                    className={textLink}
-                    data-testid="assignee"
-                  >
-                    {task.mine ? 'You' : task.assignee.name}
-                  </Link>
-                ) : (
-                  <span data-testid="assignee">Open</span>
-                )}
+                <span data-testid="task-people">
+                  {task.people.length === 0
+                    ? whoHasLabel([])
+                    : task.people.map((one, index) => (
+                        <Fragment key={one.id}>
+                          {index > 0 && ', '}
+                          <Link href={profilePath(one.id)} className={textLink}>
+                            {whoHasLabel([one])}
+                          </Link>
+                        </Fragment>
+                      ))}
+                </span>
+                {needed && <span data-testid="needed"> · {needed}</span>}
               </MetaItem>
               {task.due && (
                 <MetaItem icon="calendar">
@@ -375,7 +381,7 @@ export function TaskSteps({
  * project, a template's too (`allTasksPath`): each task's title, which opens its page, whose it
  * is, whether it is done or else the day it is due, its how-to, its steps, ticked or not, and
  * where its result is, to whoever reads results (rule 31); of a template's, as on their pages,
- * none of whose they are, done or ticked. Nothing is done here: a task is taken, ticked and
+ * none of whose they are, done or ticked. Nothing is done here: a task is claimed, ticked and
  * marked done on its own page. The project's page leads here from below its tasks.
  */
 export function AllTasksView({ person, project }: { person: Person; project: ProjectPage }) {

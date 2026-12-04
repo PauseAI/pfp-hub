@@ -21,6 +21,7 @@ async function toDelete(where: { email: string } | { id: string }) {
         select: {
           memberships: true,
           progress: true,
+          tasks: true,
           announcementsDone: true,
           sessions: true,
           signInLinks: true,
@@ -47,6 +48,8 @@ async function toDelete(where: { email: string } | { id: string }) {
     rows: {
       memberships: user._count.memberships,
       stepProgress: user._count.progress,
+      // Their places on tasks (rule 36): a task of theirs that is not done is free to claim again.
+      taskPlaces: user._count.tasks,
       // The announcements they marked done (rule 16).
       announcementsDone: user._count.announcementsDone,
       sessions: user._count.sessions,
@@ -87,11 +90,11 @@ export function ownAccount(person: Person) {
 
 /**
  * For the command: deletes the person's row, and with it (the schema's cascades) their
- * applications and memberships, step progress, the announcements they marked done, feedback
- * with what an admin replied to it by email, sessions, sign-in links, linked accounts, the pages
- * they opened, how far they read in Messages, their reactions, the mentions of them, what they
- * set of its emails and the hub's lines that name them. What they wrote in Messages stays where it stands, in channels and in
- * DMs, without their name: a page shows it under "Deleted account" (the vault's project
+ * applications and memberships, step progress, their places on tasks, the announcements they
+ * marked done, feedback with what an admin replied to it by email, sessions, sign-in links,
+ * linked accounts, the pages they opened, how far they read in Messages, their reactions, the
+ * mentions of them, what they set of its emails and the hub's lines that name them. What they
+ * wrote in Messages stays where it stands, in channels and in DMs, without their name: a page shows it under "Deleted account" (the vault's project
  * ",implement messaging in the hub", Spec 6; the migration `deleted_accounts_keep_messages`). A
  * DM of theirs stays for its other person, and goes whole once that one is deleted too.
  * `withMessages`: all they wrote goes with them, as `deleteWritten` takes it (data/messages.ts:

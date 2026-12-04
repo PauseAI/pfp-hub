@@ -17,20 +17,25 @@ import { getManaged } from '@/data/manage'
 import { listMembers } from '@/data/memberships'
 import { keptFor } from '@/lib/kept'
 import { groupPath, managePath } from '@/lib/links'
+import { holdersOf, NEEDED_MAX } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { deleteTask, saveTask } from '../actions'
 
 // A collab's task's form in Manage (the project ",create hub v2", Spec 14.1; rule 45), while the
-// project runs: its title; whose it is, one of the project's members or open; its due date;
-// whether it is done, and where its result is, which whoever marked it done wrote and ticking
-// Done here needs none of (the vault's project ",get protest project template live on the
-// hub", Spec 11 and 18); its how-to, which its page shows; and its steps, one to a line, which
-// whoever has it ticks on its page (Spec 17 there). A template's task is nobody's and not done,
-// and its copies get no due date: its form has its title, how-to and steps alone (since
-// 2026-11-28), and saving it makes it nobody's and not done, as one of a project that was made
-// a template may not be. With `?id=` the task of that id, to change or to remove; without, a
-// new one, which goes to the end of the list and is not done. With `?from=page` it was opened
-// by "Add a task" on the project's page, and leads back there. A form that was not saved comes
+// project runs: its title; how many people it needs ("People needed", 1 for a new one) and whose
+// it is ("Claimed by", a box for each of the project's members; since 2026-12-04, the vault's
+// item "let several people claim one hub task and replace Open with a Claim button", before
+// which a task was one member's or open); its due date; whether it is done, and where its
+// result is, which whoever marked it done wrote and ticking Done here needs none of (the
+// vault's project ",get protest project template live on the hub", Spec 11 and 18); its how-to,
+// which its page shows; and its steps, one to a line, which whoever has it ticks on its page
+// (Spec 17 there). A template's task is nobody's and not done, and its copies get no due date:
+// its form has its title, how many people it needs, which its copies get, its how-to and its
+// steps alone (since 2026-11-28), and saving it makes it not done, as one of a project that was
+// made a template may not be (nobody has one of its tasks: rule 47). With `?id=` the task of
+// that id, to change or to remove; without, a new one, which goes to the end of the list and is
+// not done. With `?from=page` it was opened by "Add a task" on the project's page, and leads
+// back there. A form that was not saved comes
 // back as it was sent (`?kept=`, lib/kept.ts), saying why; where it can no longer be shown (the
 // project has ended, the task is gone), what was typed stands to copy (`NotSaved`).
 const TEXTS = { title: 'Title', result: 'Result', body: 'How-to', steps: 'Steps' }
@@ -59,6 +64,15 @@ export default async function TaskFormPage({
   // Whose it is, its due date, whether it is done and its result: a project's, not a template's.
   const status = !group.template
   const members = status ? ((await listMembers(person, group.id)) ?? []) : []
+  const has = task?.people.map(({ id }) => id) ?? []
+  const people = kept ? kept.values('person') : has
+  // A box for each member, and for whoever did the task and has left the project since, who
+  // keeps it (rule 38).
+  const left = (task?.people ?? []).filter(({ id }) => !members.some((one) => one.id === id))
+  const boxes = [
+    ...members.map((one) => ({ ...one, left: false })),
+    ...left.map((one) => ({ ...one, left: true })),
+  ]
   const fromPage = from === 'page'
   const back = `${fromPage ? groupPath(group) : managePath(group)}#tasks`
 
@@ -77,8 +91,9 @@ export default async function TaskFormPage({
               title: task.title,
               body: task.body,
               steps: task.steps,
+              needed: task.needed,
               ...(status && {
-                assigneeId: task.assigneeId,
+                people: holdersOf(has).join(','),
                 done: task.done,
                 result: task.result,
                 due: task.due,
@@ -94,27 +109,41 @@ export default async function TaskFormPage({
           required
           pattern={NOT_BLANK}
         />
+        <TextField
+          name="needed"
+          label="People needed"
+          type="number"
+          inputMode="numeric"
+          required
+          min={1}
+          max={NEEDED_MAX}
+          defaultValue={String(task?.needed ?? 1)}
+          kept={kept}
+        />
         {status && (
           <>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="assignee" className="text-[17px] font-bold">
-                Whose it is
-              </label>
-              <select
-                id="assignee"
-                name="assigneeId"
-                defaultValue={kept?.value('assigneeId') ?? task?.assigneeId ?? ''}
-                className="input-box w-full cursor-pointer px-3 py-2.5 leading-[1.45]"
-                data-testid="task-assignee"
-              >
-                <option value="">Open</option>
-                {members.map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {member.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {boxes.length > 0 && (
+              <fieldset>
+                <legend className="mb-2 text-[17px] font-bold">Claimed by</legend>
+                <div className="flex flex-col gap-2" data-testid="task-people-field">
+                  {boxes.map((one) => (
+                    <label key={one.id} className="flex cursor-pointer items-center gap-3">
+                      <input
+                        type="checkbox"
+                        name="person"
+                        value={one.id}
+                        defaultChecked={people.includes(one.id)}
+                        className="size-5 flex-none accent-ink"
+                      />
+                      <span>
+                        {one.name}
+                        {one.left && <span className="text-muted"> · left the project</span>}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <TextField
               name="due"
               label="Due date"

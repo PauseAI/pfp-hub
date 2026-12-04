@@ -402,7 +402,14 @@ export async function seed(): Promise<void> {
             position: index + 1,
             title: task.title,
             body: task.body,
-            assigneeId: task.who && people[task.who],
+            people: {
+              // In the order they got it, a second apart (`taskPeopleOrder`).
+              create: [task.who ?? []].flat().map((key, place, all) => ({
+                userId: people[key],
+                createdAt: new Date(Date.now() - (all.length - place) * 1000),
+              })),
+            },
+            peopleNeeded: task.needs,
             done: task.done ?? false,
             result: task.result,
             due: task.due === undefined ? undefined : day(task.due),

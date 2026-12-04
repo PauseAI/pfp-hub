@@ -21,7 +21,7 @@ import {
   type Mentionable,
 } from '@/lib/messages'
 import { placeOf } from '@/lib/zip'
-import { taskOrder } from './groups'
+import { taskOrder, taskPeopleOrder } from './groups'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { byName, namesFor, type Names } from './profiles'
@@ -336,7 +336,7 @@ export type ChannelPage = Channel &
 export type ChannelTask = {
   id: string
   title: string
-  /** Whose it is, by name; none: open. */
+  /** Who has it, its people by name in the order they got it; none: it is unclaimed. */
   who: string | null
   done: boolean
   /** The day it is due (lib/days.ts), if any. */
@@ -938,7 +938,7 @@ async function withReplies(person: Person, messages: ShownMessage[]): Promise<Sh
 }
 
 /**
- * Of a collab, its tasks in their order, whose each is as a reader reads names (`named`: rule
+ * Of a collab, its tasks in their order, who has each as a reader reads names (`named`: rule
  * 6), and where each one's page is among them.
  */
 async function tasksOf(groupId: string, kind: GroupKind, named: Names) {
@@ -952,14 +952,17 @@ async function tasksOf(groupId: string, kind: GroupKind, named: Names) {
             title: true,
             done: true,
             due: true,
-            assignee: { select: { id: true, name: true } },
+            people: {
+              orderBy: taskPeopleOrder,
+              select: { user: { select: { id: true, name: true } } },
+            },
           },
         })
       : []
-  const listed: ChannelTask[] = tasks.map(({ id, title, done, due, assignee }) => ({
+  const listed: ChannelTask[] = tasks.map(({ id, title, done, due, people }) => ({
     id,
     title,
-    who: assignee ? named(assignee) : null,
+    who: people.map(({ user }) => named(user)).join(', ') || null,
     done,
     due: dayOfDate(due),
   }))
@@ -3346,6 +3349,8 @@ export async function emailLinkKey(): Promise<string> {
  * the task has messaging, from the moment it counts for them (M 7), and of a task nobody has once
  * the switch stands at `everyone`; none in a project that has ended. Says so to whoever has the
  * channel on a page, and follows its thread. How many it wrote. No signed-in person runs it.
+ * Of a task that several people have (since 2026-12-04), "whoever has it" is the first of them,
+ * who got it first: a line names one person (`person_id`), whom it reaches as a mention does.
  */
 export async function noteOverdue(now = new Date()): Promise<number> {
   if (env.messaging === 'off') return 0
@@ -3361,12 +3366,13 @@ export async function noteOverdue(now = new Date()): Promise<number> {
       title: true,
       due: true,
       groupId: true,
-      assignee: true,
+      people: { orderBy: taskPeopleOrder, take: 1, select: { user: true } },
     },
   })
   const noted = await prisma.messagingSwitch.findUnique({ where: { id: 1 } })
   let written = 0
-  for (const { id, title, due, groupId, assignee } of tasks) {
+  for (const { id, title, due, groupId, people } of tasks) {
+    const assignee = people[0]?.user ?? null
     const day = dayOfDate(due)!
     const at = momentIn(dayAfter(day), MORNING, zoneFor(assignee ?? { state: null }))
     if (now < at || now.getTime() - at.getTime() >= 86_400_000) continue

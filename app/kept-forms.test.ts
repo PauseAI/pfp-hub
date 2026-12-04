@@ -8,7 +8,7 @@ import { answerField } from '@/lib/applications'
 import { EmailError, setEmailTransport } from '@/lib/email'
 import { keptFor, type Kept } from '@/lib/kept'
 import { mark } from '@/lib/manage'
-import { createGroup, createMembership, createPerson } from '@/test/factories'
+import { createGroup, createMembership, createPerson, peopleOf } from '@/test/factories'
 import { outbox } from '@/test/outbox'
 
 // Every form whose action refuses what it was sent, or saves nothing where the data-access
@@ -160,19 +160,20 @@ beforeEach(async () => {
 
 describe('the task form', () => {
   // What a task's form sends that was opened as the task stood: its marks with it.
-  const taskForm = (fields: Record<string, string>) =>
+  const taskForm = (fields: Record<string, string | string[]>) =>
     form({
       group: merch.id,
       task: task.id,
       'was.title': mark(task.title),
       'was.body': mark(task.body),
       'was.steps': mark('Pick the design'),
-      'was.assigneeId': mark(null),
+      'was.people': mark(''),
+      'was.needed': mark(1),
       'was.done': mark(false),
       'was.result': mark(''),
       'was.due': mark(null),
       title: task.title,
-      assigneeId: '',
+      needed: '1',
       due: '',
       result: '',
       body: 'A new how-to, seventeen minutes of it.',
@@ -219,14 +220,14 @@ describe('the task form', () => {
 
   it('says so where whoever it is given to has left the project, and keeps the text', async () => {
     const left = await createPerson({ name: 'Left' })
-    const sent = taskForm({ assigneeId: left.id, steps: 'Pick the design' })
+    const sent = taskForm({ person: left.id, steps: 'Pick the design' })
     const { kept } = await refused(manage.saveTask, sent, creator, '/manage/merch/task')
     expectGivenBack(kept, sent)
     expect(kept.said).toEqual([expect.stringContaining('is no longer in the project')])
     expect(await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({
       body: 'The old how-to.',
-      assigneeId: null,
     })
+    expect(await peopleOf(task.id)).toEqual([])
   })
 
   it('says so once the project has ended, and keeps the text', async () => {
@@ -714,7 +715,7 @@ describe('the forms of one’s own', () => {
     })
   })
 
-  it('taking a task: back to its page, which asks once to book the time for it', async () => {
+  it('claiming a task: back to its page, which asks once to book the time for it', async () => {
     // Matilda's ask, the vault's item `prompt volunteers to book diary time when they claim a
     // hub task`: the page shows it from the query alone (components/task-view.tsx).
     current.person = member
@@ -722,9 +723,7 @@ describe('the forms of one’s own', () => {
       .takeTask(form({ task: task.id }))
       .catch((error: Error) => error.message)
     expect(led).toBe('redirect /projects/merch/1?taken=1')
-    expect((await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).assigneeId).toBe(
-      member.id,
-    )
+    expect(await peopleOf(task.id)).toEqual([member.id])
   })
 
   describe('a task’s result, typed and not sent, beside a button that is not Mark done', () => {
@@ -733,7 +732,7 @@ describe('the forms of one’s own', () => {
     const result = 'https://example.com/the-design, nearly done'
     let step: { id: string }
     beforeEach(async () => {
-      await prisma.task.update({ where: { id: task.id }, data: { assigneeId: member.id } })
+      await prisma.taskPerson.create({ data: { taskId: task.id, userId: member.id } })
       step = await prisma.taskStep.findFirstOrThrow({ where: { taskId: task.id } })
     })
 
@@ -779,16 +778,16 @@ describe('the forms of one’s own', () => {
       expect((await prisma.taskStep.findUniqueOrThrow({ where: { id: step.id } })).done).toBe(false)
     })
 
-    it('giving the task back: open again, with the text to copy', async () => {
+    it('giving the task back: unclaimed again, with the text to copy', async () => {
       const sent = form({ task: task.id, result })
       const { to, kept } = await refused(projects.giveTaskBack, sent, member, '/projects/merch/1')
       expect(to).toMatch(/^\/projects\/merch\/1\?kept=/)
       expectGivenBack(kept, sent)
       expect(kept.said).toEqual([])
       expect(await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({
-        assigneeId: null,
         result: '',
       })
+      expect(await peopleOf(task.id)).toEqual([])
     })
   })
 
