@@ -2,10 +2,12 @@ import Link from 'next/link'
 import { requestMember } from '@/app/apply/actions'
 import { signOut } from '@/app/sign-in/actions'
 import type { Person } from '@/data/people'
+import { AGREEMENT_URL, CODE_OF_CONDUCT_URL } from '@/lib/agreement'
 import type { Kept } from '@/lib/kept'
+import { EVENTS_URL } from '@/lib/links'
 import { HEARD_FROM, HOURS_OFFERED, INTERESTS } from '@/lib/profile'
-import { CheckBox, Choice, Note, TagPicker, TextArea, TextField } from './form'
-import { button, Callout, quietAction } from './ui'
+import { CheckBox, Choice, Note, NOT_BLANK, TagPicker, TextArea, TextField } from './form'
+import { button, Callout, ExternalMark, quietAction, textLink } from './ui'
 
 // The pieces of the way into the hub (the project ",create hub v2", Spec 6 to 9): the
 // application's questions, the line on who sees what, the foot of the pages before
@@ -129,6 +131,63 @@ export function ApplicationFields({
         </>
       )}
     </>
+  )
+}
+
+/**
+ * The volunteer agreement's fields (rule 66; lib/agreement.ts), in the application and on the
+ * agreement's own page: the box that agrees to the two documents, which its words link (in a
+ * new tab, so that what was typed stays), the box that one is 18 or older, and the full name
+ * typed as the signature (`readSignature`). Of a form that came back, as it was sent. The line
+ * below the second box is Matilda's ask (2026-12-04): for now the hub is for adults, and
+ * whoever is younger should not read that as for good.
+ */
+export function AgreementFields({ kept }: { kept?: Kept | null }) {
+  return (
+    <div className="flex flex-col gap-3 border-l-4 border-blue pl-3" data-testid="agreement-fields">
+      <label className="flex cursor-pointer items-start gap-3 text-[17px] font-bold">
+        <input
+          type="checkbox"
+          name="agree"
+          defaultChecked={kept?.value('agree') !== undefined}
+          required
+          className="mt-1 size-5 flex-none accent-ink"
+          data-testid="agree"
+        />
+        <span>
+          I have read the <Document href={AGREEMENT_URL}>Volunteer Agreement</Document> and the{' '}
+          <Document href={CODE_OF_CONDUCT_URL}>Code of Conduct</Document>, and I agree to follow
+          them while volunteering with People for a Pause.
+        </span>
+      </label>
+      <div className="flex flex-col gap-1.5">
+        <CheckBox name="adult" label="I am 18 or older." kept={kept} required testId="adult" />
+        <Note of="adult">
+          Under 18? For now the hub is for adults, while we work out how younger volunteers can join
+          it safely and lawfully. Until then you’re welcome at{' '}
+          <Document href={EVENTS_URL}>our events</Document>, with a parent’s or guardian’s consent.
+        </Note>
+      </div>
+      <TextField
+        name="signature"
+        label="Type your full name to sign"
+        defaultValue=""
+        kept={kept}
+        required
+        pattern={NOT_BLANK}
+        autoComplete="name"
+      />
+    </div>
+  )
+}
+
+/** A document of the agreement's, in a new tab. */
+function Document({ href, children }: { href: string; children: string }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={textLink}>
+      {children}
+      <ExternalMark />
+    </a>
   )
 }
 

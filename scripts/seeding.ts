@@ -11,6 +11,7 @@
 import { randomUUID } from 'node:crypto'
 import { noteSwitch } from '@/data/messages'
 import { prisma } from '@/data/prisma'
+import { AGREEMENT_VERSION } from '@/lib/agreement'
 import { COMMUNITY_QUESTION } from '@/lib/applications'
 import { dayOfDate, hubToday } from '@/lib/days'
 import { eventDayLabel } from '@/lib/format'
@@ -160,6 +161,9 @@ function teamNamed(slug: string): string {
 
 function personRow(key: PersonKey, person: Person) {
   const inHub = person.standing === 'trial' || person.standing === 'member'
+  // Whoever is in the hub signed the volunteer agreement as they got in, and whoever applied
+  // with the application (rule 66): not Gloria, who is invited, and signs once she is in.
+  const signed = inHub || person.standing === 'applied'
   for (const interest of person.interests ?? []) {
     if (!Object.hasOwn(INTERESTS, interest)) throw new Error(`No interest ${interest}`)
   }
@@ -187,6 +191,9 @@ function personRow(key: PersonKey, person: Person) {
     discordUserId: person.discord ? discordId(2) : null,
     discordName: person.discord,
     lastActiveOn: person.active === undefined ? null : day(-person.active),
+    agreementVersion: signed ? AGREEMENT_VERSION : null,
+    agreementName: signed ? person.name : null,
+    agreementSignedAt: signed ? ago(person.days ?? 0) : null,
   }
 }
 

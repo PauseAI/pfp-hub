@@ -1,4 +1,5 @@
 import type { Group, MembershipStatus, Prisma } from '@/generated/prisma/client'
+import { AGREEMENT_VERSION } from '@/lib/agreement'
 import { env } from '@/lib/env'
 import { isProject, PROJECTS, TEAMS, type Joining } from '@/lib/kinds'
 import type { Person } from './people'
@@ -470,6 +471,17 @@ import type { Person } from './people'
  *     for themselves whether such emails come, by the link at their foot, without signing in,
  *     while they are in the hub. Nobody learns who else was emailed: each email is one's own.
  *
+ * The volunteer agreement (data/agreement.ts; since 2026-12-04, as Simon and Matilda settled it
+ * for the vault's item "have volunteers sign the volunteer agreement after approval"), tested in
+ * agreement.test.ts:
+ *
+ * 66. Whoever is in the hub has signed the volunteer agreement's current version
+ *     (`AGREEMENT_VERSION`, lib/agreement.ts) before any page of the hub opens to them, admins
+ *     too: every page sends them to the agreement's own page until they have (lib/session.ts).
+ *     One signs for oneself alone, by typing one's full name and confirming that one is 18 or
+ *     older: whoever has signed up as one sends the application, whoever is in the hub on that
+ *     page. Admins alone read who has signed which version, as whom and when, and who has not.
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).
@@ -523,6 +535,11 @@ export function entersWithoutApplying(person: Pick<Person, 'standing'>): boolean
  */
 export function vetted(person: Pick<Person, 'standing'>): boolean {
   return inHub(person) || person.standing === 'invited'
+}
+
+/** Rule 66: whether the person has signed the volunteer agreement's current version. */
+export function hasSigned(person: Pick<Person, 'agreementVersion'>): boolean {
+  return (person.agreementVersion ?? 0) >= AGREEMENT_VERSION
 }
 
 /** Rules 5 and 22: an admin who is in the hub, as every admin is (`npm run sign-in-link`). */

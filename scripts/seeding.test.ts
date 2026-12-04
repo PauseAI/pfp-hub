@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { getChannel, getDm, getThread, listConversations, listEmailSettings } from '@/data/messages'
 import { prisma } from '@/data/prisma'
+import { IN_HUB } from '@/data/rules'
 import { CAST, emailOf, roleId, seed } from './seeding'
 import {
   DELETED,
@@ -95,6 +96,10 @@ describe('the seed', () => {
     // In a local group before the switch: invited.
     const invited = await person('gloria')
     expect(invited.standing).toBe('invited')
+    // She has not signed the volunteer agreement, which its page asks once she is in (rule 66);
+    // whoever is in the hub has.
+    expect(invited.agreementVersion).toBeNull()
+    expect(await prisma.user.count({ where: { ...IN_HUB, agreementVersion: null } })).toBe(0)
     expect(invited.memberships).toMatchObject([
       { status: 'member', group: { kind: 'local_group' } },
     ])

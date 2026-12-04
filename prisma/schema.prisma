@@ -186,6 +186,12 @@ model User {
   /// Whether they are emailed when a team they are in gets a new project (rule 65 of
   /// data/rules.ts; since 2026-12-01): off by the link at the foot of such an email.
   projectEmails            Boolean     @default(true) @map("project_emails")
+  /// The volunteer agreement (rule 66 of data/rules.ts; since 2026-12-04): the version they
+  /// signed last (`AGREEMENT_VERSION`, lib/agreement.ts), the full name they typed as their
+  /// signature, and when. Signing confirms too that they are 18 or older. None: not signed yet.
+  agreementVersion         Int?        @map("agreement_version")
+  agreementName            String?     @map("agreement_name")
+  agreementSignedAt        DateTime?   @map("agreement_signed_at") @db.Timestamptz(3)
 
   sessions          Session[]
   accounts          Account[]

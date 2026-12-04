@@ -8,6 +8,7 @@ import { Block, button, Crumb, EmailedNearby, Empty, PageHead, WaitingCount } fr
 import { listRequests } from '@/data/hub'
 import { listLeadApplications, listWaiting } from '@/data/memberships'
 import { listGroupRequests } from '@/data/requests'
+import { SIGNED_PATH } from '@/lib/agreement'
 import { dayOf, lineOf, membersLabel } from '@/lib/format'
 import {
   acceptPath,
@@ -40,7 +41,8 @@ type Action = (formData: FormData) => Promise<void>
 // and decided. What is decided leaves the list, and nothing here is undone: the past
 // applications to the hub are a page of their own (./past), from beside the title, and a
 // project's or a team's stand in its Manage. Beside the title too, how people heard about us,
-// counted (./heard), and below it the application to the hub as applicants see it (/apply,
+// counted (./heard), who has signed the volunteer agreement (./agreement, rule 66), and below it
+// the application to the hub as applicants see it (/apply,
 // which shows it to whoever is in the hub; since 2026-11-30).
 export default async function ApplicationsPage({ searchParams }: PageProps<'/applications'>) {
   const person = await requireInHub()
@@ -75,6 +77,9 @@ export default async function ApplicationsPage({ searchParams }: PageProps<'/app
             </Link>
             <Link href={HEARD_PATH} className={button.tool} data-testid="heard-about-us">
               How people heard about us
+            </Link>
+            <Link href={SIGNED_PATH} className={button.tool} data-testid="agreement-signed">
+              Volunteer agreement
             </Link>
           </div>
         }
