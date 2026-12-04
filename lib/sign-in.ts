@@ -14,12 +14,14 @@ import { allow } from './rate-limit'
 
 const HOUR = 60 * 60 * 1000
 
+const DAYS_14 = 14 * 24 * HOUR
+
 /**
- * How long a link works (Spec 5): one asked for on the sign-in page or by signing up again;
- * and the welcome email's, which is also that of the acceptance email and of a link that
- * carries a direct link's invitation (the project ",create hub v2", Spec 7, 8).
+ * How long a link works (Spec 5): 14 days, one asked for on the sign-in page or by signing up
+ * again as well as the welcome email's, which is also that of the acceptance email and of a link
+ * that carries a direct link's invitation (the project ",create hub v2", Spec 7, 8).
  */
-export const LINK_LIFETIME = { signIn: HOUR, welcome: 14 * 24 * HOUR }
+export const LINK_LIFETIME = { signIn: DAYS_14, welcome: DAYS_14 }
 
 const PER_PEER = { limit: 30, windowMs: 10 * 60 * 1000 }
 // Mails to one inbox, whichever "+tag" of its address is asked for.
