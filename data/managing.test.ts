@@ -1180,6 +1180,18 @@ describe('rule 51: admins add someone in the hub to a team or a project, and who
     // The lead an admin named for a project.
     expect(await addsTo(questLead, quest.id)).toBe(true)
     expect(await addMember(questLead, quest.id, stranger.id)).not.toBeNull()
+    // Rule 6: a manager reads a name as anywhere else, "Team M." of whoever is in nothing they
+    // manage, and finds it so; where they live as on a profile, the miles from them, never the
+    // town, which an admin reads.
+    expect(await names(creator, merch, 'team')).toEqual(['Team M.'])
+    expect(await names(creator, merch, 'member')).toEqual([])
+    expect(await names(admin, merch, 'member')).toEqual(['Team Member'])
+    expect(await listAddable({ ...creator, zip: '28801' }, merch.id, 'found')).toEqual([
+      { id: founder.id, name: 'Founder', place: null, miles: 5 },
+    ])
+    expect(await listAddable(admin, merch.id, 'found')).toEqual([
+      { id: founder.id, name: 'Founder', place: 'Asheville, NC', miles: null },
+    ])
     // To a team, a local circle too, admins alone: not its lead, nor its creator.
     expect(await addsTo(lead, comms.id)).toBe(false)
     expect(await addMember(lead, comms.id, stranger.id)).toBeNull()

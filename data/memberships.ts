@@ -1,6 +1,7 @@
 import { Prisma, type GroupKind } from '@/generated/prisma/client'
 import { isProject, isTeam, PROJECTS } from '@/lib/kinds'
 import { START_A_GROUP_SLUG } from '@/lib/links'
+import { personMiles, placeOf, pointOfZip } from '@/lib/zip'
 import { listReviewerEmails, type Person } from './people'
 import { prisma } from './prisma'
 import { byName, namesFor } from './profiles'
@@ -211,9 +212,11 @@ export async function addsTo(person: Person, groupId: string): Promise<boolean> 
 const ADDABLE_MAX = 20
 
 /**
- * Rule 51: whom the person may add to a team or a project (`addingBy`), of those whose name
- * holds `name`, capitals aside: by name, at most `ADDABLE_MAX`, each with where they live. Null
- * for anything the person adds nobody to.
+ * Rule 51: whom the person may add to a team or a project (`addingBy`), of those whose name,
+ * as the person reads it (rule 6: `namesFor`), holds `name`, capitals aside: by that name, at
+ * most `ADDABLE_MAX`, each with where they live as the person may see it: an admin the town
+ * (`place`), whoever else the miles from them, as on a profile (`miles`; since 2026-12-04, when
+ * whoever manages a project came to add to it). Null for anything the person adds nobody to.
  */
 export async function listAddable(person: Person, groupId: string, name: string) {
   if (!inHub(person)) return null
@@ -222,12 +225,25 @@ export async function listAddable(person: Person, groupId: string, name: string)
     select: { teamId: true },
   })
   if (!group) return null
-  return prisma.user.findMany({
-    where: { ...addableTo(groupId, group.teamId), name: { contains: name, mode: 'insensitive' } },
-    orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    take: ADDABLE_MAX,
-    select: { id: true, name: true, zip: true, state: true },
-  })
+  const [names, people] = await Promise.all([
+    namesFor(person),
+    prisma.user.findMany({
+      where: addableTo(groupId, group.teamId),
+      select: { id: true, name: true, zip: true, state: true },
+    }),
+  ])
+  const sought = name.toLowerCase()
+  const from = person.zip ? pointOfZip(person.zip) : null
+  return people
+    .map((one) => ({
+      id: one.id,
+      name: names(one),
+      place: isAdmin(person) ? placeOf(one) : null,
+      miles: isAdmin(person) ? null : personMiles(from, one.zip),
+    }))
+    .filter((one) => one.name.toLowerCase().includes(sought))
+    .sort(byName)
+    .slice(0, ADDABLE_MAX)
 }
 
 /**

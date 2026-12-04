@@ -6,17 +6,18 @@ import { Crumb } from '@/components/crumb'
 import { button, Empty, PageHead } from '@/components/ui'
 import { getManaged } from '@/data/manage'
 import { addsTo, listAddable, listMembers } from '@/data/memberships'
+import { milesLabel } from '@/lib/format'
 import { addMemberPath, managePath, profilePath } from '@/lib/links'
 import { readSought } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
-import { placeOf } from '@/lib/zip'
 import { addToGroup } from '../actions'
 
 // "Add a member" (rule 51; since 2026-11-29, of a project since 2026-12-04), from the members in
 // the Manage of a team, for admins, or of a project, for whoever manages it (since 2026-12-04;
-// before, admins alone): a name, or a part of one, and Find; then
-// whoever is in the hub by that name and not in it yet (of a team's project: in its team), by
-// name, each with where they live and Add, which makes them a member at once, emails them
+// before, admins alone): a name, or a part of one, and Find; then whoever is in the hub by that
+// name and not in it yet (of a team's project: in its team), by name as the person reads it
+// (rule 6), each with where they live as the person may see it (an admin the town, anybody else
+// the miles from them) and Add, which makes them a member at once, emails them
 // (since 2026-11-29), and comes back here with the same name, saying whom it added; of a team's
 // project, where it finds nobody, it names the team. Not for a hidden one, which whoever was
 // added could not open (rule 14), nor for what takes nobody: a quest nobody joins, a template,
@@ -61,7 +62,7 @@ export default async function AddMemberPage({
         (found.length > 0 ? (
           <ul className="mt-5 panel" data-testid="addable">
             {found.map((one) => {
-              const place = placeOf(one)
+              const place = one.place ?? (one.miles === null ? null : milesLabel(one.miles))
               return (
                 <li
                   key={one.id}

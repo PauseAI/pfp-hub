@@ -1930,8 +1930,9 @@ def manage_checks(w, state, path):
         expect(w.tid("addable-person")).to_have_text([re.compile("Caleb Pike"), re.compile("Laura Whitfield")])
     if state == "manager" and path == "/manage/movie-night/add-member?name=o":
         # Rule 51 (since 2026-12-04): a team's project's manager finds whoever is in its team and not in it, as an
-        # admin does: of the Asheville circle, Curtis alone.
-        expect(w.tid("addable-person")).to_have_text([re.compile("Curtis Odom")])
+        # admin does: of the Asheville circle, Curtis alone, by his name as she reads it (rule 6), with his miles from
+        # her, not his town.
+        expect(w.tid("addable-person")).to_have_text([re.compile(r"Curtis O\. · \d+ mi from you")])
     if state == "admin" and path == "/manage/start-a-local-group":
         # The vacancy behind "Apply to lead a local group": what its page says and asks; its address stays.
         expect(w.page.locator("textarea[name=questions]")).to_be_visible()
