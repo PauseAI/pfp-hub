@@ -11,7 +11,7 @@ import {
 } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { button, Crumb, PageHead } from '@/components/ui'
-import { getAnnouncement } from '@/data/announcement'
+import { currentAnnouncements, getAnnouncement } from '@/data/announcement'
 import { readAnnouncementId } from '@/lib/announcement'
 import { hubToday } from '@/lib/days'
 import { keptFor } from '@/lib/kept'
@@ -22,11 +22,12 @@ import { save, takeDown } from './actions'
 // Where an admin posts an announcement, or with `?id=` changes one (rule 16; data/announcement.ts):
 // its title; its instructions, markdown, on its page; whether it is a task, which whoever is in
 // the hub marks done there; and the last day (Pacific time) on which it is also the bar below the
-// top bar of every page, while it is the current one, for what everyone should see wherever they
-// are in the hub. Post makes it the current one, and the one before it past. Take down, of the
-// current one, leaves none current until the next. From "New announcement" on the list of
-// announcements, which "Add to the hub" leads to, and from Edit on the current one's line, its
-// bar and its page. A form that was not saved comes back as it was sent (`?kept=`, lib/kept.ts).
+// top bar of every page, while it is current, for what everyone should see wherever they are in
+// the hub. Post makes it current and takes the current ones down, unless the box below keeps them
+// up beside it (several at once; Simon, 2026-12-04). Take down, of a current one, makes it past.
+// From "New announcement" on the list of announcements, which "Add to the hub" leads to, and from
+// Edit on a current one's line, its bar and its page. A form that was not saved comes back as it
+// was sent (`?kept=`, lib/kept.ts).
 const TEXTS = { title: 'Title', body: 'Instructions' }
 
 export default async function AnnouncementFormPage({ searchParams }: PageProps<'/announcement'>) {
@@ -40,6 +41,8 @@ export default async function AnnouncementFormPage({ searchParams }: PageProps<'
     notFound()
   }
   const today = hubToday()
+  // Posting one: those it would take down, unless kept up.
+  const current = announcement ? [] : ((await currentAnnouncements(person)) ?? [])
   // The bar of the one being changed that ended stays as it is (lib/announcement.ts).
   const ended = !!announcement?.barUntil && announcement.barUntil < today
 
@@ -98,6 +101,18 @@ export default async function AnnouncementFormPage({ searchParams }: PageProps<'
           kept={kept}
           min={ended ? undefined : today}
         />
+        {current.length > 0 && (
+          <CheckBox
+            name="keep"
+            label={
+              current.length === 1
+                ? `Keep “${current[0].title}” up as well`
+                : `Keep the ${current.length} current announcements up as well`
+            }
+            kept={kept}
+            testId="keep"
+          />
+        )}
         <FormActions>
           <button className={button.ink} data-testid="save">
             {announcement ? 'Save' : 'Post'}

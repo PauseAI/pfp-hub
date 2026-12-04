@@ -1,16 +1,16 @@
 import Link from 'next/link'
 import type { CurrentAnnouncement } from '@/data/announcement'
-import { ANNOUNCEMENTS_PATH, announcementFormPath, announcementPath } from '@/lib/links'
+import { announcementFormPath, announcementPath } from '@/lib/links'
 import { Icon } from './icon'
 import { quietAction, textLink } from './ui'
 
-// The current announcement (rule 16; data/announcement.ts) in one line, as the line below the
-// event line's: on Projects below its title (`AnnouncementLine`), or, through the last day an
-// admin set for that, the bar below the top bar of every page instead (`AnnouncementBar`, which
-// components/hub-frame.tsx shows): its title, which opens its page where it has instructions or
-// is a task; "Done" once the reader marked a task done; the way to the past announcements; and
-// for admins Edit. Mark done is on its page, below its instructions, and never in the line
-// (Simon, 2026-12-04).
+// A current announcement (rule 16; data/announcement.ts) in one line, as the event line's: on
+// Projects below its title (`AnnouncementLine`, one for each, the newest first), or, through the
+// last day an admin set for that, a line of the bar below the top bar of every page instead
+// (`AnnouncementBar`, which components/hub-frame.tsx shows, its lines stacked): its title, which
+// opens its page where it has instructions or is a task; "Done" once the reader marked a task
+// done; and for admins Edit. Mark done is on its page, below its instructions, and never in the
+// line (Simon, 2026-12-04). The list of all announcements is the admins', from "Add to the hub".
 
 /** What the line and the bar say. */
 function AnnouncementText({ announcement }: { announcement: CurrentAnnouncement }) {
@@ -33,20 +33,12 @@ function AnnouncementText({ announcement }: { announcement: CurrentAnnouncement 
           {' '}
           · <Icon name="check" /> Done
         </span>
-      )}{' '}
-      ·{' '}
-      <Link
-        href={ANNOUNCEMENTS_PATH}
-        className={`${textLink} whitespace-nowrap`}
-        data-testid="past-announcements"
-      >
-        Past announcements
-      </Link>
+      )}
     </>
   )
 }
 
-/** For admins: the current one's form. */
+/** For admins: its form. */
 function Edit({ id }: { id: number }) {
   return (
     <Link
@@ -59,7 +51,7 @@ function Edit({ id }: { id: number }) {
   )
 }
 
-/** On Projects, below its title: the current announcement, while it is no bar. */
+/** On Projects, below its title: a current announcement that is no line of the bar. */
 export function AnnouncementLine({ announcement }: { announcement: CurrentAnnouncement }) {
   return (
     <p className="text-[15px]" data-testid="announcement-line">
@@ -74,15 +66,22 @@ export function AnnouncementLine({ announcement }: { announcement: CurrentAnnoun
   )
 }
 
-/** Below the top bar of every page: the current announcement, through the last day of its bar. */
-export function AnnouncementBar({ announcement }: { announcement: CurrentAnnouncement }) {
+/**
+ * Below the top bar of every page: the current announcements whose bar lasts today, one line
+ * each, the newest first.
+ */
+export function AnnouncementBar({ announcements }: { announcements: CurrentAnnouncement[] }) {
   return (
-    <div className="border-b border-line bg-blue-tint">
-      <div className="mx-auto flex w-full max-w-[1040px] items-baseline gap-4 px-4 py-2.5 sm:px-6">
-        <p className="min-w-0 flex-1 text-[15px]" data-testid="announcement">
-          <AnnouncementText announcement={announcement} />
-        </p>
-        {announcement.edit && <Edit id={announcement.id} />}
+    <div className="border-b border-line bg-blue-tint" data-testid="announcement-bar">
+      <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-1.5 px-4 py-2.5 sm:px-6">
+        {announcements.map((announcement) => (
+          <div key={announcement.id} className="flex items-baseline gap-4">
+            <p className="min-w-0 flex-1 text-[15px]" data-testid="announcement">
+              <AnnouncementText announcement={announcement} />
+            </p>
+            {announcement.edit && <Edit id={announcement.id} />}
+          </div>
+        ))}
       </div>
     </div>
   )

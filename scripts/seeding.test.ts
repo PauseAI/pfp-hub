@@ -529,25 +529,28 @@ describe('the seed', () => {
     ])
   })
 
-  it('has three announcements: the current one a task that Laura marked done, two past ones', async () => {
+  it('has four announcements: two current, a task that Laura marked done and a message, two past ones', async () => {
     await seed()
     const announcements = await prisma.announcement.findMany({
       orderBy: { id: 'asc' },
       include: { done: { include: { user: true } } },
     })
-    expect(announcements.map(({ id }) => id)).toEqual([1, 2, 3])
-    const [march, call, workshop] = announcements
+    expect(announcements.map(({ id }) => id)).toEqual([1, 2, 3, 4])
+    const [march, call, workshop, photographer] = announcements
     expect(march).toMatchObject({ isTask: false, body: '' })
     expect(march.takenDownAt).not.toBeNull()
+    expect(call.takenDownAt).not.toBeNull()
     expect(call.done.map(({ user }) => user.email).sort()).toEqual(
       [emailOf('curtis'), emailOf('laura')].sort(),
     )
     expect(workshop).toMatchObject({ isTask: true, takenDownAt: null, barUntil: null })
     expect(workshop.title).toMatch(/^Bring a friend to the workshop on \w{3}, \w{3} \d+, 8 pm ET$/)
     expect(workshop.done.map(({ user }) => user.email)).toEqual([emailOf('laura')])
+    expect(photographer).toMatchObject({ isTask: false, takenDownAt: null, barUntil: null })
+    expect(photographer.body).not.toBe('')
     // The next one an admin posts takes the next number.
     const next = await prisma.announcement.create({ data: { title: 'Next' } })
-    expect(next.id).toBe(4)
+    expect(next.id).toBe(5)
   })
 
   it('has the welcome’s text for everyone, which names no admin, and no admin’s own version', async () => {

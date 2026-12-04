@@ -4,12 +4,14 @@ import type { Person } from './people'
 import { prisma } from './prisma'
 import { inHub, isAdmin } from './rules'
 
-// Announcements (rule 16): what the core team tells everyone in the hub, all kept, one after the
-// other. The current one is the newest, unless an admin took it down: a line on Projects below
-// its title, or, through the last day an admin set for that, the bar below the top bar of every
-// page instead (components/announcement.tsx). It may have instructions and be a task, on a page
-// of its own; whoever is in the hub marks a task done there, a mark only they see, and admins
-// read how many marked it, never who. The others are the past announcements, on their own page.
+// Announcements (rule 16): what the core team tells everyone in the hub, all kept. The current
+// ones are those no admin took down, usually one (Simon, 2026-12-04: several at once may be): each
+// a line on Projects below its title, or, through the last day an admin set for that, a line of
+// the bar below the top bar of every page instead (components/announcement.tsx). Posting one
+// takes the current ones down, unless its admin keeps them up. One may have instructions and be a
+// task, on a page of its own, which anyone in the hub opens by its address; whoever is in the hub
+// marks a task done there, a mark only they see, and admins read how many marked it, never who.
+// The list of them all, the current ones first, is the admins'.
 
 /** An announcement as its page, the list and its line say it. */
 export type Announcement = {
@@ -33,7 +35,7 @@ export type Announcement = {
   doneCount: number | null
 }
 
-/** The current one, and whether it is the bar below the top bar of every page today. */
+/** A current one, and whether it is a line of the bar below the top bar of every page today. */
 export type CurrentAnnouncement = Announcement & { bar: boolean }
 
 /** Ids are a sequence's (the migration `announcement_history`): what an address may name. */
@@ -81,61 +83,51 @@ function announcementOf(person: Person, row: Row, current: boolean): Announcemen
   }
 }
 
-/** The newest, unless it was taken down; null where there is none. */
-async function currentId(): Promise<number | null> {
-  const newest = await prisma.announcement.findFirst({
-    orderBy: { id: 'desc' },
-    select: { id: true, takenDownAt: true },
-  })
-  return newest && !newest.takenDownAt ? newest.id : null
-}
+/** Current: no admin took it down (rule 16). */
+const CURRENT = { takenDownAt: null }
 
 /**
- * Rule 16: the current announcement, for anyone in the hub, with whether it is the bar on
- * `today`, the hub's day; null where there is none, and for anybody else.
+ * Rule 16: the current announcements, the newest first, for anyone in the hub, each with
+ * whether it is a line of the bar on `today`, the hub's day; null for anybody else.
  */
-export async function currentAnnouncement(
+export async function currentAnnouncements(
   person: Person,
   today = hubToday(),
-): Promise<CurrentAnnouncement | null> {
+): Promise<CurrentAnnouncement[] | null> {
   if (!inHub(person)) return null
-  const row = await prisma.announcement.findFirst({
+  const rows = await prisma.announcement.findMany({
+    where: CURRENT,
     orderBy: { id: 'desc' },
     select: readBy(person),
   })
-  if (!row || row.takenDownAt) return null
-  const announcement = announcementOf(person, row, true)
-  const bar = announcement.barUntil !== null && announcement.barUntil >= today
-  return { ...announcement, bar }
+  return rows.map((row) => {
+    const announcement = announcementOf(person, row, true)
+    const bar = announcement.barUntil !== null && announcement.barUntil >= today
+    return { ...announcement, bar }
+  })
 }
 
 /**
- * Rule 16: every announcement, the newest first, for anyone in the hub, and whether the reader
- * posts one (`post`: an admin); null for anybody else.
+ * Rule 16: every announcement, for admins: the current ones, then the past ones, each the
+ * newest first. Null for anybody else.
  */
-export async function listAnnouncements(
-  person: Person,
-): Promise<{ announcements: Announcement[]; post: boolean } | null> {
-  if (!inHub(person)) return null
+export async function listAnnouncements(person: Person): Promise<Announcement[] | null> {
+  if (!isAdmin(person)) return null
   const rows = await prisma.announcement.findMany({
     orderBy: { id: 'desc' },
     select: readBy(person),
   })
-  const current = rows[0] && !rows[0].takenDownAt ? rows[0].id : null
-  return {
-    announcements: rows.map((row) => announcementOf(person, row, row.id === current)),
-    post: isAdmin(person),
-  }
+  const of = (row: Row) => announcementOf(person, row, !row.takenDownAt)
+  return [...rows.filter((row) => !row.takenDownAt), ...rows.filter((row) => row.takenDownAt)].map(
+    of,
+  )
 }
 
 /** Rule 16: one announcement, current or past, for anyone in the hub; null for anybody else. */
 export async function getAnnouncement(person: Person, id: number): Promise<Announcement | null> {
   if (!inHub(person) || !isId(id)) return null
-  const [row, current] = await Promise.all([
-    prisma.announcement.findUnique({ where: { id }, select: readBy(person) }),
-    currentId(),
-  ])
-  return row && announcementOf(person, row, row.id === current)
+  const row = await prisma.announcement.findUnique({ where: { id }, select: readBy(person) })
+  return row && announcementOf(person, row, !row.takenDownAt)
 }
 
 /**
@@ -171,17 +163,23 @@ function rowOf({ barUntil, ...rest }: Partial<AnnouncementContent>) {
 }
 
 /**
- * Rule 16: admins post a new announcement, the current one from then on; the one before it is
- * past, with its done marks. Its id; null for anybody else.
+ * Rule 16: admins post a new announcement, a current one from then on. The current ones before
+ * it are taken down, past with their done marks, unless `keep`: then they stay up beside it. Its
+ * id; null for anybody else.
  */
 export async function postAnnouncement(
   person: Person,
   content: AnnouncementContent,
+  keep = false,
 ): Promise<number | null> {
   if (!isAdmin(person)) return null
-  const row = await prisma.announcement.create({
-    data: { ...content, barUntil: dateOfDay(content.barUntil) },
-    select: { id: true },
+  const now = new Date()
+  const row = await prisma.$transaction(async (tx) => {
+    if (!keep) await tx.announcement.updateMany({ where: CURRENT, data: { takenDownAt: now } })
+    return tx.announcement.create({
+      data: { ...content, barUntil: dateOfDay(content.barUntil), createdAt: now },
+      select: { id: true },
+    })
   })
   return row.id
 }
@@ -207,14 +205,13 @@ export async function changeAnnouncement(
 }
 
 /**
- * Rule 16: admins take the current announcement down: none is current from then on, until the
- * next is posted, and it is a past one. False for anybody else, and where it is no longer the
- * current one.
+ * Rule 16: admins take a current announcement down, a past one from then on; the other current
+ * ones stay up. False for anybody else, and where it is no longer current.
  */
 export async function takeDownAnnouncement(person: Person, id: number): Promise<boolean> {
-  if (!isAdmin(person) || !isId(id) || (await currentId()) !== id) return false
+  if (!isAdmin(person) || !isId(id)) return false
   const { count } = await prisma.announcement.updateMany({
-    where: { id, takenDownAt: null },
+    where: { id, ...CURRENT },
     data: { takenDownAt: new Date() },
   })
   return count > 0

@@ -123,7 +123,8 @@ RALLY_DC = "evt-jWZWY9w5JPHRVBe"
 # (Spec 14.1, 18, 19); the map stands where v2's People stood (the vault's task "add a events and groups map", Spec):
 # the US in dots and shaded, a state, a district, and each kind of point (one's own with a local group nearby, without
 # one and with an event nearby, a town area, a local group, an event), the people's filters and all of the people. The
-# announcements (rule 16): the list, one marked done and one not, a past one, and the admins' form.
+# announcements (rule 16): a task marked done and one not, a past one, a message that is no task, and the admins' list
+# and form.
 PAGES = {
     "*": ["/"],
     "new": ["/me/delete"],
@@ -205,9 +206,9 @@ PAGES = {
         "/teams/comms",
         "/teams/comms/roles/comms-newsletter-editor",
         "/teams/community-engagement",
-        "/announcements",
         "/announcements/2",
         "/announcements/3",
+        "/announcements/4",
     ],
     "month-end": [
         "/messages",
@@ -1327,38 +1328,52 @@ def projects_checks(w, state, path):
 
 
 def announcements_checks(w, state, path):
-    """The announcements (rule 16), on the seed as it was written: the current one, a task that Laura marked done and
-    no bar, in its line on Projects above the next online event's, which ends in the whole calendar; the list of all
-    of them; an announcement's page, with Mark done or Undo; the admins' form."""
+    """The announcements (rule 16), on the seed as it was written: the two current ones, a message with instructions and
+    the task that Laura marked done before it, each a line on Projects above the next online event's, which ends in the
+    whole calendar, none of them a bar; the admins' list of all of them; an announcement's page, with Mark done or Undo
+    of a task; the admins' form."""
     if path == "/" and state not in OUTSIDE:
-        line = w.tid("announcement-line")
-        expect(line.get_by_test_id("announcement-title")).to_have_attribute("href", "/announcements/3")
-        expect(line.get_by_test_id("announcement-title")).to_contain_text("Bring a friend to the workshop on")
-        expect(line.get_by_test_id("announcement-done")).to_have_count(1 if state == "active" else 0)
-        expect(line.get_by_test_id("past-announcements")).to_have_attribute("href", "/announcements")
-        expect(line.get_by_test_id("edit-announcement")).to_have_count(1 if state == "admin" else 0)
+        lines = w.tid("announcement-line")
+        expect(lines).to_have_count(2)
+        expect(lines.nth(0).get_by_test_id("announcement-title")).to_have_attribute("href", "/announcements/4")
+        expect(lines.nth(0).get_by_test_id("announcement-title")).to_contain_text("Volunteer needed: a photographer")
+        expect(lines.nth(0).get_by_test_id("announcement-done")).to_have_count(0)
+        expect(lines.nth(1).get_by_test_id("announcement-title")).to_have_attribute("href", "/announcements/3")
+        expect(lines.nth(1).get_by_test_id("announcement-title")).to_contain_text("Bring a friend to the workshop on")
+        expect(lines.nth(1).get_by_test_id("announcement-done")).to_have_count(1 if state == "active" else 0)
+        expect(w.tid("past-announcements")).to_have_count(0)
+        expect(w.tid("edit-announcement")).to_have_count(2 if state == "admin" else 0)
         expect(w.tid("announcement")).to_have_count(0)
         expect(w.tid("all-events")).to_have_attribute("href", "https://luma.com/pfp")
         expect(w.tid("all-events")).to_have_attribute("target", "_blank")
     if path == "/announcements":
-        # The newest first; one with neither instructions nor a task opens nothing. Of a task, an admin reads how many
-        # marked it done, and nobody reads who.
-        expect(w.tid("announcements").locator("li")).to_have_count(3)
-        expect(w.tid("announcements").locator("li").first).to_have_attribute("data-testid", "announcement-3")
+        # The admins' alone: the current ones, then the past ones, each the newest first; one with neither
+        # instructions nor a task opens nothing. Of a task, an admin reads how many marked it done, and nobody who.
+        items = w.tid("announcements").locator("li")
+        expect(items).to_have_count(4)
+        for index, number in enumerate((4, 3, 2, 1)):
+            expect(items.nth(index)).to_have_attribute("data-testid", f"announcement-{number}")
+        expect(w.tid("announcement-4")).to_contain_text("Current")
         expect(w.tid("announcement-3")).to_contain_text("Current")
         expect(w.tid("announcement-2")).not_to_contain_text("Current")
         expect(w.tid("announcement-1").locator("a")).to_have_count(0)
-        expect(w.tid("announcement-2").get_by_test_id("done")).to_have_count(1 if state == "active" else 0)
-        expect(w.tid("done-count")).to_have_text(["1 marked done", "2 marked done"] if state == "admin" else [])
-        expect(w.tid("new")).to_have_count(1 if state == "admin" else 0)
+        expect(w.tid("done-count")).to_have_text(["1 marked done", "2 marked done"])
+        expect(w.tid("new")).to_have_count(1)
         expect(w.page.get_by_text("Curtis")).to_have_count(0)
     if path.startswith("/announcements/"):
-        expect(w.tid("back")).to_have_attribute("href", "/announcements")
+        # The way back: the list for admins, Projects for anybody else, who has no list.
+        admin = state == "admin"
+        expect(w.tid("back")).to_have_attribute("href", "/announcements" if admin else "/projects")
         expect(w.tid("tab-projects")).to_have_attribute("aria-current", "page")
-        expect(w.tid("edit")).to_have_count(1 if state == "admin" else 0)
-        done = state == "active"
+        expect(w.tid("edit")).to_have_count(1 if admin else 0)
+        task = path != "/announcements/4"
+        done = task and state == "active"
         expect(w.tid("undo")).to_have_count(1 if done else 0)
-        expect(w.tid("mark-done")).to_have_count(0 if done else 1)
+        expect(w.tid("mark-done")).to_have_count(1 if task and not done else 0)
+    if path == "/announcements/4":
+        expect(w.tid("page-head")).to_contain_text("Announcement")
+        expect(w.tid("instructions")).to_contain_text("Write to the rally")
+        expect(w.tid("announcement-actions")).to_have_count(0)
     if path == "/announcements/3":
         expect(w.tid("page-head")).to_contain_text("Announcement")
         expect(w.tid("instructions")).to_contain_text("RSVP on Luma")
@@ -1370,10 +1385,14 @@ def announcements_checks(w, state, path):
         expect(w.tid("is-task")).to_be_checked()
         expect(w.tid("save")).to_have_text("Save")
         expect(w.tid("take-down")).to_be_visible()
+        expect(w.tid("keep")).to_have_count(0)
     if state == "admin" and path == "/announcement":
+        # Posting takes the two current ones down, unless the box keeps them up.
         expect(w.page.locator("input[name=title]")).to_have_value("")
         expect(w.tid("save")).to_have_text("Post")
         expect(w.tid("take-down")).to_have_count(0)
+        expect(w.page.get_by_text("Keep the 2 current announcements up as well")).to_be_visible()
+        expect(w.tid("keep")).not_to_be_checked()
 
 
 def teams_checks(w, state, path):
@@ -2173,9 +2192,11 @@ def deleted_account(browser, width, options, shots, errors, emails):
 
 
 def announcements(browser, width, options, shots, errors, emails):
-    """An announcement (rule 16) posted, also as a bar on every page through a last day, which stands on Projects in its
-    line's place; marked done from its page; its typo fixed, which keeps the mark; and taken down from the bar's Edit,
-    which leaves no current one: neither the bar nor the line."""
+    """An announcement (rule 16) posted beside the two current ones, which its admin keeps up, also as a bar on every
+    page through a last day: a line of the bar, while the two stay lines on Projects; marked done from its page; its
+    typo fixed, which keeps the mark; taken down from the bar's Edit, which leaves the two. Then one posted the usual
+    way, a message with neither instructions nor a task, which takes the current ones down: its line alone, opening
+    nothing."""
     renee = Walk(browser, width, options, shots, errors)
     renee.sign_in(emails["admin"])
     renee.goto("/announcements")
@@ -2186,23 +2207,27 @@ def announcements(browser, width, options, shots, errors, emails):
     renee.tid("announcement-body").fill("Sign it before Friday: https://example.org/letter")
     renee.tid("is-task").check()
     renee.page.locator("input[name=barUntil]").fill((date.today() + timedelta(days=3)).isoformat())
+    renee.tid("keep").check()
     renee.shot("admin-announcement-new")
     renee.tid("save").click()
-    expect(renee.page).to_have_url(URL + "/announcements/4")
+    expect(renee.page).to_have_url(URL + "/announcements/5")
     expect(renee.tid("page-head")).to_contain_text("Sign the open leter to your senators")
     expect(renee.tid("done-count")).to_have_text("0 people marked it done")
     renee.goto("/")
-    expect(renee.tid("announcement-line")).to_have_count(0)
+    expect(renee.tid("announcement-line")).to_have_count(2)
     bar = renee.tid("announcement")
-    expect(bar.get_by_test_id("announcement-title")).to_have_attribute("href", "/announcements/4")
-    expect(renee.tid("edit-announcement")).to_have_attribute("href", "/announcement?id=4")
+    expect(bar).to_have_count(1)
+    expect(bar.get_by_test_id("announcement-title")).to_have_attribute("href", "/announcements/5")
+    expect(renee.tid("announcement-bar").get_by_test_id("edit-announcement")).to_have_attribute(
+        "href", "/announcement?id=5"
+    )
     renee.shot("admin-announcement-bar")
 
     laura = Walk(browser, width, options, shots, errors)
     laura.sign_in(emails["active"])
     laura.goto("/teams")
     laura.tid("announcement").get_by_test_id("announcement-title").click()
-    expect(laura.page).to_have_url(URL + "/announcements/4")
+    expect(laura.page).to_have_url(URL + "/announcements/5")
     hydrated(laura.page)
     laura.tid("mark-done").click()
     expect(laura.tid("undo")).to_be_visible()
@@ -2212,25 +2237,44 @@ def announcements(browser, width, options, shots, errors, emails):
     expect(laura.tid("edit-announcement")).to_have_count(0)
     laura.shot("active-announcement-bar-done")
 
-    # A typo fixed keeps who marked it done; Take down then leaves none current.
-    renee.tid("edit-announcement").click()
+    # A typo fixed keeps who marked it done; Take down then leaves the two that were kept up.
+    renee.tid("announcement-bar").get_by_test_id("edit-announcement").click()
     hydrated(renee.page)
     renee.page.locator("input[name=title]").fill("Sign the open letter to your senators")
     renee.tid("save").click()
-    expect(renee.page).to_have_url(URL + "/announcements/4")
+    expect(renee.page).to_have_url(URL + "/announcements/5")
     expect(renee.tid("page-head")).to_contain_text("Sign the open letter to your senators")
     expect(renee.tid("done-count")).to_have_text("1 person marked it done")
     renee.tid("edit").click()
     hydrated(renee.page)
     renee.tid("take-down").click()
     expect(renee.page).to_have_url(URL + "/announcements")
-    expect(renee.tid("announcement-4")).not_to_contain_text("Current")
+    expect(renee.tid("announcement-5")).not_to_contain_text("Current")
+    expect(renee.tid("announcement-4")).to_contain_text("Current")
     expect(renee.tid("announcement")).to_have_count(0)
     renee.goto("/")
-    expect(renee.tid("announcement-line")).to_have_count(0)
+    expect(renee.tid("announcement-line")).to_have_count(2)
     expect(renee.tid("announcement")).to_have_count(0)
-    laura.goto("/announcements")
-    expect(laura.tid("announcement-4").get_by_test_id("done")).to_be_visible()
+    laura.goto("/announcements/5")
+    expect(laura.tid("page-head")).to_contain_text("Past announcement")
+    expect(laura.tid("undo")).to_be_visible()
+
+    # Posted the usual way, the next takes the current ones down: a line alone, whose title opens nothing.
+    renee.goto("/announcement")
+    hydrated(renee.page)
+    renee.page.locator("input[name=title]").fill("Thank you, everyone who came to the rallies")
+    renee.tid("save").click()
+    expect(renee.page).to_have_url(URL + "/announcements/6")
+    renee.goto("/")
+    line = renee.tid("announcement-line")
+    expect(line).to_have_count(1)
+    expect(line.get_by_test_id("announcement-title")).to_have_text("Thank you, everyone who came to the rallies")
+    expect(line.locator("a[data-testid=announcement-title]")).to_have_count(0)
+    renee.shot("admin-announcement-plain")
+    laura.goto("/")
+    expect(laura.tid("announcement-line")).to_have_count(1)
+    # The list is the admins' (asked without the page, whose console would report the 404).
+    assert laura.context.request.get(URL + "/announcements").status == 404
     laura.close()
     renee.close()
 

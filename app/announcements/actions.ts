@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { setAnnouncementDone } from '@/data/announcement'
 import { readAnnouncementId } from '@/lib/announcement'
-import { ANNOUNCEMENTS_PATH, announcementPath } from '@/lib/links'
+import { announcementPath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 
 async function mark(formData: FormData, done: boolean): Promise<never> {
@@ -12,7 +12,8 @@ async function mark(formData: FormData, done: boolean): Promise<never> {
   const id = readAnnouncementId(formData.get('id'))
   const marked = id !== null && (await setAnnouncementDone(person, id, done))
   revalidatePath('/', 'layout')
-  redirect(marked ? announcementPath(id) : ANNOUNCEMENTS_PATH)
+  // One that is gone, or no task: Projects, which anyone in the hub has (the list is the admins').
+  redirect(marked ? announcementPath(id) : '/projects')
 }
 
 /** Mark done, on the page of an announcement that is a task (rule 16). */

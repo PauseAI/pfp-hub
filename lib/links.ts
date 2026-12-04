@@ -37,7 +37,7 @@ export function acceptPath(id: string): string {
   return `/applications/accept?id=${encodeURIComponent(id)}`
 }
 
-/** Every announcement, the newest first (rule 16): the past ones, and the current one above them. */
+/** Every announcement, for admins (rule 16): the current ones, then the past ones. */
 export const ANNOUNCEMENTS_PATH = '/announcements'
 
 /** An announcement's own page: its instructions, and Mark done of a task. */

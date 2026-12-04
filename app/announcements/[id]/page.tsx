@@ -12,7 +12,9 @@ import { requireInHub } from '@/lib/session'
 import { markAnnouncementDone, undoAnnouncementDone } from '../actions'
 
 // An announcement's own page (rule 16; data/announcement.ts), which its title opens from its
-// line on Projects, its bar and the list of announcements, and whose address can be shared: its
+// line on Projects, its bar and the admins' list of announcements, and whose address can be
+// shared, also once it is past: the way back to that list for admins, to Projects for anybody
+// else; its
 // title; whether it is the current one or a past one, and the day it was posted; its
 // instructions; and of a task Mark done, as a quest's step has it, which says "Done" once
 // marked, with Undo, also of a past one. Admins have Edit beside the way back, and of a task
@@ -27,7 +29,7 @@ export default async function AnnouncementPage({ params }: PageProps<'/announcem
   return (
     <HubFrame person={person} tab="projects">
       <Crumb
-        href={ANNOUNCEMENTS_PATH}
+        href={announcement.edit ? ANNOUNCEMENTS_PATH : '/projects'}
         aside={
           announcement.edit && (
             <Link
@@ -40,7 +42,7 @@ export default async function AnnouncementPage({ params }: PageProps<'/announcem
           )
         }
       >
-        Announcements
+        {announcement.edit ? 'Announcements' : 'Projects'}
       </Crumb>
       <PageHead title={announcement.title}>
         <MetaList>

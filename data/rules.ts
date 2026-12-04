@@ -91,11 +91,12 @@ import type { Person } from './people'
  *     v2, the bot gives those of what they are a member of to whoever is invited (24), whom a
  *     lead let in, and none to whoever has only signed up or applied, whom nobody let in (a
  *     member of a project anybody joins since before v2: `vetted`).
- * 16. Anyone in the hub reads the announcements, the current one and every past one, and marks
- *     one that is a task done, or not done again, a mark nobody else reads; admins alone post
- *     one, change it and take it down, and read of a task how many marked it done, never who
- *     (data/announcement.ts). Anyone signed in reads the Resources page (Spec 14.5), which
- *     admins alone change (data/resources.ts).
+ * 16. Anyone in the hub reads the current announcements, and any announcement, current or past,
+ *     by its address, and marks one that is a task done, or not done again, a mark nobody else
+ *     reads; admins alone post one (which takes the current ones down, unless they keep them
+ *     up), change it, take it down, read the list of them all, and read of a task how many
+ *     marked it done, never who (data/announcement.ts). Anyone signed in reads the Resources
+ *     page (Spec 14.5), which admins alone change (data/resources.ts).
  * 17. An admin joins what is joined by application, but a vacancy, at once, without an
  *     application: a member from then on, like one whose application was accepted. Nobody
  *     else does, but by a direct link to a project (49).

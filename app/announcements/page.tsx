@@ -8,28 +8,25 @@ import { eventDayLabel } from '@/lib/format'
 import { announcementFormPath, announcementPath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 
-// Every announcement, the newest first (rule 16; data/announcement.ts), from "Past
-// announcements" in the current one's line, its bar and its page's way back: the day each was
-// posted, its title, which opens its page where it has instructions or is a task, the current
-// one marked, and "Done" where the reader marked a task done. Admins have "New announcement"
-// beside the title, and of each task how many marked it done.
+// Every announcement, for admins alone (rule 16; data/announcement.ts), from "Add to the hub":
+// the current ones, marked, then the past ones, each the newest first. Of each the day it was
+// posted, its title, which opens its page where it has instructions or is a task, "Done" where
+// the reader marked a task done, and of a task how many marked it done; "New announcement"
+// beside the title. Anybody else finds no such page.
 export default async function AnnouncementsPage() {
   const person = await requireInHub()
-  const list = await listAnnouncements(person)
-  if (!list) notFound()
-  const { announcements, post } = list
+  const announcements = await listAnnouncements(person)
+  if (!announcements) notFound()
 
   return (
     <HubFrame person={person} tab="projects">
-      <Crumb href="/projects">Projects</Crumb>
+      <Crumb href="/manage">Add to the hub</Crumb>
       <PageHead
         title="Announcements"
         action={
-          post && (
-            <Link href={announcementFormPath()} className={button.tool} data-testid="new">
-              New announcement
-            </Link>
-          )
+          <Link href={announcementFormPath()} className={button.tool} data-testid="new">
+            New announcement
+          </Link>
         }
       />
       {announcements.length > 0 ? (
