@@ -1,6 +1,7 @@
 import { HubFrame } from '@/components/hub-frame'
 import { TeamCard } from '@/components/team-card'
-import { Crumb, Empty, Grid, PageHead } from '@/components/ui'
+import { Crumb } from '@/components/crumb'
+import { Empty, Grid, PageHead } from '@/components/ui'
 import { listTeams } from '@/data/teams'
 import { requireInHub } from '@/lib/session'
 

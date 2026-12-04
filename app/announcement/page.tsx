@@ -10,7 +10,8 @@ import {
   TextField,
 } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
-import { button, Crumb, PageHead } from '@/components/ui'
+import { Crumb } from '@/components/crumb'
+import { button, PageHead } from '@/components/ui'
 import { currentAnnouncements, getAnnouncement } from '@/data/announcement'
 import { readAnnouncementId } from '@/lib/announcement'
 import { hubToday } from '@/lib/days'

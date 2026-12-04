@@ -15,7 +15,8 @@ import { groupPath } from '@/lib/links'
 import { FormActions, FormCard, TextArea } from './form'
 import { HubFrame } from './hub-frame'
 import { Markdown } from './markdown'
-import { button, Crumb, PageHead, PrivacyLink } from './ui'
+import { Crumb } from './crumb'
+import { button, PageHead, PrivacyLink } from './ui'
 
 type Applied = {
   kind: GroupKind

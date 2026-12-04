@@ -24,10 +24,10 @@ import { Markdown } from './markdown'
 import { ProjectCard } from './project-card'
 import { ChannelActions } from './project-view'
 import { JoinTeam, AccessBadge } from './team-card'
+import { Crumb } from './crumb'
 import {
   Block,
   button,
-  Crumb,
   EmailedNearby,
   Empty,
   Folded,

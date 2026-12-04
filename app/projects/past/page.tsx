@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation'
 import { HubFrame } from '@/components/hub-frame'
 import { ProjectCard } from '@/components/project-card'
-import { Crumb, Empty, Grid, PageHead } from '@/components/ui'
+import { Crumb } from '@/components/crumb'
+import { Empty, Grid, PageHead } from '@/components/ui'
 import { listProjects } from '@/data/projects'
 import { requireInHub } from '@/lib/session'
 

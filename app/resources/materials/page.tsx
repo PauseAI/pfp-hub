@@ -1,7 +1,7 @@
 import { HubFrame } from '@/components/hub-frame'
 import { Credit } from '@/components/materials/credit'
 import { MaterialsMaker } from '@/components/materials/maker'
-import { Crumb } from '@/components/ui'
+import { Crumb } from '@/components/crumb'
 import { requireInHub } from '@/lib/session'
 
 // The materials maker (README, Materials): flyers, posters, social posts, event covers and
