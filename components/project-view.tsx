@@ -28,10 +28,10 @@ import { Icon } from './icon'
 import { Act, DiscordBar, Foot, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
 import { ProjectBadge } from './project-card'
+import { Crumb } from './crumb'
 import {
   Block,
   button,
-  Crumb,
   EmailedTeam,
   Folded,
   HiddenBadge,

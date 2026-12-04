@@ -11,7 +11,8 @@ import {
   TextField,
 } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
-import { button, Crumb, MarkdownLink, PageHead, quietAction } from '@/components/ui'
+import { Crumb } from '@/components/crumb'
+import { button, MarkdownLink, PageHead, quietAction } from '@/components/ui'
 import { getManaged } from '@/data/manage'
 import { listMembers } from '@/data/memberships'
 import { keptFor } from '@/lib/kept'

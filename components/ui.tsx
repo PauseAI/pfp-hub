@@ -38,33 +38,6 @@ export const textLink =
 export const quietAction = 'cursor-pointer text-[15px] font-semibold underline'
 
 /**
- * The link back, above a page's head. `aside` stands at the other end of its row: the tool a
- * lead or an admin has for this page (Manage, Edit).
- */
-export function Crumb({
-  href,
-  aside,
-  children,
-}: {
-  href: string
-  aside?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <div className="mb-6 flex items-center justify-between gap-4">
-      <Link
-        href={href}
-        className="inline-flex items-center gap-1.5 text-[15px] font-semibold hover:underline"
-        data-testid="back"
-      >
-        <Icon name="left" /> {children}
-      </Link>
-      {aside}
-    </div>
-  )
-}
-
-/**
  * A page's head: the title in ink, with a badge, and beside it (on a phone right below it) the
  * page's call to action. `before` stands left of it all: a profile's initials. No chip stands
  * above a title and no title is blue, on every page as on Projects (Simon, 2026-11-29): what a

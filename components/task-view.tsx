@@ -22,17 +22,8 @@ import { Markdown } from './markdown'
 import { TaskDiscussion } from './messages/view'
 import { SizeCheck } from './size-check'
 import { tabOf, TaskFacts } from './project-view'
-import {
-  button,
-  Crumb,
-  DoneLine,
-  Empty,
-  MetaItem,
-  MetaList,
-  PageHead,
-  quietAction,
-  textLink,
-} from './ui'
+import { Crumb } from './crumb'
+import { button, DoneLine, Empty, MetaItem, MetaList, PageHead, quietAction, textLink } from './ui'
 
 // A collab's task's page (the project ",create hub v2", Spec 14.1; P 15.2), as a quest's step
 // has one, for whoever may open its project: its title, whose it is, the day it is due, its

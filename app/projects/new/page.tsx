@@ -1,6 +1,7 @@
 import { HubFrame } from '@/components/hub-frame'
 import { ProjectForm } from '@/components/project-form'
-import { Crumb, PageHead } from '@/components/ui'
+import { Crumb } from '@/components/crumb'
+import { PageHead } from '@/components/ui'
 import { listOwnTeams, listTemplates } from '@/data/projects'
 import { keptFor } from '@/lib/kept'
 import { requireInHub } from '@/lib/session'

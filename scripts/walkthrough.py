@@ -2198,6 +2198,49 @@ def deleted_account(browser, width, options, shots, errors, emails):
     hannah.close()
 
 
+def back_links(browser, width, options, shots, errors, emails):
+    """The link back above a page's head leads where one came from (lib/back.ts): from Projects to an announcement's
+    form and back; the form, once saved, back where it was opened from; from the announcement's page through its form,
+    which leads back to that page and leaves it its own way back; and from outside the hub (an email's link, a
+    bookmark), to the page's own parent."""
+    renee = Walk(browser, width, options, shots, errors)
+    renee.sign_in(emails["admin"])
+    renee.goto("/projects")
+    line = renee.tid("announcement-line").filter(has=renee.page.locator("a[href='/announcements/3']"))
+    line.get_by_test_id("edit-announcement").click()
+    expect(renee.page).to_have_url(URL + "/announcement?id=3")
+    hydrated(renee.page)
+    expect(renee.tid("back")).to_have_attribute("href", "/projects")
+    expect(renee.tid("back")).to_have_text("Projects")
+    renee.shot("admin-back-to-projects")
+    renee.tid("back").click()
+    expect(renee.page).to_have_url(URL + "/projects")
+    hydrated(renee.page)
+
+    line.get_by_test_id("edit-announcement").click()
+    hydrated(renee.page)
+    renee.tid("save").click()
+    expect(renee.page).to_have_url(URL + "/projects")
+    hydrated(renee.page)
+
+    line.get_by_test_id("announcement-title").click()
+    expect(renee.page).to_have_url(URL + "/announcements/3")
+    hydrated(renee.page)
+    expect(renee.tid("back")).to_have_attribute("href", "/projects")
+    renee.tid("edit").click()
+    hydrated(renee.page)
+    expect(renee.tid("back")).to_have_attribute("href", "/announcements/3")
+    renee.tid("save").click()
+    expect(renee.page).to_have_url(URL + "/announcements/3")
+    expect(renee.tid("back")).to_have_attribute("href", "/projects")
+    expect(renee.tid("back")).to_have_text("Projects")
+
+    renee.goto("/announcements/3")
+    expect(renee.tid("back")).to_have_attribute("href", "/announcements")
+    expect(renee.tid("back")).to_have_text("Announcements")
+    renee.close()
+
+
 def announcements(browser, width, options, shots, errors, emails):
     """An announcement (rule 16) posted beside the two current ones, which its admin keeps up, also as a bar on every
     page through a last day: a line of the bar, while the two stay lines on Projects; marked done from its page; its
@@ -2244,12 +2287,18 @@ def announcements(browser, width, options, shots, errors, emails):
     expect(laura.tid("edit-announcement")).to_have_count(0)
     laura.shot("active-announcement-bar-done")
 
-    # A typo fixed keeps who marked it done; Take down then leaves the two that were kept up.
+    # A typo fixed keeps who marked it done, and its form leads back where it was opened from (lib/back.ts); Take down
+    # then leaves the two that were kept up.
     renee.tid("announcement-bar").get_by_test_id("edit-announcement").click()
     hydrated(renee.page)
     renee.page.locator("input[name=title]").fill("Sign the open letter to your senators")
     renee.tid("save").click()
+    expect(renee.page).to_have_url(URL + "/projects")
+    title = renee.tid("announcement").get_by_test_id("announcement-title")
+    expect(title).to_contain_text("Sign the open letter to your senators")
+    title.click()
     expect(renee.page).to_have_url(URL + "/announcements/5")
+    hydrated(renee.page)
     expect(renee.tid("page-head")).to_contain_text("Sign the open letter to your senators")
     expect(renee.tid("done-count")).to_have_text("1 person marked it done")
     renee.tid("edit").click()
@@ -3376,11 +3425,17 @@ def around(browser, width, options, shots, errors, emails):
     link = npm("sign-in-link", "--", emails["month-end"])
     plain.page.goto(URL + link[link.index("/sign-in/link") :])
     plain.tid("sign-in").click()
-    plain.page.goto(URL + "/projects/movie-night/1")
+    # The task opened from the list of all tasks leads back to it, also once the discussion is open and a reply sent
+    # (lib/back.ts).
+    plain.page.goto(URL + "/projects/movie-night/tasks")
+    plain.tid("all-tasks-task").first.locator("h2 a").click()
+    expect(plain.page).to_have_url(URL + "/projects/movie-night/1")
     plain.tid("discussion-toggle").click()
     plain.tid("discussion").get_by_test_id("composer-text").fill("Without scripts, from the film’s page")
     plain.tid("discussion").get_by_test_id("send").click()
     expect(plain.page).to_have_url(URL + "/projects/movie-night/1?discussion")
+    expect(plain.tid("back")).to_have_attribute("href", "/projects/movie-night/tasks")
+    expect(plain.tid("back")).to_have_text("Back")
     expect(plain.tid("discussion").get_by_test_id("message").filter(has_text="Without scripts, from the film")).to_be_visible()
     plain.shot("month-end-task-discussion-without-scripts")
     plain.close()
@@ -4075,7 +4130,8 @@ def people(browser, width, options, shots, errors, emails):
     listed("Priya Raman").get_by_test_id("map-person-name").click()
     expect(active.page).to_have_url(re.compile(r"/people/[0-9a-f-]{36}$"))
     expect(active.tid("tab-map")).to_have_attribute("aria-current", "page")
-    expect(active.tid("back")).to_have_attribute("href", "/map")
+    # Its link back leads to the map as it was left, its filters kept (lib/back.ts).
+    expect(active.tid("back")).to_have_attribute("href", "/map?interests=design&hours=from_2_to_5&name=")
     expect(active.tid("place")).to_have_text(re.compile(r"\d*[05] mi from you$"))
     expect(active.tid("email")).to_have_count(0)
     expect(active.tid("take-out")).to_have_count(0)
@@ -5626,6 +5682,7 @@ def run(browser, width, options):
     # Messages first, on the seed as it was written: the others change who is in what.
     messages(browser, width, options, shots, errors, emails)
     deleted_account(browser, width, options, shots, errors, emails)
+    back_links(browser, width, options, shots, errors, emails)
     announcements(browser, width, options, shots, errors, emails)
     # Teams next: the way in then takes out of the hub who joins a local group here.
     teams(browser, width, options, shots, errors, emails)

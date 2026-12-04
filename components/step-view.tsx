@@ -18,7 +18,8 @@ import { Markdown } from './markdown'
 import { SizeCheck } from './size-check'
 import { tabOf } from './project-view'
 import { TaskView } from './task-view'
-import { button, Crumb, DoneLine, MetaItem, MetaList, PageHead, quietAction } from './ui'
+import { Crumb } from './crumb'
+import { button, DoneLine, MetaItem, MetaList, PageHead, quietAction } from './ui'
 
 // The page at a project's or a template's n-th place, its address's last part (`number`, from
 // 1: app/projects/[slug]/[step], app/templates/[slug]/[step]): of a collab a task's page
