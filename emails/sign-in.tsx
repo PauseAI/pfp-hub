@@ -9,13 +9,13 @@ const WORDING = {
     preview: 'Sign in to the volunteer hub.',
     lead: 'Here is your link to the People for a Pause volunteer hub:',
     button: 'Sign in',
-    close: 'It works once and expires in an hour. If you didn’t ask for it, ignore this email.',
+    close: 'It works once, within 14 days. If you didn’t ask for it, ignore this email.',
   },
   signedUpAgain: {
     preview: 'You’re already signed up.',
     lead: 'You’re already signed up, so here is your link to the People for a Pause volunteer hub:',
     button: 'Sign in',
-    close: 'It works once and expires in an hour. If you didn’t sign up again, ignore this email.',
+    close: 'It works once, within 14 days. If you didn’t sign up again, ignore this email.',
   },
   invited: {
     preview: 'Your way into the volunteer hub.',

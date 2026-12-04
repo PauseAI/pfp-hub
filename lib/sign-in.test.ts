@@ -52,7 +52,7 @@ describe('asking for a sign-in link', () => {
     expect(await prisma.signInLink.findMany()).toMatchObject([{ userId: jane.id, usedAt: null }])
   })
 
-  it('mails a link that works for an hour', async () => {
+  it('mails a link that works for 14 days', async () => {
     await createPerson({ email: 'jane@example.com', name: 'Jane', emailVerified: true })
 
     await deliverSignInLink('jane@example.com')
@@ -62,8 +62,8 @@ describe('asking for a sign-in link', () => {
     expect(email.html).toContain(url)
     const [link] = await prisma.signInLink.findMany()
     const lifetime = link.expiresAt.getTime() - Date.now()
-    expect(lifetime).toBeGreaterThan(59 * MINUTE)
-    expect(lifetime).toBeLessThanOrEqual(60 * MINUTE)
+    expect(lifetime).toBeGreaterThan(14 * DAY - MINUTE)
+    expect(lifetime).toBeLessThanOrEqual(14 * DAY)
     expect((await redeem(tokenOf(url))).signedIn).toBe(true)
   })
 
