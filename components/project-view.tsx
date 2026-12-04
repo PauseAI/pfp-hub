@@ -52,7 +52,7 @@ import {
 // A project's page (P 15; rules 30 and 31; Spec 21.3), the same for everyone who may open it:
 // the description and what its creator expects, then the instructions (its members'), a
 // quest's steps or a collab's tasks, each opening its own page, its resources, and a collab's
-// members. What differs is what one can do, and all of it follows from the data
+// members, who manages it among them (since 2026-12-04). What differs is what one can do, and all of it follows from the data
 // (`ProjectPage`): a member marks steps done, takes tasks and has the Discord channel; whoever
 // is not in it has the one way in (`way`); its creator invites people while it is unlisted
 // (and asks to list it in its Manage, "Share with": since 2026-11-29, in place of "List it for
@@ -150,14 +150,6 @@ export function ProjectView({
               </Link>
             </MetaItem>
           )}
-          {reviewer && (
-            <MetaItem icon="user">
-              {project.lead ? 'Led by' : 'Started by'}{' '}
-              <Link href={profilePath(reviewer.id)} className={textLink} data-testid="creator">
-                {reviewer.name}
-              </Link>
-            </MetaItem>
-          )}
         </MetaList>
         {project.team && <EmailedTeam count={emailed} team={project.team.name} className="mt-4" />}
         {project.listing && project.invites && (
@@ -250,8 +242,8 @@ export function ProjectView({
  * What stands beside the title: the main action (`MainAction`), and with messaging (Spec 31.1
  * of the vault's project ",implement messaging in the hub"; its prototype's Uncertain choices
  * 12 and 13) "Open channel", a link to the channel without any of its messages, for whoever
- * opens it, or "Ask a question" for anyone else, a DM with whom the page names, whose first
- * message carries the project's card.
+ * opens it, or "Ask a question" for anyone else, a DM with its lead, or else whoever started it
+ * (`groupMessaging`), whose first message carries the project's card.
  */
 function Actions({
   project,
@@ -317,7 +309,9 @@ export function ChannelActions({
 }
 
 /**
- * A project's members, by name, each opening their profile, and beside each who has messaging
+ * A project's members, by name, those who manage it first, marked "manager" (its lead "lead";
+ * since 2026-12-04, when the line "Started by" or "Led by" below the title went, on Simon's
+ * word), each opening their profile, and beside each who has messaging
  * "Message", its icon (Spec 31 and 2.3 of the vault's project ",implement messaging in the hub";
  * its prototype's Uncertain choice 18): a list of 100 or more stands folded (its Notes 2.7).
  */
@@ -328,6 +322,7 @@ function Members({ members }: { members: NonNullable<ProjectPage['members']> }) 
         id: member.id,
         name: member.name,
         href: profilePath(member.id),
+        note: member.manages ?? undefined,
         dm: member.messaging ? dmPath(member.id) : null,
       }))}
     />

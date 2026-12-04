@@ -248,6 +248,7 @@ PAGES = {
         "/projects/movie-night",
         "/manage/movie-night",
         "/manage/movie-night/add-member?name=o",
+        "/manage/movie-night/add-member?limit=1",
         "/projects/movie-night/tasks",
     ],
     "no-zip": ["/map"],
@@ -1315,6 +1316,17 @@ def projects_checks(w, state, path):
         # vault's project ",get protest project template live on the hub").
         expect(w.tid("manage")).to_have_attribute("href", "/manage/movie-night")
         expect(w.tid("add-task")).to_be_visible()
+        # Who manages it comes first among its members, named so: its creator and its manager (since 2026-12-04, when
+        # "Started by" below the title went).
+        members = w.tid("members").locator("li")
+        expect(members).to_have_text(
+            [
+                re.compile("Laura Whitfield · manager$"),
+                re.compile("Priya Raman · manager$"),
+                re.compile("Hannah Brandt$"),
+            ]
+        )
+        expect(w.page.get_by_text("Started by")).to_have_count(0)
         # Below the tasks, the way to all of them on one page (Spec 19 there).
         expect(w.tid("all-tasks")).to_have_attribute("href", "/projects/movie-night/tasks")
     if path == "/projects/movie-night/tasks":
@@ -1942,6 +1954,9 @@ def manage_checks(w, state, path):
     if state == "admin" and path == "/manage/media-outreach/add-member?name=a":
         # Rule 51 (since 2026-12-04): of a team's project, whoever is in its team and not in it, and nobody else.
         expect(w.tid("addable-person")).to_have_text([re.compile("Caleb Pike"), re.compile("Laura Whitfield")])
+    if state == "manager" and path == "/manage/movie-night/add-member?limit=1":
+        # Rule 51 (since 2026-12-04): whoever is no admin and let 50 people in within 24 hours adds nobody more that day.
+        expect(w.tid("limit")).to_have_text("Not added: too many people added today. Try again tomorrow.")
     if state == "manager" and path == "/manage/movie-night/add-member?name=o":
         # Rule 51 (since 2026-12-04): a team's project's manager finds whoever is in its team and not in it, as an
         # admin does: of the Asheville circle, Curtis alone, by his name as she reads it (rule 6), with his miles from
@@ -2085,6 +2100,8 @@ def manage_checks(w, state, path):
         expect(members.filter(has_text="Hannah Brandt").get_by_test_id("make-manager")).to_be_visible()
         expect(members.filter(has_text="Laura Whitfield").get_by_test_id("make-manager")).to_have_count(0)
         expect(w.tid("make-manager")).to_have_count(1)
+        # Its creator is named a manager too, as she manages it (since 2026-12-04).
+        expect(members.filter(has_text="Laura Whitfield").get_by_test_id("member-manager")).to_be_visible()
         expect(w.tid("admin")).to_have_count(0)
         # Rule 51 (since 2026-12-04): whoever manages a project adds people to it, as admins do.
         expect(w.tid("add-member")).to_be_visible()

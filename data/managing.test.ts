@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createGroup, createMembership, createPerson, given, peopleOf } from '@/test/factories'
+import {
+  createGroup,
+  createMembership,
+  createPerson,
+  given,
+  peopleOf,
+  secondsAgo,
+} from '@/test/factories'
 import { START_A_GROUP_SLUG } from '@/lib/links'
 import {
   addTask,
@@ -1188,6 +1195,51 @@ describe('rule 51: admins add someone in the hub to a team or a project, and who
     expect(await addMember(lead, comms.id, stranger.id)).toBeNull()
     expect(await addsTo(founder, community.id)).toBe(false)
     expect(await addMember(founder, community.id, stranger.id)).toBeNull()
+  })
+
+  it('lets whoever is no admin let 50 people in within 24 hours, and admins as many as they like (since 2026-12-04)', async () => {
+    // Whom somebody let into Merch, added or accepted, so many seconds ago.
+    const letIn = async (by: Person, count: number, seconds: number) => {
+      for (let i = 0; i < count; i += 1) {
+        const one = await createPerson()
+        await prisma.membership.create({
+          data: {
+            userId: one.id,
+            groupId: merch.id,
+            status: 'member',
+            decidedById: by.id,
+            decidedAt: secondsAgo(seconds),
+          },
+        })
+      }
+    }
+    // 49 within the day count; one of a day and a half ago, a rejection and their own do not.
+    await letIn(creator, 49, 3_600)
+    await letIn(creator, 1, 36 * 3_600)
+    await prisma.membership.updateMany({
+      where: { userId: creator.id, groupId: merch.id },
+      data: { decidedById: creator.id, decidedAt: new Date() },
+    })
+    const rejected = await createPerson()
+    await prisma.membership.create({
+      data: {
+        userId: rejected.id,
+        groupId: merch.id,
+        status: 'rejected',
+        decidedById: creator.id,
+        decidedAt: new Date(),
+      },
+    })
+    expect(await addMember(creator, merch.id, stranger.id)).not.toBeNull()
+    // The 51st: refused, and nothing changes.
+    expect(await addMember(creator, merch.id, reporter.id)).toBe('day')
+    expect(await membership(reporter, merch)).toBeNull()
+    // Whoever else manages it has their own 50.
+    expect(await setManager(creator, merch.id, helper.id, true)).toBe(true)
+    expect(await addMember(helper, merch.id, reporter.id)).not.toBeNull()
+    // An admin, past 50 too.
+    await letIn(admin, 50, 60)
+    expect(await addMember(admin, merch.id, founder.id)).not.toBeNull()
   })
 
   it('settles an application of theirs, waiting or rejected, as accepted by the admin', async () => {

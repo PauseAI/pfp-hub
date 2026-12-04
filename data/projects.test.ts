@@ -220,6 +220,33 @@ describe('rule 29: whoever manages a project makes a member of it a manager (sin
     expect((await getProject(inTeam, 'newsletter'))?.canManage).toBe(true)
   })
 
+  it('names among its members who manages it, first: its lead, then its creator, its team’s lead and its managers (since 2026-12-04)', async () => {
+    const marks = async (slug: string) =>
+      (await getProject(admin, slug))?.members?.map(({ name, manages }) => [name, manages])
+    // Its creator and a member made a manager; an admin who is only a member manages it as
+    // admins do every project, and is named no manager.
+    await createMembership(stranger.id, talk.id, 'member')
+    await createMembership(inTeam.id, talk.id, 'member')
+    await createMembership(admin.id, talk.id, 'member')
+    expect(await setManager(creator, talk.id, inTeam.id, true)).toBe(true)
+    expect(await marks('a-talk')).toEqual([
+      ['Creator', 'manager'],
+      ['In Team', 'manager'],
+      ['Admin', null],
+      ['Stranger', null],
+    ])
+    // A lead an admin named, before them.
+    await prisma.group.update({ where: { id: talk.id }, data: { leadId: stranger.id } })
+    expect((await marks('a-talk'))?.[0]).toEqual(['Stranger', 'lead'])
+    // A team's project: its team's lead, who is in it.
+    await createMembership(inTeam.id, newsletter.id, 'member')
+    await createMembership(teamLead.id, newsletter.id, 'member')
+    expect(await marks('newsletter')).toEqual([
+      ['Team Lead', 'manager'],
+      ['In Team', null],
+    ])
+  })
+
   it('makes none for anybody else, of whoever is no member, in a team or in a template', async () => {
     await createMembership(stranger.id, talk.id, 'member')
     await createMembership(inTeam.id, talk.id, 'member')

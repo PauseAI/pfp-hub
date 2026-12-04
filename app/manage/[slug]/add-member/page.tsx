@@ -18,8 +18,9 @@ import { addToGroup } from '../actions'
 // name and not in it yet (of a team's project: in its team), by name as the person reads it
 // (rule 6), each with where they live as the person may see it (an admin the town, anybody else
 // the miles from them) and Add, which makes them a member at once, emails them
-// (since 2026-11-29), and comes back here with the same name, saying whom it added; of a team's
-// project, where it finds nobody, it names the team. Not for a hidden one, which whoever was
+// (since 2026-11-29), and comes back here with the same name, saying whom it added, or, for
+// whoever is no admin and added 50 people in 24 hours, that it added nobody (`ADDS_PER_DAY`,
+// since 2026-12-04); of a team's project, where it finds nobody, it names the team. Not for a hidden one, which whoever was
 // added could not open (rule 14), nor for what takes nobody: a quest nobody joins, a template,
 // a project that has ended.
 export default async function AddMemberPage({
@@ -56,6 +57,11 @@ export default async function AddMemberPage({
       {added && (
         <p role="status" className="mt-5 border-l-4 border-blue pl-3 font-bold" data-testid="added">
           Added {added.name}.
+        </p>
+      )}
+      {query.limit === '1' && (
+        <p role="status" className="mt-5 border-l-4 border-red pl-3 font-bold" data-testid="limit">
+          Not added: too many people added today. Try again tomorrow.
         </p>
       )}
       {found &&

@@ -280,13 +280,20 @@ export function roleFormPath(group: { slug: string }, roleId?: string, fromPage 
 }
 
 /**
- * "Add a member", from a team's Manage, for admins (rule 51): with `name`, whom it finds by
- * that name; with `added`, whom it has just added.
+ * "Add a member", from the Manage of a team, for admins, or of a project, for whoever manages
+ * it (rule 51): with `name`, whom it finds by that name; with `added`, whom it has just added;
+ * with `limited`, that the day's limit refused an Add.
  */
-export function addMemberPath(group: { slug: string }, name = '', added = ''): string {
+export function addMemberPath(
+  group: { slug: string },
+  name = '',
+  added = '',
+  limited = false,
+): string {
   const query = new URLSearchParams()
   if (name) query.set('name', name)
   if (added) query.set('added', added)
+  if (limited) query.set('limit', '1')
   const search = String(query)
   return `${managePath(group)}/add-member${search && `?${search}`}`
 }

@@ -409,8 +409,8 @@ const BADGE_TONES = {
 
 /**
  * Where something stands, next to its name: blue for what a person is in and for what is done
- * ("Trial member", "Joined", "Done"), ink for what waits ("Application sent", "Waiting for
- * approval"), red for what was called off ("Cancelled").
+ * ("Joined", "Done"), but what they are in a team, which is red (`AccessBadge`), ink for what
+ * waits ("Application sent", "Waiting for approval"), red for what was called off ("Cancelled").
  */
 export function Badge({
   icon,

@@ -680,7 +680,8 @@ function becomesLine(name: string): string {
  * an admin makes another member lead first. A team's trial team member is named as one, with
  * "Make team member" (rule 44): a team's trial has no end of its own. A project's manager is named
  * as one, with "Remove as manager", and its other members have "Make manager", but who manages
- * it already (`heads`: its lead, its creator, its team's lead); a team has none (`heads` null).
+ * it already (`heads`: its lead, its creator, its team's lead), who are named managers too,
+ * its lead "lead" (since 2026-12-04); a team has none (`heads` null).
  * Rule 29; since 2026-11-28. A template has no members to list (rule 30). Where an admin
  * `leads` (rules 11, 48; since 2026-11-29), each member but the lead has "Make lead", which opens
  * the button that makes them its lead: the one before stays a member, and a local circle
@@ -712,7 +713,7 @@ function Members({
               {member.name}
             </Link>
             {member.id === leadId && <span className="text-muted"> · lead</span>}
-            {member.manager && (
+            {(member.manager || (member.id !== leadId && heads?.includes(member.id))) && (
               <span className="text-muted" data-testid="member-manager">
                 {' '}
                 · manager

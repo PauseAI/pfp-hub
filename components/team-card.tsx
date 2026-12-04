@@ -7,7 +7,11 @@ import { applyPath, groupPath } from '@/lib/links'
 import { Act } from './joining'
 import { Badge, button, Callout, Card, CardMeta, HiddenBadge, WaitingCount } from './ui'
 
-/** What the person is in a team, beside its name (P 17.4); an application that waits is ink. */
+/**
+ * What the person is in a team, beside its name (P 17.4): red, beside a team's kind stamp, which
+ * is blue but on a local circle (`toneOf`; Simon, 2026-12-04: before, it was blue, as what a
+ * person is in elsewhere is); an application that waits is ink.
+ */
 export function AccessBadge({ access }: { access: TeamAccess | null }) {
   if (!access) return null
   return access === 'applied' ? (
@@ -15,7 +19,9 @@ export function AccessBadge({ access }: { access: TeamAccess | null }) {
       {TEAM_ACCESS.applied}
     </Badge>
   ) : (
-    <Badge icon={access === 'trial' ? undefined : 'check'}>{TEAM_ACCESS[access]}</Badge>
+    <Badge icon={access === 'trial' ? undefined : 'check'} tone="red">
+      {TEAM_ACCESS[access]}
+    </Badge>
   )
 }
 
@@ -47,13 +53,12 @@ export function JoinTeam({ team, className = button.primary }: { team: Team; cla
 }
 
 /**
- * A team's kind as a stamp: blue on a local group, red on a local circle and a national team,
+ * A team's kind as a stamp: red on a local circle, blue on a local group and a national team,
  * so that a local group stands apart from a circle (Simon, 2026-12-04; before, both local kinds
- * were red and a national team blue). A national team's is red so that Teams stays in balance
- * (`CLAUDE.md`, rule 5): blue on it too left a nearby local group's callout, all blue, and the
- * national teams below it over 3 times as blue as red on a phone.
+ * were red). What the person is in the team beside it is red (`AccessBadge`), which keeps Teams
+ * in balance (`CLAUDE.md`, rule 5).
  */
-const toneOf = (kind: Team['kind']) => (kind === 'local_group' ? 'blue' : 'red')
+const toneOf = (kind: Team['kind']) => (kind === 'local_community' ? 'red' : 'blue')
 
 /**
  * A local group or circle near the person, at the top of Teams, with its way in
