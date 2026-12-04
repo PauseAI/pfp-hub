@@ -16,9 +16,10 @@ import { addToGroup } from '../actions'
 // the Manage of a team or a project, for admins: a name, or a part of one, and Find; then
 // whoever is in the hub by that name and not in it yet (of a team's project: in its team), by
 // name, each with where they live and Add, which makes them a member at once, emails them
-// (since 2026-11-29), and comes back here with the same name, saying whom it added. Not for a
-// hidden one, which whoever was added could not open (rule 14), nor for what takes nobody: a
-// quest nobody joins, a template, a project that has ended.
+// (since 2026-11-29), and comes back here with the same name, saying whom it added; of a team's
+// project, where it finds nobody, it names the team. Not for a hidden one, which whoever was
+// added could not open (rule 14), nor for what takes nobody: a quest nobody joins, a template,
+// a project that has ended.
 export default async function AddMemberPage({
   params,
   searchParams,
@@ -85,7 +86,11 @@ export default async function AddMemberPage({
           </ul>
         ) : (
           <div className="mt-5">
-            <Empty testId="nobody-found">Nobody to add by that name.</Empty>
+            <Empty testId="nobody-found">
+              {group.team
+                ? `Nobody in ${group.team.name} to add by that name.`
+                : 'Nobody to add by that name.'}
+            </Empty>
           </div>
         ))}
     </HubFrame>
