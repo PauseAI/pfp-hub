@@ -2239,6 +2239,10 @@ describe('rule 16: the announcements, which admins post, and the Resources page'
       { ...page[0], resources: [page[0].resources[1], page[0].resources[0]] },
     ])
 
+    // Saved with nothing changed, it stays as it was, and its section is said, not "no longer
+    // there"; one that is gone is none, also then.
+    expect(await updateResource(admin, first.id, {})).toBe(lobbying)
+
     // Into another section a resource goes at its end; a section goes with its resources.
     expect(await renameSection(admin, comms, 'Comms and press')).toBe(comms)
     expect(await updateResource(admin, first.id, { sectionId: comms, title: 'The guide' })).toBe(
@@ -2255,6 +2259,7 @@ describe('rule 16: the announcements, which admins post, and the Resources page'
     ])
     expect(await addResource(admin, { sectionId: lobbying, ...guide })).toBeNull()
     expect(await updateResource(admin, second.id, { title: 'Gone' })).toBeNull()
+    expect(await updateResource(admin, second.id, {})).toBeNull()
   })
 })
 

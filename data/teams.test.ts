@@ -719,6 +719,8 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
     expect(await holders(press.id)).toEqual(both)
     // Only what it is given: its text alone leaves its name and its holders. An admin too.
     expect(await updateRole(admin, press.id, { description: 'Answers reporters.' })).not.toBeNull()
+    // Saved with nothing changed: it is still there.
+    expect(await updateRole(admin, press.id, {})).not.toBeNull()
     expect(await prisma.role.findUniqueOrThrow({ where: { id: press.id } })).toMatchObject({
       name: 'Press',
       description: 'Answers reporters.',
