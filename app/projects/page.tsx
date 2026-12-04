@@ -18,14 +18,15 @@ import { trialMonthOf } from '@/data/hub'
 import { nextOnlineEvent, type NextEvent } from '@/data/map'
 import { listProjects, type ProjectCard as Card } from '@/data/projects'
 import { countAllWaiting } from '@/data/requests'
-import { groupPath, newProjectPath } from '@/lib/links'
+import { EVENTS_URL, groupPath, newProjectPath } from '@/lib/links'
 import { hasProfile } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 
 // Projects, the page the hub opens on (P 14; Spec 21.2), top to bottom: its title, in ink; below
-// it, one small line, our next online event, with the way to RSVP on Luma (the vault's task "add
-// an editable message box and a next-event reminder to the hub home page"; none while there is
-// none); what the hub asks at this moment, if anything (components/way-in.tsx: whether to become a
+// it, one small line, our next online event, with the way to RSVP on Luma, and all our events on
+// Luma, which the line holds alone while no online event is ahead (the vault's task "add an
+// editable message box and a next-event reminder to the hub home page"); what the hub asks at
+// this moment, if anything (components/way-in.tsx: whether to become a
 // permanent member, once the trial month is over; the answers a profile shows, of whoever is
 // in without them); your projects, Get started among them from the first minute, and below them,
 // small, your past projects; the recommended projects you are not in, with the way to all of
@@ -70,7 +71,7 @@ export default async function ProjectsPage() {
           )
         }
       >
-        {event && <NextOnlineEvent event={event} />}
+        <NextOnlineEvent event={event} />
         {asksMonth && <MonthEnd month={month} />}
         {!hasProfile(person) && <AnswersCallout />}
       </PageHead>
@@ -115,24 +116,46 @@ export default async function ProjectsPage() {
   )
 }
 
-/** Below the title, small: our next online event, and RSVP, which opens its page at Luma. */
-function NextOnlineEvent({ event }: { event: NextEvent }) {
+/**
+ * Below the title, small: our next online event, and RSVP, which opens its page at Luma; then
+ * all our events, the calendar at Luma. Without an online event ahead, the calendar alone.
+ */
+function NextOnlineEvent({ event }: { event: NextEvent | null }) {
   return (
     <p className="mt-4 text-[15px]" data-testid="next-online-event">
       <EventMark />
-      Next online event: <strong>{event.title}</strong> ·{' '}
-      <span className="whitespace-nowrap">{`${event.day}, ${event.time} ·`}</span>{' '}
-      <a
-        href={event.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={textLink}
-        data-testid="next-online-event-rsvp"
-      >
-        RSVP
-        <ExternalMark />
-      </a>
+      {event ? (
+        <>
+          Next online event: <strong>{event.title}</strong> ·{' '}
+          <span className="whitespace-nowrap">{`${event.day}, ${event.time} ·`}</span>{' '}
+          <OutLink href={event.url} testId="next-online-event-rsvp">
+            RSVP
+          </OutLink>
+        </>
+      ) : (
+        'No online events coming up'
+      )}{' '}
+      ·{' '}
+      <OutLink href={EVENTS_URL} testId="all-events">
+        All events
+      </OutLink>
     </p>
+  )
+}
+
+/** A link of the event line, to Luma: in a new tab. */
+function OutLink({ href, testId, children }: { href: string; testId: string; children: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`${textLink} whitespace-nowrap`}
+      data-testid={testId}
+    >
+      {children}
+      <ExternalMark />
+    </a>
   )
 }
 
