@@ -191,11 +191,12 @@ function personRow(key: PersonKey, person: Person) {
 }
 
 /**
- * The announcements (rule 16), at ids 1 to 3, which the walkthrough opens, and the sequence on
- * after them. The current one, in every screenshot of Projects: a task, the workshop of Talk to
- * friends, which is ahead, with instructions, which Laura (`active`) marked done. Before it a task
- * that she and Curtis (`member`) marked done, and before that the marches', a bar until their
- * day, taken down after it, whose title opens nothing.
+ * The announcements (rule 16), at ids 1 to 4, which the walkthrough opens, and the sequence on
+ * after them. Two are current, in every screenshot of Projects: a task, the workshop of Talk to
+ * friends, which is ahead, with instructions, which Laura (`active`) marked done; and after it a
+ * message with instructions, no task, which an admin kept the task up beside. Before them a task
+ * that she and Curtis (`member`) marked done, taken down when the workshop's was posted, and
+ * before that the marches', a bar until their day, taken down after it, whose title opens nothing.
  */
 async function seedAnnouncements(people: Record<PersonKey, string>) {
   const talk = PROJECTS.find(({ slug }) => slug === 'talk-to-friends')?.steps?.[0]?.workshop
@@ -215,6 +216,7 @@ async function seedAnnouncements(people: Record<PersonKey, string>) {
       body: 'The Senate holds a hearing on frontier AI on Thursday. Call both of your senators’ offices before then: it takes five minutes.\n\n1. Find their numbers on [senate.gov](https://www.senate.gov/senators/senators-contact.htm).\n2. Say your name, your town, and that you want them to support an international treaty on superintelligence.\n3. Mark this done, so that we know how many calls went in.',
       isTask: true,
       createdAt: ago(12),
+      takenDownAt: ago(2),
       done: done('laura', 'curtis'),
     },
     {
@@ -223,6 +225,11 @@ async function seedAnnouncements(people: Record<PersonKey, string>) {
       isTask: true,
       createdAt: ago(2),
       done: done('laura'),
+    },
+    {
+      title: 'Volunteer needed: a photographer for the DC rally',
+      body: 'Someone to take photos at the DC rally, two hours at the Capitol. A phone is enough.\n\n1. Write to the rally’s team in Messages.\n2. They send you the list of shots we need.',
+      createdAt: ago(1),
     },
   ]
   for (const [index, announcement] of announcements.entries()) {

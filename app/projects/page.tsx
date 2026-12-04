@@ -14,7 +14,7 @@ import {
   WaitingCount,
 } from '@/components/ui'
 import { AnswersCallout, MonthEnd } from '@/components/way-in'
-import { currentAnnouncement } from '@/data/announcement'
+import { currentAnnouncements } from '@/data/announcement'
 import { countOpenFeedback } from '@/data/feedback'
 import { trialMonthOf } from '@/data/hub'
 import { nextOnlineEvent, type NextEvent } from '@/data/map'
@@ -25,8 +25,8 @@ import { hasProfile } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 
 // Projects, the page the hub opens on (P 14; Spec 21.2), top to bottom: its title, in ink; below
-// it, small, the current announcement (components/announcement.tsx), unless it is the bar below
-// the top bar today, and one line, our next online event, with the way to RSVP on Luma, and all
+// it, small, a line for each current announcement, the newest first (components/announcement.tsx),
+// but those that are lines of the bar below the top bar today, and one line, our next online event, with the way to RSVP on Luma, and all
 // our events on Luma, which the line holds alone while no online event is ahead (the vault's task
 // "add an editable message box and a next-event reminder to the hub home page"); what the hub
 // asks at this moment, if anything (components/way-in.tsx: whether to become a
@@ -40,14 +40,14 @@ import { requireInHub } from '@/lib/session'
 // projects", every one of them.
 export default async function ProjectsPage() {
   const person = await requireInHub()
-  const [{ yours, yoursPast, recommended, past }, waiting, feedback, month, event, announcement] =
+  const [{ yours, yoursPast, recommended, past }, waiting, feedback, month, event, announcements] =
     await Promise.all([
       listProjects(person),
       countAllWaiting(person),
       countOpenFeedback(person),
       trialMonthOf(person),
       nextOnlineEvent(person),
-      currentAnnouncement(person),
+      currentAnnouncements(person),
     ])
   const asksMonth = month === 'over' || month === 'requested'
 
@@ -76,7 +76,11 @@ export default async function ProjectsPage() {
         }
       >
         <div className="mt-4 flex flex-col gap-2">
-          {announcement && !announcement.bar && <AnnouncementLine announcement={announcement} />}
+          {announcements
+            ?.filter((announcement) => !announcement.bar)
+            .map((announcement) => (
+              <AnnouncementLine key={announcement.id} announcement={announcement} />
+            ))}
           <NextOnlineEvent event={event} />
         </div>
         {asksMonth && <MonthEnd month={month} />}

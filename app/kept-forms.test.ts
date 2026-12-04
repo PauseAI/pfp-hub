@@ -1182,6 +1182,7 @@ describe('the admins’ forms', () => {
       body: 'Come!\n\nhttps://luma.com/pfp',
       isTask: 'on',
       barUntil: '2020-01-01',
+      keep: 'on',
     })
     const { kept } = await refused(announcement.save, sent, admin, '/announcement')
     expectGivenBack(kept, sent)
@@ -1189,17 +1190,18 @@ describe('the admins’ forms', () => {
     expect(await prisma.announcement.count()).toBe(0)
   })
 
-  it('an announcement’s Take down: gives back one that is no longer the current one', async () => {
-    const old = await prisma.announcement.create({ data: { title: 'Rally on Saturday' } })
+  it('an announcement’s Take down: gives back one that is no longer current', async () => {
+    const old = await prisma.announcement.create({
+      data: { title: 'Rally on Saturday', takenDownAt: new Date() },
+    })
     await prisma.announcement.create({ data: { title: 'Share our post' } })
     const sent = form({ id: String(old.id), title: 'Rally on Sunday', body: '', barUntil: '' })
     const page = `/announcement?id=${old.id}`
     const { kept } = await refused(announcement.takeDown, sent, admin, page)
     expectGivenBack(kept, sent)
-    expect(kept.said).toEqual(['This is no longer the current announcement.'])
+    expect(kept.said).toEqual(['This announcement is no longer current.'])
     expect(await prisma.announcement.findUnique({ where: { id: old.id } })).toMatchObject({
       title: 'Rally on Saturday',
-      takenDownAt: null,
     })
   })
 

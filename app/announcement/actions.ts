@@ -15,8 +15,9 @@ import { changed } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 
 /**
- * Save, of the announcement's form (rule 16): a new one is posted, and the current one from then
- * on; one that was changed takes what its admin changed (`changed`). Either is shown on its page.
+ * Save, of the announcement's form (rule 16): a new one is posted, current from then on, and the
+ * current ones are taken down unless its box keeps them up; one that was changed takes what its
+ * admin changed (`changed`). Either is shown on its page.
  * One not saved comes back (lib/kept.ts). `andTakeDown`: Take down, which saves what was typed
  * first (`CLAUDE.md`, Layout, 10.5), and leads to the list.
  */
@@ -27,11 +28,11 @@ async function saveFrom(formData: FormData, andTakeDown: boolean): Promise<never
   const content = readAnnouncement(formData, undefined, why)
   if (!content) return sendBack(person, formData, why)
   if (andTakeDown && (id === null || !(await getAnnouncement(person, id))?.current)) {
-    return sendBack(person, formData, ['This is no longer the current announcement.'])
+    return sendBack(person, formData, ['This announcement is no longer current.'])
   }
   const saved =
     id === null
-      ? await postAnnouncement(person, content)
+      ? await postAnnouncement(person, content, formData.get('keep') === 'on')
       : (await changeAnnouncement(person, id, changed(content, formData))) && id
   if (!saved) return sendBack(person, formData, [NO_LONGER])
   if (andTakeDown) await takeDownAnnouncement(person, saved)

@@ -3,7 +3,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { join, joinAsAdmin } from '@/app/projects/actions'
 import { dismissGroupInvite } from '@/app/teams/actions'
-import { currentAnnouncement } from '@/data/announcement'
+import { currentAnnouncements } from '@/data/announcement'
 import { countUnread } from '@/data/messages'
 import type { Person } from '@/data/people'
 import { hasMessaging, inHub } from '@/data/rules'
@@ -46,7 +46,8 @@ export type Tab = keyof typeof TABS
  * is in the hub: the four tabs, the one the page belongs to (`tab`) in red, beside the blue of
  * "Volunteer hub" and with no line of its own above the ribbon; their initials, which open
  * their profile, right of the switch; and below the bar, through the last day an admin set for
- * that, the current announcement (components/announcement.tsx), and below it the team
+ * that, each current announcement whose bar lasts, one line each (components/announcement.tsx),
+ * and below them the team
  * whose invite link they opened, to join or not (rule 52; since 2026-11-29). Whoever is signed in, in
  * the hub or before it, has the feedback button in the bottom right corner (on the map's `full`
  * width its mark alone, as on a phone: the panel reaches that corner). At the foot of
@@ -90,12 +91,13 @@ export async function HubFrame({
   const inside = person !== null && inHub(person)
   const messaging = person !== null && hasMessaging(person)
   const tabs = Object.entries(TABS).filter(([page]) => page !== 'messages' || messaging)
-  // The count beside the tab while the announcement is read: the page waits for one of them.
-  const [announcement, counted] = await Promise.all([
-    inside ? currentAnnouncement(person) : null,
+  // The count beside the tab while the announcements are read: the page waits for one of them.
+  const [announcements, counted] = await Promise.all([
+    inside ? currentAnnouncements(person) : null,
     messaging && unread === undefined ? countUnread(person!, reading) : null,
   ])
   const count = messaging ? (unread ?? counted ?? 0) : 0
+  const bar = announcements?.filter((announcement) => announcement.bar) ?? []
   const invite = inside ? await groupInvite() : null
   const invitation = invite ? await invitedTo(person!, invite) : null
   const column = full ? '' : wide ? 'max-w-[1040px]' : 'max-w-[800px]'
@@ -160,7 +162,7 @@ export async function HubFrame({
         </div>
         <div className="h-[5px] bg-[linear-gradient(90deg,var(--color-red)_50%,var(--color-blue)_50%)]" />
       </header>
-      {announcement?.bar && <AnnouncementBar announcement={announcement} />}
+      {bar.length > 0 && <AnnouncementBar announcements={bar} />}
       {invitation && (
         <GroupInviteBar team={invitation} back={(await headers()).get(ASKED_FOR) ?? '/'} />
       )}

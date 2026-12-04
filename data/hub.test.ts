@@ -6,7 +6,7 @@ import { added } from '@/lib/manage'
 import { hasAnswers, type Answers } from '@/lib/profile'
 import {
   changeAnnouncement,
-  currentAnnouncement,
+  currentAnnouncements,
   getAnnouncement,
   listAnnouncements,
   postAnnouncement,
@@ -289,7 +289,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       const sent = await prisma.feedback.findFirstOrThrow()
       return setFeedbackResolved(person, sent.id, true)
     },
-    currentAnnouncement: (person) => currentAnnouncement(person, '2026-01-01'),
+    currentAnnouncements: (person) => currentAnnouncements(person, '2026-01-01'),
     listAnnouncements: (person) => listAnnouncements(person),
     getAnnouncement: (person) => getAnnouncement(person, announcementId),
     // The announcement is a task: one to mark done.
