@@ -9,6 +9,7 @@ import { deletePersonRow, personToDelete } from '@/data/deletion'
 import { joinOpen } from '@/data/memberships'
 import { prisma } from '@/data/prisma'
 import { createProject } from '@/data/projects'
+import { AGREEMENT_VERSION } from '@/lib/agreement'
 import { deletionRecord, eraseTraces, tracesOf } from '@/lib/deletion'
 import { normalizeEmail } from '@/lib/email-address'
 import { env } from '@/lib/env'
@@ -35,7 +36,8 @@ function addressesOf(typed: string[]): string[] {
 /**
  * Makes an account for each address: named "TEST One", "TEST Two", …, in the hub as a member,
  * no admin, without a ZIP code, so that it is on no dot of the map, and marked as welcomed, so
- * that the hub sends it no welcome. The first creates a project, "TEST project", which is
+ * that the hub sends it no welcome, and as past the volunteer agreement, so that its page stops
+ * no check. The first creates a project, "TEST project", which is
  * listed nowhere, and the others join it. Refuses, making nothing, where one of the addresses
  * has an account already. What it returns the command prints: a sign-in link for each, and
  * where their project and its channel are.
@@ -64,6 +66,10 @@ export async function makeAccounts(typed: string[]) {
           standing: 'member',
           acceptedAt: now,
           welcomedAt: now,
+          // A check's account, no person's: past the volunteer agreement's page (rule 66).
+          agreementVersion: AGREEMENT_VERSION,
+          agreementName: NAME,
+          agreementSignedAt: now,
         },
       }),
     )

@@ -382,29 +382,37 @@ async function main() {
   application.append('heard', 'other')
   application.set('heard-other', 'A deploy log')
   application.set('commitment', 'on')
+  // The volunteer agreement, signed with the application (rule 66).
+  application.set('agree', 'on')
+  application.set('adult', 'on')
+  application.set('signature', 'Smoke T. Test')
   application.delete('interests')
   const untagged = await post('/apply', application, { cookie })
-  const cameBack = (await page('/apply?error=1&committed=1')).html
+  const backTo = untagged.headers.get('location') ?? ''
+  const cameBack = (await page(backTo)).html
   check(
-    'an application without a tag comes back, and what was typed is kept, the box to commit too',
+    'an application without a tag comes back, and what was typed is kept, the box to commit and the signature too',
     untagged.status === 303 &&
-      untagged.headers.get('location') === '/apply?error=1&committed=1' &&
-      sql("select standing, about from users where email = 'smoke@example.com'") ===
-        'signed_up|I am the smoke test.' &&
+      backTo.startsWith('/apply?error=1&committed=1&kept=') &&
+      sql(
+        "select standing, about, agreement_version from users where email = 'smoke@example.com'",
+      ) === 'signed_up|I am the smoke test.|' &&
       cameBack.includes('I am the smoke test.') &&
-      /<input[^>]*name="commitment"[^>]*checked/.test(cameBack),
-    untagged.headers.get('location'),
+      /<input[^>]*name="commitment"[^>]*checked/.test(cameBack) &&
+      /<input[^>]*name="agree"[^>]*checked/.test(cameBack) &&
+      cameBack.includes('value="Smoke T. Test"'),
+    backTo,
   )
   application.set('interests', 'writing')
   const applied = await post('/apply', application, { cookie })
   check(
-    'complete, it waits: the answers are the profile, and the admins have a request',
+    'complete, it waits: the answers are the profile, the agreement is signed, and the admins have a request',
     applied.status === 303 &&
       applied.headers.get('location') === '/apply' &&
       sql(
-        "select standing, about, why_ai_risk, interests, wanted_work, experience, hours, been_to_event, which_event, heard_from, heard_from_other from users where email = 'smoke@example.com'",
+        "select standing, about, why_ai_risk, interests, wanted_work, experience, hours, been_to_event, which_event, heard_from, heard_from_other, agreement_version, agreement_name from users where email = 'smoke@example.com'",
       ) ===
-        'applied|I am the smoke test.|So that the hub works.|{writing}|Testing.|Every deploy.|from_1_to_2|t|The last deploy|{news,other}|A deploy log' &&
+        'applied|I am the smoke test.|So that the hub works.|{writing}|Testing.|Every deploy.|from_1_to_2|t|The last deploy|{news,other}|A deploy log|1|Smoke T. Test' &&
       sql('select kind, status from requests') === 'hub|pending',
   )
   const waitingPage = await page('/apply')
@@ -419,6 +427,32 @@ async function main() {
     const response = await get(path, { cookie: as })
     return { status: response.status, html: (await response.text()).replaceAll('<!-- -->', '') }
   }
+  /**
+   * The volunteer agreement's page, where every page of the hub sends whoever is in it and has
+   * not signed it (rule 66): signed there as `name`, it leads on to the page asked for, `path`.
+   */
+  const signAgreement = async (as, path, name) => {
+    const sent = await get(path, { cookie: as })
+    const at = sent.headers.get('location') ?? ''
+    const form = formOf((await pageAs(at, as)).html, 'agreement')
+    form.set('agree', 'on')
+    form.set('adult', 'on')
+    form.set('signature', name)
+    const signed = await post(at, form, { cookie: as })
+    return { sent: sent.status, at, signed: signed.status, to: signed.headers.get('location') }
+  }
+  const gate = await signAgreement(admin, '/applications', 'Admin Person')
+  check(
+    'whoever is in the hub without the volunteer agreement signed, an admin too, signs it first, as the name typed, and goes on',
+    gate.sent === 307 &&
+      gate.at === '/agreement?next=%2Fapplications' &&
+      gate.signed === 303 &&
+      gate.to === '/applications' &&
+      sql(
+        "select agreement_version, agreement_name from users where email = 'admin@example.com'",
+      ) === '1|Admin Person',
+    JSON.stringify(gate),
+  )
   const list = await pageAs('/applications', admin)
   check(
     'an admin reads the application, with all it says and the address',
@@ -961,9 +995,16 @@ async function main() {
       entered.headers.get('location') === '/projects/social-media' &&
       sql(
         "select standing, direct_link_id is not null from users where email = 'second@example.com'",
-      ) === 'trial|t' &&
-      (await get('/projects/social-media/1', { cookie: second })).status === 200,
+      ) === 'trial|t',
     entered.headers.get('location'),
+  )
+  const secondGate = await signAgreement(second, '/projects/social-media/1', 'Second Person')
+  check(
+    'in without applying, they sign the volunteer agreement before any page, and go on to it',
+    secondGate.at === '/agreement?next=%2Fprojects%2Fsocial-media%2F1' &&
+      secondGate.to === '/projects/social-media/1' &&
+      (await get('/projects/social-media/1', { cookie: second })).status === 200,
+    JSON.stringify(secondGate),
   )
   const enrolled = (email) =>
     sql(
@@ -983,6 +1024,7 @@ async function main() {
       enrolled('fourth@example.com') === '1',
     straightOn.headers.get('location'),
   )
+  await signAgreement(inHub, '/projects/social-media', 'Fourth Person')
   const ended = await post(
     '/direct-links',
     formOf((await pageAs('/direct-links', admin)).html, 'end-form'),

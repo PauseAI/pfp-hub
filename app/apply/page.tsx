@@ -3,9 +3,10 @@ import { CheckBox, FormActions, FormCard, Note } from '@/components/form'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
 import { button, Crumb, PageHead, PrivacyLink } from '@/components/ui'
-import { AccountFoot, ApplicationFields, WhoSees } from '@/components/way-in'
+import { AccountFoot, AgreementFields, ApplicationFields, WhoSees } from '@/components/way-in'
 import type { Person } from '@/data/people'
 import { entersWithoutApplying, inHub, isAdmin } from '@/data/rules'
+import { UNSIGNED } from '@/lib/agreement'
 import { keptFor } from '@/lib/kept'
 import { EVENTS_URL } from '@/lib/links'
 import { answersNotice, hasProfile } from '@/lib/profile'
@@ -24,8 +25,10 @@ import { sendAnswers, updateAnswers } from './actions'
 // on Projects, as "Tell us about yourself", until they are answered (since 2026-11-29: before,
 // the one on events too).
 //
-// A form that comes back keeps the box to commit as it was sent (`committed`), and its notice
-// names what is missing of how they heard about us where that alone is (`answersNotice`).
+// The application ends with the volunteer agreement, which whoever applies signs with it (rule
+// 66; `AgreementFields`). A form that comes back keeps the box to commit as it was sent
+// (`committed`), and the agreement's fields (`kept`), and its notice names what is missing of
+// how they heard about us where that alone is (`answersNotice`), or the signature (`unsigned`).
 //
 // Whoever is in the hub with their answers, and every admin, finds here the application as
 // applicants see it, filled in with their own answers, below "You’re already in the hub, so
@@ -37,7 +40,7 @@ import { sendAnswers, updateAnswers } from './actions'
 // application form" on Applications.
 export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
   const person = await requirePerson()
-  const { error, committed, kept: keptId } = await searchParams
+  const { error, committed, unsigned, kept: keptId } = await searchParams
   if (entersWithoutApplying(person)) redirect('/join')
   if (person.standing === 'applied') return <Waiting person={person} />
   const inside = inHub(person)
@@ -45,6 +48,8 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
   const updating = inside && (admin || hasProfile(person))
   const answering = inside && !updating
   const kept = updating ? keptFor(person, keptId) : null
+  // What came back of the volunteer agreement's fields, of an application (`sendAnswers`).
+  const signing = inside ? null : keptFor(person, keptId)
 
   return (
     <HubFrame person={person} tab={inside ? 'projects' : undefined}>
@@ -66,7 +71,9 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
       )}
       <FormCard
         action={updating ? updateAnswers : sendAnswers}
-        notice={error && !updating ? answersNotice(person, !inside) : undefined}
+        notice={
+          error && !updating ? (unsigned ? UNSIGNED : answersNotice(person, !inside)) : undefined
+        }
         kept={kept}
         testId="application"
       >
@@ -86,6 +93,7 @@ export default async function ApplyPage({ searchParams }: PageProps<'/apply'>) {
             </Note>
           </div>
         )}
+        {!inside && <AgreementFields kept={signing} />}
         <WhoSees
           answers={
             answering

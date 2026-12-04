@@ -3,7 +3,8 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { cache } from 'react'
 import { getPerson, markActive, noteOpened, type Person } from '@/data/people'
-import { entersWithoutApplying, inHub } from '@/data/rules'
+import { entersWithoutApplying, hasSigned, inHub } from '@/data/rules'
+import { AGREEMENT_PATH } from './agreement'
 import { auth } from './auth'
 import { dayOfDate, hubToday } from './days'
 import { ASKED_FOR, OPENED, withNext } from './links'
@@ -59,11 +60,14 @@ export async function requirePerson(): Promise<Person> {
  * hub v2", Spec 6): what every page behind acceptance starts with. Everybody else is sent to
  * their way in: whoever is invited to the page with its one button, which leads on to the page
  * they asked for; whoever has signed up or applied to the application, which is the waiting
- * page once it is sent. Notes the day of the visit, once a day (Spec 16).
+ * page once it is sent. Whoever is in the hub and has not signed the volunteer agreement's
+ * current version is sent to its page, which leads on to the page they asked for once they have
+ * (rule 66). Notes the day of the visit, once a day (Spec 16).
  */
 export async function requireInHub(): Promise<Person> {
   const person = await requirePerson()
   if (!inHub(person)) redirect(await wayIn(person))
+  if (!hasSigned(person)) redirect(await thenBack(AGREEMENT_PATH))
   const today = hubToday()
   if (dayOfDate(person.lastActiveOn) !== today) await markActive(person, today)
   return person

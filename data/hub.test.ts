@@ -13,6 +13,7 @@ import {
   setAnnouncementDone,
   takeDownAnnouncement,
 } from './announcement'
+import { listSignatures } from './agreement'
 import { deleteOwnAccount, ownAccount } from './deletion'
 import {
   changeLastDay,
@@ -522,6 +523,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       const sent = await prisma.feedback.findFirstOrThrow()
       return feedbackAnswers(person, [sent.id])
     },
+    listSignatures: (person) => listSignatures(person),
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
   // answers until they are sent (9), the feedback button (18), the way in (23 to 25), and the
@@ -536,6 +538,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     'acceptInvitation',
     'enterByLink',
     'isTurnedAway',
+    // Whoever has signed up signs the volunteer agreement with the application (rule 66).
+    'signAgreement',
   ]
   const STEP = { title: '', minutes: null, body: '', actionUrl: null, isEvent: false, day: null }
   const CONTENT = { name: '', description: '' }

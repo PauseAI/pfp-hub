@@ -3,6 +3,7 @@ import { decideRequest } from '@/data/hub'
 import { setManager } from '@/data/memberships'
 import { prisma } from '@/data/prisma'
 import type { Person } from '@/data/people'
+import { AGREEMENT_VERSION, UNSIGNED } from '@/lib/agreement'
 import { answerField } from '@/lib/applications'
 import { EmailError, setEmailTransport } from '@/lib/email'
 import { keptFor, type Kept } from '@/lib/kept'
@@ -86,6 +87,7 @@ const feedback = await import('@/app/feedback/actions')
 const applications = await import('@/app/applications/actions')
 const applying = await import('@/app/apply/actions')
 const replying = await import('@/app/feedback/reply/actions')
+const agreement = await import('@/app/agreement/actions')
 
 function form(fields: Record<string, string | string[]>): FormData {
   const data = new FormData()
@@ -1267,6 +1269,77 @@ describe('the way in', () => {
         beenToEvent: false,
         heardFrom: ['friend', 'other'],
         heardFromOther: 'A poster',
+      })
+    })
+  })
+
+  describe('the volunteer agreement (rule 66; since 2026-12-04)', () => {
+    const signing = { agree: 'on', adult: 'on', signature: 'Volunteer Person' }
+
+    it('on its page: gives back one without both boxes or a name, and signs nothing', async () => {
+      for (const sent of [
+        form({ next: '/teams', agree: 'on', signature: 'Volunteer Person' }),
+        form({ next: '/teams', ...signing, signature: '  ' }),
+      ]) {
+        const page = '/agreement?next=%2Fteams'
+        const { to, kept } = await refused(agreement.sign, sent, volunteer, page)
+        expect(to).toMatch(/^\/agreement\?next=%2Fteams&kept=/)
+        expectGivenBack(kept, sent)
+        expect(kept.said).toEqual([UNSIGNED])
+      }
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: volunteer.id } })).toMatchObject({
+        agreementVersion: null,
+        agreementName: null,
+      })
+    })
+
+    it('on its page: signs as the name typed, and leads on to the page asked for', async () => {
+      current.person = volunteer
+      current.page = '/agreement?next=%2Fteams'
+      const led = await agreement
+        .sign(form({ next: '/teams', ...signing }))
+        .catch((error: Error) => error.message)
+      expect(led).toBe('redirect /teams')
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: volunteer.id } })).toMatchObject({
+        agreementVersion: AGREEMENT_VERSION,
+        agreementName: 'Volunteer Person',
+      })
+    })
+
+    it('in the application: gives back a complete one without a signature, and sends nothing', async () => {
+      const applicant = await createPerson({ standing: 'signed_up', name: 'Applicant' })
+      const sent = form({
+        about: 'About me.',
+        why: 'My kids.',
+        interests: ['writing'],
+        other: '',
+        experience: '',
+        hours: 'from_5_to_10',
+        event: 'no',
+        heard: ['friend'],
+        commitment: 'on',
+        agree: 'on',
+        signature: 'Applicant Person',
+      })
+      const { to, kept } = await refused(applying.sendAnswers, sent, applicant, '/apply')
+      expect(to).toMatch(/^\/apply\?error=1&committed=1&unsigned=1&kept=/)
+      expect(kept.value('agree')).toBe('on')
+      expect(kept.value('signature')).toBe('Applicant Person')
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: applicant.id } })).toMatchObject({
+        standing: 'signed_up',
+        agreementVersion: null,
+      })
+      expect(later).toEqual([])
+      // Signed, it is sent, and the agreement with it.
+      current.page = '/apply'
+      const led = await applying
+        .sendAnswers(form({ ...Object.fromEntries(sent), interests: ['writing'], adult: 'on' }))
+        .catch((error: Error) => error.message)
+      expect(led).toBe('redirect /apply')
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: applicant.id } })).toMatchObject({
+        standing: 'applied',
+        agreementVersion: AGREEMENT_VERSION,
+        agreementName: 'Applicant Person',
       })
     })
   })

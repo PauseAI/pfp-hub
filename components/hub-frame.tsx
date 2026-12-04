@@ -6,7 +6,7 @@ import { dismissGroupInvite } from '@/app/teams/actions'
 import { currentAnnouncements } from '@/data/announcement'
 import { countUnread } from '@/data/messages'
 import type { Person } from '@/data/people'
-import { hasMessaging, inHub } from '@/data/rules'
+import { hasMessaging, hasSigned, inHub } from '@/data/rules'
 import { type Invitation, invitedTo } from '@/data/teams'
 import { initialsOf } from '@/lib/format'
 import { groupInvite } from '@/lib/group-invite'
@@ -88,8 +88,10 @@ export async function HubFrame({
   reading?: string | null
   children: ReactNode
 }) {
-  const inside = person !== null && inHub(person)
-  const messaging = person !== null && hasMessaging(person)
+  // Whoever has not signed the volunteer agreement yet sees its page in the frame of the way in
+  // (rule 66): no tab leads anywhere before it.
+  const inside = person !== null && inHub(person) && hasSigned(person)
+  const messaging = inside && hasMessaging(person)
   const tabs = Object.entries(TABS).filter(([page]) => page !== 'messages' || messaging)
   // The count beside the tab while the announcements are read: the page waits for one of them.
   const [announcements, counted] = await Promise.all([

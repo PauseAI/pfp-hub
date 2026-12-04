@@ -258,6 +258,7 @@ PAGES = {
         "/applications/past",
         "/applications/welcome",
         "/applications/heard",
+        "/applications/agreement",
         "/apply",
         "/direct-links",
         "/manage",
@@ -1733,7 +1734,13 @@ def manage_checks(w, state, path):
         expect(w.tid("welcome-email")).to_have_attribute("href", "/applications/welcome")
         expect(w.tid("welcome-email")).to_have_text("Welcome email")
         expect(w.tid("heard-about-us")).to_have_attribute("href", "/applications/heard")
+        expect(w.tid("agreement-signed")).to_have_attribute("href", "/applications/agreement")
         expect(w.tid("application-form")).to_have_attribute("href", "/apply")
+    if state == "admin" and path == "/applications/agreement":
+        # Who has signed the volunteer agreement (rule 66): of the seed, everyone in the hub, as they got in.
+        expect(w.tid("signed-count")).to_have_text(re.compile(r"^(\d+) of \1 in the hub signed version 1$"))
+        expect(w.tid("everyone-signed")).to_be_visible()
+        expect(w.tid("signed-person").filter(has_text="Renee")).to_contain_text("As “Renee")
     if state == "admin" and path == "/applications/heard":
         # How people heard about us, for admins (the vault's item "add how did you hear about us after signup",
         # 2026-11-30): the seed's four who answered, each answer counted in the application's order, what "Other"
@@ -3676,10 +3683,16 @@ def story(browser, width, options, shots, errors, emails):
     new.tid("heard").get_by_text("Other", exact=True).click()
     new.page.locator("input[name=heard-other]").fill("A flyer at the library")
     new.tid("commitment").check()
+    # The volunteer agreement, which she signs with the application (rule 66), and which comes back with it too.
+    new.tid("agree").check()
+    new.tid("adult").check()
+    new.page.locator("input[name=signature]").fill("Olivia M. Grant")
     new.tid("apply").click()
     expect(new.tid("notice")).to_have_text("Answer each question, and pick at least one thing you’d like to help with.")
     expect(new.tid("about")).to_have_value("I teach music in Tulsa.")
     expect(new.tid("commitment")).to_be_checked()
+    expect(new.tid("agree")).to_be_checked()
+    expect(new.page.locator("input[name=signature]")).to_have_value("Olivia M. Grant")
     expect(new.page.locator("input[name=heard-other]")).to_have_value("A flyer at the library")
     new.shot("story-application-without-a-tag")
     new.tid("interests").get_by_text("Organizing events").click()
@@ -3808,8 +3821,23 @@ def story(browser, width, options, shots, errors, emails):
     invited.goto("/teams/madison")
     expect(invited.page).to_have_url(URL + "/join?next=%2Fteams%2Fmadison")
     invited.tid("join-hub").click()
+    # In without applying, she signs the volunteer agreement before any page (rule 66), in the frame of the way in, and
+    # goes on to the page she asked for. Until then the admins' list names her among who has not signed.
+    expect(invited.page).to_have_url(URL + "/agreement?next=%2Fteams%2Fmadison")
+    expect(invited.tid("tabs")).to_have_count(0)
+    invited.shot("story-agreement")
+    admin.goto("/applications/agreement")
+    expect(admin.tid("unsigned-person")).to_contain_text("Gloria Simmons")
+    admin.shot("story-agreement-unsigned")
+    invited.tid("agree").check()
+    invited.tid("adult").check()
+    invited.page.locator("input[name=signature]").fill("Gloria Simmons")
+    invited.tid("sign").click()
     expect(invited.page).to_have_url(URL + "/teams/madison")
     expect(invited.tid("page-head")).to_contain_text("Team member")
+    admin.goto("/applications/agreement")
+    expect(admin.tid("everyone-signed")).to_be_visible()
+    expect(admin.tid("signed-person").first).to_contain_text("As “Gloria Simmons”")
     invited.goto("/")
     expect(invited.tid("answers-callout")).to_be_visible()
     invited.tid("answer").click()

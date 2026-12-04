@@ -3,11 +3,13 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
+import { signAgreement } from '@/data/agreement'
 import { applyToHub, requestMembership } from '@/data/hub'
 import { updateOwnProfile } from '@/data/profiles'
 import { inHub } from '@/data/rules'
+import { readSignature } from '@/lib/agreement'
 import { tellAdminsOfRequest } from '@/lib/hub'
-import { sendBack } from '@/lib/kept'
+import { keep, sendBack } from '@/lib/kept'
 import { hasAnswers, hasProfile, readAnswers, readApplication } from '@/lib/profile'
 import { requireInHub, requirePerson } from '@/lib/session'
 
@@ -18,8 +20,8 @@ import { requireInHub, requirePerson } from '@/lib/session'
  * either way: a form that comes back for what the browser could not ask for (a tag to pick,
  * the line below "Other") has lost nothing, its box to commit included, which the address it
  * comes back to carries.
- * Complete, with its box ticked, the application waits from here on, and the admins are told
- * after the response.
+ * Complete, with its box ticked and the volunteer agreement signed (rule 66), the application
+ * waits from here on, and the admins are told after the response.
  */
 export async function sendAnswers(formData: FormData): Promise<void> {
   const person = await requirePerson()
@@ -41,8 +43,16 @@ export async function sendAnswers(formData: FormData): Promise<void> {
   const committed = formData.get('commitment') === 'on'
   const back = committed ? '/apply?error=1&committed=1' : '/apply?error=1'
   if (inside) redirect(hasProfile(answers) ? '/' : back)
-  if (!hasAnswers(answers)) redirect(back)
-  if (!committed || !(await applyToHub(person))) redirect(back)
+  // The volunteer agreement's fields come back with the form too, as they were sent
+  // (lib/kept.ts): the name typed as a signature goes into no address. Signed with the
+  // application, the agreement asks nothing more once the applicant is in (rule 66).
+  const again = (said = '') => `${back}${said}&kept=${keep(person, formData, [])}`
+  if (!hasAnswers(answers)) redirect(again())
+  const signature = readSignature(formData)
+  if (!signature) redirect(again('&unsigned=1'))
+  if (!committed || !(await signAgreement(person, signature)) || !(await applyToHub(person))) {
+    redirect(again())
+  }
   after(() => tellAdminsOfRequest('hub'))
   redirect('/apply')
 }
