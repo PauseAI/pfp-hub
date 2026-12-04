@@ -533,8 +533,8 @@ function Steps({ project }: { project: ProjectPage }) {
 }
 
 /**
- * A collab's tasks (P 15.2), each with who has it, or "Unclaimed", how many more people it
- * needs, and whether it is done or else the day it is due (`TaskFacts`), each opening its own
+ * A collab's tasks (P 15.2), each with who has it, or "Unclaimed", and whether it is done or
+ * else the day it is due (`TaskFacts`), each opening its own
  * page (components/task-view.tsx), where a member claims it and whoever has it marks it done.
  * One the person may claim has Claim, which opens that page too, as a quest's next step has
  * Start (Matilda, 2026-12-04: that a task can be claimed shows at a glance; the vault's item
@@ -647,8 +647,8 @@ function TaskCount({ talk }: { talk: TaskTalk }) {
 }
 
 /**
- * Below a task's title: who has it (their names, "You" among them, or "Unclaimed"), how many
- * more people it needs, and whether it is done or else the day it is due; of a task that is
+ * Below a task's title: who has it (their names, "You" among them, or "Unclaimed"), and
+ * whether it is done or else the day it is due; of a task that is
  * done and nobody's, "Done" alone.
  */
 export function TaskFacts({ task }: { task: ProjectTask }) {

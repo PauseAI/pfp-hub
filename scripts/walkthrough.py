@@ -696,15 +696,14 @@ def around_checks(w, state, path):
         expect(w.tid("members").get_by_test_id("message-person")).to_have_count(2)
         expect(w.tid("unread-count")).to_have_text("3")
         # "Claim" on each task she can claim (the vault's item "let several people claim one hub task and replace Open
-        # with a Claim button"): the posters, which Laura has and which needs two more, and the projector, unclaimed.
+        # with a Claim button"): the posters, which Laura has and several people can claim, and the projector, unclaimed.
         expect(w.tid("claim")).to_have_count(2)
         expect(w.tid("task-facts")).to_have_text(
-            ["You · Done", re.compile("^Laura W. · Due "), "Priya R.", "Laura W. · needs 2 more", "Unclaimed"]
+            ["You · Done", re.compile("^Laura W. · Due "), "Priya R.", "Laura W.", "Unclaimed"]
         )
     if state == "month-end" and path == "/projects/movie-night/4":
-        # A task that needs three people and has one: she claims a place on it.
+        # A task that several people can claim, which Laura has: she claims a place on it too.
         expect(w.tid("task-people")).to_have_text("Laura W.")
-        expect(w.tid("needed")).to_have_text(" · needs 2 more")
         expect(w.tid("claim-task")).to_have_text("Claim this task")
     if state == "accepted-nearby" and path == "/projects/movie-night":
         # Marcus, in no team: the way in, and "Ask a question", the DM with Laura, who started it, with its card (M 10).
@@ -1139,7 +1138,7 @@ def projects_checks(w, state, path):
         # Spec 21.3: each task opens its own page, where it is claimed and marked; the parts in this order.
         expect(w.tid("tasks").locator("li a")).to_have_count(4)
         expect(w.tid("tasks").locator("li").nth(1)).to_contain_text("You")
-        expect(w.tid("tasks").locator("li").nth(3)).to_contain_text("Unclaimed · needs 2 people")
+        expect(w.tid("tasks").locator("li").nth(3).get_by_test_id("task-facts")).to_have_text("Unclaimed")
         expect(w.tid("claim")).to_have_count(1)
         expect(w.tid("members").locator("li")).to_have_count(3)
         expect(w.tid("manage")).to_have_count(0)
@@ -1178,7 +1177,6 @@ def projects_checks(w, state, path):
         expect(w.tid("task-actions")).to_have_count(0)
     if state == "active" and path == "/projects/newsletter/4":
         expect(w.tid("task-people")).to_have_text("Unclaimed")
-        expect(w.tid("needed")).to_have_text(" · needs 2 people")
         expect(w.tid("claim-task")).to_be_visible()
     if state == "active" and path == "/projects/movie-night/2":
         # A team's project of hers: she manages none of it, and the order of a project's page holds for a team's.
@@ -1315,7 +1313,7 @@ def projects_checks(w, state, path):
         expect(tasks.first.locator("h2 a")).to_have_attribute("href", "/projects/movie-night/1")
         expect(tasks.nth(1)).to_contain_text("Book a room")
         expect(tasks.nth(1)).to_contain_text("movie night guide")
-        expect(tasks.nth(3)).to_contain_text(" · needs 2 more")
+        expect(tasks.nth(3)).to_contain_text("Laura")
         expect(tasks.nth(4)).to_contain_text("Unclaimed")
         expect(w.tid("task-result")).to_have_count(1 if state == "manager" else 0)
         expect(w.page.locator("main button, main form")).to_have_count(0)
@@ -4766,10 +4764,10 @@ def manage(browser, width, options, shots, errors, emails):
     expect(creator.page).to_have_url(URL + "/manage/t-shirts-and-stickers/task")
     expect(creator.tid("task-done")).to_have_count(0)
     creator.page.locator("input[name=title]").fill("Order 50 stickers")
-    # Two people, of whom she gives it to one (the vault's item "let several people claim one hub task and replace Open
-    # with a Claim button").
-    expect(creator.page.locator("input[name=needed]")).to_have_value("1")
-    creator.page.locator("input[name=needed]").fill("2")
+    # Several people can claim it, of whom she gives it to one (the vault's item "let several people claim one hub task
+    # and replace Open with a Claim button").
+    expect(creator.tid("task-several")).not_to_be_checked()
+    creator.tid("task-several").check()
     expect(creator.tid("task-people-field").locator("label")).to_have_text(["Mei Zhao", "Priya Raman"])
     creator.tid("task-people-field").get_by_label("Priya Raman").check()
     # Its due date and its steps, one to a line (Spec 17, 18 of the vault's project ",get protest project template
@@ -4791,7 +4789,7 @@ def manage(browser, width, options, shots, errors, emails):
     tasks = creator.tid("manage-task")
     expect(tasks).to_have_count(4)
     expect(tasks.last).to_contain_text("Order 50 stickers")
-    expect(tasks.last.get_by_test_id("task-facts")).to_have_text("Priya Raman · needs 1 more · " + due_label)
+    expect(tasks.last.get_by_test_id("task-facts")).to_have_text("Priya Raman · " + due_label)
     # Whoever manages the project ticks a task's steps on its page too, which marks nothing done.
     creator.goto("/projects/t-shirts-and-stickers/4")
     expect(creator.tid("due")).to_have_text(due_label)
@@ -4800,7 +4798,8 @@ def manage(browser, width, options, shots, errors, emails):
     expect(creator.page).to_have_url(URL + "/projects/t-shirts-and-stickers/4#steps")
     expect(creator.tid("task-step-done")).to_have_text("Pick the design")
     expect(creator.tid("task-people")).to_have_text("Priya Raman")
-    expect(creator.tid("needed")).to_have_text(" · needs 1 more")
+    # Several people can claim it: she may too, beside Priya.
+    expect(creator.tid("claim-task")).to_be_visible()
     expect(creator.tid("page-head")).not_to_contain_text("Done")
     creator.shot("project-task-steps")
     # Its form shows the steps as they were written, and keeps the tick of a line that stays.
@@ -5347,11 +5346,11 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("task-actions")).to_have_count(0)
     expect(admin.tid("edit")).to_be_visible()
     # A template's task has steps, which nobody ticks there, and no due date: a copy gets none (Spec 17, 18 there).
-    # Its form has nothing of whose it is or whether it is done either (since 2026-11-28), but how many people it
-    # needs, which a copy keeps (since 2026-12-04).
+    # Its form has nothing of whose it is or whether it is done either (since 2026-11-28), but whether several people
+    # can claim it, which a copy keeps (since 2026-12-04).
     admin.tid("edit").click()
     expect(admin.page.locator("input[name=due]")).to_have_count(0)
-    expect(admin.page.locator("input[name=needed]")).to_have_value("1")
+    expect(admin.tid("task-several")).not_to_be_checked()
     for absent in ("task-people-field", "task-done", "task-result-field"):
         expect(admin.tid(absent)).to_have_count(0)
     admin.tid("task-steps-field").fill("Book the room\nAsk two friends to come")

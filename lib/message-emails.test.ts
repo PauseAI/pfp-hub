@@ -597,10 +597,14 @@ describe('the hub’s line of a task past its day (Spec 11)', () => {
     const [line] = await prisma.message.findMany({ where: { line: 'overdue' } })
     expect(line).toMatchObject({
       taskId: task.id,
-      personId: member.id,
+      personId: null,
       threadId: null,
       text: 'Book a room',
     })
+    // It mentions whoever has it (since 2026-12-04, before which it named them in `person_id`).
+    expect(await prisma.mention.findMany({ where: { messageId: line.id } })).toEqual([
+      { messageId: line.id, userId: member.id },
+    ])
     // Within 10 minutes for whoever has it: "Mentions and replies".
     await runMessaging(new Date(eight.getTime() + 10 * MINUTE))
     expect(to(member).map(({ subject }) => subject)).toEqual([
@@ -611,6 +615,34 @@ describe('the hub’s line of a task past its day (Spec 11)', () => {
     expect(await noteOverdue(new Date(eight.getTime() + 86_400_000 + MINUTE))).toBe(1)
     const replies = await prisma.message.findMany({ where: { line: 'overdue', threadId: line.id } })
     expect(replies).toHaveLength(1)
+  })
+
+  it('mentions and emails each of the people of a task that several have (since 2026-12-04)', async () => {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(
+      new Date(),
+    )
+    await prisma.task.create({
+      data: {
+        groupId: project.id,
+        title: 'Put up posters',
+        due: new Date(day),
+        several: true,
+        people: { create: [{ userId: member.id }, { userId: creator.id }] },
+        position: 1,
+      },
+    })
+    // By the clock of the first who got it, Mia's (New York).
+    const eight = momentIn(dayAfter(day), 8, 'America/New_York')
+    expect(await noteOverdue(eight)).toBe(1)
+    const line = await prisma.message.findFirstOrThrow({ where: { line: 'overdue' } })
+    const mentioned = await prisma.mention.findMany({ where: { messageId: line.id } })
+    expect(mentioned.map(({ userId }) => userId).sort()).toEqual([member.id, creator.id].sort())
+    await runMessaging(new Date(eight.getTime() + 10 * MINUTE))
+    // Each within 10 minutes, as a mention: the line, with them all, is the email's preview.
+    for (const person of [member, creator]) {
+      expect(to(person)).toHaveLength(1)
+      expect(to(person)[0].html).toContain('and Mia Member have it.')
+    }
   })
 })
 
@@ -637,6 +669,7 @@ describe('what deleting an account keeps of the line of a task past its day (M 2
     expect(await prisma.message.findUnique({ where: { id: line.id } })).toMatchObject({
       personId: null,
     })
+    expect(await prisma.mention.count({ where: { messageId: line.id } })).toBe(0)
     expect(await prisma.message.count({ where: { threadId: line.id } })).toBe(1)
   })
 })

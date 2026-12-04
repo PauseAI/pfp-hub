@@ -330,7 +330,8 @@ export function TextArea({
 
 /**
  * A box to tick, its label beside it. `className` places it. Of a form that came back unsaved
- * (`kept`), ticked as it was sent: a box that is not ticked sends nothing.
+ * (`kept`), ticked as it was sent: a box that is not ticked sends nothing of its own (a hidden
+ * field of the same name before it may send an empty value, which is no tick).
  */
 export function CheckBox({
   name,
@@ -354,7 +355,7 @@ export function CheckBox({
       <input
         type="checkbox"
         name={name}
-        defaultChecked={kept ? kept.value(name) !== undefined : defaultChecked}
+        defaultChecked={kept ? kept.values(name).includes('on') : defaultChecked}
         required={required}
         className="size-5 flex-none accent-ink"
         data-testid={testId}

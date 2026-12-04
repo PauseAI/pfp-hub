@@ -1,7 +1,7 @@
 import { Text } from '@react-email/components'
 import { Fragment } from 'react'
 import type { EmailContent, EmailedConversation, EmailedMessage } from '@/data/messages'
-import { clockLabel, dayIn, eventDayLabel, firstNameOf } from '@/lib/format'
+import { clockLabel, dayIn, eventDayLabel, firstNameOf, namesLabel } from '@/lib/format'
 import { ActionButton, EmailLayout, Foot, Paragraph } from './layout'
 
 // Messaging's two emails, by which a message reaches somebody who doesn't have the hub open (the
@@ -78,7 +78,7 @@ function lineOf(message: EmailedMessage): string {
   if (!said) return ''
   return said.kind === 'done'
     ? `${said.who} marked ${said.task} done.`
-    : `${said.task} was due ${eventDayLabel(said.day)} and is still open.${said.who ? ` ${said.who} has it.` : ''}`
+    : `${said.task} was due ${eventDayLabel(said.day)} and is still open.${said.who.length > 0 ? ` ${namesLabel(said.who)} ${said.who.length > 1 ? 'have' : 'has'} it.` : ''}`
 }
 
 /** What happened, as the line above a message in the email within 10 minutes, and as its subject when it is alone. */

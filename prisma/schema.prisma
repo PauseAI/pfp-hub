@@ -454,9 +454,10 @@ model Task {
   body         String       @default("")
   /// Whose it is: its people (`TaskPerson`); none: unclaimed, for a member to claim.
   people       TaskPerson[]
-  /// How many people it needs, which whoever manages the project sets: members claim it while
-  /// it has fewer. Since 2026-12-04, before which a task was one person's.
-  peopleNeeded Int          @default(1) @map("people_needed")
+  /// Several people can claim it, which whoever manages the project ticks: members claim it
+  /// while it has nobody, or, ticked, while they are not among its people. Since 2026-12-04,
+  /// before which a task was one person's (for some hours that day, a number of people needed).
+  several      Boolean      @default(false)
   done         Boolean      @default(false)
   /// Where its result is: what whoever marked it done wrote (a link, a short note), markdown;
   /// empty: nothing written. Since 2026-11-28.
@@ -897,8 +898,10 @@ model Message {
   /// Of the hub's line that a task's due day passed (`overdue`), that day: one line per task and
   /// due day (M 11).
   day             DateTime?    @db.Date
-  /// Whom the hub's line names: who joined, who marked the task done, who has the task whose
-  /// due day passed. It goes with them (M 6).
+  /// Whom the hub's line names: who joined, who marked the task done. It goes with them (M 6).
+  /// The line that a task's due day passed names the task's people as mentions (`mentions`;
+  /// since 2026-12-04, before which it named its one person here, and the migration
+  /// `task_several` made that a mention too).
   personId        String?      @map("person_id")
   person          User?        @relation("LineAbout", fields: [personId], references: [id], onDelete: Cascade)
   /// When its author last changed its text (the prototype's Spec 10): "(edited)".

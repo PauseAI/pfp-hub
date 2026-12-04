@@ -13,7 +13,7 @@ import type { Discussion } from '@/data/messages'
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectTask } from '@/data/projects'
 import { env } from '@/lib/env'
-import { dueLabel, neededLabel, whoHasLabel } from '@/lib/format'
+import { dueLabel, whoHasLabel } from '@/lib/format'
 import type { Kept } from '@/lib/kept'
 import { groupPath, profilePath, stepPath, taskFormPath } from '@/lib/links'
 import { KeptTexts, Refused, TextArea } from './form'
@@ -30,16 +30,16 @@ import { button, DoneLine, Empty, MetaItem, MetaList, PageHead, quietAction, tex
 // has one, for whoever may open its project: its title, whose it is, the day it is due, its
 // how-to, and its steps (since 2026-11-28, the vault's project ",get protest project template
 // live on the hub", Spec 17 and 18), which whoever has it ticks while the project runs, and so
-// does whoever manages it (`TaskSteps`). Whose it is names each of its people, with how many
-// more it needs (rule 36). A member of the project claims it while it has fewer people than it
-// needs ("Claim this task", since 2026-12-04: the vault's item "let several people claim one hub
-// task and replace Open with a Claim button"); whoever has it marks it done, for all its people,
+// does whoever manages it (`TaskSteps`). Whose it is names each of its people (rule 36). A
+// member of the project claims it while it has nobody, or any time where several people can
+// claim it ("Claim this task", since 2026-12-04: the vault's item "let several people claim one
+// hub task and replace Open with a Claim button"); whoever has it marks it done, for all its people,
 // saying where its result is (the field above Mark done, filled in with what they wrote before,
 // if anything), which then says so on that line, with Undo, and offers below it the next task:
 // their own next one, else the first they may claim. Where the result is shows on a task that
 // is done, to the project's members and to whoever manages it (Spec 11 there). Until it is
-// done, "Give this task back" stands beside Mark done, where "Claim this task" stood: it needs
-// somebody again, and its other people keep it (Spec 11.1 there). Nothing changes once the
+// done, "Give this task back" stands beside Mark done, where "Claim this task" stood: their
+// place on it is free again, and its other people keep theirs (Spec 11.1 there). Nothing changes once the
 // project has ended, and whoever left the project changes nothing of the tasks they had done
 // there (rule 36); nobody is in a template, so its tasks' pages offer nobody any of it (rule
 // 30), and say nothing of whose a task is, whether it is done, or of its steps' ticks (since
@@ -89,7 +89,6 @@ export function TaskView({
   const runs = !project.ended
   const isMember = project.membership === 'member'
   const acts = runs && isMember && task.mine
-  const needed = !task.done && neededLabel(task.people.length, task.needed)
   // Nobody ticks a template's steps (rule 30), whoever manages it neither.
   const ticks = acts || (runs && project.canManage && !project.template)
   const others = project.tasks.filter((other) => other.id !== task.id && !other.done)
@@ -197,7 +196,6 @@ export function TaskView({
                         </Fragment>
                       ))}
                 </span>
-                {needed && <span data-testid="needed"> · {needed}</span>}
               </MetaItem>
               {task.due && (
                 <MetaItem icon="calendar">

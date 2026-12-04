@@ -356,7 +356,13 @@ describe('the seed', () => {
     const lines = (await getChannel(await person('laura'), movie.id))!.messages.filter(
       ({ line }) => line,
     )
-    expect(lines.map(({ line, task }) => [line?.kind, line?.about?.name, task?.title])).toEqual([
+    expect(
+      lines.map(({ line, task }) => [
+        line?.kind,
+        line?.kind === 'overdue' ? line.people.join() : line?.about.name,
+        task?.title,
+      ]),
+    ).toEqual([
       ['joined', PEOPLE.priya.name, undefined],
       ['done', PEOPLE.hannah.name, 'Pick the film and get the license to show it'],
       ['overdue', PEOPLE.laura.name, 'Book a room'],

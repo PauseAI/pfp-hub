@@ -17,21 +17,22 @@ import { getManaged } from '@/data/manage'
 import { listMembers } from '@/data/memberships'
 import { keptFor } from '@/lib/kept'
 import { groupPath, managePath } from '@/lib/links'
-import { holdersOf, NEEDED_MAX } from '@/lib/manage'
+import { holdersOf } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { deleteTask, saveTask } from '../actions'
 
 // A collab's task's form in Manage (the project ",create hub v2", Spec 14.1; rule 45), while the
-// project runs: its title; how many people it needs ("People needed", 1 for a new one) and whose
-// it is ("Claimed by", a box for each of the project's members; since 2026-12-04, the vault's
-// item "let several people claim one hub task and replace Open with a Claim button", before
-// which a task was one member's or open); its due date; whether it is done, and where its
+// project runs: its title; whether several people can claim it (a box, not ticked for a new
+// one; Simon, 2026-12-04: "not like a number we want to enter") and whose it is ("Claimed by",
+// a box for each of the project's members; since 2026-12-04, the vault's item "let several
+// people claim one hub task and replace Open with a Claim button", before which a task was one
+// member's or open); its due date; whether it is done, and where its
 // result is, which whoever marked it done wrote and ticking Done here needs none of (the
 // vault's project ",get protest project template live on the hub", Spec 11 and 18); its how-to,
 // which its page shows; and its steps, one to a line, which whoever has it ticks on its page
 // (Spec 17 there). A template's task is nobody's and not done, and its copies get no due date:
-// its form has its title, how many people it needs, which its copies get, its how-to and its
-// steps alone (since 2026-11-28), and saving it makes it not done, as one of a project that was
+// its form has its title, whether several people can claim it, which its copies get, its
+// how-to and its steps alone (since 2026-11-28), and saving it makes it not done, as one of a project that was
 // made a template may not be (nobody has one of its tasks: rule 47). With `?id=` the task of
 // that id, to change or to remove; without, a new one, which goes to the end of the list and is
 // not done. With `?from=page` it was opened by "Add a task" on the project's page, and leads
@@ -91,7 +92,7 @@ export default async function TaskFormPage({
               title: task.title,
               body: task.body,
               steps: task.steps,
-              needed: task.needed,
+              several: task.several,
               ...(status && {
                 people: holdersOf(has).join(','),
                 done: task.done,
@@ -109,16 +110,14 @@ export default async function TaskFormPage({
           required
           pattern={NOT_BLANK}
         />
-        <TextField
-          name="needed"
-          label="People needed"
-          type="number"
-          inputMode="numeric"
-          required
-          min={1}
-          max={NEEDED_MAX}
-          defaultValue={String(task?.needed ?? 1)}
+        {/* Sent ticked or not, so that a form of before the box leaves whose the task is (lib/manage.ts, `readTask`). */}
+        <input type="hidden" name="several" value="" />
+        <CheckBox
+          name="several"
+          label="Several people can claim it"
+          defaultChecked={task?.several ?? false}
           kept={kept}
+          testId="task-several"
         />
         {status && (
           <>
