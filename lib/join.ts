@@ -17,8 +17,9 @@ import { sendWelcome } from './welcome'
 import { isZip, stateOfZip } from './zip'
 
 // The website's signup form posts here through Netlify's proxy (Spec 4), by the page's script:
-// name, email, zip, _gotcha (a honeypot), optionally src, and Turnstile's token once it is on
-// (cf-turnstile-response, lib/turnstile.ts); as form data or JSON. The answers are
+// name, email, zip, _gotcha (a honeypot), optionally src, volunteer (`yes` where "I want to
+// volunteer" was ticked: kept with a new signup, data/signups.ts), and Turnstile's token once it
+// is on (cf-turnstile-response, lib/turnstile.ts); as form data or JSON. The answers are
 // the contract the website was built against: {"ok":true}, or {"ok":false,"error":…} with 400,
 // 429 or 500; a post the browser makes itself is sent back to the form (`handleJoin`).
 
@@ -39,7 +40,15 @@ const WITHOUT_NETLIFY = { limit: 5, windowMs: DAY }
 // (data/signups.ts), and sending it again mails a sign-in link, which `deliverSignInLink`
 // counts per inbox as it does the sign-in page's.
 
-const FIELDS = ['name', 'email', 'zip', 'src', '_gotcha', 'cf-turnstile-response'] as const
+const FIELDS = [
+  'name',
+  'email',
+  'zip',
+  'src',
+  'volunteer',
+  '_gotcha',
+  'cf-turnstile-response',
+] as const
 type Fields = Record<(typeof FIELDS)[number], string>
 
 /**
@@ -162,6 +171,7 @@ export async function handleJoin(
       zip,
       state: stateOfZip(zip),
       source: Array.from(src).slice(0, 100).join('') || null,
+      wantsToVolunteer: fields.volunteer === 'yes',
     }
     const outcome = await recordSignup(signup)
     console.log(`[join] ${outcome}, ${visitor ? 'through Netlify' : 'not through Netlify'}`)
