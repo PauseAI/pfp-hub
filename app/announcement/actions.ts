@@ -2,26 +2,49 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { setAnnouncement } from '@/data/announcement'
-import { readAnnouncement } from '@/lib/announcement'
+import {
+  changeAnnouncement,
+  getAnnouncement,
+  postAnnouncement,
+  takeDownAnnouncement,
+} from '@/data/announcement'
+import { readAnnouncement, readAnnouncementId } from '@/lib/announcement'
 import { NO_LONGER, sendBack } from '@/lib/kept'
+import { ANNOUNCEMENTS_PATH, announcementPath } from '@/lib/links'
+import { changed } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 
-/** Save, of the announcement's form: an admin's, by rule 16. One not saved comes back (lib/kept.ts). */
-export async function save(formData: FormData): Promise<void> {
+/**
+ * Save, of the announcement's form (rule 16): a new one is posted, and the current one from then
+ * on; one that was changed takes what its admin changed (`changed`). Either is shown on its page.
+ * One not saved comes back (lib/kept.ts). `andTakeDown`: Take down, which saves what was typed
+ * first (`CLAUDE.md`, Layout, 10.5), and leads to the list.
+ */
+async function saveFrom(formData: FormData, andTakeDown: boolean): Promise<never> {
   const person = await requireInHub()
+  const id = readAnnouncementId(formData.get('id'))
   const why: string[] = []
   const content = readAnnouncement(formData, undefined, why)
   if (!content) return sendBack(person, formData, why)
-  if (!(await setAnnouncement(person, content))) return sendBack(person, formData, [NO_LONGER])
+  if (andTakeDown && (id === null || !(await getAnnouncement(person, id))?.current)) {
+    return sendBack(person, formData, ['This is no longer the current announcement.'])
+  }
+  const saved =
+    id === null
+      ? await postAnnouncement(person, content)
+      : (await changeAnnouncement(person, id, changed(content, formData))) && id
+  if (!saved) return sendBack(person, formData, [NO_LONGER])
+  if (andTakeDown) await takeDownAnnouncement(person, saved)
   revalidatePath('/', 'layout')
-  redirect('/announcement?saved=1')
+  redirect(andTakeDown ? ANNOUNCEMENTS_PATH : announcementPath(saved))
 }
 
-/** Take down: no bar from now on. */
-export async function takeDown(): Promise<void> {
-  const person = await requireInHub()
-  if (!(await setAnnouncement(person, null))) redirect('/')
-  revalidatePath('/', 'layout')
-  redirect('/announcement')
+/** Post, or Save, of the announcement's form. */
+export async function save(formData: FormData): Promise<void> {
+  await saveFrom(formData, false)
+}
+
+/** Take down, in the current announcement's form: none is current from then on. */
+export async function takeDown(formData: FormData): Promise<void> {
+  await saveFrom(formData, true)
 }

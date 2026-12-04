@@ -37,6 +37,19 @@ export function acceptPath(id: string): string {
   return `/applications/accept?id=${encodeURIComponent(id)}`
 }
 
+/** Every announcement, the newest first (rule 16): the past ones, and the current one above them. */
+export const ANNOUNCEMENTS_PATH = '/announcements'
+
+/** An announcement's own page: its instructions, and Mark done of a task. */
+export function announcementPath(id: number): string {
+  return `${ANNOUNCEMENTS_PATH}/${id}`
+}
+
+/** The admins' form of an announcement: a new one, or with its id the one to change. */
+export function announcementFormPath(id?: number): string {
+  return id === undefined ? '/announcement' : `/announcement?id=${id}`
+}
+
 /**
  * "Welcome email": the page of its text for everyone and an admin's own version (Spec 9 and 10
  * there), from Applications.

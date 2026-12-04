@@ -1,28 +1,49 @@
 import { hubToday, isDay } from './days'
-import { readLink } from './manage'
-import { oneLine, refuse } from './text'
+import { mark } from './manage'
+import { markdown, oneLine, refuse } from './text'
 
-// The announcement bar (data/announcement.ts): what its form may hold.
-
-export type AnnouncementContent = { text: string; url: string | null; lastDay: string }
+// An announcement (data/announcement.ts): what its form may hold.
 
 /**
- * The announcement's form: a text, a link if any, a last day not before the hub's today. Null
- * unless all of it is sound; `why` says why not.
+ * A title; instructions, markdown, empty for none; whether it is a task; and the last day it is
+ * also the bar below the top bar of every page, null for none.
+ */
+export type AnnouncementContent = {
+  title: string
+  body: string
+  isTask: boolean
+  barUntil: string | null
+}
+
+/**
+ * The announcement's form: a title, the rest as it is, and a last day of the bar, if any, not
+ * before the hub's today, unless the form showed that day already (its mark, `Marks` in
+ * components/form.tsx): the one being changed keeps the bar that ended. Null unless all of it
+ * is sound; `why` says why not.
  */
 export function readAnnouncement(
   form: FormData,
   today = hubToday(),
   why: string[] = [],
 ): AnnouncementContent | null {
-  const text = oneLine(form.get('text'))
-  const url = readLink(form.get('url'))
-  const lastDay = oneLine(form.get('lastDay'))
+  const title = oneLine(form.get('title'))
+  const barUntil = oneLine(form.get('barUntil')) || null
+  const shown = oneLine(form.get('was.barUntil')) === mark(barUntil)
   const refused = refuse(why, [
-    !text && 'The text is empty.',
-    url === undefined && 'The link starts with https://.',
-    !isDay(lastDay) && 'The last day is no day.',
-    isDay(lastDay) && lastDay < today && 'The last day has passed.',
+    !title && 'The title is empty.',
+    barUntil !== null && !isDay(barUntil) && 'The last day of the bar is no day.',
+    barUntil !== null &&
+      isDay(barUntil) &&
+      barUntil < today &&
+      !shown &&
+      'The last day of the bar has passed.',
   ])
-  return refused || url === undefined ? null : { text, url, lastDay }
+  if (refused) return null
+  return { title, body: markdown(form.get('body')), isTask: form.get('isTask') === 'on', barUntil }
+}
+
+/** An announcement's id, as an address or a form names it; null for anything else. */
+export function readAnnouncementId(value: unknown): number | null {
+  const typed = oneLine(value)
+  return /^[1-9]\d{0,8}$/.test(typed) ? Number(typed) : null
 }
