@@ -493,7 +493,7 @@ describe('the seed', () => {
     ])
   })
 
-  it('has feedback of every kind, two resolved, and the announcement of something still ahead', async () => {
+  it('has feedback of every kind, two resolved', async () => {
     await seed()
     const feedback = await prisma.feedback.findMany({
       include: {
@@ -527,9 +527,27 @@ describe('the seed', () => {
     expect(feedback.filter(({ answers }) => answers.length > 0)).toMatchObject([
       { user: { email: emailOf('hannah') }, answers: [{ author: { isAdmin: true } }] },
     ])
-    const announcement = await prisma.announcement.findUniqueOrThrow({ where: { id: 1 } })
-    expect(announcement.lastDay.getTime()).toBeGreaterThan(Date.now())
-    expect(announcement.text).toMatch(/^Workshop \w{3}, \w{3} \d+, 8 pm ET: /)
+  })
+
+  it('has three announcements: the current one a task that Laura marked done, two past ones', async () => {
+    await seed()
+    const announcements = await prisma.announcement.findMany({
+      orderBy: { id: 'asc' },
+      include: { done: { include: { user: true } } },
+    })
+    expect(announcements.map(({ id }) => id)).toEqual([1, 2, 3])
+    const [march, call, workshop] = announcements
+    expect(march).toMatchObject({ isTask: false, body: '' })
+    expect(march.takenDownAt).not.toBeNull()
+    expect(call.done.map(({ user }) => user.email).sort()).toEqual(
+      [emailOf('curtis'), emailOf('laura')].sort(),
+    )
+    expect(workshop).toMatchObject({ isTask: true, takenDownAt: null, barUntil: null })
+    expect(workshop.title).toMatch(/^Bring a friend to the workshop on \w{3}, \w{3} \d+, 8 pm ET$/)
+    expect(workshop.done.map(({ user }) => user.email)).toEqual([emailOf('laura')])
+    // The next one an admin posts takes the next number.
+    const next = await prisma.announcement.create({ data: { title: 'Next' } })
+    expect(next.id).toBe(4)
   })
 
   it('has the welcome’s text for everyone, which names no admin, and no admin’s own version', async () => {

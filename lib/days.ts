@@ -4,7 +4,7 @@
 
 /**
  * The hub's day, YYYY-MM-DD, in Pacific time: a day is over for the hub once it is over
- * everywhere in the contiguous US. The announcement shows through its last day, an event is
+ * everywhere in the contiguous US. An announcement is the bar through its last day, an event is
  * ahead through its day.
  */
 export function hubToday(now = new Date()): string {

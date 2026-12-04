@@ -5,7 +5,7 @@
 // For the local stack only (all of it is invented; none of it may reach production): it
 // refuses a database that is not on this machine, and it replaces every project, team and
 // vacancy of the one it is given, with their members and applications, and their channels with
-// what was written in them, every request and direct link, the announcement, the welcome's text
+// what was written in them, every request and direct link, the announcements, the welcome's text
 // for everyone and the Resources page; the seed's people go with what hangs on them, their
 // feedback among it.
 import { randomUUID } from 'node:crypto'
@@ -190,6 +190,47 @@ function personRow(key: PersonKey, person: Person) {
   }
 }
 
+/**
+ * The announcements (rule 16), at ids 1 to 3, which the walkthrough opens, and the sequence on
+ * after them. The current one, in every screenshot of Projects: a task, the workshop of Talk to
+ * friends, which is ahead, with instructions, which Laura (`active`) marked done. Before it a task
+ * that she and Curtis (`member`) marked done, and before that the marches', a bar until their
+ * day, taken down after it, whose title opens nothing.
+ */
+async function seedAnnouncements(people: Record<PersonKey, string>) {
+  const talk = PROJECTS.find(({ slug }) => slug === 'talk-to-friends')?.steps?.[0]?.workshop
+  if (!talk) throw new Error('Talk to friends has no workshop to announce')
+  const done = (...keys: PersonKey[]) => ({
+    create: keys.map((key) => ({ userId: people[key] })),
+  })
+  const announcements = [
+    {
+      title: 'March for an AI Treaty, Saturday: DC, New York, San Francisco',
+      createdAt: ago(30),
+      barUntil: day(-26),
+      takenDownAt: ago(25),
+    },
+    {
+      title: 'Call your senators before Thursday’s hearing',
+      body: 'The Senate holds a hearing on frontier AI on Thursday. Call both of your senators’ offices before then: it takes five minutes.\n\n1. Find their numbers on [senate.gov](https://www.senate.gov/senators/senators-contact.htm).\n2. Say your name, your town, and that you want them to support an international treaty on superintelligence.\n3. Mark this done, so that we know how many calls went in.',
+      isTask: true,
+      createdAt: ago(12),
+      done: done('laura', 'curtis'),
+    },
+    {
+      title: `Bring a friend to the workshop on ${eventDayLabel(dayOfDate(day(talk.inDays))!)}, 8 pm ET`,
+      body: `How to bring up AI risk news with friends, with the people who do it every week.\n\n1. RSVP on Luma: ${talk.rsvp}\n2. Send the link to one friend who would come.\n3. Mark this done.`,
+      isTask: true,
+      createdAt: ago(2),
+      done: done('laura'),
+    },
+  ]
+  for (const [index, announcement] of announcements.entries()) {
+    await prisma.announcement.create({ data: { id: index + 1, ...announcement } })
+  }
+  await prisma.$queryRaw`SELECT setval('announcements_id_seq', ${announcements.length})`
+}
+
 /** Replaces the local database's content with the invented world. */
 export async function seed(): Promise<void> {
   const { hostname } = new URL(process.env.DATABASE_URL ?? '')
@@ -208,20 +249,7 @@ export async function seed(): Promise<void> {
   // note it.
   await prisma.messagingSwitch.deleteMany()
 
-  // The announcement bar, in every screenshot: the workshop of Talk to friends, which is ahead,
-  // until its day.
-  const talk = PROJECTS.find(({ slug }) => slug === 'talk-to-friends')?.steps?.[0]?.workshop
-  if (!talk) throw new Error('Talk to friends has no workshop to announce')
-  const announcement = {
-    text: `Workshop ${eventDayLabel(dayOfDate(day(talk.inDays))!)}, 8 pm ET: how to bring up AI risk news with friends. RSVP on Luma`,
-    url: talk.rsvp,
-    lastDay: day(talk.inDays),
-  }
-  await prisma.announcement.upsert({
-    where: { id: 1 },
-    create: { id: 1, ...announcement },
-    update: announcement,
-  })
+  await prisma.announcement.deleteMany()
   // The welcome's text for everyone, as its migration wrote it; the seed's admins use none of
   // their own.
   const welcome = { text: WELCOME_FOR_EVERYONE }
@@ -245,6 +273,7 @@ export async function seed(): Promise<void> {
     people[key] = id
   }
   const admin = people.renee
+  await seedAnnouncements(people)
   // Decided a day ago, by whoever reviews it.
   const decided = (by: string) => ({ decidedAt: ago(1), decidedById: by })
 

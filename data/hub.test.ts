@@ -4,7 +4,15 @@ import { createGroup, createMembership, createPerson, secondsAgo } from '@/test/
 import { historyNaming } from '@/test/history'
 import { added } from '@/lib/manage'
 import { hasAnswers, type Answers } from '@/lib/profile'
-import { currentAnnouncement, getAnnouncement, setAnnouncement } from './announcement'
+import {
+  changeAnnouncement,
+  currentAnnouncement,
+  getAnnouncement,
+  listAnnouncements,
+  postAnnouncement,
+  setAnnouncementDone,
+  takeDownAnnouncement,
+} from './announcement'
 import { deleteOwnAccount, ownAccount } from './deletion'
 import {
   changeLastDay,
@@ -190,6 +198,7 @@ const request = (kind: 'hub' | 'member', person: Person) =>
 let admin: Person, lead: Person, member: Person
 let group: { id: string; slug: string }, open: { id: string; slug: string }
 let stepId: string, taskId: string, ownTaskId: string
+let announcementId: number
 
 beforeEach(async () => {
   admin = await createPerson({ name: 'Admin', isAdmin: true })
@@ -281,9 +290,14 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       return setFeedbackResolved(person, sent.id, true)
     },
     currentAnnouncement: (person) => currentAnnouncement(person, '2026-01-01'),
-    getAnnouncement: (person) => getAnnouncement(person),
-    setAnnouncement: (person) =>
-      setAnnouncement(person, { text: 'Mine', url: null, lastDay: '2030-01-01' }),
+    listAnnouncements: (person) => listAnnouncements(person),
+    getAnnouncement: (person) => getAnnouncement(person, announcementId),
+    // The announcement is a task: one to mark done.
+    setAnnouncementDone: (person) => setAnnouncementDone(person, announcementId, true),
+    postAnnouncement: (person) =>
+      postAnnouncement(person, { title: 'Mine', body: '', isTask: false, barUntil: null }),
+    changeAnnouncement: (person) => changeAnnouncement(person, announcementId, { title: 'Mine' }),
+    takeDownAnnouncement: (person) => takeDownAnnouncement(person, announcementId),
     getResources: (person) => getResources(person),
     addSection: (person) => addSection(person, 'Mine'),
     renameSection: async (person) => {
@@ -559,9 +573,11 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
           holders: { create: { userId: outsider.id } },
         },
       })
-      await prisma.announcement.create({
-        data: { id: 1, text: 'For the hub', lastDay: new Date('2030-01-01') },
-      })
+      announcementId = (
+        await prisma.announcement.create({
+          data: { title: 'For the hub', isTask: true, barUntil: new Date('2030-01-01') },
+        })
+      ).id
       await prisma.sharedWelcome.create({ data: { text: 'Welcome, from all of us.' } })
       // What messaging acts on: a message in the channel of the group they lead, and their DM
       // with a member of the hub, with a message of each of the two.

@@ -151,9 +151,12 @@ describe('the switch to v2', () => {
     // 2026-11-30).
     memberships: ['status'],
   }
-  // The columns the switch takes away: a stream's days (13.2), and what moved (13.3).
+  // The columns the switch takes away: a stream's days (13.2), and what moved (13.3). And the
+  // announcement's, which is the first of the announcements since `announcement_history`
+  // (2026-12-04): its text the title, its link the instructions, its last day the bar's.
   const GONE: Record<string, string[]> = {
     groups: ['first_day', 'last_day', 'apply_by', 'meeting_line', 'luma_url'],
+    announcements: ['text', 'url', 'last_day'],
   }
 
   it('keeps every row of every table, and of each row all it does not mean to change', () => {
@@ -537,5 +540,24 @@ describe('the switch to v2', () => {
     expect([...after.shared_welcome.values()]).toEqual([{ id: 1, text: spec12 }])
     // As an admin's field sends it, so that its page, opened and saved, changes nothing.
     expect(lines(spec12)).toBe(spec12)
+  })
+
+  it('keeps the announcement as the first of the announcements, taken down after its last day (2026-12-04)', () => {
+    // `announcement_history`: its text, link and last day where an announcement has them, posted
+    // when it was last saved; its last day had passed, which ended its bar, and it is taken
+    // down as that day ended by the hub's day (Pacific time), so that no page brings it back.
+    expect([...after.announcements.values()]).toEqual([
+      {
+        id: 1,
+        title: 'March for an AI Treaty, Saturday: DC, New York, San Francisco. Sign up on Luma',
+        body: 'https://luma.com/pfp',
+        is_task: false,
+        bar_until: '2026-11-25',
+        taken_down_at: '2026-11-26T08:00:00+00:00',
+        created_at: '2026-11-18T23:17:52.452+00:00',
+        updated_at: '2026-11-18T23:17:52.452+00:00',
+      },
+    ])
+    expect(after.announcement_done.size).toBe(0)
   })
 })

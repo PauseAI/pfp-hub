@@ -3,20 +3,20 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { join, joinAsAdmin } from '@/app/projects/actions'
 import { dismissGroupInvite } from '@/app/teams/actions'
-import { currentAnnouncement, type Announcement } from '@/data/announcement'
+import { currentAnnouncement } from '@/data/announcement'
 import { countUnread } from '@/data/messages'
 import type { Person } from '@/data/people'
 import { hasMessaging, inHub } from '@/data/rules'
 import { type Invitation, invitedTo } from '@/data/teams'
-import { hubToday } from '@/lib/days'
-import { initialsOf, webLink } from '@/lib/format'
+import { initialsOf } from '@/lib/format'
 import { groupInvite } from '@/lib/group-invite'
 import { applyPath, ASKED_FOR, groupPath, PRIVACY_URL } from '@/lib/links'
+import { AnnouncementBar } from './announcement'
 import { FeedbackButton } from './feedback'
 import { Icon } from './icon'
 import { Act } from './joining'
 import { ThemeSwitch } from './theme-switch'
-import { button, ExternalMark, quietAction, textLink } from './ui'
+import { button, quietAction, textLink } from './ui'
 
 /**
  * The tabs of the top bar, in their order, each at its address (P; Spec 21). Map stands where
@@ -45,8 +45,8 @@ export type Tab = keyof typeof TABS
  * out, has signed up, is invited or has applied sees no tab and no announcement. For whoever
  * is in the hub: the four tabs, the one the page belongs to (`tab`) in red, beside the blue of
  * "Volunteer hub" and with no line of its own above the ribbon; their initials, which open
- * their profile, right of the switch; and below the bar, while there is one, the announcement
- * an admin set (`/announcement`, which its Edit opens for admins), and below it the team
+ * their profile, right of the switch; and below the bar, through the last day an admin set for
+ * that, the current announcement (components/announcement.tsx), and below it the team
  * whose invite link they opened, to join or not (rule 52; since 2026-11-29). Whoever is signed in, in
  * the hub or before it, has the feedback button in the bottom right corner (on the map's `full`
  * width its mark alone, as on a phone: the panel reaches that corner). At the foot of
@@ -92,7 +92,7 @@ export async function HubFrame({
   const tabs = Object.entries(TABS).filter(([page]) => page !== 'messages' || messaging)
   // The count beside the tab while the announcement is read: the page waits for one of them.
   const [announcement, counted] = await Promise.all([
-    inside ? currentAnnouncement(person, hubToday()) : null,
+    inside ? currentAnnouncement(person) : null,
     messaging && unread === undefined ? countUnread(person!, reading) : null,
   ])
   const count = messaging ? (unread ?? counted ?? 0) : 0
@@ -160,7 +160,7 @@ export async function HubFrame({
         </div>
         <div className="h-[5px] bg-[linear-gradient(90deg,var(--color-red)_50%,var(--color-blue)_50%)]" />
       </header>
-      {announcement && <AnnouncementBar announcement={announcement} edit={person!.isAdmin} />}
+      {announcement?.bar && <AnnouncementBar announcement={announcement} />}
       {invitation && (
         <GroupInviteBar team={invitation} back={(await headers()).get(ASKED_FOR) ?? '/'} />
       )}
@@ -216,41 +216,6 @@ export function PrivacyLink() {
       Privacy
       <Icon name="external" className="ml-1" />
     </a>
-  )
-}
-
-/** The announcement: its text, all of it the link where it has one; for admins, its Edit. */
-function AnnouncementBar({ announcement, edit }: { announcement: Announcement; edit: boolean }) {
-  const link = webLink(announcement.url)
-  return (
-    <div className="border-b border-line bg-blue-tint">
-      <div className="mx-auto flex w-full max-w-[1040px] items-baseline gap-4 px-4 py-2.5 sm:px-6">
-        <p className="min-w-0 flex-1 text-[15px] font-bold" data-testid="announcement">
-          {link ? (
-            <a
-              href={link.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline decoration-blue decoration-2 underline-offset-2 hover:text-blue"
-            >
-              {announcement.text}
-              <ExternalMark />
-            </a>
-          ) : (
-            announcement.text
-          )}
-        </p>
-        {edit && (
-          <Link
-            href="/announcement"
-            className={`${quietAction} flex-none`}
-            data-testid="edit-announcement"
-          >
-            Edit
-          </Link>
-        )}
-      </div>
-    </div>
   )
 }
 

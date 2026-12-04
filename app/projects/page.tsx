@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { AnnouncementLine } from '@/components/announcement'
 import { EventMark } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { ProjectCard } from '@/components/project-card'
@@ -13,6 +14,7 @@ import {
   WaitingCount,
 } from '@/components/ui'
 import { AnswersCallout, MonthEnd } from '@/components/way-in'
+import { currentAnnouncement } from '@/data/announcement'
 import { countOpenFeedback } from '@/data/feedback'
 import { trialMonthOf } from '@/data/hub'
 import { nextOnlineEvent, type NextEvent } from '@/data/map'
@@ -23,27 +25,29 @@ import { hasProfile } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 
 // Projects, the page the hub opens on (P 14; Spec 21.2), top to bottom: its title, in ink; below
-// it, one small line, our next online event, with the way to RSVP on Luma, and all our events on
-// Luma, which the line holds alone while no online event is ahead (the vault's task "add an
-// editable message box and a next-event reminder to the hub home page"); what the hub asks at
-// this moment, if anything (components/way-in.tsx: whether to become a
+// it, small, the current announcement (components/announcement.tsx), unless it is the bar below
+// the top bar today, and one line, our next online event, with the way to RSVP on Luma, and all
+// our events on Luma, which the line holds alone while no online event is ahead (the vault's task
+// "add an editable message box and a next-event reminder to the hub home page"); what the hub
+// asks at this moment, if anything (components/way-in.tsx: whether to become a
 // permanent member, once the trial month is over; the answers a profile shows, of whoever is
 // in without them); your projects, Get started among them from the first minute, and below them,
 // small, your past projects; the recommended projects you are not in, with the way to all of
 // them; "Create a project". The local team near you is on Teams, at its top. An admin has
 // three tools beside the title: every application and request that waits, with their number,
 // what came in through the feedback button, with the number of what is open, and "Add to the
-// hub", behind which is all they add, the announcement bar included; and at the foot "Past
+// hub", behind which is all they add, the announcements included; and at the foot "Past
 // projects", every one of them.
 export default async function ProjectsPage() {
   const person = await requireInHub()
-  const [{ yours, yoursPast, recommended, past }, waiting, feedback, month, event] =
+  const [{ yours, yoursPast, recommended, past }, waiting, feedback, month, event, announcement] =
     await Promise.all([
       listProjects(person),
       countAllWaiting(person),
       countOpenFeedback(person),
       trialMonthOf(person),
       nextOnlineEvent(person),
+      currentAnnouncement(person),
     ])
   const asksMonth = month === 'over' || month === 'requested'
 
@@ -71,7 +75,10 @@ export default async function ProjectsPage() {
           )
         }
       >
-        <NextOnlineEvent event={event} />
+        <div className="mt-4 flex flex-col gap-2">
+          {announcement && !announcement.bar && <AnnouncementLine announcement={announcement} />}
+          <NextOnlineEvent event={event} />
+        </div>
         {asksMonth && <MonthEnd month={month} />}
         {!hasProfile(person) && <AnswersCallout />}
       </PageHead>
@@ -122,7 +129,7 @@ export default async function ProjectsPage() {
  */
 function NextOnlineEvent({ event }: { event: NextEvent | null }) {
   return (
-    <p className="mt-4 text-[15px]" data-testid="next-online-event">
+    <p className="text-[15px]" data-testid="next-online-event">
       <EventMark />
       {event ? (
         <>

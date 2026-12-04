@@ -1176,11 +1176,31 @@ describe('the admins’ forms', () => {
     expect(kept.said).toEqual(['You can no longer change this.'])
   })
 
-  it('the announcement: gives back one whose last day has passed', async () => {
-    const sent = form({ text: 'Rally on Saturday', url: '', lastDay: '2020-01-01' })
-    const { kept } = await refused(announcement.save, sent, admin, '/announcement?saved=1')
+  it('an announcement: gives back one whose bar ends on a day that has passed', async () => {
+    const sent = form({
+      title: 'Rally on Saturday',
+      body: 'Come!\n\nhttps://luma.com/pfp',
+      isTask: 'on',
+      barUntil: '2020-01-01',
+    })
+    const { kept } = await refused(announcement.save, sent, admin, '/announcement')
     expectGivenBack(kept, sent)
-    expect(kept.said).toEqual(['The last day has passed.'])
+    expect(kept.said).toEqual(['The last day of the bar has passed.'])
+    expect(await prisma.announcement.count()).toBe(0)
+  })
+
+  it('an announcement’s Take down: gives back one that is no longer the current one', async () => {
+    const old = await prisma.announcement.create({ data: { title: 'Rally on Saturday' } })
+    await prisma.announcement.create({ data: { title: 'Share our post' } })
+    const sent = form({ id: String(old.id), title: 'Rally on Sunday', body: '', barUntil: '' })
+    const page = `/announcement?id=${old.id}`
+    const { kept } = await refused(announcement.takeDown, sent, admin, page)
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['This is no longer the current announcement.'])
+    expect(await prisma.announcement.findUnique({ where: { id: old.id } })).toMatchObject({
+      title: 'Rally on Saturday',
+      takenDownAt: null,
+    })
   })
 
   it('a direct link: gives back one without a label', async () => {

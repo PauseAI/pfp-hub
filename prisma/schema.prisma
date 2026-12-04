@@ -187,43 +187,44 @@ model User {
   /// data/rules.ts; since 2026-12-01): off by the link at the foot of such an email.
   projectEmails            Boolean     @default(true) @map("project_emails")
 
-  sessions         Session[]
-  accounts         Account[]
-  signInLinks      SignInLink[]
-  memberships      Membership[]
-  decisions        Membership[]   @relation("MembershipDecider")
-  ledGroups        Group[]        @relation("GroupLead")
-  createdGroups    Group[]        @relation("GroupCreator")
-  tasks            Task[]
-  progress         StepProgress[]
-  feedback         Feedback[]
-  resolvedFeedback Feedback[]     @relation("FeedbackResolver")
-  feedbackReplies  FeedbackReply[]
-  requests         Request[]      @relation("RequestUser")
-  sentRequests     Request[]      @relation("RequestSender")
-  namedInRequests  Request[]      @relation("RequestLead")
-  requestDecisions Request[]      @relation("RequestDecider")
-  directLinks      DirectLink[]   @relation("DirectLinkCreator")
-  pageViews        PageView[]
-  messages         Message[]
+  sessions          Session[]
+  accounts          Account[]
+  signInLinks       SignInLink[]
+  memberships       Membership[]
+  decisions         Membership[]       @relation("MembershipDecider")
+  ledGroups         Group[]            @relation("GroupLead")
+  createdGroups     Group[]            @relation("GroupCreator")
+  tasks             Task[]
+  progress          StepProgress[]
+  announcementsDone AnnouncementDone[]
+  feedback          Feedback[]
+  resolvedFeedback  Feedback[]         @relation("FeedbackResolver")
+  feedbackReplies   FeedbackReply[]
+  requests          Request[]          @relation("RequestUser")
+  sentRequests      Request[]          @relation("RequestSender")
+  namedInRequests   Request[]          @relation("RequestLead")
+  requestDecisions  Request[]          @relation("RequestDecider")
+  directLinks       DirectLink[]       @relation("DirectLinkCreator")
+  pageViews         PageView[]
+  messages          Message[]
   /// The DMs whose two people they are (`Conversation`), as the one whose id sorts first, or second.
-  dmsFirst         Conversation[] @relation("DmFirst")
-  dmsSecond        Conversation[] @relation("DmSecond")
-  readMarks        ReadMark[]
-  threadReads      ThreadRead[]
+  dmsFirst          Conversation[]     @relation("DmFirst")
+  dmsSecond         Conversation[]     @relation("DmSecond")
+  readMarks         ReadMark[]
+  threadReads       ThreadRead[]
   /// The hub's lines that name them (M 11): that they joined, that they marked a task done.
-  linesAbout       Message[]      @relation("LineAbout")
+  linesAbout        Message[]          @relation("LineAbout")
   /// The messages that mention them (M 9) and their reactions (the prototype's Spec 10).
-  mentions         Mention[]
-  reactions        Reaction[]
+  mentions          Mention[]
+  reactions         Reaction[]
   /// What they are emailed of messaging (M 16 to 19): their settings, their emails and the
   /// loop's mark of them.
-  emailSettings    EmailSetting[]
-  messageEmails    MessageEmail[]
-  emailed          Emailed[]
-  emailState       EmailState?
+  emailSettings     EmailSetting[]
+  messageEmails     MessageEmail[]
+  emailed           Emailed[]
+  emailState        EmailState?
   /// What they did in messaging in the last minute, for its limit (M 14).
-  messageActs      MessageAct[]
+  messageActs       MessageAct[]
 
   @@map("users")
 }
@@ -635,16 +636,40 @@ model DirectLink {
   @@map("direct_links")
 }
 
-/// The bar below the top bar of every page behind sign-in: one row or none. It shows until
-/// its last day has passed, in the hub's day (lib/announcement.ts).
+/// What the core team tells everyone in the hub (rule 16), one row each, all kept: the newest is
+/// the current one unless it was taken down, on Projects below the title or, through its
+/// `barUntil`, below the top bar of every page; every other one is a past announcement
+/// (data/announcement.ts).
 model Announcement {
-  id        Int      @id @default(1)
-  text      String
-  url       String?
-  lastDay   DateTime @map("last_day") @db.Date
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id          Int                @id @default(autoincrement())
+  title       String
+  /// Its instructions, on its own page: markdown, like a step's how-to; empty: none.
+  body        String             @default("")
+  /// Whoever is in the hub marks it done on its page.
+  isTask      Boolean            @default(false) @map("is_task")
+  /// The last day, of the hub's day (lib/days.ts), on which it is the bar below the top bar of
+  /// every page, while it is the current one; none: it stands on Projects alone.
+  barUntil    DateTime?          @map("bar_until") @db.Date
+  /// When an admin took it down: there is no current one from then on, until the next.
+  takenDownAt DateTime?          @map("taken_down_at") @db.Timestamptz(3)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  done        AnnouncementDone[]
 
   @@map("announcements")
+}
+
+/// Who marked an announcement that is a task done (rule 16): their own mark, which only they see.
+model AnnouncementDone {
+  userId         String       @map("user_id")
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  announcementId Int          @map("announcement_id")
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  doneAt         DateTime     @default(now()) @map("done_at") @db.Timestamptz(3)
+
+  @@id([userId, announcementId])
+  @@index([announcementId])
+  @@map("announcement_done")
 }
 
 /// The welcome's text for everyone (the vault's item `make the hub's acceptance email a personal
@@ -677,25 +702,25 @@ enum FeedbackKind {
 /// What somebody wrote with the feedback button (data/feedback.ts): who, from which page, when,
 /// and what kind it is. Goes with the person when they are deleted.
 model Feedback {
-  id           String        @id @default(uuid())
-  userId       String        @map("user_id")
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id           String          @id @default(uuid())
+  userId       String          @map("user_id")
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// None on what was sent before the form asked.
   kind         FeedbackKind?
   text         String
   /// The hub's page it was sent from: a path, e.g. `/s/quick-actions`.
   page         String
-  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   /// When an admin marked it resolved (rule 18); none while it is open.
-  resolvedAt   DateTime?     @map("resolved_at") @db.Timestamptz(3)
+  resolvedAt   DateTime?       @map("resolved_at") @db.Timestamptz(3)
   /// The admin who resolved it (since 2026-11-29); none while it is open, on what was resolved
   /// before, and once that admin's account is deleted.
-  resolvedById String?       @map("resolved_by_id")
-  resolvedBy   User?         @relation("FeedbackResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolvedById String?         @map("resolved_by_id")
+  resolvedBy   User?           @relation("FeedbackResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
   /// The replies an admin sent to it by email, each with its text (`FeedbackReply`).
   replies      FeedbackReply[]
   /// The DM's message of an admin that answers it ("Reply in a DM": M 10).
-  answers      Message[]     @relation("AboutFeedback")
+  answers      Message[]       @relation("AboutFeedback")
 
   @@index([userId, createdAt])
   @@map("feedback")
@@ -758,17 +783,17 @@ model Resource {
 /// `channelPath`, `dmPath`). Who reads and writes in a channel follows from the group alone
 /// (data/rules.ts, rule 56): nothing here says who is in it.
 model Conversation {
-  id        String     @id @default(uuid())
-  groupId   String?    @unique @map("group_id")
-  group     Group?     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  id            String         @id @default(uuid())
+  groupId       String?        @unique @map("group_id")
+  group         Group?         @relation(fields: [groupId], references: [id], onDelete: Cascade)
   /// Of a DM, its two people, the one whose id sorts first in `first`. Whoever deletes their
   /// account leaves it empty: the other still reads it (M 6). It goes once both are empty (the
   /// trigger `deleted_account` of the migration `deleted_accounts_keep_messages`).
-  firstId   String?    @map("first_id")
-  first     User?      @relation("DmFirst", fields: [firstId], references: [id], onDelete: SetNull)
-  secondId  String?    @map("second_id")
-  second    User?      @relation("DmSecond", fields: [secondId], references: [id], onDelete: SetNull)
-  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  firstId       String?        @map("first_id")
+  first         User?          @relation("DmFirst", fields: [firstId], references: [id], onDelete: SetNull)
+  secondId      String?        @map("second_id")
+  second        User?          @relation("DmSecond", fields: [secondId], references: [id], onDelete: SetNull)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   messages      Message[]
   readMarks     ReadMark[]
   emailSettings EmailSetting[]

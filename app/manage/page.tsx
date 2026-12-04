@@ -9,13 +9,14 @@ import { Block, button, Crumb, ManageRow, ManageRows, PageHead } from '@/compone
 import type { Person } from '@/data/people'
 import { listEnrolling } from '@/data/projects'
 import { keptFor, type Kept } from '@/lib/kept'
+import { ANNOUNCEMENTS_PATH } from '@/lib/links'
 import { added, readKind, type Added } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { create } from './actions'
 
 // "Add to the hub" (the project ",create hub v2", Spec 18), from Projects, where only admins
 // have it; anybody else finds nothing here. What an admin adds here: a direct link (Spec 8)
-// and the announcement bar, which have their own pages. A team's form is here too, at
+// and an announcement (on the list of announcements), which have their own pages. A team's form is here too, at
 // `?kind=`, which "New national team" and "New local group" beside the title of Teams open
 // (since 2026-11-30, the vault's task "let admins create national teams and local groups
 // anywhere from Teams"; before, this page had them). Nothing is added before the form's
@@ -53,8 +54,8 @@ export default async function AddPage({ searchParams }: PageProps<'/manage'>) {
         <Link href="/direct-links" className={button.tool} data-testid="direct-links-link">
           Direct link
         </Link>
-        <Link href="/announcement" className={button.tool} data-testid="announcement-link">
-          Announcement
+        <Link href={ANNOUNCEMENTS_PATH} className={button.tool} data-testid="announcement-link">
+          Announcements
         </Link>
       </div>
       {enrolling && enrolling.length > 0 && (
