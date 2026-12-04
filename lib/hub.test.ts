@@ -194,7 +194,7 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
   })
 })
 
-describe('what whoever an admin adds to a team hears (since 2026-11-29)', () => {
+describe('what whoever an admin adds to a team or a project hears (since 2026-11-29)', () => {
   const team = { kind: 'national_team', name: 'Comms team', slug: 'comms' } as const
 
   it('is one email to them: who added them, by first name, the team, its page, and the way out', async () => {
@@ -216,6 +216,18 @@ describe('what whoever an admin adds to a team hears (since 2026-11-29)', () => 
     await tellOfAdding({ email: 'carmen@example.com', group: team }, admin)
     expect(outbox[0].subject).toBe('We added you to Comms team')
     expect(outbox[0].text).toContain('We added you to Comms team in the volunteer hub.')
+  })
+
+  it('names a project’s page and its button to leave, since 2026-12-04', async () => {
+    const admin = await createPerson({ name: 'Matilda Brown', isAdmin: true })
+    const project = { kind: 'collab', name: 'DC rally', slug: 'dc-rally' } as const
+    await tellOfAdding({ email: 'carmen@example.com', group: project }, admin)
+    expect(outbox.map(({ to, subject, kind }) => [to, subject, kind])).toEqual([
+      ['carmen@example.com', 'Matilda added you to DC rally', 'added-to-project'],
+    ])
+    expect(outbox[0].text).toContain('Matilda added you to DC rally in the volunteer hub.')
+    expect(outbox[0].text).toContain('https://hub.test/projects/dc-rally')
+    expect(outbox[0].text).toContain('there’s “Leave project” at the foot')
   })
 })
 

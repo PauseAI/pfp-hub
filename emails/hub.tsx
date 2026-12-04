@@ -211,18 +211,23 @@ export const addedSubject = (group: string, by: string | null) =>
   `${by ?? 'We'} added you to ${group}`
 
 /**
- * To whoever an admin added to a team in its Manage (rule 51; since 2026-11-29): who added them,
- * by `greetingNameOf` of the admin's name (null: "We"), the way to the team's page, and that
- * they leave it there.
+ * To whoever an admin added to a team or a project in its Manage (rule 51; since 2026-11-29, of
+ * a project since 2026-12-04): who added them, by `greetingNameOf` of the admin's name (null:
+ * "We"), the way to its page, and that they leave it there, by the button's words there.
  */
-export function AddedEmail({ group, url, by }: Of & { by: string | null }) {
+export function AddedEmail({
+  group,
+  url,
+  by,
+  what,
+}: Of & { by: string | null; what: 'team' | 'project' }) {
   const added = `${by ?? 'We'} added you to ${group} in the volunteer hub.`
   return (
     <EmailLayout preview={added}>
       <Paragraph>{added}</Paragraph>
       <ActionButton href={url}>Open {group}</ActionButton>
       <Paragraph>
-        If you’d rather not be in it, there’s “Leave team” at the foot of its page.
+        If you’d rather not be in it, there’s “Leave {what}” at the foot of its page.
       </Paragraph>
       <Paragraph>The People for a Pause team</Paragraph>
     </EmailLayout>

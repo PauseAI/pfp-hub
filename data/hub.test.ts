@@ -74,6 +74,7 @@ import {
 } from './manage'
 import {
   addMember,
+  addsTo,
   admitAdmin,
   applyTo,
   decide,
@@ -446,6 +447,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // Manage and the admins' one list (rules 44 to 48, 51).
     makeTeamMember: (person) => makeTeamMember(person, group.id, member.id),
     // Someone in the hub who is not in the group: the admin.
+    addsTo: (person) => addsTo(person, group.id),
     listAddable: (person) => listAddable(person, group.id, 'Admin'),
     addMember: (person) => addMember(person, group.id, admin.id),
     // A member of the group they lead: as an admin they would make them its lead.
