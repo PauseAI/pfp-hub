@@ -5148,7 +5148,7 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.page).to_have_url(URL + "/manage/media-outreach/add-member")
     admin.tid("find-member").locator("input[name=name]").fill("ortiz")
     admin.tid("find").click()
-    expect(admin.tid("nobody-found")).to_be_visible()
+    expect(admin.tid("nobody-found")).to_have_text("Nobody in Comms team to add by that name.")
     admin.tid("find-member").locator("input[name=name]").fill("laura")
     admin.tid("find").click()
     admin.tid("add").click()
