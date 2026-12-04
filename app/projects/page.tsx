@@ -1,18 +1,31 @@
 import Link from 'next/link'
+import { EventMark } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { ProjectCard } from '@/components/project-card'
-import { button, Grid, PageHead, Section, SmallLinks, WaitingCount } from '@/components/ui'
+import {
+  button,
+  ExternalMark,
+  Grid,
+  PageHead,
+  Section,
+  SmallLinks,
+  textLink,
+  WaitingCount,
+} from '@/components/ui'
 import { AnswersCallout, MonthEnd } from '@/components/way-in'
 import { countOpenFeedback } from '@/data/feedback'
 import { trialMonthOf } from '@/data/hub'
+import { nextOnlineEvent, type NextEvent } from '@/data/map'
 import { listProjects, type ProjectCard as Card } from '@/data/projects'
 import { countAllWaiting } from '@/data/requests'
 import { groupPath, newProjectPath } from '@/lib/links'
 import { hasProfile } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 
-// Projects, the page the hub opens on (P 14; Spec 21.2), top to bottom: its title, in ink; what
-// the hub asks at this moment, if anything (components/way-in.tsx: whether to become a
+// Projects, the page the hub opens on (P 14; Spec 21.2), top to bottom: its title, in ink; below
+// it, one small line, our next online event, with the way to RSVP on Luma (the vault's task "add
+// an editable message box and a next-event reminder to the hub home page"; none while there is
+// none); what the hub asks at this moment, if anything (components/way-in.tsx: whether to become a
 // permanent member, once the trial month is over; the answers a profile shows, of whoever is
 // in without them); your projects, Get started among them from the first minute, and below them,
 // small, your past projects; the recommended projects you are not in, with the way to all of
@@ -23,12 +36,14 @@ import { requireInHub } from '@/lib/session'
 // projects", every one of them.
 export default async function ProjectsPage() {
   const person = await requireInHub()
-  const [{ yours, yoursPast, recommended, past }, waiting, feedback, month] = await Promise.all([
-    listProjects(person),
-    countAllWaiting(person),
-    countOpenFeedback(person),
-    trialMonthOf(person),
-  ])
+  const [{ yours, yoursPast, recommended, past }, waiting, feedback, month, event] =
+    await Promise.all([
+      listProjects(person),
+      countAllWaiting(person),
+      countOpenFeedback(person),
+      trialMonthOf(person),
+      nextOnlineEvent(person),
+    ])
   const asksMonth = month === 'over' || month === 'requested'
 
   return (
@@ -55,6 +70,7 @@ export default async function ProjectsPage() {
           )
         }
       >
+        {event && <NextOnlineEvent event={event} />}
         {asksMonth && <MonthEnd month={month} />}
         {!hasProfile(person) && <AnswersCallout />}
       </PageHead>
@@ -96,6 +112,27 @@ export default async function ProjectsPage() {
         )}
       </div>
     </HubFrame>
+  )
+}
+
+/** Below the title, small: our next online event, and RSVP, which opens its page at Luma. */
+function NextOnlineEvent({ event }: { event: NextEvent }) {
+  return (
+    <p className="mt-4 text-[15px]" data-testid="next-online-event">
+      <EventMark />
+      Next online event: <strong>{event.title}</strong> ·{' '}
+      <span className="whitespace-nowrap">{`${event.day}, ${event.time} ·`}</span>{' '}
+      <a
+        href={event.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={textLink}
+        data-testid="next-online-event-rsvp"
+      >
+        RSVP
+        <ExternalMark />
+      </a>
+    </p>
   )
 }
 

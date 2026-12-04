@@ -41,7 +41,11 @@ import { listTeams, type TeamCard } from './teams'
 // members of every state, district and town area, the local groups and the events as marks,
 // and the panel's lists. The shapes it draws them on are lib/map.ts's, which are nobody's
 // secret. Who is where it says of whoever is in the hub alone (rule 6: `listPeople`), which
-// local groups there are as Teams does (rule 40: `listTeams`).
+// local groups there are as Teams does (rule 40: `listTeams`). Of the same events,
+// `nextOnlineEvent` gives Projects the line below its title.
+
+/** The clock an online event's hour is told by, and one's whose venue is off the map. */
+const EASTERN = 'America/New_York'
 
 /**
  * Rule 54 (Spec, Terms, 1 and 2): how many members, who are in the hub, and how many more are
@@ -378,7 +382,7 @@ export async function getMap(
     function event(placed: (typeof placedEvents)[number]): MapEvent {
       const { item, spot } = placed
       const zip = item.venue && zipOfVenue(item.venue)
-      const zone = placed.spot ? timeZoneOf(placed.state) : 'America/New_York'
+      const zone = placed.spot ? timeZoneOf(placed.state) : EASTERN
       const town = zip ? placeOf({ zip, state: stateOfZip(zip) }) : null
       return {
         id: item.id,
@@ -607,4 +611,21 @@ export async function getMap(
     districts: districtsIn(state),
     panel,
   }
+}
+
+/** Our next online event, as the line below the title of Projects says it. */
+export type NextEvent = Pick<MapEvent, 'title' | 'day' | 'time' | 'url'>
+
+/**
+ * The line below the title of Projects (the vault's task "add an editable message box and a
+ * next-event reminder to the hub home page"): the soonest of our online events that is not
+ * over, its day and hour by Eastern time, as the map says an online one's; null when there is
+ * none, and for whoever is not in the hub.
+ */
+export async function nextOnlineEvent(person: Person, now = new Date()): Promise<NextEvent | null> {
+  if (!inHub(person)) return null
+  const event = (await listEvents(now)).find(({ venue }) => venue === null)
+  if (!event) return null
+  const { day, time } = eventStartLabels(event.start, EASTERN, hubToday(now))
+  return { title: event.title, day, time, url: event.url }
 }

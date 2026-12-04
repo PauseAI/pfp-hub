@@ -14,7 +14,7 @@ import {
 import { forgetEvents } from '@/lib/luma'
 import { filterOf, passes } from '@/lib/people-filter'
 import { milesBetween } from '@/lib/zip'
-import { getMap, type AreaPanel, type MapData, type PointPanel } from './map'
+import { getMap, nextOnlineEvent, type AreaPanel, type MapData, type PointPanel } from './map'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { createCommunity } from './teams'
@@ -675,6 +675,66 @@ describe('the events of the map', () => {
     for (const id of ['evt-PfLeA15ioPkoBdl', 'evt-CKTXf2u1oB1GJxl', 'evt-nope']) {
       expect(await getMap(viewer, { kind: 'event', id }, NOW), id).toBeNull()
     }
+  })
+})
+
+describe('our next online event, the line below the title of Projects', () => {
+  it('is the soonest online one that is not over, by Eastern time, for whoever is in the hub', async () => {
+    expect(await nextOnlineEvent(viewer, NOW)).toEqual({
+      title: 'December Workshop: Meet your members of Congress!',
+      day: 'Thu, Dec 3',
+      time: '8:00 PM EST',
+      url: 'https://luma.com/y8yjx1a8',
+    })
+    expect(await nextOnlineEvent(outside, NOW)).toBeNull()
+  })
+
+  describe('of a calendar of our own', () => {
+    // Online without coordinates, in person with them.
+    const event = (id: string, title: string, start: string, geo?: string) =>
+      [
+        'BEGIN:VEVENT',
+        `DTSTART:${start}`,
+        `UID:${id}@events.lu.ma`,
+        `SUMMARY:${title}`,
+        `LOCATION:https://luma.com/event/${id}`,
+        ...(geo ? [`GEO:${geo}`] : []),
+        'END:VEVENT',
+      ].join('\r\n')
+    const over = event('evt-over', 'Social hour', '20261128T230000Z')
+    const rally = event('evt-rally', 'Rally', '20261201T170000Z', '40.7358;-73.9905')
+    const call = event('evt-call', 'Onboarding call', '20261202T010000Z')
+    let events: string[] = []
+
+    beforeEach(() => {
+      forgetEvents()
+      process.env.LUMA_CALENDAR_ICS = 'https://calendar.test/feed.ics'
+      const calendar = async () => ['BEGIN:VCALENDAR', ...events, 'END:VCALENDAR'].join('\r\n')
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ ok: true, status: 200, text: calendar }) as Response),
+      )
+    })
+    afterEach(() => {
+      delete process.env.LUMA_CALENDAR_ICS
+      vi.unstubAllGlobals()
+      forgetEvents()
+    })
+
+    it('passes over one that is over and one in person', async () => {
+      events = [over, rally, call]
+      expect(await nextOnlineEvent(viewer, NOW)).toEqual({
+        title: 'Onboarding call',
+        day: 'Tue, Dec 1',
+        time: '8:00 PM EST',
+        url: 'https://luma.com/event/evt-call',
+      })
+    })
+
+    it('is none where every one ahead is in person', async () => {
+      events = [over, rally]
+      expect(await nextOnlineEvent(viewer, NOW)).toBeNull()
+    })
   })
 })
 
