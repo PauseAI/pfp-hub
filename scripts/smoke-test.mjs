@@ -403,6 +403,7 @@ async function main() {
     '/map',
     '/me',
     '/projects/social-media',
+    '/advanced',
     '/manage',
     '/applications',
   ]) {
@@ -589,10 +590,11 @@ async function main() {
   console.log('Manage')
   check(
     'a volunteer has neither Advanced nor the list of announcements, nor a way to add a team',
-    !home.html.includes('href="/manage"') &&
+    !home.html.includes('href="/advanced"') &&
       !home.html.includes('href="/announcements"') &&
-      (await page('/manage')).status === 404 &&
-      !(await page('/teams')).html.includes('/manage?kind='),
+      (await page('/advanced')).status === 404 &&
+      (await page('/teams/new?kind=national_team')).status === 404 &&
+      !(await page('/teams')).html.includes('/teams/new?kind='),
   )
   // An admin creates a project as anyone does, with "Create a project": a quest, shared with
   // only the people they invite (the list "Share with", whose first option a browser sends),
@@ -615,20 +617,32 @@ async function main() {
   const asAdmin = (is) =>
     sql(`update users set is_admin = ${is} where email = 'smoke@example.com' returning is_admin`)
   asAdmin(true)
-  const addPage = await page('/manage')
+  const addPage = await page('/advanced')
   const teamsPage = await page('/teams')
   const projectsPage = await page('/projects')
   check(
     'an admin has a national team and a local group beside the title of Teams, each opening its form, and "Announcements" and "Advanced" (until 2026-12-04 "Add to the hub") on Projects',
     teamsPage.status === 200 &&
-      teamsPage.html.includes('href="/manage?kind=national_team"') &&
-      teamsPage.html.includes('href="/manage?kind=local_group"') &&
+      teamsPage.html.includes('href="/teams/new?kind=national_team"') &&
+      teamsPage.html.includes('href="/teams/new?kind=local_group"') &&
       addPage.status === 200 &&
-      !addPage.html.includes('/manage?kind=') &&
-      projectsPage.html.includes('href="/manage"') &&
+      !addPage.html.includes('?kind=') &&
+      projectsPage.html.includes('href="/advanced"') &&
       projectsPage.html.includes('href="/announcements"'),
   )
-  const newForm = await page('/manage?kind=national_team')
+  const [oldAdvanced, oldForm] = await Promise.all([
+    get('/manage', { cookie }),
+    get('/manage?kind=local_group', { cookie }),
+  ])
+  check(
+    'the addresses of before 2026-12-04 lead on: /manage to /advanced, with a kind to its form on Teams',
+    oldAdvanced.status === 307 &&
+      oldAdvanced.headers.get('location') === '/advanced' &&
+      oldForm.status === 307 &&
+      oldForm.headers.get('location') === '/teams/new?kind=local_group',
+    `${oldAdvanced.headers.get('location')} ${oldForm.headers.get('location')}`,
+  )
+  const newForm = await page('/teams/new?kind=national_team')
   const adding = formOf(newForm.html, 'new-form')
   adding.set('name', 'Comms team')
   adding.set('description', 'What we say in public.')
@@ -637,7 +651,7 @@ async function main() {
     newForm.status === 200 &&
       sql("select count(*) from groups where kind = 'national_team'") === '0',
   )
-  const added = await post('/manage?kind=national_team', adding, { cookie })
+  const added = await post('/teams/new?kind=national_team', adding, { cookie })
   check(
     'Create adds a national team, led by the admin who added it, and opens its page',
     added.status === 303 &&
@@ -676,11 +690,11 @@ async function main() {
     sql('select (select count(*) from roles), (select count(*) from role_holders)') === '0|0',
   )
   // A local group without a lead: a local circle, with nobody in it (since 2026-11-30).
-  const local = formOf((await page('/manage?kind=local_group')).html, 'new-form')
+  const local = formOf((await page('/teams/new?kind=local_group')).html, 'new-form')
   local.set('name', 'Austin for a Pause')
   local.set('place', 'Austin, TX')
   local.set('zip', '78701')
-  const circle = await post('/manage?kind=local_group', local, { cookie })
+  const circle = await post('/teams/new?kind=local_group', local, { cookie })
   check(
     'Create adds a local group without a lead as a local circle that nobody is in, and opens its page',
     circle.status === 303 &&

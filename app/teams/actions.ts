@@ -3,18 +3,20 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
+import { addGroup } from '@/data/manage'
 import { createCommunity, getTeam, requestLocalGroup } from '@/data/teams'
 import { forgetGroupInvite } from '@/lib/group-invite'
-import { tellAdminsOfNewGroup, tellAdminsOfRequest } from '@/lib/hub'
-import { sendBack } from '@/lib/kept'
-import { groupPath, pageAfterSignIn } from '@/lib/links'
+import { emailNearby, tellAdminsOfNewGroup, tellAdminsOfRequest } from '@/lib/hub'
+import { NO_LONGER, sendBack } from '@/lib/kept'
+import { adminErrorsPath, groupPath, pageAfterSignIn } from '@/lib/links'
+import { addedBy, readContent, readNewSettings } from '@/lib/manage'
 import { requireInHub } from '@/lib/session'
 import { readCommunity, readLocalGroupRequest } from '@/lib/teams'
 import { oneLine } from '@/lib/text'
 
-// What only a team has (the project ",create hub v2", Spec 14.8, 15, 19; P 18, 19): creating a
-// local community, a community's application to become a local group, and saying no to a local
-// group's invitation (rule 52). Joining, applying, leaving and withdrawing are
+// What only a team has (the project ",create hub v2", Spec 14.8, 15, 18, 19; P 18, 19): an
+// admin's adding a national team or local group, creating a local community, a community's
+// application to become a local group, and saying no to a local group's invitation (rule 52). Joining, applying, leaving and withdrawing are
 // app/projects/actions.ts, for projects and teams alike. A form that is not saved comes back
 // as it was sent, saying why (`sendBack` in lib/kept.ts).
 
@@ -65,4 +67,29 @@ export async function dismissGroupInvite(formData: FormData): Promise<void> {
   await forgetGroupInvite()
   revalidatePath('/', 'layout')
   redirect(pageAfterSignIn(oneLine(formData.get('back'))))
+}
+
+/**
+ * "Create national team" (or local group), of an admin's form of a new team (the project
+ * ",create hub v2", Spec 18; app/teams/new/page.tsx at `?kind=`): an admin's, by the data-access
+ * module's rule 11. Nothing of it is there before; then on to its page. Where the lead that was
+ * named could not be taken, it is there all the same, and its Manage says so, where the lead is
+ * set, with what was typed. A local group added with its lead, established, is emailed to the
+ * members within 40 miles (rule 64), which its page then says. Nothing of it goes on Discord
+ * (since 2026-12-01): it talks in its channel in Messages.
+ */
+export async function createTeam(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const adding = addedBy(formData)
+  if (!adding) redirect('/teams')
+  const why: string[] = []
+  const content = readContent(adding, formData, undefined, why)
+  const settings = readNewSettings(formData, why)
+  if (!content || !settings) return sendBack(person, formData, why)
+  const group = await addGroup(person, adding, content, settings)
+  if (!group) return sendBack(person, formData, [NO_LONGER])
+  const emailed = await emailNearby(person, group.id)
+  revalidatePath('/', 'layout')
+  if (group.leadUnknown) return sendBack(person, formData, [], adminErrorsPath(group, ['new-lead']))
+  redirect(`${groupPath(group)}${emailed > 0 ? `?emailed=${emailed}` : ''}`)
 }

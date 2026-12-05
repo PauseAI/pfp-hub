@@ -31,7 +31,7 @@ describe('the page that signing in leads on to', () => {
       '/s/town-halls/2',
       '/manage/town-halls',
       '/manage/town-halls/step?id=0b0e7c0a-6d0c-4d2e-9a53-2f5d7c1b9e11',
-      '/manage?kind=local_group',
+      '/teams/new?kind=local_group',
       '/p/0b0e7c0a-6d0c-4d2e-9a53-2f5d7c1b9e11',
     ]) {
       expect(pageAfterSignIn(page)).toBe(page)

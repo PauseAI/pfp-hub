@@ -267,9 +267,9 @@ PAGES = {
         "/applications/agreement",
         "/apply",
         "/direct-links",
-        "/manage",
-        "/manage?kind=national_team",
-        "/manage?kind=local_group",
+        "/advanced",
+        "/teams/new?kind=national_team",
+        "/teams/new?kind=local_group",
         "/manage/get-started",
         "/manage/talk-to-friends",
         "/manage/a-talk-for-churches-and-civic-clubs",
@@ -1488,7 +1488,7 @@ def teams_checks(w, state, path):
         if state == "admin":
             for kind, label in zip(kinds, ("New national team", "New local group")):
                 button = w.tid("page-head").get_by_test_id(f"add-{kind}")
-                expect(button).to_have_attribute("href", f"/manage?kind={kind}")
+                expect(button).to_have_attribute("href", f"/teams/new?kind={kind}")
                 expect(button).to_have_text(label)
         else:
             for kind in kinds:
@@ -1709,7 +1709,7 @@ def manage_checks(w, state, path):
         expect(w.tid("feedback-link").get_by_test_id("waiting")).to_have_text("5")
         # Since 2026-12-04: every announcement, and "Advanced" (until then "Add to the hub").
         expect(w.tid("announcements-link")).to_have_attribute("href", "/announcements")
-        expect(w.tid("advanced-link")).to_have_attribute("href", "/manage")
+        expect(w.tid("advanced-link")).to_have_attribute("href", "/advanced")
     if state == "admin" and path == "/applications":
         # Spec 19: first what waits for the core team, each decided here; then the rest, by what was applied to.
         expect(w.page.locator("h2")).to_have_text(
@@ -1821,8 +1821,8 @@ def manage_checks(w, state, path):
         expect(victor.get_by_test_id("past-written")).to_contain_text("Social media · A trading forum")
         for absent in ("accept", "reject", "undo-request"):
             expect(w.tid(absent)).to_have_count(0)
-    if state == "admin" and path == "/manage":
-        # Spec 18: "Advanced" (until 2026-12-04 "Add to the hub", which had the announcements too): the direct
+    if state == "admin" and path == "/advanced":
+        # Spec 18: "Advanced" (until 2026-12-04 "Add to the hub", at /manage, which had the announcements too): the direct
         # links, with a line on what one is. And the quests nobody joins; the templates stand on
         # Resources (the project ",get protest project template live on the hub", Spec 14), and the team forms
         # beside the title of Teams (since 2026-11-30).
@@ -1836,7 +1836,7 @@ def manage_checks(w, state, path):
         expect(w.tid("enrolls").locator("span.font-bold")).to_have_text(
             ["Get started", "Getting started with local organizing"]
         )
-    if state == "admin" and path == "/manage?kind=local_group":
+    if state == "admin" and path == "/teams/new?kind=local_group":
         # Spec 15, 18: a local group is added for whoever will lead it, and without a lead as a local circle
         # (since 2026-11-30): the lead is optional, and empty, and its line says so.
         expect(w.tid("page-head").locator("h1")).to_have_text("New local group")
@@ -1851,7 +1851,7 @@ def manage_checks(w, state, path):
         expect(w.page.locator("input[name=commitment]")).to_have_count(0)
         # Spec 17.3: a local group gets no Discord channel, also where Discord is on.
         expect(w.page.locator("input[name=discordChannel]")).to_have_count(0)
-    if state == "admin" and path == "/manage?kind=national_team":
+    if state == "admin" and path == "/teams/new?kind=national_team":
         expect(w.page.locator("input[name=leadEmail]")).to_have_value("renee@seed.example")
         expect(w.page.locator("input[name=leadEmail]")).to_have_attribute("required", "")
         expect(w.page.locator("input[name=zip]")).to_have_count(0)
@@ -5314,7 +5314,7 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("task-facts")).to_have_count(0)
     expect(admin.tid("manage-task")).to_have_count(1)
     expect(admin.tid("manage-end")).to_have_count(0)
-    admin.goto("/manage")
+    admin.goto("/advanced")
     expect(admin.tid("templates")).to_have_count(0)
     # It stands on Projects no more, among its creator's own neither (Spec 14.2 there).
     admin.goto("/projects")
@@ -5424,7 +5424,7 @@ def manage(browser, width, options, shots, errors, emails):
     other = walk("member")
     assert other.context.request.get(URL + "/manage/t-shirts-and-stickers").status == 404
     assert other.context.request.get(URL + "/applications").status == 404
-    assert other.context.request.get(URL + "/manage").status == 404
+    assert other.context.request.get(URL + "/advanced").status == 404
     assert other.context.request.get(URL + "/templates/new").status == 404
     assert other.context.request.get(URL + "/templates/phone-bank").status == 404
     other.goto("/resources")

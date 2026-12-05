@@ -189,7 +189,7 @@ const NAMES: [RegExp, string][] = [
   [/^\/feedback$/, 'Feedback'],
   [/^\/applications$/, 'Applications'],
   [/^\/announcements$/, 'Announcements'],
-  [/^\/manage$/, 'Advanced'],
+  [/^\/advanced$/, 'Advanced'],
 ]
 
 /** What the link back says when it leads where one came from: that page's name, or "Back". */
