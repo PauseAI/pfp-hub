@@ -95,12 +95,14 @@ export function MetaItem({ icon, children }: { icon?: IconName; children: ReactN
 /**
  * Below a page's head: what the hub asks of the volunteer at this moment, and the one thing to
  * do about it (P 14.4; Spec 8). It pairs a blue title with its red `action`, which stands
- * beside the text (on a phone below it). `kind` says what the thing is, as a card's stamp
- * does, in its `tone`; `label` says in a word why it is there.
+ * beside the text (on a phone below it), or a red one (`titleTone`) with a blue action. `kind`
+ * says what the thing is, as a card's stamp does, in its `tone`; `label` says in a word why it
+ * is there.
  */
 export function Callout({
   kind,
   tone,
+  titleTone = 'blue',
   label,
   title,
   action,
@@ -109,6 +111,7 @@ export function Callout({
 }: {
   kind?: string
   tone?: 'red' | 'blue'
+  titleTone?: 'red' | 'blue'
   label?: string
   title: ReactNode
   action: ReactNode
@@ -131,7 +134,9 @@ export function Callout({
             )}
           </p>
         )}
-        <p className="text-[22px] leading-tight font-extrabold tracking-[-0.02em] text-blue">
+        <p
+          className={`text-[22px] leading-tight font-extrabold tracking-[-0.02em] ${titleTone === 'red' ? 'text-red' : 'text-blue'}`}
+        >
           {title}
         </p>
         {children}
@@ -409,8 +414,9 @@ const BADGE_TONES = {
 
 /**
  * Where something stands, next to its name: blue for what a person is in and for what is done
- * ("Joined", "Done"), but what they are in a team, which is red (`AccessBadge`), ink for what
- * waits ("Application sent", "Waiting for approval"), red for what was called off ("Cancelled").
+ * ("Joined", "Done"), but what they are in a team on its card, which is red (`AccessBadge`), ink
+ * for what waits ("Application sent", "Waiting for approval"), red for what was called off
+ * ("Cancelled").
  */
 export function Badge({
   icon,
