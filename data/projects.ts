@@ -308,6 +308,12 @@ export type ProjectTask = {
   claims: boolean
 }
 
+/** How a member manages a project, as its members say it (`ProjectPage['members']`). */
+export type Manages = 'lead' | 'manager' | null
+
+/** Where those who manage a project stand among its members: its lead, then its managers. */
+const MANAGES_FIRST = { lead: 0, manager: 1, none: 2 } as const
+
 export type ProjectPage = Omit<ProjectCard, 'steps'> &
   Pick<PageRow, 'expectations' | 'questions' | 'resources' | 'creator' | 'lead'> & {
     steps: ProjectStep[]
@@ -317,9 +323,12 @@ export type ProjectPage = Omit<ProjectCard, 'steps'> &
      * has messaging (rule 62; the vault's project ",implement messaging in the hub", Spec 2.3);
      * null for any other quest, whose members go through it alone, for a quest nobody joins,
      * which has no members, and for a template, which nobody is in (rule 30). `messaging`:
-     * "Message" stands beside them (rule 62).
+     * "Message" stands beside them (rule 62). `manages`: they manage it (rule 29), as the lead
+     * an admin named for it (`lead`) or else as its creator, its team's lead or a manager
+     * (`manager`); an admin, who manages every project, only as one of those. Those who manage
+     * it come first, its lead before them (since 2026-12-04).
      */
-    members: { id: string; name: string; messaging: boolean }[] | null
+    members: { id: string; name: string; messaging: boolean; manages: Manages }[] | null
     /**
      * Null unless the person is a member or manages it (rule 31), and of a template, which
      * keeps nothing for members (since 2026-11-29).
@@ -366,8 +375,12 @@ export async function getProject(person: Person, slug: string): Promise<ProjectP
 }
 
 async function pageOf(person: Person, row: PageRow): Promise<ProjectPage> {
-  const { memberships, requests, steps, tasks, team, managers: _managers, ...rest } = row
+  const { memberships, requests, steps, tasks, team, managers, ...rest } = row
   const { leadId, creatorId, teamId: _teamId, template, instructions, ...page } = rest
+  // Rule 29: who manages it, besides admins, as its members say it.
+  const managing = new Set([creatorId, team?.leadId, ...managers.map(({ userId }) => userId)])
+  const managesOf = (id: string): Manages =>
+    id === leadId ? 'lead' : managing.has(id) ? 'manager' : null
   const { discordChannelId: _channel, discordRoleId: _role, ...shownPage } = page
   // Nobody joins a template, nor applies to it: it expects and asks nothing (since 2026-11-29),
   // and what it has of both stays stored, for when it is no template again.
@@ -457,8 +470,12 @@ async function pageOf(person: Person, row: PageRow): Promise<ProjectPage> {
           id: user.id,
           name: named(user),
           messaging: writesTo(person, user),
+          manages: managesOf(user.id),
         }))
-        .sort(byName),
+        .sort(
+          (a, b) =>
+            MANAGES_FIRST[a.manages ?? 'none'] - MANAGES_FIRST[b.manages ?? 'none'] || byName(a, b),
+        ),
     instructions: !template && (isMember || manages) ? instructions : null,
     discord: !joined
       ? null

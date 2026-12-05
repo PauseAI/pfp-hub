@@ -7,15 +7,28 @@ import { applyPath, groupPath } from '@/lib/links'
 import { Act } from './joining'
 import { Badge, button, Callout, Card, CardMeta, HiddenBadge, WaitingCount } from './ui'
 
-/** What the person is in a team, beside its name (P 17.4); an application that waits is ink. */
-export function AccessBadge({ access }: { access: TeamAccess | null }) {
+/**
+ * What the person is in a team, beside its name (P 17.4), blue as what a person is in; on a
+ * team's card `red`, beside its kind stamp, which is blue but on a local circle (`toneOf`;
+ * Simon, 2026-12-04). Not on the team's page, whose first screenful on a phone it left over 3
+ * times as red as blue (`CLAUDE.md`, rule 5). An application that waits is ink.
+ */
+export function AccessBadge({
+  access,
+  tone = 'blue',
+}: {
+  access: TeamAccess | null
+  tone?: 'red' | 'blue'
+}) {
   if (!access) return null
   return access === 'applied' ? (
     <Badge icon="clock" tone="ink">
       {TEAM_ACCESS.applied}
     </Badge>
   ) : (
-    <Badge icon={access === 'trial' ? undefined : 'check'}>{TEAM_ACCESS[access]}</Badge>
+    <Badge icon={access === 'trial' ? undefined : 'check'} tone={tone}>
+      {TEAM_ACCESS[access]}
+    </Badge>
   )
 }
 
@@ -47,18 +60,20 @@ export function JoinTeam({ team, className = button.primary }: { team: Team; cla
 }
 
 /**
- * A team's kind as a stamp: blue on a local group, red on a local circle and a national team,
+ * A team's kind as a stamp: red on a local circle, blue on a local group and a national team,
  * so that a local group stands apart from a circle (Simon, 2026-12-04; before, both local kinds
- * were red and a national team blue). A national team's is red so that Teams stays in balance
- * (`CLAUDE.md`, rule 5): blue on it too left a nearby local group's callout, all blue, and the
- * national teams below it over 3 times as blue as red on a phone.
+ * were red). What the person is in the team beside it on a card is red (`AccessBadge`), and a
+ * nearby team's name red beside a blue Join (`NearbyTeam`), which keep Teams in balance
+ * (`CLAUDE.md`, rule 5).
  */
-const toneOf = (kind: Team['kind']) => (kind === 'local_group' ? 'blue' : 'red')
+const toneOf = (kind: Team['kind']) => (kind === 'local_community' ? 'red' : 'blue')
 
 /**
  * A local group or circle near the person, at the top of Teams, with its way in
  * on it (P 18): its kind as a stamp, like a card's, its name, miles and members, and Join, in
- * red on the one that is the page's main action.
+ * red on the one that is the page's main action, whose name is blue; on the others Join is blue
+ * and the name red, which keeps Teams in balance beside the national teams' blue stamps (since
+ * 2026-12-04).
  */
 export function NearbyTeam({ team, main }: { team: Team; main: boolean }) {
   return (
@@ -70,6 +85,7 @@ export function NearbyTeam({ team, main }: { team: Team; main: boolean }) {
           {team.name}
         </Link>
       }
+      titleTone={main ? 'blue' : 'red'}
       action={<JoinTeam team={team} className={main ? button.primary : button.secondary} />}
       testId="nearby"
     >
@@ -97,7 +113,7 @@ export function TeamCard({ team, standing = false }: { team: Team; standing?: bo
       tone={toneOf(team.kind)}
       badge={
         <span className="flex flex-wrap gap-2">
-          {standing && <AccessBadge access={team.access} />}
+          {standing && <AccessBadge access={team.access} tone="red" />}
           <HiddenBadge hidden={team.hidden} />
           <WaitingCount count={team.waiting} label />
         </span>

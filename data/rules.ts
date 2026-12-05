@@ -201,7 +201,8 @@ import type { Person } from './people'
  * 31. Whoever opens a project reads all of it: its steps and its tasks, each with its how-to,
  *     whose each task is (since 2026-12-04, any number of people), its steps, ticked or
  *     not, and the day it is due (since 2026-11-28),
- *     a collab's members (whatever 7 says of a project anybody joins), and those of a quest's
+ *     a collab's members (whatever 7 says of a project anybody joins), with which of them
+ *     manage it (29; since 2026-12-04), and those of a quest's
  *     who are in the hub, to whoever has messaging (62), its resources. Its
  *     instructions, where each task's result is (36), its Discord channel and, of a team's
  *     project, its team's channel are its members'; the instructions and the results also
@@ -326,7 +327,9 @@ import type { Person } from './people'
  *     in its team (32): a member at once, of a team a team member, as a lead who is named is
  *     (41), also where others apply, where an application of theirs, waiting or rejected, is
  *     settled as accepted by whoever added them. They are emailed that they were added (since
- *     2026-11-29), unless they added themselves.
+ *     2026-11-29), unless they added themselves. Whoever is no admin adds nobody once they let
+ *     50 people in (added them, or accepted their application) in 24 hours, as messaging limits
+ *     the DMs one begins (M 14; since 2026-12-04).
  *
  * A team's invite link (data/teams.ts, lib/group-invite.ts; since 2026-11-29), tested in
  * teams.test.ts:

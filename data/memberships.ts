@@ -247,6 +247,29 @@ export async function listAddable(person: Person, groupId: string, name: string)
 }
 
 /**
+ * Rule 51: how many people whoever is not an admin adds in 24 hours, as many as DMs they may
+ * begin (messaging's limits, M 14: `LIMITS.dmsPerDay`; Simon, 2026-12-04, once whoever manages
+ * a project came to add people to it, each of whom is emailed). Admins add without a limit.
+ */
+export const ADDS_PER_DAY = 50
+
+/**
+ * Rule 51: how many people the person let into a team or a project in the last 24 hours, as
+ * their memberships say (`decidedById`): those they added and those whose application they
+ * accepted, each of whom was emailed; not themselves.
+ */
+async function letInToday(db: Db, person: Person): Promise<number> {
+  return db.membership.count({
+    where: {
+      decidedById: person.id,
+      status: 'member',
+      userId: { not: person.id },
+      decidedAt: { gt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+    },
+  })
+}
+
+/**
  * Whom somebody added to a team or a project, and what they added them to, as the email to
  * them names it (lib/hub.ts).
  */
@@ -261,14 +284,16 @@ export type Adding = {
  * others apply, where an application of theirs, waiting or rejected, is settled as accepted by
  * the person (`admit`). Their Discord role begins (the caller's `syncRolesLogged`), and they
  * are emailed (since 2026-11-29: the caller's `tellOfAdding`). Returns what the email needs;
- * null, changing nothing, for whoever is outside the hub, in it already or its lead, or
- * outside the team of a team's project (rule 32), and for anything the person adds nobody to.
+ * `day`, changing nothing, where the person is no admin and let in `ADDS_PER_DAY` people in
+ * the last 24 hours; null, changing nothing, for whoever is outside the hub, in it already or
+ * its lead, or outside the team of a team's project (rule 32), and for anything the person
+ * adds nobody to.
  */
 export async function addMember(
   person: Person,
   groupId: string,
   userId: string,
-): Promise<Adding | null> {
+): Promise<Adding | 'day' | null> {
   if (!inHub(person)) return null
   const group = await prisma.group.findFirst({
     where: { AND: [{ id: groupId }, addingBy(person)] },
@@ -280,7 +305,14 @@ export async function addMember(
     select: { email: true },
   })
   if (!added) return null
-  await prisma.$transaction(admit(userId, groupId, person.id))
+  const admitted = await prisma.$transaction(async (tx) => {
+    // One person's adds one after the other, so that a script's, sent at once, count too.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`adds ${person.id}`}))`
+    if (!isAdmin(person) && (await letInToday(tx, person)) >= ADDS_PER_DAY) return false
+    for (const statement of admit(userId, groupId, person.id, tx)) await statement
+    return true
+  })
+  if (!admitted) return 'day'
   const { teamId: _teamId, ...named } = group
   return { email: added.email, group: named }
 }

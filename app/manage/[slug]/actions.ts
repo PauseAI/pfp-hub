@@ -329,7 +329,7 @@ export async function openAddMember(formData: FormData): Promise<void> {
 /**
  * Add, beside someone "Add a member" found by name (rule 51): a member at once, whose Discord
  * role follows, and who is emailed after the response (since 2026-11-29), unless they added
- * themselves; back to the same name, saying whom it added.
+ * themselves; back to the same name, saying whom it added, or that the day's limit refused it.
  */
 export async function addToGroup(userId: string, formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -337,12 +337,17 @@ export async function addToGroup(userId: string, formData: FormData): Promise<vo
   if (!group) redirect('/')
   const member = oneLine(userId)
   const added = await addMember(person, group.id, member)
-  if (added) {
+  if (added && added !== 'day') {
     after(() => syncRolesLogged(member))
     if (member !== person.id) after(() => tellOfAdding(added, person))
   }
   revalidatePath('/', 'layout')
-  redirect(addMemberPath(group, readSought(formData.get('name')), added ? member : ''))
+  const name = readSought(formData.get('name'))
+  redirect(
+    added === 'day'
+      ? addMemberPath(group, name, '', true)
+      : addMemberPath(group, name, added ? member : ''),
+  )
 }
 
 /**
