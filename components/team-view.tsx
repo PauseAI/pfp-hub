@@ -48,9 +48,9 @@ import {
 // and folded away for whoever is in it; for those the Discord channel, where its projects are
 // talked about too (where it has one from before: lib/kinds.ts, `carriesDiscord`), below it
 // in a local team, to whoever has connected Discord, the channel of everyone who organizes
-// locally (`LOCAL_ORGANIZING`), and the team's resources; its projects, all of them, for the
-// members of a local circle first the quest that comes with one, and for whoever is in
-// the team "Create team project" below them (Spec 21.4); who is in it, by what they are there,
+// locally (`LOCAL_ORGANIZING`), and the team's resources; its projects, all of them (a local
+// circle's own made from the templates admins picked when it was created among them: rule 67),
+// and for whoever is in the team "Create team project" below them (Spec 21.4); who is in it, by what they are there,
 // each with the roles they hold, and below them the roles nobody holds, each role opening its
 // page (rule 53; since 2026-11-29). At the foot, for a local circle's member its
 // application to become a local group (Spec 15), and Leave (rule 21). Whoever manages it gets

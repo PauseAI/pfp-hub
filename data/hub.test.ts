@@ -33,7 +33,7 @@ import {
   noteReply,
   setFeedbackResolved,
 } from './feedback'
-import { getGroup, inCommunity, listGroups } from './groups'
+import { getGroup, listGroups } from './groups'
 import {
   acceptInvitation,
   applyToHub,
@@ -137,11 +137,13 @@ import {
   endProject,
   getProject,
   giveTaskBack,
+  listCircleTemplates,
   listProjects,
   listTeamProjects,
   listEnrolling,
   listOwnTeams,
   listTemplates,
+  pickCircleTemplates,
   projectEmailsOf,
   reopenProject,
   requestListing,
@@ -378,7 +380,6 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       const link = await prisma.directLink.findFirstOrThrow()
       return changeLastDay(person, link.id, '2099-12-31')
     },
-    inCommunity: (person) => inCommunity(person),
     listProjects: async (person) =>
       Object.values(await listProjects(person))
         .flat()
@@ -475,6 +476,9 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     listReports: (person) => listReports(person, open.id),
     reopenProject: (person) => reopenProject(person, 'theirs-ended'),
     listEnrolling: (person) => listEnrolling(person),
+    // The template, which shows to everyone: as an admin they would pick it for new local circles.
+    listCircleTemplates: (person) => listCircleTemplates(person),
+    pickCircleTemplates: (person) => pickCircleTemplates(person, { 'a-template': true }),
     countAllWaiting: (person) => countAllWaiting(person),
     listGroupRequests: (person) => listGroupRequests(person),
     decideGroupRequest: async (person) => {

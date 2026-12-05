@@ -32,7 +32,7 @@ import { noteDone } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { namesFor } from './profiles'
-import { canManage, editedBy, isAdmin, MANAGED, managedBy } from './rules'
+import { canManage, editedBy, isAdmin, MANAGED, managedBy, SHOWN } from './rules'
 
 // What Manage reads and writes (the project ",create hub v2", Spec 14.1): rule 10 for whoever
 // manages a group (its content, a quest's steps), 45 and 46 for a collab's tasks and a quest's
@@ -40,7 +40,8 @@ import { canManage, editedBy, isAdmin, MANAGED, managedBy } from './rules'
 // admins alone (its lead and address, hiding it, taking it out; listing a project, its place
 // among the recommended, Template; making a community a local group). Each write carries its
 // rule in its own statement, so that it changes nothing for anybody else; the caller has
-// checked the values (lib/manage.ts).
+// checked the values (lib/manage.ts). And what a new group starts with: its address
+// (`createAtFreeAddress`), and of a local community its projects (rule 67).
 
 /** The database, or a transaction on it. */
 type Db = Prisma.TransactionClient
@@ -825,10 +826,11 @@ const UNNAMED: Record<GroupKind, string> = {
  * address that was named, and is else a local circle (a local community), which nobody
  * is in yet and anyone joins with one click (since 2026-11-30; before, the admin led it).
  * `leadUnknown` says that nobody has the address that was named. The lead is a member with
- * that. One of the same kind and name added within the last minute is the same form sent
- * twice: that one is returned. Null, adding nothing, for anybody else, and for a name longer
- * than a name may be (`NAME_MAX`). Nothing of it goes on Discord (lib/kinds.ts,
- * `carriesDiscord`).
+ * that. A local circle gets the projects of the templates admins picked for new ones, with
+ * nobody in them (`startCircleProjects`, rule 67). One of the same kind and name added within
+ * the last minute is the same form sent twice: that one is returned. Null, adding nothing,
+ * for anybody else, and for a name longer than a name may be (`NAME_MAX`). Nothing of it goes
+ * on Discord (lib/kinds.ts, `carriesDiscord`).
  */
 export async function addGroup(
   person: Person,
@@ -869,6 +871,7 @@ export async function addGroup(
       select: { id: true, slug: true },
     }),
   )
+  if (kind === 'local_community') await startCircleProjects(id, null)
   return { id, kind, slug, template: false, leadUnknown }
 }
 
@@ -894,6 +897,77 @@ export async function createAtFreeAddress<Created>(
     }
   }
   throw new Error(`No free address for a group named ${base}`)
+}
+
+/**
+ * Rule 33: what a project made from a template takes of it: its kind, time and resources, and
+ * its steps or tasks, with their how-tos, a task with its steps, none ticked, and whether
+ * several people can claim it; no due date (since 2026-11-28), which a template's task has none
+ * of. Its name and description come from the form, which the template fills in.
+ */
+export const COPIED = {
+  kind: true,
+  commitment: true,
+  resources: true,
+  steps: { orderBy: stepOrder },
+  tasks: {
+    orderBy: taskOrder,
+    select: {
+      position: true,
+      title: true,
+      body: true,
+      several: true,
+      steps: { orderBy: taskStepOrder, select: { position: true, title: true } },
+    },
+  },
+} satisfies Prisma.GroupSelect
+
+/** The part of a new project's row that it copies of its template (`COPIED`). */
+export function copyOf(template: Prisma.GroupGetPayload<{ select: typeof COPIED }>) {
+  const { kind, commitment, resources, steps, tasks } = template
+  return {
+    kind,
+    commitment,
+    resources,
+    // A step's all but whose it is: who has done it stays with the template's, which has none.
+    steps: { create: steps.map(({ id: _id, groupId: _group, ...step }) => step) },
+    tasks: {
+      create: tasks.map(({ steps: own, ...task }) => ({ ...task, steps: { create: own } })),
+    },
+  }
+}
+
+/**
+ * Rule 67: a new local community's projects: one made from each template that admins picked
+ * on Advanced and that shows to everyone, by name, as "Create team project" makes one from it
+ * (rule 33): its name and description, and what a copy takes (`COPIED`); the community's
+ * project, unlisted, joined with one click by its members. `creatorId`, whoever created the
+ * community, is its creator and a member; one that an admin added, which nobody is in, gets
+ * them without a creator and with nobody in them. Nobody is emailed of them (rule 65: the
+ * community's creator is its only member).
+ */
+export async function startCircleProjects(communityId: string, creatorId: string | null) {
+  const templates = await prisma.group.findMany({
+    where: { kind: { in: [...PROJECTS] }, template: true, forNewCircles: true, ...SHOWN },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    select: { name: true, description: true, ...COPIED },
+  })
+  for (const template of templates) {
+    await createAtFreeAddress(template.kind, template.name, (slug) =>
+      prisma.group.create({
+        data: {
+          ...copyOf(template),
+          name: template.name,
+          slug,
+          description: template.description,
+          creatorId,
+          teamId: communityId,
+          memberships: creatorId ? { create: { userId: creatorId, status: 'member' } } : undefined,
+        },
+        select: { id: true },
+      }),
+    )
+  }
 }
 
 /**
@@ -973,7 +1047,8 @@ export async function setLead(person: Person, groupId: string, userId: string): 
  * since 2026-11-30), where an application that waits still waits, for whoever manages it to
  * decide; making it a template takes that request away, as ending it does
  * (rule 35; since 2026-11-29), and leaves its listing and its place as they were, for when it
- * is no template again. Nobody is in a template (rule 30): a project that somebody has a part
+ * is no template again. Hiding a template, or making it none, takes it out of what new local
+ * communities get (rule 67). Nobody is in a template (rule 30): a project that somebody has a part
  * in (`InIt`) is made none, and nothing it was given is set (since 2026-11-29; before, from
  * that morning on, making one ended every membership of it, its creator's too, and its
  * applications, without a word). Of one that nobody is in, the applications it rejected go,
@@ -1006,6 +1081,8 @@ export async function updateSettings(
           hidden: group.enrolls === null ? hidden : undefined,
           template: has ? template : undefined,
           templateLine: has ? templateLine : undefined,
+          // Rule 67: no new local community gets a project of a template that is hidden or none.
+          forNewCircles: hidden === true || template === false ? false : undefined,
           listed: lists,
           // Shared with only the people its creator invites, it is joined with one click (63).
           byApplication: lists === false ? false : undefined,

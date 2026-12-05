@@ -375,6 +375,7 @@ export async function seed(): Promise<void> {
         recommended: project.recommended,
         template: project.template ?? false,
         templateLine: project.templateLine,
+        forNewCircles: project.forNewCircles ?? false,
         ended: project.ended,
         hidden: project.hidden ?? false,
         // A team's was emailed to its team, as each on production was marked so (rule 65): only

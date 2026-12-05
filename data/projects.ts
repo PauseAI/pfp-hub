@@ -5,7 +5,6 @@ import { nameTooLong } from '@/lib/text'
 import { CARRIES } from './discord'
 import {
   countWaiting,
-  inCommunity,
   shownStep,
   stepOrder,
   stepState,
@@ -13,22 +12,21 @@ import {
   taskPeopleOrder,
   taskStepOrder,
 } from './groups'
-import { createAtFreeAddress, isCode, PLACE, type GroupPlace } from './manage'
+import { COPIED, copyOf, createAtFreeAddress, isCode, PLACE, type GroupPlace } from './manage'
 import { noteDone } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { byName, namesFor } from './profiles'
 import {
   canManage,
-  FOR_COMMUNITIES,
   FOR_EVERYONE,
   hasMessaging,
-  IN_COMMUNITY,
   IN_HUB,
   inHub,
   isAdmin,
   MANAGED,
   managedBy,
+  SHOWN,
   statusIn,
   visibleTo,
   writesTo,
@@ -114,8 +112,7 @@ export type ProjectCard = Omit<
 
 /**
  * What the pages of the tab Projects list (P 14; rule 30), each by name unless said otherwise:
- * `yours`, the person's own that have not ended, Get started first, then the quest that comes
- * with their community; `yoursPast`, their own that have ended; `recommended`, the recommended
+ * `yours`, the person's own that have not ended, Get started first; `yoursPast`, their own that have ended; `recommended`, the recommended
  * ones they are not in, in their order; `national`, every project listed for everyone that has
  * not ended, the recommended first; `past`, for admins alone (null for anybody else), what has
  * ended of the listed ones and their own. A team's project is in none of the lists but the
@@ -130,18 +127,15 @@ export type ProjectLists = Record<
 
 export async function listProjects(person: Person): Promise<ProjectLists> {
   if (!inHub(person)) return { yours: [], yoursPast: [], recommended: [], national: [], past: null }
-  const enrolled = await inCommunity(person)
   const own: Prisma.GroupWhereInput[] = [
     { memberships: { some: { userId: person.id, status: { in: ['pending', 'member'] } } } },
     { creatorId: person.id },
     { leadId: person.id },
     { tasks: { some: { people: { some: { userId: person.id } }, done: false } } },
     FOR_EVERYONE,
-    ...(enrolled ? [FOR_COMMUNITIES] : []),
   ]
-  const cards = await cardsOf(person, enrolled, { OR: [{ listed: true }, ...own] })
-  const first = (card: ProjectCard) =>
-    card.enrolls === 'everyone' ? 0 : card.enrolls === 'communities' ? 1 : 2
+  const cards = await cardsOf(person, { OR: [{ listed: true }, ...own] })
+  const first = (card: ProjectCard) => (card.enrolls === 'everyone' ? 0 : 1)
   const place = (card: ProjectCard) => card.recommended ?? Infinity
   const listed = cards.filter((card) => card.listed && card.enrolls === null)
   return {
@@ -157,22 +151,13 @@ export async function listProjects(person: Person): Promise<ProjectLists> {
 
 /**
  * Rule 30: a team's projects as the team's page lists them (P 19): all of them that the
- * person may see, also those they have no part in, by name, those that have ended last. On
- * the page of a local community the person is in, the quest that comes with one stands first.
- * None for a team that is hidden from them.
+ * person may see, also those they have no part in, by name, those that have ended last. None
+ * for a team that is hidden from them.
  */
 export async function listTeamProjects(person: Person, teamSlug: string): Promise<ProjectCard[]> {
   if (!inHub(person)) return []
-  const here = await prisma.membership.count({
-    where: { userId: person.id, ...IN_COMMUNITY, group: { ...IN_COMMUNITY.group, slug: teamSlug } },
-  })
-  const cards = await cardsOf(person, here > 0, {
-    OR: [
-      { team: { slug: teamSlug, AND: [visibleTo(person)] } },
-      ...(here > 0 ? [FOR_COMMUNITIES] : []),
-    ],
-  })
-  const place = (card: ProjectCard) => (card.enrolls === 'communities' ? 0 : card.ended ? 2 : 1)
+  const cards = await cardsOf(person, { team: { slug: teamSlug, AND: [visibleTo(person)] } })
+  const place = (card: ProjectCard) => (card.ended ? 1 : 0)
   return cards.sort((a, b) => place(a) - place(b))
 }
 
@@ -180,13 +165,9 @@ export async function listTeamProjects(person: Person, teamSlug: string): Promis
  * The projects that pass `where`, of those the person may see, by name, as cards. Never a
  * template, which stands in no list (rule 30): Resources has the templates.
  */
-async function cardsOf(
-  person: Person,
-  enrolled: boolean,
-  where: Prisma.GroupWhereInput,
-): Promise<ProjectCard[]> {
+async function cardsOf(person: Person, where: Prisma.GroupWhereInput): Promise<ProjectCard[]> {
   const rows = await prisma.group.findMany({
-    where: { ...ONLY_PROJECTS, template: false, AND: [visibleTo(person, enrolled), where] },
+    where: { ...ONLY_PROJECTS, template: false, AND: [visibleTo(person), where] },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
     select: {
       ...cardFields,
@@ -206,7 +187,7 @@ async function cardsOf(
   return rows.map((row): ProjectCard => {
     const { memberships, requests, tasks, steps, leadId, creatorId, team, ...rest } = row
     const { managers: _managers, ...card } = rest
-    const status = statusIn(row, memberships, enrolled)
+    const status = statusIn(row, memberships)
     const membership = status === 'rejected' ? null : status
     const shown = steps.map((step) => shownStep(step, person, today))
     const leads = leadId === person.id || creatorId === person.id
@@ -377,15 +358,14 @@ export type ProjectPage = Omit<ProjectCard, 'steps'> &
  */
 export async function getProject(person: Person, slug: string): Promise<ProjectPage | null> {
   if (!inHub(person)) return null
-  const enrolled = await inCommunity(person)
   const row = await prisma.group.findFirst({
-    where: { slug, ...ONLY_PROJECTS, AND: [visibleTo(person, enrolled)] },
+    where: { slug, ...ONLY_PROJECTS, AND: [visibleTo(person)] },
     select: pageFields(person),
   })
-  return row ? pageOf(person, row, enrolled) : null
+  return row ? pageOf(person, row) : null
 }
 
-async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<ProjectPage> {
+async function pageOf(person: Person, row: PageRow): Promise<ProjectPage> {
   const { memberships, requests, steps, tasks, team, managers: _managers, ...rest } = row
   const { leadId, creatorId, teamId: _teamId, template, instructions, ...page } = rest
   const { discordChannelId: _channel, discordRoleId: _role, ...shownPage } = page
@@ -396,7 +376,7 @@ async function pageOf(person: Person, row: PageRow, enrolled: boolean): Promise<
   // since 2026-11-29; that morning making one ended its memberships, and before, whoever was in
   // it, its creator among them, kept a membership without part in it), and its page is read,
   // not joined.
-  const status = template ? null : statusIn(row, memberships, enrolled)
+  const status = template ? null : statusIn(row, memberships)
   const membership = status === 'rejected' ? null : status
   const isMember = membership === 'member'
   const manages = canManage(person, row)
@@ -556,9 +536,7 @@ export async function listTemplates(person: Person): Promise<Template[]> {
 
 /**
  * Rules 5 and 7: the quests nobody joins, for admins: Get started, which everyone in the hub
- * is in, then the quest that comes with a local community. No list of Projects has the
- * second for whoever is in no community, so "Advanced" leads to their Manage. Null for
- * anybody else.
+ * is in, and which "Advanced" leads to the Manage of. Null for anybody else.
  */
 export async function listEnrolling(person: Person) {
   if (!isAdmin(person)) return null
@@ -568,6 +546,63 @@ export async function listEnrolling(person: Person) {
     select: { slug: true, name: true, enrolls: true },
   })
   return quests.flatMap(({ enrolls, ...quest }) => (enrolls ? [{ ...quest, enrolls }] : []))
+}
+
+/** Rule 67: a template that admins may pick for new local communities, as Advanced lists it. */
+export type CircleTemplate = {
+  slug: string
+  name: string
+  kind: (typeof PROJECTS)[number]
+  /** Every local community created from now on gets a project made from it. */
+  picked: boolean
+}
+
+/** Rule 67: what a new local community gets a project of: a template that shows to everyone. */
+const FOR_CIRCLES = { ...ONLY_PROJECTS, template: true, ...SHOWN } satisfies Prisma.GroupWhereInput
+
+/**
+ * Rule 67: the templates that show to everyone, by name, each with whether every new local
+ * community gets a project made from it: what Advanced offers admins to pick. A hidden one is
+ * not among them. Null for anybody but an admin.
+ */
+export async function listCircleTemplates(person: Person): Promise<CircleTemplate[] | null> {
+  if (!isAdmin(person)) return null
+  const rows = await prisma.group.findMany({
+    where: FOR_CIRCLES,
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    select: { slug: true, name: true, kind: true, forNewCircles: true },
+  })
+  return rows.map(({ kind, forNewCircles, ...row }) => ({
+    ...row,
+    kind: kind as CircleTemplate['kind'],
+    picked: forNewCircles,
+  }))
+}
+
+/**
+ * Rule 67: an admin picks, by address, the templates that every new local community gets a
+ * project of (`true`) and those it gets none of any more (`false`): those of Advanced's form
+ * that its user changed (lib/manage.ts, `changed`), so that a form that stood open takes back
+ * nothing another admin picked since. A template that does not show to everyone is picked by
+ * nobody. False, changing nothing, for anybody but an admin.
+ */
+export async function pickCircleTemplates(
+  person: Person,
+  picks: Partial<Record<string, boolean>>,
+): Promise<boolean> {
+  if (!isAdmin(person)) return false
+  const slugs = (picked: boolean) => Object.keys(picks).filter((slug) => picks[slug] === picked)
+  await prisma.$transaction([
+    prisma.group.updateMany({
+      where: { ...FOR_CIRCLES, slug: { in: slugs(true) } },
+      data: { forNewCircles: true },
+    }),
+    prisma.group.updateMany({
+      where: { slug: { in: slugs(false) } },
+      data: { forNewCircles: false },
+    }),
+  ])
+  return true
 }
 
 export type NewProject = {
@@ -580,9 +615,6 @@ export type NewProject = {
   template: string | null
   team: string | null
 }
-
-// What a step carries over from a template: all of it but whose it is and who has done it.
-const copied = ({ id: _id, groupId: _group, ...step }: StepRow) => step
 
 /** Rule 33: the teams the person creates a project of: those they are a member of and see. */
 const ownTeams = (person: Person) =>
@@ -633,22 +665,7 @@ export async function createProject(
           template: true,
           AND: [visibleTo(person)],
         },
-        select: {
-          kind: true,
-          commitment: true,
-          resources: true,
-          steps: { orderBy: stepOrder },
-          tasks: {
-            orderBy: taskOrder,
-            select: {
-              position: true,
-              title: true,
-              body: true,
-              several: true,
-              steps: { orderBy: taskStepOrder, select: { position: true, title: true } },
-            },
-          },
-        },
+        select: COPIED,
       })
     : null
   const team = project.team
@@ -665,22 +682,14 @@ export async function createProject(
   return createAtFreeAddress(kind, name, (slug) =>
     prisma.group.create({
       data: {
+        ...(template ? copyOf(template) : {}),
         kind,
         name,
         slug,
         description: project.description,
-        commitment: template?.commitment,
-        resources: template?.resources,
         creatorId: person.id,
         teamId: team?.id,
         memberships: { create: { userId: person.id, status: 'member' } },
-        steps: { create: template?.steps.map(copied) },
-        tasks: {
-          create: template?.tasks.map(({ steps, ...task }) => ({
-            ...task,
-            steps: { create: steps },
-          })),
-        },
         requests:
           project.list && !team ? { create: { kind: 'listing', senderId: person.id } } : undefined,
       },

@@ -988,19 +988,10 @@ describe('rule 13: the admins decide the applications to lead a local group in t
 })
 
 describe('rule 5: admins find what no list has', () => {
-  it('gives an admin the quests nobody joins, Get started first, and nobody else', async () => {
-    await createGroup({
-      kind: 'quest',
-      byApplication: false,
-      listed: false,
-      enrolls: 'communities',
-      slug: 'local-organizing',
-      name: 'Getting started with local organizing',
-    })
+  it('gives an admin the quest nobody joins, Get started, and nobody else', async () => {
     await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone', slug: 'start' })
     expect((await listEnrolling(admin))?.map(({ slug, enrolls }) => [slug, enrolls])).toEqual([
       ['start', 'everyone'],
-      ['local-organizing', 'communities'],
     ])
     for (const person of [lead, creator, founder]) {
       expect(await listEnrolling(person)).toBeNull()

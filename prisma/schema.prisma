@@ -56,12 +56,12 @@ enum GroupKind {
   @@map("group_kind")
 }
 
-/// A quest nobody joins: who is in it, without a membership (Spec 12).
+/// A quest nobody joins: who is in it, without a membership (Spec 12). Until 2026-12-04 also
+/// `communities`, the quest that came with a local community, which the migration
+/// `circle_templates` made a hidden template (rule 67).
 enum Enrolls {
   /// Everyone in the hub: Get started.
   everyone
-  /// Everyone in a local community: the quest that comes with one.
-  communities
 
   @@map("enrolls")
 }
@@ -363,16 +363,20 @@ model Group {
 
   /// A project among the national projects everyone browses (Spec 14.3). A team's project is
   /// never listed, and it means nothing for a team or the vacancy.
-  listed       Boolean @default(false)
+  listed        Boolean @default(false)
   /// A listed project's place among the recommended ones; none: not recommended.
-  recommended  Int?
+  recommended   Int?
   /// A project that "Create from template" copies; it stands in no list (Spec 14.4).
-  template     Boolean @default(false)
+  template      Boolean @default(false)
   /// One line: what a template is for, on its card in Resources; a copy does not get it, as it
   /// gets the description. Since 2026-11-28.
-  templateLine String  @default("") @map("template_line")
+  templateLine  String  @default("") @map("template_line")
+  /// Of a template that shows to everyone: every local circle created since gets a project of
+  /// its own made from it (rule 67; since 2026-12-04). Admins tick it on Advanced; hiding the
+  /// template, or making it no template, unticks it.
+  forNewCircles Boolean @default(false) @map("for_new_circles")
   /// How a project ended; none while it runs.
-  ended        Ending?
+  ended         Ending?
 
   /// Left out of every list and page for whoever does not manage it, until it is ready.
   hidden  Boolean   @default(false)
@@ -446,29 +450,29 @@ model Step {
 /// A collab's task: a title, its how-to, whose it is, done or not (Spec 12, 14.1); since
 /// 2026-11-28 also its due date and its steps; since 2026-12-04 any number of people.
 model Task {
-  id           String       @id @default(uuid())
-  groupId      String       @map("group_id")
-  group        Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  position     Int
-  title        String
+  id       String       @id @default(uuid())
+  groupId  String       @map("group_id")
+  group    Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  position Int
+  title    String
   /// The how-to, on the task's own page: markdown, like a step's.
-  body         String       @default("")
+  body     String       @default("")
   /// Whose it is: its people (`TaskPerson`); none: unclaimed, for a member to claim.
-  people       TaskPerson[]
+  people   TaskPerson[]
   /// Several people can claim it, which whoever manages the project ticks: members claim it
   /// while it has nobody, or, ticked, while they are not among its people. Since 2026-12-04,
   /// before which a task was one person's (for some hours that day, a number of people needed).
-  several      Boolean      @default(false)
-  done         Boolean      @default(false)
+  several  Boolean      @default(false)
+  done     Boolean      @default(false)
   /// Where its result is: what whoever marked it done wrote (a link, a short note), markdown;
   /// empty: nothing written. Since 2026-11-28.
-  result       String       @default("")
+  result   String       @default("")
   /// The day it is due (lib/days.ts), which whoever manages the project sets; none: no day.
   /// Nothing is sent for it. Since 2026-11-28.
-  due          DateTime?    @db.Date
-  steps        TaskStep[]
+  due      DateTime?    @db.Date
+  steps    TaskStep[]
   /// Its discussion, a thread in its project's channel, and the hub's lines that it was done.
-  messages     Message[]
+  messages Message[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 

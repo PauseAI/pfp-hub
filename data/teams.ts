@@ -8,7 +8,7 @@ import { nameTooLong } from '@/lib/text'
 import { milesBetween, nearestZip } from '@/lib/zip'
 import { CARRIES } from './discord'
 import { countWaiting, HOLDS, roleOrder } from './groups'
-import { createAtFreeAddress } from './manage'
+import { createAtFreeAddress, startCircleProjects } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { byName, namesFor } from './profiles'
@@ -388,9 +388,10 @@ export type NewGroup = Prisma.GroupGetPayload<{ select: typeof NEW_GROUP }>
  * as they picked it or else theirs, at the ZIP code nearest
  * the town's point (lib/places.ts, `pointOfTown`; since 2026-11-29), and at their own ZIP code
  * where the Census has no place of that name in that state, a borough say (Spec 14.8; before
- * 2026-11-29 always at theirs). They are its creator and a member. One of the same name by the
- * same person within the last minute is the same form sent twice: that one is returned, as not
- * `created`. Null, creating nothing, for whoever is not in the hub or is in a local team, and
+ * 2026-11-29 always at theirs). They are its creator and a member, and of the projects it
+ * gets of the templates admins picked for new ones (`startCircleProjects`, rule 67). One of the
+ * same name by the same person within the last minute is the same form sent twice: that one is
+ * returned, as not `created`. Null, creating nothing, for whoever is not in the hub or is in a local team, and
  * for a town whose name would be longer than a name may be (`NAME_MAX` of lib/text.ts). The
  * action then tells every admin of a new one (Spec 19); it gets no Discord role or channel
  * (Spec 17.3).
@@ -436,6 +437,7 @@ export async function createCommunity(
       select: NEW_GROUP,
     }),
   )
+  await startCircleProjects(created.id, person.id)
   return { ...created, created: true }
 }
 
