@@ -25,6 +25,8 @@ export interface Theme {
   text: string
   /** Secondary text, e.g. blurbs and footers. */
   muted: string
+  /** The line below the title: on White red, for more of its red beside the navy title (README, Materials). */
+  subtitle: string
   /** Fill colour for the button and rules. */
   accent: string
   /** Text colour to use on top of `accent`. */
@@ -49,7 +51,7 @@ export interface Theme {
    * Darker small-text colours for when a photo sits behind the text. A tinted photo is darker and busier than the
    * plain style colour, so colours that pass on `bg` alone can fail over it (measured by the contrast check).
    */
-  onPhoto?: { muted?: string; accentText?: string; date?: string }
+  onPhoto?: { muted?: string; accentText?: string; date?: string; subtitle?: string }
 }
 
 // The website's and the hub's colours (peopleforapause.org; app/globals.css). Navy and red in about equal parts,
@@ -72,13 +74,14 @@ export const THEMES: Theme[] = [
     text: NAVY,
     bar: RED,
     muted: MUTED,
+    subtitle: RED,
     accent: RED,
     onAccent: PAPER,
     accentText: RED,
     date: RED,
     wordmark: { first: NAVY, second: RED },
     // Red reads on plain white only, so small text and the date turn to navy over a photo.
-    onPhoto: { muted: MUTED_ON_PHOTO, accentText: NAVY, date: NAVY },
+    onPhoto: { muted: MUTED_ON_PHOTO, accentText: NAVY, date: NAVY, subtitle: NAVY },
   },
   {
     id: 'navy',
@@ -86,6 +89,7 @@ export const THEMES: Theme[] = [
     bg: NAVY,
     text: PAPER,
     muted: '#d3dbf0',
+    subtitle: '#d3dbf0',
     accent: RED,
     onAccent: PAPER,
     accentText: RED_LIGHT,

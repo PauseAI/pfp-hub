@@ -17,8 +17,9 @@ describe.each(THEMES)('theme $id', (theme) => {
     expect(contrastRatio(theme.muted, theme.bg)).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('has AA contrast for accent text on the background', () => {
+  it('has AA contrast for accent text and the line below the title on the background', () => {
     expect(contrastRatio(theme.accentText, theme.bg)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(theme.subtitle, theme.bg)).toBeGreaterThanOrEqual(4.5)
   })
 
   it('has AA contrast for text inside the button', () => {
@@ -88,8 +89,10 @@ describe('on-photo text colours', () => {
       const behind = blendWithBlack(theme.bg, 0.25)
       const muted = theme.onPhoto?.muted ?? theme.muted
       const accent = theme.onPhoto?.accentText ?? theme.accentText
+      const subtitle = theme.onPhoto?.subtitle ?? theme.subtitle
       expect(contrastRatio(muted, behind)).toBeGreaterThanOrEqual(4.5)
       expect(contrastRatio(accent, behind)).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(subtitle, behind)).toBeGreaterThanOrEqual(4.5)
     },
   )
 })
