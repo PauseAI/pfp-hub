@@ -144,12 +144,18 @@ function aspectOf(d: Drawable): number {
 }
 
 /** The small-text colours to use: the style's own, or its darker on-photo ones when a photo is behind the text. */
-function smallTextColours(a: DrawArgs): { muted: string; accentText: string; date: string } {
+function smallTextColours(a: DrawArgs): {
+  muted: string
+  accentText: string
+  date: string
+  subtitle: string
+} {
   const onPhoto = a.photo ? a.theme.onPhoto : undefined
   return {
     muted: onPhoto?.muted ?? a.theme.muted,
     accentText: onPhoto?.accentText ?? a.theme.accentText,
     date: onPhoto?.date ?? a.theme.date,
+    subtitle: onPhoto?.subtitle ?? a.theme.subtitle,
   }
 }
 
@@ -975,7 +981,7 @@ const announcement: Template = {
     y += headline.height
     if (subFit) {
       y += 22 * g.u
-      ctx.fillStyle = smallTextColours(a).muted
+      ctx.fillStyle = smallTextColours(a).subtitle
       setFont(ctx, 400, subFit.fontSize, SERIF)
       drawLines(a, subFit.lines, g.left, y, subFit.lineHeightPx)
     }
@@ -1324,7 +1330,7 @@ export const BACK: Template = {
     y += headline.height
     if (subFit) {
       y += 26 * g.u
-      ctx.fillStyle = smallTextColours(b).muted
+      ctx.fillStyle = smallTextColours(b).subtitle
       setFont(ctx, 400, subFit.fontSize, SERIF)
       drawLines(b, subFit.lines, g.left, y, subFit.lineHeightPx)
     }
