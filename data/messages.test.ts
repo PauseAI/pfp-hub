@@ -291,7 +291,6 @@ describe('rule 56: a team and a project have a channel, for whoever is in it or 
       await createGroup({ kind: 'collab', template: true, creatorId: admin.id }),
       await createGroup({ kind: 'vacancy' }),
       await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone' }),
-      await createGroup({ kind: 'quest', byApplication: false, enrolls: 'communities' }),
     ]
     for (const group of without) {
       // Not for an admin, who manages everything, nor for somebody with a row in it.

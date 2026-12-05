@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGroup, createMembership, createPerson, given, peopleOf } from '@/test/factories'
 import { hubToday } from '@/lib/days'
-import { inCommunity, listGroups } from './groups'
+import { added } from '@/lib/manage'
+import { listGroups } from './groups'
 import { takeOut } from './hub'
-import { getManaged, updateContent, updateSettings } from './manage'
+import { addGroup, getManaged, updateContent, updateSettings } from './manage'
 import {
   applyTo,
   decide,
@@ -24,10 +25,12 @@ import {
   endProject,
   getProject,
   giveTaskBack,
+  listCircleTemplates,
   listOwnTeams,
   listProjects,
   listTeamProjects,
   listTemplates,
+  pickCircleTemplates,
   projectEmailsOf,
   requestListing,
   setProjectEmails,
@@ -36,6 +39,7 @@ import {
   tickTaskStep,
   type NewProject,
 } from './projects'
+import { createCommunity } from './teams'
 
 // One test per rule of projects (data/rules.ts, 29 to 38; the project ",create hub v2", Spec
 // 12 and 14, P 14 to 16), on a small world: a collab its creator made, which is not listed; a
@@ -502,51 +506,6 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
     await prisma.group.update({ where: { id: quest.id }, data: { template: true } })
     expect(await setStepDone(creator, step.id, true)).toBeNull()
     expect(await getProject(admin, 'meet')).toMatchObject({ membership: null })
-  })
-
-  it('has whoever is in a local community in the quest that comes with one, once it has steps', async () => {
-    const local = await createGroup({
-      kind: 'quest',
-      byApplication: false,
-      listed: false,
-      enrolls: 'communities',
-      slug: 'local-organizing',
-    })
-    const community = await createGroup({
-      kind: 'local_community',
-      byApplication: false,
-      slug: 'asheville',
-    })
-    await createMembership(creator.id, community.id, 'member')
-    expect(await inCommunity(creator)).toBe(true)
-    expect(await inCommunity(stranger)).toBe(false)
-    // Without steps it shows to nobody but admins, who give it some.
-    expect(await getProject(creator, 'local-organizing')).toBeNull()
-    expect(await getProject(admin, 'local-organizing')).toMatchObject({ membership: null })
-    const step = await prisma.step.create({
-      data: { groupId: local.id, position: 1, title: 'Read the guide' },
-    })
-    expect(await getProject(creator, 'local-organizing')).toMatchObject({
-      membership: 'member',
-      way: null,
-      leave: null,
-    })
-    expect(slugs((await listProjects(creator)).yours)).toEqual(['local-organizing', 'a-talk'])
-    expect(await setStepDone(creator, step.id, true)).toMatchObject({ number: 1 })
-    // It stands first on the page of their community (P 19), and on no other team's.
-    await createGroup({ kind: 'collab', listed: false, teamId: community.id, slug: 'a-table' })
-    expect(slugs(await listTeamProjects(creator, 'asheville'))).toEqual([
-      'local-organizing',
-      'a-table',
-    ])
-    expect(slugs(await listTeamProjects(stranger, 'asheville'))).toEqual(['a-table'])
-    expect(slugs(await listTeamProjects(creator, 'comms'))).toEqual(['newsletter'])
-    // Nobody else sees it, joins it or marks its steps.
-    expect(await getProject(stranger, 'local-organizing')).toBeNull()
-    expect(slugs((await listProjects(stranger)).yours)).toEqual([])
-    expect(await setStepDone(stranger, step.id, true)).toBeNull()
-    expect(await joinOpen(stranger, 'local-organizing')).toBeNull()
-    expect(await prisma.stepProgress.count()).toBe(1)
   })
 })
 
@@ -1315,5 +1274,183 @@ describe('rule 65: a project created as a team’s is emailed once to the team�
     expect((await prisma.user.findUniqueOrThrow({ where: { id: outside.id } })).projectEmails).toBe(
       true,
     )
+  })
+})
+
+describe('rule 67: every new local circle gets a project of each template that admins picked (since 2026-12-04)', () => {
+  let starter: { id: string; slug: string }, table: { id: string; slug: string }
+  const picked = async () =>
+    (await prisma.group.findMany({ where: { forNewCircles: true }, orderBy: { slug: 'asc' } })).map(
+      ({ slug }) => slug,
+    )
+
+  beforeEach(async () => {
+    // A quest with its steps and a collab with a task that has steps: what the copies take.
+    starter = await createGroup({
+      kind: 'quest',
+      byApplication: false,
+      listed: false,
+      template: true,
+      name: 'Getting started with local organizing',
+      slug: 'starter',
+      description: 'What a new circle does first.',
+      commitment: 'About an hour',
+      resources: 'The guide',
+      templateLine: 'For a new circle',
+      steps: {
+        create: [
+          { position: 1, title: 'Read the guide', body: 'How' },
+          { position: 2, title: 'Start a chat' },
+        ],
+      },
+    })
+    table = await createGroup({
+      kind: 'collab',
+      byApplication: false,
+      listed: false,
+      template: true,
+      name: 'A table',
+      slug: 'table',
+      tasks: {
+        create: {
+          position: 1,
+          title: 'Ask for a spot',
+          several: true,
+          steps: { create: [{ position: 1, title: 'Call the market' }] },
+        },
+      },
+    })
+  })
+
+  it('lets admins alone pick of the templates that show to everyone, and unpicks one hidden or made none', async () => {
+    await createGroup({ kind: 'collab', template: true, hidden: true, slug: 'hidden-template' })
+    expect(await listCircleTemplates(admin)).toEqual([
+      { slug: 'table', name: 'A table', kind: 'collab', picked: false },
+      {
+        slug: 'starter',
+        name: 'Getting started with local organizing',
+        kind: 'quest',
+        picked: false,
+      },
+    ])
+    for (const person of [creator, teamLead, stranger]) {
+      expect(await listCircleTemplates(person)).toBeNull()
+      expect(await pickCircleTemplates(person, { starter: true })).toBe(false)
+    }
+    expect(await picked()).toEqual([])
+    // A hidden template, a project and what does not exist are picked by nobody.
+    const picks = { starter: true, 'hidden-template': true, 'a-talk': true, gone: true }
+    expect(await pickCircleTemplates(admin, picks)).toBe(true)
+    expect(await picked()).toEqual(['starter'])
+    expect((await listCircleTemplates(admin))?.map((one) => one.picked)).toEqual([false, true])
+    // Only what the form changed: unpicking one leaves the other.
+    expect(await pickCircleTemplates(admin, { table: true })).toBe(true)
+    expect(await pickCircleTemplates(admin, { starter: false })).toBe(true)
+    expect(await picked()).toEqual(['table'])
+    // Hidden, or made no template, it is unpicked, and stays so when it shows again.
+    await updateSettings(admin, table.id, { hidden: true })
+    expect(await picked()).toEqual([])
+    await updateSettings(admin, table.id, { hidden: false })
+    expect(await picked()).toEqual([])
+    await pickCircleTemplates(admin, { table: true })
+    await updateSettings(admin, table.id, { template: false })
+    expect(await picked()).toEqual([])
+    // Changing anything else of it keeps it picked.
+    await pickCircleTemplates(admin, { starter: true })
+    await updateSettings(admin, starter.id, { templateLine: 'Other' })
+    expect(await picked()).toEqual(['starter'])
+  })
+
+  it('gives a circle created after it a project of each, its creator’s, and the circles before nothing', async () => {
+    const before = await createCommunity(creator, { town: 'Boise', description: '' })
+    await pickCircleTemplates(admin, { starter: true, table: true })
+    // A template that is hidden after it was picked is no longer picked; one picked before it
+    // was hidden, as no page lets anybody pick it, is copied by nobody either.
+    const hidden = await createGroup({ kind: 'collab', template: true, slug: 'hidden-picked' })
+    await prisma.group.update({
+      where: { id: hidden.id },
+      data: { forNewCircles: true, hidden: true },
+    })
+    const circle = (await createCommunity(inTeam, { town: 'Tulsa', description: '' }))!
+    expect(circle.created).toBe(true)
+    expect(await listTeamProjects(inTeam, 'boise')).toEqual([])
+    expect(before && (await listTeamProjects(creator, before.slug))).toEqual([])
+    const made = await listTeamProjects(inTeam, circle.slug)
+    expect(made.map(({ name, kind, membership }) => [name, kind, membership])).toEqual([
+      ['A table', 'collab', 'member'],
+      ['Getting started with local organizing', 'quest', 'member'],
+    ])
+    const copy = await prisma.group.findFirstOrThrow({
+      where: { teamId: circle.id, kind: 'quest' },
+      include: { steps: { orderBy: { position: 'asc' } }, memberships: true },
+    })
+    expect(copy).toMatchObject({
+      name: 'Getting started with local organizing',
+      description: 'What a new circle does first.',
+      commitment: 'About an hour',
+      resources: 'The guide',
+      templateLine: '',
+      creatorId: inTeam.id,
+      template: false,
+      forNewCircles: false,
+      listed: false,
+      byApplication: false,
+      hidden: false,
+      teamEmailed: false,
+    })
+    expect(copy.steps.map(({ title, body }) => [title, body])).toEqual([
+      ['Read the guide', 'How'],
+      ['Start a chat', ''],
+    ])
+    expect(copy.memberships.map(({ userId, status }) => [userId, status])).toEqual([
+      [inTeam.id, 'member'],
+    ])
+    const tasks = await prisma.task.findMany({
+      where: { group: { teamId: circle.id, kind: 'collab' } },
+      include: { steps: true, people: true },
+    })
+    expect(tasks).toMatchObject([
+      {
+        title: 'Ask for a spot',
+        several: true,
+        done: false,
+        people: [],
+        steps: [{ title: 'Call the market', done: false }],
+      },
+    ])
+    // Its creator has them among their projects; whoever joins the circle joins them with a click.
+    expect(slugs((await listProjects(inTeam)).yours)).toEqual(expect.arrayContaining(slugs(made)))
+    expect(await createMembership(stranger.id, circle.id, 'member')).toBeTruthy()
+    expect(slugs((await listProjects(stranger)).yours)).toEqual([])
+    expect(await getProject(stranger, copy.slug)).toMatchObject({ membership: null, way: 'join' })
+    expect(await joinOpen(stranger, copy.slug)).not.toBeNull()
+    // The same form sent twice makes nothing again.
+    expect(await createCommunity(inTeam, { town: 'Tulsa', description: '' })).toMatchObject({
+      created: false,
+    })
+    expect(await prisma.group.count({ where: { teamId: circle.id } })).toBe(2)
+  })
+
+  it('gives a circle an admin adds the same projects, with nobody in them, and a local group none', async () => {
+    await pickCircleTemplates(admin, { starter: true })
+    const content = { name: 'Asheville circle', description: '' }
+    const circle = (await addGroup(admin, added('local_group'), content))!
+    expect(circle.kind).toBe('local_community')
+    const copies = await prisma.group.findMany({
+      where: { teamId: circle.id },
+      include: { memberships: true },
+    })
+    expect(copies).toMatchObject([
+      { name: 'Getting started with local organizing', creatorId: null, memberships: [] },
+    ])
+    const named = { leadEmail: teamLead.email, hidden: false }
+    const group = (await addGroup(
+      admin,
+      added('local_group'),
+      { ...content, name: 'Ithaca' },
+      named,
+    ))!
+    expect(group.kind).toBe('local_group')
+    expect(await prisma.group.count({ where: { teamId: group.id } })).toBe(0)
   })
 })

@@ -196,9 +196,8 @@ import type { Person } from './people'
  *     making one ended every membership of it, its creator's too, and its applications; from
  *     2026-11-28 on, whoever was in it kept a membership without part in it), and nobody
  *     takes, gives back or marks one of its tasks or steps (since 2026-11-28). Its creator
- *     manages it still (29). The quest that comes with a local
- *     community shows to whoever is in one, once it has steps: they are in it as everyone is
- *     in Get started (7), and nobody else sees it.
+ *     manages it still (29). Until 2026-12-04 a quest came with every local community, which
+ *     showed to whoever was in one once it had steps: it is a template since (67).
  * 31. Whoever opens a project reads all of it: its steps and its tasks, each with its how-to,
  *     whose each task is (since 2026-12-04, any number of people), its steps, ticked or
  *     not, and the day it is due (since 2026-11-28),
@@ -492,6 +491,20 @@ import type { Person } from './people'
  *     older: whoever has signed up as one sends the application, whoever is in the hub on that
  *     page. Admins alone read who has signed which version, as whom and when, and who has not.
  *
+ * The projects a new local circle gets (data/manage.ts, data/projects.ts; since 2026-12-04,
+ * Simon's word in the vault's item "give every new local circle a starter project on local
+ * organizing"), tested in projects.test.ts:
+ *
+ * 67. Admins alone pick, on Advanced, the templates that every new local community gets, of
+ *     those that show to everyone (30): a hidden one they do not pick, and hiding one, or
+ *     making it no template, takes it out. A local community created after that gets a
+ *     project of its own made from each, as "Create team project" makes one from it (33): its
+ *     name and description, kind, time, resources and steps or tasks, the community's project,
+ *     unlisted, which its members join with one click (32). Whoever created the community is
+ *     its creator and a member; one that an admin added, which nobody is in (11), gets them
+ *     without a creator and with nobody in them. Nobody is emailed of them (65). The
+ *     communities that were there before get nothing.
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).
@@ -636,33 +649,14 @@ export const LEAVABLE = {
 export const FOR_EVERYONE = { enrolls: 'everyone' } satisfies Prisma.GroupWhereInput
 
 /**
- * Rule 30: the quest that comes with a local community, as whoever is in one sees it: once it
- * has steps (the project ",create hub v2", Spec 13.5).
- */
-export const FOR_COMMUNITIES = {
-  enrolls: 'communities',
-  hidden: false,
-  steps: { some: {} },
-} satisfies Prisma.GroupWhereInput
-
-/** Rule 30: being in a local community, as a filter on a person's memberships. */
-export const IN_COMMUNITY = {
-  status: 'member',
-  group: { kind: 'local_community' },
-} satisfies Prisma.MembershipWhereInput
-
-/**
- * Rules 2, 7 and 30: the person's own status in a group, from their membership, if any: in
- * Get started everyone is a member, and in the quest that comes with a local community
- * whoever is in one (`inCommunity`: data/groups.ts).
+ * Rules 2 and 7: the person's own status in a group, from their membership, if any: in Get
+ * started everyone is a member.
  */
 export function statusIn(
   group: Pick<Joining, 'enrolls'>,
   own: { status: MembershipStatus }[],
-  inCommunity = false,
 ): MembershipStatus | null {
   if (group.enrolls === 'everyone') return 'member'
-  if (group.enrolls === 'communities') return inCommunity ? 'member' : null
   return own[0]?.status ?? null
 }
 
@@ -730,19 +724,14 @@ export function editedBy(person: Person): Prisma.GroupWhereInput {
 }
 
 /**
- * Rules 14, 22 and 30: the groups the person may see at all: every one they manage; those
- * that are not hidden, a template too (since 2026-11-28); and of the quests nobody joins Get
- * started, and for whoever is in a local community (`inCommunity`) the quest that comes with
- * one. None for whoever is not in the hub.
+ * Rules 14, 22 and 30: the groups the person may see at all: every one they manage, and those
+ * that are not hidden, a template too (since 2026-11-28), Get started among them. None for
+ * whoever is not in the hub.
  */
-export function visibleTo(person: Person, inCommunity = false): Prisma.GroupWhereInput {
+export function visibleTo(person: Person): Prisma.GroupWhereInput {
   if (!inHub(person)) return NOTHING
   if (person.isAdmin) return {}
-  const open = {
-    ...SHOWN,
-    OR: [{ enrolls: null }, FOR_EVERYONE],
-  } satisfies Prisma.GroupWhereInput
-  return { OR: [open, managedBy(person), ...(inCommunity ? [FOR_COMMUNITIES] : [])] }
+  return { OR: [SHOWN, managedBy(person)] }
 }
 
 /** Rule 32: the groups the person may get into, as far as a team decides it. */

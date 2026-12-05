@@ -1,10 +1,13 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Crumb } from '@/components/crumb'
+import { Marks } from '@/components/form'
+import { KIND } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
-import { Block, button, ManageRow, ManageRows, PageHead } from '@/components/ui'
-import { listEnrolling } from '@/data/projects'
+import { Block, button, Empty, ManageRow, ManageRows, PageHead } from '@/components/ui'
+import { listCircleTemplates, listEnrolling } from '@/data/projects'
 import { requireInHub } from '@/lib/session'
+import { saveCircleTemplates } from './actions'
 
 // "Advanced" (the project ",create hub v2", Spec 18; "Add to the hub" until 2026-12-04, when the
 // announcements moved beside the title of Projects: the vault's task "make Advanced replace Add
@@ -14,20 +17,23 @@ import { requireInHub } from '@/lib/session'
 // not added here: "New national team" and "New local group" beside the title of Teams open its
 // form (app/teams/new/page.tsx). Nor is a project: an admin creates one like anyone, with
 // "Create a project", and lists it, recommends it or makes it a template in its Manage. Below
-// stand the quests nobody joins (Spec 12), Get started and the quest that comes with a local
-// community, which no list of Projects has for an admin, each with the way to its Manage. The
-// templates stand on Resources since 2026-11-28 (the project ",get protest project template
-// live on the hub", Spec 14), and "Create a template" below them since 2026-11-29.
+// stands the quest nobody joins (Spec 12), Get started, which no list of Projects has for an
+// admin, with the way to its Manage (until 2026-12-04 also the quest that came with a local
+// community, a template since). The templates stand on Resources since 2026-11-28 (the project
+// ",get protest project template live on the hub", Spec 14), and "Create a template" below
+// them since 2026-11-29; at the foot here, those that show to everyone, to pick the ones that
+// every new local circle gets a project of (rule 67; since 2026-12-04, Simon's word in the
+// vault's item "give every new local circle a starter project on local organizing", which asks
+// for this section and its title): one form, whose Save changes the boxes that were changed.
 
-const ENROLLS = {
-  everyone: 'everyone in the hub',
-  communities: 'everyone in a local circle',
-}
+const ENROLLS = { everyone: 'everyone in the hub' }
 
-export default async function AdvancedPage() {
+export default async function AdvancedPage({ searchParams }: PageProps<'/advanced'>) {
   const person = await requireInHub()
   if (!person.isAdmin) notFound()
   const enrolling = await listEnrolling(person)
+  const templates = (await listCircleTemplates(person)) ?? []
+  const saved = (await searchParams).saved === '1'
 
   return (
     <HubFrame person={person}>
@@ -56,6 +62,46 @@ export default async function AdvancedPage() {
           </ManageRows>
         </Block>
       )}
+      <Block title="Default templates for new local circles" testId="circle-templates">
+        {saved && (
+          <p role="status" className="mb-4 font-bold" data-testid="circle-templates-saved">
+            Saved.
+          </p>
+        )}
+        {templates.length > 0 ? (
+          <form action={saveCircleTemplates} className="flex flex-col items-start gap-4">
+            <Marks of={Object.fromEntries(templates.map(({ slug, picked }) => [slug, picked]))} />
+            <ul className="panel w-full">
+              {templates.map((template) => (
+                <li
+                  key={template.slug}
+                  className="border-line px-4 py-2.5 not-first:border-t"
+                  data-testid="circle-template"
+                >
+                  <label className="flex cursor-pointer items-center gap-3">
+                    <input
+                      type="checkbox"
+                      name={`pick.${template.slug}`}
+                      defaultChecked={template.picked}
+                      className="size-5 flex-none accent-ink"
+                      data-testid="circle-template-box"
+                    />
+                    <span>
+                      <span className="font-bold">{template.name}</span>{' '}
+                      <span className="text-[15px] text-muted">· {KIND[template.kind]}</span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <button type="submit" className={button.ink} data-testid="save-circle-templates">
+              Save
+            </button>
+          </form>
+        ) : (
+          <Empty testId="no-circle-templates">No template shows to everyone.</Empty>
+        )}
+      </Block>
     </HubFrame>
   )
 }

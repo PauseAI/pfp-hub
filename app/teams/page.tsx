@@ -24,9 +24,9 @@ import { requireInHub } from '@/lib/session'
 // circle" as the main button (also for whoever has no ZIP code, of whom none is within 50
 // miles); the national teams you have no part in; at the foot, applying to lead a local group.
 // No team stands twice. For whoever is in no local team they are "Get started with local
-// organizing", first on the page (P 18): joining or creating one is the first step, and the
-// quest that comes with a local circle goes on from there. Whoever is in one creates no
-// second. Beside the title, for admins, "New national team" and "New local group", the forms
+// organizing", first on the page (P 18): joining or creating one is the first step, and a new
+// circle's projects, made from the templates admins picked (rule 67), go on from there. Whoever
+// is in one creates no second. Beside the title, for admins, "New national team" and "New local group", the forms
 // that add one anywhere, a local group with its lead or a local circle without one
 // (since 2026-11-30; before, "Add to the hub" on Projects had them). The words are those of
 // 2026-12-01 (Simon, the vault's item `local group naming, and forming vs established groups`):

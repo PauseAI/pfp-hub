@@ -132,9 +132,10 @@ async function main() {
     Number(sql('select count(*) from _prisma_migrations where finished_at is not null')) >= 1,
   )
   check(
-    'and left one group in an empty hub: the quest that comes with a local community, without steps',
-    sql('select kind, enrolls, listed, (select count(*) from steps) from groups') ===
-      'quest|communities|f|0',
+    'and left one group in an empty hub: the hidden template that new local circles may get, without steps',
+    sql(
+      'select kind, enrolls, template, hidden, for_new_circles, listed, (select count(*) from steps) from groups',
+    ) === 'quest||t|t|f|f|0',
   )
 
   console.log('The backup job dumps the database')

@@ -220,7 +220,7 @@ describe('the seed', () => {
     expect(open[0].groupId).not.toBeNull()
   })
 
-  it('has every kind of group, the two quests nobody joins, and what is not in any list', async () => {
+  it('has every kind of group, the quest nobody joins, and what is not in any list', async () => {
     await seed()
     const kinds = await prisma.group.groupBy({ by: ['kind'], _count: true })
     expect(kinds.map((one) => one.kind).sort()).toEqual([
@@ -231,11 +231,11 @@ describe('the seed', () => {
       'quest',
       'vacancy',
     ])
-    for (const enrolls of ['everyone', 'communities'] as const) {
-      expect(await prisma.group.count({ where: { enrolls } })).toBe(1)
-    }
+    expect(await prisma.group.count({ where: { enrolls: 'everyone' } })).toBe(1)
     expect(await prisma.membership.count({ where: { group: { enrolls: { not: null } } } })).toBe(0)
-    expect(await prisma.group.count({ where: { template: true } })).toBe(3)
+    expect(await prisma.group.count({ where: { template: true } })).toBe(4)
+    // The template every new local circle gets a project of (rule 67).
+    expect(await prisma.group.count({ where: { forNewCircles: true, template: true } })).toBe(1)
     expect(await prisma.group.count({ where: { ended: { not: null } } })).toBe(2)
     expect(await prisma.group.count({ where: { recommended: { not: null } } })).toBe(2)
     // A team's project is never listed.

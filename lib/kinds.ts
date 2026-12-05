@@ -6,8 +6,8 @@ import type { Enrolls, GroupKind } from '@/generated/prisma/client'
 // call the first a local circle (`TEAM_KINDS`; since 2026-12-01, before a forming local
 // group); the vacancy that is left is the application to lead a local group. How one gets into any of
 // them is not its kind: `byApplication` says whether one applies or joins with one click, and
-// `enrolls` marks the quests nobody joins (Get started: everyone; the quest that comes with a
-// local community).
+// `enrolls` marks the quest nobody joins (Get started: everyone; until 2026-12-04 also the quest
+// that came with a local community, a template since: rule 67).
 
 export const PROJECTS = ['quest', 'collab'] as const satisfies readonly GroupKind[]
 export const TEAMS = [

@@ -182,7 +182,7 @@ PAGES = {
         "/projects/get-started",
         "/projects/get-started/2",
         "/projects/get-started/3",
-        "/projects/local-organizing",
+        "/templates/template-local-organizing",
         "/projects/meet-your-representative",
         "/projects/meet-your-representative/2",
         "/projects/meet-your-representative/4",
@@ -488,8 +488,10 @@ def checks(w, state, path):
         # template here (since 2026-11-28; before, admins alone), each a small card with its kind and its line, which
         # opens its page, and admins Manage beside it.
         cards = w.tid("template")
-        expect(cards.locator("h3")).to_have_text(["Flyering", "Movie night", "Tabling"])
-        expect(cards.get_by_test_id("stamp")).to_have_text(["Collab"] * 3)
+        expect(cards.locator("h3")).to_have_text(
+            ["Flyering", "Getting started with local organizing", "Movie night", "Tabling"]
+        )
+        expect(cards.get_by_test_id("stamp")).to_have_text(["Collab", "Quest", "Collab", "Collab"])
         expect(cards.first.get_by_test_id("template-line")).to_have_text("Template for a team’s first hour of flyering.")
         expect(cards.first.locator("h3 a")).to_have_attribute("href", "/templates/template-flyering")
         expect(cards.get_by_test_id("hidden")).to_have_count(0)
@@ -1057,8 +1059,7 @@ def projects_checks(w, state, path):
             ["Talk to friends about AI risk news", "Meet your representative"]
         )
     if path == "/" and state == "active":
-        # Whoever is in a local circle has its quest; a team's project of hers; her own, which waits.
-        expect(yours.get_by_test_id("card-local-organizing")).to_be_visible()
+        # A team's project of hers; her own, which waits.
         expect(yours.get_by_test_id("card-newsletter")).to_contain_text("Your task: Write the volunteer story")
         expect(yours.get_by_test_id("card-a-talk-for-churches-and-civic-clubs")).to_contain_text("Waiting for approval")
         expect(yours.get_by_test_id("card-social-media")).to_have_count(0)
@@ -1202,7 +1203,13 @@ def projects_checks(w, state, path):
         expect(w.tid("use-template")).to_have_count(0)
         # Each template with its kind (the project ",get protest project template live on the hub", Spec 14).
         expect(w.tid("template").locator("option")).to_have_text(
-            ["No template", "Flyering · Collab", "Movie night · Collab", "Tabling · Collab"]
+            [
+                "No template",
+                "Flyering · Collab",
+                "Getting started with local organizing · Quest",
+                "Movie night · Collab",
+                "Tabling · Collab",
+            ]
         )
         # Shared with only the people she invites, unless she picks everyone (which needs approval) or one of her
         # teams, not one she waits on (the project ",get protest project template live on the hub", Spec 14.7).
@@ -1598,13 +1605,11 @@ def teams_checks(w, state, path):
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("place")).to_have_text("Asheville, NC · 4 mi from you")
         expect(w.tid("size")).to_have_text("4 members")
-        # The quest that comes with a community is its members'.
-        expect(w.tid("card-local-organizing")).to_have_count(0)
         expect(w.tid("card-movie-night")).to_be_visible()
         expect(w.tid("become-group")).to_have_count(0)
     if state == "active" and path == "/teams/asheville":
-        # P 19: for a member the description is folded, the quest stands first among the projects, and she creates
-        # a team project below them (Spec 21.4); each member edits the local circle's texts in its Manage, its
+        # P 19: for a member the description is folded, and she creates a team project below its projects (Spec
+        # 21.4); each member edits the local circle's texts in its Manage, its
         # creator no more than the others (Spec 14.1), and any member applies for it to become a local group.
         expect(w.tid("page-head")).to_contain_text("Team member")
         # Spec 12: what it is, and nothing beside its name of how far it is (since 2026-12-01).
@@ -1613,7 +1618,7 @@ def teams_checks(w, state, path):
         expect(w.tid("page-head").get_by_test_id("create-project")).to_have_count(0)
         expect(w.tid("about").locator("summary")).to_have_text("About Asheville circle")
         expect(w.tid("resources")).to_contain_text("meeting notes")
-        expect(w.tid("projects").locator("h3")).to_have_text(["Getting started with local organizing", "Movie night"])
+        expect(w.tid("projects").locator("h3")).to_have_text(["Movie night"])
         expect(w.tid("projects").get_by_test_id("create-project")).to_have_attribute(
             "href", "/teams/asheville/new-project"
         )
@@ -1833,9 +1838,18 @@ def manage_checks(w, state, path):
         expect(w.tid("direct-links-line")).to_contain_text("without applying")
         expect(w.tid("announcement-link")).to_have_count(0)
         expect(w.tid("templates")).to_have_count(0)
-        expect(w.tid("enrolls").locator("span.font-bold")).to_have_text(
-            ["Get started", "Getting started with local organizing"]
+        expect(w.tid("enrolls").locator("span.font-bold")).to_have_text(["Get started"])
+        # Rule 67 (since 2026-12-04): the templates that show to everyone, each with its box, ticked where every new
+        # local circle gets a project of it: in the seed, the one on local organizing.
+        rows = w.tid("circle-template")
+        expect(rows.locator("span.font-bold")).to_have_text(
+            ["Flyering", "Getting started with local organizing", "Movie night", "Tabling"]
         )
+        expect(rows.locator("span.text-muted")).to_have_text(["· Collab", "· Quest", "· Collab", "· Collab"])
+        for row, ticked in zip(rows.all(), [False, True, False, False]):
+            expect(row.get_by_test_id("circle-template-box")).to_be_checked(checked=ticked)
+        expect(w.tid("circle-templates-saved")).to_have_count(0)
+        expect(w.tid("save-circle-templates")).to_have_text("Save")
     if state == "admin" and path == "/teams/new?kind=local_group":
         # Spec 15, 18: a local group is added for whoever will lead it, and without a lead as a local circle
         # (since 2026-11-30): the lead is optional, and empty, and its line says so.
@@ -4574,18 +4588,18 @@ def teams(browser, width, options, shots, errors, emails):
         w.sign_in(emails[state])
         return w
 
-    # The local circle nearby, joined with one click from the top of Teams: a team member, with the quest that
-    # comes with a local circle; and Leave, after which Join stands on its page again.
+    # The local circle nearby, joined with one click from the top of Teams: a team member, who joins none of its
+    # projects by that; and Leave, after which Join stands on its page again.
     near = walk("accepted-nearby")
     near.goto("/teams")
     near.tid("local").get_by_test_id("nearby").first.get_by_test_id("join").click()
     expect(near.page).to_have_url(URL + "/teams/asheville")
     expect(near.tid("page-head")).to_contain_text("Team member")
     expect(near.tid("size")).to_have_text("5 members")
-    expect(near.tid("projects").locator("h3").first).to_have_text("Getting started with local organizing")
+    expect(near.tid("projects").locator("h3")).to_have_text(["Movie night"])
     near.shot("teams-joined-community")
     near.goto("/")
-    expect(near.tid("yours").get_by_test_id("card-local-organizing")).to_be_visible()
+    expect(near.tid("yours").get_by_test_id("card-movie-night")).to_have_count(0)
     near.goto("/teams/asheville")
     near.tid("leave").locator("summary").click()
     near.tid("leave-confirm").click()
@@ -4644,8 +4658,10 @@ def teams(browser, width, options, shots, errors, emails):
     expect(new.tid("page-head")).to_contain_text("Team member")
     expect(new.tid("page-head").locator("li").first).to_have_text("Local circle")
     expect(new.tid("place")).to_contain_text("Albuquerque, NM")
-    # The quest that comes with a local circle is hers from here on, first among its projects.
+    # It comes with a project of its own made from the template that the admins picked for new local circles, hers
+    # from here on (rule 67; since 2026-12-04).
     expect(new.tid("projects").locator("h3")).to_have_text(["Getting started with local organizing"])
+    expect(new.tid("projects").locator("article")).to_contain_text("Joined")
     expect(new.tid("manage")).to_be_visible()
     new.shot("teams-community-created")
     # Whoever is in a local circle or a local group creates no second one.
@@ -5316,11 +5332,27 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("manage-end")).to_have_count(0)
     admin.goto("/advanced")
     expect(admin.tid("templates")).to_have_count(0)
+    # Hidden, it is not among the templates to pick for new local circles (rule 67; since 2026-12-04). She picks
+    # Flyering for them, which Save keeps, and takes it out again.
+    rows = admin.tid("circle-template")
+    expect(rows).to_have_count(4)
+    expect(rows.filter(has_text="Letter-writing evening")).to_have_count(0)
+    flyering = rows.filter(has_text="Flyering").get_by_test_id("circle-template-box")
+    flyering.check()
+    admin.tid("save-circle-templates").click()
+    expect(admin.page).to_have_url(URL + "/advanced?saved=1")
+    expect(admin.tid("circle-templates-saved")).to_have_text("Saved.")
+    expect(flyering).to_be_checked()
+    admin.shot("manage-circle-templates")
+    flyering.uncheck()
+    admin.tid("save-circle-templates").click()
+    expect(flyering).not_to_be_checked()
+    expect(rows.filter(has_text="Getting started with local organizing").get_by_test_id("circle-template-box")).to_be_checked()
     # It stands on Projects no more, among its creator's own neither (Spec 14.2 there).
     admin.goto("/projects")
     expect(admin.tid("card-letter-writing-evening")).to_have_count(0)
     admin.goto("/resources")
-    expect(admin.tid("template")).to_have_count(4)
+    expect(admin.tid("template")).to_have_count(5)
     hidden = admin.tid("template").filter(has_text="Letter-writing evening")
     expect(hidden.get_by_test_id("hidden")).to_have_text("Hidden")
     expect(hidden.get_by_test_id("template-line")).to_have_count(0)
@@ -5335,7 +5367,7 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("template-brings")).to_contain_text("Find a room and a date")
     hiding = walk("member")
     hiding.goto("/resources")
-    expect(hiding.tid("template")).to_have_count(3)
+    expect(hiding.tid("template")).to_have_count(4)
     expect(hiding.tid("templates")).not_to_contain_text("Letter-writing evening")
     hiding.goto("/projects/new")
     expect(hiding.page.locator("#template option[value=letter-writing-evening]")).to_have_count(0)
@@ -5466,8 +5498,8 @@ def journey(browser, width, options, shots, errors, emails):
     expect(olivia.tid("step-next")).to_have_count(0)
     expect(olivia.tid("step-optional")).to_have_text("Optional")
     olivia.shot("journey-get-started-done")
-    # No local group or circle within 50 miles of Tulsa: she creates a local circle, and with it
-    # comes its quest.
+    # No local group or circle within 50 miles of Tulsa: she creates a local circle, and with it comes its project
+    # of the template that the admins picked for new local circles (rule 67).
     olivia.goto("/teams")
     olivia.tid("create-community").click()
     olivia.tid("create").click()
@@ -5488,7 +5520,7 @@ def journey(browser, width, options, shots, errors, emails):
     olivia.goto("/")
     expect(olivia.tid("yours").get_by_test_id("card-get-started")).to_contain_text("4 of 4 steps done")
     expect(olivia.tid("yours").get_by_test_id("card-get-started")).not_to_contain_text("Start here")
-    expect(olivia.tid("yours").get_by_test_id("card-local-organizing")).to_be_visible()
+    expect(olivia.tid("yours").locator("article").filter(has_text="Getting started with local organizing")).to_be_visible()
     olivia.shot("journey-projects")
     # The map, where People's address leads: its people, nearest first, herself before them, and a profile from there.
     olivia.goto("/people")

@@ -676,8 +676,10 @@ export type Project = {
   template?: true
   /** A template's line on its card in Resources: what it is a template for. */
   templateLine?: string
+  /** A template that every new local circle gets a project of (rule 67). */
+  forNewCircles?: true
   ended?: 'done' | 'cancelled'
-  enrolls?: 'everyone' | 'communities'
+  enrolls?: 'everyone'
   hidden?: true
   resources?: string
   steps?: readonly Step[]
@@ -712,7 +714,7 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Get started with local organizing',
         minutes: 10,
-        body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local groups and circles within 50 miles of you.\n2. Join one of them. If there is none, start a local circle: it takes a minute, and people who sign up near you will find it.\n3. A new local circle comes with the quest “Getting started with local organizing”. You’ll find it among your projects.',
+        body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local groups and circles within 50 miles of you.\n2. Join one of them. If there is none, start a local circle: it takes a minute, and people who sign up near you will find it.',
         action: { label: 'Open Teams', url: '/teams' },
       },
       {
@@ -759,13 +761,17 @@ export const PROJECTS: readonly Project[] = [
       renee: [0, 1, 2, 3, 4],
     },
   },
+  // The template that every local circle started from now on gets a project of (rule 67): the
+  // circles of the world are older, and have none.
   {
-    slug: 'local-organizing',
+    slug: 'template-local-organizing',
     name: 'Getting started with local organizing',
     kind: 'quest',
     description: 'What to do first in your local circle.',
     time: 'About 1 hour',
-    enrolls: 'communities',
+    template: true,
+    templateLine: 'Template for a new local circle’s first weeks.',
+    forNewCircles: true,
     steps: [
       {
         title: 'Read the guide',
@@ -783,8 +789,6 @@ export const PROJECTS: readonly Project[] = [
         body: '1. Open your community’s page in [Teams](/teams) and choose “Create team project”.\n2. Pick a template, like Flyering or Movie night. It brings the tasks and their how-tos.\n3. Split the tasks among you.',
       },
     ],
-    // Whoever is in a local circle is in it.
-    done: { laura: [0, 1], hannah: [0], mei: [0, 1, 2], curtis: [0] },
   },
   {
     slug: 'talk-to-friends',

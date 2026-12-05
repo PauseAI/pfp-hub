@@ -176,7 +176,7 @@ describe('the switch to v2', () => {
     }
   })
 
-  it('adds one thing to what was there: the quest that comes with a local community', () => {
+  it('adds one thing to what was there: the quest that came with a local community', () => {
     for (const table of Object.keys(before)) {
       const added = [...after[table].keys()].filter((key) => !before[table].has(key))
       expect(added, table).toHaveLength(table === 'groups' ? 1 : 0)
@@ -322,8 +322,9 @@ describe('the switch to v2', () => {
 
   it('keeps what is hidden hidden', async () => {
     expect(await group('campus-groups')).toMatchObject({ kind: 'quest', hidden: true })
+    // And the quest that came with a local community, which `circle_templates` hid.
     const shown = await db.group.count({ where: { hidden: false, kind: { not: 'vacancy' } } })
-    expect(shown).toBe(11 + 1)
+    expect(shown).toBe(11)
   })
 
   it('keeps what a step linked to on its page: in its how-to, but Get started’s button and an event’s RSVP (14.2)', async () => {
@@ -393,9 +394,12 @@ describe('the switch to v2', () => {
     expect(other.memberships).toMatchObject([{ status: 'pending' }])
   })
 
-  it('creates the quest that comes with a local community, without steps, at a free address (13.5)', async () => {
+  it('creates the quest that came with a local community, without steps, at a free address (13.5), a hidden template since 2026-12-04', async () => {
+    // `circle_templates` (2026-12-04, rule 67) made it a hidden template, for admins to write
+    // and to pick for new local circles, its texts a note to them, and it enrolls nobody.
+    // The fixture has no template: hub v2 brought them.
     const quests = await db.group.findMany({
-      where: { enrolls: 'communities' },
+      where: { template: true },
       include: { steps: true, memberships: true },
     })
     expect(quests).toHaveLength(1)
@@ -404,13 +408,23 @@ describe('the switch to v2', () => {
       name: 'Getting started with local organizing',
       // An admin had given a stream the address local-organizing.
       slug: 'local-organizing-2',
+      enrolls: null,
+      template: true,
+      hidden: true,
+      forNewCircles: false,
       byApplication: false,
       listed: false,
-      hidden: false,
       steps: [],
       memberships: [],
     })
-    expect(await group('local-organizing')).toMatchObject({ kind: 'quest', enrolls: null })
+    expect(quests[0].description).toMatch(/^TODO: write this quest, the starter project/)
+    expect(quests[0].templateLine).toBe('TODO: the starter project of every new local circle.')
+    expect(await group('local-organizing')).toMatchObject({
+      kind: 'quest',
+      enrolls: null,
+      template: false,
+      hidden: false,
+    })
   })
 
   it('keeps every application with what was written, and makes nobody a trial team member', async () => {

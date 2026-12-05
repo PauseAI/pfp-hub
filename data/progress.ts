@@ -1,14 +1,13 @@
 import type { GroupKind } from '@/generated/prisma/client'
 import { dayOfDate, hasPassed } from '@/lib/days'
-import { inCommunity, stepOrder } from './groups'
+import { stepOrder } from './groups'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { inHub, statusIn } from './rules'
 
 /**
  * Rule 8: a member marks a step of their quest as done by them, or as not done again;
- * everyone a step of Get started (rule 7), and whoever is in a local community a step of the
- * quest that comes with one (rule 30). A step that asks for a report is marked done with
+ * everyone a step of Get started (rule 7). A step that asks for a report is marked done with
  * `report`, which is saved with the mark (rule 37): without one it stays as it is. An event
  * whose day has passed is done no more, a workshop excepted (rule 37). Returns
  * where the step is (its group, and its number among the group's steps), or null, changing
@@ -43,8 +42,7 @@ export async function setStepDone(
   })
   if (!step || step.group.template) return null
   const { group } = step
-  const enrolled = group.enrolls === 'communities' && (await inCommunity(person))
-  if (statusIn(group, group.memberships, enrolled) !== 'member') return null
+  if (statusIn(group, group.memberships) !== 'member') return null
   if (done) {
     if (hasPassed({ ...step, day: dayOfDate(step.day) })) return null
     const asked = step.reportQuestion !== ''

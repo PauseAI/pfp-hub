@@ -1,15 +1,7 @@
 import type { GroupKind, MembershipStatus, Prisma, Step } from '@/generated/prisma/client'
 import type { Person } from './people'
 import { prisma } from './prisma'
-import {
-  canManage,
-  IN_COMMUNITY,
-  inHub,
-  MANAGED,
-  seesMemberContent,
-  statusIn,
-  visibleTo,
-} from './rules'
+import { canManage, MANAGED, seesMemberContent, statusIn, visibleTo } from './rules'
 import { dayOfDate, hasPassed, hubToday, nextEventOf } from '@/lib/days'
 
 // Rule 1: what anyone signed in may read of a group.
@@ -182,15 +174,6 @@ export const stepState = {
   recordingUrl: true,
   connectsDiscord: true,
 } satisfies Prisma.StepSelect
-
-/**
- * Rule 30: whether the person is in a local community: the quest that comes with one is
- * theirs then, as Get started is everyone's.
- */
-export async function inCommunity(person: Person): Promise<boolean> {
-  if (!inHub(person)) return false
-  return (await prisma.membership.count({ where: { userId: person.id, ...IN_COMMUNITY } })) > 0
-}
 
 export type GroupPage = GroupSummary & {
   /** Each with whether the person has marked it done. */
