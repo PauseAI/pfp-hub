@@ -87,6 +87,10 @@ export interface Template {
   id: string
   label: string
   fields: FieldDef[]
+  /** The label under the first QR code added to a design of it: none when left out. */
+  qrLabel?: string
+  /** A print design of it starts with a QR code to its web address (firstQrCode). */
+  startsWithQr?: boolean
   draw: (args: DrawArgs) => void
 }
 
@@ -852,6 +856,10 @@ const FOOTER_FIELDS: FieldDef[] = [
   },
 ]
 
+/**
+ * The general flyer, the first layout, in the team's words (README, Materials). On paper it starts with a QR code to
+ * the web address beside the button, without a label: the button and the address say what it is.
+ */
 const announcement: Template = {
   id: 'announcement',
   label: 'Announcement',
@@ -861,24 +869,36 @@ const announcement: Template = {
       label: 'Line above the title',
       kind: 'text',
       maxLength: 40,
-      default: 'Take action',
+      optional: true,
+      default: '',
     },
     {
       key: 'headline',
       label: 'Title',
       kind: 'textarea',
       maxLength: 90,
-      default: 'We want a future.',
+      default: 'Americans don’t want machines to be smarter than us.',
     },
     {
       key: 'sub',
       label: 'Line below the title',
       kind: 'textarea',
       maxLength: 140,
-      default: 'Together, we will pause AI development and ban general superintelligent AI.',
+      default: 'Together, we will pause AI development before it’s too late.',
     },
-    ...FOOTER_FIELDS,
+    {
+      key: 'body',
+      label: 'Text above the button',
+      kind: 'textarea',
+      maxLength: 160,
+      optional: true,
+      default:
+        'People from all walks of life are using their effort and talents to help us get to a pause. You can too.',
+    },
+    { ...FOOTER_FIELDS[0], default: 'Join the cause' },
+    ...FOOTER_FIELDS.slice(1),
   ],
+  startsWithQr: true,
   draw(a) {
     const g = geometry(a)
     paintBackground(a)
@@ -889,15 +909,46 @@ const announcement: Template = {
     const kickerH = kicker ? 30 * g.u * 1.3 + 22 * g.u : 0
     const sub = values.sub?.trim()
     const subReserve = sub ? Math.min(zone.height * 0.3, 200 * g.u) : 0
+    // The text above the button is a flyer's and a post's: a wide format, with room for little more than the
+    // title, leaves it out.
+    const wide = g.cls === 'banner' || g.cls === 'landscape'
+    const body = wide ? '' : (values.body?.trim() ?? '')
     const headlineText = values.headline ?? ''
-
     const range = headlineRange(a, maxHeadlineFont(g.cls, g.u), 34 * g.u)
-    const headline = fitText(headlineMeasure(ctx), headlineText, {
-      maxWidth: g.cw,
-      maxHeight: Math.max(0, zone.height - kickerH - subReserve),
-      ...range,
-      lineHeight: 1,
-    })
+    const bodyGap = 44 * g.u
+
+    // The text above the button stands at the foot of the space, by the button. When it or the title would not
+    // fit, it is left out.
+    const fitAll = (withBody: boolean) => {
+      const bodyFit =
+        withBody && body
+          ? fitText(measurer(ctx, 400, SERIF), body, {
+              maxWidth: g.cw * 0.92,
+              maxHeight: Math.max(0, Math.min(zone.height * 0.22, 170 * g.u)),
+              maxFont: 34 * g.u,
+              minFont: 22 * g.u,
+              lineHeight: 1.3,
+            })
+          : null
+      const bodyH = bodyFit ? bodyFit.height + bodyGap : 0
+      const headline = fitText(headlineMeasure(ctx), headlineText, {
+        maxWidth: g.cw,
+        maxHeight: Math.max(0, zone.height - kickerH - subReserve - bodyH),
+        ...range,
+        lineHeight: 1,
+      })
+      return { bodyFit, bodyH, headline }
+    }
+    let fit = fitAll(true)
+    if (fit.bodyFit && (fit.headline.overflow || fit.bodyFit.overflow)) {
+      fit = fitAll(false)
+      a.lint?.add({
+        id: 'body-dropped',
+        level: 'info',
+        message: 'The text above the button was left out to make room.',
+      })
+    }
+    const { bodyFit, bodyH, headline } = fit
     lintHeadline(a, headline, range.maxFont)
     const subFit = sub
       ? fitText(measurer(ctx, 400, SERIF), sub, {
@@ -911,7 +962,7 @@ const announcement: Template = {
 
     const subH = subFit ? subFit.height + 22 * g.u : 0
     const total = kickerH + headline.height + subH
-    let y = zone.top + Math.max(0, (zone.height - total) / 2)
+    let y = zone.top + Math.max(0, (zone.height - bodyH - total) / 2)
 
     if (subFit?.overflow) lintHeadline(a, subFit, subFit.fontSize)
 
@@ -927,6 +978,11 @@ const announcement: Template = {
       ctx.fillStyle = smallTextColours(a).muted
       setFont(ctx, 400, subFit.fontSize, SERIF)
       drawLines(a, subFit.lines, g.left, y, subFit.lineHeightPx)
+    }
+    if (bodyFit) {
+      ctx.fillStyle = smallTextColours(a).muted
+      setFont(ctx, 400, bodyFit.fontSize, SERIF)
+      drawLines(a, bodyFit.lines, g.left, zone.bottom - bodyFit.height, bodyFit.lineHeightPx)
     }
   },
 }
@@ -966,6 +1022,7 @@ const event: Template = {
     { ...FOOTER_FIELDS[1], default: EVENTS_PAGE_URL },
     ...FOOTER_FIELDS.slice(2),
   ],
+  qrLabel: 'Scan to RSVP',
   draw(a) {
     const g = geometry(a)
     paintBackground(a)
@@ -1138,6 +1195,7 @@ const quote: Template = {
     { ...FOOTER_FIELDS[1], default: JOIN_URL },
     ...FOOTER_FIELDS.slice(2),
   ],
+  qrLabel: 'Scan to join',
   draw(a) {
     const g = geometry(a)
     paintBackground(a)
@@ -1273,8 +1331,8 @@ export const BACK: Template = {
   },
 }
 
-export const TEMPLATES: Template[] = [event, announcement, quote]
-export const DEFAULT_TEMPLATE_ID = 'event'
+export const TEMPLATES: Template[] = [announcement, event, quote]
+export const DEFAULT_TEMPLATE_ID = 'announcement'
 
 export function getTemplate(id: string): Template {
   return TEMPLATES.find((t) => t.id === id) ?? TEMPLATES[0]
@@ -1283,4 +1341,9 @@ export function getTemplate(id: string): Template {
 /** A layout's default text. */
 export function defaultValues(template: Template): Values {
   return Object.fromEntries(template.fields.map((f) => [f.key, f.default]))
+}
+
+/** The first QR code of a design: to its web address, with its layout's label. */
+export function firstQrCode(template: Template, values: Values): QrCode {
+  return { label: template.qrLabel ?? '', url: values.url?.trim() || JOIN_URL }
 }

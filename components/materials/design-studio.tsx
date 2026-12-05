@@ -51,8 +51,8 @@ import {
   BACK,
   DEFAULT_TEMPLATE_ID,
   defaultValues,
+  firstQrCode,
   getTemplate,
-  JOIN_URL,
   LOGO_COVER_TITLE_CHARS,
   TEMPLATES,
   type Drawable,
@@ -128,7 +128,13 @@ export function DesignStudio({
     () => ({ ...defaultValues(template), ...valuesByTemplate[template.id] }),
     [template, valuesByTemplate],
   )
-  const qrCodes = useMemo(() => qrByTemplate[template.id] ?? [], [qrByTemplate, template.id])
+  // Until its codes are changed, a print design of a layout that starts with a code has one to its web address.
+  const qrCodes = useMemo(
+    () =>
+      qrByTemplate[template.id] ??
+      (template.startsWithQr && format.kind === 'print' ? [firstQrCode(template, values)] : []),
+    [qrByTemplate, template, values, format.kind],
+  )
   const current = photo?.drawable ?? null
   const photoView = crop.photo === current ? crop.view : DEFAULT_PHOTO_VIEW
   const logo = useMemo(() => (fontsReady ? wordmark(theme.wordmark) : null), [fontsReady, theme])
@@ -234,19 +240,13 @@ export function DesignStudio({
   }
 
   function setQrCodes(update: (codes: QrCode[]) => QrCode[]) {
-    setQrByTemplate((all) => ({ ...all, [template.id]: update(all[template.id] ?? []) }))
+    setQrByTemplate((all) => ({ ...all, [template.id]: update(all[template.id] ?? qrCodes) }))
   }
 
   // The first code opens the design's own web address, since that is almost always where it should go.
   // Later codes start blank, so two codes never quietly point at the same place.
   function addQr() {
-    const code =
-      qrCodes.length > 0
-        ? { label: '', url: '' }
-        : {
-            label: template.id === 'event' ? 'Scan to RSVP' : 'Scan to join',
-            url: values.url?.trim() || JOIN_URL,
-          }
+    const code = qrCodes.length > 0 ? { label: '', url: '' } : firstQrCode(template, values)
     setQrCodes((codes) => [...codes, code])
     setScreenQr(true)
   }
