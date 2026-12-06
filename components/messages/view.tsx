@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { Fragment, type ReactNode } from 'react'
 import { react, remove, setEmail } from '@/app/messages/actions'
+import { join } from '@/app/projects/actions'
 import type {
   Card,
   ChannelPage,
@@ -502,7 +503,8 @@ function placesOf(
 
 /**
  * The middle pane on a laptop, a screen of its own on a phone: a channel's head, what stands in
- * it, and the box to write in, or in a project that has ended a line where the box stood.
+ * it, and the box to write in, or in a project that has ended a line where the box stood, and
+ * for whoever only reads it (a local circle's, which everyone in the hub reads: rule 56) Join.
  */
 function ChannelPane({
   channel,
@@ -549,6 +551,7 @@ function ChannelPane({
           </h1>
           <p className="text-[13px] leading-snug text-muted" data-testid="channel-line">
             {channel.team ? 'Team' : 'Project'} · {membersLabel(channel.people)}
+            {channel.everyoneReads && ' · Everyone in the hub can read it'}
           </p>
         </div>
         {channel.email && (
@@ -575,6 +578,8 @@ function ChannelPane({
       />
       {channel.ended ? (
         <ClosedLine testId="channel-ended">This project has ended.</ClosedLine>
+      ) : !channel.writes ? (
+        <JoinLine channel={channel} back={here} />
       ) : (
         <Composer
           to={{ channel: channel.id }}
@@ -596,7 +601,7 @@ function ChannelPane({
  * on a laptop, where it stands beside the channel, or leads back on a phone, where it is a
  * screen of its own: to the channel, or to Threads where it was opened there (`back`); its first
  * message, its replies, and the box to reply, with "Also send to" the channel; in a project that
- * has ended a line where the box stood.
+ * has ended a line where the box stood, and for whoever only reads the channel Join.
  */
 function ThreadPane({
   channel,
@@ -694,6 +699,8 @@ function ThreadPane({
       </div>
       {channel.ended ? (
         <ClosedLine testId="channel-ended">This project has ended.</ClosedLine>
+      ) : !channel.writes ? (
+        <JoinLine channel={channel} back={here} />
       ) : (
         <Composer
           to={{ channel: channel.id, thread: first.id }}
@@ -1009,6 +1016,35 @@ function DmPane({
         <ClosedLine testId="dm-closed">You can no longer write here.</ClosedLine>
       )}
     </Conversation>
+  )
+}
+
+/**
+ * Where the box stands, for whoever only reads a channel (a local circle's: rule 56): Join, with
+ * one click (rule 7), which leads back to this page (`back`), now with the box.
+ */
+function JoinLine({
+  channel,
+  back,
+}: {
+  channel: Pick<ChannelPage, 'name' | 'slug'>
+  back: string
+}) {
+  return (
+    <form
+      action={join}
+      className="flex flex-none flex-wrap items-center gap-x-4 gap-y-2.5 border-t border-line bg-paper px-4 py-3 sm:px-5"
+      data-testid="join-to-write"
+    >
+      <input type="hidden" name="slug" value={channel.slug} />
+      <input type="hidden" name="back" value={back} />
+      <p className="min-w-0 flex-1 basis-[200px] text-[15px] font-bold">
+        Join {channel.name} to write here.
+      </p>
+      <button className={button.primary} data-testid="join-channel">
+        Join
+      </button>
+    </form>
   )
 }
 
@@ -1450,15 +1486,18 @@ function HubLineItem({
   )
 }
 
-/** What the reader may do in a channel's panes (rule 58): where it runs they write there. */
+/**
+ * What the reader may do in a channel's panes (rule 58): where it runs and they write there
+ * (not who only reads a local circle's: rule 56), they react and edit.
+ */
 function actsOf(
-  channel: Pick<ChannelPage, 'ended'>,
+  channel: Pick<ChannelPage, 'ended' | 'writes'>,
   person: Person,
   here: string,
   edit: string | null,
   back: string | null,
 ): Acts {
-  return { me: person.id, writes: !channel.ended, here, editing: edit, back }
+  return { me: person.id, writes: channel.writes && !channel.ended, here, editing: edit, back }
 }
 
 /**

@@ -49,6 +49,8 @@
   --color-red-deep: #b01d31;
   --color-blue: #173a8f;
   --color-blue-tint: #e9eef9;
+  /* What dims the page behind a box over it (a local circle's hello box). */
+  --color-scrim: rgb(27 34 50 / 0.45);
   /* Corners: a panel's (`rounded-box`), a button's or a field's (`rounded-control`), a tag's:
      a badge, a stamp, a chip (`rounded-tag`). Initials and a step's mark are circles. */
   --radius-box: 12px;
@@ -88,6 +90,7 @@
     --color-red-deep: #ff6b7d;
     --color-blue: #5b8cf0;
     --color-blue-tint: #1a2440;
+    --color-scrim: rgb(0 0 0 / 0.6);
   }
 }
 

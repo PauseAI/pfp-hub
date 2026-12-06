@@ -22,7 +22,18 @@ export type Trail = { pages: Map<string, string>; sent: { form: string; at: numb
 const MOST_PAGES = 20
 const LONGEST = 2000
 /** Query parameters that report what just happened (lib/kept.ts, `STATUS`), not where one is. */
-const TRANSIENT = ['kept', 'error', 'saved', 'sent', 'taken', 'emailed', 'emails', 'out', 'deleted']
+const TRANSIENT = [
+  'kept',
+  'error',
+  'saved',
+  'sent',
+  'taken',
+  'emailed',
+  'emails',
+  'out',
+  'deleted',
+  'hello',
+]
 const TRANSIENT_TOO = ['edit', 'done', '_rsc']
 /** How soon the browser asks for the page a form led to, without scripts, after sending it. */
 const FOLLOW_MS = 5000

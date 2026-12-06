@@ -741,10 +741,11 @@ def around_checks(w, state, path):
         expect(w.tid("open-channel")).to_have_attribute("href", CHANNELS["asheville"])
         expect(w.tid("members").get_by_test_id("message-person")).to_have_count(3)
     if state == "accepted-nearby" and path == "/teams/asheville":
-        # A local circle has no lead: nobody to ask (M 31.1).
+        # A local circle has no lead: nobody to ask (M 31.1). Its channel everyone in the hub reads (rule 56; since
+        # 2026-12-06): "Open channel" beside Join, blue.
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("ask")).to_have_count(0)
-        expect(w.tid("open-channel")).to_have_count(0)
+        expect(w.tid("open-channel")).to_have_attribute("href", CHANNELS["asheville"])
     if state == "accepted-nearby" and path == "/teams/greenville":
         # A local group: Join, and "Ask a question" of Walt, its lead (the prototype's screen 19).
         expect(w.tid("join")).to_be_visible()
@@ -2532,8 +2533,18 @@ def messages(browser, width, options, shots, errors, emails):
     expect(walt.tid("channel-ended")).to_have_text("This project has ended.")
     expect(walt.tid("composer")).to_have_count(0)
     walt.shot("group-lead-messages-ended")
-    # Not his: the Asheville group's, which he is not in.
-    assert walt.context.request.get(URL + CHANNELS["asheville"]).status == 404, "a channel opened for somebody who is not in it"
+    # A local circle's, which he is not in, he reads, as everyone in the hub does (rule 56; since 2026-12-06): no box,
+    # Join where it stood, no reactions.
+    walt.goto(CHANNELS["asheville"])
+    expect(walt.tid("channel-line")).to_have_text("Team · 4 members · Everyone in the hub can read it")
+    expect(walt.tid("message").first).to_be_visible()
+    expect(walt.tid("composer")).to_have_count(0)
+    expect(walt.tid("join-to-write")).to_contain_text("Join Asheville circle to write here.")
+    expect(walt.tid("add-reaction")).to_have_count(0)
+    expect(walt.page.locator("form[data-testid=reactions]")).to_have_count(0)
+    walt.shot("group-lead-messages-circle-reader")
+    # Not his: the Madison group's, a local group he is not in.
+    assert walt.context.request.get(URL + CHANNELS["madison"]).status == 404, "a channel opened for somebody who is not in it"
     walt.close()
 
     # M 22: without scripts the pages show, and the box sends: Priya, a manager of Movie night.
@@ -4608,9 +4619,28 @@ def teams(browser, width, options, shots, errors, emails):
     # The local circle nearby, joined with one click from the top of Teams: a team member, who joins none of its
     # projects by that; and Leave, after which Join stands on its page again.
     near = walk("accepted-nearby")
+    # Its channel, which he reads before he is in it (rule 56; since 2026-12-06): Join where the box stands, which
+    # leads back to it, now with the box; and Leave.
+    near.goto(CHANNELS["asheville"])
+    expect(near.tid("composer")).to_have_count(0)
+    near.tid("join-channel").click()
+    expect(near.page).to_have_url(URL + CHANNELS["asheville"])
+    expect(near.tid("composer")).to_be_visible()
+    expect(near.tid("join-to-write")).to_have_count(0)
+    near.goto("/teams/asheville")
+    near.tid("leave").locator("summary").click()
+    near.tid("leave-confirm").click()
+    expect(near.tid("size")).to_have_text("4 members")
     near.goto("/teams")
     near.tid("local").get_by_test_id("nearby").first.get_by_test_id("join").click()
+    # Joined, the box to say hello in its channel (Simon, 2026-12-06), which "Not now" closes.
+    expect(near.page).to_have_url(URL + "/teams/asheville?hello=joined")
+    expect(near.tid("hello")).to_contain_text("Say hello to Asheville circle")
+    expect(near.tid("hello-text")).to_have_attribute("placeholder", "Hi everyone, I’m Marcus …")
+    near.shot("teams-joined-community-hello")
+    near.tid("hello-not-now").click()
     expect(near.page).to_have_url(URL + "/teams/asheville")
+    expect(near.tid("hello")).to_have_count(0)
     expect(near.tid("page-head")).to_contain_text("Team member")
     expect(near.tid("size")).to_have_text("5 members")
     expect(near.tid("projects").locator("h3")).to_have_text(["Movie night"])
@@ -4634,10 +4664,17 @@ def teams(browser, width, options, shots, errors, emails):
     expect(near.tid("group-invite")).to_have_count(0)
     near.goto("/teams/asheville/invite")
     near.tid("group-invite-join").click()
-    expect(near.page).to_have_url(URL + "/teams/asheville")
+    expect(near.page).to_have_url(URL + "/teams/asheville?hello=joined")
     expect(near.tid("page-head")).to_contain_text("Team member")
     expect(near.tid("group-invite")).to_have_count(0)
     expect(near.tid("invite")).to_have_count(0)
+    # This time he says hello: it stands in the circle's channel, which opens.
+    hydrated(near.page)
+    near.tid("hello-text").fill("Hi everyone, I’m Marcus. I live in Weaverville.")
+    near.tid("hello-send").click()
+    expect(near.page).to_have_url(URL + CHANNELS["asheville"])
+    expect(near.tid("message-text").last).to_have_text("Hi everyone, I’m Marcus. I live in Weaverville.")
+    near.goto("/teams/asheville")
     near.tid("leave").locator("summary").click()
     near.tid("leave-confirm").click()
     expect(near.tid("size")).to_have_text("4 members")
@@ -4670,7 +4707,17 @@ def teams(browser, width, options, shots, errors, emails):
     new.tid("description").fill("For anyone in or near Albuquerque.")
     expect(new.tid("create")).to_have_text("Start local circle")
     new.tid("create").click()
-    expect(new.page).to_have_url(URL + "/teams/albuquerque")
+    # Started, the box to write a welcome in its channel for whoever joins (Simon, 2026-12-06): sent, the channel.
+    expect(new.page).to_have_url(URL + "/teams/albuquerque?hello=started")
+    expect(new.tid("hello")).to_contain_text("Write a welcome for whoever joins Albuquerque circle")
+    new.shot("teams-community-created-hello")
+    hydrated(new.page)
+    new.tid("hello-text").fill("Welcome! We meet on Sundays at the Main Library.")
+    new.tid("hello-send").click()
+    expect(new.page).to_have_url(re.compile(r"/messages/[0-9a-f-]+$"))
+    expect(new.tid("message-text")).to_have_text(["Welcome! We meet on Sundays at the Main Library."])
+    expect(new.tid("channel-line")).to_have_text("Team · 1 member · Everyone in the hub can read it")
+    new.goto("/teams/albuquerque")
     expect(new.tid("page-head")).to_contain_text("Albuquerque circle")
     expect(new.tid("page-head")).to_contain_text("Team member")
     expect(new.tid("page-head").locator("li").first).to_have_text("Local circle")
@@ -5520,6 +5567,8 @@ def journey(browser, width, options, shots, errors, emails):
     olivia.goto("/teams")
     olivia.tid("create-community").click()
     olivia.tid("create").click()
+    expect(olivia.page).to_have_url(URL + "/teams/tulsa?hello=started")
+    olivia.tid("hello-not-now").click()
     expect(olivia.page).to_have_url(URL + "/teams/tulsa")
     expect(olivia.tid("projects").locator("h3").first).to_have_text("Getting started with local organizing")
     # A team project from a template, with a task of hers done on its page.

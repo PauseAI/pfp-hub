@@ -11,8 +11,9 @@ import { requireInHub } from '@/lib/session'
 // `thread` names, with its replies from the one `replies` names where "Show earlier replies"
 // led, beside it on a laptop and a screen of its own on a phone, and the message `edit` names
 // open to edit (the prototype's Spec 10); a thread opened from Threads leads back there
-// (`back`, lib/links.ts). For whoever may open it (rule 56): for anybody else there is no such
-// page. A thread that is not there leaves the channel alone.
+// (`back`, lib/links.ts). For whoever may read it (rule 56; of a local circle everyone in the
+// hub, who joins it to write): for anybody else there is no such page. A thread that is not
+// there leaves the channel alone.
 export default async function ChannelPage({ params, searchParams }: PageProps<'/messages/[id]'>) {
   const person = await requireInHub()
   const { id } = await params

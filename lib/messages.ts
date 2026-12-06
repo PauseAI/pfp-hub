@@ -23,6 +23,22 @@ export function readMessage(value: unknown): string {
 export const LONGEST = 40_000
 
 /**
+ * Why a message was not sent, as its box says it (components/messages/composer.tsx), and a
+ * local circle's hello (`sayHello` of app/teams/actions.ts): `ended`, its project has ended;
+ * `gone`, the person may no longer write there; `minute`, `day`, `dms` and `long`, a limit of
+ * M 14; `failed`, the hub could not be reached.
+ */
+export const NOT_SENT = {
+  ended: 'Not sent: this project has ended.',
+  gone: 'Not sent: you can no longer write here.',
+  minute: 'Not sent: too many messages in a minute. Try again in a moment.',
+  day: 'Not sent: too much written today. Try again tomorrow.',
+  dms: 'Not sent: too many new conversations today.',
+  long: `Not sent: longer than ${LONGEST.toLocaleString('en-US')} characters.`,
+  failed: 'Not sent: the hub couldn’t be reached. Try again.',
+} as const
+
+/**
  * M 6 (Simon, 2026-12-01: "messages stay. account says "deleted account""): who stands where
  * somebody wrote who has deleted their account since, in a channel and in a DM, which keeps what
  * they wrote without their name.
