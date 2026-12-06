@@ -390,14 +390,19 @@ import type { Person } from './people'
  * 56. A team and a project that people are members of has a channel (M 4): no template, not the
  *     vacancy, not a quest nobody joins. It is read and written in by whoever reads what its
  *     group keeps for members (3): its members, its lead, and whoever manages it (5, 29, 39),
- *     and by nobody else; a hidden group's (14) by whoever manages it alone. It stands in the
- *     list of its group's members and of its lead (M 4.1), and in no list of whoever manages
- *     the group without being in it, who opens it at its address all the same (M 4.2). Whoever
- *     leaves the group or is removed is out at once; what they wrote stays, under their name,
- *     as it does of whoever is taken out of the hub (M 4.4). In the channel of a project that
- *     has ended nobody sends: it leaves the lists, and still opens (M 4.5). A channel goes with
- *     its group (11). What somebody wrote stays when they delete their account, under "Deleted
- *     account", without their name (20; M 6).
+ *     and by nobody else; a hidden group's (14) by whoever manages it alone. But a local
+ *     circle's, which everyone in the hub reads too, from its page (62; since 2026-12-06,
+ *     Simon's ask in the vault's item "let everyone in the hub read local circles' channels and
+ *     say hello on joining one"): who is not in it only reads there, and joins it with one
+ *     click (7) to write, react and follow a thread there; it stands in no list of theirs and
+ *     counts and emails them nothing (61), and their own message there they still delete (58).
+ *     It stands in the list of its group's members and of its lead (M 4.1), and in no list of
+ *     whoever manages the group without being in it, who opens it at its address all the same
+ *     (M 4.2). Whoever leaves the group or is removed is out at once; what they wrote stays,
+ *     under their name, as it does of whoever is taken out of the hub (M 4.4). In the channel of
+ *     a project that has ended nobody sends: it leaves the lists, and still opens (M 4.5). A
+ *     channel goes with its group (11). What somebody wrote stays when they delete their
+ *     account, under "Deleted account", without their name (20; M 6).
  * 57. A direct message (DM) is between two people (M 5): any two who have messaging (55), and
  *     two people have one, which begins with its first message. It is read by its two people
  *     and by nobody else: no function of data/ gives it to anybody else, an admin included, and
@@ -434,7 +439,7 @@ import type { Person } from './people'
  *     anybody, and whoever has no messaging is emailed nothing.
  * 62. What messaging adds to the hub's other pages (M 31, 2.3, 34; since 2026-11-30) is for
  *     whoever has messaging (55), and nobody else's: with the switch off they are as they were.
- *     A team's or a project's page offers its channel to whoever opens it (56), and anyone else
+ *     A team's or a project's page offers its channel to whoever reads it (56), and anyone else
  *     a DM with whom the page names, with its card (60): its lead, of a project without one its
  *     creator, else its team's lead, where that person has messaging. A task's discussion, and
  *     how many messages it has in a list of tasks, show to whoever opens its channel. Wherever

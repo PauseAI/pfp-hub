@@ -421,6 +421,83 @@ describe('rule 56: a team and a project have a channel, for whoever is in it or 
     expect(await texts(member, team.id)).toEqual(['For those who manage it'])
   })
 
+  it('lets everyone in the hub read a local circle’s channel, which only its people write in, list, count and are emailed of (since 2026-12-06)', async () => {
+    const circle = await createGroup({
+      kind: 'local_community',
+      byApplication: false,
+      name: 'Boston circle',
+      slug: 'boston',
+      creatorId: member.id,
+    })
+    await createMembership(member.id, circle.id, 'member', null, secondsAgo(3600))
+    await createMembership(creator.id, circle.id, 'member', null, secondsAgo(3600))
+    expect(await sendMessage(member, circle.id, 'Hello Boston')).toBe('sent')
+    expect(await sendMessage(creator, circle.id, 'Hi @Member', undefined)).toBe('sent')
+    const [hello] = await prisma.message.findMany({ where: { text: 'Hello Boston' } })
+    expect(
+      await sendMessage(creator, circle.id, 'Saturday?', undefined, { thread: hello.id }),
+    ).toBe('sent')
+    // Whoever is in the hub reads it, its threads too, at its address; writes nothing there.
+    const read = await getChannel(stranger, circle.id)
+    expect(read?.messages.map(({ text }) => text)).toEqual(['Hello Boston', 'Hi @Member'])
+    expect(read).toMatchObject({ writes: false, everyoneReads: true, mentionable: [], email: null })
+    expect(read?.readUpTo).toBeNull()
+    expect(
+      (await getThread(stranger, circle.id, hello.id))?.replies.map(({ text }) => text),
+    ).toEqual(['Saturday?'])
+    expect(await getChannel(member, circle.id)).toMatchObject({ writes: true, everyoneReads: true })
+    expect(await groupMessaging(stranger, circle.id)).toEqual({
+      opens: true,
+      writes: false,
+      asks: null,
+    })
+    expect(await sendMessage(stranger, circle.id, 'Let me in')).toBeNull()
+    expect(
+      await sendMessage(stranger, circle.id, 'Me too', undefined, { thread: hello.id }),
+    ).toBeNull()
+    expect(await react(stranger, hello.id, '👍', true)).toBe(false)
+    expect(await prisma.message.count({ where: { authorId: stranger.id } })).toBe(0)
+    expect(await prisma.reaction.count()).toBe(0)
+    // Its page tells them as it changes, while it is open; it stands in no list of theirs, and
+    // counts nothing and marks nothing read for them.
+    expect(await listWatched(stranger, circle.id)).toEqual([personTopic(stranger.id), circle.id])
+    expect(await listWatched(stranger, null)).toEqual([personTopic(stranger.id)])
+    expect(await channelsOf(stranger)).toEqual([])
+    expect(await countUnread(stranger)).toBe(0)
+    expect(await markRead(stranger, hello.id)).toBe(false)
+    expect(await markRead(stranger, hello.id, true)).toBe(false)
+    expect(await prisma.readMark.count({ where: { userId: stranger.id } })).toBe(0)
+    expect(await prisma.threadRead.count({ where: { userId: stranger.id } })).toBe(0)
+    expect(await setEmailSetting(stranger, { channel: circle.id }, 'rest', 'soon')).toBe(false)
+    // Whoever leaves it reads it still, as anyone: deletes their own message, edits none.
+    expect(await leave(creator, circle.slug, 'member')).not.toBeNull()
+    const [theirs] = await prisma.message.findMany({ where: { text: 'Hi @Member' } })
+    expect(await editMessage(creator, theirs.id, 'Edited')).toBeNull()
+    expect(await react(creator, hello.id, '👍', true)).toBe(false)
+    expect(
+      await sendMessage(member, circle.id, 'Saturday it is', undefined, { thread: hello.id }),
+    ).toBe('sent')
+    expect(await countUnread(creator)).toBe(0)
+    expect((await listConversations(creator))?.threads).toEqual([])
+    expect(await deleteMessage(creator, theirs.id)).toBe(true)
+    expect(await texts(stranger, circle.id)).toEqual(['Hello Boston'])
+    // Nobody but its people is emailed of it.
+    await claimEmails(new Date(Date.now() + 2 * 86_400_000))
+    expect(
+      await prisma.messageEmail.count({ where: { userId: { in: [stranger.id, creator.id] } } }),
+    ).toBe(0)
+    // Once joined, they write there, as any member; a hidden circle is its managers' alone.
+    expect(await joinOpen(stranger, circle.slug)).not.toBeNull()
+    expect(await sendMessage(stranger, circle.id, 'Count me in')).toBe('sent')
+    expect(names(await channelsOf(stranger))).toEqual(['Boston circle'])
+    await updateSettings(admin, circle.id, { hidden: true })
+    expect(await getChannel(lead, circle.id)).toBeNull()
+    expect(await groupMessaging(lead, circle.id)).toBeNull()
+    // A local group's channel stays its people's (the team of this world).
+    expect(await getChannel(stranger, team.id)).toBeNull()
+    expect(await groupMessaging(stranger, team.id)).toMatchObject({ opens: false, writes: false })
+  })
+
   it('puts whoever leaves or is removed out at once, and keeps what they wrote, under their name', async () => {
     await sendMessage(member, team.id, 'I was here')
     await sendMessage(manager, team.id, 'So was I')
@@ -2535,11 +2612,13 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
     for (const person of [lead, member, creator, manager, admin]) {
       expect(await groupMessaging(person, team.id), person.name).toEqual({
         opens: true,
+        writes: true,
         asks: null,
       })
     }
     expect(await groupMessaging(stranger, team.id)).toEqual({
       opens: false,
+      writes: false,
       asks: { id: lead.id, name: 'Lead' },
     })
     // The project: its members, its creator, its team's lead and admins open it; anyone else
@@ -2549,6 +2628,7 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
     }
     expect(await groupMessaging(stranger, project.id)).toEqual({
       opens: false,
+      writes: false,
       asks: { id: creator.id, name: 'Creator' },
     })
     // A project with a lead asks its lead; one nobody started, its team's lead.
@@ -2556,31 +2636,44 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
     expect((await groupMessaging(stranger, led.id))?.asks?.id).toBe(manager.id)
     const teams = await createGroup({ kind: 'collab', byApplication: false, teamId: team.id })
     expect((await groupMessaging(stranger, teams.id))?.asks?.id).toBe(lead.id)
-    // A team without a lead (a local circle) and a project of nobody's: nobody to ask.
+    // A local circle, whose channel everyone in the hub reads (56), and a project of nobody's,
+    // with nobody to ask.
     const community = await createGroup({
       kind: 'local_community',
       byApplication: false,
       creatorId: member.id,
     })
-    expect(await groupMessaging(stranger, community.id)).toEqual({ opens: false, asks: null })
+    expect(await groupMessaging(stranger, community.id)).toEqual({
+      opens: true,
+      writes: false,
+      asks: null,
+    })
     const nobodys = await createGroup({ kind: 'collab', byApplication: false })
-    expect(await groupMessaging(stranger, nobodys.id)).toEqual({ opens: false, asks: null })
+    expect(await groupMessaging(stranger, nobodys.id)).toEqual({
+      opens: false,
+      writes: false,
+      asks: null,
+    })
     // Nothing of what has no channel, nor of what the person may not see.
     const template = await createGroup({ kind: 'collab', template: true, creatorId: creator.id })
     expect(await groupMessaging(stranger, template.id)).toBeNull()
-    expect(await groupMessaging(admin, quest.id)).toEqual({ opens: true, asks: null })
+    expect(await groupMessaging(admin, quest.id)).toEqual({ opens: true, writes: true, asks: null })
     const everyone = await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone' })
     expect(await groupMessaging(member, everyone.id)).toBeNull()
     await prisma.group.update({ where: { id: team.id }, data: { hidden: true } })
     expect(await groupMessaging(stranger, team.id)).toBeNull()
-    expect(await groupMessaging(lead, team.id)).toEqual({ opens: true, asks: null })
+    expect(await groupMessaging(lead, team.id)).toEqual({ opens: true, writes: true, asks: null })
   })
 
   it('offers no question to whom has no messaging, and none of it to whoever has none', async () => {
     vi.stubEnv('MESSAGING', 'some')
     vi.stubEnv('MESSAGING_FOR', stranger.email)
     // The lead has none: there is nobody to ask.
-    expect(await groupMessaging(stranger, team.id)).toEqual({ opens: false, asks: null })
+    expect(await groupMessaging(stranger, team.id)).toEqual({
+      opens: false,
+      writes: false,
+      asks: null,
+    })
     expect(await groupMessaging(member, team.id)).toBeNull()
     vi.stubEnv('MESSAGING_FOR', `${stranger.email},${lead.email}`)
     expect((await groupMessaging(stranger, team.id))?.asks?.id).toBe(lead.id)

@@ -5,8 +5,10 @@ import type { GroupMessaging } from '@/data/messages'
 import type { Person } from '@/data/people'
 import type { ProjectCard as Project } from '@/data/projects'
 import type { RoleName, TeamPage } from '@/data/teams'
+import { sayHello } from '@/app/teams/actions'
 import { discordOn, LOCAL_ORGANIZING } from '@/lib/discord'
 import { firstNameOf, membersLabel, milesLabel } from '@/lib/format'
+import type { Kept } from '@/lib/kept'
 import { isLocal, TEAM_KINDS } from '@/lib/kinds'
 import {
   becomeGroupPath,
@@ -16,8 +18,11 @@ import {
   profilePath,
   rolePath,
   teamProjectPath,
+  type Hello,
 } from '@/lib/links'
 import { DiscordNotice } from './discord'
+import { FormActions, TextArea } from './form'
+import { SizeCheck } from './size-check'
 import { HubFrame } from './hub-frame'
 import { DiscordBar, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
@@ -38,6 +43,7 @@ import {
   MetaList,
   PageHead,
   PersonList,
+  quietAction,
   textLink,
   WaitingCount,
 } from './ui'
@@ -59,10 +65,110 @@ import {
 // differs follows from the data (`TeamPage`): nothing here asks who the person is. No page
 // shows its invite link (rule 52; since 2026-11-29). With messaging (the vault's project
 // ",implement messaging in the hub", Spec 31.1; its prototype's screens 18 and 19): "Open
-// channel" beside its name for whoever opens its channel, "Ask a question" beside Join for
-// anyone else, which goes to its lead, and "Message" beside each member who has messaging.
+// channel" beside its name for whoever reads its channel (of a local circle everyone in the
+// hub: rule 56), "Ask a question" beside Join for anyone else, which goes to its lead, and
+// "Message" beside each member who has messaging; and of a local circle right after it was
+// started or joined, the box to say hello in its channel (`HelloBox`).
 
 const NOTES = { lead: 'lead', member: undefined, trial: 'trial team member' }
+
+/**
+ * The box over a local circle's page right after its creator started it or somebody joined it
+ * with one click (`hello`; lib/links.ts, `helloPath`), for whoever writes in its channel
+ * (rule 56): what they write goes there (`sayHello`), a welcome for whoever joins from its
+ * creator, a hello from anybody else, and the channel opens. "Not now", and a click beside the
+ * box, show the page without it. Its title and the example in its field are an exception to
+ * `CLAUDE.md`, rule 5: Simon asked for the box (2026-12-06, the vault's item "let everyone in
+ * the hub read local circles' channels and say hello on joining one"). Where it was not sent,
+ * it comes back with what was typed and why (`kept`).
+ */
+function HelloBox({
+  team,
+  hello,
+  person,
+  kept,
+}: {
+  team: TeamPage
+  hello: Hello
+  person: Person
+  kept: Kept | null
+}) {
+  const title =
+    hello === 'started'
+      ? `Write a welcome for whoever joins ${team.name}`
+      : `Say hello to ${team.name}`
+  const page = groupPath(team)
+  return (
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="hello-title"
+      data-testid="hello"
+    >
+      <Link
+        href={page}
+        replace
+        scroll={false}
+        className="fixed inset-0 bg-scrim"
+        aria-label="Not now"
+        tabIndex={-1}
+      />
+      <div className="pointer-events-none relative mx-auto flex min-h-full w-full max-w-[560px] items-center px-4 py-10">
+        <form
+          action={sayHello}
+          className="pointer-events-auto flex w-full flex-col gap-4 panel p-[18px] shadow-xl sm:p-6"
+        >
+          <h2 id="hello-title" className="text-xl leading-tight font-extrabold">
+            {title}
+          </h2>
+          {kept?.said.map((line) => (
+            <p
+              key={line}
+              role="status"
+              className="border-l-4 border-red pl-3 font-bold"
+              data-testid="notice"
+            >
+              {line}
+            </p>
+          ))}
+          <SizeCheck />
+          <input type="hidden" name="channel" value={team.id} />
+          <input type="hidden" name="key" value={kept?.value('key') ?? crypto.randomUUID()} />
+          <TextArea
+            name="text"
+            label={title}
+            unlabelled
+            defaultValue=""
+            kept={kept}
+            rows={4}
+            required
+            placeholder={
+              hello === 'started'
+                ? 'Welcome! I started this circle because …'
+                : `Hi everyone, I’m ${firstNameOf(person.name)} …`
+            }
+            testId="hello-text"
+          />
+          <FormActions>
+            <button className={button.primary} data-testid="hello-send">
+              Send
+            </button>
+            <Link
+              href={page}
+              replace
+              scroll={false}
+              className={quietAction}
+              data-testid="hello-not-now"
+            >
+              Not now
+            </Link>
+          </FormActions>
+        </form>
+      </div>
+    </div>
+  )
+}
 
 /** Roles by name, each a link to its page (rule 53), in the color of the line they stand in. */
 function RoleLinks({ team, roles }: { team: TeamPage; roles: RoleName[] }) {
@@ -83,6 +189,8 @@ export function TeamView({
   discord,
   emailed,
   messaging = null,
+  hello = null,
+  kept = null,
 }: {
   person: Person
   team: TeamPage
@@ -93,6 +201,10 @@ export function TeamView({
   emailed?: string | string[]
   /** What the page offers of its channel (data/messages.ts, `groupMessaging`). */
   messaging?: GroupMessaging | null
+  /** Of a local circle, what just happened that its hello box is for, from the query. */
+  hello?: Hello | null
+  /** The hello that was not sent, with why (lib/kept.ts). */
+  kept?: Kept | null
 }) {
   // Its lead, team members and trial team members have the same rights (rule 41).
   const inside = team.leave !== null
@@ -113,6 +225,9 @@ export function TeamView({
   )
   return (
     <HubFrame person={person} tab="teams" wide>
+      {hello && inside && messaging?.writes && team.kind === 'local_community' && (
+        <HelloBox team={team} hello={hello} person={person} kept={kept} />
+      )}
       <Crumb
         href="/teams"
         aside={

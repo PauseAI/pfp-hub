@@ -34,7 +34,8 @@ import { hasMessaging, inHub, managedBy, visibleTo, withMessaging, writesTo } fr
 // switch), a channel only by its group, as the person stands to it at that moment (rule 56),
 // and a DM by its two people alone (rule 57): nothing is kept of who is in a channel, so that
 // leaving, being removed, a hidden group and a project's end hold at the next read and the
-// next write.
+// next write. A local circle's channel everyone in the hub reads; who is not in it only reads
+// (`reads`, `opens`).
 //
 // A message of a channel may answer another, the first of its thread (`threadId`; a DM has
 // none), and may then be sent to the channel too (`alsoInChannel`), where it stands as well; a
@@ -101,14 +102,41 @@ const inIt = (person: Person) =>
   }) satisfies Prisma.GroupWhereInput
 
 /**
- * Rule 56: the groups whose channel the person opens, reads and writes in: of those they may
- * see at all (14: a hidden one only whoever manages it), the ones they are in or manage.
+ * Rule 56: the groups whose channel the person opens as one of its people or whoever manages
+ * it, and writes in, reacts in and follows threads in: of those they may see at all (14: a
+ * hidden one only whoever manages it), the ones they are in or manage.
  */
 function opens(person: Person): Prisma.GroupWhereInput {
   // Prisma passes nothing for an empty filter among others, and an admin's `managedBy` is one:
   // they open every channel (5).
   if (person.isAdmin) return WITH_CHANNEL
   return { AND: [WITH_CHANNEL, visibleTo(person), { OR: [inIt(person), managedBy(person)] }] }
+}
+
+/**
+ * Rule 56: the groups whose channel everyone in the hub reads: a local circle's (since
+ * 2026-12-06, Simon's ask in the vault's item "let everyone in the hub read local circles'
+ * channels and say hello on joining one"), so that whoever looks at a circle sees what its
+ * people talk about.
+ */
+const EVERYONE_READS = { kind: 'local_community' } satisfies Prisma.GroupWhereInput
+
+/**
+ * Rule 56: the groups whose channel the person reads: those they open (`opens`), and of those
+ * they may see, every one that everyone reads (`EVERYONE_READS`). Who only reads a channel
+ * writes nothing there, reacts to nothing, follows no thread and is mentioned nowhere: it stands
+ * in no list of theirs, counts nothing for them and emails them nothing (M 4.1, 7, 16), as those
+ * keep to `opens` and `listed`. A task's discussion is a project's, which only its people read.
+ */
+function reads(person: Person): Prisma.GroupWhereInput {
+  if (person.isAdmin) return WITH_CHANNEL
+  return {
+    AND: [
+      WITH_CHANNEL,
+      visibleTo(person),
+      { OR: [EVERYONE_READS, inIt(person), managedBy(person)] },
+    ],
+  }
 }
 
 /**
@@ -321,6 +349,13 @@ export type ChannelPage = Channel &
     mentionable: (Mentionable & { written: string })[]
     /** The reader manages its group (rules 29, 39): they write `@channel` (M 4.3). */
     manages: boolean
+    /**
+     * The reader writes there, reacts and edits (rule 56): one of its people or whoever manages
+     * its group. Who only reads it, of a channel everyone reads, joins its group to write.
+     */
+    writes: boolean
+    /** Everyone in the hub reads it: a local circle's (rule 56). */
+    everyoneReads: boolean
     /** Its project has ended: nobody sends, edits or reacts (M 4.5). */
     ended: boolean
     /**
@@ -1119,8 +1154,9 @@ export async function listConversations(person: Person): Promise<ConversationLis
 
 /**
  * Rule 56: the channel of the group with this id, with its newest messages, or those from the
- * message `from` on (M 13), and up to when it counts as read for the person (M 7, 12); null
- * for whoever may not open it, has no messaging (rule 55), or names a group that has none.
+ * message `from` on (M 13), and up to when it counts as read for the person (M 7, 12), with
+ * whether they write there; null for whoever may not read it, has no messaging (rule 55), or
+ * names a group that has none.
  */
 export async function getChannel(
   person: Person,
@@ -1129,7 +1165,7 @@ export async function getChannel(
 ): Promise<ChannelPage | null> {
   if (!hasMessaging(person)) return null
   const group = await prisma.group.findFirst({
-    where: { id, ...opens(person) },
+    where: { id, ...reads(person) },
     select: {
       id: true,
       kind: true,
@@ -1143,12 +1179,13 @@ export async function getChannel(
   const conversationId = group.conversation?.id ?? null
   const inList = (await prisma.group.count({ where: { AND: [{ id }, listed(person)] } })) > 0
   const { tasks, numbers } = await tasksOf(group.id, group.kind, await namesFor(person))
-  const [people, shown, standings, manages, email] = await Promise.all([
+  const [people, shown, standings, manages, email, writes] = await Promise.all([
     peopleOf(group.id),
     shownOf(person, conversationId, from, numbers),
     inList && conversationId ? standingsOf(person, Prisma.sql`c.id = ${conversationId}`) : [],
     managesGroup(person, group.id),
     inList ? settingOf(person.id, conversationId, false) : null,
+    opensChannel(person, group.id),
   ])
   return {
     id: group.id,
@@ -1157,10 +1194,14 @@ export async function getChannel(
     kind: group.kind,
     slug: group.slug,
     people: people.length,
-    mentionable: people
-      .filter((one) => one.id !== person.id)
-      .map((one) => ({ ...one, written: mentionText(one, people) })),
+    mentionable: writes
+      ? people
+          .filter((one) => one.id !== person.id)
+          .map((one) => ({ ...one, written: mentionText(one, people) }))
+      : [],
     manages,
+    writes,
+    everyoneReads: group.kind === EVERYONE_READS.kind,
     ended: group.ended !== null,
     tasks,
     ...shown,
@@ -1207,7 +1248,7 @@ async function managesGroup(person: Person, groupId: string): Promise<boolean> {
  * Rule 56: of the channel of the group with this id, the thread whose first message has the id
  * `first` (the prototype's Spec 7): that message and its replies, its newest or from the reply
  * `from` on (M 13: `ThreadPage`), and up to when it counts as read for the person (M 12; the
- * module's head). Null for whoever may not open the channel, has no messaging (rule 55), and for
+ * module's head). Null for whoever may not read the channel, has no messaging (rule 55), and for
  * a message that begins no thread there: a reply, or the hub's line, which takes none (the
  * prototype's Uncertain choice 29).
  */
@@ -1219,7 +1260,7 @@ export async function getThread(
 ): Promise<ThreadPage | null> {
   if (!hasMessaging(person)) return null
   const group = await prisma.group.findFirst({
-    where: { id, ...opens(person) },
+    where: { id, ...reads(person) },
     select: { id: true, kind: true, ended: true },
   })
   if (!group) return null
@@ -1266,12 +1307,17 @@ const ASKED = { id: true, name: true, standing: true, isAdmin: true, email: true
 
 /**
  * What a team's or a project's page offers of messaging (rule 62; M 31.1; the prototype's Spec
- * 14, screens 16 to 19): "Open channel" to whoever opens its channel (`opens`: rule 56, M 4.1 and
- * 4.2), and to anyone else "Ask a question" (`asks`), a DM with whom its page names: its lead, of
- * a project without one whoever started it, else its team's lead; none where that person has no
+ * 14, screens 16 to 19): "Open channel" to whoever reads its channel (`opens`: rule 56, M 4.1 and
+ * 4.2), with whether they write there (`writes`: not who only reads a local circle's), and to
+ * anyone else "Ask a question" (`asks`), a DM with whom its page names: its lead, of a project
+ * without one whoever started it, else its team's lead; none where that person has no
  * messaging, and where there is nobody.
  */
-export type GroupMessaging = { opens: boolean; asks: { id: string; name: string } | null }
+export type GroupMessaging = {
+  opens: boolean
+  writes: boolean
+  asks: { id: string; name: string } | null
+}
 
 /**
  * Rule 62: what the page of the team or project with this id offers the person of messaging
@@ -1293,12 +1339,16 @@ export async function groupMessaging(
     },
   })
   if (!group) return null
-  if (await opensChannel(person, groupId)) return { opens: true, asks: null }
+  if (await opensChannel(person, groupId)) return { opens: true, writes: true, asks: null }
+  if ((await prisma.group.count({ where: { AND: [{ id: groupId }, reads(person)] } })) > 0) {
+    return { opens: true, writes: false, asks: null }
+  }
   const named = isProject(group.kind)
     ? (group.lead ?? group.creator ?? group.team?.lead ?? null)
     : group.lead
   return {
     opens: false,
+    writes: false,
     asks:
       named && writesTo(person, named)
         ? { id: named.id, name: (await namesFor(person))(named) }
@@ -1351,7 +1401,16 @@ export async function listTaskTalks(
 export type Discussion = TaskTalk & {
   channel: Pick<
     ChannelPage,
-    'id' | 'name' | 'team' | 'kind' | 'slug' | 'people' | 'mentionable' | 'manages' | 'ended'
+    | 'id'
+    | 'name'
+    | 'team'
+    | 'kind'
+    | 'slug'
+    | 'people'
+    | 'mentionable'
+    | 'manages'
+    | 'writes'
+    | 'ended'
   >
   thread: ThreadPage | null
 }
@@ -1397,6 +1456,7 @@ export async function getDiscussion(
         .filter((one) => one.id !== person.id)
         .map((one) => ({ ...one, written: mentionText(one, people) })),
       manages,
+      writes: true,
       ended: group.ended !== null,
     },
     thread,
@@ -2129,10 +2189,10 @@ const ACTED_ON = {
 
 /**
  * Rules 56 to 58: the message with this id, which somebody wrote, also one whose author deleted
- * their account since (M 6), where the person reads it (a channel they open, their own DM), with
- * whether they write in its conversation (`writes`: a channel whose project runs, a DM whose
- * other person has messaging: M 4.5, rule 57). Null for the hub's line, a message deleted, and
- * anything the person does not read.
+ * their account since (M 6), where the person reads it (a channel they read, their own DM), with
+ * whether they write in its conversation (`writes`: a channel they open whose project runs, a DM
+ * whose other person has messaging: M 4.5, rule 57) and whether its project has ended (`ended`).
+ * Null for the hub's line, a message deleted, and anything the person does not read.
  */
 async function actedOn(person: Person, messageId: string) {
   const message = await prisma.message.findFirst({
@@ -2140,13 +2200,16 @@ async function actedOn(person: Person, messageId: string) {
       id: messageId,
       line: null,
       NOT: { authorId: null, text: '' },
-      conversation: { OR: [{ group: opens(person) }, ...dmsOf(person).OR] },
+      conversation: { OR: [{ group: reads(person) }, ...dmsOf(person).OR] },
     },
     select: ACTED_ON,
   })
   if (!message) return null
   const { groupId, firstId, secondId, group } = message.conversation
-  if (groupId) return { message, writes: group?.ended === null }
+  if (groupId) {
+    const ended = group?.ended !== null
+    return { message, ended, writes: !ended && (await opensChannel(person, groupId)) }
+  }
   const otherId = firstId === person.id ? secondId : firstId
   const other =
     otherId &&
@@ -2154,7 +2217,7 @@ async function actedOn(person: Person, messageId: string) {
       where: { id: otherId },
       select: { id: true, standing: true, isAdmin: true, email: true },
     }))
-  return { message, writes: !!other && writesTo(person, other) }
+  return { message, ended: false, writes: !!other && writesTo(person, other) }
 }
 
 /**
@@ -2181,7 +2244,7 @@ export async function editMessage(
   if (tooLong(text)) return 'long'
   const found = await actedOn(person, messageId)
   if (!found || found.message.authorId !== person.id) return null
-  if (!found.writes) return found.message.conversation.groupId ? 'ended' : null
+  if (!found.writes) return found.ended ? 'ended' : null
   if (found.message.text === text) return 'edited'
   const done = await counted(person, charactersOf(text), (tx) =>
     tx.message.update({ where: { id: messageId }, data: { text, editedAt: new Date() } }),
@@ -2446,13 +2509,13 @@ export async function markRead(
 
 /**
  * M 24: what the person's page is told of when it changes: the channels in their list, the one
- * their page has open (`open`, its group's id), if they may open it, and their own DMs, all
+ * their page has open (`open`, its group's id), if they may read it, and their own DMs, all
  * of which `personTopic` stands for. Null for whoever has no messaging (rule 55).
  */
 export async function listWatched(person: Person, open: string | null): Promise<string[] | null> {
   if (!hasMessaging(person)) return null
   const groups = await prisma.group.findMany({
-    where: open ? { OR: [listed(person), { id: open, ...opens(person) }] } : listed(person),
+    where: open ? { OR: [listed(person), { id: open, ...reads(person) }] } : listed(person),
     select: { id: true },
   })
   return [personTopic(person.id), ...groups.map(({ id }) => id)]
