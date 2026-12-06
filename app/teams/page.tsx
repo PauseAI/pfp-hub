@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { KIND } from '@/components/group-cards'
+import { HEAD_PHOTOS } from '@/components/head-photo'
 import { HubFrame } from '@/components/hub-frame'
 import { NearbyTeam, TeamCard } from '@/components/team-card'
 import {
@@ -30,7 +31,8 @@ import { requireInHub } from '@/lib/session'
 // that add one anywhere, a local group with its lead or a local circle without one
 // (since 2026-11-30; before, "Add to the hub" on Projects had them). The words are those of
 // 2026-12-01 (Simon, the vault's item `local group naming, and forming vs established groups`):
-// before, both local kinds were a local group, "Forming" or "Established".
+// before, both local kinds were a local group, "Forming" or "Established". In its head a photo
+// of us (components/head-photo.tsx).
 export default async function TeamsPage() {
   const person = await requireInHub()
   const [{ yours, nearby, national, inLocal }, leading] = await Promise.all([
@@ -51,6 +53,7 @@ export default async function TeamsPage() {
     <HubFrame person={person} tab="teams" wide>
       <PageHead
         title="Teams"
+        photo={HEAD_PHOTOS.faces}
         action={
           person.isAdmin && (
             <div className="flex flex-wrap gap-2">

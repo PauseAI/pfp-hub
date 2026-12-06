@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { HEAD_PHOTOS } from '@/components/head-photo'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
 import { Tools } from '@/components/materials/tools'
@@ -19,7 +20,8 @@ import { requireInHub } from '@/lib/session'
 // live on the hub", Spec 14 and 14.1; for everyone since 2026-11-28, before for admins alone).
 // Where there is none, admins read so, and the others have no section. Admins have "Create a
 // template" below them (rule 47; since 2026-11-29). Below them the tools,
-// written in code, not in the page's content: a small card for each (README, Materials).
+// written in code, not in the page's content: a small card for each (README, Materials). In
+// its head a photo of us (components/head-photo.tsx).
 export default async function ResourcesPage() {
   const person = await requireInHub()
   const [found, templates] = await Promise.all([getResources(person), listTemplates(person)])
@@ -29,6 +31,7 @@ export default async function ResourcesPage() {
     <HubFrame person={person} tab="resources" wide>
       <PageHead
         title="Resources and tools"
+        photo={HEAD_PHOTOS.banner}
         action={
           person.isAdmin && (
             <Link href="/resources/edit" className={button.tool} data-testid="edit-resources">

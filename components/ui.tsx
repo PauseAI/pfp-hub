@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { initialsOf } from '@/lib/format'
 import { managePath, MARKDOWN_URL, NEARBY_EMAIL_MILES, PRIVACY_URL } from '@/lib/links'
+import { HeadPhoto, type Photo } from './head-photo'
 import { Icon, type IconName } from './icon'
 
 // The pieces the pages are built from. Colors follow the roles in app/globals.css.
@@ -48,16 +49,28 @@ export function PageHead({
   badge,
   action,
   before,
+  photo,
   children,
 }: {
   title: ReactNode
   badge?: ReactNode
   action?: ReactNode
   before?: ReactNode
+  /** A photo of us across the head (components/head-photo.tsx). */
+  photo?: Photo
   children?: ReactNode
 }) {
-  return (
-    <div className="mb-7 flex items-center gap-5" data-testid="page-head">
+  // With a photo the title stands on its fade: the negative margin lifts the head onto the
+  // photo's foot, and `relative` paints it above the photo, whose mask makes it a layer.
+  const head = (
+    <div
+      className={
+        photo
+          ? 'relative -mt-[76px] mb-7 flex items-center gap-5 sm:-mt-[100px]'
+          : 'mb-7 flex items-center gap-5'
+      }
+      data-testid="page-head"
+    >
       {before}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5">
@@ -70,6 +83,13 @@ export function PageHead({
         {children}
       </div>
     </div>
+  )
+  if (!photo) return head
+  return (
+    <>
+      <HeadPhoto photo={photo} />
+      {head}
+    </>
   )
 }
 
