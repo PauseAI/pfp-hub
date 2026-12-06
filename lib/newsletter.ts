@@ -15,7 +15,7 @@ import { env } from './env'
 // subscriber is unsubscribed and cannot be imported", even with `status: active`): only the
 // person can resubscribe, through a MailerLite form. The journalists' group is never touched.
 
-const API = 'https://connect.mailerlite.com/api'
+export const MAILERLITE_API = 'https://connect.mailerlite.com/api'
 /** The group "People for a Pause". */
 export const NEWSLETTER_GROUP_ID = '199355297595131150'
 const TIMEOUT_MS = 10_000
@@ -43,7 +43,7 @@ export async function mirror(person: Subscriber): Promise<MirrorOutcome> {
   if (person.name) fields.name = person.name
   if (person.state) fields.state = person.state
   if (person.zip) fields.z_i_p = person.zip
-  const response = await fetcher(`${API}/subscribers`, {
+  const response = await fetcher(`${MAILERLITE_API}/subscribers`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${key}`,
@@ -87,7 +87,7 @@ export async function findSubscriber(
 ): Promise<{ id: string; status: string; groups: string[] } | null> {
   const key = env.MAILERLITE_API_KEY
   if (!key) throw new Error('MAILERLITE_API_KEY is not set')
-  const response = await fetcher(`${API}/subscribers/${encodeURIComponent(email)}`, {
+  const response = await fetcher(`${MAILERLITE_API}/subscribers/${encodeURIComponent(email)}`, {
     headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   })
@@ -106,7 +106,7 @@ export async function findSubscriber(
 export async function forgetSubscriber(id: string): Promise<void> {
   const key = env.MAILERLITE_API_KEY
   if (!key) throw new Error('MAILERLITE_API_KEY is not set')
-  const response = await fetcher(`${API}/subscribers/${encodeURIComponent(id)}/forget`, {
+  const response = await fetcher(`${MAILERLITE_API}/subscribers/${encodeURIComponent(id)}/forget`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
     signal: AbortSignal.timeout(TIMEOUT_MS),

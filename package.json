@@ -15,6 +15,7 @@
     "new-migration": "tsx scripts/new-migration.ts",
     "sign-in-link": "tsx scripts/sign-in-link.ts",
     "mirror-newsletter": "tsx scripts/mirror-newsletter.ts",
+    "newsletter-links": "tsx scripts/newsletter-links.ts",
     "welcome-everyone": "tsx scripts/welcome-everyone.ts",
     "discord-sync": "tsx scripts/discord-sync.ts",
     "email-alert-test": "tsx scripts/email-alert-test.ts",
