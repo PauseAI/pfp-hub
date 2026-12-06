@@ -105,7 +105,7 @@ export async function HubFrame({
   const column = full ? '' : wide ? 'max-w-[1040px]' : 'max-w-[800px]'
   return (
     <div
-      className={fill ? 'flex h-dvh flex-col' : 'flex min-h-dvh flex-col'}
+      className={fill ? 'flex h-dvh flex-col' : 'flex min-h-dvh flex-col overflow-x-clip'}
       // Whose the drafts of the box are, in this browser (lib/messages.ts, `draftKey`).
       data-reader={messaging ? person!.id : undefined}
     >

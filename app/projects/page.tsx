@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { AnnouncementLine } from '@/components/announcement'
 import { EventMark } from '@/components/group-cards'
+import { HEAD_PHOTOS } from '@/components/head-photo'
 import { HubFrame } from '@/components/hub-frame'
 import { ProjectCard } from '@/components/project-card'
 import {
@@ -24,7 +25,8 @@ import { ANNOUNCEMENTS_PATH, EVENTS_URL, groupPath, newProjectPath } from '@/lib
 import { hasProfile } from '@/lib/profile'
 import { requireInHub } from '@/lib/session'
 
-// Projects, the page the hub opens on (P 14; Spec 21.2), top to bottom: its title, in ink; below
+// Projects, the page the hub opens on (P 14; Spec 21.2), top to bottom: a photo of us, which
+// fades into the page behind its title (components/head-photo.tsx); the title, in ink; below
 // it, small, a line for each current announcement, the newest first (components/announcement.tsx),
 // but those that are lines of the bar below the top bar today, and one line, our next online event, with the way to RSVP on Luma, and all
 // our events on Luma, which the line holds alone while no online event is ahead (the vault's task
@@ -57,6 +59,7 @@ export default async function ProjectsPage() {
     <HubFrame person={person} tab="projects" wide>
       <PageHead
         title="Projects"
+        photo={HEAD_PHOTOS.crowd}
         action={
           waiting !== null && (
             <div className="flex flex-wrap gap-2">
