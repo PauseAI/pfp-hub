@@ -188,6 +188,7 @@ describe('a sign-in link', () => {
       userId: jane.id,
       email: 'jane@example.com',
       applies: false,
+      directLinkId: null,
     })
 
     const first = await redeem(token)
@@ -201,6 +202,7 @@ describe('a sign-in link', () => {
       userId: jane.id,
       email: 'jane@example.com',
       applies: false,
+      directLinkId: null,
     })
     expect(await prisma.session.count()).toBe(1)
   })
@@ -265,6 +267,7 @@ describe('a sign-in link', () => {
       userId: jane.id,
       email: 'jane@example.com',
       applies: false,
+      directLinkId: null,
     })
     expect(await prisma.session.count()).toBe(0)
   })

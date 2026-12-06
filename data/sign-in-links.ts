@@ -35,6 +35,8 @@ export type SignInLinkState = {
   email: string
   /** Its landing is the application (the project ",create hub v2", Spec 6; app/sign-in/link). */
   applies: boolean
+  /** The direct link whose invitation it carries, if any. */
+  directLinkId: string | null
 }
 
 // A direct link's page (lib/links.ts, `directLinkPath`), with its secret: `next` is a page of
@@ -54,6 +56,7 @@ export async function findSignInLink(token: string, next = '/'): Promise<SignInL
     select: {
       usedAt: true,
       expiresAt: true,
+      directLinkId: true,
       user: { select: { id: true, email: true, standing: true } },
     },
   })
@@ -67,7 +70,13 @@ export async function findSignInLink(token: string, next = '/'): Promise<SignInL
     (!secret ||
       ((await findOpenLink(secret)) !== null &&
         (await prisma.user.count({ where: { id: link.user.id, ...turnedAway() } })) > 0))
-  return { status, userId: link.user.id, email: link.user.email, applies }
+  return {
+    status,
+    userId: link.user.id,
+    email: link.user.email,
+    applies,
+    directLinkId: link.directLinkId,
+  }
 }
 
 /**
