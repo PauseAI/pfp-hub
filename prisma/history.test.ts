@@ -29,6 +29,8 @@ const UNRECORDED: Record<string, string> = {
   email_link_key: 'the key that signs the links of messaging’s emails: a secret',
   message_acts:
     'what one person did in messaging in the last day, for its limits, which bound how fast history grows',
+  pictures:
+    'a picture’s bytes, which history would hold a second time; it never changes, and the text that shows it is recorded',
 }
 
 /**

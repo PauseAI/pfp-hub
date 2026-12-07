@@ -245,6 +245,21 @@ body {
   .prose pre {
     overflow-x: auto;
   }
+
+  /* A picture in a text (rule 68): as wide as the text at most, an upright one no taller than
+     most of the window, with a box's corners; a little dimmer in the dark, as the photo at the
+     head of a page is. */
+  .prose img {
+    display: block;
+    max-width: 100%;
+    max-height: 80vh;
+    width: auto;
+    height: auto;
+    border-radius: var(--radius-box);
+    @variant dark {
+      filter: brightness(0.8);
+    }
+  }
 }
 
 /* The map (components/map-view.tsx; the vault's task "add a events and groups map"). Its colors

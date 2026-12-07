@@ -5,10 +5,12 @@
 // For the local stack only (all of it is invented; none of it may reach production): it
 // refuses a database that is not on this machine, and it replaces every project, team and
 // vacancy of the one it is given, with their members and applications, and their channels with
-// what was written in them, every request and direct link, the announcements, the welcome's text
-// for everyone and the Resources page; the seed's people go with what hangs on them, their
-// feedback among it.
+// what was written in them, every request and direct link, the announcements and the pictures,
+// the welcome's text for everyone and the Resources page; the seed's people go with what hangs
+// on them, their feedback among it.
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { noteSwitch } from '@/data/messages'
 import { prisma } from '@/data/prisma'
 import { AGREEMENT_VERSION } from '@/lib/agreement'
@@ -16,6 +18,7 @@ import { COMMUNITY_QUESTION } from '@/lib/applications'
 import { dayOfDate, hubToday } from '@/lib/days'
 import { eventDayLabel } from '@/lib/format'
 import { slugOf } from '@/lib/manage'
+import { picturePath } from '@/lib/pictures'
 import { mentionsIn, saysChannel, type Mentionable } from '@/lib/messages'
 import { INTERESTS } from '@/lib/profile'
 import { stateOfZip } from '@/lib/zip'
@@ -197,15 +200,26 @@ function personRow(key: PersonKey, person: Person) {
   }
 }
 
+/** The picture at the top of the newest announcement (rule 68): a photo of the hub's own. */
+const PICTURE_ID = 'dcCrowdAtTheCapitol_01'
+
 /**
  * The announcements (rule 16), at ids 1 to 4, which the walkthrough opens, and the sequence on
  * after them. Two are current, in every screenshot of Projects: a task, the workshop of Talk to
  * friends, which is ahead, with instructions, which Laura (`active`) marked done; and after it a
- * message with instructions, no task, which an admin kept the task up beside. Before them a task
- * that she and Curtis (`member`) marked done, taken down when the workshop's was posted, and
- * before that the marches', a bar until their day, taken down after it, whose title opens nothing.
+ * message with instructions, no task, which an admin kept the task up beside, a picture at their
+ * top. Before them a task that she and Curtis (`member`) marked done, taken down when the
+ * workshop's was posted, and before that the marches', a bar until their day, taken down after
+ * it, whose title opens nothing.
  */
 async function seedAnnouncements(people: Record<PersonKey, string>) {
+  await prisma.picture.create({
+    data: {
+      id: PICTURE_ID,
+      bytes: readFileSync(join(process.cwd(), 'public/photos/dc-crowd-narrow.jpg')),
+      type: 'image/jpeg',
+    },
+  })
   const talk = PROJECTS.find(({ slug }) => slug === 'talk-to-friends')?.steps?.[0]?.workshop
   if (!talk) throw new Error('Talk to friends has no workshop to announce')
   const done = (...keys: PersonKey[]) => ({
@@ -235,7 +249,7 @@ async function seedAnnouncements(people: Record<PersonKey, string>) {
     },
     {
       title: 'Volunteer needed: a photographer for the DC rally',
-      body: 'Someone to take photos at the DC rally, two hours at the Capitol. A phone is enough.\n\n1. Write to the rally’s team in Messages.\n2. They send you the list of shots we need.',
+      body: `![Volunteers with their signs at our last protest in DC](${picturePath(PICTURE_ID)})\n\nSomeone to take photos at the DC rally, two hours at the Capitol. A phone is enough.\n\n1. Write to the rally’s team in Messages.\n2. They send you the list of shots we need.`,
       createdAt: ago(1),
     },
   ]
@@ -264,6 +278,8 @@ export async function seed(): Promise<void> {
   await prisma.messagingSwitch.deleteMany()
 
   await prisma.announcement.deleteMany()
+  // Pictures name nobody and belong to no row: the seed's texts are all there is to show them.
+  await prisma.picture.deleteMany()
   // The welcome's text for everyone, as its migration wrote it; the seed's admins use none of
   // their own.
   const welcome = { text: WELCOME_FOR_EVERYONE }

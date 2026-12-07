@@ -116,6 +116,14 @@ describe('lineOf', () => {
     )
   })
 
+  it('passes a paragraph that leaves nothing, a picture without a description (rule 68)', () => {
+    const picture = '![](/api/pictures/aPictureOfTheHub_12345)'
+    expect(lineOf(`${picture}\n\n${picture}\n\nCome to the rally.\n\nMore.`)).toBe(
+      'Come to the rally.',
+    )
+    expect(lineOf(picture)).toBe('')
+  })
+
   it('reads a long text once', () => {
     const started = Date.now()
     expect(lineOf('[a]('.repeat(200_000))).toHaveLength(800_000)

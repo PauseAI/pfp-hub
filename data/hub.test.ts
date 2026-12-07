@@ -34,6 +34,7 @@ import {
   setFeedbackResolved,
 } from './feedback'
 import { getGroup, listGroups } from './groups'
+import { addPicture, getPicture } from './pictures'
 import {
   acceptInvitation,
   applyToHub,
@@ -540,6 +541,9 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       return feedbackAnswers(person, [sent.id])
     },
     listSignatures: (person) => listSignatures(person),
+    // A picture as "Add a picture" sends it, and the one that is there (rule 68).
+    addPicture: (person) => addPicture(person, new Uint8Array([0xff, 0xd8, 0xff, 0xe0])),
+    getPicture: (person) => getPicture(person, PICTURE_ID),
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
   // answers until they are sent (9), the feedback button (18), the way in (23 to 25), and the
@@ -558,6 +562,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     'signAgreement',
   ]
   const STEP = { title: '', minutes: null, body: '', actionUrl: null, isEvent: false, day: null }
+  const PICTURE_ID = 'aPictureOfTheHub_12345'
   const CONTENT = { name: '', description: '' }
   const NOTHING = [null, false, undefined, 'taken']
 
@@ -599,6 +604,9 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
         })
       ).id
       await prisma.sharedWelcome.create({ data: { text: 'Welcome, from all of us.' } })
+      await prisma.picture.create({
+        data: { id: PICTURE_ID, bytes: new Uint8Array([0xff, 0xd8, 0xff]), type: 'image/jpeg' },
+      })
       // What messaging acts on: a message in the channel of the group they lead, and their DM
       // with a member of the hub, with a message of each of the two.
       await prisma.conversation.create({

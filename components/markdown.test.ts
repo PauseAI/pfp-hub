@@ -75,11 +75,26 @@ describe('Markdown', () => {
     expect(out).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
   })
 
-  it('loads no image: its description stands instead', () => {
-    const out = html('![A group photo](https://example.org/photo.jpg)')
+  it('loads no image but a picture of the hub’s: its description stands instead', () => {
+    for (const src of [
+      'https://example.org/photo.jpg',
+      '/photos/dc-crowd-wide.jpg',
+      '/api/pictures/aPictureOfTheHub_12345?x',
+      'https://hub.peopleforapause.org/api/pictures/aPictureOfTheHub_12345',
+    ]) {
+      const out = html(`![A group photo](${src})`)
+      expect(out, src).not.toContain('<img')
+      expect(out).toContain('A group photo')
+    }
+  })
 
-    expect(out).not.toContain('<img')
-    expect(out).toContain('A group photo')
+  it('shows a picture of the hub’s (rule 68), by its address and description alone', () => {
+    expect(html('![](/api/pictures/aPictureOfTheHub_12345)\n\nCome along.')).toBe(
+      '<div class="prose"><p><img src="/api/pictures/aPictureOfTheHub_12345" alt="" loading="lazy"/></p><p>Come along.</p></div>',
+    )
+    expect(
+      html('![Our rally](/api/pictures/aPictureOfTheHub_12345 "A title"){onerror=alert(1)}'),
+    ).toContain('<img src="/api/pictures/aPictureOfTheHub_12345" alt="Our rally" loading="lazy"/>')
   })
 
   it('gives an element nothing a writer set: not what follows a code block’s language', () => {
@@ -116,7 +131,7 @@ describe('Markdown', () => {
   })
 
   it('carries no attribute but those it is known for, whatever the text', () => {
-    const known = /^(class|href|target|rel|start|type|checked|readOnly|style)$/
+    const known = /^(class|href|target|rel|start|type|checked|readOnly|style|src|alt|loading)$/
     const texts = [
       '# T {#id .class key=value}\n\n[a](https://example.org "title"){target=_self}',
       '```js {style="color:red"} onclick=alert(1)\nx\n```',
@@ -125,6 +140,7 @@ describe('Markdown', () => {
       '<p style="position:fixed">x</p>\n\n<Foo bar="1" />\n\n<a href="https://example.org" onclick="x()">y</a>',
       '[x]: https://example.org "title"\n\n[x] and ![i](https://example.org/i.png "t")',
       '- [x] <input type="text" value="x">',
+      '![a "b" onerror=alert(1)](/api/pictures/aPictureOfTheHub_12345 "t" style="x")',
     ]
     for (const text of texts) {
       // The icon after a link to the web is ours, not the text's.
