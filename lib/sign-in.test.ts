@@ -474,7 +474,7 @@ describe('a sign-in link to an account that carries a direct link’s invitation
     expect(email.text).not.toContain('apply first')
     const url = linkIn(email.text)
     expect(url?.[2]).toBe(`&${PROFILE_NEXT}`)
-    expect(email.html).toContain(url![0].replace('&', '&amp;'))
+    expect(email.html).toContain(url![0].replaceAll('&', '&amp;'))
     const [row] = await prisma.signInLink.findMany()
     expect(row).toMatchObject({ userId: jane.id, directLinkId: link.id })
     expect(row.expiresAt.getTime() - Date.now()).toBeGreaterThan(14 * DAY - MINUTE)
