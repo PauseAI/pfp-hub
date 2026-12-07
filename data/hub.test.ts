@@ -7,9 +7,12 @@ import { hasAnswers, type Answers } from '@/lib/profile'
 import {
   changeAnnouncement,
   currentAnnouncements,
+  draftAnnouncement,
   getAnnouncement,
   listAnnouncements,
   postAnnouncement,
+  postDraft,
+  removeDraft,
   setAnnouncementDone,
   takeDownAnnouncement,
 } from './announcement'
@@ -204,6 +207,7 @@ let admin: Person, lead: Person, member: Person
 let group: { id: string; slug: string }, open: { id: string; slug: string }
 let stepId: string, taskId: string, ownTaskId: string
 let announcementId: number
+let draftId: number
 
 beforeEach(async () => {
   admin = await createPerson({ name: 'Admin', isAdmin: true })
@@ -300,9 +304,26 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // The announcement is a task: one to mark done.
     setAnnouncementDone: (person) => setAnnouncementDone(person, announcementId, true),
     postAnnouncement: (person) =>
-      postAnnouncement(person, { title: 'Mine', body: '', isTask: false, barUntil: null }),
+      postAnnouncement(person, {
+        title: 'Mine',
+        body: '',
+        isTask: false,
+        bar: false,
+        showUntil: null,
+      }),
     changeAnnouncement: (person) => changeAnnouncement(person, announcementId, { title: 'Mine' }),
     takeDownAnnouncement: (person) => takeDownAnnouncement(person, announcementId),
+    draftAnnouncement: (person) =>
+      draftAnnouncement(person, {
+        title: 'Mine',
+        body: '',
+        isTask: false,
+        bar: false,
+        showUntil: null,
+      }),
+    // The draft: one to post, or to delete.
+    postDraft: (person) => postDraft(person, draftId),
+    removeDraft: (person) => removeDraft(person, draftId),
     getResources: (person) => getResources(person),
     addSection: (person) => addSection(person, 'Mine'),
     renameSection: async (person) => {
@@ -600,9 +621,16 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       })
       announcementId = (
         await prisma.announcement.create({
-          data: { title: 'For the hub', isTask: true, barUntil: new Date('2030-01-01') },
+          data: {
+            title: 'For the hub',
+            isTask: true,
+            bar: true,
+            showUntil: new Date('2030-01-01'),
+          },
         })
       ).id
+      draftId = (await prisma.announcement.create({ data: { title: 'Not yet', postedAt: null } }))
+        .id
       await prisma.sharedWelcome.create({ data: { text: 'Welcome, from all of us.' } })
       await prisma.picture.create({
         data: { id: PICTURE_ID, bytes: new Uint8Array([0xff, 0xd8, 0xff]), type: 'image/jpeg' },

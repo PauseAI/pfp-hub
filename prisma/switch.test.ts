@@ -560,14 +560,18 @@ describe('the switch to v2', () => {
     // `announcement_history`: its text, link and last day where an announcement has them, posted
     // when it was last saved; its last day had passed, which ended its bar, and it is taken
     // down as that day ended by the hub's day (Pacific time), so that no page brings it back.
+    // `announcement_drafts_and_ends` (2026-12-07): posted as it was written, and, its bar ended,
+    // no bar and no last day, as each announcement whose bar had ended by then.
     expect([...after.announcements.values()]).toEqual([
       {
         id: 1,
         title: 'March for an AI Treaty, Saturday: DC, New York, San Francisco. Sign up on Luma',
         body: 'https://luma.com/pfp',
         is_task: false,
-        bar_until: '2026-11-25',
+        bar: false,
+        show_until: null,
         taken_down_at: '2026-11-26T08:00:00+00:00',
+        posted_at: '2026-11-18T23:17:52.452+00:00',
         created_at: '2026-11-18T23:17:52.452+00:00',
         updated_at: '2026-11-18T23:17:52.452+00:00',
       },

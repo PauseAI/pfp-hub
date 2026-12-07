@@ -45,9 +45,8 @@ export type Tab = keyof typeof TABS
  * out, has signed up, is invited or has applied sees no tab and no announcement. For whoever
  * is in the hub: the four tabs, the one the page belongs to (`tab`) in red, beside the blue of
  * "Volunteer hub" and with no line of its own above the ribbon; their initials, which open
- * their profile, right of the switch; and below the bar, through the last day an admin set for
- * that, each current announcement whose bar lasts, one line each (components/announcement.tsx),
- * and below them the team
+ * their profile, right of the switch; and below the bar each current announcement that an admin
+ * made the bar, one line each (components/announcement.tsx), and below them the team
  * whose invite link they opened, to join or not (rule 52; since 2026-11-29). Whoever is signed in, in
  * the hub or before it, has the feedback button in the bottom right corner (on the map's `full`
  * width its mark alone, as on a phone: the panel reaches that corner). At the foot of

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { TakeDown } from '@/components/announcement'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
 import { Markdown } from '@/components/markdown'
@@ -10,16 +11,17 @@ import { readAnnouncementId } from '@/lib/announcement'
 import { eventDayLabel } from '@/lib/format'
 import { ANNOUNCEMENTS_PATH, announcementFormPath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
-import { markAnnouncementDone, undoAnnouncementDone } from '../actions'
+import { markAnnouncementDone, takeDownFrom, undoAnnouncementDone } from '../actions'
 
 // An announcement's own page (rule 16; data/announcement.ts), which its title opens from its
 // line on Projects, its bar and the admins' list of announcements, and whose address can be
 // shared, also once it is past: the way back to that list for admins, to Projects for anybody
-// else; its
-// title; whether it is the current one or a past one, and the day it was posted; its
+// else; its title; whether it is the current one or a past one, and the day it was posted; its
 // instructions; and of a task Mark done, as a quest's step has it, which says "Done" once
 // marked, with Undo, also of a past one. Admins have Edit beside the way back, and of a task
-// how many marked it done.
+// how many marked it done, and of a current one Take down beside Edit (Simon, 2026-12-07). A
+// draft's page is the admins' alone, a look at it before it is posted: "Draft" and the day it was
+// last saved, and no Mark done.
 export default async function AnnouncementPage({ params }: PageProps<'/announcements/[id]'>) {
   const person = await requireInHub()
   const id = readAnnouncementId((await params).id)
@@ -33,13 +35,18 @@ export default async function AnnouncementPage({ params }: PageProps<'/announcem
         href={announcement.edit ? ANNOUNCEMENTS_PATH : '/projects'}
         aside={
           announcement.edit && (
-            <Link
-              href={announcementFormPath(announcement.id)}
-              className={button.tool}
-              data-testid="edit"
-            >
-              Edit
-            </Link>
+            <div className="flex items-center gap-4">
+              {announcement.current && (
+                <TakeDown id={announcement.id} action={takeDownFrom.bind(null, 'page')} />
+              )}
+              <Link
+                href={announcementFormPath(announcement.id)}
+                className={button.tool}
+                data-testid="edit"
+              >
+                Edit
+              </Link>
+            </div>
           )
         }
       >
@@ -47,8 +54,16 @@ export default async function AnnouncementPage({ params }: PageProps<'/announcem
       </Crumb>
       <PageHead title={announcement.title}>
         <MetaList>
-          <MetaItem>{announcement.current ? 'Announcement' : 'Past announcement'}</MetaItem>
-          <MetaItem icon="calendar">Posted {eventDayLabel(announcement.day)}</MetaItem>
+          <MetaItem>
+            {announcement.draft
+              ? 'Draft'
+              : announcement.current
+                ? 'Announcement'
+                : 'Past announcement'}
+          </MetaItem>
+          <MetaItem icon="calendar">
+            {announcement.draft ? 'Saved' : 'Posted'} {eventDayLabel(announcement.day)}
+          </MetaItem>
           {announcement.doneCount !== null && (
             <MetaItem>
               <span data-testid="done-count">
@@ -65,7 +80,7 @@ export default async function AnnouncementPage({ params }: PageProps<'/announcem
           <Markdown>{announcement.body}</Markdown>
         </div>
       )}
-      {announcement.isTask && (
+      {announcement.isTask && !announcement.draft && (
         <div className="mt-8 border-t border-line pt-6" data-testid="announcement-actions">
           {announcement.done ? (
             <DoneLine

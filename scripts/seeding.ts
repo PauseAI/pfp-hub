@@ -204,13 +204,14 @@ function personRow(key: PersonKey, person: Person) {
 const PICTURE_ID = 'dcCrowdAtTheCapitol_01'
 
 /**
- * The announcements (rule 16), at ids 1 to 4, which the walkthrough opens, and the sequence on
- * after them. Two are current, in every screenshot of Projects: a task, the workshop of Talk to
- * friends, which is ahead, with instructions, which Laura (`active`) marked done; and after it a
- * message with instructions, no task, which an admin kept the task up beside, a picture at their
- * top. Before them a task that she and Curtis (`member`) marked done, taken down when the
- * workshop's was posted, and before that the marches', a bar until their day, taken down after
- * it, whose title opens nothing.
+ * The announcements (rule 16), at ids 1 to 5, which the walkthrough opens, and the sequence on
+ * after them. Two are current, in every screenshot: a task, the workshop of Talk to friends,
+ * which is ahead, with instructions, which Laura (`active`) marked done, a line on Projects until
+ * it is taken down; and after it a message whose instructions have a picture at their top, no
+ * task, the bar on every page until its last day, five days ahead. Before them a task that she
+ * and Curtis (`member`) marked done, which an admin took down, and before that the marches', the
+ * bar until their day, past since, whose title opens nothing. The last a draft, which only the
+ * admins see. Each posted one was posted as it was written.
  */
 async function seedAnnouncements(people: Record<PersonKey, string>) {
   await prisma.picture.create({
@@ -229,8 +230,8 @@ async function seedAnnouncements(people: Record<PersonKey, string>) {
     {
       title: 'March for an AI Treaty, Saturday: DC, New York, San Francisco',
       createdAt: ago(30),
-      barUntil: day(-26),
-      takenDownAt: ago(25),
+      bar: true,
+      showUntil: day(-26),
     },
     {
       title: 'Call your senators before Thursday’s hearing',
@@ -251,10 +252,20 @@ async function seedAnnouncements(people: Record<PersonKey, string>) {
       title: 'Volunteer needed: a photographer for the DC rally',
       body: `![Volunteers with their signs at our last protest in DC](${picturePath(PICTURE_ID)})\n\nSomeone to take photos at the DC rally, two hours at the Capitol. A phone is enough.\n\n1. Write to the rally’s team in Messages.\n2. They send you the list of shots we need.`,
       createdAt: ago(1),
+      bar: true,
+      showUntil: day(5),
+    },
+    {
+      title: 'Flyering week: hand out 50 flyers near you',
+      body: 'Pick a busy spot near you, a campus, a farmers’ market or a train station, and hand out 50 flyers in one week.\n\n1. Print the general flyer from Resources.\n2. Mark this done once they are out.',
+      isTask: true,
+      createdAt: ago(0),
+      draft: true,
     },
   ]
-  for (const [index, announcement] of announcements.entries()) {
-    await prisma.announcement.create({ data: { id: index + 1, ...announcement } })
+  for (const [index, { draft, ...announcement }] of announcements.entries()) {
+    const postedAt = draft ? null : announcement.createdAt
+    await prisma.announcement.create({ data: { id: index + 1, ...announcement, postedAt } })
   }
   await prisma.$queryRaw`SELECT setval('announcements_id_seq', ${announcements.length})`
 }

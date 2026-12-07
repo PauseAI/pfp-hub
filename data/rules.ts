@@ -96,8 +96,10 @@ import type { Person } from './people'
  *     by its address, and marks one that is a task done, or not done again, a mark nobody else
  *     reads; admins alone post one (which takes the current ones down, unless they keep them
  *     up), change it, take it down, read the list of them all, and read of a task how many
- *     marked it done, never who (data/announcement.ts). Anyone signed in reads the Resources
- *     page (Spec 14.5), which admins alone change (data/resources.ts).
+ *     marked it done, never who; and they alone read, change, post or delete a draft, which is
+ *     no announcement for anybody else until it is posted (data/announcement.ts). Anyone
+ *     signed in reads the Resources page (Spec 14.5), which admins alone change
+ *     (data/resources.ts).
  * 17. An admin joins what is joined by application, but a vacancy, at once, without an
  *     application: a member from then on, like one whose application was accepted. Nobody
  *     else does, but by a direct link to a project (49).

@@ -1176,18 +1176,49 @@ describe('the admins’ forms', () => {
     expect(kept.said).toEqual(['You can no longer change this.'])
   })
 
-  it('an announcement: gives back one whose bar ends on a day that has passed', async () => {
+  it('an announcement: gives back one whose last day has passed', async () => {
     const sent = form({
       title: 'Rally on Saturday',
       body: 'Come!\n\nhttps://luma.com/pfp',
       isTask: 'on',
-      barUntil: '2020-01-01',
-      keep: 'on',
+      bar: 'on',
+      showUntil: '2020-01-01',
     })
     const { kept } = await refused(announcement.save, sent, admin, '/announcement')
     expectGivenBack(kept, sent)
-    expect(kept.said).toEqual(['The last day of the bar has passed.'])
+    expect(kept.said).toEqual(['The last day to show it has passed.'])
     expect(await prisma.announcement.count()).toBe(0)
+  })
+
+  it('a draft that another admin posted meanwhile: Save draft gives it back, and changes nothing', async () => {
+    const posted = await prisma.announcement.create({ data: { title: 'Rally on Saturday' } })
+    const sent = form({ id: String(posted.id), title: 'Rally on Sunday', body: '', showUntil: '' })
+    const page = `/announcement?id=${posted.id}`
+    const { kept } = await refused(announcement.saveDraft, sent, admin, page)
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['This announcement is no longer a draft.'])
+    expect(await prisma.announcement.findUnique({ where: { id: posted.id } })).toMatchObject({
+      title: 'Rally on Saturday',
+    })
+  })
+
+  it('a draft whose last day has passed since it was saved: Post gives it back, unposted', async () => {
+    const draft = await prisma.announcement.create({
+      data: { title: 'Rally on Saturday', showUntil: new Date('2020-01-01'), postedAt: null },
+    })
+    const sent = form({
+      id: String(draft.id),
+      title: 'Rally on Saturday',
+      body: '',
+      showUntil: '2020-01-01',
+      'was.showUntil': mark('2020-01-01'),
+    })
+    const { kept } = await refused(announcement.save, sent, admin, `/announcement?id=${draft.id}`)
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The last day to show it has passed.'])
+    expect(await prisma.announcement.findUnique({ where: { id: draft.id } })).toMatchObject({
+      postedAt: null,
+    })
   })
 
   it('an announcement’s Take down: gives back one that is no longer current', async () => {
@@ -1195,7 +1226,7 @@ describe('the admins’ forms', () => {
       data: { title: 'Rally on Saturday', takenDownAt: new Date() },
     })
     await prisma.announcement.create({ data: { title: 'Share our post' } })
-    const sent = form({ id: String(old.id), title: 'Rally on Sunday', body: '', barUntil: '' })
+    const sent = form({ id: String(old.id), title: 'Rally on Sunday', body: '', showUntil: '' })
     const page = `/announcement?id=${old.id}`
     const { kept } = await refused(announcement.takeDown, sent, admin, page)
     expectGivenBack(kept, sent)

@@ -540,28 +540,35 @@ describe('the seed', () => {
     ])
   })
 
-  it('has four announcements: two current, a task that Laura marked done and a message, two past ones', async () => {
+  it('has five announcements: two current, a task that Laura marked done and a bar, two past ones, a draft', async () => {
     await seed()
     const announcements = await prisma.announcement.findMany({
       orderBy: { id: 'asc' },
       include: { done: { include: { user: true } } },
     })
-    expect(announcements.map(({ id }) => id)).toEqual([1, 2, 3, 4])
-    const [march, call, workshop, photographer] = announcements
-    expect(march).toMatchObject({ isTask: false, body: '' })
-    expect(march.takenDownAt).not.toBeNull()
+    expect(announcements.map(({ id }) => id)).toEqual([1, 2, 3, 4, 5])
+    const [march, call, workshop, photographer, flyering] = announcements
+    // Past by its last day, the march's; by an admin's Take down, the call's.
+    expect(march).toMatchObject({ isTask: false, body: '', bar: true, takenDownAt: null })
+    expect(march.showUntil!.getTime()).toBeLessThan(Date.now())
     expect(call.takenDownAt).not.toBeNull()
     expect(call.done.map(({ user }) => user.email).sort()).toEqual(
       [emailOf('curtis'), emailOf('laura')].sort(),
     )
-    expect(workshop).toMatchObject({ isTask: true, takenDownAt: null, barUntil: null })
+    expect(workshop).toMatchObject({ isTask: true, takenDownAt: null, bar: false, showUntil: null })
     expect(workshop.title).toMatch(/^Bring a friend to the workshop on \w{3}, \w{3} \d+, 8 pm ET$/)
     expect(workshop.done.map(({ user }) => user.email)).toEqual([emailOf('laura')])
-    expect(photographer).toMatchObject({ isTask: false, takenDownAt: null, barUntil: null })
+    expect(photographer).toMatchObject({ isTask: false, takenDownAt: null, bar: true })
+    expect(photographer.showUntil!.getTime()).toBeGreaterThan(Date.now())
     expect(photographer.body).not.toBe('')
+    // Each posted one as it was written; the last no one has posted.
+    for (const posted of [march, call, workshop, photographer]) {
+      expect(posted.postedAt).toEqual(posted.createdAt)
+    }
+    expect(flyering).toMatchObject({ isTask: true, postedAt: null, takenDownAt: null })
     // The next one an admin posts takes the next number.
     const next = await prisma.announcement.create({ data: { title: 'Next' } })
-    expect(next.id).toBe(5)
+    expect(next.id).toBe(6)
   })
 
   it('has the welcome’s text for everyone, which names no admin, and no admin’s own version', async () => {

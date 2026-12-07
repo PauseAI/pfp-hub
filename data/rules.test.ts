@@ -35,9 +35,12 @@ import { prisma } from './prisma'
 import {
   changeAnnouncement,
   currentAnnouncements,
+  draftAnnouncement,
   getAnnouncement,
   listAnnouncements,
   postAnnouncement,
+  postDraft,
+  removeDraft,
   setAnnouncementDone,
   takeDownAnnouncement,
 } from './announcement'
@@ -2105,13 +2108,15 @@ describe('rule 16: the announcements, which admins post, and the Resources page'
     title: 'March Saturday',
     body: 'Sign up: https://luma.com/pfp',
     isTask: false,
-    barUntil: '2026-11-14',
+    bar: true,
+    showUntil: '2026-11-14',
   }
   const share: AnnouncementContent = {
     title: 'Share our post',
     body: 'The post: https://x.com/pfp',
     isTask: true,
-    barUntil: null,
+    bar: false,
+    showUntil: null,
   }
 
   it('is posted, changed and taken down by admins alone', async () => {
@@ -2126,79 +2131,92 @@ describe('rule 16: the announcements, which admins post, and the Resources page'
         title: 'March Saturday',
         opens: true,
         bar: true,
+        showUntil: '2026-11-14',
         current: true,
+        draft: false,
+        ended: null,
         edit: false,
         doneCount: null,
       },
     ])
     for (const person of [lead, member, stranger]) {
       expect(await changeAnnouncement(person, id, { title: 'Mine' })).toBe(false)
-      expect(await takeDownAnnouncement(person, id)).toBe(false)
+      expect(await takeDownAnnouncement(person, id, '2026-11-11')).toBe(false)
     }
-    expect(await changeAnnouncement(admin, id, { title: 'Changed' })).toBe(true)
+    expect(await changeAnnouncement(admin, id, { title: 'Changed', bar: false })).toBe(true)
     expect(await currentAnnouncements(stranger, '2026-11-11')).toMatchObject([
-      { title: 'Changed', body: march.body },
+      { title: 'Changed', body: march.body, bar: false },
     ])
     // Saved with nothing changed, it is saved all the same; of none there is, nothing is.
     expect(await changeAnnouncement(admin, id, {})).toBe(true)
     expect(await changeAnnouncement(admin, id + 1, {})).toBe(false)
     expect(await currentAnnouncements(admin, '2026-11-11')).toMatchObject([{ edit: true }])
-    expect(await takeDownAnnouncement(admin, id)).toBe(true)
+    expect(await takeDownAnnouncement(admin, id, '2026-11-11')).toBe(true)
     expect(await currentAnnouncements(stranger, '2026-11-11')).toEqual([])
-    expect(await takeDownAnnouncement(admin, id)).toBe(false)
-    expect(await getAnnouncement(stranger, id)).toMatchObject({ title: 'Changed', current: false })
+    expect(await takeDownAnnouncement(admin, id, '2026-11-11')).toBe(false)
+    expect(await getAnnouncement(stranger, id, '2026-11-11')).toMatchObject({
+      title: 'Changed',
+      current: false,
+      ended: hubToday(),
+    })
   })
 
-  it('stands on Projects until taken down, several at once if kept up, and is the bar through its last day', async () => {
+  it('is current, where its admin put it, through its last day or until taken down, several at once', async () => {
     const first = (await postAnnouncement(admin, march))!
     expect(await currentAnnouncements(stranger, '2026-11-14')).toMatchObject([
+      { id: first, bar: true, current: true },
+    ])
+    // Past the day after its last day, by the day alone: nothing is written.
+    expect(await currentAnnouncements(stranger, '2026-11-15')).toEqual([])
+    expect(await getAnnouncement(stranger, first, '2026-11-15')).toMatchObject({
+      current: false,
+      ended: '2026-11-14',
+    })
+    expect(await takeDownAnnouncement(admin, first, '2026-11-15')).toBe(false)
+    // Posted, the next takes none down: the current ones stand beside each other, the newest
+    // first, until each is taken down or its last day has passed.
+    const second = (await postAnnouncement(admin, share))!
+    const third = (await postAnnouncement(admin, { ...share, title: 'Third' }))!
+    expect(await currentAnnouncements(stranger, '2026-11-14')).toMatchObject([
+      { id: third, bar: false },
+      { id: second, bar: false },
       { id: first, bar: true },
     ])
     expect(await currentAnnouncements(stranger, '2026-11-15')).toMatchObject([
-      { id: first, bar: false },
+      { id: third },
+      { id: second },
     ])
-    // Posted, the next takes the current ones down; kept up, they stand beside it, the newest
-    // first, until each is taken down on its own.
-    const second = (await postAnnouncement(admin, share))!
+    expect(await takeDownAnnouncement(admin, second, '2026-11-14')).toBe(true)
     expect(await currentAnnouncements(stranger, '2026-11-14')).toMatchObject([
-      { id: second, bar: false },
+      { id: third },
+      { id: first },
     ])
-    expect(await getAnnouncement(stranger, first)).toMatchObject({ current: false })
-    const third = (await postAnnouncement(admin, march, true))!
-    const fourth = (await postAnnouncement(admin, share, true))!
-    expect(await currentAnnouncements(stranger, '2026-11-14')).toMatchObject([
-      { id: fourth, bar: false },
-      { id: third, bar: true },
-      { id: second, bar: false },
-    ])
-    expect(await takeDownAnnouncement(admin, second)).toBe(true)
-    expect(await takeDownAnnouncement(admin, fourth)).toBe(true)
-    expect(await currentAnnouncements(stranger, '2026-11-14')).toMatchObject([{ id: third }])
     // The list is the admins': the current ones, then the past ones, each the newest first.
     for (const person of [lead, member, stranger]) {
-      expect(await listAnnouncements(person)).toBeNull()
+      expect(await listAnnouncements(person, '2026-11-15')).toBeNull()
     }
-    expect(await listAnnouncements(admin)).toMatchObject([
-      { id: third, current: true },
-      { id: fourth, current: false },
-      { id: second, current: false },
-      { id: first, current: false },
+    expect(await listAnnouncements(admin, '2026-11-15')).toMatchObject([
+      { id: third, current: true, ended: null },
+      { id: second, current: false, ended: hubToday() },
+      { id: first, current: false, ended: '2026-11-14' },
     ])
-    expect(await getAnnouncement(stranger, first)).toMatchObject({ current: false })
   })
 
   it('is marked done, of a task, by whoever is in the hub for themselves; admins count the marks', async () => {
     const plain = (await postAnnouncement(admin, march))!
-    const task = (await postAnnouncement(admin, share, true))!
+    const task = (await postAnnouncement(admin, share))!
     expect(await setAnnouncementDone(member, plain, true)).toBe(false)
     expect(await setAnnouncementDone(member, task, true)).toBe(true)
     expect(await setAnnouncementDone(member, task, true)).toBe(true)
     expect(await setAnnouncementDone(lead, task, true)).toBe(true)
-    expect(await currentAnnouncements(member)).toMatchObject([
+    expect(await currentAnnouncements(member, '2026-11-11')).toMatchObject([
       { id: task, done: true, doneCount: null },
       { id: plain, done: false },
     ])
-    expect(await currentAnnouncements(stranger)).toMatchObject([{ done: false }, { done: false }])
+    expect(await currentAnnouncements(stranger, '2026-11-11')).toMatchObject([
+      { done: false },
+      { done: false },
+    ])
     expect(await getAnnouncement(admin, task)).toMatchObject({ done: false, doneCount: 2 })
     expect(await getAnnouncement(admin, plain)).toMatchObject({ doneCount: null })
     expect(await setAnnouncementDone(member, task, false)).toBe(true)
@@ -2207,10 +2225,57 @@ describe('rule 16: the announcements, which admins post, and the Resources page'
     // A typo fixed keeps who marked it; the next one is marked anew, and a past one still.
     expect(await changeAnnouncement(admin, task, { title: 'Share our posts' })).toBe(true)
     expect(await getAnnouncement(lead, task)).toMatchObject({ done: true })
-    await postAnnouncement(admin, share)
-    expect(await currentAnnouncements(lead)).toMatchObject([{ done: false }])
+    expect(await takeDownAnnouncement(admin, task)).toBe(true)
+    const next = (await postAnnouncement(admin, share))!
+    expect(await getAnnouncement(lead, next)).toMatchObject({ done: false })
     expect(await setAnnouncementDone(member, task, true)).toBe(true)
     expect(await getAnnouncement(member, task)).toMatchObject({ done: true, current: false })
+  })
+
+  it('keeps a draft the admins’ alone until one posts it; a draft is deleted, a posted one never', async () => {
+    for (const person of [lead, member, stranger]) {
+      expect(await draftAnnouncement(person, share)).toBeNull()
+    }
+    const current = (await postAnnouncement(admin, march))!
+    const draft = (await draftAnnouncement(admin, share))!
+    // Nobody but the admins learns of it: not on Projects, not by its address, not to mark done.
+    expect(await currentAnnouncements(stranger, '2026-11-11')).toMatchObject([{ id: current }])
+    expect(await getAnnouncement(stranger, draft)).toBeNull()
+    expect(await setAnnouncementDone(stranger, draft, true)).toBe(false)
+    expect(await getAnnouncement(admin, draft)).toMatchObject({
+      draft: true,
+      current: false,
+      ended: null,
+      opens: true,
+      doneCount: null,
+    })
+    expect(await listAnnouncements(admin, '2026-11-11')).toMatchObject([
+      { id: draft, draft: true },
+      { id: current, draft: false, current: true },
+    ])
+    // Saved as a draft, it changes only while it is one; it is never taken down.
+    expect(await changeAnnouncement(admin, draft, { title: 'Share our posts' }, true)).toBe(true)
+    expect(await takeDownAnnouncement(admin, draft)).toBe(false)
+    for (const person of [lead, member, stranger]) {
+      expect(await changeAnnouncement(person, draft, { title: 'Mine' })).toBe(false)
+      expect(await postDraft(person, draft)).toBe(false)
+      expect(await removeDraft(person, draft)).toBe(false)
+    }
+    // Posted, it is current beside the current ones, posted that moment, the newest.
+    expect(await postDraft(admin, draft)).toBe(true)
+    expect(await postDraft(admin, draft)).toBe(false)
+    expect(await currentAnnouncements(stranger, '2026-11-11')).toMatchObject([
+      { id: draft, title: 'Share our posts', draft: false, day: hubToday() },
+      { id: current },
+    ])
+    expect(await setAnnouncementDone(stranger, draft, true)).toBe(true)
+    // A posted one is changed no longer as a draft, nor deleted; a draft is.
+    expect(await changeAnnouncement(admin, draft, { title: 'Mine' }, true)).toBe(false)
+    expect(await removeDraft(admin, draft)).toBe(false)
+    const dropped = (await draftAnnouncement(admin, share))!
+    expect(await removeDraft(admin, dropped)).toBe(true)
+    expect(await getAnnouncement(admin, dropped)).toBeNull()
+    expect(await removeDraft(admin, dropped)).toBe(false)
   })
 
   it('has the Resources page for everyone, which admins alone change', async () => {
