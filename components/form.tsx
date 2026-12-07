@@ -4,6 +4,7 @@ import type { Kept } from '@/lib/kept'
 import { mark } from '@/lib/manage'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
+import { PictureButton } from './picture-button'
 import { SizeCheck } from './size-check'
 import { PageHead } from './ui'
 
@@ -273,7 +274,8 @@ function MarkdownHint() {
 /**
  * Several lines; it grows with its text where the browser can do that. `note` as above, or
  * a line the application names (P 11.3). `markdown`: its text is markdown, which the icon
- * beside its label says (`MarkdownHint`). `unlabelled`: the label is a screen reader's alone,
+ * beside its label says (`MarkdownHint`), and "Add a picture" at the label's end puts a picture
+ * into it (components/picture-button.tsx; rule 68). `unlabelled`: the label is a screen reader's alone,
  * where what stands around the field says what it is (an email's text below its sender and
  * subject: components/email-draft.tsx).
  */
@@ -304,12 +306,13 @@ export function TextArea({
           {label}
         </label>
       ) : (
-        <div className="relative flex items-center gap-2">
+        <div className="relative flex flex-wrap items-center gap-2">
           <label htmlFor={id} className={LABEL}>
             {label}
             {optional && <Optional />}
           </label>
           {markdown && <MarkdownHint />}
+          {markdown && <PictureButton field={id} />}
         </div>
       )}
       {note && <Note of={name}>{note}</Note>}

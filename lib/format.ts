@@ -99,11 +99,15 @@ const TYPED_LINK = /!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g
 
 /**
  * The line on a card: the first paragraph of a description, as plain text. A card is one link
- * and shows no markdown, so a link of the text stands there as its words alone.
+ * and shows no markdown, so a link of the text stands there as its words alone, and an image as
+ * its description; a paragraph that leaves nothing, a picture without one (rule 68), is passed.
  */
 export function lineOf(description: string): string {
-  const paragraph = description.trim().split(/\n\s*\n/)[0] ?? ''
-  return paragraph.replace(TYPED_LINK, '$1')
+  for (const paragraph of description.trim().split(/\n\s*\n/)) {
+    const line = paragraph.replace(TYPED_LINK, '$1')
+    if (line.trim()) return line
+  }
+  return ''
 }
 
 /** The time a step takes: "20 min", "1 hour", "1.5 hours". */

@@ -1416,6 +1416,11 @@ def announcements_checks(w, state, path):
     if path == "/announcements/4":
         expect(w.tid("page-head")).to_contain_text("Announcement")
         expect(w.tid("instructions")).to_contain_text("Write to the rally")
+        # The picture at the top of its instructions (rule 68), the hub's own, loaded for whoever is in the hub.
+        picture = w.tid("instructions").locator("img")
+        expect(picture).to_have_attribute("src", re.compile(r"^/api/pictures/[A-Za-z0-9_-]{22}$"))
+        picture.scroll_into_view_if_needed()
+        w.page.wait_for_function("img => img.complete && img.naturalWidth > 0", arg=picture.element_handle())
         expect(w.tid("announcement-actions")).to_have_count(0)
     if path == "/announcements/3":
         expect(w.tid("page-head")).to_contain_text("Announcement")
@@ -1425,6 +1430,8 @@ def announcements_checks(w, state, path):
         expect(w.tid("page-head")).to_contain_text("Past announcement")
     if state == "admin" and path.startswith("/announcement?"):
         expect(w.page.locator("input[name=title]")).to_have_value(re.compile("^Bring a friend to the workshop on"))
+        # Beside the label of its instructions, which are markdown (rule 68).
+        expect(w.tid("add-picture")).to_have_text("Add a picture")
         expect(w.tid("is-task")).to_be_checked()
         expect(w.tid("save")).to_have_text("Save")
         expect(w.tid("take-down")).to_be_visible()

@@ -513,6 +513,15 @@ import type { Person } from './people'
  *     without a creator and with nobody in them. Nobody is emailed of them (65). The
  *     communities that were there before get nothing.
  *
+ * Pictures in texts (data/pictures.ts; since 2026-12-07, Simon's ask), tested in
+ * pictures.test.ts:
+ *
+ * 68. Whoever is in the hub adds a picture to a text of markdown they write ("Add a picture"
+ *     beside its label): a JPEG, PNG or WebP of 1 MB at most, up to 50 in 24 hours, admins
+ *     without a limit. It is stored as it was sent, at an address nobody guesses, and names
+ *     nobody. Whoever is in the hub sees it by its address, nobody else; and a text shows no
+ *     other image.
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).
