@@ -162,21 +162,16 @@ export function groupPath(group: { kind: GroupKind; slug: string; template?: boo
 }
 
 /**
- * What just happened that a local circle's page offers to say hello for, in its query: its
- * creator started it, or somebody joined it with one click (components/team-view.tsx,
- * `HelloBox`).
+ * A local circle's page right after its creator started it or somebody joined it with one
+ * click, with the box that leads to its channel (components/team-view.tsx, `HelloBox`).
  */
-export const HELLO = ['started', 'joined'] as const
-export type Hello = (typeof HELLO)[number]
-
-/** A local circle's page with its hello box (`HELLO`). */
-export function helloPath(group: { kind: GroupKind; slug: string }, hello: Hello): string {
-  return `${groupPath(group)}?hello=${hello}`
+export function helloPath(group: { kind: GroupKind; slug: string }): string {
+  return `${groupPath(group)}?hello=1`
 }
 
-/** The hello a page's query names (`HELLO`), or null. */
-export function readHello(value: unknown): Hello | null {
-  return HELLO.find((hello) => hello === value) ?? null
+/** Whether a page's query asks for the hello box (`helloPath`). */
+export function readHello(value: unknown): boolean {
+  return value === '1'
 }
 
 /** Resources' "Templates", where everyone finds the templates; `/templates` leads there. */

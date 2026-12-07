@@ -859,7 +859,7 @@ async function main() {
   check(
     'Start local circle makes it at its town’s address, its creator a member, and opens its page, with its hello box',
     created.status === 303 &&
-      created.headers.get('location') === '/teams/smoketown?hello=started' &&
+      created.headers.get('location') === '/teams/smoketown?hello=1' &&
       sql(
         "select g.kind, g.name, g.by_application, g.creator_id = m.user_id, m.status from groups g join memberships m on m.group_id = g.id where g.slug = 'smoketown'",
       ) === 'local_community|Smoketown circle|f|t|member',
