@@ -10,6 +10,7 @@ import { Icon } from '@/components/icon'
 import {
   AdminFields,
   ContentBlocks,
+  HideBox,
   JoiningChoice,
   LABELS,
   Notice,
@@ -74,7 +75,9 @@ import {
 // Manage (the project ",create hub v2", Spec 14.1): the one page of whoever manages a project,
 // a team or a vacancy (its lead; a project's creator, its team's lead and its managers;
 // admins), and of a local community's members, who edit its description and resources there
-// and nothing else (rule 39). Top to bottom: the applications; the members, each but the lead
+// and nothing else (rule 39). Top to bottom: for admins "Hide from volunteers" (`HideBox`; since
+// 2026-12-07, before at the foot of Admin, where it was missed); the applications; the members,
+// each but the lead
 // with Remove, beside a team's trial team member "Make team member", and beside a project's
 // member "Make manager", or "Remove as manager" beside a manager (rule 29; since 2026-11-28),
 // and below them "Add a member", of a team for admins and of a project for whoever manages it
@@ -220,6 +223,9 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
         <Marks kept={kept} of={settings} />
         <Refused kept={keptContent} className="mb-5" />
         <SizeCheck className="mb-5" />
+        {person.isAdmin && (
+          <HideBox group={group} hidden={group.hidden} kept={kept} className="mb-5" />
+        )}
 
         {applications &&
           (group.byApplication ? (
@@ -328,13 +334,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
             {notices.map((notice) => (
               <Notice key={notice}>{notice}</Notice>
             ))}
-            <AdminFields
-              group={group}
-              slug={group.slug}
-              project={project}
-              hidden={group.hidden}
-              kept={kept}
-            />
+            <AdminFields group={group} slug={group.slug} project={project} kept={kept} />
             {group.removal && (
               <details className="mt-5" data-testid="remove">
                 <summary className={`${quietAction} text-red`}>Remove from the hub</summary>

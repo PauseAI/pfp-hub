@@ -5384,6 +5384,13 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.page).to_have_url(URL + "/templates/letter-writing-evening")
     admin.goto("/manage/letter-writing-evening")
     expect(admin.tid("admin").get_by_text("/templates/", exact=True)).to_be_visible()
+    # "Hide from volunteers" stands once, at the top of the form, above its content, no longer in Admin (since
+    # 2026-12-07: at Admin's foot it was missed).
+    expect(admin.tid("hide")).to_have_count(1)
+    expect(admin.tid("admin").get_by_test_id("hide")).to_have_count(0)
+    content_top = admin.page.get_by_role("heading", name="Content", exact=True).bounding_box()["y"]
+    assert admin.tid("hide").bounding_box()["y"] < content_top, "Hide from volunteers stands below Content"
+    admin.shot("manage-template-hide")
     # A template has no listing: everyone finds it on Resources, and it stands in no list (since 2026-11-29).
     expect(admin.tid("share")).to_have_count(0)
     expect(admin.page.locator("input[name=recommended]")).to_have_count(0)
