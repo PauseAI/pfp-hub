@@ -231,8 +231,9 @@ function Field({ group, field, kept }: { group: Shown; field: ContentField; kept
  * it may be listed, which "Share with" in its content says: since 2026-11-29, in place of the
  * box "Listed for everyone" here), and whether it is a template (Spec 14.1), with the line on
  * its card in Resources that says what it is a template for (the vault's project ",get protest
- * project template live on the hub", Spec 14.1); and whether the group is hidden, which a
- * quest nobody joins never is (rule 11). Of a form that came back (`kept`), as it was typed.
+ * project template live on the hub", Spec 14.1); and, where `hidden` is given (a new team's
+ * form), whether it is hidden (`HideBox`), which Manage has at its top instead. Of a form that
+ * came back (`kept`), as it was typed.
  */
 export function AdminFields({
   group,
@@ -246,7 +247,7 @@ export function AdminFields({
   leadEmail?: string
   slug?: string
   project?: Partial<ProjectSettings>
-  hidden: boolean
+  hidden?: boolean
   kept?: Kept | null
 }) {
   const { kind } = group
@@ -312,16 +313,39 @@ export function AdminFields({
           />
         </>
       )}
-      {group.enrolls === null && (
-        <CheckBox
-          name="hidden"
-          label="Hide from volunteers"
-          defaultChecked={hidden}
-          kept={kept}
-          testId="hide"
-        />
-      )}
+      {hidden !== undefined && <HideBox group={group} hidden={hidden} kept={kept} />}
     </div>
+  )
+}
+
+/**
+ * "Hide from volunteers", for admins alone (rules 11 and 14): whether the group is hidden, which
+ * a quest nobody joins never is (rule 11). Manage has it at the top of its form, right below the
+ * head, where an admin finds it without scrolling (since 2026-12-07; at the foot of its Admin
+ * card it was missed); a new team's form has it in its Admin card (`AdminFields`). Of a form that
+ * came back (`kept`), as it was typed.
+ */
+export function HideBox({
+  group,
+  hidden,
+  kept,
+  className,
+}: {
+  group: Joining
+  hidden: boolean
+  kept?: Kept | null
+  className?: string
+}) {
+  if (group.enrolls !== null) return null
+  return (
+    <CheckBox
+      name="hidden"
+      label="Hide from volunteers"
+      defaultChecked={hidden}
+      kept={kept}
+      testId="hide"
+      className={className}
+    />
   )
 }
 
