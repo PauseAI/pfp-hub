@@ -412,9 +412,20 @@ export function withBack(path: string, back: string): string {
   return `${path}${path.includes('?') ? '&' : '?'}back=${encodeURIComponent(back)}`
 }
 
-/** A direct link's page (Spec 8): what an admin copies and sends to whoever was vetted. */
-export function directLinkPath(token: string): string {
-  return `/join/${encodeURIComponent(token)}`
+/**
+ * A direct link's page (Spec 8): what an admin copies and sends to whoever was vetted. With
+ * `then` "profile", whoever it lets in goes on to their profile's form (`thenAfterLink`), not
+ * to the page the link leads to: where a sign-in link that carries an account's invitation leads
+ * (rule 25; lib/sign-in.ts). It names that page by a word, since no `next` holds a page's
+ * address in its own (`isHubPage`).
+ */
+export function directLinkPath(token: string, then?: 'profile'): string {
+  return `/join/${encodeURIComponent(token)}${then ? `?then=${then}` : ''}`
+}
+
+/** Where a direct link's page sends whoever it let in, as its `then` asks; null: as the link does. */
+export function thenAfterLink(then: unknown): string | null {
+  return then === 'profile' ? '/me/edit' : null
 }
 
 /**

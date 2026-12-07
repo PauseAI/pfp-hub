@@ -12,7 +12,8 @@ import { IN_HUB, isAdmin, joinableBy, SHOWN } from './rules'
 // one, with the page it leads on to and its last day, sees who came in through it, gives it
 // another last day until it ends it, and ends it. Whoever opens it signed in gets in with one click; whoever is not asks for a sign-in
 // link that carries its invitation (data/sign-in-links.ts), so that only a proven address gets
-// in. Whoever an admin rejected or took out of the hub in the last 30 days it turns away, by
+// in. An account may carry a link's invitation, set by hand (`invitationOf`): every sign-in
+// link mailed to it then carries the invitation too (lib/sign-in.ts). Whoever an admin rejected or took out of the hub in the last 30 days it turns away, by
 // either way (`turnedAway` in data/hub.ts): they get the application, as without a link. A
 // link that leads to a project also makes whoever is in the hub a member of it (`enroll`,
 // rule 49); a team is joined on its page as by anyone.
@@ -39,6 +40,22 @@ const open = (today = hubToday()) =>
  */
 export async function findOpenLink(token: string): Promise<{ id: string } | null> {
   return prisma.directLink.findFirst({ where: { token, ...open() }, select: { id: true } })
+}
+
+/**
+ * Rule 25: the direct link whose invitation this account carries (`users.invitation_id`, set by
+ * hand), where it would let them in now: they have only signed up, the link lets people in, and
+ * it does not turn them away. Null for anybody else: whoever is in the hub, has applied or was
+ * turned away, and every account once the link has ended, gets what anybody gets.
+ */
+export function invitationOf(userId: string): Promise<{ id: string; token: string } | null> {
+  return prisma.directLink.findFirst({
+    where: {
+      ...open(),
+      invited: { some: { id: userId, standing: 'signed_up', NOT: turnedAway() } },
+    },
+    select: { id: true, token: true },
+  })
 }
 
 /**

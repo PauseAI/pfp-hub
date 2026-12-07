@@ -1,3 +1,4 @@
+import { invitationOf } from '@/data/direct-links'
 import { findPersonByEmail } from '@/data/people'
 import { createSignInToken } from '@/data/sign-in-links'
 import {
@@ -6,10 +7,12 @@ import {
   signedUpAgainSubject,
   signInSubject,
 } from '@/emails/sign-in'
+import { WelcomeEmail, welcomeSubject } from '@/emails/welcome'
 import { sendEmail } from './email'
 import { inboxOf, normalizeEmail } from './email-address'
 import { env } from './env'
-import { withNext } from './links'
+import { greetingNameOf } from './format'
+import { directLinkPath, withNext } from './links'
 import { allow } from './rate-limit'
 
 const HOUR = 60 * 60 * 1000
@@ -43,6 +46,20 @@ export async function createSignInUrl(
   return withNext(`${env.BETTER_AUTH_URL}/sign-in/link?token=${token}`, next)
 }
 
+/**
+ * Rule 25: a fresh link for whoever's account carries a direct link's invitation that lets them
+ * in now (`invitationOf`): it carries the invitation, as one asked for on the link's own page
+ * does, works as long, and leads on through that page to their profile's form, which the
+ * welcome email worded for them names (emails/welcome.tsx, `invited`). Null, making none, for
+ * anybody else.
+ */
+export async function invitationUrl(userId: string): Promise<string | null> {
+  const invitation = await invitationOf(userId)
+  if (!invitation) return null
+  const next = directLinkPath(invitation.token, 'profile')
+  return createSignInUrl(userId, LINK_LIFETIME.welcome, next, invitation.id)
+}
+
 export type SignInRequest = {
   /** What the sign-in page answers. */
   answer: 'sent' | 'invalid' | 'rate-limited'
@@ -68,7 +85,9 @@ export function admitSignInRequest(rawEmail: string, peer: string): SignInReques
  * nobody has cannot use up somebody's share. `next` is the page the link leads on to;
  * `signedUpAgain` words the email for an address signed up again on the website (lib/join.ts).
  * `directLinkId`: the link carries that direct link's invitation (lib/join.ts, `joinByLink`),
- * is worded for it, and works as long as the welcome email's.
+ * is worded for it, and works as long as the welcome email's. Without it, an account that
+ * carries an invitation that lets them in gets the welcome email worded for it, whose link
+ * carries the invitation, whatever page was asked for (`invitationUrl`, rule 25).
  */
 export async function deliverSignInLink(
   email: string,
@@ -81,6 +100,16 @@ export async function deliverSignInLink(
   try {
     const person = await findPersonByEmail(email)
     if (!person || !allow('sign-in:inbox', inboxOf(email), PER_INBOX)) return
+    const invited = directLinkId ? null : await invitationUrl(person.id)
+    if (invited) {
+      await sendEmail({
+        kind: 'sign-in',
+        to: person.email,
+        subject: welcomeSubject,
+        body: WelcomeEmail({ url: invited, name: greetingNameOf(person.name), invited: true }),
+      })
+      return
+    }
     const lifetime = directLinkId ? LINK_LIFETIME.welcome : LINK_LIFETIME.signIn
     const url = await createSignInUrl(person.id, lifetime, next, directLinkId)
     const as = directLinkId ? 'invited' : signedUpAgain ? 'signedUpAgain' : 'signIn'

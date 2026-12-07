@@ -586,6 +586,101 @@ describe('a signup with an address the hub has', () => {
     expect(await prisma.signInLink.findMany()).toMatchObject([{ userId: known.id }])
   })
 
+  // An account that carries a direct link's invitation (rule 25): the old volunteer form's.
+  async function invited(person: Parameters<typeof createPerson>[0] = {}, endedAt?: Date) {
+    const link = await prisma.directLink.create({
+      data: { token: 'old-form', label: 'Old form', lastDay: new Date('2099-01-01'), endedAt },
+    })
+    return createPerson({
+      email: 'jane@example.com',
+      name: 'Jane Doe',
+      zip: '52240',
+      standing: 'signed_up',
+      welcomedAt: new Date(),
+      invitation: { connect: { id: link.id } },
+      ...person,
+    })
+  }
+
+  it('gets the welcome email worded for an account that carries an invitation, whose link carries it', async () => {
+    process.env.HUB_LIVE = 'true'
+    const known = await invited()
+
+    await join({ ...jane, name: 'Mallory', zip: '99501' })
+    await runLater()
+
+    expect(outbox).toMatchObject([
+      { to: 'jane@example.com', subject: 'Welcome to People for a Pause!' },
+    ])
+    expect(outbox[0].text).toContain('Hi Jane,')
+    expect(outbox[0].text).toContain('you don’t need to apply')
+    expect(outbox[0].text).toContain('Open your profile')
+    expect(outbox[0].text).toContain('&next=%2Fjoin%2Fold-form%3Fthen%3Dprofile')
+    expect(outbox[0].text).not.toContain('Mallory')
+    expect(await prisma.signInLink.findMany()).toMatchObject([
+      { userId: known.id, directLinkId: known.invitationId },
+    ])
+    expect(await prisma.user.findMany()).toMatchObject([
+      { name: 'Jane Doe', zip: '52240', standing: 'signed_up' },
+    ])
+  })
+
+  it('gets "Welcome back" as before where the invitation lets them in no more', async () => {
+    process.env.HUB_LIVE = 'true'
+    await invited({}, new Date())
+    const link = await prisma.directLink.create({
+      data: { token: 'open', label: 'Workshop', lastDay: new Date('2099-01-01') },
+    })
+    const carrying = { invitation: { connect: { id: link.id } }, welcomedAt: new Date() }
+    await createPerson({ email: 'in@example.com', standing: 'member', ...carrying })
+    const applied = await createPerson({
+      email: 'ann@example.com',
+      standing: 'applied',
+      ...carrying,
+    })
+    await prisma.request.create({ data: { kind: 'hub', userId: applied.id, status: 'pending' } })
+    const rejected = await createPerson({
+      email: 'rob@example.com',
+      standing: 'signed_up',
+      ...carrying,
+    })
+    await prisma.request.create({
+      data: { kind: 'hub', userId: rejected.id, status: 'rejected', decidedAt: new Date() },
+    })
+    await createPerson({ email: 'joe@example.com', standing: 'signed_up', welcomedAt: new Date() })
+
+    for (const email of ['jane', 'in', 'ann', 'rob', 'joe']) {
+      await join({ ...jane, email: `${email}@example.com` })
+    }
+    await runLater()
+
+    expect(outbox).toHaveLength(5)
+    for (const email of outbox) expect(email.subject).toBe('Welcome back to People for a Pause')
+    expect(await prisma.signInLink.count({ where: { directLinkId: { not: null } } })).toBe(0)
+  })
+
+  it('answers as a new address does, and does the work that differs after the response', async () => {
+    process.env.HUB_LIVE = 'true'
+    await invited()
+    const before = await prisma.user.findMany()
+
+    const known = await join({ ...jane, name: 'Mallory', zip: '99501' })
+    const unknown = await join({ ...jane, email: 'new@example.com' })
+
+    expect([known.status, await known.json()]).toEqual([unknown.status, await unknown.json()])
+    expect(known.headers.get('content-type')).toBe(unknown.headers.get('content-type'))
+    // Before the response nothing is made or sent, and the known address is left as it was.
+    expect(outbox).toEqual([])
+    expect(await prisma.signInLink.count()).toBe(0)
+    expect(await prisma.user.findFirst({ where: { email: 'jane@example.com' } })).toEqual(before[0])
+    await runLater()
+    expect(outbox.map((email) => [email.to, email.subject])).toEqual([
+      ['jane@example.com', 'Welcome to People for a Pause!'],
+      ['new@example.com', 'Welcome to People for a Pause!'],
+    ])
+    expect(outbox[1].text).toContain('Apply to join the volunteer hub')
+  })
+
   it('gets nothing before the hub is live', async () => {
     await createPerson({ email: 'jane@example.com' })
 

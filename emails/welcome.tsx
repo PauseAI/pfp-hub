@@ -12,9 +12,21 @@ export const welcomeSubject = 'Welcome to People for a Pause!'
  * each application), and leads to the application, which `url` opens signed in, and to our
  * events beside it. The sender is the hub's own (`FROM`) and the sign-off names no person. It
  * names nothing the hub holds, so it stays true whatever the content is. `name` is
- * `greetingNameOf` of the stored name, or null.
+ * `greetingNameOf` of the stored name, or null. `invited`: the fourth paragraph and the first
+ * button, which `url` opens, are worded for whoever's account carries a direct link's
+ * invitation (rule 25), whose profile is filled in already and who needs no application: every
+ * sign-in link the hub mails them is this email (the vault's item "let whoever has a prepared
+ * hub account in when they sign up with its address", Spec 4; the core team's to change).
  */
-export function WelcomeEmail({ url, name }: { url: string; name: string | null }) {
+export function WelcomeEmail({
+  url,
+  name,
+  invited = false,
+}: {
+  url: string
+  name: string | null
+  invited?: boolean
+}) {
   return (
     <EmailLayout preview="We’re so glad you’re with us. Here’s how to get started.">
       <Paragraph>{name ? `Hi ${name},` : 'Hi,'}</Paragraph>
@@ -27,13 +39,23 @@ export function WelcomeEmail({ url, name }: { url: string; name: string | null }
         You don’t need any AI expertise to make a difference. Whatever your background or your
         politics, there’s a place for you here.
       </Paragraph>
-      <Paragraph>
-        Our volunteer hub is where our local groups and projects are. Volunteers can see each other
-        there, so we ask everyone to apply first, and one of us reads every application. Your
-        personal link below takes you to the application. Or come and meet us at an event first.
-      </Paragraph>
+      {invited ? (
+        <Paragraph>
+          Our volunteer hub is where our local groups and projects are. You told us about yourself
+          before the hub existed, so your profile is already filled in and you don’t need to apply.
+          Your personal link below takes you in. Volunteers can see each other there, so look over
+          what your profile says.
+        </Paragraph>
+      ) : (
+        <Paragraph>
+          Our volunteer hub is where our local groups and projects are. Volunteers can see each
+          other there, so we ask everyone to apply first, and one of us reads every application.
+          Your personal link below takes you to the application. Or come and meet us at an event
+          first.
+        </Paragraph>
+      )}
       <ActionButton href={url} red>
-        Apply to join the volunteer hub
+        {invited ? 'Open your profile' : 'Apply to join the volunteer hub'}
       </ActionButton>
       <ActionButton href={EVENTS_URL}>See our events</ActionButton>
       <Paragraph>We look forward to working with you!</Paragraph>
