@@ -295,7 +295,7 @@ export function TextArea({
   markdown?: boolean
   unlabelled?: boolean
   testId?: string
-} & Pick<ComponentProps<'textarea'>, 'required' | 'maxLength' | 'readOnly' | 'placeholder'>) {
+} & Pick<ComponentProps<'textarea'>, 'required' | 'maxLength' | 'readOnly'>) {
   const id = useId()
   return (
     <div className="flex flex-col gap-1.5" data-field={name}>

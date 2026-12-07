@@ -50,8 +50,8 @@ import { lines, oneLine } from '@/lib/text'
 /**
  * The Join button of what anybody joins (rule 7): in at once. An invitation to it, below the
  * top bar, whose Join this is too, is done with (rule 52). A local circle's page then offers to
- * say hello in its channel (`helloPath`); Join where its channel's box stands for whoever only
- * reads it (rule 56) leads back there (`back`), now with the box.
+ * introduce oneself in its channel (`helloPath`); Join where its channel's box stands for
+ * whoever only reads it (rule 56) leads back there (`back`), now with the box.
  */
 export async function join(formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -64,9 +64,7 @@ export async function join(formData: FormData): Promise<void> {
   revalidatePath('/', 'layout')
   const back = formData.get('back')
   if (group && back) redirect(pageAfterSignIn(oneLine(back)))
-  redirect(
-    !group ? '/' : group.kind === 'local_community' ? helloPath(group, 'joined') : groupPath(group),
-  )
+  redirect(!group ? '/' : group.kind === 'local_community' ? helloPath(group) : groupPath(group))
 }
 
 /**

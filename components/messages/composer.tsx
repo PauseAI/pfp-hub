@@ -14,7 +14,7 @@ import {
 import { send, type SendState } from '@/app/messages/actions'
 import type { About, ChannelTask } from '@/data/messages'
 import { dueLabel, membersLabel, whoHasLabel } from '@/lib/format'
-import { draftKey, mentionsTyped, NOT_SENT, tooLong, type Mentionable } from '@/lib/messages'
+import { draftKey, LONGEST, mentionsTyped, tooLong, type Mentionable } from '@/lib/messages'
 import { Icon } from '../icon'
 import { button } from '../ui'
 import { useConversation } from './conversation'
@@ -55,6 +55,16 @@ type Refusal = NonNullable<SendState>['refused'] | 'failed'
 
 /** One whom an @ offers, with what picking them puts into the text (data/messages.ts). */
 type Picked = Mentionable & { written: string }
+
+const NOTICE: Record<Refusal, string> = {
+  ended: 'Not sent: this project has ended.',
+  gone: 'Not sent: you can no longer write here.',
+  minute: 'Not sent: too many messages in a minute. Try again in a moment.',
+  day: 'Not sent: too much written today. Try again tomorrow.',
+  dms: 'Not sent: too many new conversations today.',
+  long: `Not sent: longer than ${LONGEST.toLocaleString('en-US')} characters.`,
+  failed: 'Not sent: the hub couldn’t be reached. Try again.',
+}
 
 /** What the box held of a conversation, in this browser, for the person signed in (`draftKey`). */
 const draftOf = (path: string) =>
@@ -257,7 +267,7 @@ export function Composer({
       )}
       {notice && (
         <p role="status" className="mb-2 border-l-4 border-red pl-3 font-bold" data-testid="notice">
-          {NOT_SENT[notice]}
+          {NOTICE[notice]}
         </p>
       )}
       <div className="rounded-control border border-line-strong bg-paper p-1.5 focus-within:border-blue focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-blue)_25%,transparent)]">
