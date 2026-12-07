@@ -513,7 +513,10 @@ import type { Person } from './people'
  *     unlisted, which its members join with one click (32). Whoever created the community is
  *     its creator and a member; one that an admin added, which nobody is in (11), gets them
  *     without a creator and with nobody in them. Nobody is emailed of them (65). The
- *     communities that were there before get nothing.
+ *     communities that were there before, and the local groups, get one by hand alone, from
+ *     whoever administers the hub (`npm run copy-template`; since 2026-12-07): of one template,
+ *     hidden or not, each of them that is not hidden and has no project of its kind and name
+ *     yet, made as for a community an admin added.
  *
  * Pictures in texts (data/pictures.ts; since 2026-12-07, Simon's ask), tested in
  * pictures.test.ts:

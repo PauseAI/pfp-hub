@@ -21,6 +21,7 @@
     "email-alert-test": "tsx scripts/email-alert-test.ts",
     "delete-person": "tsx scripts/delete-person.ts",
     "delete-message": "tsx scripts/delete-message.ts",
+    "copy-template": "tsx scripts/copy-template.ts",
     "check-accounts": "tsx scripts/check-accounts.ts",
     "messaging-use": "tsx scripts/messaging-use.ts",
     "generate-zip-states": "tsx scripts/generate-zip-states.ts",

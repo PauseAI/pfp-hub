@@ -950,24 +950,72 @@ export async function startCircleProjects(communityId: string, creatorId: string
   const templates = await prisma.group.findMany({
     where: { kind: { in: [...PROJECTS] }, template: true, forNewCircles: true, ...SHOWN },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    select: { name: true, description: true, ...COPIED },
+    select: TEMPLATE_COPY,
   })
-  for (const template of templates) {
-    await createAtFreeAddress(template.kind, template.name, (slug) =>
-      prisma.group.create({
-        data: {
-          ...copyOf(template),
-          name: template.name,
-          slug,
-          description: template.description,
-          creatorId,
-          teamId: communityId,
-          memberships: creatorId ? { create: { userId: creatorId, status: 'member' } } : undefined,
-        },
-        select: { id: true },
-      }),
-    )
-  }
+  for (const template of templates) await copyInto(template, communityId, creatorId)
+}
+
+/** What a team's project made from a template takes of it: its name and description, `COPIED`. */
+const TEMPLATE_COPY = { name: true, description: true, ...COPIED } satisfies Prisma.GroupSelect
+
+/**
+ * Rule 67: the team's project made from this template, at a free address: unlisted, joined with
+ * one click by the team's members (rule 32), `creatorId` its creator and a member, or none.
+ */
+function copyInto(
+  template: Prisma.GroupGetPayload<{ select: typeof TEMPLATE_COPY }>,
+  teamId: string,
+  creatorId: string | null,
+) {
+  return createAtFreeAddress(template.kind, template.name, (slug) =>
+    prisma.group.create({
+      data: {
+        ...copyOf(template),
+        name: template.name,
+        slug,
+        description: template.description,
+        creatorId,
+        teamId,
+        memberships: creatorId ? { create: { userId: creatorId, status: 'member' } } : undefined,
+      },
+      select: { id: true },
+    }),
+  )
+}
+
+/** The local teams that `npm run copy-template` gives a template's project, in the hub's words. */
+export const TEAMS_OF = { circles: 'local_community', groups: 'local_group' } as const
+
+/**
+ * Rule 67: the local teams that were there before a template was picked get a project of it by
+ * hand alone (`npm run copy-template`). Of the template at this address, hidden or not, each
+ * team of this kind that is not hidden and has no project of the template's kind and name yet,
+ * ended or not, gets one, as a circle that an admin added does: without a creator and with
+ * nobody in it, so that nobody is emailed of it (rule 65 asks its creator). The template's name
+ * and the teams that get one, by name; with `write` false, nothing is made, and the teams are
+ * those that would get one. Null where no template stands at that address.
+ */
+export async function copyTemplateToTeams(
+  slug: string,
+  kind: (typeof TEAMS_OF)[keyof typeof TEAMS_OF],
+  write: boolean,
+): Promise<{ template: string; teams: string[] } | null> {
+  const template = await prisma.group.findFirst({
+    where: { slug, template: true, kind: { in: [...PROJECTS] } },
+    select: TEMPLATE_COPY,
+  })
+  if (!template) return null
+  const teams = await prisma.group.findMany({
+    where: {
+      kind,
+      hidden: false,
+      projects: { none: { kind: template.kind, name: template.name } },
+    },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    select: { id: true, name: true },
+  })
+  if (write) for (const team of teams) await copyInto(template, team.id, null)
+  return { template: template.name, teams: teams.map(({ name }) => name) }
 }
 
 /**

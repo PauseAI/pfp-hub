@@ -4,7 +4,7 @@ import { hubToday } from '@/lib/days'
 import { added } from '@/lib/manage'
 import { listGroups } from './groups'
 import { takeOut } from './hub'
-import { addGroup, getManaged, updateContent, updateSettings } from './manage'
+import { addGroup, copyTemplateToTeams, getManaged, updateContent, updateSettings } from './manage'
 import {
   applyTo,
   decide,
@@ -1479,5 +1479,63 @@ describe('rule 67: every new local circle gets a project of each template that a
     ))!
     expect(group.kind).toBe('local_group')
     expect(await prisma.group.count({ where: { teamId: group.id } })).toBe(0)
+  })
+
+  it('gives the circles and groups that were there before a project of one template by hand, once (since 2026-12-07)', async () => {
+    // A hidden template, picked for nothing, as the one of the local groups is.
+    await prisma.group.update({ where: { id: starter.id }, data: { hidden: true } })
+    const boise = (await createCommunity(creator, { town: 'Boise', description: '' }))!
+    const local = { byApplication: false, listed: false } as const
+    const tulsa = await createGroup({ ...local, kind: 'local_community', name: 'Tulsa circle' })
+    await createGroup({ ...local, kind: 'local_community', name: 'Hidden circle', hidden: true })
+    const had = await createGroup({ ...local, kind: 'local_community', name: 'Austin circle' })
+    await createGroup({ ...local, name: 'Getting started with local organizing', teamId: had.id })
+    const ithaca = await createGroup({ ...local, kind: 'local_group', name: 'Ithaca for a Pause' })
+    const name = 'Getting started with local organizing'
+    const copies = (teamId: string) =>
+      prisma.group.findMany({ where: { teamId }, include: { steps: true, memberships: true } })
+
+    // A dry run names the circles that would get one and makes nothing.
+    const would = await copyTemplateToTeams('starter', 'local_community', false)
+    expect(would).toEqual({ template: name, teams: ['Boise circle', 'Tulsa circle'] })
+    expect(await prisma.group.count({ where: { teamId: { in: [boise.id, tulsa.id] } } })).toBe(0)
+    // Written, each of them has one, as a circle an admin added gets it: nobody in it.
+    expect(await copyTemplateToTeams('starter', 'local_community', true)).toEqual(would)
+    for (const team of [boise, tulsa]) {
+      expect(await copies(team.id)).toMatchObject([
+        {
+          name,
+          kind: 'quest',
+          description: 'What a new circle does first.',
+          creatorId: null,
+          memberships: [],
+          template: false,
+          hidden: false,
+          listed: false,
+          byApplication: false,
+          teamEmailed: false,
+        },
+      ])
+    }
+    expect((await copies(boise.id))[0].steps.map(({ title }) => title).sort()).toEqual([
+      'Read the guide',
+      'Start a chat',
+    ])
+    // Its members join it with one click; asked again, nobody gets a second.
+    const [copy] = await copies(boise.id)
+    expect(await getProject(creator, copy.slug)).toMatchObject({ membership: null, way: 'join' })
+    expect(await copyTemplateToTeams('starter', 'local_community', true)).toEqual({
+      template: name,
+      teams: [],
+    })
+    expect(await prisma.group.count({ where: { teamId: had.id } })).toBe(1)
+    // The local groups, by their own run; nothing but a template is copied.
+    expect(await copyTemplateToTeams('starter', 'local_group', true)).toEqual({
+      template: name,
+      teams: ['Ithaca for a Pause'],
+    })
+    expect(await prisma.group.count({ where: { teamId: ithaca.id } })).toBe(1)
+    expect(await copyTemplateToTeams(copy.slug, 'local_community', true)).toBeNull()
+    expect(await copyTemplateToTeams('gone', 'local_group', true)).toBeNull()
   })
 })
