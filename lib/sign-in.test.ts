@@ -420,3 +420,183 @@ describe('signing out', () => {
     await expect(auth().api.signOut({ headers: new Headers() })).resolves.toBeDefined()
   })
 })
+
+describe('a sign-in link to an account that carries a direct link’s invitation (rule 25)', () => {
+  const LAST_DAY = new Date('2099-01-01')
+  const PROFILE_NEXT = 'next=%2Fjoin%2Fold-form%3Fthen%3Dprofile'
+
+  /** The link of the old volunteer form, and Jane, who answered it: her account carries it. */
+  async function invited(person: Parameters<typeof createPerson>[0] = {}, endedAt?: Date) {
+    const link = await prisma.directLink.create({
+      data: { token: 'old-form', label: 'Old volunteer form', lastDay: LAST_DAY, endedAt },
+    })
+    const jane = await createPerson({
+      email: 'jane@example.com',
+      name: 'Jane Doe',
+      standing: 'signed_up',
+      invitation: { connect: { id: link.id } },
+      ...person,
+    })
+    return { link, jane }
+  }
+
+  // The plain text has the next button's label right after a link: `next` is matched as far as
+  // its own characters go.
+  const linkIn = (text: string) =>
+    /https:\/\/hub\.test\/sign-in\/link\?token=([\w-]{43})(&next=%2Fjoin%2F[\w-]+%3Fthen%3Dprofile)?/.exec(
+      text,
+    )
+
+  it('is the welcome email worded for it, whose link lets them in and leads on to their profile', async () => {
+    const { link, jane } = await invited()
+    // Asked for on the sign-in page, from wherever.
+    const asked = admitSignInRequest('jane@example.com', '203.0.113.1')
+
+    await deliverSignInLink(asked.deliverTo!, { next: '/projects/town-halls' })
+
+    expect(outbox).toHaveLength(1)
+    const [email] = outbox
+    expect(email).toMatchObject({
+      to: 'jane@example.com',
+      from: 'People for a Pause <hello@peopleforapause.org>',
+      subject: 'Welcome to People for a Pause!',
+    })
+    expect(email.text).toContain('Hi Jane,')
+    expect(email.text).toContain(
+      'Our volunteer hub is where our local groups and projects are. You told us about ' +
+        'yourself before the hub existed, so your profile is already filled in and you don’t ' +
+        'need to apply. Your personal link below takes you in. Volunteers can see each other ' +
+        'there, so look over what your profile says.',
+    )
+    expect(email.text).toContain('Open your profile')
+    expect(email.text).toContain('See our events')
+    expect(email.text).not.toContain('Apply to join')
+    expect(email.text).not.toContain('apply first')
+    const url = linkIn(email.text)
+    expect(url?.[2]).toBe(`&${PROFILE_NEXT}`)
+    expect(email.html).toContain(url![0].replace('&', '&amp;'))
+    const [row] = await prisma.signInLink.findMany()
+    expect(row).toMatchObject({ userId: jane.id, directLinkId: link.id })
+    expect(row.expiresAt.getTime() - Date.now()).toBeGreaterThan(14 * DAY - MINUTE)
+
+    // Its landing has the address and Sign in, not the application; Sign in lets her in.
+    const token = url![1]
+    expect(await findSignInLink(token, '/join/old-form?then=profile')).toMatchObject({
+      status: 'valid',
+      applies: false,
+      directLinkId: link.id,
+    })
+    expect((await redeem(token)).signedIn).toBe(true)
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: jane.id } })).toMatchObject({
+      standing: 'trial',
+      directLinkId: link.id,
+      emailVerified: true,
+    })
+  })
+
+  it('is a plain sign-in link once that link has let them in', async () => {
+    await invited()
+    await deliverSignInLink('jane@example.com')
+    await redeem(linkIn(outbox[0].text)![1])
+
+    await deliverSignInLink('jane@example.com')
+
+    expect(outbox.map((email) => email.subject)).toEqual([
+      'Welcome to People for a Pause!',
+      'Your sign-in link for People for a Pause',
+    ])
+    expect(linkIn(outbox[1].text)?.[2]).toBeUndefined()
+    expect((await prisma.signInLink.findMany({ orderBy: { createdAt: 'asc' } }))[1]).toMatchObject({
+      directLinkId: null,
+    })
+  })
+
+  it('is what anybody gets once the link has ended or its last day has passed', async () => {
+    const { link, jane } = await invited({}, new Date())
+    await createPerson({
+      email: 'joe@example.com',
+      standing: 'signed_up',
+      invitation: {
+        create: { token: 'over', label: 'Workshop', lastDay: new Date('2020-01-01') },
+      },
+    })
+
+    await deliverSignInLink('jane@example.com')
+    await deliverSignInLink('joe@example.com')
+
+    expect(outbox.map((email) => email.subject)).toEqual([
+      'Your sign-in link for People for a Pause',
+      'Your sign-in link for People for a Pause',
+    ])
+    expect(await prisma.signInLink.findMany()).toMatchObject([
+      { directLinkId: null },
+      { directLinkId: null },
+    ])
+    // The landing of hers is the application, as anybody's who has signed up.
+    expect((await findSignInLink(linkIn(outbox[0].text)![1]))?.applies).toBe(true)
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: jane.id } })).toMatchObject({
+      standing: 'signed_up',
+      invitationId: link.id,
+    })
+  })
+
+  it('is what anybody gets who is in the hub, has applied or was turned away', async () => {
+    await invited({ standing: 'trial' })
+    const link = await prisma.directLink.findFirstOrThrow()
+    const carrying = { invitation: { connect: { id: link.id } } }
+    const applied = await createPerson({
+      email: 'ann@example.com',
+      standing: 'applied',
+      ...carrying,
+    })
+    await prisma.request.create({ data: { kind: 'hub', userId: applied.id, status: 'pending' } })
+    const rejected = await createPerson({
+      email: 'rob@example.com',
+      standing: 'signed_up',
+      ...carrying,
+    })
+    await prisma.request.create({
+      data: { kind: 'hub', userId: rejected.id, status: 'rejected', decidedAt: new Date() },
+    })
+
+    for (const email of ['jane', 'ann', 'rob']) {
+      await deliverSignInLink(`${email}@example.com`)
+      await deliverSignInLink(`${email}@example.com`, { signedUpAgain: true })
+    }
+
+    expect(new Set(outbox.map((email) => email.subject))).toEqual(
+      new Set(['Your sign-in link for People for a Pause', 'Welcome back to People for a Pause']),
+    )
+    expect(outbox).toHaveLength(6)
+    expect(await prisma.signInLink.count({ where: { directLinkId: { not: null } } })).toBe(0)
+  })
+
+  it('is what anybody gets for an account that carries none', async () => {
+    await invited()
+    await createPerson({ email: 'joe@example.com', standing: 'signed_up' })
+
+    await deliverSignInLink('joe@example.com')
+
+    expect(outbox).toMatchObject([
+      { to: 'joe@example.com', subject: 'Your sign-in link for People for a Pause' },
+    ])
+    expect((await findSignInLink(linkIn(outbox[0].text)![1]))?.applies).toBe(true)
+  })
+
+  it('carries the invitation of the direct link whose page it was asked for on', async () => {
+    const { jane } = await invited()
+    const workshop = await prisma.directLink.create({
+      data: { token: 'workshop', label: 'Workshop', lastDay: LAST_DAY },
+    })
+
+    await deliverSignInLink('jane@example.com', {
+      next: '/join/workshop',
+      directLinkId: workshop.id,
+    })
+
+    expect(outbox).toMatchObject([{ subject: 'Your link to the People for a Pause volunteer hub' }])
+    expect(await prisma.signInLink.findMany()).toMatchObject([
+      { userId: jane.id, directLinkId: workshop.id },
+    ])
+  })
+})

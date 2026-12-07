@@ -161,7 +161,10 @@ import type { Person } from './people'
  *     neither a template nor anything hidden, as that page stands when the link is opened. It
  *     turns away whoever an admin rejected or took out of the hub in the last 30 days, also
  *     once they have applied again: they get the application in its place, and are told
- *     nothing of the page it leads to. Into a project it also enrolls (49).
+ *     nothing of the page it leads to. Into a project it also enrolls (49). An account may
+ *     carry a link's invitation, set by hand and by no page (since 2026-12-07): while the
+ *     person has only signed up and the link would let them in, every sign-in link mailed to
+ *     them carries it, and leads on to their profile's form.
  * 26. A trial member whose month is over, 30 days after they got in, asks to become a member.
  *     Admins alone decide it: Accept makes a member, Decline leaves a trial member, who may
  *     ask again.

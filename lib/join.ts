@@ -177,8 +177,10 @@ export async function handleJoin(
     const outcome = await recordSignup(signup)
     console.log(`[join] ${outcome}, ${visitor ? 'through Netlify' : 'not through Netlify'}`)
     // A known address changes nothing, in MailerLite neither. Once the hub is live it gets a
-    // sign-in link, which names nobody (Spec 4): whoever signs up again is let in, and the
-    // answer is the same as for a new address (rule 8).
+    // sign-in link, which names nobody (Spec 4), or the welcome email worded for an account
+    // that carries a direct link's invitation, which greets by the name it had (rule 25):
+    // whoever signs up again is let in, and the answer is the same as for a new address
+    // (CLAUDE.md, rule 8).
     if (outcome === 'created') {
       later(() => mirrorSignup(signup))
       if (env.HUB_LIVE) later(() => welcome(email))

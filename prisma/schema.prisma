@@ -138,6 +138,11 @@ model User {
   /// The direct link they came in through (Spec 8).
   directLinkId             String?     @map("direct_link_id")
   directLink               DirectLink? @relation("DirectLinkPeople", fields: [directLinkId], references: [id], onDelete: SetNull)
+  /// The direct link whose invitation their account carries, set by hand and by no page (rule
+  /// 25; since 2026-12-07): while they have only signed up and it lets people in, every sign-in
+  /// link mailed to them carries it (lib/sign-in.ts, `deliverSignInLink`).
+  invitationId             String?     @map("invitation_id")
+  invitation               DirectLink? @relation("DirectLinkInvitations", fields: [invitationId], references: [id], onDelete: SetNull)
   /// The application's answers, which are the profile (Spec 7; P 11). `about`, `why_ai_risk`,
   /// `wanted_work` and `hours` were the onboarding's before v2, and whoever answered it
   /// before 2026-11-15 may have neither of the middle two.
@@ -667,6 +672,8 @@ model DirectLink {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   people      User[]       @relation("DirectLinkPeople")
+  /// The accounts that carry its invitation (`users.invitation_id`).
+  invited     User[]       @relation("DirectLinkInvitations")
   signInLinks SignInLink[]
 
   @@map("direct_links")

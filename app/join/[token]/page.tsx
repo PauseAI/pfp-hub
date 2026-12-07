@@ -10,7 +10,7 @@ import { enterByLink, findOpenLink, isTurnedAway } from '@/data/direct-links'
 import { inHub } from '@/data/rules'
 import { syncRolesLogged } from '@/lib/discord'
 import { keptFor, type Kept } from '@/lib/kept'
-import { groupPath, JOIN_URL } from '@/lib/links'
+import { groupPath, JOIN_URL, thenAfterLink } from '@/lib/links'
 import { currentPerson } from '@/lib/session'
 import { NAME_MAX } from '@/lib/text'
 import { joinByDirectLink, signUpByDirectLink } from '../actions'
@@ -29,7 +29,9 @@ const NOTICES: Record<string, string> = {
 // website's does, newsletter included (lib/join.ts), and says so in the website's words. A link that leads to a project makes
 // whoever it lets in a member of it (rule 49). Whoever is in the hub already goes straight
 // on, a member of that project by having opened the link: the one page of the hub whose
-// opening changes something, for whoever is signed in and in the hub alone. Whoever an admin
+// opening changes something, for whoever is signed in and in the hub alone. With `then`
+// "profile", where a sign-in link that carries an account's invitation leads (rule 25), both
+// go on to their profile's form instead (`thenAfterLink`). Whoever an admin
 // rejected or took out of the hub in the last 30 days, the link turns away (rule 25): signed
 // in, they get the application in place of the button. The page names nothing of the hub:
 // not the link's label, not where it leads. A link that has ended, and one that never was
@@ -38,13 +40,13 @@ const NOTICES: Record<string, string> = {
 // in, the website's signup for whoever is not (it mails a known address a sign-in link).
 export default async function DirectLinkPage({ params, searchParams }: PageProps<'/join/[token]'>) {
   const { token } = await params
-  const { sent, error, kept: keptId } = await searchParams
+  const { sent, error, kept: keptId, then } = await searchParams
   const person = await currentPerson()
   if (person && inHub(person)) {
     const entered = await enterByLink(person, token)
     // A member of the link's project from here on: their Discord roles begin.
     if (entered) after(() => syncRolesLogged(person.id))
-    redirect(entered?.to ? groupPath(entered.to) : '/')
+    redirect(thenAfterLink(then) ?? (entered?.to ? groupPath(entered.to) : '/'))
   }
   const link = await findOpenLink(token)
   if (link && person && (await isTurnedAway(person))) redirect('/apply')
@@ -82,6 +84,7 @@ export default async function DirectLinkPage({ params, searchParams }: PageProps
             data-testid="join"
           >
             <input type="hidden" name="token" value={token} />
+            {then === 'profile' && <input type="hidden" name="then" value={then} />}
             <WhoSees answers="what your profile says about you" />
             <button className={button.primary} data-testid="join-hub">
               Join the volunteer hub

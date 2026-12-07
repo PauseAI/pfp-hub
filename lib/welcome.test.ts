@@ -48,6 +48,26 @@ describe('the welcome email', () => {
     expect(await welcomedAt('jane@example.com')).not.toBeNull()
   })
 
+  it('is worded for an account that carries a direct link’s invitation, whose link carries it (rule 25)', async () => {
+    const link = await prisma.directLink.create({
+      data: { token: 'old-form', label: 'Old form', lastDay: new Date('2099-01-01') },
+    })
+    await createPerson({
+      email: 'jane@example.com',
+      name: 'Jane',
+      standing: 'signed_up',
+      invitation: { connect: { id: link.id } },
+    })
+
+    expect(await sendWelcome('jane@example.com')).toBe('sent')
+
+    expect(outbox[0].subject).toBe('Welcome to People for a Pause!')
+    expect(outbox[0].text).toContain('you don’t need to apply')
+    expect(outbox[0].text).toContain('Open your profile')
+    expect(outbox[0].text).toContain('&next=%2Fjoin%2Fold-form%3Fthen%3Dprofile')
+    expect(await prisma.signInLink.findMany()).toMatchObject([{ directLinkId: link.id }])
+  })
+
   it('greets nobody by a name that does not look like one', async () => {
     await createPerson({ email: 'jane@example.com', name: 'www.evil.example click here' })
 

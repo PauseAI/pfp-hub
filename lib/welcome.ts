@@ -3,7 +3,7 @@ import { CapReachedEmail, capReachedSubject, WelcomeEmail, welcomeSubject } from
 import { tellAdmins } from './admin-alarm'
 import { sendEmail } from './email'
 import { greetingNameOf } from './format'
-import { createSignInUrl, LINK_LIFETIME } from './sign-in'
+import { createSignInUrl, invitationUrl, LINK_LIFETIME } from './sign-in'
 
 /**
  * Sends the welcome email (Spec 5) to the person with this address, if they are to get it
@@ -19,12 +19,14 @@ export async function sendWelcome(email: string): Promise<'sent' | 'skipped' | '
     return 'capped'
   }
   try {
-    const url = await createSignInUrl(person.id, LINK_LIFETIME.welcome)
+    // Worded for an account that carries a direct link's invitation, whose link carries it (rule 25).
+    const invited = await invitationUrl(person.id)
+    const url = invited ?? (await createSignInUrl(person.id, LINK_LIFETIME.welcome))
     await sendEmail({
       kind: 'welcome',
       to: person.email,
       subject: welcomeSubject,
-      body: WelcomeEmail({ url, name: greetingNameOf(person.name) }),
+      body: WelcomeEmail({ url, name: greetingNameOf(person.name), invited: invited !== null }),
       // A retry within a day after an answer that got lost is not sent twice.
       idempotencyKey: `welcome/${person.id}`,
     })

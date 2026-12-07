@@ -10,7 +10,7 @@ import { peerOf } from '@/lib/client-ip'
 import { syncRolesLogged } from '@/lib/discord'
 import { admitLinkSignup, joinByLink, readLinkSignup } from '@/lib/join'
 import { sendBack } from '@/lib/kept'
-import { directLinkPath, groupPath, pageAfterSignIn } from '@/lib/links'
+import { directLinkPath, groupPath, pageAfterSignIn, thenAfterLink } from '@/lib/links'
 import { requirePerson } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 
@@ -28,8 +28,9 @@ export async function joinAsInvited(formData: FormData): Promise<void> {
 
 /**
  * "Join the volunteer hub", on a direct link's page, signed in (Spec 8): a trial member at
- * once, a member of the project the link leads to (rule 49), and on to its page. A link that
- * has ended lets nobody in: its page says so.
+ * once, a member of the project the link leads to (rule 49), and on to its page, or to the
+ * profile's form where the page's `then` asks for it (lib/links.ts, `directLinkPath`). A link
+ * that has ended lets nobody in: its page says so.
  */
 export async function joinByDirectLink(formData: FormData): Promise<void> {
   const person = await requirePerson()
@@ -38,7 +39,8 @@ export async function joinByDirectLink(formData: FormData): Promise<void> {
   // In the hub, and in the link's project, from here on: their Discord roles begin.
   if (entered) after(() => syncRolesLogged(person.id))
   revalidatePath('/', 'layout')
-  redirect(entered?.to ? groupPath(entered.to) : entered ? '/' : directLinkPath(token))
+  if (!entered) redirect(directLinkPath(token))
+  redirect(thenAfterLink(formData.get('then')) ?? (entered.to ? groupPath(entered.to) : '/'))
 }
 
 /**

@@ -14,6 +14,7 @@ import {
   stepFormPath,
   stepPath,
   taskFormPath,
+  thenAfterLink,
   threadPath,
   THREADS_PATH,
   withBack,
@@ -285,5 +286,28 @@ describe('the pages whose opening is noted', () => {
     ]) {
       expect(isNoted(other), other).toBe(false)
     }
+  })
+})
+
+describe('a direct link’s page that leads on to the profile’s form', () => {
+  it('is a page that signing in leads on to, and sends whoever it lets in to the form', () => {
+    const page = directLinkPath('uLq3mTn0c4Jx7yPz2aBd9eWf', 'profile')
+    expect(page).toBe('/join/uLq3mTn0c4Jx7yPz2aBd9eWf?then=profile')
+    expect(pageAfterSignIn(page)).toBe(page)
+    expect(thenAfterLink('profile')).toBe('/me/edit')
+  })
+
+  it('leads on as the link does for anything else', () => {
+    for (const then of [
+      undefined,
+      '',
+      'Profile',
+      '/me/edit',
+      'https://evil.example',
+      ['profile'],
+    ]) {
+      expect(thenAfterLink(then)).toBeNull()
+    }
+    expect(directLinkPath('uLq3mTn0c4Jx7yPz2aBd9eWf')).toBe('/join/uLq3mTn0c4Jx7yPz2aBd9eWf')
   })
 })
