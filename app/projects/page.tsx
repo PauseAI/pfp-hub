@@ -28,7 +28,7 @@ import { requireInHub } from '@/lib/session'
 // Projects, the page the hub opens on (P 14; Spec 21.2), top to bottom: a photo of us, which
 // fades into the page behind its title (components/head-photo.tsx); the title, in ink; below
 // it, small, a line for each current announcement, the newest first (components/announcement.tsx),
-// but those that are lines of the bar below the top bar today, and one line, our next online event, with the way to RSVP on Luma, and all
+// but those that are the bar below the top bar, and one line, our next online event, with the way to RSVP on Luma, and all
 // our events on Luma, which the line holds alone while no online event is ahead (the vault's task
 // "add an editable message box and a next-event reminder to the hub home page"); what the hub
 // asks at this moment, if anything (components/way-in.tsx: whether to become a

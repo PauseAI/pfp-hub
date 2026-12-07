@@ -672,10 +672,9 @@ model DirectLink {
   @@map("direct_links")
 }
 
-/// What the core team tells everyone in the hub (rule 16), one row each, all kept: the newest is
-/// the current one unless it was taken down, on Projects below the title or, through its
-/// `barUntil`, below the top bar of every page; every other one is a past announcement
-/// (data/announcement.ts).
+/// What the core team tells everyone in the hub (rule 16), one row each, all kept once posted: a
+/// draft until then, which admins alone read and may delete. A posted one is current until it is
+/// taken down or its last day has passed, and past from then on (data/announcement.ts).
 model Announcement {
   id          Int                @id @default(autoincrement())
   title       String
@@ -683,11 +682,16 @@ model Announcement {
   body        String             @default("")
   /// Whoever is in the hub marks it done on its page.
   isTask      Boolean            @default(false) @map("is_task")
-  /// The last day, of the hub's day (lib/days.ts), on which it is the bar below the top bar of
-  /// every page, while it is the current one; none: it stands on Projects alone.
-  barUntil    DateTime?          @map("bar_until") @db.Date
-  /// When an admin took it down: there is no current one from then on, until the next.
+  /// Where it stands while it is current: the bar below the top bar of every page; else a line
+  /// below the title of Projects.
+  bar         Boolean            @default(false)
+  /// The last day, of the hub's day (lib/days.ts), on which it is current; none: until it is
+  /// taken down.
+  showUntil   DateTime?          @map("show_until") @db.Date
+  /// When an admin took it down: a past one from then on.
   takenDownAt DateTime?          @map("taken_down_at") @db.Timestamptz(3)
+  /// When it was posted; none: a draft. A row written without it is posted as it is written.
+  postedAt    DateTime?          @default(now()) @map("posted_at") @db.Timestamptz(3)
   createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   done        AnnouncementDone[]
