@@ -974,7 +974,8 @@ model Message {
 /// somebody (`given`) or took them off it (`taken_off`), that somebody claimed it beside its
 /// people (`claimed`) or gave it back (`given_back`), that its due date changed (`due_changed`)
 /// and that it was removed (`removed`); and the day before its due day, in its thread, that it
-/// is due (`due_soon`; `noteDueSoon`).
+/// is due (`due_soon`; `noteDueSoon`). And that somebody left the group of their own accord
+/// (`left`; `noteLeft`; Decided changes, 4). Every line counts for the group's lead too.
 enum HubLine {
   joined
   done
@@ -986,6 +987,7 @@ enum HubLine {
   due_changed
   removed
   due_soon
+  left
 
   @@map("hub_line")
 }

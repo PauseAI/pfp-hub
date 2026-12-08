@@ -125,8 +125,9 @@ import type { Person } from './people'
  * 21. A person withdraws an application of theirs that waits, and leaves a project or a team
  *     they are a member of: not one they lead, which someone else leads first (11). The
  *     membership ends as if there had been none (19), with what they wrote, and nobody is
- *     emailed; they may apply, or join, again. Nobody leaves a quest nobody joins (7), and
- *     nobody but the person ends their application this way.
+ *     emailed: that a member left is the hub's line in the channel, for its lead (61; since
+ *     2026-12-08), which a removal is not. They may apply, or join, again. Nobody leaves a quest
+ *     nobody joins (7), and nobody but the person ends their application this way.
  *
  * Who is in the hub (data/hub.ts, data/direct-links.ts):
  *
@@ -445,7 +446,10 @@ import type { Person } from './people'
  *     the conversations that email held and nothing else. An email holds what counts as unread
  *     for them by the line of their setting it falls under, and leaves with what of it they may
  *     read at that moment (55 to 57), as their pages show it; nobody else's email is read by
- *     anybody, and whoever has no messaging is emailed nothing.
+ *     anybody, and whoever has no messaging is emailed nothing. Every line of the hub's in a
+ *     channel counts as unread for whom its applications are told (29: its lead; of a project
+ *     without one its creator, else its team's lead), but what they did themselves: on
+ *     "Everything else" where it does not mention them (since 2026-12-08).
  * 62. What messaging adds to the hub's other pages (M 31, 2.3, 34; since 2026-11-30) is for
  *     whoever has messaging (55), and nobody else's: with the switch off they are as they were.
  *     A team's or a project's page offers its channel to whoever reads it (56), and anyone else

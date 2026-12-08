@@ -1165,15 +1165,15 @@ function EarlierReplies({ href }: { href: string }) {
 /**
  * Whether a message counts as unread for the reader who has not read it (M 2.6, 12): one that
  * somebody else wrote, the hub's line that somebody else marked a task done, and the other lines
- * of a task where they mention the reader (data/messages.ts, `countsFor`); not the line that
- * somebody joined, nor a message whose author has gone.
+ * where they mention the reader or the reader leads the group (data/messages.ts, `countsFor`);
+ * not, for anybody else, the line that somebody joined, nor a message whose author has gone.
  */
 const counted = (message: ShownMessage, own: string) =>
   message.author
     ? message.author.id !== own
     : message.line?.kind === 'overdue' ||
       (message.line?.kind === 'done' && message.line.about.id !== own) ||
-      (message.line !== null && 'forMe' in message.line && message.line.forMe)
+      message.line?.forMe === true
 
 /**
  * Messages in the order written, with a line above each day, by the reader's clock, and the
@@ -1402,6 +1402,8 @@ function wordsOf(
           {name} joined{line.about.town ? ` from ${line.about.town}` : ''}.
         </>,
       ]
+    case 'left':
+      return ['leave', <>{name} left.</>]
     case 'done':
       return [
         'check',
@@ -1413,7 +1415,8 @@ function wordsOf(
       return [
         'user',
         <>
-          {name} gave {task} to {people}.
+          {name} gave {task} to {people}
+          {line.people.at(-1)?.endsWith('.') ? '' : '.'}
         </>,
       ]
     case 'taken_off':
@@ -1427,12 +1430,12 @@ function wordsOf(
       return [
         'user',
         <>
-          {name} also claimed {task}.
+          {name} {line.people.length > 0 ? 'also claimed' : 'claimed'} {task}.
         </>,
       ]
     case 'given_back':
       return [
-        'left',
+        'user',
         <>
           {name} gave {task} back.
         </>,

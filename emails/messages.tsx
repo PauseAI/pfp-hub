@@ -73,19 +73,21 @@ const threadOf = ({ thread }: EmailedMessage) =>
   thread && (thread.task ? `in the discussion of ${thread.task}` : 'in a thread')
 
 /**
- * What somebody did to a task, as the hub's line says it (M 11). But that it was done, such a
- * line reaches whom it mentions alone (data/messages.ts, `TOLD`): "you".
+ * What somebody did to a task, as the hub's line says it (M 11), to its reader: "you" where it
+ * mentions them (data/messages.ts, `TOLD`), else whom it mentions, as the group's lead reads it
+ * (`LEAD`).
  */
-function didOf(kind: Did | 'done', task: string): string {
+function didOf(message: EmailedMessage, kind: Did | 'done', task: string, people: string[]) {
+  const whom = message.mentionsMe ? 'you' : namesLabel(people)
   switch (kind) {
     case 'done':
       return `marked ${task} done`
     case 'given':
-      return `gave you ${task}`
+      return message.mentionsMe ? `gave you ${task}` : `gave ${task} to ${whom}`
     case 'taken_off':
-      return `took you off ${task}`
+      return `took ${whom} off ${task}`
     case 'claimed':
-      return `also claimed ${task}`
+      return people.length > 0 ? `also claimed ${task}` : `claimed ${task}`
     case 'given_back':
       return `gave ${task} back`
     case 'due_changed':
@@ -99,20 +101,25 @@ function didOf(kind: Did | 'done', task: string): string {
 function lineOf(message: EmailedMessage): string {
   const { line: said } = message
   if (!said) return ''
+  if (!('task' in said)) return `${said.who} ${said.kind}.`
+  if ('people' in said) {
+    const sentence = `${said.who} ${didOf(message, said.kind, said.task, said.people)}`
+    // No second full stop after a name that ends in one ("Mia M.").
+    return sentence.endsWith('.') ? sentence : `${sentence}.`
+  }
   if (said.kind === 'due_soon') return `${said.task} is due tomorrow, ${eventDayLabel(said.day)}.`
-  return said.kind === 'overdue'
-    ? `${said.task} was due ${eventDayLabel(said.day)} and is still open.${said.who.length > 0 ? ` ${namesLabel(said.who)} ${said.who.length > 1 ? 'have' : 'has'} it.` : ''}`
-    : `${said.who} ${didOf(said.kind, said.task)}.`
+  return `${said.task} was due ${eventDayLabel(said.day)} and is still open.${said.who.length > 0 ? ` ${namesLabel(said.who)} ${said.who.length > 1 ? 'have' : 'has'} it.` : ''}`
 }
 
 /** What happened, as the line above a message in the email within 10 minutes, and as its subject when it is alone. */
 function happened(message: EmailedMessage): string {
   const { by, conversation, card, line: said } = message
   if (said) {
+    if (!('task' in said)) return `${said.who} ${said.kind} ${conversation.name}`
+    if ('people' in said)
+      return `${said.who} ${didOf(message, said.kind, said.task, said.people)} in ${conversation.name}`
     if (said.kind === 'due_soon') return `${said.task} is due tomorrow in ${conversation.name}`
-    return said.kind === 'overdue'
-      ? `${said.task} was due ${eventDayLabel(said.day)} and is still open in ${conversation.name}`
-      : `${said.who} ${didOf(said.kind, said.task)} in ${conversation.name}`
+    return `${said.task} was due ${eventDayLabel(said.day)} and is still open in ${conversation.name}`
   }
   const name = by ?? ''
   if (conversation.dm) {

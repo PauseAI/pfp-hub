@@ -64,9 +64,10 @@ import { hasMessaging, inHub, managedBy, visibleTo, withMessaging, writesTo } fr
 // (M 4.2), nor does one of a project that has ended (M 4.5). Of a channel, what stands in it
 // counts; of a thread, its replies, from its own read mark on (`thread_reads`), where the
 // thread counts for the reader: in a channel of their list, and in one they only manage where
-// they wrote in it (M 4.2). The line that somebody joined counts for nobody (M 2.6), the lines
-// of what is done to a task for whom they mention alone (`TOLD`), the other lines for everyone
-// but whom they name, as a message does but for its author.
+// they wrote in it (M 4.2). The line that somebody joined or left counts for nobody (M 2.6), the
+// lines of what is done to a task for whom they mention alone (`TOLD`), the other lines for
+// everyone but whom they name, as a message does but for its author; and every line counts for
+// the group's lead, but what they did themselves (`LEAD`).
 //
 // The threads somebody follows, which stand under Threads and in the tab's count (the
 // prototype's Spec 9 and its Uncertain choices 2 and 34), are those they wrote in, its first
@@ -276,13 +277,14 @@ export type ShownMessage = {
   byDeletedAccount: boolean
   /**
    * The hub's own line (M 11): that `about` joined, from their town while they are in the hub
-   * (rule 6), or marked a task done (`task`), or did something else to it (`Did`; whom they gave
-   * it to or took off it, `people`); or that the task's due day (`day`) passed while it was not
-   * done, or comes the next day, and who had it then (`people`, by name, whom it mentions; none:
-   * nobody). `forMe`: it mentions the reader.
+   * (rule 6), or left, or marked a task done (`task`), or did something else to it (`Did`; whom
+   * they gave it to or took off it, `people`); or that the task's due day (`day`) passed while it
+   * was not done, or comes the next day, and who had it then (`people`, by name, whom it
+   * mentions; none: nobody). `forMe`: it counts for the reader as no message would, as it
+   * mentions them, or as they lead the group (`LEAD`).
    */
   line:
-    | { kind: 'joined' | 'done'; about: Who & { town: string | null } }
+    | { kind: 'joined' | 'left' | 'done'; about: Who & { town: string | null }; forMe: boolean }
     | { kind: Did; about: Who & { town: string | null }; people: string[]; forMe: boolean }
     | { kind: 'overdue' | 'due_soon'; people: string[]; day: string; forMe: boolean }
     | null
@@ -521,7 +523,42 @@ const countsIn = (me: string | Prisma.Sql) => Prisma.sql`(x.author_id <> ${me}
   OR (x.author_id IS NULL AND (x.line = 'overdue'
     OR (x.line = 'done' AND x.person_id IS DISTINCT FROM ${me})
     OR (x.line IN (${Prisma.raw(TOLD.map((kind) => `'${kind}'`).join(', '))})
-      AND EXISTS (SELECT FROM mentions n WHERE n.message_id = x.id AND n.user_id = ${me})))))`
+      AND EXISTS (SELECT FROM mentions n WHERE n.message_id = x.id AND n.user_id = ${me}))
+    OR (x.line IS NOT NULL AND x.person_id IS DISTINCT FROM ${me} AND ${LEAD} = ${me}))))`
+
+/**
+ * Of a group `g` and its team `t`, in SQL: its lead as rule 29 tells them its applications: its
+ * lead; of a project without one, its creator, else its team's lead (but for whom no human let
+ * in, of whom rule 29 asks too, who has no messaging: rule 55). Every line of the hub's in its
+ * channel counts for them, on "Everything else" where it does not mention them, but what they
+ * did themselves (the vault's item "map the hub's triggers and notifications as a flowchart",
+ * Decided changes, 4: Simon, 2026-12-08).
+ */
+const LEAD = Prisma.sql`coalesce(g.lead_id, CASE WHEN g.kind IN (${Prisma.raw(
+  PROJECTS.map((kind) => `'${kind}'`).join(', '),
+)}) THEN coalesce(g.creator_id, t.lead_id) END)`
+
+/**
+ * The lead (`LEAD`) of the group with this id, by id, where its channel is in their list
+ * (`listed`: its lead, or a member); none else.
+ */
+async function leadOf(groupId: string): Promise<string | null> {
+  const [row] = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT l.id FROM groups g LEFT JOIN groups t ON t.id = g.team_id
+      CROSS JOIN LATERAL (SELECT ${LEAD} AS id) l
+    WHERE g.id = ${groupId} AND (l.id = g.lead_id OR EXISTS (SELECT FROM memberships m
+      WHERE m.group_id = g.id AND m.user_id = l.id AND m.status = 'member'))`
+  return row?.id ?? null
+}
+
+/** Of these groups, those the person leads (`LEAD`), by id. */
+async function ledOf(person: Person, groupIds: string[]): Promise<Set<string>> {
+  if (groupIds.length === 0) return new Set()
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT g.id FROM groups g LEFT JOIN groups t ON t.id = g.team_id
+    WHERE g.id = ANY(${groupIds}::text[]) AND ${LEAD} = ${person.id}`
+  return new Set(rows.map(({ id }) => id))
+}
 
 /** The order of a conversation: the newest first, as its messages are read from the end. */
 const NEWEST_FIRST = [
@@ -566,6 +603,7 @@ function shownMessage(
   named: Names,
   numbers: Numbers,
   opens: Set<string> = new Set(),
+  leads = false,
 ): ShownMessage {
   const { author, person, task, thread, line, aboutGroup, aboutFeedback } = message
   const about = person && {
@@ -575,7 +613,10 @@ function shownMessage(
   const people = message.mentions
     .map(({ user }) => named(user))
     .sort((one, other) => one.localeCompare(other))
-  const forMe = message.mentions.some(({ user }) => user.id === me)
+  // As `countsFor` has it: a line that mentions the reader, or of a group they lead (`LEAD`), but
+  // what they did themselves.
+  const forMe =
+    message.mentions.some(({ user }) => user.id === me) || (leads && message.person?.id !== me)
   return {
     id: message.id,
     text: message.text,
@@ -587,11 +628,11 @@ function shownMessage(
         ? { kind: line, people, day: dayOfDate(message.day) ?? '', forMe }
         : !line || !about
           ? null
-          : line === 'joined' || line === 'done'
-            ? { kind: line, about }
+          : line === 'joined' || line === 'left' || line === 'done'
+            ? { kind: line, about, forMe }
             : { kind: line, about, people, forMe },
     task:
-      line && line !== 'joined'
+      line && line !== 'joined' && line !== 'left'
         ? { title: message.text, number: (message.taskId && numbers.get(message.taskId)) || null }
         : task && message.taskId
           ? { title: task.title, number: numbers.get(message.taskId) ?? null }
@@ -674,6 +715,7 @@ async function shownOf(
   conversationId: string | null,
   from: string | null,
   numbers: Numbers = new Map(),
+  leads = false,
 ): Promise<Pick<Shown, 'messages' | 'earlier'>> {
   if (!conversationId) return { messages: [], earlier: null }
   const { shown, earlier } = await shownFrom({ conversationId, ...IN_CHANNEL }, from)
@@ -685,7 +727,9 @@ async function shownOf(
     namesFor(person),
   ])
   return {
-    messages: shown.map((message) => shownMessage(message, person.id, named, numbers, opens)),
+    messages: shown.map((message) =>
+      shownMessage(message, person.id, named, numbers, opens, leads),
+    ),
     earlier,
   }
 }
@@ -704,7 +748,8 @@ async function opening(person: Person, ids: string[]): Promise<Set<string>> {
  * Whether a reply counts as unread for the person, written after what they read (M 2.6, 12):
  * somebody else's; the hub's line that somebody else marked a task done; the line that a task's
  * due day passed, also for whoever has the task (M 11); the other lines of a task where they
- * mention the person (`TOLD`); not the line that somebody joined. `mentions`: of the person.
+ * mention the person (`TOLD`); not the line that somebody joined. Every line but what they did
+ * themselves where they lead the group (`leads`: `LEAD`). `mentions`: of the person.
  */
 const countsFor = (
   person: Person,
@@ -714,12 +759,14 @@ const countsFor = (
     personId: string | null
     mentions: { userId: string }[]
   },
+  leads = false,
 ) =>
   message.authorId
     ? message.authorId !== person.id
     : message.line === 'overdue' ||
       (message.line === 'done' && message.personId !== person.id) ||
-      (isTold(message.line) && message.mentions.some(({ userId }) => userId === person.id))
+      (isTold(message.line) && message.mentions.some(({ userId }) => userId === person.id)) ||
+      (leads && message.line !== null && message.personId !== person.id)
 
 /** What `countsFor` reads of whom a message mentions: the person alone. */
 const mentionOf = (person: Person) =>
@@ -754,8 +801,8 @@ type Reply = {
 }
 
 /** How many of a thread's replies count as unread for the person, after `read` (M 12). */
-const unreadOf = (person: Person, replies: Reply[], read: Date) =>
-  replies.filter((reply) => reply.createdAt > read && countsFor(person, reply)).length
+const unreadOf = (person: Person, replies: Reply[], read: Date, leads: boolean) =>
+  replies.filter((reply) => reply.createdAt > read && countsFor(person, reply, leads)).length
 
 /**
  * Who wrote a reply, as its thread's first message names them: by first name; the hub's line,
@@ -804,12 +851,16 @@ async function followedOf(person: Person, roots?: string[]) {
     },
   })
   const reads = await readsOf(person, wrote)
+  const led = await ledOf(person, [
+    ...new Set(wrote.map(({ conversation }) => conversation.groupId!)),
+  ])
   return wrote
     .filter(({ id }) => reads.has(id))
     .map((thread) => {
       const read = reads.get(thread.id)!
       const groupId = thread.conversation.groupId!
-      return { thread, groupId, read, unread: unreadOf(person, thread.replies, read) }
+      const unread = unreadOf(person, thread.replies, read, led.has(groupId))
+      return { thread, groupId, read, unread }
     })
 }
 
@@ -896,10 +947,15 @@ async function unreadReplies(person: Person, roots: string[]): Promise<Map<strin
       mentions: mentionOf(person),
     },
   })
+  const led = await ledOf(person, [
+    ...new Set(threads.map(({ conversation }) => conversation.groupId!)),
+  ])
+  const groupOf = new Map(threads.map(({ id, conversation }) => [id, conversation.groupId!]))
   const unread = new Map([...reads.keys()].map((id) => [id, 0]))
   for (const reply of replies) {
     const read = reads.get(reply.threadId!)!
-    if (reply.createdAt > read && countsFor(person, reply)) {
+    const leads = led.has(groupOf.get(reply.threadId!)!)
+    if (reply.createdAt > read && countsFor(person, reply, leads)) {
       unread.set(reply.threadId!, unread.get(reply.threadId!)! + 1)
     }
   }
@@ -934,6 +990,7 @@ function previewOf(
     const name = message.person ? named(message.person) : ''
     const said: Record<HubLine, string> = {
       joined: `${name} joined`,
+      left: `${name} left`,
       done: `${name} marked ${text} done`,
       overdue: `${text} is overdue`,
       given: `${name} changed who has ${text}`,
@@ -1248,9 +1305,11 @@ export async function getChannel(
   const conversationId = group.conversation?.id ?? null
   const inList = (await prisma.group.count({ where: { AND: [{ id }, listed(person)] } })) > 0
   const { tasks, numbers } = await tasksOf(group.id, group.kind, await namesFor(person))
+  // Its lines count for its lead where it stands in their list, as `standingsOf` counts them.
+  const leads = inList && (await ledOf(person, [group.id])).has(group.id)
   const [people, shown, standings, manages, email, writes] = await Promise.all([
     peopleOf(group.id),
-    shownOf(person, conversationId, from, numbers),
+    shownOf(person, conversationId, from, numbers, leads),
     inList && conversationId ? standingsOf(person, Prisma.sql`c.id = ${conversationId}`) : [],
     managesGroup(person, group.id),
     inList ? settingOf(person.id, conversationId, false) : null,
@@ -1353,10 +1412,11 @@ export async function getThread(
   ])
   const counts = group.ended === null && (inList > 0 || followed.length > 0)
   const counted = since.get(group.id) ?? new Date(0)
+  const leads = inList > 0 && (await ledOf(person, [group.id])).has(group.id)
   return {
-    first: shownMessage(root, person.id, named, numbers),
+    first: shownMessage(root, person.id, named, numbers, undefined, leads),
     replies: replies.shown.map((reply) => ({
-      ...shownMessage(reply, person.id, named, numbers),
+      ...shownMessage(reply, person.id, named, numbers, undefined, leads),
       // In its thread's pane a reply names no thread: it stands in it.
       repliedTo: null,
     })),
@@ -2179,6 +2239,27 @@ export async function noteDone(person: Person, taskId: string): Promise<void> {
   signal(task.groupId)
 }
 
+/**
+ * The vault's item "map the hub's triggers and notifications as a flowchart", Decided changes,
+ * 4: the hub's line that the person left the group with this id of their own accord (`leave` of
+ * data/memberships.ts), in its channel, after they did; it counts for its lead alone (`LEAD`),
+ * and says so to whoever has the channel on a page. None where the person has no messaging
+ * (rule 55), and of a group that has no channel or has ended.
+ */
+export async function noteLeft(person: Person, groupId: string): Promise<void> {
+  if (!hasMessaging(person)) return
+  const group = await prisma.group.findFirst({
+    where: { id: groupId, ...WITH_CHANNEL, ended: null },
+    select: { id: true },
+  })
+  if (!group) return
+  const { id: conversationId } = await conversationOf({ groupId })
+  await prisma.message.create({
+    data: { conversationId, text: '', line: 'left', personId: person.id },
+  })
+  signal(groupId)
+}
+
 /** Of these people, whom the person's line of a task mentions (M 9): who has messaging, but them. */
 const toldOf = (person: Person, people: Person[]) =>
   people
@@ -2189,12 +2270,13 @@ const toldOf = (person: Person, people: Person[]) =>
  * The vault's item "map the hub's triggers and notifications as a flowchart", Decided changes,
  * 1: the hub's line that the person did this to the task with this id (M 11), after they did,
  * which tells `told`: those of them it mentions, who have messaging, but the person, and for
- * whom alone it counts (`TOLD`); of `given` and `taken_off`, whom they gave it to or took off it;
- * else, where `told` is not given, the task's people. It goes into the task's thread where it
+ * whom alone it counts (`TOLD`), and the group's lead (`LEAD`); of `given` and `taken_off`, whom
+ * they gave it to or took off it; else, where `told` is not given, the task's people. It goes into the task's thread where it
  * has one (`writeTaskLine`), and stands alone in its project's channel where it has none, as the
  * line that a task was done does: it begins no thread, which would go with whoever it names
- * (M 6). None where it tells nobody, where the person has no messaging (rule 55, M 34), and in a
- * project that has ended; of a task that is removed, it is written before the task goes.
+ * (M 6). None where it tells nobody (but a claim or a give-back of a group whose lead is
+ * somebody else), where the person has no messaging (rule 55, M 34), and in a project that has
+ * ended; of a task that is removed, it is written before the task goes.
  */
 export async function noteTask(
   person: Person,
@@ -2212,7 +2294,13 @@ export async function noteTask(
     ? await prisma.user.findMany({ where: { id: { in: told } } })
     : task.people.map(({ user }) => user)
   const mentions = toldOf(person, people)
-  if (mentions.length === 0) return
+  // A claim or a give-back that tells nobody else still tells the group's lead, where that is
+  // somebody else (`LEAD`; Decided changes, 4).
+  const forLead =
+    mentions.length === 0 &&
+    (did === 'claimed' || did === 'given_back') &&
+    ![null, person.id].includes(await leadOf(task.groupId))
+  if (mentions.length === 0 && !forLead) return
   await writeTaskLine(task, {
     text: task.title,
     line: did,
@@ -3388,11 +3476,13 @@ export type EmailedMessage = {
   /** Of a DM's message, its card (M 10): the team or project asked about, or feedback answered. */
   card: { group: string } | { feedback: true } | null
   /**
-   * The hub's line (M 11): a task done, or something else done to it (`Did`), and who did it; a
-   * task past its day, or due the next day, and who had it.
+   * The hub's line (M 11): who joined or left (to the group's lead: `LEAD`); a task done, or
+   * something else done to it (`Did`), who did it and whom it mentions; a task past its day, or
+   * due the next day, and who had it.
    */
   line:
-    | { kind: 'done' | Did; who: string; task: string }
+    | { kind: 'joined' | 'left'; who: string }
+    | { kind: 'done' | Did; who: string; task: string; people: string[] }
     | { kind: 'overdue' | 'due_soon'; task: string; day: string; who: string[] }
     | null
 }
@@ -3515,6 +3605,9 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
     const conversation = conversations.get(row.conversationId)
     if (!conversation) return []
     const groupId = held.find(({ id }) => id === row.conversationId)?.groupId
+    const mentioned = row.mentions
+      .map(({ user }) => named(user))
+      .sort((one, other) => one.localeCompare(other))
     const message: EmailedMessage = {
       id: row.id,
       at: row.createdAt,
@@ -3537,17 +3630,18 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
               kind: row.line,
               task: emailName(row.text),
               day: dayOfDate(row.day) ?? '',
-              who: row.mentions
-                .map(({ user }) => named(user))
-                .sort((one, other) => one.localeCompare(other)),
+              who: mentioned,
             }
-          : row.line && row.line !== 'joined'
-            ? {
-                kind: row.line,
-                who: row.person ? named(row.person) : '',
-                task: emailName(row.text),
-              }
-            : null,
+          : row.line === 'joined' || row.line === 'left'
+            ? { kind: row.line, who: row.person ? named(row.person) : '' }
+            : row.line
+              ? {
+                  kind: row.line,
+                  who: row.person ? named(row.person) : '',
+                  task: emailName(row.text),
+                  people: mentioned,
+                }
+              : null,
     }
     return [message]
   })
