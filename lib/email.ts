@@ -57,7 +57,6 @@ export const EMAIL_KINDS = {
   'given-part': 'an email about being made lead or manager, or given a role',
   'group-nearby': 'an email about a local group nearby',
   'team-project': 'an email about a team’s new project',
-  circles: 'an email of new local circles near them',
   messaging: 'an email of messaging',
   test: 'a test email',
 } as const
