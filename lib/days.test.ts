@@ -61,8 +61,7 @@ describe('event days', () => {
 describe('lastDigestDay', () => {
   const eastern = 'America/New_York'
   const pacific = 'America/Los_Angeles'
-  const at = (iso: string, zone: string, monthly = false) =>
-    lastDigestDay(new Date(iso), zone, monthly)
+  const at = (iso: string, zone: string) => lastDigestDay(new Date(iso), zone)
 
   it('is the last Monday whose 8 in the morning has passed, by the reader’s clock', () => {
     // Monday 2026-12-14: 8 Eastern is 13:00 UTC, and 8 Pacific 16:00.
@@ -73,19 +72,9 @@ describe('lastDigestDay', () => {
     // Through the Sunday after it.
     expect(at('2026-12-21T04:00:00Z', eastern)).toBe('2026-12-14')
     expect(at('2026-12-20T23:00:00Z', pacific)).toBe('2026-12-14')
-  })
-
-  it('is the first Monday of a month, monthly', () => {
-    // 2026-12-07 is December's first Monday, 2027-01-04 January's.
-    expect(at('2026-12-07T12:59:00Z', eastern, true)).toBe('2026-11-02')
-    expect(at('2026-12-07T13:00:00Z', eastern, true)).toBe('2026-12-07')
-    expect(at('2026-12-31T20:00:00Z', eastern, true)).toBe('2026-12-07')
-    expect(at('2027-01-04T12:00:00Z', eastern, true)).toBe('2026-12-07')
-    expect(at('2027-01-04T13:00:00Z', eastern, true)).toBe('2027-01-04')
     // A month that begins on a Monday, in summer time: June 2026, whose 8 Eastern is 12:00 UTC.
-    expect(at('2026-06-01T11:59:00Z', eastern, true)).toBe('2026-05-04')
     expect(at('2026-06-01T11:59:00Z', eastern)).toBe('2026-05-25')
-    expect(at('2026-06-01T12:00:00Z', eastern, true)).toBe('2026-06-01')
+    expect(at('2026-06-01T12:00:00Z', eastern)).toBe('2026-06-01')
   })
 
   it('holds across a change of the clock', () => {

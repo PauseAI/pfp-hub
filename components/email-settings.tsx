@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { DigestSetting } from '@/data/digests'
+import type { CirclesSetting } from '@/data/circle-digests'
 import type { EmailRow, EmailSetting, Of } from '@/data/messages'
 import { NEARBY_MILES } from '@/lib/links'
 import {
@@ -22,8 +22,8 @@ import { Avatar, GroupMark } from './messages/parts'
 // of selects, saved with one Save (`EmailList`), which sends only what was changed. The page an
 // email's link opens has, for the email of a local group near its reader (rule 64; since
 // 2026-11-30) and for that of a new project of a team of theirs (rule 65; since 2026-12-01), one
-// more row each: whether such emails come. Both have, for whoever gets the email of the hub's new
-// projects (rule 69; since 2026-12-08), one more: how often it comes.
+// more row each: whether such emails come. Both have, for whoever may get the email of new local
+// circles near them (rule 69; since 2026-12-08), one more: whether it comes.
 
 const ORDER = Object.keys(FREQUENCIES) as Frequency[]
 
@@ -33,11 +33,10 @@ const ON_OFF: [value: string, words: string][] = [
   ['never', 'Never'],
 ]
 
-/** The choices of how often the email of the hub's new projects comes (rule 69). */
-const DIGEST: [value: DigestSetting['frequency'], words: string][] = [
-  ['weekly', 'Once a week'],
-  ['monthly', 'Once a month'],
-  ['never', 'Never'],
+/** The choices of the email of new local circles near its reader (rule 69), its default marked. */
+const circleChoices = ({ byDefault }: CirclesSetting): [value: string, words: string][] => [
+  ['on', `Email me${byDefault ? ' (default)' : ''}`],
+  ['never', `Never${byDefault ? '' : ' (default)'}`],
 ]
 
 /** The lines of a conversation's setting, by what each sets, with its words. */
@@ -185,7 +184,7 @@ function Line({
  * email's link opens: each conversation with its mark, its name and a select of each line, and
  * one Save; there also, where `groups` is given, whether a local group established within 40
  * miles is emailed, and where `projects` is, whether a team's new project is; and on both, where
- * `digest` is, how often the hub's new projects are. Each select carries what it showed
+ * `circles` is, whether new local circles near the reader are. Each select carries what it showed
  * (`was:…`), so that its action stores only what was changed (M 16: a setting is stored only
  * where somebody chose it).
  */
@@ -193,7 +192,7 @@ export function EmailList({
   rows,
   groups = null,
   projects = null,
-  digest = null,
+  circles = null,
   action,
   hidden,
 }: {
@@ -202,8 +201,8 @@ export function EmailList({
   groups?: boolean | null
   /** Whether a new project of a team of the reader's is emailed (rule 65); null: no such row. */
   projects?: boolean | null
-  /** How often the hub's new projects are emailed (rule 69); null: no such row. */
-  digest?: DigestSetting | null
+  /** Whether new local circles near the reader are emailed (rule 69); null: no such row. */
+  circles?: CirclesSetting | null
   action: (formData: FormData) => Promise<void>
   /** What the form sends besides (the page of an email's link: what that names). */
   hidden?: Record<string, string>
@@ -268,17 +267,18 @@ export function EmailList({
             />
           </Row>
         )}
-        {digest !== null && (
-          <Row id="digest" mark={<GroupMark team={false} size={32} />} name="The whole hub">
+        {circles !== null && (
+          <Row
+            id="circles"
+            mark={<GroupMark team size={32} />}
+            name={`Local circles within ${NEARBY_MILES} miles`}
+          >
             <Line
-              label="New projects"
-              name="digest"
-              value={digest.frequency}
-              options={DIGEST.map(([value, words]) => [
-                value,
-                `${words}${digest.byDefault === value ? ' (default)' : ''}`,
-              ])}
-              testId="notify-select-digest"
+              label="Newly started"
+              name="circles"
+              value={circles.on ? 'on' : 'never'}
+              options={circleChoices(circles)}
+              testId="notify-select-circles"
             />
           </Row>
         )}

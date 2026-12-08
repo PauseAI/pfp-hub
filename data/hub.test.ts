@@ -18,7 +18,7 @@ import {
 } from './announcement'
 import { listSignatures } from './agreement'
 import { deleteOwnAccount, ownAccount } from './deletion'
-import { digestOf, readDigest, setDigest } from './digests'
+import { circlesOf, readDigest, setCircles } from './circle-digests'
 import {
   changeLastDay,
   createLink,
@@ -143,7 +143,6 @@ import {
   getProject,
   giveTaskBack,
   listCircleTemplates,
-  listNewProjects,
   listProjects,
   listTeamProjects,
   listEnrolling,
@@ -409,12 +408,11 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
         .flat()
         .filter(Boolean),
     listTeamProjects: (person) => listTeamProjects(person, group.slug),
-    // The email of the hub's new projects (rule 69): what it lists, of every project listed
+    // The email of new local circles near them (rule 69): what it lists, of every circle
     // until now, and their own setting of it.
-    listNewProjects: (person) => listNewProjects(person, new Date(0), new Date()),
     readDigest: (person) => readDigest(person, new Date(0), new Date()),
-    digestOf: (person) => digestOf(person),
-    setDigest: (person) => setDigest(person, 'never'),
+    circlesOf: (person) => circlesOf(person),
+    setCircles: (person) => setCircles(person, false),
     getProject: (person) => getProject(person, open.slug),
     listTemplates: (person) => listTemplates(person),
     listOwnTeams: (person) => listOwnTeams(person),

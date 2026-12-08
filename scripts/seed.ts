@@ -57,9 +57,9 @@ async function main() {
     // And of the email of a new project in a team of Hannah's (rule 65; since 2026-12-01).
     const team = (await stopLinks({ person: hannah.id, lines: [], projects: true })).settings
     const projectsLink = team.slice(team.indexOf('/emails'))
-    // And of the email of the hub's new projects to Hannah (rule 69; since 2026-12-08).
-    const digest = (await stopLinks({ person: hannah.id, lines: [], digest: true })).settings
-    const digestLink = digest.slice(digest.indexOf('/emails'))
+    // And of the email of new local circles near Hannah (rule 69; since 2026-12-08).
+    const circles = (await stopLinks({ person: hannah.id, lines: [], circles: true })).settings
+    const circlesLink = circles.slice(circles.indexOf('/emails'))
     const ruled = await Promise.all(
       people.map(async (person) => ({
         id: person.id,
@@ -79,7 +79,7 @@ async function main() {
         emailLink,
         groupsLink,
         projectsLink,
-        digestLink,
+        circlesLink,
         people: ruled,
       }),
     )

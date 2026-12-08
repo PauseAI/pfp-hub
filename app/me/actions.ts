@@ -3,12 +3,12 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { deleteOwnAccount, ownAccount } from '@/data/deletion'
-import { setDigest } from '@/data/digests'
+import { setCircles } from '@/data/circle-digests'
 import { setEmailSetting } from '@/data/messages'
 import { updateOwnProfile } from '@/data/profiles'
 import { auth } from '@/lib/auth'
 import { deletionRecord, eraseTraces, tracesOf, type Traces } from '@/lib/deletion'
-import { digestChangeOf } from '@/lib/digests'
+import { circlesChangeOf } from '@/lib/circle-digests'
 import { sendBack } from '@/lib/kept'
 import { readEmailChanges } from '@/lib/messages'
 import { readProfile } from '@/lib/profile'
@@ -60,16 +60,16 @@ export async function deleteAccount(): Promise<void> {
 /**
  * "Email me about" on your profile (the vault's project ",implement messaging in the hub", Spec
  * 16; the prototype's screen 24): each line whose select you changed is emailed as you set it,
- * for what is written from now on, and so are the hub's new projects (rule 69); what you left as
- * it showed stays as it was, and is stored nowhere where it was the default.
+ * for what is written from now on, and so are new local circles near you (rule 69); what you
+ * left as it showed stays as it was, and is stored nowhere where it was the default.
  */
 export async function saveEmails(formData: FormData): Promise<void> {
   const person = await requireInHub()
   for (const [of, line, frequency] of readEmailChanges(formData)) {
     await setEmailSetting(person, of, line, frequency)
   }
-  const digest = digestChangeOf(formData)
-  if (digest) await setDigest(person, digest)
+  const circles = circlesChangeOf(formData)
+  if (circles !== null) await setCircles(person, circles)
   revalidatePath('/', 'layout')
   redirect('/me?emails=saved#email')
 }

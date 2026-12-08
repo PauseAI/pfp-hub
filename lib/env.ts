@@ -84,19 +84,8 @@ export const env = {
       .filter(Boolean)
   },
   /**
-   * Who is emailed the hub's new projects (rule 69; README, Environment): `admins`, the admins
-   * alone, until the core team has read the email, or `everyone` in the hub. Unset, the admins
-   * in production, and everyone anywhere else: local work, the seed and the tests. Anything else
-   * is the admins. data/rules.ts asks it (`getsDigest`), and nothing else does.
-   */
-  get projectDigest(): 'admins' | 'everyone' {
-    const value = process.env.PROJECT_DIGEST
-    if (!value) return env.isProduction ? 'admins' : 'everyone'
-    return value === 'everyone' ? 'everyone' : 'admins'
-  },
-  /**
    * The address messaging's emails come from (the vault's project ",implement messaging in the
-   * hub", Spec 20; README, Environment), and the email of the hub's new projects (rule 69): one
+   * hub", Spec 20; README, Environment), and the email of new local circles (rule 69): one
    * that can't be answered, on the mail subdomain kept for them. Without it, or with something
    * that is no address, neither sends any email.
    */
@@ -140,10 +129,8 @@ export function validateEnv(): void {
     console.warn('[env] MESSAGING is not off, some or everyone: messaging is off')
   if (!env.MESSAGE_EMAILS_FROM)
     console.warn(
-      '[env] MESSAGE_EMAILS_FROM is not set: messaging and the email of new projects send none',
+      '[env] MESSAGE_EMAILS_FROM is not set: messaging and the email of new circles send none',
     )
-  if (!['admins', 'everyone'].includes(process.env.PROJECT_DIGEST || 'admins'))
-    console.warn('[env] PROJECT_DIGEST is not admins or everyone: the admins alone get it')
   if (!process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) {
     console.warn(
       '[env] NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is not set: each deploy breaks the forms open at that moment',

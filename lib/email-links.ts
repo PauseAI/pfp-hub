@@ -15,20 +15,20 @@ import type { EmailLine } from './messages'
 // data/rules.ts; since 2026-11-30) has the same two, which name `groups` in place of
 // conversations: whether such emails come, for whoever is in the hub, with messaging or without;
 // and so does the email of a new project of a team of theirs (rule 65; since 2026-12-01), which
-// names `projects`, and the email of the hub's new projects (rule 69; since 2026-12-08), which
-// names `digest`: how often it comes.
+// names `projects`, and the email of new local circles near its reader (rule 69; since
+// 2026-12-08), which names `circles`.
 
 /**
  * What a link of an email names: its reader, of each conversation the lines that put it there,
  * of the email of a local group near them `groups`, of a team's new project `projects`, and of
- * the hub's new projects `digest`.
+ * new local circles near them `circles`.
  */
 export type Stops = {
   person: string
   lines: [conversation: string, lines: EmailLine[]][]
   groups?: true
   projects?: true
-  digest?: true
+  circles?: true
 }
 
 /** The page that opens the email settings of an email's conversations without signing in (M 19). */
@@ -44,8 +44,8 @@ const PART = /^([A-Za-z0-9-]{1,64})\.(m|r|mr)$/
 const GROUPS = 'groups'
 /** The part that names the emails of a new project of a team of the reader's (rule 65). */
 const PROJECTS = 'projects'
-/** The part that names the email of the hub's new projects (rule 69). */
-const DIGEST = 'digest'
+/** The part that names the email of new local circles near its reader (rule 69). */
+const CIRCLES = 'circles'
 
 /**
  * How many conversations a link names at most, the first of its email: the page of its settings
@@ -74,17 +74,17 @@ async function signatureOf(person: string, lines: string): Promise<string> {
 
 /**
  * What a link carries in its query: the reader, the first `atMost` conversations with their
- * lines, `groups`, `projects` and `digest` where it names them, and the signature.
+ * lines, `groups`, `projects` and `circles` where it names them, and the signature.
  */
 async function queryOf(
-  { person, lines, groups, projects, digest }: Stops,
+  { person, lines, groups, projects, circles }: Stops,
   atMost: number,
 ): Promise<string> {
   const written = [
     ...lines.slice(0, atMost).map(([id, of]) => `${id}.${of.map((line) => LETTER[line]).join('')}`),
     ...(groups ? [GROUPS] : []),
     ...(projects ? [PROJECTS] : []),
-    ...(digest ? [DIGEST] : []),
+    ...(circles ? [CIRCLES] : []),
   ].join(',')
   const params = new URLSearchParams({
     for: person,
@@ -119,7 +119,7 @@ export async function readStops(query: {
   const lines: Stops['lines'] = []
   let groups = false
   let projects = false
-  let digest = false
+  let circles = false
   for (const part of written.split(',')) {
     if (part === GROUPS) {
       groups = true
@@ -129,8 +129,8 @@ export async function readStops(query: {
       projects = true
       continue
     }
-    if (part === DIGEST) {
-      digest = true
+    if (part === CIRCLES) {
+      circles = true
       continue
     }
     const match = PART.exec(part)
@@ -146,7 +146,7 @@ export async function readStops(query: {
     lines,
     ...(groups && { groups: true }),
     ...(projects && { projects: true }),
-    ...(digest && { digest: true }),
+    ...(circles && { circles: true }),
   }
 }
 
