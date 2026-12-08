@@ -27,8 +27,6 @@ const UNRECORDED: Record<string, string> = {
   emailed: 'which messages each email of messaging held, a row for each message of each email',
   email_states: 'the loop’s mark of each person, written with every email and every morning',
   email_link_key: 'the key that signs the links of messaging’s emails: a secret',
-  circle_digests:
-    'the emails of new local circles that their loop claims and sends, a row per person and week',
   message_acts:
     'what one person did in messaging in the last day, for its limits, which bound how fast history grows',
   pictures:

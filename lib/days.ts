@@ -93,13 +93,3 @@ export function lastMorning(now: Date, timeZone: string): string {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone }).format(now)
   return now >= momentIn(today, MORNING, timeZone) ? today : dayAfter(today, -1)
 }
-
-/**
- * The day of the last Monday whose morning (`MORNING`) has passed by `timeZone`'s clock at
- * `now`. The email of new local circles near its reader that is due then is that Monday's (rule
- * 69 of data/rules.ts).
- */
-export function lastDigestDay(now: Date, timeZone: string): string {
-  const morning = lastMorning(now, timeZone)
-  return dayAfter(morning, -((new Date(morning).getUTCDay() + 6) % 7))
-}

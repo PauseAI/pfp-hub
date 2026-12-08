@@ -535,21 +535,6 @@ import type { Person } from './people'
  *     nobody. Whoever is in the hub sees it by its address, nobody else; and a text shows no
  *     other image.
  *
- * The email of new local circles near you (data/circle-digests.ts, lib/circle-digests.ts; since
- * 2026-12-08, the vault's item "send a weekly email of new local circles near each member"),
- * tested in circle-digests.test.ts:
- *
- * 69. Whoever is in the hub with a ZIP code is emailed on Monday at 8 in the morning by their
- *     clock the local communities that were created, or shown again (14), since their last
- *     such email, within `NEARBY_MILES` of them as Teams counts it (40), that show to everyone
- *     now, are still communities, and that they are not in and did not start: none where there
- *     is none. Its first Monday, and the first after six weeks without one, the hub counts as
- *     had, so that nobody new is emailed the week they came. Each turns such emails off or on
- *     for themselves, on their profile and by the link at their foot without signing in; off
- *     is the default of whoever unsubscribed from the newsletter. It names who started each
- *     community as the reader may read the name (6). Nobody learns who else was emailed: each
- *     email is one's own.
- *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).
@@ -625,14 +610,6 @@ export function hasMessaging(person: Pick<Person, 'standing' | 'isAdmin' | 'emai
   if (messaging === 'some') return person.isAdmin || env.messagingFor.includes(person.email)
   return messaging === 'everyone'
 }
-
-/** Rule 69: whether the person may get the email of new local circles near them. */
-export function getsCircles(person: Pick<Person, 'standing' | 'zip'>): boolean {
-  return inHub(person) && person.zip !== null
-}
-
-/** The same as a filter on people. */
-export const WITH_CIRCLES = { ...IN_HUB, zip: { not: null } } satisfies Prisma.UserWhereInput
 
 /**
  * Rules 57 and 62: whether the person writes to `other` in a DM, and is offered to: both have

@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import type { CirclesSetting } from '@/data/circle-digests'
 import type { EmailRow, EmailSetting, Of } from '@/data/messages'
 import { NEARBY_MILES } from '@/lib/links'
 import {
@@ -22,8 +21,7 @@ import { Avatar, GroupMark } from './messages/parts'
 // of selects, saved with one Save (`EmailList`), which sends only what was changed. The page an
 // email's link opens has, for the email of a local group near its reader (rule 64; since
 // 2026-11-30) and for that of a new project of a team of theirs (rule 65; since 2026-12-01), one
-// more row each: whether such emails come. Both have, for whoever may get the email of new local
-// circles near them (rule 69; since 2026-12-08), one more: whether it comes.
+// more row each: whether such emails come.
 
 const ORDER = Object.keys(FREQUENCIES) as Frequency[]
 
@@ -31,12 +29,6 @@ const ORDER = Object.keys(FREQUENCIES) as Frequency[]
 const ON_OFF: [value: string, words: string][] = [
   ['on', 'Email me (default)'],
   ['never', 'Never'],
-]
-
-/** The choices of the email of new local circles near its reader (rule 69), its default marked. */
-const circleChoices = ({ byDefault }: CirclesSetting): [value: string, words: string][] => [
-  ['on', `Email me${byDefault ? ' (default)' : ''}`],
-  ['never', `Never${byDefault ? '' : ' (default)'}`],
 ]
 
 /** The lines of a conversation's setting, by what each sets, with its words. */
@@ -183,16 +175,14 @@ function Line({
  * The profile's list of what comes by email (the prototype's `NotifyList`), and the page an
  * email's link opens: each conversation with its mark, its name and a select of each line, and
  * one Save; there also, where `groups` is given, whether a local group established within 40
- * miles is emailed, and where `projects` is, whether a team's new project is; and on both, where
- * `circles` is, whether new local circles near the reader are. Each select carries what it showed
- * (`was:…`), so that its action stores only what was changed (M 16: a setting is stored only
- * where somebody chose it).
+ * miles is emailed, and where `projects` is, whether a team's new project is. Each select
+ * carries what it showed (`was:…`), so that its action stores only what was changed (M 16: a
+ * setting is stored only where somebody chose it).
  */
 export function EmailList({
   rows,
   groups = null,
   projects = null,
-  circles = null,
   action,
   hidden,
 }: {
@@ -201,8 +191,6 @@ export function EmailList({
   groups?: boolean | null
   /** Whether a new project of a team of the reader's is emailed (rule 65); null: no such row. */
   projects?: boolean | null
-  /** Whether new local circles near the reader are emailed (rule 69); null: no such row. */
-  circles?: CirclesSetting | null
   action: (formData: FormData) => Promise<void>
   /** What the form sends besides (the page of an email's link: what that names). */
   hidden?: Record<string, string>
@@ -264,21 +252,6 @@ export function EmailList({
               value={projects ? 'on' : 'never'}
               options={ON_OFF}
               testId="notify-select-projects"
-            />
-          </Row>
-        )}
-        {circles !== null && (
-          <Row
-            id="circles"
-            mark={<GroupMark team size={32} />}
-            name={`Local circles within ${NEARBY_MILES} miles`}
-          >
-            <Line
-              label="Newly started"
-              name="circles"
-              value={circles.on ? 'on' : 'never'}
-              options={circleChoices(circles)}
-              testId="notify-select-circles"
             />
           </Row>
         )}

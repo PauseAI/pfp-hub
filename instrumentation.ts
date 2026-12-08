@@ -46,19 +46,6 @@ export async function register() {
         .catch((error: unknown) => console.error('[messages] the loop failed', error))
         .finally(() => (running = false))
     }, EVERY)
-    // The email of new local circles near each member, every minute (rule 69 of data/rules.ts;
-    // lib/circle-digests.ts): its state is in the database too. One run at a time in a process.
-    const circles = await import('./lib/circle-digests')
-    let circling = false
-    setInterval(() => {
-      if (circling) return
-      circling = true
-      circles
-        .runDigests()
-        .then((ran) => (ran.sent || ran.failed) && console.log('[circles] loop', ran))
-        .catch((error: unknown) => console.error('[circles] the loop failed', error))
-        .finally(() => (circling = false))
-    }, circles.EVERY)
     if (env.HUB_LIVE) {
       // Welcomes, once an hour, those whom `join` left over the cap or whose mail failed.
       const { welcomeEveryone } = await import('./lib/welcome')
