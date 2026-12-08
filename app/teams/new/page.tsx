@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { notFound, redirect } from 'next/navigation'
+import { notFound } from 'next/navigation'
 import {
   FormActions,
   FormCard,
@@ -31,9 +31,9 @@ import { createLocalCommunity, createTeam } from '../actions'
 // stands at its town's point, lib/places.ts), and a description if they like. The town is
 // filled in with the person's own, unless a local group or circle of that town
 // exists already, and the state with theirs. "Start local circle" makes it (the data's
-// local community) and opens its page. Whoever is in a local team has no way here. A form that
-// was not saved comes back as it was sent (`?kept=`, lib/kept.ts), and to whoever has joined a
-// local team meanwhile, to copy. At `?kind=` (`national_team`, `local_group`) it is an admin's
+// local community) and opens its page, for whoever is in a local team already too (Simon,
+// 2026-12-08). A form that was not saved comes back as it was sent (`?kept=`, lib/kept.ts). At
+// `?kind=` (`national_team`, `local_group`) it is an admin's
 // form of a new national team or local group instead (`NewTeamForm`), which "New national team"
 // and "New local group" beside the title of Teams open (since 2026-11-30, the vault's task "let
 // admins create national teams and local groups anywhere from Teams"; at /manage?kind= until
@@ -50,11 +50,7 @@ export default async function NewTeamPage({ searchParams }: PageProps<'/teams/ne
     if (kept) return <NotSaved person={person} kept={kept} fields={LABELS} />
     notFound()
   }
-  const { local, inLocal } = await listTeams(person)
-  if (inLocal) {
-    if (kept) return <NotSaved person={person} kept={kept} fields={TEXTS} />
-    redirect('/teams')
-  }
+  const { local } = await listTeams(person)
   const town = person.zip ? townOfZip(person.zip) : null
   const taken = local.some((team) => team.place === placeOf(person))
   const state = person.state && isState(person.state) ? person.state : ''

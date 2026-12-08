@@ -12,11 +12,13 @@ export const EVENTS_URL = 'https://luma.com/pfp'
 /** How to write markdown, in a minute: linked where a form's texts are markdown. */
 export const MARKDOWN_URL = 'https://commonmark.org/help/'
 
-/** A local team is near a person within this many miles (P 14.4, 18). */
-export const NEARBY_MILES = 50
-
-/** The email of a local group established near a member reaches this far (rule 64): less than near. */
-export const NEARBY_EMAIL_MILES = 40
+/**
+ * A local team, a member or an event is near a person or a point within this many miles (P
+ * 14.4, 18): on Teams, on the map, and for the email of a local group established near a member
+ * (rule 64). 30 since 2026-12-08 (Simon: 50 is too far to meet; at 40 Baltimore would be near
+ * DC); before, the email's reach was 40 of its own.
+ */
+export const NEARBY_MILES = 30
 
 /**
  * The vacancy behind "Apply to lead a local group", at the foot of Teams (P 18; the project

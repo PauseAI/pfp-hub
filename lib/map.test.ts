@@ -186,10 +186,10 @@ describe('the places', () => {
     expect(districtOfZip('00907')).toBeNull()
   })
 
-  it('finds the places within 50 miles of a spot, nearest first', () => {
+  it('finds the places within 30 miles of a spot, nearest first', () => {
     const near = placesWithin({ lat: 40.798, lon: -73.968 })
     expect(near[0].place.id).toBe('new-york-ny')
-    expect(near.every(({ miles }) => miles <= 50)).toBe(true)
+    expect(near.every(({ miles }) => miles <= 30)).toBe(true)
     expect(near.map(({ miles }) => miles)).toEqual(
       [...near.map(({ miles }) => miles)].sort((a, b) => a - b),
     )
@@ -346,20 +346,20 @@ describe('the view of a selection', () => {
     expect(zoomOf(view)).toBeGreaterThan(100)
   })
 
-  it('is the bounds of a point’s 50-mile ring', () => {
+  it('is the bounds of a point’s 30-mile ring', () => {
     const ring = ringOf({ lat: 40.7128, lon: -74.006 })
     const view = viewOf(ring.box, 0.1)
     expect(holds(view, ring.box)).toBe(true)
     expect(view.width / view.height).toBeCloseTo(proportions, 1)
-    // 100 miles and the margins fill its height: about 15 times the US's view.
+    // 60 miles and the margins fill its height: about 25 times the US's view.
     expect(view.height).toBeCloseTo((ring.box[3] - ring.box[1]) * 1.2, 0)
-    expect(zoomOf(view)).toBeGreaterThan(14)
-    expect(zoomOf(view)).toBeLessThan(17)
+    expect(zoomOf(view)).toBeGreaterThan(24)
+    expect(zoomOf(view)).toBeLessThan(27)
   })
 })
 
-describe('the 50-mile ring', () => {
-  it('is a closed path around the spot, 100 miles across', () => {
+describe('the 30-mile ring', () => {
+  it('is a closed path around the spot, 60 miles across', () => {
     const spot = spotOfZip('10025')!
     const ring = ringOf(spot)
     expect(ring.d).toMatch(/^M[\d. -]+(L[\d. -]+){71}Z$/)
@@ -368,16 +368,16 @@ describe('the 50-mile ring', () => {
     expect((x0 + x1) / 2).toBeCloseTo(spot.x, 0)
     expect((y0 + y1) / 2).toBeCloseTo(spot.y, 0)
     // 0.328 units to the mile at this scale.
-    expect(x1 - x0).toBeGreaterThan(32)
-    expect(x1 - x0).toBeLessThan(33.6)
-    expect(y1 - y0).toBeGreaterThan(32)
-    expect(y1 - y0).toBeLessThan(33.6)
-    // A place within 50 miles lies inside its bounds; Philadelphia, 80 miles off, outside.
+    expect(x1 - x0).toBeGreaterThan(19.2)
+    expect(x1 - x0).toBeLessThan(20.2)
+    expect(y1 - y0).toBeGreaterThan(19.2)
+    expect(y1 - y0).toBeLessThan(20.2)
+    // A place within 30 miles lies inside its bounds; Philadelphia, 80 miles off, outside.
     const newark = placeById('newark-nj')!
     expect(newark.x > x0 && newark.x < x1 && newark.y > y0 && newark.y < y1).toBe(true)
     const philadelphia = placeById('philadelphia-pa')!
     expect(philadelphia.y).toBeGreaterThan(y1)
-    expect(ringOf(spot, 25).box[2] - ringOf(spot, 25).box[0]).toBeCloseTo((x1 - x0) / 2, 0)
+    expect(ringOf(spot, 15).box[2] - ringOf(spot, 15).box[0]).toBeCloseTo((x1 - x0) / 2, 0)
   })
 })
 

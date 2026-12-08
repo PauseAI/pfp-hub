@@ -18,8 +18,8 @@ import { button, ExternalMark, textLink } from './ui'
 // members, with how many more are on the newsletter below them, smaller, for an admin; then
 // the local groups, the events and the people there, then the areas and towns below it by
 // members. The whole US has one row
-// before them, "See what's near you", which opens the viewer's own view; "Create your local
-// group" stands in that view alone, where no local group lies within 50 miles. Right of the
+// before them, "See what's near you", which opens the viewer's own view; "Start a local
+// circle" stands in that view alone, where no local group lies within `NEARBY_MILES`. Right of the
 // map on a desktop, below it on a phone, where its lists are also the way to what is too small
 // to tap on the map. Each list shows its first few rows and folds the rest (the people: 50 more
 // at a time); a list without rows is one quiet line.
@@ -754,9 +754,10 @@ export function MapPanel({
             <Part title={GROUPS} testId="map-groups-list">
               <Groups groups={panel.groups} fromYou={fromYou} to={to} />
             </Part>
-          ) : own && map.canCreate ? (
+          ) : own ? (
             // The one place that offers it (Spec, The panel): the viewer's own view, where no
-            // local group or circle lies within 50 miles.
+            // local group or circle lies within `NEARBY_MILES`; to whoever is in a local team
+            // too (Simon, 2026-12-08; rule 42).
             <section
               className="flex flex-col items-start gap-3 panel bg-paper-2 p-4"
               data-testid="map-groups-list"

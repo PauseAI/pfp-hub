@@ -172,12 +172,12 @@ export type AreaPanel = {
 
 /**
  * The panel of a point (Spec, The panel): what it is (`of`, and the group or the event itself
- * for their card, with their miles from the viewer's own ZIP code), the numbers within 50 miles
- * of it (Spec, Terms, 6: whoever's ZIP code's centre lies there), the other local groups within
- * 50 miles nearest first, the other events within 50 miles soonest first, or where there is
- * none the nearest one (`nearestEvent`), the members within 50 miles, nearest the point first
- * (`near.members` of them), and `towns`, the town areas with a member whose centre lies within
- * 50 miles, by members: the dots in the ring.
+ * for their card, with their miles from the viewer's own ZIP code), the numbers within
+ * `NEARBY_MILES` of it (30 since 2026-12-08, 50 before; Spec, Terms, 6: whoever's ZIP code's
+ * centre lies there), the other local groups within them nearest first, the other events within
+ * them soonest first, or where there is none the nearest one (`nearestEvent`), the members
+ * within them, nearest the point first (`near.members` of them), and `towns`, the town areas
+ * with a member whose centre lies within them, by members: the dots in the ring.
  */
 export type PointPanel = {
   kind: 'point'
@@ -230,8 +230,6 @@ export type MapData = {
    * knows. Not of whoever has one that is on no map (a territory's): they have told us.
    */
   needsZip: boolean
-  /** Whether "Start a local circle" is theirs: whoever is in a local team creates none (rule 42). */
-  canCreate: boolean
   panel: AreaPanel | PointPanel
 }
 
@@ -256,7 +254,7 @@ function add(tally: Tally, key: string, count: number, member: boolean): void {
  * nothing) and has not unsubscribed from the newsletter. A
  * member without a ZIP code on the map counts in the US's numbers alone (Spec, Terms, 1), so
  * that the US's are the states' and theirs. `zips` are the numbers per ZIP code, for what is
- * within 50 miles of a point (`countsNear`): they stay in here.
+ * near a point (`countsNear`): they stay in here.
  */
 async function countPeople() {
   const rows = await prisma.user.groupBy({
@@ -286,7 +284,7 @@ async function countPeople() {
   return { us, states, districts, towns, zips }
 }
 
-/** The numbers within 50 miles of a spot: of every ZIP code whose centre lies there. */
+/** The numbers within `NEARBY_MILES` of a spot: of every ZIP code whose centre lies there. */
 function countsNear(spot: Spot, zips: Tally): Counted {
   let sum = NONE
   for (const [zip, counts] of zips) {
@@ -486,7 +484,6 @@ export async function getMap(
     events: inPerson.map(eventFrom(own)),
     you,
     needsZip: !person.zip || stateOfZip(person.zip) === null,
-    canCreate: !teams.inLocal,
   }
 
   /** An area's panel: what lies in it, nearest the viewer first. */
@@ -547,8 +544,8 @@ export async function getMap(
     }
   }
 
-  // A point: what is within 50 miles of it. `state` is the one it lies in, whose districts the
-  // map draws around it.
+  // A point: what is within `NEARBY_MILES` of it. `state` is the one it lies in, whose
+  // districts the map draws around it.
   const point = (():
     (Pick<PointPanel, 'of' | 'name' | 'group' | 'event' | 'spot'> & { state: string }) | null => {
     if (selection.kind === 'you') {

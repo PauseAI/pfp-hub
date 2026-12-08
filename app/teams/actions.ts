@@ -32,7 +32,7 @@ export async function createLocalCommunity(formData: FormData): Promise<void> {
   const read = readCommunity(formData, why)
   if (!read) return sendBack(person, formData, why)
   const community = await createCommunity(person, read)
-  if (!community) return sendBack(person, formData, ['You are in a local group or circle already.'])
+  if (!community) return sendBack(person, formData, [NO_LONGER])
   if (community.created) after(() => tellAdminsOfNewGroup(person, community))
   revalidatePath('/', 'layout')
   redirect(helloPath(community))
@@ -76,7 +76,7 @@ export async function dismissGroupInvite(formData: FormData): Promise<void> {
  * module's rule 11. Nothing of it is there before; then on to its page. Where the lead that was
  * named could not be taken, it is there all the same, and its Manage says so, where the lead is
  * set, with what was typed. A local group added with its lead, established, is emailed to the
- * members within 40 miles (rule 64), which its page then says. Nothing of it goes on Discord
+ * members near it (rule 64), which its page then says. Nothing of it goes on Discord
  * (since 2026-12-01): it talks in its channel in Messages.
  */
 export async function createTeam(formData: FormData): Promise<void> {

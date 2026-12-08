@@ -62,7 +62,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'accepted',
     'carmen',
-    'just accepted; no local group or circle within 50 miles: her own view of the map offers "Start a local circle"',
+    'just accepted; no local group or circle within 30 miles: her own view of the map offers "Start a local circle"',
   ],
   [
     'active',

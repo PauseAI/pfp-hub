@@ -41,7 +41,7 @@ given to two members, found beside them on the team's page and on its own, taken
 and removed; the admins' one list with a
 request to list a project, a local circle's application to become a local group and an application to lead
 one, each decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a local
-circle's lead named, which emails nobody, as nobody outside it is within 40 miles of it by then (rule 64); a national team and a local group added, and someone added to the national team by name; a step's form, opened from the quest's page, a button only Get started's,
+circle's lead named, which emails nobody, as nobody outside it is within 30 miles of it by then (rule 64); a national team and a local group added, and someone added to the national team by name; a step's form, opened from the quest's page, a button only Get started's,
 and the reports; and a project, whose first task is added from its page, made no template while its creator is in it,
 which Admin says, then made one once she has left, hidden, whose Manage then has no members and nothing for members,
 which Projects then lists no more, Resources lists as a card marked so, whose page has nobody in it, which the admin's
@@ -820,7 +820,7 @@ def map_checks(w, state, path):
         expect(own).to_have_attribute("href", re.compile(r"^/map/you(\?|$)"))
         expect(own).to_have_attribute("aria-label", re.compile(r"^You: .+: \d+ members?$"))
         expect(w.tid("you-mark")).to_have_count(1)
-    # The map, 6: the ring of 50 miles in a point's view alone.
+    # The map, 6: the ring of 30 miles in a point's view alone.
     point = view.startswith(("/map/you", "/map/places/", "/map/groups/", "/map/events/"))
     expect(w.tid("ring")).to_have_count(1 if point else 0)
     # The crumbs (Simon, 2026-11-30): at the map's top left in every view but the US's, which lies in none: the views
@@ -961,10 +961,9 @@ def map_checks(w, state, path):
         expect(w.tid("map-group").get_by_test_id("join")).to_have_count(1)
         expect(chart.get_by_test_id("district-NC-11")).to_have_attribute("aria-current", "page")
     if view == "/map/you":
-        # The panel, a point, the viewer's own: "Near you" and the town, the members within 50 miles, the local
-        # groups and local circles there first, and where there is none "Start a local circle", here
-        # alone; the events within 50
-        # miles, or the nearest one, marked.
+        # The panel, a point, the viewer's own: "Near you" and the town, the members within 30 miles, the local
+        # groups and local circles there first, and where there is none "Start a local circle", here alone; the
+        # events within 30 miles, or the nearest one, marked.
         expect(title).to_have_text("Near you")
         parts("your-town", "counts", *newsletter, "map-groups-list", "map-events-list", "map-people",
               "map-towns-list")  # fmt: skip
@@ -972,24 +971,25 @@ def map_checks(w, state, path):
         expect(rows.first).not_to_have_text(MILES)
         if state == "accepted":
             expect(w.tid("your-town")).to_have_text("Albuquerque, NM")
-            numbers((1, "member within 50 miles"))
-            expect(w.tid("none-nearby")).to_have_text("No local group or circle within 50 miles.")
+            numbers((1, "member within 30 miles"))
+            expect(w.tid("none-nearby")).to_have_text("No local group or circle within 30 miles.")
             expect(w.tid("create-community")).to_have_text("Start a local circle")
             expect(w.tid("create-community")).to_have_attribute("href", "/teams/new")
-            expect(w.tid("nearest-event")).to_have_text("None within 50 miles. Nearest:")
+            expect(w.tid("nearest-event")).to_have_text("None within 30 miles. Nearest:")
             expect(w.tid("map-event")).to_have_count(1)
         if state == "accepted-nearby":
             expect(w.tid("your-town")).to_have_text("Asheville, NC")
-            numbers((6, "members within 50 miles"))
+            # Walt, 47 miles off in Greenville, was near until 2026-12-08, when near became 30 miles (50 before).
+            numbers((5, "members within 30 miles"))
             expect(w.tid("map-group")).to_have_count(1)
             expect(w.tid("map-group")).to_contain_text("Asheville circle")
             expect(w.tid("map-group")).to_contain_text("Local circle · Asheville, NC")
             expect(w.tid("map-group").get_by_test_id("join")).to_have_count(1)
             expect(w.tid("create-community")).to_have_count(0)
-            expect(rows).to_have_count(6)
+            expect(rows).to_have_count(5)
             expect(w.tid("map-towns-list").get_by_test_id("map-area").first).to_have_text("Hendersonville, NCMembers: 3")
         if state == "admin":
-            # The rally at the Capitol is within 50 miles of her: listed, not as the nearest one.
+            # The rally at the Capitol is within 30 miles of her: listed, not as the nearest one.
             expect(w.tid("nearest-event")).to_have_count(0)
             expect(w.tid("map-event")).to_have_count(1)
             expect(w.tid("map-event")).to_contain_text("United States Capitol · 2 mi from you")
@@ -999,7 +999,7 @@ def map_checks(w, state, path):
         expect(title).to_have_text("Asheville, NC")
         parts("counts", *newsletter, "map-groups-list", "map-events-list", "map-people", "map-towns-list")
         expect(w.tid("crumbs").locator("a")).to_have_text(["United States", "North Carolina"])
-        numbers((6, "members within 50 miles"))
+        numbers((5, "members within 30 miles"))
         expect(chart.get_by_test_id("dot-asheville-nc")).to_have_attribute("aria-current", "page")
         expect(w.tid("map-group").get_by_test_id("badge")).to_have_text("Team member")
         expect(rows.first).to_contain_text("Asheville, NC · 5 mi")
@@ -1007,7 +1007,7 @@ def map_checks(w, state, path):
         expect(w.tid("create-community")).to_have_count(0)
     if view == "/map/groups/asheville":
         # A local team: its name, which opens its page, Local circle or Local group, town, members, the first line of
-        # its description, Join; then the other groups within 50 miles.
+        # its description, Join; then the other groups within 30 miles.
         expect(w.tid("group-page")).to_have_text("Asheville circle")
         expect(w.tid("group-page")).to_have_attribute("href", "/teams/asheville")
         parts("point-card", "counts", *newsletter, "map-groups-list", "map-events-list", "map-people",
@@ -1017,10 +1017,10 @@ def map_checks(w, state, path):
         expect(card).to_contain_text("4 members")
         expect(card).to_contain_text("For anyone in or near Asheville.")
         expect(card.get_by_test_id("join")).to_have_text("Join")
-        expect(w.tid("none-nearby")).to_have_text("No other local group or circle within 50 miles.")
+        expect(w.tid("none-nearby")).to_have_text("No other local group or circle within 30 miles.")
         expect(chart.get_by_test_id("group-asheville")).to_have_attribute("aria-current", "page")
     if view.startswith("/map/events/"):
-        # An event: title, day and time, venue, "RSVP on Luma"; then the other events within 50 miles, or the
+        # An event: title, day and time, venue, "RSVP on Luma"; then the other events within 30 miles, or the
         # nearest one.
         expect(title).to_have_text("Rally to Ban Recursive Self-Improvement")
         parts("point-card", "counts", *newsletter, "map-groups-list", "map-events-list", "map-people",
@@ -1031,8 +1031,8 @@ def map_checks(w, state, path):
         expect(card.get_by_test_id("rsvp")).to_have_text("RSVP on Luma")
         expect(card.get_by_test_id("rsvp")).to_have_attribute("href", re.compile(r"^https://luma\.com/"))
         expect(card.get_by_test_id("rsvp")).to_have_attribute("target", "_blank")
-        numbers((2, "members within 50 miles"))
-        expect(w.tid("none-nearby")).to_have_text("No local group or circle within 50 miles.")
+        numbers((2, "members within 30 miles"))
+        expect(w.tid("none-nearby")).to_have_text("No local group or circle within 30 miles.")
         expect(w.tid("nearest-event")).to_be_visible()
         expect(w.tid("map-event")).to_contain_text("Rally to ban RSI - New York")
         expect(chart.get_by_test_id(f"event-{RALLY_DC}")).to_have_attribute("aria-current", "page")
@@ -1497,10 +1497,10 @@ def teams_checks(w, state, path):
         expect(w.tid("all-local")).to_have_text("All local groups and circles")
         expect(w.tid("all-local")).to_have_class(re.compile("text-blue"))
         if state in ("accepted", "team-lead"):
-            # P 18: in no local group, and none within 50 miles: creating one is the main button.
+            # P 18: in no local group, and none within 30 miles: creating one is the main button.
             expect(local.locator("h2")).to_have_text("Get started with local organizing")
             expect(local.get_by_test_id("none-nearby")).to_contain_text(
-                "No local group or circle within 50 miles."
+                "No local group or circle within 30 miles."
             )
             expect(local.get_by_test_id("create-community")).to_have_attribute("href", "/teams/new")
             expect(local.get_by_test_id("create-community")).to_have_text("Start a local circle")
@@ -1513,22 +1513,22 @@ def teams_checks(w, state, path):
             expect(w.tid("yours").get_by_test_id("waiting")).to_have_text("2 to review")
             expect(w.tid("national").locator("article")).to_have_count(1)
         if state == "accepted-nearby":
-            # The teams within 50 miles, nearest first, each with its way in; the nearest's is the main button.
-            expect(local.get_by_test_id("nearby-team")).to_have_text(
-                ["Asheville circle", "Greenville for a Pause"]
-            )
+            # The teams within 30 miles, nearest first, each with its way in; the nearest's is the main button.
+            # Greenville, 47 miles off, was among them until 2026-12-08 (50 miles before).
+            expect(local.get_by_test_id("nearby-team")).to_have_text(["Asheville circle"])
             expect(local.get_by_test_id("nearby").first).to_contain_text("4 mi from you · 4 members")
             # Spec 12: each by its kind, and no status beside it (since 2026-12-01; before, both "Local group", with
             # "Forming" or "Established").
-            expect(local.get_by_test_id("nearby").get_by_test_id("stamp")).to_have_text(
-                ["Local circle", "Local group"]
-            )
+            expect(local.get_by_test_id("nearby").get_by_test_id("stamp")).to_have_text(["Local circle"])
             expect(local.get_by_test_id("nearby").get_by_test_id("status")).to_have_count(0)
-            expect(local.get_by_test_id("nearby").get_by_test_id("join")).to_have_count(2)
+            expect(local.get_by_test_id("nearby").get_by_test_id("join")).to_have_count(1)
             expect(local.get_by_test_id("nearby").get_by_test_id("apply")).to_have_count(0)
+            # Below them, beside "All local groups and circles", the small way to start one's own.
             expect(local.get_by_test_id("create-community")).to_have_text("Start a local circle")
+            expect(local.get_by_test_id("create-community")).to_have_attribute("href", "/teams/new")
         if state == "active":
-            # P 18: your teams, each with what you are there; whoever is in a local group creates no second.
+            # P 18: your teams, each with what you are there; whoever is in a local group may start another local
+            # circle, by the small link beside "All local groups and circles" (Simon, 2026-12-08).
             yours = w.tid("yours")
             expect(yours.get_by_test_id("card-asheville")).to_contain_text("Team member")
             expect(yours.get_by_test_id("card-asheville").get_by_test_id("stamp")).to_have_text("Local circle")
@@ -1536,7 +1536,9 @@ def teams_checks(w, state, path):
             expect(yours.get_by_test_id("card-comms").get_by_test_id("status")).to_have_count(0)
             expect(yours.get_by_test_id("card-community-engagement")).to_contain_text("Application sent")
             expect(local.locator("h2")).to_have_text("Join a local group or circle")
-            expect(w.tid("create-community")).to_have_count(0)
+            expect(local.get_by_test_id("none-nearby")).to_have_text("No other local group or circle within 30 miles.")
+            expect(local.get_by_test_id("create-community")).to_have_text("Start a local circle")
+            expect(local.get_by_test_id("create-community")).to_have_attribute("href", "/teams/new")
             expect(w.tid("national")).to_have_count(0)
         if state == "creator":
             expect(w.tid("yours").get_by_test_id("card-boise")).to_contain_text("Boise, ID")
@@ -3378,7 +3380,7 @@ def emailing(browser, width, options, shots, errors, emails):
     # The same page of the email of a local group near Marcus (rule 64; since 2026-11-30): one row, whether such emails
     # come, which needs no messaging; turned off.
     out.goto(EMAIL_LINK["groups"])
-    expect(out.tid("notify-name")).to_have_text(["Local groups within 40 miles"])
+    expect(out.tid("notify-name")).to_have_text(["Local groups within 30 miles"])
     near = out.tid("notify-select-groups")
     expect(near).to_have_value("on")
     near.select_option("never")
@@ -3401,7 +3403,7 @@ def emailing(browser, width, options, shots, errors, emails):
     renee = Walk(browser, width, options, shots, errors)
     renee.sign_in(emails["admin"])
     renee.goto("/manage/asheville?emailed=2#members")
-    expect(renee.tid("emailed-nearby")).to_have_text("Emailed 2 members within 40 miles that the group is established.")
+    expect(renee.tid("emailed-nearby")).to_have_text("Emailed 2 members within 30 miles that the group is established.")
     renee.shot("manage-emailed-nearby")
     renee.close()
 
@@ -4784,11 +4786,13 @@ def teams(browser, width, options, shots, errors, emails):
     expect(new.tid("projects").locator("article")).to_contain_text("Joined")
     expect(new.tid("manage")).to_be_visible()
     new.shot("teams-community-created")
-    # Whoever is in a local circle or a local group creates no second one.
-    new.goto("/teams/new")
-    expect(new.page).to_have_url(URL + "/teams")
+    # Whoever is in a local circle or a local group may start another one (Simon, 2026-12-08): Teams still offers it,
+    # and its form opens.
+    new.goto("/teams")
     expect(new.tid("yours").get_by_test_id("card-albuquerque")).to_contain_text("Team member")
-    expect(new.tid("create-community")).to_have_count(0)
+    new.tid("create-community").click()
+    expect(new.page).to_have_url(URL + "/teams/new")
+    expect(new.tid("community-form")).to_be_visible()
     # A team project from a template: its tasks come along, and it stands on the team's page, never listed.
     new.goto("/teams/albuquerque")
     new.tid("create-project").click()
@@ -5232,7 +5236,7 @@ def manage(browser, width, options, shots, errors, emails):
     )
     admin.shot("manage-admin-make-lead")
     curtis.get_by_test_id("make-lead-confirm").click()
-    # Rule 64: the click that makes it a local group emails the members within 40 miles who are not in it, and says how
+    # Rule 64: the click that makes it a local group emails the members within 30 miles who are not in it, and says how
     # many (the line itself: `emailing`). By now there are none: Marcus, 4 miles off, is out of the hub since `story`,
     # and Walt is 47 miles off, whom the 50 miles of before 2026-12-01 reached.
     expect(admin.page).to_have_url(URL + "/manage/asheville#members")
@@ -5625,7 +5629,7 @@ def journey(browser, width, options, shots, errors, emails):
     expect(olivia.tid("step-next")).to_have_count(0)
     expect(olivia.tid("step-optional")).to_have_text("Optional")
     olivia.shot("journey-get-started-done")
-    # No local group or circle within 50 miles of Tulsa: she creates a local circle, and with it comes its project
+    # No local group or circle within 30 miles of Tulsa: she creates a local circle, and with it comes its project
     # of the template that the admins picked for new local circles (rule 67).
     olivia.goto("/teams")
     olivia.tid("create-community").click()

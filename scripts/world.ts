@@ -714,7 +714,7 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Get started with local organizing',
         minutes: 10,
-        body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local groups and circles within 50 miles of you.\n2. Join one of them. If there is none, start a local circle: it takes a minute, and people who sign up near you will find it.',
+        body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local groups and circles within 30 miles of you.\n2. Join one of them. If there is none, start a local circle: it takes a minute, and people who sign up near you will find it.',
         action: { label: 'Open Teams', url: '/teams' },
       },
       {
