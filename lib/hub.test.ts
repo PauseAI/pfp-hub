@@ -15,6 +15,7 @@ import {
   tellOfAcceptance,
   tellOfAdding,
   tellOfDecision,
+  tellOfPart,
   tellOfGroupDecision,
   tellNearby,
   tellTeam,
@@ -265,6 +266,77 @@ describe('what whoever is added to a team or a project hears (since 2026-11-29; 
       'Hi,',
       'We added you to the project “DC rally” in our volunteer hub. Great to have you in it!',
     ])
+    expect(outbox[0].text + outbox[0].html).not.toContain('evil.com')
+  })
+})
+
+describe('what whoever is made lead or manager, or given a role, hears (the vault\'s item "map the hub\'s triggers and notifications as a flowchart", Decided changes, 2)', () => {
+  const felix = { email: 'felix@example.com', name: 'Felix Weber' }
+  const project = { kind: 'collab', name: 'DC rally' } as const
+  const group = { kind: 'local_group', name: 'Detroit for a Pause' } as const
+  const lines = () => outbox.at(-1)!.text.split('\n').filter(Boolean)
+
+  it('a lead: greets them by first name, names who did it by theirs, the team by its kind, and the way to its page', async () => {
+    const admin = await createPerson({ name: 'Matilda Brown', isAdmin: true })
+    await tellOfPart(felix, group, { kind: 'lead' }, '/teams/detroit', admin)
+    expect(outbox.map(({ to, subject, kind }) => [to, subject, kind])).toEqual([
+      [
+        'felix@example.com',
+        'P4P Hub: Matilda made you the lead of the local group “Detroit for a Pause”',
+        'given-part',
+      ],
+    ])
+    expect(lines()).toEqual([
+      'Hi Felix,',
+      'Matilda made you the lead of the local group “Detroit for a Pause” in our volunteer hub. Thanks for taking it on!',
+      'As its lead you manage it from its page:',
+      'Open Detroit for a Pause https://hub.test/teams/detroit',
+      'The People for a Pause team',
+    ])
+    // Its preview is its first sentence; no bold "People for a Pause" above the greeting.
+    expect(outbox[0].html).toContain(
+      'data-skip-in-text="true">Matilda made you the lead of the local group “Detroit for a Pause” in our volunteer hub.<div>',
+    )
+    expect(outbox[0].html).not.toContain('>People for a Pause<')
+    // CLAUDE.md, rule 8: the first names alone.
+    expect(outbox[0].text + outbox[0].html).not.toMatch(/Weber|Brown/)
+  })
+
+  it('a manager of a project, and a role, with the way to the role', async () => {
+    const lead = await createPerson({ name: 'Ben' })
+    await tellOfPart(felix, project, { kind: 'manager' }, '/projects/dc-rally', lead)
+    expect(outbox.at(-1)!.subject).toBe('P4P Hub: Ben made you a manager of the project “DC rally”')
+    expect(lines().slice(1, 4)).toEqual([
+      'Ben made you a manager of the project “DC rally” in our volunteer hub. Thanks for taking it on!',
+      'You now manage it from its page, as its creator does:',
+      'Open DC rally https://hub.test/projects/dc-rally',
+    ])
+    const role = { kind: 'role', role: 'Press officer' } as const
+    await tellOfPart(felix, group, role, '/teams/detroit/roles/r1', lead)
+    expect(outbox.at(-1)!.subject).toBe(
+      'P4P Hub: Ben gave you the role “Press officer” in the local group “Detroit for a Pause”',
+    )
+    expect(lines().slice(1, 4)).toEqual([
+      'Ben gave you the role “Press officer” in the local group “Detroit for a Pause” in our volunteer hub. Thanks for taking it on!',
+      'Here is the role, with who else holds it:',
+      'Open the role https://hub.test/teams/detroit/roles/r1',
+    ])
+  })
+
+  it('says "Hi," and "We" where a name is no plain first name, and a role\'s name to its first 100 characters', async () => {
+    const admin = await createPerson({ name: 'https://spam.example', isAdmin: true })
+    const long = 'R'.repeat(150)
+    await tellOfPart(
+      { ...felix, name: 'evil.com' },
+      group,
+      { kind: 'role', role: long },
+      '/x',
+      admin,
+    )
+    expect(outbox[0].subject).toBe(
+      `P4P Hub: We gave you the role “${'R'.repeat(100)}…” in the local group “Detroit for a Pause”`,
+    )
+    expect(lines()[0]).toBe('Hi,')
     expect(outbox[0].text + outbox[0].html).not.toContain('evil.com')
   })
 })

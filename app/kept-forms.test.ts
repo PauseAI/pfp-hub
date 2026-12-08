@@ -346,6 +346,46 @@ describe('the forms of Manage', () => {
       expect(await prisma.role.count({ where: { groupId: comms.id } })).toBe(2)
     })
 
+    it('emails whom it gives the role anew, but its giver (Decided changes, 2 of the vault\'s item "map the hub\'s triggers and notifications as a flowchart")', async () => {
+      current.person = admin
+      const { name } = await prisma.group.findUniqueOrThrow({ where: { id: comms.id } })
+      const told = async (sent: FormData) => {
+        later.length = 0
+        outbox.length = 0
+        await manage.saveRole(sent).catch((error: Error) => error.message)
+        for (const task of later) await task()
+        return outbox.map(({ to, subject }) => [to, subject])
+      }
+      expect(await told(roleForm({ holder: [admin.id, member.id] }))).toEqual([
+        [
+          member.email,
+          `P4P Hub: Admin gave you the role “Press officer” in the national team “${name}”`,
+        ],
+      ])
+      expect(outbox[0].text).toContain(`https://hub.test/teams/comms/roles/${role.id}`)
+      // Who held it already hears nothing of a change to it.
+      expect(await told(roleForm({ name: 'Press lead', holder: [admin.id, member.id] }))).toEqual(
+        [],
+      )
+      // A new role is told to its holders, with the way to it.
+      const added = form({
+        group: comms.id,
+        name: 'Video editor',
+        description: '',
+        holder: member.id,
+      })
+      expect(await told(added)).toEqual([
+        [
+          member.email,
+          `P4P Hub: Admin gave you the role “Video editor” in the national team “${name}”`,
+        ],
+      ])
+      const made = await prisma.role.findFirstOrThrow({ where: { name: 'Video editor' } })
+      expect(outbox[0].text).toContain(`https://hub.test/teams/comms/roles/${made.id}`)
+      // The same Save sent twice adds nothing, and tells nobody again.
+      expect(await told(added)).toEqual([])
+    })
+
     it('gives back one without a name, and stores nothing', async () => {
       const sent = roleForm({ name: ' ', holder: [admin.id, member.id] })
       const page = `/manage/comms/role?id=${role.id}&from=page`
@@ -1430,14 +1470,22 @@ describe('the email of a local group that an admin establishes (rule 64; since 2
       'redirect /manage/asheville?emailed=1#members',
     )
     expect(emailed().map(({ to }) => to)).toEqual([volunteer.email])
-    // A lead named again emails nobody, and the page says nothing.
+    // Its new lead hears that they lead it, as it is named now (the vault's item "map the hub's
+    // triggers and notifications as a flowchart", Decided changes, 2).
+    expect(
+      outbox.filter(({ kind }) => kind === 'given-part').map(({ to, subject }) => [to, subject]),
+    ).toEqual([
+      [member.email, 'P4P Hub: Admin made you the lead of the local group “Asheville for a Pause”'],
+    ])
+    // A lead named again emails nobody, and the page says nothing; nor is whoever made themselves
+    // its lead told.
     later.length = 0
     outbox.length = 0
     await createMembership(admin.id, community.id, 'member')
     expect(await run(() => manage.makeLead(admin.id, sent))).toBe(
       'redirect /manage/asheville#members',
     )
-    expect(emailed()).toEqual([])
+    expect(outbox).toEqual([])
   })
 
   it('Accept of its application: to the list, which says it', async () => {
@@ -1504,5 +1552,33 @@ describe('the email of a project created as a team’s (rule 65; since 2026-12-0
     expect(await create()).toBe('redirect /projects/press-kit')
     for (const task of later) await task()
     expect(outbox).toEqual([])
+  })
+})
+
+describe('"Make manager" (rule 29) tells whom it made one (Decided changes, 2 of the vault\'s item "map the hub\'s triggers and notifications as a flowchart")', () => {
+  it('emails them once, and nobody of "Remove as manager"', async () => {
+    current.person = creator
+    const sent = form({
+      group: merch.id,
+      name: 'Merch',
+      commitment: '',
+      description: '',
+      resources: '',
+      instructions: '',
+    })
+    const run = async (action: () => Promise<void>) => {
+      later.length = 0
+      outbox.length = 0
+      await action().catch((error: Error) => error.message)
+      for (const task of later) await task()
+      return outbox.map(({ to, subject, kind }) => [to, subject, kind])
+    }
+    expect(await run(() => manage.makeManager(member.id, sent))).toEqual([
+      [member.email, 'P4P Hub: Creator made you a manager of the project “Merch”', 'given-part'],
+    ])
+    expect(outbox[0].text).toContain('https://hub.test/projects/merch')
+    // Made again, as a second click would: nothing new, nobody told.
+    expect(await run(() => manage.makeManager(member.id, sent))).toEqual([])
+    expect(await run(() => manage.takeBackManager(member.id, sent))).toEqual([])
   })
 })

@@ -322,8 +322,9 @@ export async function addMember(
  * Rule 29: whoever manages a project makes a member of it one of its managers (`manager`
  * true), who then manages it as its creator does, or takes that back (false), from anybody,
  * themselves too (the vault's project ",get protest project template live on the hub", Spec
- * 20). False, changing nothing, for anybody else, for whoever is no member of it, for a team,
- * and for a template, which nobody is in (rule 30).
+ * 20). False, changing nothing, for anybody else, for whoever is no member of it or manages it
+ * already, for a team, and for a template, which nobody is in (rule 30). Whoever was made one
+ * is then emailed (the caller's `tellOfPart`).
  */
 export async function setManager(
   person: Person,
@@ -344,7 +345,11 @@ export async function setManager(
   })
   if (member === 0) return false
   try {
-    await prisma.manager.createMany({ data: [{ userId, groupId }], skipDuplicates: true })
+    const { count } = await prisma.manager.createMany({
+      data: [{ userId, groupId }],
+      skipDuplicates: true,
+    })
+    return count > 0
   } catch (error) {
     // P2003: the membership has ended in the meantime.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
@@ -352,7 +357,6 @@ export async function setManager(
     }
     throw error
   }
-  return true
 }
 
 /**
