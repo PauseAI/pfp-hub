@@ -164,7 +164,8 @@ import type { Person } from './people'
  *     nothing of the page it leads to. Into a project it also enrolls (49). An account may
  *     carry a link's invitation, set by hand and by no page (since 2026-12-07): while the
  *     person has only signed up and the link would let them in, every sign-in link mailed to
- *     them carries it, and leads on to their profile's form.
+ *     them carries it, and leads on to their profile's form; but for one they ask for to
+ *     delete their account, which lets nobody in.
  * 26. A trial member whose month is over, 30 days after they got in, asks to become a member.
  *     Admins alone decide it: Accept makes a member, Decline leaves a trial member, who may
  *     ask again.

@@ -148,6 +148,16 @@ export function withNext(path: string, next: unknown): string {
 }
 
 /**
+ * Whether `next`, the page a sign-in link leads on to, is the deletion of one's own account
+ * (app/me/delete), which whoever has only signed up opens too. A link there leads through no
+ * application (data/sign-in-links.ts, `findSignInLink`) and carries no invitation of the
+ * account's (lib/sign-in.ts, `deliverSignInLink`): it lets nobody into the hub on the way.
+ */
+export function leadsToDeletion(next: string | undefined): boolean {
+  return next?.split('?')[0] === '/me/delete'
+}
+
+/**
  * A group's page (P; Spec 21): /projects/… for a project, /templates/… for a template (since
  * 2026-11-28, the vault's project ",get protest project template live on the hub"), /teams/…
  * for a team. Of the vacancies only the application to lead a local group has a page; the

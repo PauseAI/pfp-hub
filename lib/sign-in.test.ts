@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { forgetRejected, takeOut } from '@/data/hub'
 import { prisma } from '@/data/prisma'
 import { findSignInLink } from '@/data/sign-in-links'
 import { createPerson } from '@/test/factories'
@@ -658,5 +659,161 @@ describe('a sign-in link to an account that carries a direct link’s invitation
     expect(await prisma.signInLink.findMany()).toMatchObject([
       { userId: jane.id, directLinkId: workshop.id },
     ])
+  })
+
+  it('is the plain link where it is asked for to delete the account, and lets nobody in', async () => {
+    const { link, jane } = await invited()
+    const toDeletion = /https:\/\/hub\.test\/sign-in\/link\?token=([\w-]{43})&next=%2Fme%2Fdelete$/m
+
+    // The sign-in page as "Delete your account" sends a signed-out visitor to it
+    // (lib/session.ts, `requirePerson`).
+    const asked = admitSignInRequest('jane@example.com', '203.0.113.1')
+    await deliverSignInLink(asked.deliverTo!, { next: '/me/delete' })
+
+    expect(outbox).toMatchObject([
+      { to: 'jane@example.com', subject: 'Your sign-in link for People for a Pause' },
+    ])
+    expect(outbox[0].text).not.toContain('Open your profile')
+    const token = toDeletion.exec(outbox[0].text)![1]
+    // Its landing has the address and Sign in, as for anybody who has signed up; Sign in
+    // signs her in and leaves her outside the hub, where no volunteer sees her.
+    expect(await findSignInLink(token, '/me/delete')).toMatchObject({
+      status: 'valid',
+      applies: false,
+      directLinkId: null,
+    })
+    expect((await redeem(token)).signedIn).toBe(true)
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: jane.id } })).toMatchObject({
+      standing: 'signed_up',
+      acceptedAt: null,
+      directLinkId: null,
+      invitationId: link.id,
+    })
+
+    // "Email me a new link" on that landing is the same, also from the page as it says that
+    // a try failed; a link asked for from any other page carries the invitation as before.
+    expect(await askAgain(token, '/me/delete')).toBe('used')
+    await deliverSignInLink('jane@example.com', { next: '/me/delete?error=1' })
+    await deliverSignInLink('jane@example.com', { next: '/me' })
+
+    expect(outbox.map((email) => email.subject)).toEqual([
+      'Your sign-in link for People for a Pause',
+      'Your sign-in link for People for a Pause',
+      'Your sign-in link for People for a Pause',
+      'Welcome to People for a Pause!',
+    ])
+    expect(toDeletion.test(outbox[1].text)).toBe(true)
+    expect(outbox[2].text).toContain('&next=%2Fme%2Fdelete%3Ferror%3D1')
+    expect(
+      await prisma.signInLink.findMany({ where: { directLinkId: { not: null } } }),
+    ).toHaveLength(1)
+  })
+
+  it('lets nobody in where they were turned away, or the direct link ended, after it was mailed', async () => {
+    const { link, jane } = await invited()
+    const joe = await createPerson({
+      email: 'joe@example.com',
+      standing: 'signed_up',
+      invitation: { connect: { id: link.id } },
+    })
+    await deliverSignInLink('jane@example.com')
+    await deliverSignInLink('joe@example.com')
+    const [hers, his] = outbox.map((email) => linkIn(email.text)![1])
+    const carrying = { status: 'valid', directLinkId: link.id }
+
+    // An admin has rejected Joe since: the landing of his link is the application, as the
+    // direct link's own page leads him to it, and its button signs him in and no more.
+    await prisma.request.create({
+      data: { kind: 'hub', userId: joe.id, status: 'rejected', decidedAt: new Date() },
+    })
+    expect(await findSignInLink(his, PROFILE_PAGE)).toMatchObject({ ...carrying, applies: true })
+    expect((await redeem(his)).signedIn).toBe(true)
+
+    // The direct link has ended since: the landing of hers has Sign in, which signs her in
+    // and no more, and leads on to the link's page, which says that it no longer works.
+    await prisma.directLink.update({ where: { id: link.id }, data: { endedAt: new Date() } })
+    expect(await findSignInLink(hers, PROFILE_PAGE)).toMatchObject({ ...carrying, applies: false })
+    expect((await redeem(hers)).signedIn).toBe(true)
+
+    for (const person of [jane, joe]) {
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: person.id } })).toMatchObject({
+        standing: 'signed_up',
+        acceptedAt: null,
+        directLinkId: null,
+        emailVerified: true,
+      })
+    }
+  })
+
+  it('is what anybody gets once an admin took them out of the hub, and a link mailed before lets them in no more', async () => {
+    const { link, jane } = await invited()
+    const admin = await createPerson({ isAdmin: true })
+    const now = () => prisma.user.findUniqueOrThrow({ where: { id: jane.id } })
+    // Two links: the first lets her in, and an admin takes her out again.
+    await deliverSignInLink('jane@example.com')
+    await deliverSignInLink('jane@example.com')
+    const [first, second] = outbox.map((email) => linkIn(email.text)![1])
+    await redeem(first)
+    expect(await now()).toMatchObject({ standing: 'trial', directLinkId: link.id })
+    expect(await takeOut(admin, jane.id)).toBe(true)
+
+    await deliverSignInLink('jane@example.com')
+    await deliverSignInLink('jane@example.com', { signedUpAgain: true })
+
+    expect(outbox.slice(2).map((email) => email.subject)).toEqual([
+      'Your sign-in link for People for a Pause',
+      'Welcome back to People for a Pause',
+    ])
+    // The landing of the new link is the application, and it carries no invitation.
+    const plain = linkIn(outbox[2].text)!
+    expect(plain[2]).toBeUndefined()
+    expect(await findSignInLink(plain[1])).toMatchObject({ applies: true, directLinkId: null })
+    // The one mailed before she was taken out still carries it: its landing is the
+    // application too, and its button signs her in and no more.
+    expect(await findSignInLink(second, PROFILE_PAGE)).toMatchObject({
+      status: 'valid',
+      applies: true,
+      directLinkId: link.id,
+    })
+    expect((await redeem(second)).signedIn).toBe(true)
+    expect(await now()).toMatchObject({
+      standing: 'signed_up',
+      acceptedAt: null,
+      directLinkId: null,
+      invitationId: link.id,
+    })
+
+    // As through the direct link itself, that no holds for 30 days (data/hub.ts, `turnedAway`):
+    // then what she wrote is gone (rule 28), and a link mailed to her carries the invitation
+    // again while the direct link lets people in.
+    await prisma.request.updateMany({
+      where: { userId: jane.id },
+      data: { decidedAt: new Date(Date.now() - 31 * DAY) },
+    })
+    expect(await forgetRejected()).toBe(1)
+    await deliverSignInLink('jane@example.com')
+    expect(outbox[4].subject).toBe('Welcome to People for a Pause!')
+    expect(linkIn(outbox[4].text)![2]).toBe(`&${PROFILE_NEXT}`)
+  })
+
+  it('counts against its inbox’s five mails an hour, whatever the link', async () => {
+    await invited()
+
+    for (let n = 0; n < 4; n++) await deliverSignInLink('jane@example.com')
+    await deliverSignInLink('jane@example.com', { next: '/me/delete' })
+    // Over the inbox's share: nothing is mailed, and no link is made.
+    await deliverSignInLink('jane@example.com')
+    await deliverSignInLink('jane@example.com', { signedUpAgain: true })
+    await deliverSignInLink('jane@example.com', { next: '/me/delete' })
+
+    expect(outbox.map((email) => email.subject)).toEqual([
+      'Welcome to People for a Pause!',
+      'Welcome to People for a Pause!',
+      'Welcome to People for a Pause!',
+      'Welcome to People for a Pause!',
+      'Your sign-in link for People for a Pause',
+    ])
+    expect(await prisma.signInLink.count()).toBe(5)
+    expect(await prisma.signInLink.count({ where: { directLinkId: { not: null } } })).toBe(4)
   })
 })
