@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { EmailRow, EmailSetting, Of } from '@/data/messages'
-import { NEARBY_EMAIL_MILES } from '@/lib/links'
+import { NEARBY_MILES } from '@/lib/links'
 import {
   EMAIL_DEFAULTS,
   FREQUENCIES,
@@ -233,7 +233,7 @@ export function EmailList({
           <Row
             id="groups"
             mark={<GroupMark team size={32} />}
-            name={`Local groups within ${NEARBY_EMAIL_MILES} miles`}
+            name={`Local groups within ${NEARBY_MILES} miles`}
           >
             <Line
               label="Newly established"

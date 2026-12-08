@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { NEARBY_MILES } from '@/lib/links'
 import { SCALE, shadeFill, shareLabel } from '@/lib/map-shapes'
 
 // Below the map: what its marks are, and the switch between the two ways it shows the members
@@ -105,7 +106,7 @@ export function MapKey({
               </svg>
             }
           >
-            50 miles
+            {NEARBY_MILES} miles
           </Item>
         )}
       </ul>

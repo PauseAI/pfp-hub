@@ -103,7 +103,7 @@ const point = (map: MapData) => map.panel as PointPanel
 const names = (people: { name: string }[]) => people.map(({ name }) => name)
 /** Rule 54: how many more are on the newsletter is an admin's alone; the viewer is none. */
 const asAdmin = (person: Person): Person => ({ ...person, isAdmin: true })
-/** What an admin reads within 50 miles of a point, from `from`'s own map. */
+/** What an admin reads within 30 miles of a point, from `from`'s own map. */
 const counted = async (selection: Selection, from = viewer) =>
   point((await getMap(asAdmin(from), selection, NOW))!).near
 
@@ -296,22 +296,22 @@ describe('rule 54: anyone in the hub reads how many members there are, and an ad
   })
 })
 
-describe('within 50 miles of a point', () => {
+describe('within 30 miles of a point', () => {
   it('counts whoever’s ZIP code’s centre lies there, members and the newsletter alike', async () => {
     // Around Asheville: the viewer and Nell, and Olga, who is on the newsletter.
     expect(await counted({ kind: 'you' })).toEqual({ members: 2, newsletter: 1 })
-    // By the ZIP code, not by its town area: Rutherfordton (28139) is 36 miles from the viewer's
-    // ZIP code, in the town area of Salisbury, whose centre is 117 miles off; Boone (28607) is
-    // 67 miles off.
-    expect(milesBetween('28801', '28139')).toBeLessThan(50)
-    expect(placeOfZip('28139')!.id).toBe('salisbury-nc')
-    expect(milesBetween('28801', '28607')).toBeGreaterThan(50)
-    await createPerson({ name: 'Ruth Rutherfordton', zip: '28139', state: 'NC' })
+    // By the ZIP code, not by its town area: Flag Pond, Tennessee (37657) is 29 miles from the
+    // viewer's ZIP code, in the town area of Johnson City, whose centre is 52 miles off; Boone
+    // (28607) is 67 miles off.
+    expect(milesBetween('28801', '37657')).toBeLessThan(30)
+    expect(placeOfZip('37657')!.id).toBe('johnson-city-tn')
+    expect(milesBetween('28801', '28607')).toBeGreaterThan(30)
+    await createPerson({ name: 'Flo Flagpond', zip: '37657', state: 'TN' })
     const boone = await createPerson({ name: 'Bo Boone', zip: '28607', state: 'NC' })
     await createPerson({ zip: '28607', state: 'NC', standing: 'signed_up', emailVerified: true })
     const after = (await getMap(viewer, { kind: 'you' }, NOW))!
     expect(await counted({ kind: 'you' })).toEqual({ members: 3, newsletter: 1 })
-    expect(names(point(after).people)).toEqual(['Vera Viewer', 'Nell N.', 'Ruth R.'])
+    expect(names(point(after).people)).toEqual(['Vera Viewer', 'Nell N.', 'Flo F.'])
     // Her town area's dot stands at its centre, outside the ring: no town of the ring's list.
     expect(point(after).towns.map(({ id }) => id)).toEqual(['asheville-nc'])
     // From Boone, the others are the ones who are far.
@@ -380,7 +380,7 @@ describe('the people of the map', () => {
     expect(await inDistrict('NC-1')).toEqual([])
   })
 
-  it('lists around a point those within 50 miles of it, nearest the point first', async () => {
+  it('lists around a point those within 30 miles of it, nearest the point first', async () => {
     const from = async (selection: Parameters<typeof getMap>[1], person = viewer) =>
       point((await getMap(person, selection, NOW))!).people
     // Around Asheville's centre: the two of Asheville, not Chicago's or New York's.
@@ -459,7 +459,6 @@ describe('the viewer’s own position', () => {
   it('is their town area’s dot, which is theirs, with their town and their own view; nothing stands at their ZIP code', async () => {
     const map = await us()
     expect(map.you).toEqual({ town: 'Asheville, NC', place: 'asheville-nc', path: '/map/you' })
-    expect(map.canCreate).toBe(true)
     // The dot is the town area's, at its fixed centre, with all its members: not their spot.
     const dot = map.dots.find(({ id }) => id === map.you!.place)!
     expect(dot).toMatchObject({ members: 2, x: placeById('asheville-nc')!.x })
@@ -505,14 +504,13 @@ describe('the viewer’s own position', () => {
     expect(await us(unknown)).toMatchObject({ you: null, needsZip: true })
   })
 
-  it('says whether "Start a local circle" is theirs: not of whoever is in one', async () => {
-    expect((await us(near)).canCreate).toBe(false)
+  it('lists the local groups near them, theirs too', async () => {
     const own = point((await getMap(near, { kind: 'you' }, NOW))!)
     expect(own.groups).toMatchObject([{ slug: 'asheville', way: null, access: 'member' }])
-    // In New York there is none within 50 miles: the page offers it there.
+    // In New York there is none within 30 miles: the page offers "Start a local circle" there,
+    // to whoever is in a local team too (rule 42; since 2026-12-08).
     const york = (await getMap(inNewYork, { kind: 'you' }, NOW))!
     expect(point(york).groups).toEqual([])
-    expect(york.canCreate).toBe(true)
   })
 })
 
@@ -564,7 +562,7 @@ describe('the local groups of the map', () => {
     expect(await inNC()).toBe(1)
     expect((await us()).us.groups).toBe(1)
     expect(map.states.find(({ code }) => code === 'NY')!.groups).toBe(0)
-    // Within 50 miles of the viewer in Asheville, and not of its creator.
+    // Within 30 miles of the viewer in Asheville, and not of its creator.
     const own = async (person: Person) =>
       point((await getMap(person, { kind: 'you' }, NOW))!).groups.map(({ slug }) => slug)
     expect(await own(viewer)).toContain(created.slug)
@@ -583,7 +581,7 @@ describe('the local groups of the map', () => {
     }
   })
 
-  it('are listed in their state and district, and around a point within 50 miles', async () => {
+  it('are listed in their state and district, and around a point within 30 miles', async () => {
     const groups = async (selection: Parameters<typeof getMap>[1]) =>
       (await getMap(viewer, selection, NOW))!.panel.groups.map(({ slug }) => slug)
     expect(await groups({ kind: 'state', state: 'NC' })).toEqual(['asheville'])
@@ -594,7 +592,7 @@ describe('the local groups of the map', () => {
     expect(await groups({ kind: 'you' })).toEqual(['asheville'])
   })
 
-  it('have a view of their own: the group’s card, and what is within 50 miles of it', async () => {
+  it('have a view of their own: the group’s card, and what is within 30 miles of it', async () => {
     const map = (await getMap(viewer, { kind: 'group', slug: 'asheville' }, NOW))!
     const panel = point(map)
     expect(panel).toMatchObject({
@@ -657,17 +655,17 @@ describe('the events of the map', () => {
     expect(await inState('NC')).toEqual([])
   })
 
-  it('have a view of their own while they are ahead; around a point, those within 50 miles, else the nearest', async () => {
+  it('have a view of their own while they are ahead; around a point, those within 30 miles, else the nearest', async () => {
     const map = (await getMap(inNewYork, { kind: 'event', id: RALLY }, NOW))!
     const panel = point(map)
     expect(panel).toMatchObject({ of: 'event', name: 'Rally to ban RSI - New York' })
     expect(panel.event).toMatchObject({ id: RALLY, day: 'Sat, Dec 5' })
     expect(map.crumbs.map(({ name }) => name)).toEqual(['United States', 'New York'])
-    // No other event within 50 miles: the nearest one, 200 miles off.
+    // No other event within 30 miles: the nearest one, 200 miles off.
     expect(panel.events).toEqual([])
     expect(panel.nearestEvent).toMatchObject({ id: CAPITOL })
     expect(panel.nearestEvent!.miles).toBeGreaterThan(190)
-    // Around New York, the rally is within 50 miles.
+    // Around New York, the rally is within 30 miles.
     const around = point((await getMap(inNewYork, { kind: 'place', id: 'new-york-ny' }, NOW))!)
     expect(around.events.map(({ id }) => id)).toEqual([RALLY])
     expect(around.nearestEvent).toBeNull()
@@ -871,7 +869,7 @@ describe('the view and the panel of a selection', () => {
     expect(area(alaska).name).toBe('Alaska at large')
   })
 
-  it('is a point: the bounds of its 50-mile ring', async () => {
+  it('is a point: the bounds of its 30-mile ring', async () => {
     const own = (await getMap(viewer, { kind: 'you' }, NOW))!
     expect(own.view).toEqual(viewOf(point(own).ring.box, 0.1))
     expect(point(own)).toMatchObject({

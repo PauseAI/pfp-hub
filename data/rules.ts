@@ -264,8 +264,8 @@ import type { Person } from './people'
  *     lead makes them a team member; the two have the same rights. Whoever joins a local team
  *     with one click (a community, a local group: 7), a lead who is named and an admin who
  *     joins (17) are team members at once.
- * 42. Anyone in the hub who is in no local team, a community or a group, creates a local
- *     community: named after its town, placed at its town in the state they name (since
+ * 42. Anyone in the hub creates a local community, also while in a local team (since
+ *     2026-12-08): named after its town, placed at its town in the state they name (since
  *     2026-11-29), or at their own ZIP code where the Census knows no such town, joined with one
  *     click (7). They are its creator and a member.
  * 43. A member of a local community asks that it become a local group, naming one of its
@@ -370,12 +370,12 @@ import type { Person } from './people'
  *
  * 54. Anyone in the hub reads how many members there are (whoever is in the hub): in all, and
  *     by their ZIP code in a state or DC per state, per congressional district, per town area
- *     (a town's, of several ZIP codes) and within 50 miles of a point (their own ZIP code, a
+ *     (a town's, of several ZIP codes) and near a point (`NEARBY_MILES`: their own ZIP code, a
  *     town area's centre, a local group, an event); and an admin alone (since 2026-12-01; on
  *     2026-11-30 everyone in the hub) how many more are on the newsletter (whoever else has
  *     such a ZIP code, has confirmed their email address and has not unsubscribed; since
  *     2026-11-30, before which it said how many signed up, the members among them): in all,
- *     per state, per district and within 50 miles of a point, never per town area. Numbers, never
+ *     per state, per district and near a point, never per town area. Numbers, never
  *     who, and never per ZIP code: who is where the map says of the members alone, as the
  *     People page did (6), with their town, and their miles in steps of 5, from the reader's
  *     own ZIP code as from any other point, on a profile too (`personMiles` of lib/zip.ts), a
@@ -476,11 +476,12 @@ import type { Person } from './people'
  *
  * 64. When an admin makes a local group established (11, 43, 48: an application accepted, a
  *     local circle's lead named, a group added with its lead), whoever is in the hub with a
- *     ZIP code on the map within 40 miles of its town area's centre (as 54 measures, whose near
- *     is 50), and is not in it, is emailed that it is, once per group, ever: not again with a
- *     new lead, not of a group established before 2026-11-30, not of a hidden one, then or
- *     later. Each sets for themselves whether such emails come, by the link at their foot,
- *     without signing in, while they are in the hub. Nobody learns who else was emailed: each email is one's own.
+ *     ZIP code on the map near its town area's centre (as 54 measures; until 2026-12-08 within
+ *     40 miles, short of 54's near), and is not in it, is emailed that it is, once per group,
+ *     ever: not again with a new lead, not of a group established before 2026-11-30, not of a
+ *     hidden one, then or later. Each sets for themselves whether such emails come, by the link
+ *     at their foot, without signing in, while they are in the hub. Nobody learns who else was
+ *     emailed: each email is one's own.
  *
  * The email of a team's new project (data/projects.ts; since 2026-12-01, Matilda's ask in the
  * vault's item "email members about new projects in the teams and groups they are part of"),

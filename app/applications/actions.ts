@@ -39,7 +39,7 @@ import { oneLine } from '@/lib/text'
  * before, if any, and gets none (Spec 17). An application to the hub is accepted from the page
  * of its welcome alone (`acceptAndSend`): this Accept takes none (`decideRequest`), and leads
  * back to the list, where it waits. A community made a local group is emailed to the members
- * within 40 miles (rule 64), which the list then says.
+ * within `NEARBY_MILES` (rule 64), which the list then says.
  */
 async function decide(formData: FormData, status: 'accepted' | 'rejected'): Promise<never> {
   const person = await requireInHub()

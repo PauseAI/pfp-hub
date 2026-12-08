@@ -26,12 +26,13 @@ import {
   type Box,
   type ViewBox,
 } from '@/lib/map-shapes'
+import { NEARBY_MILES } from '@/lib/links'
 import { FRAME, insetOfState, type Inset } from '@/lib/projection'
 
 // The map (the vault's task "add a events and groups map", Spec, The map): one `<svg>` of the
 // states, the districts of the state in view, the members as a dot per town area or as the
 // areas' shading, the local groups, the events, the viewer's own dot ("You") and a point's
-// 50-mile ring, in the view of the selection. Everything in it that can be clicked is
+// ring of `NEARBY_MILES`, in the view of the selection. Everything in it that can be clicked is
 // a link to that thing's own view, so the page works without this file's script: the server
 // draws the same svg. With it, the browser draws the next view itself from the page's numbers
 // and the shapes it has already (lib/map-shapes.ts), the zoom from one view to the next is
@@ -84,7 +85,7 @@ export type MapScene = {
    * stands at their ZIP code.
    */
   you: { place: string; path: string } | null
-  /** The selected point's ring of 50 miles: the only ring there is. */
+  /** The selected point's ring of `NEARBY_MILES`: the only ring there is. */
   ring: string | null
   /** The selected point, by its kind: a place's id, a local group's or an event's, or "you". */
   selected: { kind: 'place' | 'group' | 'event' | 'you'; id: string } | null
@@ -271,12 +272,12 @@ function fly(to: ViewBox): void {
   camera.frame = requestAnimationFrame(step)
 }
 
-/** About how far 50 miles are on the map, in the frame's units; Alaska's inset is smaller. */
-const RING = { lower48: 16.4, hawaii: 16.4, alaska: 5.8 }
+/** About how far a mile is on the map, in the frame's units; Alaska's inset is smaller. */
+const MILE = { lower48: 0.328, hawaii: 0.328, alaska: 0.116 }
 
 /**
  * A click on the map begins the zoom at once, towards about where the link's own view will
- * be: its state's or district's bounds, or the 50 miles around its mark. The page that then
+ * be: its state's or district's bounds, or the `NEARBY_MILES` around its mark. The page that then
  * comes says exactly where (`fly`).
  */
 function zoomAhead(event: MouseEvent<SVGSVGElement>): void {
@@ -288,7 +289,7 @@ function zoomAhead(event: MouseEvent<SVGSVGElement>): void {
   } else if (link.classList.contains('map-px')) {
     const [x, y] = ['--x', '--y'].map((name) => Number(link.style.getPropertyValue(name)))
     const inset = link.closest<SVGGElement>('[data-inset]')?.dataset.inset as Inset
-    const r = RING[inset]
+    const r = MILE[inset] * NEARBY_MILES
     fly(viewOf([x - r, y - r, x + r, y + r], 0.1))
   }
 }

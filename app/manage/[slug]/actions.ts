@@ -353,7 +353,7 @@ export async function addToGroup(userId: string, formData: FormData): Promise<vo
 /**
  * "Make … lead", below "Make lead" beside a member, for admins (rules 11, 48; since 2026-11-29):
  * they lead the group from then on, and the one before stays a member; a local circle
- * becomes a local group with that, which is emailed to the members within 40 miles (rule 64),
+ * becomes a local group with that, which is emailed to the members near it (rule 64),
  * and the page then says to how many. Their Discord roles follow, which an invitation may change.
  */
 export async function makeLead(userId: string, formData: FormData): Promise<void> {

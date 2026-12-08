@@ -1,6 +1,6 @@
 import type { Prisma } from '@/generated/prisma/client'
 import { carriesDiscord, isLocal, TEAMS, type TeamKind, type TeamAccess } from '@/lib/kinds'
-import { NEARBY_EMAIL_MILES, NEARBY_MILES } from '@/lib/links'
+import { NEARBY_MILES } from '@/lib/links'
 import { milesWithin, placeName, placeOfZip } from '@/lib/map'
 import { pointOfTown } from '@/lib/places'
 import { communityName } from '@/lib/teams'
@@ -30,7 +30,6 @@ import {
 // (`listTeamProjects`), and what Manage changes, a team's roles among it, data/manage.ts.
 
 const ONLY_TEAMS = { kind: { in: [...TEAMS] } } satisfies Prisma.GroupWhereInput
-const LOCAL = { kind: { in: TEAMS.filter(isLocal) } } satisfies Prisma.GroupWhereInput
 
 // Rule 40: what a card says of a team, to anyone in the hub, with the person's own part in it.
 const cardFields = (person: Person) =>
@@ -110,8 +109,7 @@ function cardOf(person: Person, row: CardRow, waiting: Map<string, number>): Tea
  * they can get into, nearest first (none they have a part in, and no hidden one, which takes
  * nobody); `local`, every local team, nearest first; `national`, the national teams they have
  * no part in, by name. No team stands in two of `yours`, `nearby` and `national`. `inLocal`
- * says whether they are in a local team, a community or a group: whoever is creates no second
- * community (rule 42).
+ * says whether they are in a local team, a community or a group, which orders Teams.
  */
 export type TeamLists = Record<'yours' | 'nearby' | 'local' | 'national', TeamCard[]> & {
   inLocal: boolean
@@ -382,7 +380,8 @@ const NEW_GROUP = {
 export type NewGroup = Prisma.GroupGetPayload<{ select: typeof NEW_GROUP }>
 
 /**
- * Rule 42: whoever is in the hub and in no local team creates a local community (P 17.1, 18):
+ * Rule 42: whoever is in the hub creates a local community (P 17.1, 18), also while in a local
+ * team (since 2026-12-08, Simon; before, whoever was in one created no second):
  * "<town> circle" (since 2026-12-01; "<town> for a Pause" is a local group's), at the address
  * its town gives, joined with one click. It stands in its town, "<town>, <state>", the state
  * as they picked it or else theirs, at the ZIP code nearest
@@ -391,8 +390,8 @@ export type NewGroup = Prisma.GroupGetPayload<{ select: typeof NEW_GROUP }>
  * 2026-11-29 always at theirs). They are its creator and a member, and of the projects it
  * gets of the templates admins picked for new ones (`startCircleProjects`, rule 67). One of the
  * same name by the same person within the last minute is the same form sent twice: that one is
- * returned, as not `created`. Null, creating nothing, for whoever is not in the hub or is in a local team, and
- * for a town whose name would be longer than a name may be (`NAME_MAX` of lib/text.ts). The
+ * returned, as not `created`. Null, creating nothing, for whoever is not in the hub, and for a
+ * town whose name would be longer than a name may be (`NAME_MAX` of lib/text.ts). The
  * action then tells every admin of a new one (Spec 19); it gets no Discord role or channel
  * (Spec 17.3).
  */
@@ -408,16 +407,6 @@ export async function createCommunity(
     select: NEW_GROUP,
   })
   if (twin) return { ...twin, created: false }
-  const settled = await prisma.group.count({
-    where: {
-      ...LOCAL,
-      OR: [
-        { leadId: person.id },
-        { memberships: { some: { userId: person.id, status: 'member' } } },
-      ],
-    },
-  })
-  if (settled > 0) return null
   const state = picked ?? person.state
   const point = state ? pointOfTown(town, state) : null
   const zip = (point && state && nearestZip(point, state)) ?? person.zip
@@ -492,9 +481,10 @@ export type NearbyEmails = {
 
 /**
  * Rule 64: claims, once ever, the email that a local group is established, to whoever is in
- * the hub with a ZIP code on the map within 40 miles of its town area's centre (not the map's
- * 50), measured as the map does (`milesWithin` of lib/map.ts), but those in it and those who
- * turned it off (`localGroupEmails`). The action that made it established (rules 11, 43, 48: an accepted
+ * the hub with a ZIP code on the map within `NEARBY_MILES` of its town area's centre (the
+ * map's near; since 2026-12-08, before which it reached 40 miles of the map's 50), measured as
+ * the map does (`milesWithin` of lib/map.ts), but those in it and those who turned it off
+ * (`localGroupEmails`). The action that made it established (rules 11, 43, 48: an accepted
  * application, "Make … lead", a group added with its lead) calls it right after, and sends
  * them after its response. Null, claiming nothing, for anybody but an admin, for anything but
  * a local group, for a hidden one, and for one that was claimed before (so the groups
@@ -527,14 +517,14 @@ export async function claimNearbyEmails(
     select: { id: true, email: true, zip: true },
   })
   const to = people.flatMap(({ id, email, zip }) => {
-    const miles = zip ? milesWithin(zip, area, NEARBY_EMAIL_MILES) : null
+    const miles = zip ? milesWithin(zip, area, NEARBY_MILES) : null
     return miles === null ? [] : [{ id, email, miles }]
   })
   return { group, town: group.place || placeName(area), to }
 }
 
 /**
- * Rule 64: whether the person is emailed of a local group established within 40 miles, for the
+ * Rule 64: whether the person is emailed of a local group established near them, for the
  * page that such an email's link opens; null for whoever is not in the hub.
  */
 export function localGroupEmailsOf(person: Person): boolean | null {
@@ -542,7 +532,7 @@ export function localGroupEmailsOf(person: Person): boolean | null {
 }
 
 /**
- * Rule 64: sets whether the person is emailed of a local group established within 40 miles, as
+ * Rule 64: sets whether the person is emailed of a local group established near them, as
  * the page that such an email's link opens, and its one click, do for them. False, changing
  * nothing, for whoever is not in the hub.
  */
