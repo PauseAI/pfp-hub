@@ -76,8 +76,24 @@ export function AdminEmail({ text, children }: { text: string; children: ReactNo
 }
 
 /**
+ * How this file's pieces read in an email's plain-text part, beyond the renderer's own
+ * conversion (lib/email.ts hands it over): a button is a line of its own, its label and then
+ * its address. A link is inline there, so two buttons in a row ran the first one's address into
+ * the second one's label ("…token=…See our events"), and a mail program that makes links of
+ * plain text took the label's first word into the address.
+ */
+export const TEXT_SELECTORS = [
+  {
+    selector: '[data-button]',
+    format: 'block',
+    options: { leadingLineBreaks: 1, trailingLineBreaks: 1 },
+  },
+]
+
+/**
  * An email's button. Two in a row stand side by side (P 10): the first then is `red`, the
- * main one, and the second blue.
+ * main one, and the second blue. The `span` around it is what the plain-text part knows a
+ * button by (`TEXT_SELECTORS`); it is inline, so the HTML looks as it did without it.
  */
 export function ActionButton({
   href,
@@ -89,20 +105,22 @@ export function ActionButton({
   children: ReactNode
 }) {
   return (
-    <Button
-      href={href}
-      style={{
-        margin: '8px 12px 24px 0',
-        padding: '12px 24px',
-        backgroundColor: main ? red : blue,
-        color: '#ffffff',
-        fontSize: '16px',
-        fontWeight: 700,
-        textDecoration: 'none',
-      }}
-    >
-      {children}
-    </Button>
+    <span data-button="">
+      <Button
+        href={href}
+        style={{
+          margin: '8px 12px 24px 0',
+          padding: '12px 24px',
+          backgroundColor: main ? red : blue,
+          color: '#ffffff',
+          fontSize: '16px',
+          fontWeight: 700,
+          textDecoration: 'none',
+        }}
+      >
+        {children}
+      </Button>
+    </span>
   )
 }
 

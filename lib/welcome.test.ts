@@ -5,6 +5,7 @@ import { listUnwelcomed, WELCOME_CAP_PER_HOUR } from '@/data/welcome'
 import { createPerson } from '@/test/factories'
 import { outbox } from '@/test/outbox'
 import { setEmailTransport } from './email'
+import { EVENTS_URL } from './links'
 import { sendWelcome, welcomeEveryone } from './welcome'
 
 const MINUTE = 60 * 1000
@@ -42,6 +43,10 @@ describe('the welcome email', () => {
     expect(email.text).toContain('Thank you for standing with us,\n\nThe People for a Pause team')
     const url = /https:\/\/hub\.test\/sign-in\/link\?token=([\w-]{43})/.exec(email.text)
     expect(email.html).toContain(url?.[0])
+    // Each button is a line of its own: the second one's label does not run into the link.
+    expect(email.text).toContain(
+      `\n\nApply to join the volunteer hub ${url?.[0]}\nSee our events ${EVENTS_URL}\n\n`,
+    )
     expect(await findSignInLink(url?.[1] ?? '')).toMatchObject({ status: 'valid' })
     const [link] = await prisma.signInLink.findMany()
     expect(link.expiresAt.getTime() - Date.now()).toBeGreaterThan(13.9 * DAY)
@@ -64,8 +69,39 @@ describe('the welcome email', () => {
     expect(outbox[0].subject).toBe('Welcome to People for a Pause!')
     expect(outbox[0].text).toContain('you don’t need to apply')
     expect(outbox[0].text).toContain('Open your profile')
-    expect(outbox[0].text).toContain('&next=%2Fjoin%2Fold-form%3Fthen%3Dprofile')
+    // The link ends its line, the page it leads on to and all: the next button's label is below.
+    expect(outbox[0].text).toMatch(
+      /\n\nOpen your profile https:\/\/hub\.test\/sign-in\/link\?token=[\w-]{43}&next=%2Fjoin%2Fold-form%3Fthen%3Dprofile\nSee our events /,
+    )
     expect(await prisma.signInLink.findMany()).toMatchObject([{ directLinkId: link.id }])
+  })
+
+  it('is the one for everybody where the invitation lets them in no more', async () => {
+    const lastDay = new Date('2099-01-01')
+    await createPerson({
+      email: 'jane@example.com',
+      standing: 'signed_up',
+      invitation: { create: { token: 'ended', label: 'Old form', lastDay, endedAt: new Date() } },
+    })
+    await createPerson({
+      email: 'joe@example.com',
+      standing: 'signed_up',
+      invitation: {
+        create: { token: 'over', label: 'Workshop', lastDay: new Date('2020-01-01') },
+      },
+    })
+
+    expect(await sendWelcome('jane@example.com')).toBe('sent')
+    expect(await sendWelcome('joe@example.com')).toBe('sent')
+
+    expect(outbox).toHaveLength(2)
+    for (const email of outbox) {
+      expect(email.subject).toBe('Welcome to People for a Pause!')
+      expect(email.text).toContain('Apply to join the volunteer hub')
+      expect(email.text).not.toContain('Open your profile')
+      expect(email.text).not.toContain('next=')
+    }
+    expect(await prisma.signInLink.count({ where: { directLinkId: { not: null } } })).toBe(0)
   })
 
   it('greets nobody by a name that does not look like one', async () => {
