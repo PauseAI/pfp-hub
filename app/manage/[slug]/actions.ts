@@ -32,11 +32,13 @@ import {
   setManager,
   undoDecision,
 } from '@/data/memberships'
+import { getPerson, type Person } from '@/data/people'
 import { endProject, reopenProject, requestListing } from '@/data/projects'
 import { discordOfGroup } from '@/data/discord'
 import { notifyApplicant } from '@/lib/applications'
 import { dropGroupRoleLogged, syncGroupLogged, syncRolesLogged } from '@/lib/discord'
-import { emailNearby, tellAdminsOfRequest, tellOfAdding } from '@/lib/hub'
+import type { Part } from '@/emails/hub'
+import { emailNearby, tellAdminsOfRequest, tellOfAdding, tellOfPart } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
 import { isTeam } from '@/lib/kinds'
 import {
@@ -279,8 +281,8 @@ export async function openRole(roleId: string, formData: FormData): Promise<void
 
 /**
  * Save, of a role's form (rule 53): back to Manage's roles, where the next one is added, or,
- * of a role whose form Edit on its page opened (`from`), to that page. Giving a role emails
- * nobody, and changes no Discord role.
+ * of a role whose form Edit on its page opened (`from`), to that page. Whoever it was given to
+ * anew is emailed after the response (`tellOfParts`), but its user; it changes no Discord role.
  */
 export async function saveRole(formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -291,11 +293,44 @@ export async function saveRole(formData: FormData): Promise<void> {
   const why: string[] = []
   const role = readRole(formData, why)
   if (!role) return sendBack(person, formData, why)
-  const saved = roleId ? await updateRole(person, roleId, changed(role, formData)) : null
+  const change = roleId ? changed(role, formData) : role
+  const saved = roleId ? await updateRole(person, roleId, change) : null
+  // A role of the same name there already: the same Save sent twice, which adds nothing.
+  const again = !roleId && group.roles.some(({ name }) => name === role.name)
   const added = !roleId && (await addRole(person, group.id, role))
   if (!saved && !added) return sendBack(person, formData, [roleNotSaved(group, roleId)])
+  const held = group.roles.find(({ id }) => id === roleId)?.holders
+  const given = again ? [] : (change.holders ?? []).filter((id) => !held?.includes(id))
+  if (given.length > 0) {
+    const now = roleId ? null : await getManaged(person, { id: group.id })
+    const made = now?.roles.find((one) => !group.roles.some((old) => old.id === one.id))
+    const path = roleId || made ? rolePath(group, roleId || made!.id) : groupPath(group)
+    tellOfParts(person, group, given, { kind: 'role', role: role.name }, path)
+  }
   revalidatePath('/', 'layout')
   redirect(saved && fromPage ? rolePath(saved, roleId) : `${managePath(saved ?? group)}#roles`)
+}
+
+/**
+ * Emails, after the response, each of these people whom the person made the group's lead or one
+ * of its managers, or gave one of its roles, but the person themselves (`tellOfPart`; the
+ * vault's item "map the hub's triggers and notifications as a flowchart", Decided changes, 2).
+ */
+function tellOfParts(
+  person: Person,
+  group: { kind: ManagedGroup['kind']; name: string },
+  userIds: string[],
+  part: Part,
+  path: string,
+): void {
+  const told = userIds.filter((id) => id !== person.id)
+  if (told.length === 0) return
+  after(async () => {
+    for (const id of told) {
+      const one = await getPerson(id)
+      if (one) await tellOfPart(one, group, part, path, person)
+    }
+  })
 }
 
 /**
@@ -354,7 +389,8 @@ export async function addToGroup(userId: string, formData: FormData): Promise<vo
  * "Make … lead", below "Make lead" beside a member, for admins (rules 11, 48; since 2026-11-29):
  * they lead the group from then on, and the one before stays a member; a local circle
  * becomes a local group with that, which is emailed to the members near it (rule 64),
- * and the page then says to how many. Their Discord roles follow, which an invitation may change.
+ * and the page then says to how many. Their Discord roles follow, which an invitation may change,
+ * and they are emailed that they lead it, unless they made themselves its lead (`tellOfParts`).
  */
 export async function makeLead(userId: string, formData: FormData): Promise<void> {
   const saved = await save(formData)
@@ -364,6 +400,9 @@ export async function makeLead(userId: string, formData: FormData): Promise<void
   let emailed = 0
   if (await setLead(person, groupId, member)) {
     after(() => syncRolesLogged(member))
+    // As it is now: a local circle made a local group has its name and its kind.
+    const led = await getManaged(person, { id: groupId })
+    if (led) tellOfParts(person, led, [member], { kind: 'lead' }, groupPath(led))
     emailed = await emailNearby(person, groupId)
   }
   revalidatePath('/', 'layout')
@@ -381,16 +420,21 @@ export async function makeMember(userId: string, formData: FormData): Promise<vo
 
 /**
  * "Make manager" (`made`) and "Remove as manager", beside a project's member (rule 29; the
- * vault's project ",get protest project template live on the hub", Spec 20). Whoever took it
- * back from themselves, and manages the project no more, goes on to its page.
+ * vault's project ",get protest project template live on the hub", Spec 20). Whoever was made
+ * one is emailed (`tellOfParts`). Whoever took it back from themselves, and manages the
+ * project no more, goes on to its page.
  */
 async function manager(userId: string, formData: FormData, made: boolean): Promise<never> {
   const saved = await save(formData)
   const person = await requireInHub()
   const groupId = oneLine(formData.get('group'))
-  await setManager(person, groupId, oneLine(userId), made)
+  const member = oneLine(userId)
+  const set = await setManager(person, groupId, member, made)
   revalidatePath('/', 'layout')
   const still = await getManaged(person, { id: groupId })
+  if (set && made && still) {
+    tellOfParts(person, still, [member], { kind: 'manager' }, groupPath(still))
+  }
   redirect(still?.manages ? `${managePath(saved)}#members` : groupPath(saved))
 }
 

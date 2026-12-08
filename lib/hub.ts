@@ -9,6 +9,8 @@ import { claimNearbyEmails, type NearbyEmails, type NewGroup } from '@/data/team
 import {
   AddedEmail,
   addedSubject,
+  GivenPartEmail,
+  givenPartSubject,
   HubAcceptedEmail,
   hubAcceptedSubject,
   HubRejectedEmail,
@@ -31,6 +33,7 @@ import {
   noLocalGroupSubject,
   NotListedEmail,
   notListedSubject,
+  type Part,
   TeamProjectEmail,
   teamProjectSubject,
 } from '@/emails/hub'
@@ -121,6 +124,43 @@ export async function tellOfAdding({ email, name, group }: Adding, adder: Person
     })
   } catch (error) {
     console.error('[hub] the email to whoever was added could not be sent', error)
+  }
+}
+
+/**
+ * Tells whoever somebody made the lead of a team or a project (rules 11, 48), one of a
+ * project's managers (29) or a holder of a team's role (53) that they are (the vault's item
+ * "map the hub's triggers and notifications as a flowchart", Decided changes, 2; since
+ * 2026-12-08), as `tellOfAdding` tells of being added: greets them, names who did it, by the
+ * first name alone (`greetingNameOf`), and the way to the page, `path`: the role's, else the
+ * group's. Nobody else hears of it; the caller tells nobody of what they did to themselves.
+ */
+export async function tellOfPart(
+  { email, name }: { email: string; name: string },
+  group: { kind: Adding['group']['kind']; name: string },
+  part: Part,
+  path: string,
+  giver: Person,
+): Promise<void> {
+  const by = greetingNameOf(giver.name)
+  const groupName = emailName(group.name)
+  const given = part.kind === 'role' ? { ...part, role: emailName(part.role) } : part
+  try {
+    await sendEmail({
+      kind: 'given-part',
+      to: email,
+      subject: givenPartSubject(groupName, by, group.kind, given),
+      body: GivenPartEmail({
+        group: groupName,
+        url: `${env.BETTER_AUTH_URL}${path}`,
+        by,
+        name: greetingNameOf(name),
+        kind: group.kind,
+        part: given,
+      }),
+    })
+  } catch (error) {
+    console.error('[hub] the email to whoever was given a part could not be sent', error)
   }
 }
 

@@ -68,7 +68,8 @@ import type { Person } from './people'
  *     circle, which nobody is in yet (since 2026-11-30; before, the admin led it).
  *     Later they make one of its members its lead, and the one before stays a member (since
  *     2026-11-29; before, they named whoever had signed up, by their email); not in a template,
- *     which nobody is in (30). A quest nobody joins (7) is there for everyone it enrolls:
+ *     which nobody is in (30). The new lead is emailed that they lead it, unless they made
+ *     themselves its lead (since 2026-12-08). A quest nobody joins (7) is there for everyone it enrolls:
  *     nobody adds it, hides it or takes it out.
  * 12. Anyone signed in applies to what is joined by application (a project, a national team, a
  *     vacancy), with a text or with their answers to its questions: not to one they lead, are
@@ -183,7 +184,8 @@ import type { Person } from './people'
  *     it and by its managers, besides admins: where 4, 10, 13 and 19 say "the lead of a group",
  *     read for a project "whoever manages it". Whoever manages a project makes a member of it
  *     a manager, but in a template, which nobody is in (30), and takes that back; a manager
- *     manages it while they are a member (since 2026-11-28). What admins alone set stays
+ *     manages it while they are a member (since 2026-11-28), and is emailed that they were
+ *     made one, unless they made themselves one (since 2026-12-08). What admins alone set stays
  *     theirs (11, 47). A new application to it is told to the first there is whom a human let
  *     in (`vetted`): its lead, its creator, its team's lead, else the admins. A creator who was
  *     taken out of the hub hears of none.
@@ -362,7 +364,8 @@ import type { Person } from './people'
  *     Whoever manages the team (39: its lead and admins; of a local community admins alone,
  *     whose members edit none of it) adds a role, changes its name, its text and who holds
  *     it, and removes it, and gives it to members of the team alone. A role gives no rights,
- *     in the hub or on Discord, and giving or taking one emails nobody. Whatever ends a
+ *     in the hub or on Discord. Whoever is given one is emailed (since 2026-12-08; before,
+ *     nobody), unless they gave it to themselves; taking one emails nobody. Whatever ends a
  *     membership (13, 19, 20, 21, 27) ends that person's roles in the team (38): the role
  *     stays, open if nobody else holds it. A team's roles go with it (11).
  *

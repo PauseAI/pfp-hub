@@ -255,6 +255,61 @@ export function AddedEmail({
   )
 }
 
+/**
+ * A part somebody was given in a team or a project (the vault's item "map the hub's triggers
+ * and notifications as a flowchart", Decided changes, 2): its lead (rules 11, 48), one of a
+ * project's managers (29), or a role of a team (53), by its name.
+ */
+export type Part = { kind: 'lead' } | { kind: 'manager' } | { kind: 'role'; role: string }
+
+const partLine = (group: string, by: string | null, kind: GroupKind, part: Part) => {
+  const what = addedTo(kind).what
+  const who = by ?? 'We'
+  if (part.kind === 'role')
+    return `${who} gave you the role “${part.role}” in the ${what} “${group}”`
+  return part.kind === 'lead'
+    ? `${who} made you the lead of the ${what} “${group}”`
+    : `${who} made you a manager of the ${what} “${group}”`
+}
+
+export const givenPartSubject = (group: string, by: string | null, kind: GroupKind, part: Part) =>
+  `P4P Hub: ${partLine(group, by, kind, part)}`
+
+/**
+ * To whoever somebody made a lead or a manager, or gave a role (the vault's item "map the hub's
+ * triggers and notifications as a flowchart", Decided changes, 2: "an email at once, like being
+ * added"), as `AddedEmail` is: a greeting by `name` (`greetingNameOf`; "Hi," where that is
+ * null), who did it, `by` (null: "We"), what it lets them do, and the way to the page, `url`:
+ * of a role the role's, else the team's or the project's. Its preview is its first sentence.
+ */
+export function GivenPartEmail({
+  group,
+  url,
+  by,
+  name,
+  kind,
+  part,
+}: Of & { by: string | null; name: string | null; kind: GroupKind; part: Part }) {
+  const given = `${partLine(group, by, kind, part)} in our volunteer hub.`
+  return (
+    <EmailLayout preview={given} header={false}>
+      <Paragraph>{name ? `Hi ${name},` : 'Hi,'}</Paragraph>
+      <Paragraph>{given} Thanks for taking it on!</Paragraph>
+      <Paragraph>
+        {part.kind === 'role'
+          ? 'Here is the role, with who else holds it:'
+          : part.kind === 'lead'
+            ? 'As its lead you manage it from its page:'
+            : 'You now manage it from its page, as its creator does:'}
+      </Paragraph>
+      <ActionButton href={url}>
+        {part.kind === 'role' ? 'Open the role' : `Open ${group}`}
+      </ActionButton>
+      <Paragraph>The People for a Pause team</Paragraph>
+    </EmailLayout>
+  )
+}
+
 export const newLocalGroupSubject = (group: string) => `New local circle: ${group}`
 
 /**
