@@ -4,6 +4,7 @@ import { findSignInLink } from '@/data/sign-in-links'
 import { createPerson } from '@/test/factories'
 import { outbox } from '@/test/outbox'
 import { auth } from './auth'
+import { pageAfterSignIn } from './links'
 import { admitSignInRequest, createSignInUrl, deliverSignInLink, LINK_LIFETIME } from './sign-in'
 
 const MINUTE = 60 * 1000
@@ -423,6 +424,7 @@ describe('signing out', () => {
 
 describe('a sign-in link to an account that carries a direct link’s invitation (rule 25)', () => {
   const LAST_DAY = new Date('2099-01-01')
+  const PROFILE_PAGE = '/join/old-form?then=profile'
   const PROFILE_NEXT = 'next=%2Fjoin%2Fold-form%3Fthen%3Dprofile'
 
   /** The link of the old volunteer form, and Jane, who answered it: her account carries it. */
@@ -440,12 +442,24 @@ describe('a sign-in link to an account that carries a direct link’s invitation
     return { link, jane }
   }
 
-  // The plain text has the next button's label right after a link: `next` is matched as far as
-  // its own characters go.
+  // In the plain text a button's link ends its line (emails/layout.tsx, `TEXT_SELECTORS`): the
+  // next button's label is on the line below, not behind the page the link leads on to.
   const linkIn = (text: string) =>
-    /https:\/\/hub\.test\/sign-in\/link\?token=([\w-]{43})(&next=%2Fjoin%2F[\w-]+%3Fthen%3Dprofile)?/.exec(
+    /https:\/\/hub\.test\/sign-in\/link\?token=([\w-]{43})(&next=%2Fjoin%2F[\w-]+%3Fthen%3Dprofile)?$/m.exec(
       text,
     )
+
+  /**
+   * "Email me a new link", on the landing of a link that is used or has expired
+   * (app/sign-in/link): the sign-in page's form, with that link's address and the page it led
+   * on to. Returns what the landing said of the link.
+   */
+  async function askAgain(token: string, next: string) {
+    const landing = await findSignInLink(token, next)
+    const asked = admitSignInRequest(landing!.email, '203.0.113.1')
+    await deliverSignInLink(asked.deliverTo!, { next: pageAfterSignIn(next) })
+    return landing!.status
+  }
 
   it('is the welcome email worded for it, whose link lets them in and leads on to their profile', async () => {
     const { link, jane } = await invited()
@@ -507,6 +521,52 @@ describe('a sign-in link to an account that carries a direct link’s invitation
     ])
     expect(linkIn(outbox[1].text)?.[2]).toBeUndefined()
     expect((await prisma.signInLink.findMany({ orderBy: { createdAt: 'asc' } }))[1]).toMatchObject({
+      directLinkId: null,
+    })
+  })
+
+  it('is that email again from "Email me a new link" while they are outside, and a plain link to their profile once inside', async () => {
+    const { link, jane } = await invited()
+    await deliverSignInLink('jane@example.com')
+    const first = linkIn(outbox[0].text)!
+    // Unused for longer than it works.
+    await prisma.signInLink.updateMany({ data: { expiresAt: new Date(Date.now() - MINUTE) } })
+
+    expect(await askAgain(first[1], PROFILE_PAGE)).toBe('expired')
+
+    expect(outbox).toHaveLength(2)
+    expect(outbox[1]).toMatchObject({
+      to: 'jane@example.com',
+      subject: 'Welcome to People for a Pause!',
+    })
+    expect(outbox[1].text).toContain('Open your profile')
+    const second = linkIn(outbox[1].text)!
+    expect(second[1]).not.toBe(first[1])
+    // The page it leads on to, once: not the one that was asked for, wrapped in another.
+    expect(second[2]).toBe(`&${PROFILE_NEXT}`)
+    expect(await findSignInLink(second[1], PROFILE_PAGE)).toMatchObject({
+      status: 'valid',
+      applies: false,
+      directLinkId: link.id,
+    })
+    expect((await redeem(first[1])).signedIn).toBe(false)
+    expect((await redeem(second[1])).signedIn).toBe(true)
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: jane.id } })).toMatchObject({
+      standing: 'trial',
+      directLinkId: link.id,
+    })
+
+    // Used: the link she asks for there only signs in, and leads on to the same page, which
+    // sends whoever is in the hub to their profile's form (lib/links.ts, `thenAfterLink`).
+    expect(await askAgain(second[1], PROFILE_PAGE)).toBe('used')
+
+    expect(outbox).toHaveLength(3)
+    expect(outbox[2].subject).toBe('Your sign-in link for People for a Pause')
+    const third = linkIn(outbox[2].text)!
+    expect(third[2]).toBe(`&${PROFILE_NEXT}`)
+    expect(await findSignInLink(third[1], PROFILE_PAGE)).toMatchObject({
+      status: 'valid',
+      applies: false,
       directLinkId: null,
     })
   })

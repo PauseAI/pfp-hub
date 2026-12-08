@@ -1,6 +1,7 @@
 import { render } from '@react-email/components'
 import type { ReactElement } from 'react'
 import { Resend } from 'resend'
+import { TEXT_SELECTORS } from '@/emails/layout'
 import { alertOfRefusal } from './email-alerts'
 import { env } from './env'
 
@@ -198,7 +199,10 @@ export async function sendEmail(email: {
     ...(email.idempotencyKey && { idempotencyKey: email.idempotencyKey }),
     ...(email.headers && { headers: email.headers }),
     html: await render(email.body),
-    text: await render(email.body, { plainText: true }),
+    text: await render(email.body, {
+      plainText: true,
+      htmlToTextOptions: { selectors: TEXT_SELECTORS },
+    }),
   }
   try {
     await transport.send(outgoing)

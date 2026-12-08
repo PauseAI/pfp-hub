@@ -648,13 +648,23 @@ describe('a signup with an address the hub has', () => {
       data: { kind: 'hub', userId: rejected.id, status: 'rejected', decidedAt: new Date() },
     })
     await createPerson({ email: 'joe@example.com', standing: 'signed_up', welcomedAt: new Date() })
+    // The last day of the link whose invitation they carry has passed.
+    await createPerson({
+      email: 'late@example.com',
+      standing: 'signed_up',
+      welcomedAt: new Date(),
+      invitation: {
+        create: { token: 'over', label: 'Workshop', lastDay: new Date('2020-01-01') },
+      },
+    })
 
-    for (const email of ['jane', 'in', 'ann', 'rob', 'joe']) {
-      await join({ ...jane, email: `${email}@example.com` })
+    // Through Netlify, as the website's form sends them: a caller without it has five a day.
+    for (const email of ['jane', 'in', 'ann', 'rob', 'joe', 'late']) {
+      await join({ ...jane, email: `${email}@example.com` }, throughNetlify('203.0.113.7'))
     }
     await runLater()
 
-    expect(outbox).toHaveLength(5)
+    expect(outbox).toHaveLength(6)
     for (const email of outbox) expect(email.subject).toBe('Welcome back to People for a Pause')
     expect(await prisma.signInLink.count({ where: { directLinkId: { not: null } } })).toBe(0)
   })
