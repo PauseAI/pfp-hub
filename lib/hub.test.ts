@@ -194,40 +194,78 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
   })
 })
 
-describe('what whoever an admin adds to a team or a project hears (since 2026-11-29)', () => {
-  const team = { kind: 'national_team', name: 'Comms team', slug: 'comms' } as const
+describe('what whoever is added to a team or a project hears (since 2026-11-29; Simon’s text since 2026-12-08)', () => {
+  const project = { kind: 'collab', name: 'DC rally', slug: 'dc-rally' } as const
+  const circle = { kind: 'local_community', name: 'Asheville circle', slug: 'asheville' } as const
+  const added = (name: string, group: Parameters<typeof tellOfAdding>[0]['group']) => ({
+    email: 'felix@example.com',
+    name,
+    group,
+  })
 
-  it('is one email to them: who added them, by first name, the team, its page, and the way out', async () => {
-    const admin = await createPerson({ name: 'Felix Weber', isAdmin: true })
-    await tellOfAdding({ email: 'carmen@example.com', group: team }, admin)
-    expect(outbox.map(({ to, subject }) => [to, subject])).toEqual([
-      ['carmen@example.com', 'Felix added you to Comms team'],
+  it('greets them by first name, names who added them by theirs, the project, what its page shows and the way there', async () => {
+    const admin = await createPerson({ name: 'Matilda Brown', isAdmin: true })
+    await tellOfAdding(added('Felix Weber', project), admin)
+    expect(outbox.map(({ to, subject, kind }) => [to, subject, kind])).toEqual([
+      [
+        'felix@example.com',
+        'P4P Hub: Matilda added you to the project “DC rally”',
+        'added-to-project',
+      ],
     ])
     const [email] = outbox
-    expect(email.text).toContain('Felix added you to Comms team in the volunteer hub.')
-    expect(email.text).toContain('https://hub.test/teams/comms')
-    expect(email.text).toContain('If you’d rather not be in it, there’s “Leave team” at the foot')
-    // CLAUDE.md, rule 8: the first name alone.
-    expect(email.text + email.html).not.toContain('Weber')
-  })
-
-  it('says "We" for an admin whose name is no plain first name', async () => {
-    const admin = await createPerson({ name: 'https://spam.example', isAdmin: true })
-    await tellOfAdding({ email: 'carmen@example.com', group: team }, admin)
-    expect(outbox[0].subject).toBe('We added you to Comms team')
-    expect(outbox[0].text).toContain('We added you to Comms team in the volunteer hub.')
-  })
-
-  it('names a project’s page and its button to leave, since 2026-12-04', async () => {
-    const admin = await createPerson({ name: 'Matilda Brown', isAdmin: true })
-    const project = { kind: 'collab', name: 'DC rally', slug: 'dc-rally' } as const
-    await tellOfAdding({ email: 'carmen@example.com', group: project }, admin)
-    expect(outbox.map(({ to, subject, kind }) => [to, subject, kind])).toEqual([
-      ['carmen@example.com', 'Matilda added you to DC rally', 'added-to-project'],
+    expect(email.text.split('\n').filter(Boolean)).toEqual([
+      'Hi Felix,',
+      'Matilda added you to the project “DC rally” in our volunteer hub. Great to have you in it!',
+      'Check it out to see the tasks and who else is in the project:',
+      'Open DC rally https://hub.test/projects/dc-rally',
+      'The People for a Pause team',
     ])
-    expect(outbox[0].text).toContain('Matilda added you to DC rally in the volunteer hub.')
-    expect(outbox[0].text).toContain('https://hub.test/projects/dc-rally')
-    expect(outbox[0].text).toContain('there’s “Leave project” at the foot')
+    // Its preview is its first sentence; no bold "People for a Pause" above the greeting.
+    expect(email.html).toContain(
+      'data-skip-in-text="true">Matilda added you to the project “DC rally” in our volunteer hub.<div>',
+    )
+    expect(email.html).not.toContain('>People for a Pause<')
+    // CLAUDE.md, rule 8: the first names alone.
+    expect(email.text + email.html).not.toMatch(/Weber|Brown/)
+  })
+
+  it('names a team by its kind, as the pages do, and what its page shows: its projects', async () => {
+    const admin = await createPerson({ name: 'Matilda', isAdmin: true })
+    await tellOfAdding(added('Felix', circle), admin)
+    expect(outbox[0].subject).toBe(
+      'P4P Hub: Matilda added you to the local circle “Asheville circle”',
+    )
+    expect(outbox[0].kind).toBe('added-to-team')
+    expect(outbox[0].text).toContain(
+      'Matilda added you to the local circle “Asheville circle” in our volunteer hub.',
+    )
+    expect(outbox[0].text).toContain(
+      'Check it out to see the projects and who else is in the local circle:',
+    )
+    expect(outbox[0].text).toContain('https://hub.test/teams/asheville')
+    for (const [kind, what] of [
+      ['local_group', 'local group'],
+      ['national_team', 'national team'],
+    ] as const) {
+      await tellOfAdding(added('Felix', { ...circle, kind }), admin)
+      expect(outbox.at(-1)!.subject).toContain(`added you to the ${what} “Asheville circle”`)
+      expect(outbox.at(-1)!.text).toContain(`who else is in the ${what}:`)
+    }
+    // A quest has steps, not tasks.
+    await tellOfAdding(added('Felix', { ...project, kind: 'quest' }), admin)
+    expect(outbox.at(-1)!.text).toContain('to see the steps and who else is in the project:')
+  })
+
+  it('says "Hi," and "We" where a name is no plain first name', async () => {
+    const admin = await createPerson({ name: 'https://spam.example', isAdmin: true })
+    await tellOfAdding(added('evil.com', project), admin)
+    expect(outbox[0].subject).toBe('P4P Hub: We added you to the project “DC rally”')
+    expect(outbox[0].text.split('\n').filter(Boolean).slice(0, 2)).toEqual([
+      'Hi,',
+      'We added you to the project “DC rally” in our volunteer hub. Great to have you in it!',
+    ])
+    expect(outbox[0].text + outbox[0].html).not.toContain('evil.com')
   })
 })
 

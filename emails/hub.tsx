@@ -1,3 +1,5 @@
+import type { GroupKind } from '@/generated/prisma/client'
+import { hasSteps, isTeam, TEAM_KINDS, type TeamKind } from '@/lib/kinds'
 import { NEARBY_MILES } from '@/lib/links'
 import { ActionButton, AdminEmail, EmailLayout, Foot, Paragraph } from './layout'
 
@@ -10,9 +12,9 @@ import { ActionButton, AdminEmail, EmailLayout, Foot, Paragraph } from './layout
 // group (Spec 12, 20; since 2026-12-01, before a local group, forming or established). Their
 // texts are the core team's to change (Spec 20). Those to the admins name nobody and quote
 // nothing: they read it in the hub; the one on a new local circle names its creator, and
-// the one to whoever was added the admin, by the first name alone
-// (`greetingNameOf`; CLAUDE.md, rule 8). Those about a project or a team name it: its creator
-// typed that name.
+// the one to whoever was added greets them and names whoever added them, each by the first
+// name alone (`greetingNameOf`; CLAUDE.md, rule 8). Those about a project or a team name it:
+// its creator typed that name.
 
 export const NEW_REQUEST = {
   hub: {
@@ -207,28 +209,47 @@ export function NoLocalGroupEmail({ group, url }: Of) {
   )
 }
 
-export const addedSubject = (group: string, by: string | null) =>
-  `${by ?? 'We'} added you to ${group}`
+/**
+ * What one is added to, as the pages name its kind (lib/kinds.ts): a project, or a team as a
+ * local circle, a local group or a national team; and what its page shows besides who else is
+ * in it: a collab's tasks, a quest's steps, a team's projects.
+ */
+function addedTo(kind: GroupKind): { what: string; shows: string } {
+  if (isTeam(kind)) return { what: TEAM_KINDS[kind as TeamKind].toLowerCase(), shows: 'projects' }
+  return { what: 'project', shows: hasSteps(kind) ? 'steps' : 'tasks' }
+}
+
+const addedLine = (group: string, by: string | null, kind: GroupKind) =>
+  `${by ?? 'We'} added you to the ${addedTo(kind).what} “${group}”`
+
+export const addedSubject = (group: string, by: string | null, kind: GroupKind) =>
+  `P4P Hub: ${addedLine(group, by, kind)}`
 
 /**
- * To whoever an admin added to a team or a project in its Manage (rule 51; since 2026-11-29, of
- * a project since 2026-12-04): who added them, by `greetingNameOf` of the admin's name (null:
- * "We"), the way to its page, and that they leave it there, by the button's words there.
+ * To whoever somebody added to a team or a project in its Manage (rule 51; since 2026-11-29, of
+ * a project since 2026-12-04), in Simon's words of 2026-12-08 (the vault's item "decide whether
+ * to change the hub's added-to-a-project email"; the core team's to change): without the bold
+ * "People for a Pause" above it, a greeting by `name`, theirs by `greetingNameOf` ("Hi," where
+ * that is null), who added them, `by`, the adder's by `greetingNameOf` (null: "We"), what the
+ * page shows, and the way to it. Its preview is its first sentence.
  */
 export function AddedEmail({
   group,
   url,
   by,
-  what,
-}: Of & { by: string | null; what: 'team' | 'project' }) {
-  const added = `${by ?? 'We'} added you to ${group} in the volunteer hub.`
+  name,
+  kind,
+}: Of & { by: string | null; name: string | null; kind: GroupKind }) {
+  const { what, shows } = addedTo(kind)
+  const added = `${addedLine(group, by, kind)} in our volunteer hub.`
   return (
-    <EmailLayout preview={added}>
-      <Paragraph>{added}</Paragraph>
-      <ActionButton href={url}>Open {group}</ActionButton>
+    <EmailLayout preview={added} header={false}>
+      <Paragraph>{name ? `Hi ${name},` : 'Hi,'}</Paragraph>
+      <Paragraph>{added} Great to have you in it!</Paragraph>
       <Paragraph>
-        If you’d rather not be in it, there’s “Leave {what}” at the foot of its page.
+        Check it out to see the {shows} and who else is in the {what}:
       </Paragraph>
+      <ActionButton href={url}>Open {group}</ActionButton>
       <Paragraph>The People for a Pause team</Paragraph>
     </EmailLayout>
   )
