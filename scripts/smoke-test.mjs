@@ -867,12 +867,12 @@ async function main() {
   )
   const team = await page('/teams/smoketown')
   check(
-    'its page has its kind and what a member gets: the team’s projects to add to, and the way to make it a local group',
+    'its page has its kind and what a member gets: the team’s projects to add to, and the way to make it a local group; they may start another (rule 42)',
     team.status === 200 &&
       team.html.includes('Local circle') &&
       team.html.includes('Create team project') &&
       team.html.includes('Apply to become a local group') &&
-      (await page('/teams/new')).status === 307,
+      (await page('/teams/new')).status === 200,
   )
   const oldTeam = await get('/g/smoketown', { cookie })
   check(
