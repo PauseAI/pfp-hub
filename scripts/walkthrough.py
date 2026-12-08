@@ -3355,9 +3355,9 @@ def emailing(browser, width, options, shots, errors, emails):
     expect(group.get_by_test_id("notify-select-rest")).to_have_value("never")
     dm = rows.filter(has=hannah.page.get_by_text("Priya R.", exact=True))
     expect(dm.get_by_test_id("notify-select-rest")).to_have_count(0)
-    # The last row: how often the hub's new projects come (rule 69), once a week by default.
-    expect(rows.get_by_test_id("notify-name").last).to_have_text("The whole hub")
-    expect(hannah.tid("notify-select-digest")).to_have_value("weekly")
+    # The last row: whether new local circles near her come (rule 69), yes by default.
+    expect(rows.get_by_test_id("notify-name").last).to_have_text("Local circles within 30 miles")
+    expect(hannah.tid("notify-select-circles")).to_have_value("on")
     group.get_by_test_id("notify-select-rest").select_option("daily")
     hannah.tid("notify-save").click()
     expect(hannah.tid("emails-saved")).to_have_text("Saved.")
@@ -3401,17 +3401,17 @@ def emailing(browser, width, options, shots, errors, emails):
     expect(out.tid("emails-saved")).to_have_text("Saved.")
     expect(projects).to_have_value("never")
     out.shot("signed-out-project-emails")
-    # And of the email of the hub's new projects to her (rule 69; since 2026-12-08): how often it comes.
-    out.goto(EMAIL_LINK["digest"])
-    expect(out.tid("notify-name")).to_have_text(["The whole hub"])
-    digest = out.tid("notify-select-digest")
-    expect(digest).to_have_value("weekly")
-    expect(digest.locator("option")).to_have_text(["Once a week (default)", "Once a month", "Never"])
-    digest.select_option("monthly")
+    # And of the email of new local circles near her (rule 69; since 2026-12-08): whether it comes.
+    out.goto(EMAIL_LINK["circles"])
+    expect(out.tid("notify-name")).to_have_text(["Local circles within 30 miles"])
+    circles = out.tid("notify-select-circles")
+    expect(circles).to_have_value("on")
+    expect(circles.locator("option")).to_have_text(["Email me (default)", "Never"])
+    circles.select_option("never")
     out.tid("notify-save").click()
     expect(out.tid("emails-saved")).to_have_text("Saved.")
-    expect(digest).to_have_value("monthly")
-    out.shot("signed-out-digest-emails")
+    expect(circles).to_have_value("never")
+    out.shot("signed-out-circle-emails")
     out.close()
     # What an admin's page says once a click made a local group established and emailed the members near it.
     renee = Walk(browser, width, options, shots, errors)
@@ -5883,7 +5883,7 @@ def run(browser, width, options):
     EMAIL_LINK["hannah"] = seeded["emailLink"]
     EMAIL_LINK["groups"] = seeded["groupsLink"]
     EMAIL_LINK["projects"] = seeded["projectsLink"]
-    EMAIL_LINK["digest"] = seeded["digestLink"]
+    EMAIL_LINK["circles"] = seeded["circlesLink"]
     NAMED[:] = seeded["people"]
     unknown = set(PAGES) - {"*"} - {person["state"] for person in cast}
     assert not unknown, f"PAGES names states the seed has not: {unknown}"
