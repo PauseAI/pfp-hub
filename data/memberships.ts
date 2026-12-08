@@ -2,6 +2,7 @@ import { Prisma, type GroupKind } from '@/generated/prisma/client'
 import { isProject, isTeam, PROJECTS } from '@/lib/kinds'
 import { START_A_GROUP_SLUG } from '@/lib/links'
 import { personMiles, placeOf, pointOfZip } from '@/lib/zip'
+import { noteLeft } from './messages'
 import { listReviewerEmails, type Person } from './people'
 import { prisma } from './prisma'
 import { byName, namesFor } from './profiles'
@@ -760,11 +761,12 @@ function leftBy(userId: string): Prisma.GroupWhereInput {
 /**
  * Rule 21: the person withdraws their application that waits (`pending`), to a project, a
  * team or a vacancy, or leaves a project or a team they are a member of (`member`), unless
- * they lead it. Their membership is gone, as if there
- * had been none, with what they wrote: they may apply, or join, again, a member's open tasks
- * are open again (rule 38), and their Discord role ends (the caller's `syncRolesLogged`). Nobody is emailed. Returns the group; null,
- * changing nothing, for anything else: also for an application decided in the meantime, and
- * for a lead named in the meantime.
+ * they lead it. Their membership is gone, as if there had been none, with what they wrote:
+ * they may apply, or join, again, a member's open tasks are open again (rule 38), and their
+ * Discord role ends (the caller's `syncRolesLogged`). Nobody is emailed: that a member left is
+ * a line in the group's channel, and in those of the team's projects they were in, for each
+ * one's lead (messaging's `noteLeft`). Returns the group; null, changing nothing, for anything
+ * else: also for an application decided in the meantime, and for a lead named in the meantime.
  */
 export async function leave(
   person: Person,
@@ -777,7 +779,9 @@ export async function leave(
     select: { id: true, kind: true, slug: true },
   })
   if (!group) return null
-  return prisma.$transaction(async (tx) => {
+  // What a member left: the group, and of a team the projects of it they were in (rule 38).
+  let gone: string[] = []
+  const left = await prisma.$transaction(async (tx) => {
     const { count } = await tx.membership.deleteMany({
       where: {
         userId: person.id,
@@ -787,8 +791,18 @@ export async function leave(
       },
     })
     if (count === 0) return null
-    // A member's open tasks are open again (rule 38).
-    if (status === 'member') await ending(tx, person.id, group.id)
+    if (status === 'member') {
+      const projects = await tx.membership.findMany({
+        where: { userId: person.id, status: 'member', group: { teamId: group.id } },
+        select: { groupId: true },
+      })
+      gone = [group.id, ...projects.map(({ groupId }) => groupId)]
+      // A member's open tasks are open again (rule 38).
+      await ending(tx, person.id, group.id)
+    }
     return { kind: group.kind, slug: group.slug }
   })
+  // The hub's line that they left, in each channel, for its lead (messaging's `noteLeft`).
+  for (const groupId of gone) await noteLeft(person, groupId)
+  return left
 }

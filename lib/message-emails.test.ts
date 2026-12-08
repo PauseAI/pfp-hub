@@ -16,6 +16,7 @@ import {
 } from '@/data/messages'
 import type { Person } from '@/data/people'
 import { prisma } from '@/data/prisma'
+import { takeTask } from '@/data/projects'
 import { createGroup, createMembership, createPerson, secondsAgo } from '@/test/factories'
 import { dayAfter, momentIn } from './days'
 import { EmailError, setEmailTransport, type OutgoingEmail } from './email'
@@ -645,6 +646,25 @@ describe('the hub’s line of a task past its day (Spec 11)', () => {
       expect(to(person)).toHaveLength(1)
       expect(to(person)[0].html).toContain('and Mia Member have it.')
     }
+  })
+})
+
+describe('what reaches a group’s lead (the vault’s item "map the hub’s triggers and notifications as a flowchart", Decided changes, 4)', () => {
+  it('emails whom a project’s applications go to every line of its channel in the morning, as it reads to them', async () => {
+    // Movie night has no lead: Cora, its creator, is told its applications, and its lines.
+    const room = { title: 'Book a room', body: '', people: [member.id] }
+    expect(await addTask(lead, project.id, room)).toBe(true)
+    expect(await addTask(lead, project.id, { title: 'Bring snacks', body: '' })).toBe(true)
+    const snacks = await prisma.task.findFirstOrThrow({ where: { title: 'Bring snacks' } })
+    expect(await takeTask(member, snacks.id)).not.toBeNull()
+    expect(await leave(member, 'movie-night', 'member')).not.toBeNull()
+    // "Everything else": nothing within 10 minutes, all of it in the morning's.
+    await runMessaging(later(1))
+    await runMessaging(later(60 * 26))
+    expect(to(creator).map(({ subject }) => subject)).toEqual(['Unread in Movie night'])
+    expect(words(to(creator)[0])).toContain(
+      'Laura Lead gave Book a room to Mia M. Mia M. claimed Bring snacks. Mia M. left.',
+    )
   })
 })
 

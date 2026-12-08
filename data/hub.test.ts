@@ -113,6 +113,7 @@ import {
   listWatched,
   markRead,
   noteDone,
+  noteLeft,
   noteTask,
   react,
   readEmail,
@@ -528,6 +529,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     noteDone: (person) => noteDone(person, ownTaskId),
     // And another line of it, which tells the other person.
     noteTask: (person, other) => noteTask(person, ownTaskId, 'given', [other.id]),
+    // And the line that they left the group.
+    noteLeft: (person) => noteLeft(person, group.id),
     // What is done to a message (rule 58): their own in their DM, which they would edit and
     // delete, and the member's in the channel of the group they lead, which they would react to.
     editMessage: async (person) => {

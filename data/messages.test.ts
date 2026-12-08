@@ -53,6 +53,7 @@ import {
   NEWEST,
   noteDone,
   noteDueSoon,
+  noteLeft,
   noteOverdue,
   noteTask,
   noteSwitch,
@@ -491,7 +492,9 @@ describe('rule 56: a team and a project have a channel, for whoever is in it or 
     expect(await countUnread(creator)).toBe(0)
     expect((await listConversations(creator))?.threads).toEqual([])
     expect(await deleteMessage(creator, theirs.id)).toBe(true)
-    expect(await texts(stranger, circle.id)).toEqual(['Hello Boston'])
+    // With the hub's line that they left (the vault's item "map the hub's triggers and
+    // notifications as a flowchart", Decided changes, 4).
+    expect(await texts(stranger, circle.id)).toEqual(['Hello Boston', ''])
     // Nobody but its people is emailed of it.
     await claimEmails(new Date(Date.now() + 2 * 86_400_000))
     expect(
@@ -521,9 +524,11 @@ describe('rule 56: a team and a project have a channel, for whoever is in it or 
       expect(await texts(person, project.id), person.name).toBeNull()
     }
     expect(names(await channelsOf(member))).toEqual(['Calls'])
+    // That the member left is the hub's line, for the lead; of the manager removed, none.
     expect((await getChannel(lead, team.id))?.messages).toMatchObject([
       { text: 'I was here', author: { name: 'Member', inHub: true } },
       { text: 'So was I', author: { name: 'Manager', inHub: true } },
+      { text: '', author: null, line: { kind: 'left', about: { name: 'Member' }, forMe: true } },
     ])
     expect((await getChannel(lead, team.id))?.people).toBe(2)
   })
@@ -692,6 +697,7 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
       getThread: (person, id) => getThread(person, team.id, id),
       noteDone: (person, id) => noteDone(person, id),
       noteTask: (person, id) => noteTask(person, id, 'given', [id]),
+      noteLeft: (person, id) => noteLeft(person, id),
       editMessage: (person, id) => editMessage(person, id, 'Mine'),
       deleteMessage: (person, id) => deleteMessage(person, id),
       react: (person, id) => react(person, id, '👍', true),
@@ -1731,9 +1737,10 @@ describe('threads (the prototype’s Spec 7)', () => {
       await sendMessage(creator, project.id, 'A fourth', undefined, { thread: asked.id }),
     ).toBe('sent')
     expect(heard.sort()).toEqual(['channel', 'lead', 'manager', 'member'])
-    heard.length = 0
     expect(await leave(member, team.slug, 'member')).not.toBeNull()
     expect(await takeOut(admin, manager.id)).toBe(true)
+    // (That the member left is a line in the channel, which its page heard of.)
+    heard.length = 0
     expect(await sendMessage(creator, project.id, 'A fifth', undefined, { thread: asked.id })).toBe(
       'sent',
     )
@@ -1995,6 +2002,8 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
   })
 
   it('tells a task’s people what is done to it, in its thread where it has one, and nobody else (the vault’s item "map the hub’s triggers and notifications as a flowchart", Decided changes, 1)', async () => {
+    // Of a project whose lead is none of its people (`LEAD`: its team's, who is not in it).
+    await prisma.group.update({ where: { id: project.id }, data: { creatorId: null } })
     const task = { title: 'Book a room', body: '', people: [member.id], several: true }
     expect(await addTask(manager, project.id, task)).toBe(true)
     const { id } = await prisma.task.findFirstOrThrow({ where: { title: 'Book a room' } })
@@ -2060,6 +2069,84 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
     vi.stubEnv('MESSAGING', 'off')
     expect(await updateTask(manager, snacks.id, { due: '2026-12-21' })).not.toBeNull()
     expect(await prisma.message.count({ where: { line: { not: null } } })).toBe(7)
+  })
+
+  it('tells a group’s lead, whom its applications go to, every line of its channel but what they did, on "Everything else" (the vault’s item "map the hub’s triggers and notifications as a flowchart", Decided changes, 4)', async () => {
+    await noteSwitch()
+    // The local group's lead; of Movie night, which has none, its creator. That somebody joined
+    // counts for them alone.
+    await createMembership(stranger.id, team.id, 'member')
+    await createMembership(stranger.id, project.id, 'member')
+    expect(await unread(lead)).toMatchObject({ Asheville: 1 })
+    expect(await unread(creator)).toMatchObject({ Asheville: 0, 'Movie night': 1 })
+    expect(await unread(manager)).toMatchObject({ Asheville: 0, 'Movie night': 0 })
+    // What is done to a task: a claim and a give-back that tell nobody else are written for
+    // them, but their own; whoever is not the lead counts what mentions them alone.
+    const room = { title: 'Book a room', body: '', people: [member.id] }
+    expect(await addTask(manager, project.id, room)).toBe(true)
+    expect(await addTask(manager, project.id, { title: 'Bring snacks', body: '' })).toBe(true)
+    const snacks = await prisma.task.findFirstOrThrow({ where: { title: 'Bring snacks' } })
+    expect(await takeTask(member, snacks.id)).not.toBeNull()
+    expect(await giveTaskBack(member, snacks.id)).not.toBeNull()
+    expect(await takeTask(creator, snacks.id)).not.toBeNull()
+    const lines = async (person: Person) =>
+      (await getChannel(person, project.id))!.messages.map(({ line }) =>
+        line ? `${line.kind} ${line.forMe}` : null,
+      )
+    expect(await lines(creator)).toEqual([
+      'joined true',
+      'given true',
+      'claimed true',
+      'given_back true',
+    ])
+    expect(await lines(manager)).toEqual([
+      'joined false',
+      'given false',
+      'claimed false',
+      'given_back false',
+    ])
+    expect(await unread(creator)).toMatchObject({ 'Movie night': 4 })
+    expect(await unread(member)).toMatchObject({ 'Movie night': 1 })
+    expect(await unread(manager)).toMatchObject({ 'Movie night': 0 })
+    // Whoever leaves of their own accord is a line, in the team's channel and in that of its
+    // project they left with it; whoever is removed, none.
+    expect(await leave(stranger, team.slug, 'member')).not.toBeNull()
+    expect(await removeMember(lead, team.id, manager.id)).toBe(true)
+    const left = await prisma.message.findMany({
+      where: { line: 'left' },
+      select: { person: { select: { name: true } }, conversation: { select: { groupId: true } } },
+    })
+    expect(left.map(({ person, conversation }) => [person?.name, conversation.groupId])).toEqual(
+      expect.arrayContaining([
+        ['Stranger', team.id],
+        ['Stranger', project.id],
+      ]),
+    )
+    expect(left).toHaveLength(2)
+    expect(await unread(lead)).toMatchObject({ Asheville: 2 })
+    expect(await unread(creator)).toMatchObject({ Asheville: 0, 'Movie night': 5 })
+    expect(await unread(member)).toMatchObject({ Asheville: 0, 'Movie night': 1 })
+    // Their emails: none soon, by default, but the morning's, with every line.
+    await claimEmails(new Date(Date.now() + 10 * 60_000))
+    expect(
+      await prisma.messageEmail.count({ where: { userId: { in: [lead.id, creator.id] } } }),
+    ).toBe(0)
+    await claimEmails(new Date(Date.now() + 2 * 86_400_000))
+    const said = async (person: Person) => {
+      const email = await prisma.messageEmail.findFirstOrThrow({ where: { userId: person.id } })
+      return (await readEmail(person, email.id))!.messages.map(({ line }) => line)
+    }
+    expect(await said(lead)).toEqual([
+      { kind: 'joined', who: 'Stranger' },
+      { kind: 'left', who: 'Stranger' },
+    ])
+    expect(await said(creator)).toEqual([
+      { kind: 'joined', who: 'Stranger' },
+      { kind: 'given', who: 'Manager', task: 'Book a room', people: ['Member'] },
+      { kind: 'claimed', who: 'Member', task: 'Bring snacks', people: [] },
+      { kind: 'given_back', who: 'Member', task: 'Bring snacks', people: [] },
+      { kind: 'left', who: 'Stranger' },
+    ])
   })
 })
 
