@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { addTask } from '@/data/manage'
 import { leave } from '@/data/memberships'
 import {
   claimEmails,
   deleteMessage,
   editMessage,
+  noteDueSoon,
   noteOverdue,
   readEmail,
   sendDm,
@@ -643,6 +645,69 @@ describe('the hub’s line of a task past its day (Spec 11)', () => {
       expect(to(person)).toHaveLength(1)
       expect(to(person)[0].html).toContain('and Mia Member have it.')
     }
+  })
+})
+
+describe('what reaches a task’s people (the vault’s item "map the hub’s triggers and notifications as a flowchart", Decided changes, 1)', () => {
+  it('emails whom a task is given to, and what is written in its discussion, within 10 minutes, as a reply', async () => {
+    await createMembership(other.id, project.id, 'member', null, secondsAgo(3600))
+    const task = { title: 'Book a room', body: '', people: [member.id] }
+    expect(await addTask(creator, project.id, task)).toBe(true)
+    const { id } = await prisma.task.findFirstOrThrow({ where: { title: 'Book a room' } })
+    await runMessaging(later(11))
+    expect(to(member).map(({ subject }) => subject)).toEqual([
+      'Cora C. gave you Book a room in Movie night',
+    ])
+    expect(await sendMessage(creator, project.id, 'Which room?', undefined, { task: id })).toBe(
+      'sent',
+    )
+    await runMessaging(later(30))
+    expect(to(member).map(({ subject }) => subject)).toEqual([
+      'Cora C. gave you Book a room in Movie night',
+      'Cora C. wrote in Movie night',
+    ])
+    // Whoever does not have it gets it in the morning's email, as before.
+    expect(to(other)).toEqual([])
+  })
+
+  it('writes the line that a task is due the next day once, from 8 in the morning by the clock of whoever has it until the day begins, and emails them', async () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(
+      new Date(),
+    )
+    const day = dayAfter(today)
+    await prisma.task.create({
+      data: {
+        groupId: project.id,
+        title: 'Book a room',
+        due: new Date(dayAfter(day)),
+        people: { create: { userId: member.id } },
+        position: 1,
+      },
+    })
+    // None of a task nobody has.
+    await prisma.task.create({
+      data: {
+        groupId: project.id,
+        title: 'Bring snacks',
+        due: new Date(dayAfter(day)),
+        position: 2,
+      },
+    })
+    const eight = momentIn(day, 8, 'America/New_York')
+    expect(await noteDueSoon(new Date(eight.getTime() - MINUTE))).toBe(0)
+    expect(await noteDueSoon(momentIn(dayAfter(day), 0, 'America/New_York'))).toBe(0)
+    expect(await noteDueSoon(eight)).toBe(1)
+    expect(await noteDueSoon(new Date(eight.getTime() + MINUTE))).toBe(0)
+    const line = await prisma.message.findFirstOrThrow({ where: { line: 'due_soon' } })
+    expect(line).toMatchObject({ threadId: null, text: 'Book a room', personId: null })
+    expect(await prisma.mention.findMany({ where: { messageId: line.id } })).toEqual([
+      { messageId: line.id, userId: member.id },
+    ])
+    await runMessaging(new Date(eight.getTime() + 10 * MINUTE))
+    expect(to(member).map(({ subject }) => subject)).toEqual([
+      'Book a room is due tomorrow in Movie night',
+    ])
+    expect(to(creator)).toEqual([])
   })
 })
 

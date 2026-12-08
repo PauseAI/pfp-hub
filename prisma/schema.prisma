@@ -965,12 +965,13 @@ model Message {
   /// The hub's own line (M 11), which nobody wrote.
   line            HubLine?
   /// Of the hub's line that a task's due day passed (`overdue`), that day: one line per task and
-  /// due day (M 11).
+  /// due day (M 11); so too of the line that it is due the next day (`due_soon`).
   day             DateTime?    @db.Date
-  /// Whom the hub's line names: who joined, who marked the task done. It goes with them (M 6).
-  /// The line that a task's due day passed names the task's people as mentions (`mentions`;
-  /// since 2026-12-04, before which it named its one person here, and the migration
-  /// `task_several` made that a mention too).
+  /// Whom the hub's line names: who joined, who marked the task done, who did what a line of a
+  /// task says (`noteTask`). It goes with them (M 6). The line that a task's due day passed names
+  /// the task's people as mentions (`mentions`; since 2026-12-04, before which it named its one
+  /// person here, and the migration `task_several` made that a mention too); the other lines of
+  /// a task mention whom they tell.
   personId        String?      @map("person_id")
   person          User?        @relation("LineAbout", fields: [personId], references: [id], onDelete: Cascade)
   /// When its author last changed its text (the prototype's Spec 10): "(edited)".
@@ -1004,11 +1005,25 @@ model Message {
 /// What the hub writes into a channel itself (M 11): that somebody who is in the hub became a
 /// member of its group (written by the database, the trigger `joined` of the migration
 /// `threads_and_lines`), that a task was marked done (data/messages.ts, `noteDone`), and that a
-/// task's due day passed while it was not done (`noteOverdue`), in the task's thread.
+/// task's due day passed while it was not done (`noteOverdue`), in the task's thread. Since
+/// 2026-12-08 (the vault's item "map the hub's triggers and notifications as a flowchart",
+/// Decided changes, 1) also, for whom it mentions alone, in the task's thread or alone in the
+/// channel where it has none (`noteTask`): that whoever manages the project gave the task to
+/// somebody (`given`) or took them off it (`taken_off`), that somebody claimed it beside its
+/// people (`claimed`) or gave it back (`given_back`), that its due date changed (`due_changed`)
+/// and that it was removed (`removed`); and the day before its due day, in its thread, that it
+/// is due (`due_soon`; `noteDueSoon`).
 enum HubLine {
   joined
   done
   overdue
+  given
+  taken_off
+  claimed
+  given_back
+  due_changed
+  removed
+  due_soon
 
   @@map("hub_line")
 }

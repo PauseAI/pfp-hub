@@ -1164,14 +1164,16 @@ function EarlierReplies({ href }: { href: string }) {
 
 /**
  * Whether a message counts as unread for the reader who has not read it (M 2.6, 12): one that
- * somebody else wrote, and the hub's line that somebody else marked a task done; not the line
- * that somebody joined, nor a message whose author has gone.
+ * somebody else wrote, the hub's line that somebody else marked a task done, and the other lines
+ * of a task where they mention the reader (data/messages.ts, `countsFor`); not the line that
+ * somebody joined, nor a message whose author has gone.
  */
 const counted = (message: ShownMessage, own: string) =>
   message.author
     ? message.author.id !== own
     : message.line?.kind === 'overdue' ||
-      (message.line?.kind === 'done' && message.line.about.id !== own)
+      (message.line?.kind === 'done' && message.line.about.id !== own) ||
+      (message.line !== null && 'forMe' in message.line && message.line.forMe)
 
 /**
  * Messages in the order written, with a line above each day, by the reader's clock, and the
@@ -1350,11 +1352,114 @@ function AuthorLine({
   )
 }
 
+/** Whom a line of the hub's mentions, as its words name them: "@Jane D., @Sam K. and @Ana M.". */
+function Mentioned({ people }: { people: string[] }) {
+  return people.map((one, index) => (
+    <Fragment key={index}>
+      {index === 0 ? '' : index === people.length - 1 ? ' and ' : ', '}
+      <span className={MENTION}>@{one}</span>
+    </Fragment>
+  ))
+}
+
+/**
+ * What a line of the hub's says (M 11), with its icon: of a task, by whom (`name`) and which
+ * (`task`), and whom it mentions; that a task is past its day or due the next day stands in its
+ * thread, under its name, and names it no more.
+ */
+function wordsOf(
+  line: NonNullable<ShownMessage['line']>,
+  name: ReactNode,
+  task: ReactNode,
+): [IconName, ReactNode] {
+  const people = 'people' in line ? <Mentioned people={line.people} /> : null
+  const has =
+    'people' in line && line.people.length > 0 ? (
+      <>
+        {' '}
+        {people} {line.people.length > 1 ? 'have' : 'has'} it.
+      </>
+    ) : null
+  switch (line.kind) {
+    case 'overdue':
+      return [
+        'clock',
+        <>
+          {dueLabel(line.day)} and still open.{has}
+        </>,
+      ]
+    case 'due_soon':
+      return [
+        'bell',
+        <>
+          Due tomorrow, {eventDayLabel(line.day)}.{has}
+        </>,
+      ]
+    case 'joined':
+      return [
+        'join',
+        <>
+          {name} joined{line.about.town ? ` from ${line.about.town}` : ''}.
+        </>,
+      ]
+    case 'done':
+      return [
+        'check',
+        <>
+          {name} marked {task} done.
+        </>,
+      ]
+    case 'given':
+      return [
+        'user',
+        <>
+          {name} gave {task} to {people}.
+        </>,
+      ]
+    case 'taken_off':
+      return [
+        'user',
+        <>
+          {name} took {people} off {task}.
+        </>,
+      ]
+    case 'claimed':
+      return [
+        'user',
+        <>
+          {name} also claimed {task}.
+        </>,
+      ]
+    case 'given_back':
+      return [
+        'left',
+        <>
+          {name} gave {task} back.
+        </>,
+      ]
+    case 'due_changed':
+      return [
+        'calendar',
+        <>
+          {name} changed the due date of {task}.
+        </>,
+      ]
+    case 'removed':
+      return [
+        'trash',
+        <>
+          {name} removed {task}.
+        </>,
+      ]
+  }
+}
+
 /**
  * What the hub wrote itself (M 11; the prototype's Spec 11, its HubLine): that somebody joined,
- * from their town, or marked a task done, which leads to the task's page while it is there, with
- * its hour; these take no reply (the prototype's Uncertain choice 29). And that a task's due day
- * passed while it was not done, naming who had it then (each as a mention), in its thread: where it begins the thread
+ * from their town, or marked a task done or did something else to it (`wordsOf`), which leads to
+ * the task's page while it is there, with its hour; these take no reply (the prototype's
+ * Uncertain choice 29). And that a task's due day passed while it was not done, or comes the next
+ * day, naming who had it then (each as a mention), in its thread: where it begins the thread
  * (`begins`), headed by the task as a task's discussion is, and in the channel with its replies
  * (`thread`, its thread's page), or "Reply" while it has none. Its id and moment are for the
  * browser, as a message's are (conversation.tsx).
@@ -1378,7 +1483,7 @@ function HubLineItem({
 }) {
   const { line, task, replies } = message
   if (!line) return null
-  const about = line.kind === 'overdue' ? null : line.about
+  const about = 'about' in line ? line.about : null
   const profile = about && profileOf(about, own, back)
   const name = profile ? (
     <Link href={profile} prefetch={false} className="font-bold hover:underline">
@@ -1395,38 +1500,7 @@ function HubLineItem({
     ) : (
       <span className="font-bold">{task?.title}</span>
     )
-  const [icon, words]: [IconName, ReactNode] =
-    line.kind === 'overdue'
-      ? [
-          'clock',
-          <>
-            {dueLabel(line.day)} and still open.
-            {line.people.length > 0 && (
-              <>
-                {line.people.map((one, index) => (
-                  <Fragment key={index}>
-                    {index === 0 ? ' ' : index === line.people.length - 1 ? ' and ' : ', '}
-                    <span className={MENTION}>@{one}</span>
-                  </Fragment>
-                ))}{' '}
-                {line.people.length > 1 ? 'have' : 'has'} it.
-              </>
-            )}
-          </>,
-        ]
-      : line.kind === 'joined'
-        ? [
-            'join',
-            <>
-              {name} joined{about?.town ? ` from ${about.town}` : ''}.
-            </>,
-          ]
-        : [
-            'check',
-            <>
-              {name} marked {taskName} done.
-            </>,
-          ]
+  const [icon, words] = wordsOf(line, name, taskName)
   return (
     <div
       className="flex items-start gap-3 px-4 py-2 text-[15px] text-muted sm:px-5"
@@ -1548,9 +1622,13 @@ function MessageItem({
   const task = onTask ? null : message.task
   const thread = places && !inThread ? places.thread(repliedTo?.id ?? message.id) : null
   if (message.line) {
-    // The line of a task past its day begins the task's thread where it had none (M 11): in the
-    // channel, where nothing else of a thread stands, and as a thread's pane's first.
-    const begins = message.line.kind === 'overdue' && (!inThread || first) && !onTask
+    // The line of a task past its day, or due the next day, begins the task's thread where it
+    // had none (M 11): in the channel, where nothing else of a thread stands, and as a thread's
+    // pane's first.
+    const begins =
+      (message.line.kind === 'overdue' || message.line.kind === 'due_soon') &&
+      (!inThread || first) &&
+      !onTask
     return (
       <HubLineItem
         message={message}

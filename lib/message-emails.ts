@@ -1,6 +1,7 @@
 import {
   claimEmails,
   dueEmails,
+  noteDueSoon,
   noteOverdue,
   readEmail,
   refuseEmail,
@@ -17,8 +18,8 @@ import { withNext } from './links'
 import { timeZoneOf } from './map'
 
 // Messaging's one loop (the vault's project ",implement messaging in the hub", Spec 26), which
-// instrumentation.ts runs every minute: it writes the hub's line of a task past its day (M 11),
-// claims the emails that are due (M 17.1, 17.2) and sends them, each once (M 17.4). Its state is
+// instrumentation.ts runs every minute: it writes the hub's lines of a task past its day (M 11)
+// and of one due the next day (`noteDueSoon`), claims the emails that are due (M 17.1, 17.2) and sends them, each once (M 17.4). Its state is
 // in the database (data/messages.ts), so that a deploy, a restart, a process that stops between
 // claiming an email and sending it and a second process lose and double nothing: a claim holds
 // the person's mark in a transaction, and a try holds its email for a while and goes under an
@@ -38,14 +39,18 @@ const LINK_LIFETIME = 7 * 24 * 60 * 60 * 1000
 export type Ran = { lines: number; claimed: number; sent: number; failed: number }
 
 /**
- * One run of the loop at `now`: the lines of tasks past their day, then the emails that are due,
- * claimed and sent. Each step that fails is logged and stops nothing after it; no message's text
- * goes into the log.
+ * One run of the loop at `now`: the lines of tasks past their day and due the next day, then the
+ * emails that are due, claimed and sent. Each step that fails is logged and stops nothing after
+ * it; no message's text goes into the log.
  */
 export async function runMessaging(now = new Date()): Promise<Ran> {
   const ran: Ran = { lines: 0, claimed: 0, sent: 0, failed: 0 }
   ran.lines = await noteOverdue(now).catch((error: unknown) => {
     console.error('[messages] the lines of tasks past their day failed', error)
+    return 0
+  })
+  ran.lines += await noteDueSoon(now).catch((error: unknown) => {
+    console.error('[messages] the lines of tasks due the next day failed', error)
     return 0
   })
   const from = env.MESSAGE_EMAILS_FROM

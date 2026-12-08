@@ -11,6 +11,7 @@ import { listFeedback } from './feedback'
 import { takeOut } from './hub'
 import {
   addGroup,
+  addTask,
   moveTask,
   removeGroup,
   removeTask,
@@ -51,7 +52,9 @@ import {
   markRead,
   NEWEST,
   noteDone,
+  noteDueSoon,
   noteOverdue,
+  noteTask,
   noteSwitch,
   react,
   readEmail,
@@ -66,7 +69,15 @@ import {
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { getProfile, listPeople } from './profiles'
-import { createProject, endProject, getProject, reopenProject, setTaskDone } from './projects'
+import {
+  createProject,
+  endProject,
+  getProject,
+  giveTaskBack,
+  reopenProject,
+  setTaskDone,
+  takeTask,
+} from './projects'
 import { hasMessaging } from './rules'
 import { createCommunity, getTeam } from './teams'
 
@@ -680,6 +691,7 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
       noteSwitch: () => noteSwitch(),
       getThread: (person, id) => getThread(person, team.id, id),
       noteDone: (person, id) => noteDone(person, id),
+      noteTask: (person, id) => noteTask(person, id, 'given', [id]),
       editMessage: (person, id) => editMessage(person, id, 'Mine'),
       deleteMessage: (person, id) => deleteMessage(person, id),
       react: (person, id) => react(person, id, '👍', true),
@@ -697,6 +709,7 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
       refuseEmail: async () => null,
       emailLinkKey: async () => null,
       noteOverdue: () => noteOverdue(),
+      noteDueSoon: () => noteDueSoon(),
       // What the hub's other pages show of messaging (rule 62): of a group, of a task, the tab's
       // count.
       groupMessaging: (person, id) => groupMessaging(person, id),
@@ -1955,7 +1968,7 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
     expect(
       lines.map(({ line, task }) => [
         line?.kind,
-        line?.kind === 'overdue' ? '' : line?.about.name,
+        line && 'about' in line ? line.about.name : '',
         task,
       ]),
     ).toEqual([
@@ -1979,6 +1992,74 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
     await updateTask(manager, other.id, { done: false })
     await updateTask(manager, other.id, { done: true })
     expect(await prisma.message.count({ where: { line: 'done' } })).toBe(2)
+  })
+
+  it('tells a task’s people what is done to it, in its thread where it has one, and nobody else (the vault’s item "map the hub’s triggers and notifications as a flowchart", Decided changes, 1)', async () => {
+    const task = { title: 'Book a room', body: '', people: [member.id], several: true }
+    expect(await addTask(manager, project.id, task)).toBe(true)
+    const { id } = await prisma.task.findFirstOrThrow({ where: { title: 'Book a room' } })
+    // Given as it is added: with no thread yet, the line stands alone in the channel, and counts
+    // for whom it mentions alone.
+    const [given] = (await getChannel(member, project.id))!.messages
+    expect(given).toMatchObject({
+      line: { kind: 'given', about: { id: manager.id }, people: ['Member'], forMe: true },
+      task: { title: 'Book a room', number: 1 },
+    })
+    expect((await unread(member))['Movie night']).toBe(1)
+    expect((await unread(creator))['Movie night']).toBe(0)
+    // Its discussion begun, what follows goes into its thread: whoever claims it beside them and
+    // gives it back, a new due date, whom it is taken off and given to; a new text tells nobody.
+    expect(await sendMessage(stranger, project.id, 'Which room?', undefined, { task: id })).toBe(
+      null,
+    )
+    expect(await sendMessage(creator, project.id, 'Which room?', undefined, { task: id })).toBe(
+      'sent',
+    )
+    expect(await takeTask(creator, id)).not.toBeNull()
+    expect(await giveTaskBack(creator, id)).not.toBeNull()
+    expect(await updateTask(manager, id, { due: '2026-12-20' })).not.toBeNull()
+    expect(await updateTask(manager, id, { due: '2026-12-20', body: 'The big one' })).not.toBeNull()
+    // Its replies, each of which mentions them (a thread's first message counts in the channel).
+    expect(await listTaskTalks(member, project.id)).toEqual({ [id]: { count: 4, unread: 3 } })
+    expect(await listTaskTalks(creator, project.id)).toEqual({ [id]: { count: 4, unread: 0 } })
+    expect(await updateTask(manager, id, { people: [creator.id] })).not.toBeNull()
+    expect(await removeTask(manager, id)).not.toBeNull()
+    const lines = await prisma.message.findMany({
+      where: { line: { not: null } },
+      select: {
+        line: true,
+        threadId: true,
+        person: { select: { name: true } },
+        mentions: { select: { user: { select: { name: true } } } },
+      },
+    })
+    expect(
+      lines
+        .map(({ line, threadId, person, mentions }) =>
+          [
+            line,
+            threadId ? 'thread' : 'channel',
+            person?.name,
+            ...mentions.map(({ user }) => user.name),
+          ].join(' '),
+        )
+        .sort(),
+    ).toEqual([
+      'claimed thread Creator Member',
+      'due_changed thread Manager Member',
+      'given channel Manager Member',
+      'given thread Manager Creator',
+      'given_back thread Creator Member',
+      'removed thread Manager Creator',
+      'taken_off thread Manager Member',
+    ])
+    // Whoever claims a task nobody else has tells nobody, nor does whoever has no messaging.
+    expect(await addTask(manager, project.id, { title: 'Bring snacks', body: '' })).toBe(true)
+    const snacks = await prisma.task.findFirstOrThrow({ where: { title: 'Bring snacks' } })
+    expect(await takeTask(member, snacks.id)).not.toBeNull()
+    vi.stubEnv('MESSAGING', 'off')
+    expect(await updateTask(manager, snacks.id, { due: '2026-12-21' })).not.toBeNull()
+    expect(await prisma.message.count({ where: { line: { not: null } } })).toBe(7)
   })
 })
 

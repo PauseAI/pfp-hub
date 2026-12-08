@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { Prisma, type FeedbackKind, type GroupKind } from '@/generated/prisma/client'
+import { Prisma, type FeedbackKind, type GroupKind, type HubLine } from '@/generated/prisma/client'
 import { dayAfter, dayOfDate, lastMorning, MORNING, momentIn } from '@/lib/days'
 import { EMOJI } from '@/lib/emoji'
 import { env } from '@/lib/env'
@@ -41,8 +41,9 @@ import { hasMessaging, inHub, managedBy, visibleTo, withMessaging, writesTo } fr
 // none), and may then be sent to the channel too (`alsoInChannel`), where it stands as well; a
 // thread's first message may begin a task's discussion (`taskId`, one per task: M 8). The hub
 // writes lines of its own (`line`, M 11), which nobody wrote: that somebody joined, which the
-// database writes itself (the trigger `joined` of the migration `threads_and_lines`), and that
-// a task was done (`noteDone`). What stands in a channel are its threads' first messages, the
+// database writes itself (the trigger `joined` of the migration `threads_and_lines`), that a
+// task was done (`noteDone`), what else was done to it, and that it is due or past its day
+// (`noteTask`, `noteDueSoon`, `noteOverdue`). What stands in a channel are its threads' first messages, the
 // replies also sent there, and the lines; a thread's pane is its first message and its replies.
 //
 // A channel is named by its group's id, which is its address too (lib/links.ts,
@@ -63,13 +64,14 @@ import { hasMessaging, inHub, managedBy, visibleTo, withMessaging, writesTo } fr
 // (M 4.2), nor does one of a project that has ended (M 4.5). Of a channel, what stands in it
 // counts; of a thread, its replies, from its own read mark on (`thread_reads`), where the
 // thread counts for the reader: in a channel of their list, and in one they only manage where
-// they wrote in it (M 4.2). The line that somebody joined counts for nobody (M 2.6), the other
-// lines for everyone but whom they name, as a message does but for its author.
+// they wrote in it (M 4.2). The line that somebody joined counts for nobody (M 2.6), the lines
+// of what is done to a task for whom they mention alone (`TOLD`), the other lines for everyone
+// but whom they name, as a message does but for its author.
 //
 // The threads somebody follows, which stand under Threads and in the tab's count (the
 // prototype's Spec 9 and its Uncertain choices 2 and 34), are those they wrote in, its first
-// message or a reply, or were mentioned in, that have a reply, in a channel they open and that
-// runs; `@channel` adds none.
+// message or a reply, or were mentioned in, or of a task they have, that have a reply, in a
+// channel they open and that runs; `@channel` adds none.
 //
 // What is done to a message (rules 58 to 60): a message of a channel mentions some of the
 // channel's people (M 9, `mentions`), and says `@channel` to all of them where whoever manages
@@ -274,12 +276,15 @@ export type ShownMessage = {
   byDeletedAccount: boolean
   /**
    * The hub's own line (M 11): that `about` joined, from their town while they are in the hub
-   * (rule 6), or marked a task done (`task`); or that the task's due day (`day`) passed while it
-   * was not done, and who had it then (`people`, by name, whom it mentions; none: nobody).
+   * (rule 6), or marked a task done (`task`), or did something else to it (`Did`; whom they gave
+   * it to or took off it, `people`); or that the task's due day (`day`) passed while it was not
+   * done, or comes the next day, and who had it then (`people`, by name, whom it mentions; none:
+   * nobody). `forMe`: it mentions the reader.
    */
   line:
     | { kind: 'joined' | 'done'; about: Who & { town: string | null } }
-    | { kind: 'overdue'; people: string[]; day: string }
+    | { kind: Did; about: Who & { town: string | null }; people: string[]; forMe: boolean }
+    | { kind: 'overdue' | 'due_soon'; people: string[]; day: string; forMe: boolean }
     | null
   /**
    * Of a thread's first message, the task whose discussion its thread is (M 8); of the line
@@ -475,10 +480,48 @@ const IN_CHANNEL = {
 
 /**
  * What may begin a thread (the prototype's Uncertain choice 29; M 11): a message, not the hub's
- * line, but the line that a task's due day passed, which begins the task's thread where it has
- * none and takes replies. With `threadId: null` it is a thread's first message.
+ * line, but the lines that a task's due day passed or comes the next day, which begin the task's
+ * thread where it has none and take replies. With `threadId: null` it is a thread's first
+ * message.
  */
-const BEGINS = { OR: [{ line: null }, { line: 'overdue' }] } satisfies Prisma.MessageWhereInput
+const BEGINS = {
+  OR: [{ line: null }, { line: { in: ['overdue', 'due_soon'] } }],
+} satisfies Prisma.MessageWhereInput
+
+/**
+ * What somebody did to a task that the hub's line tells some of its people (`noteTask`): gave it
+ * to them, took them off it, claimed it beside them, gave it back, changed its due date, removed
+ * it.
+ */
+export type Did = 'given' | 'taken_off' | 'claimed' | 'given_back' | 'due_changed' | 'removed'
+
+/**
+ * The hub's lines of a task that count for whom they mention alone (the vault's item "map the
+ * hub's triggers and notifications as a flowchart", Decided changes, 1): `Did`, and that it is
+ * due the next day (`noteDueSoon`).
+ */
+const TOLD = [
+  'given',
+  'taken_off',
+  'claimed',
+  'given_back',
+  'due_changed',
+  'removed',
+  'due_soon',
+] as const satisfies readonly HubLine[]
+
+const isTold = (line: string | null) => TOLD.some((kind) => kind === line)
+
+/**
+ * Of a message `x`, whether it counts as unread for the person whose id `me` is (as `countsFor`
+ * says, which this is in SQL), where it is unread: somebody else's, or a line of the hub's that
+ * counts for them.
+ */
+const countsIn = (me: string | Prisma.Sql) => Prisma.sql`(x.author_id <> ${me}
+  OR (x.author_id IS NULL AND (x.line = 'overdue'
+    OR (x.line = 'done' AND x.person_id IS DISTINCT FROM ${me})
+    OR (x.line IN (${Prisma.raw(TOLD.map((kind) => `'${kind}'`).join(', '))})
+      AND EXISTS (SELECT FROM mentions n WHERE n.message_id = x.id AND n.user_id = ${me})))))`
 
 /** The order of a conversation: the newest first, as its messages are read from the end. */
 const NEWEST_FIRST = [
@@ -529,6 +572,10 @@ function shownMessage(
     ...whoOf(person, named),
     town: inHub(person) ? placeOf(person) : null,
   }
+  const people = message.mentions
+    .map(({ user }) => named(user))
+    .sort((one, other) => one.localeCompare(other))
+  const forMe = message.mentions.some(({ user }) => user.id === me)
   return {
     id: message.id,
     text: message.text,
@@ -536,19 +583,15 @@ function shownMessage(
     author: author && whoOf(author, named),
     byDeletedAccount: !author && !line && message.text !== '',
     line:
-      line === 'overdue'
-        ? {
-            kind: line,
-            people: message.mentions
-              .map(({ user }) => named(user))
-              .sort((one, other) => one.localeCompare(other)),
-            day: dayOfDate(message.day) ?? '',
-          }
-        : line && about
-          ? { kind: line, about }
-          : null,
+      line === 'overdue' || line === 'due_soon'
+        ? { kind: line, people, day: dayOfDate(message.day) ?? '', forMe }
+        : !line || !about
+          ? null
+          : line === 'joined' || line === 'done'
+            ? { kind: line, about }
+            : { kind: line, about, people, forMe },
     task:
-      line === 'done' || line === 'overdue'
+      line && line !== 'joined'
         ? { title: message.text, number: (message.taskId && numbers.get(message.taskId)) || null }
         : task && message.taskId
           ? { title: task.title, number: numbers.get(message.taskId) ?? null }
@@ -660,15 +703,27 @@ async function opening(person: Person, ids: string[]): Promise<Set<string>> {
 /**
  * Whether a reply counts as unread for the person, written after what they read (M 2.6, 12):
  * somebody else's; the hub's line that somebody else marked a task done; the line that a task's
- * due day passed, also for whoever has the task (M 11); not the line that somebody joined.
+ * due day passed, also for whoever has the task (M 11); the other lines of a task where they
+ * mention the person (`TOLD`); not the line that somebody joined. `mentions`: of the person.
  */
 const countsFor = (
   person: Person,
-  message: { authorId: string | null; line: string | null; personId: string | null },
+  message: {
+    authorId: string | null
+    line: string | null
+    personId: string | null
+    mentions: { userId: string }[]
+  },
 ) =>
   message.authorId
     ? message.authorId !== person.id
-    : message.line === 'overdue' || (message.line === 'done' && message.personId !== person.id)
+    : message.line === 'overdue' ||
+      (message.line === 'done' && message.personId !== person.id) ||
+      (isTold(message.line) && message.mentions.some(({ userId }) => userId === person.id))
+
+/** What `countsFor` reads of whom a message mentions: the person alone. */
+const mentionOf = (person: Person) =>
+  ({ where: { userId: person.id }, select: { userId: true } }) satisfies Prisma.Message$mentionsArgs
 
 /**
  * M 7: from when what is in the channels of these groups counts for the person, by group: the
@@ -695,6 +750,7 @@ type Reply = {
   personId: string | null
   createdAt: Date
   author: { name: string } | null
+  mentions: { userId: string }[]
 }
 
 /** How many of a thread's replies count as unread for the person, after `read` (M 12). */
@@ -705,7 +761,7 @@ const unreadOf = (person: Person, replies: Reply[], read: Date) =>
  * Who wrote a reply, as its thread's first message names them: by first name; the hub's line,
  * "PFP"; a deleted account's, `DELETED_ACCOUNT` (M 6).
  */
-const firstName = (reply: Reply) =>
+const firstName = (reply: Pick<Reply, 'author' | 'line'>) =>
   reply.author ? firstNameOf(reply.author.name) : reply.line ? 'PFP' : DELETED_ACCOUNT
 
 /**
@@ -741,6 +797,7 @@ async function followedOf(person: Person, roots?: string[]) {
           createdAt: true,
           author: { select: { name: true } },
           person: { select: { id: true, name: true } },
+          mentions: mentionOf(person),
         },
       },
       threadReads: { where: { userId: person.id }, select: { upTo: true } },
@@ -769,6 +826,9 @@ function following(person: Person, roots?: string[]): Prisma.MessageWhereInput {
     OR: [
       { authorId: person.id },
       mentioned,
+      // Whoever has a task counts as having written in its thread (the vault's item "map the
+      // hub's triggers and notifications as a flowchart", Decided changes, 1).
+      { task: { people: { some: { userId: person.id } } } },
       { replies: { some: { OR: [{ authorId: person.id }, mentioned] } } },
     ],
   }
@@ -827,7 +887,14 @@ async function unreadReplies(person: Person, roots: string[]): Promise<Map<strin
   const since = new Date(Math.min(...[...reads.values()].map((read) => read.getTime())))
   const replies = await prisma.message.findMany({
     where: { threadId: { in: [...reads.keys()] }, createdAt: { gt: since } },
-    select: { threadId: true, createdAt: true, authorId: true, line: true, personId: true },
+    select: {
+      threadId: true,
+      createdAt: true,
+      authorId: true,
+      line: true,
+      personId: true,
+      mentions: mentionOf(person),
+    },
   })
   const unread = new Map([...reads.keys()].map((id) => [id, 0]))
   for (const reply of replies) {
@@ -865,16 +932,19 @@ function previewOf(
   const { author, line, text, createdAt: at } = message
   if (line) {
     const name = message.person ? named(message.person) : ''
-    return {
-      by: null,
-      text:
-        line === 'joined'
-          ? `${name} joined`
-          : line === 'done'
-            ? `${name} marked ${text} done`
-            : `${text} is overdue`,
-      at,
+    const said: Record<HubLine, string> = {
+      joined: `${name} joined`,
+      done: `${name} marked ${text} done`,
+      overdue: `${text} is overdue`,
+      given: `${name} changed who has ${text}`,
+      taken_off: `${name} changed who has ${text}`,
+      claimed: `${name} claimed ${text}`,
+      given_back: `${name} gave ${text} back`,
+      due_changed: `${name} changed the due date of ${text}`,
+      removed: `${name} removed ${text}`,
+      due_soon: `${text} is due soon`,
     }
+    return { by: null, text: said[line as HubLine] ?? '', at }
   }
   const words = cut(cut(text, PREVIEWED * 2).replace(/\s+/g, ' '), PREVIEWED)
   if (!author)
@@ -939,7 +1009,9 @@ async function threadsOf(person: Person, named: Names): Promise<ThreadCard[]> {
  */
 async function withReplies(person: Person, messages: ShownMessage[]): Promise<ShownMessage[]> {
   const roots = messages.filter(
-    (message) => (!message.line || message.line.kind === 'overdue') && !message.repliedTo,
+    (message) =>
+      (!message.line || message.line.kind === 'overdue' || message.line.kind === 'due_soon') &&
+      !message.repliedTo,
   )
   if (roots.length === 0) return messages
   const ids = roots.map(({ id }) => id)
@@ -1078,10 +1150,7 @@ const readIn = (person: Person) =>
 
 /** Of a message `x`: it is unread for the person in the conversation `c` (`countsFor`, M 2.6). */
 const unreadIn = (person: Person) => Prisma.sql`x.conversation_id = c.id AND ${STANDS}
-  AND x.created_at > ${readIn(person)}
-  AND (x.author_id <> ${person.id}
-    OR (x.author_id IS NULL AND x.line <> 'joined'
-      AND (x.line = 'overdue' OR x.person_id <> ${person.id})))`
+  AND x.created_at > ${readIn(person)} AND ${countsIn(person.id)}`
 
 /** A conversation's newest message, as a list shows it to a reader who reads names as `named`. */
 function lastOf(person: Person, named: Names, standing: Standing | undefined): Row['last'] {
@@ -1496,14 +1565,17 @@ export async function countUnread(
     }),
     // Of their list, whether anything is unread, not how much (`standingsOf`); of the threads
     // they follow, found from what is theirs (their messages, and the mentions of them, the
-    // lines of their tasks past their day among them: each by an index), not from every
-    // channel's threads (`followedOf`).
+    // lines of their tasks past their day among them, and the threads of their tasks: each by an
+    // index), not from every channel's threads (`followedOf`).
     prisma.$queryRaw<{ thread: boolean; groupId: string | null }[]>`
       WITH theirs AS (
         SELECT coalesce(x.thread_id, x.id) AS id FROM messages x WHERE x.author_id = ${me}
         UNION
         SELECT coalesce(x.thread_id, x.id) FROM mentions n
           JOIN messages x ON x.id = n.message_id WHERE n.user_id = ${me}
+        UNION
+        SELECT x.id FROM task_people tp
+          JOIN messages x ON x.task_id = tp.task_id AND x.thread_id IS NULL WHERE tp.user_id = ${me}
       )
       SELECT false AS thread, c.group_id AS "groupId" ${standingOf(person)}
         WHERE (c.first_id = ${me} OR c.second_id = ${me} OR m.id IS NOT NULL OR g.lead_id = ${me})
@@ -1518,10 +1590,7 @@ export async function countUnread(
         LEFT JOIN thread_reads r ON r.thread_id = f.id AND r.user_id = ${me}
         WHERE f.id IS DISTINCT FROM ${except}
           AND EXISTS (SELECT 1 FROM messages x WHERE x.thread_id = f.id
-            AND x.created_at > ${readIn(person)}
-            AND (x.author_id <> ${me}
-              OR (x.author_id IS NULL AND (x.line = 'overdue'
-                OR (x.line = 'done' AND x.person_id IS DISTINCT FROM ${me})))))`,
+            AND x.created_at > ${readIn(person)} AND ${countsIn(me)})`,
   ])
   const open = new Set(groups.map(({ id }) => id))
   const inList = new Set(
@@ -2080,20 +2149,107 @@ async function tell(
  * M 11: the hub's line that the person marked the task with this id done, in its project's
  * channel, after they did (`setTaskDone` of data/projects.ts, `updateTask` of data/manage.ts),
  * and only where it went from open to done; it says so to whoever has the channel on a page.
- * None where the person has no messaging (rule 55, M 34), and none in a project that has ended.
+ * It mentions the task's other people who have messaging (since 2026-12-08: the vault's item
+ * "map the hub's triggers and notifications as a flowchart", Decided changes, 1). None where the
+ * person has no messaging (rule 55, M 34), and none in a project that has ended.
  */
 export async function noteDone(person: Person, taskId: string): Promise<void> {
   if (!hasMessaging(person)) return
   const task = await prisma.task.findFirst({
     where: { id: taskId, done: true, group: { ...WITH_CHANNEL, ended: null } },
-    select: { id: true, title: true, groupId: true },
+    select: { id: true, title: true, groupId: true, people: { select: { user: true } } },
   })
   if (!task) return
   const { id: conversationId } = await conversationOf({ groupId: task.groupId })
   await prisma.message.create({
-    data: { conversationId, text: task.title, line: 'done', personId: person.id, taskId: task.id },
+    data: {
+      conversationId,
+      text: task.title,
+      line: 'done',
+      personId: person.id,
+      taskId: task.id,
+      mentions: {
+        create: toldOf(
+          person,
+          task.people.map(({ user }) => user),
+        ),
+      },
+    },
   })
   signal(task.groupId)
+}
+
+/** Of these people, whom the person's line of a task mentions (M 9): who has messaging, but them. */
+const toldOf = (person: Person, people: Person[]) =>
+  people
+    .filter((one) => one.id !== person.id && hasMessaging(one))
+    .map((one) => ({ userId: one.id }))
+
+/**
+ * The vault's item "map the hub's triggers and notifications as a flowchart", Decided changes,
+ * 1: the hub's line that the person did this to the task with this id (M 11), after they did,
+ * which tells `told`: those of them it mentions, who have messaging, but the person, and for
+ * whom alone it counts (`TOLD`); of `given` and `taken_off`, whom they gave it to or took off it;
+ * else, where `told` is not given, the task's people. It goes into the task's thread where it
+ * has one (`writeTaskLine`), and stands alone in its project's channel where it has none, as the
+ * line that a task was done does: it begins no thread, which would go with whoever it names
+ * (M 6). None where it tells nobody, where the person has no messaging (rule 55, M 34), and in a
+ * project that has ended; of a task that is removed, it is written before the task goes.
+ */
+export async function noteTask(
+  person: Person,
+  taskId: string,
+  did: Did,
+  told?: string[],
+): Promise<void> {
+  if (!hasMessaging(person)) return
+  const task = await prisma.task.findFirst({
+    where: { id: taskId, group: { ...WITH_CHANNEL, ended: null } },
+    select: { id: true, title: true, groupId: true, people: { select: { user: true } } },
+  })
+  if (!task) return
+  const people = told
+    ? await prisma.user.findMany({ where: { id: { in: told } } })
+    : task.people.map(({ user }) => user)
+  const mentions = toldOf(person, people)
+  if (mentions.length === 0) return
+  await writeTaskLine(task, {
+    text: task.title,
+    line: did,
+    personId: person.id,
+    mentions: { create: mentions },
+  })
+}
+
+/**
+ * Writes the hub's line of a task (M 11) into the task's thread, where it has one; where it has
+ * none, the line begins it if it is one that may (`BEGINS`), and else stands alone in the channel.
+ * One thread per task (M 8), as `sendMessage` holds it. Of a line with a day, one per task, kind
+ * and day: false, writing nothing, where it is there. Says so to whoever has the channel on a
+ * page, and to whoever follows the thread.
+ */
+async function writeTaskLine(
+  task: { id: string; groupId: string },
+  data: Omit<Prisma.MessageUncheckedCreateInput, 'conversationId' | 'taskId' | 'threadId'>,
+): Promise<boolean> {
+  const { id: conversationId } = await conversationOf({ groupId: task.groupId })
+  const thread = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`task thread ${task.id}`}))`
+    const { line, day } = data
+    if (day && (await tx.message.count({ where: { taskId: task.id, line, day } }))) return null
+    const first = await tx.message.findFirst({
+      where: { AND: [{ taskId: task.id, threadId: null, conversationId }, BEGINS] },
+      select: { id: true },
+    })
+    // Its first message may have been deleted meanwhile, as `sendMessage` finds.
+    if (first) await lockThread(tx, first.id)
+    const root = first && (await tx.message.count({ where: { id: first.id } })) ? first.id : null
+    await tx.message.create({ data: { ...data, conversationId, taskId: task.id, threadId: root } })
+    return root ?? ''
+  })
+  if (thread === null) return false
+  await tell({ groupId: task.groupId, firstId: null, secondId: null }, thread || null)
+  return true
 }
 
 /**
@@ -2862,9 +3018,9 @@ type Candidate = {
  * count as unread for these people (M 7, 12: as `standingsOf` and `followedOf` count, where each
  * stands: in the channel, in its thread, or in both, read where either was read) and go by
  * `kind` as their setting of its conversation says for its line, since that was set (M 16):
- * "Mentions and replies" for a mention of them (the hub's line that their task is past its day
- * among them), `@channel`, a reply in a thread they wrote in before it, and every message of a
- * DM;
+ * "Mentions and replies" for a mention of them (the hub's lines of their task among them),
+ * `@channel`, a reply in a thread they wrote in before it, what is written in the discussion of
+ * a task they had by then, and every message of a DM;
  * "Everything else" for the rest; and with `unemailed`, none that an email of theirs took.
  * Whom a message reaches: of a DM its other person, of a channel its group's members and its
  * lead, of a reply whoever wrote in its thread. Who may read it now `readable` holds.
@@ -2884,6 +3040,11 @@ function candidatesOf(
   const wroteBefore = (before: Prisma.Sql) => Prisma.sql`EXISTS (
     SELECT FROM messages w WHERE x.thread_id IS NOT NULL AND w.author_id = p.id ${before}
       AND (w.id = x.thread_id OR w.thread_id = x.thread_id))`
+  // Whoever has a task counts as having written in its thread, from when they got it (the
+  // vault's item "map the hub's triggers and notifications as a flowchart", Decided changes, 1).
+  const hadTask = Prisma.sql`EXISTS (
+    SELECT FROM task_people tp WHERE tp.user_id = p.id AND tp.created_at < x.created_at
+      AND tp.task_id = coalesce(x.task_id, (SELECT f.task_id FROM messages f WHERE f.id = x.thread_id)))`
   // `recent` holds only what may reach one of them, as `reached` says it, so that the query for
   // one person (each claim) reads that person's conversations and not every one of the week.
   return db.$queryRaw<Candidate[]>`
@@ -2920,7 +3081,7 @@ function candidatesOf(
         x.created_at, ${wroteBefore(Prisma.empty)} AS wrote,
         CASE WHEN x.group_id IS NULL OR x.at_channel
           OR EXISTS (SELECT FROM mentions n WHERE n.message_id = x.id AND n.user_id = p.id)
-          OR ${wroteBefore(Prisma.sql`AND w.created_at < x.created_at`)}
+          OR ${wroteBefore(Prisma.sql`AND w.created_at < x.created_at`)} OR ${hadTask}
         THEN 'mentions' ELSE 'rest' END AS line
       FROM reached
       JOIN recent x ON x.id = reached.message_id
@@ -2931,10 +3092,7 @@ function candidatesOf(
         ON mb.group_id = x.group_id AND mb.user_id = p.id AND mb.status = 'member'
       LEFT JOIN read_marks r ON r.conversation_id = x.conversation_id AND r.user_id = p.id
       LEFT JOIN thread_reads tr ON tr.thread_id = x.thread_id AND tr.user_id = p.id
-      WHERE (g.id IS NULL OR g.ended IS NULL)
-        AND (x.author_id <> p.id
-          OR (x.author_id IS NULL AND x.line <> 'joined'
-            AND (x.line = 'overdue' OR x.person_id <> p.id)))
+      WHERE (g.id IS NULL OR g.ended IS NULL) AND ${countsIn(Prisma.sql`p.id`)}
         AND ((x.thread_id IS NOT NULL AND NOT x.also_in_channel) OR x.created_at > ${read(Prisma.sql`r.up_to`)})
         AND (x.thread_id IS NULL OR x.created_at > ${read(Prisma.sql`tr.up_to`)})
         ${
@@ -3229,10 +3387,13 @@ export type EmailedMessage = {
   atChannel: boolean
   /** Of a DM's message, its card (M 10): the team or project asked about, or feedback answered. */
   card: { group: string } | { feedback: true } | null
-  /** The hub's line (M 11): a task done, and who did it; a task past its day, and who had it. */
+  /**
+   * The hub's line (M 11): a task done, or something else done to it (`Did`), and who did it; a
+   * task past its day, or due the next day, and who had it.
+   */
   line:
-    | { kind: 'done'; who: string; task: string }
-    | { kind: 'overdue'; task: string; day: string; who: string[] }
+    | { kind: 'done' | Did; who: string; task: string }
+    | { kind: 'overdue' | 'due_soon'; task: string; day: string; who: string[] }
     | null
 }
 
@@ -3371,16 +3532,20 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
           ? { feedback: true }
           : null,
       line:
-        row.line === 'done'
-          ? { kind: 'done', who: row.person ? named(row.person) : '', task: emailName(row.text) }
-          : row.line === 'overdue'
+        row.line === 'overdue' || row.line === 'due_soon'
+          ? {
+              kind: row.line,
+              task: emailName(row.text),
+              day: dayOfDate(row.day) ?? '',
+              who: row.mentions
+                .map(({ user }) => named(user))
+                .sort((one, other) => one.localeCompare(other)),
+            }
+          : row.line && row.line !== 'joined'
             ? {
-                kind: 'overdue',
+                kind: row.line,
+                who: row.person ? named(row.person) : '',
                 task: emailName(row.text),
-                day: dayOfDate(row.day) ?? '',
-                who: row.mentions
-                  .map(({ user }) => named(user))
-                  .sort((one, other) => one.localeCompare(other)),
               }
             : null,
     }
@@ -3454,32 +3619,63 @@ export async function noteOverdue(now = new Date()): Promise<number> {
           ? noted.at
           : null
     if (!from || from > at) continue
-    const { id: conversationId } = await conversationOf({ groupId })
-    const thread = await prisma.$transaction(async (tx) => {
-      // One thread per task (M 8), as `sendMessage` holds it.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`task thread ${id}`}))`
-      if (await tx.message.count({ where: { taskId: id, line: 'overdue', day: due } })) return null
-      const first = await tx.message.findFirst({
-        where: { AND: [{ taskId: id, threadId: null, conversationId }, BEGINS] },
-        select: { id: true },
-      })
-      if (first) await lockThread(tx, first.id)
-      await tx.message.create({
-        data: {
-          conversationId,
-          text: title,
-          line: 'overdue',
-          day: due,
-          taskId: id,
-          threadId: first?.id,
-          mentions: { create: named.map((one) => ({ userId: one.id })) },
-        },
-      })
-      return first?.id ?? ''
-    })
-    if (thread === null) continue
-    written += 1
-    await tell({ groupId, firstId: null, secondId: null }, thread || null)
+    const line = {
+      text: title,
+      line: 'overdue',
+      day: due,
+      mentions: { create: named.map((one) => ({ userId: one.id })) },
+    } as const
+    if (await writeTaskLine({ id, groupId }, line)) written += 1
+  }
+  return written
+}
+
+/**
+ * The vault's item "map the hub's triggers and notifications as a flowchart", Decided changes,
+ * 1: the hub's line that a task that is not done is due the next day, once per task and due day,
+ * at 8 in the morning of the day before, by the clock of whoever has it (M 15; of several, the
+ * first who got it who has messaging), written by the loop until the due day begins there. As
+ * the line that a task is past its day (`noteOverdue`): into the task's thread, which it begins
+ * where it has none, from the moment it counts for them; but only of a task that somebody with
+ * messaging has, whom it mentions, and for whom alone it counts (`TOLD`). None in a project that
+ * has ended. How many it wrote. No signed-in person runs it.
+ */
+export async function noteDueSoon(now = new Date()): Promise<number> {
+  if (env.messaging === 'off') return 0
+  const today = now.toISOString().slice(0, 10)
+  const tasks = await prisma.task.findMany({
+    where: {
+      done: false,
+      // Tomorrow by any clock of the US is one of these days by the hub's.
+      due: { gte: new Date(dayAfter(today, -1)), lte: new Date(dayAfter(today, 2)) },
+      people: { some: {} },
+      group: { ...WITH_CHANNEL, ended: null },
+    },
+    select: {
+      id: true,
+      title: true,
+      due: true,
+      groupId: true,
+      people: { orderBy: taskPeopleOrder, select: { user: true } },
+    },
+  })
+  let written = 0
+  for (const { id, title, due, groupId, people } of tasks) {
+    const named = people.map(({ user }) => user).filter((one) => hasMessaging(one))
+    if (named.length === 0) continue
+    const day = dayOfDate(due)!
+    const zone = zoneFor(named[0])
+    const at = momentIn(dayAfter(day, -1), MORNING, zone)
+    if (now < at || now >= momentIn(day, 0, zone)) continue
+    const from = Math.min(...named.map((one) => (countsFrom(one) ?? new Date(0)).getTime()))
+    if (from > at.getTime()) continue
+    const line = {
+      text: title,
+      line: 'due_soon',
+      day: due,
+      mentions: { create: named.map((one) => ({ userId: one.id })) },
+    } as const
+    if (await writeTaskLine({ id, groupId }, line)) written += 1
   }
   return written
 }

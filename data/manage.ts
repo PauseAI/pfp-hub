@@ -28,7 +28,7 @@ import {
   taskStepOrder,
 } from './groups'
 import { admit, decide, type Decision } from './memberships'
-import { noteDone } from './messages'
+import { noteDone, noteTask } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { namesFor } from './profiles'
@@ -502,10 +502,10 @@ const stepRows = (steps: string) =>
 /**
  * Rule 45: whoever manages a collab that runs adds a task to it, as the last, with its how-to,
  * unclaimed or given to members of it, any number, for several people where it is ticked so or
- * given to more than one (rule 36), with its steps, none ticked, and its due date. One
- * that is the last one over again, within a minute, is the same Save sent twice and adds
- * nothing. False, changing nothing, for anybody else, for a quest, for a project that has
- * ended, and for somebody who is no member of it.
+ * given to more than one (rule 36), which the hub's line tells them (messaging's `noteTask`),
+ * with its steps, none ticked, and its due date. One that is the last one over again, within a
+ * minute, is the same Save sent twice and adds nothing. False, changing nothing, for anybody
+ * else, for a quest, for a project that has ended, and for somebody who is no member of it.
  */
 export async function addTask(
   person: Person,
@@ -527,8 +527,8 @@ export async function addTask(
   const last = group.tasks.at(0)
   const again = last?.title === title && last.createdAt.getTime() > Date.now() - 60_000
   if (again) return true
-  try {
-    await prisma.task.create({
+  const added = await prisma.task
+    .create({
       data: {
         groupId,
         title,
@@ -539,12 +539,15 @@ export async function addTask(
         position: (last?.position ?? 0) + 1,
         steps: { create: stepRows(steps) },
       },
+      select: { id: true },
     })
-  } catch (error) {
-    // P2003: the project, or the member, has been removed in the meantime.
-    if (isCode(error, 'P2003')) return false
-    throw error
-  }
+    .catch((error: unknown) => {
+      // P2003: the project, or the member, has been removed in the meantime.
+      if (isCode(error, 'P2003')) return null
+      throw error
+    })
+  if (!added) return false
+  await noteTask(person, added.id, 'given', people)
   return true
 }
 
@@ -558,6 +561,7 @@ async function managedTaskPlace(person: Person, taskId: string) {
     select: {
       done: true,
       several: true,
+      due: true,
       people: { select: { userId: true } },
       steps: { orderBy: taskStepOrder, select: { id: true, title: true } },
       group: {
@@ -571,7 +575,7 @@ async function managedTaskPlace(person: Person, taskId: string) {
   const number = ids.indexOf(taskId) + 1
   const { steps, done, several } = task
   const people = task.people.map(({ userId }) => userId)
-  return { group, groupId: id, ids, number, steps, done, several, people }
+  return { group, groupId: id, ids, number, steps, done, several, people, due: dayOfDate(task.due) }
 }
 
 /**
@@ -599,7 +603,9 @@ function stepsAfter(old: { id: string; title: string }[], steps: string) {
  * is (members of the project, any number, who keep the place they had, and who has it already,
  * a member or not, as a task they did stays theirs once they left: rule 38; none: unclaimed),
  * whether several people can claim it (more than one given ticks it), whether it is done, where its result is (done needs none from them), its steps
- * (`stepsAfter`) and its due date, of them what it is given. Returns where the task is (its
+ * (`stepsAfter`) and its due date, of them what it is given. The hub's lines tell whom it was
+ * given to or taken off, that it was done, and that its due date changed (messaging's
+ * `noteTask`, `noteDone`); nothing else that changed. Returns where the task is (its
  * collab, and its number among its tasks); null, changing nothing, for anybody else, in a
  * project that has ended, and for somebody it is given to who is no member of it.
  */
@@ -637,8 +643,15 @@ export async function updateTask(
     if (isCode(error, 'P2025') || isCode(error, 'P2003')) return null
     throw error
   }
-  // The hub's line in its project's channel, where it went from not done to done (messaging's
-  // M 11).
+  // The hub's lines (messaging's M 11): whom it was given to or taken off; that its due date
+  // changed, to whoever had it and still has it; that it went from not done to done.
+  const dropped = people ? found.people.filter((id) => !people.includes(id)) : []
+  if (added.length > 0) await noteTask(person, taskId, 'given', added)
+  if (dropped.length > 0) await noteTask(person, taskId, 'taken_off', dropped)
+  if (due !== undefined && due !== found.due) {
+    const kept = (people ?? found.people).filter((id) => found.people.includes(id))
+    await noteTask(person, taskId, 'due_changed', kept)
+  }
   if (done === true && !found.done) await noteDone(person, taskId)
   return { ...found.group, number: found.number }
 }
@@ -666,10 +679,14 @@ export async function moveTask(
   return found.group
 }
 
-/** Rule 45: and removes one. Returns its collab; null, changing nothing, as above. */
+/**
+ * Rule 45: and removes one, which the hub's line tells its people, written before it goes
+ * (messaging's `noteTask`). Returns its collab; null, changing nothing, as above.
+ */
 export async function removeTask(person: Person, taskId: string): Promise<GroupPlace | null> {
   const found = await managedTaskPlace(person, taskId)
   if (!found) return null
+  await noteTask(person, taskId, 'removed')
   const { count } = await prisma.task.deleteMany({ where: managedTask(person, taskId) })
   return count > 0 ? found.group : null
 }
