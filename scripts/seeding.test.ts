@@ -350,8 +350,8 @@ describe('the seed', () => {
         }
       }
     }
-    // The hub's lines: somebody joined, a task was done, and one is past its day, which begins
-    // its thread in the channel (Spec 11).
+    // The hub's lines: somebody joined, a task was given and one done, and one is past its day,
+    // which begins its thread in the channel (Spec 11).
     const movie = await prisma.group.findUniqueOrThrow({ where: { slug: 'movie-night' } })
     const lines = (await getChannel(await person('laura'), movie.id))!.messages.filter(
       ({ line }) => line,
@@ -359,11 +359,12 @@ describe('the seed', () => {
     expect(
       lines.map(({ line, task }) => [
         line?.kind,
-        line?.kind === 'overdue' ? line.people.join() : line?.about.name,
+        line && 'about' in line ? line.about.name : line?.people.join(),
         task?.title,
       ]),
     ).toEqual([
       ['joined', PEOPLE.priya.name, undefined],
+      ['given', PEOPLE.laura.name, 'Design the poster'],
       ['done', PEOPLE.hannah.name, 'Pick the film and get the license to show it'],
       ['overdue', PEOPLE.laura.name, 'Book a room'],
     ])

@@ -573,9 +573,14 @@ export async function seed(): Promise<void> {
         createdAt: written(line.at),
         line: line.line,
         // Whom it names: who joined or did the task; of a task past its day, its person, as a
-        // mention (`noteOverdue`).
+        // mention (`noteOverdue`); of one given, whom to, as a mention (`noteTask`).
         personId: line.line === 'overdue' ? undefined : people[line.by],
-        mentions: line.line === 'overdue' ? { create: { userId: people[line.by] } } : undefined,
+        mentions:
+          line.line === 'overdue'
+            ? { create: { userId: people[line.by] } }
+            : line.line === 'given'
+              ? { create: { userId: people[line.to] } }
+              : undefined,
         taskId: task?.id,
         // The line of a task past its day names that day (Spec 11): the task's own.
         day: line.line === 'overdue' ? task?.due : undefined,

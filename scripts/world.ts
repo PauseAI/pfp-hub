@@ -1583,11 +1583,15 @@ export const MESSAGES: readonly Message[] = [
 /**
  * A line the hub wrote itself (the vault's project ",implement messaging in the hub", Spec 11)
  * in the channel of the team or project at `in`: that `by` joined it, or marked its task with
- * the title `task` done, or that the due day of its task `task`, which `by` has, passed while it
- * was not done, which begins the task's thread where it has none; `at` as a message's.
+ * the title `task` done, or gave it to `to` (the vault's item "map the hub's triggers and
+ * notifications as a flowchart", Decided changes, 1), or that the due day of its task `task`,
+ * which `by` has, passed while it was not done, which begins the task's thread where it has
+ * none; `at` as a message's.
  */
 export type Line = { in: string; by: PersonKey; at: Message['at'] } & (
-  { line: 'joined' } | { line: 'done' | 'overdue'; task: string }
+  | { line: 'joined' }
+  | { line: 'done' | 'overdue'; task: string }
+  | { line: 'given'; task: string; to: PersonKey }
 )
 
 // The prototype's rally has all three kinds: somebody joined, from their town, a task was done,
@@ -1595,6 +1599,14 @@ export type Line = { in: string; by: PersonKey; at: Message['at'] } & (
 // ago and written the morning after, before what everyone read last there).
 export const LINES: readonly Line[] = [
   { in: 'movie-night', line: 'joined', by: 'priya', at: [9, '18:20'] },
+  {
+    in: 'movie-night',
+    line: 'given',
+    by: 'laura',
+    to: 'priya',
+    at: [8, '19:05'],
+    task: 'Design the poster',
+  },
   {
     in: 'movie-night',
     line: 'done',

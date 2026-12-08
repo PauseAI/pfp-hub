@@ -1,6 +1,6 @@
 import { Text } from '@react-email/components'
 import { Fragment } from 'react'
-import type { EmailContent, EmailedConversation, EmailedMessage } from '@/data/messages'
+import type { Did, EmailContent, EmailedConversation, EmailedMessage } from '@/data/messages'
 import { clockLabel, dayIn, eventDayLabel, firstNameOf, namesLabel } from '@/lib/format'
 import { ActionButton, EmailLayout, Foot, Paragraph } from './layout'
 
@@ -72,22 +72,47 @@ function whenOf(at: Date, now: Date, zone: string): string {
 const threadOf = ({ thread }: EmailedMessage) =>
   thread && (thread.task ? `in the discussion of ${thread.task}` : 'in a thread')
 
+/**
+ * What somebody did to a task, as the hub's line says it (M 11). But that it was done, such a
+ * line reaches whom it mentions alone (data/messages.ts, `TOLD`): "you".
+ */
+function didOf(kind: Did | 'done', task: string): string {
+  switch (kind) {
+    case 'done':
+      return `marked ${task} done`
+    case 'given':
+      return `gave you ${task}`
+    case 'taken_off':
+      return `took you off ${task}`
+    case 'claimed':
+      return `also claimed ${task}`
+    case 'given_back':
+      return `gave ${task} back`
+    case 'due_changed':
+      return `changed the due date of ${task}`
+    case 'removed':
+      return `removed ${task}`
+  }
+}
+
 /** What the hub wrote itself (M 11), as a sentence. */
 function lineOf(message: EmailedMessage): string {
   const { line: said } = message
   if (!said) return ''
-  return said.kind === 'done'
-    ? `${said.who} marked ${said.task} done.`
-    : `${said.task} was due ${eventDayLabel(said.day)} and is still open.${said.who.length > 0 ? ` ${namesLabel(said.who)} ${said.who.length > 1 ? 'have' : 'has'} it.` : ''}`
+  if (said.kind === 'due_soon') return `${said.task} is due tomorrow, ${eventDayLabel(said.day)}.`
+  return said.kind === 'overdue'
+    ? `${said.task} was due ${eventDayLabel(said.day)} and is still open.${said.who.length > 0 ? ` ${namesLabel(said.who)} ${said.who.length > 1 ? 'have' : 'has'} it.` : ''}`
+    : `${said.who} ${didOf(said.kind, said.task)}.`
 }
 
 /** What happened, as the line above a message in the email within 10 minutes, and as its subject when it is alone. */
 function happened(message: EmailedMessage): string {
   const { by, conversation, card, line: said } = message
   if (said) {
-    return said.kind === 'done'
-      ? `${said.who} marked ${said.task} done in ${conversation.name}`
-      : `${said.task} was due ${eventDayLabel(said.day)} and is still open in ${conversation.name}`
+    if (said.kind === 'due_soon') return `${said.task} is due tomorrow in ${conversation.name}`
+    return said.kind === 'overdue'
+      ? `${said.task} was due ${eventDayLabel(said.day)} and is still open in ${conversation.name}`
+      : `${said.who} ${didOf(said.kind, said.task)} in ${conversation.name}`
   }
   const name = by ?? ''
   if (conversation.dm) {

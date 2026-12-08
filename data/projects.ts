@@ -13,7 +13,7 @@ import {
   taskStepOrder,
 } from './groups'
 import { COPIED, copyOf, createAtFreeAddress, isCode, PLACE, type GroupPlace } from './manage'
-import { noteDone } from './messages'
+import { noteDone, noteTask } from './messages'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { byName, namesFor } from './profiles'
@@ -967,14 +967,15 @@ const TASKS_CHANGE = { ended: null, template: false } satisfies Prisma.GroupWher
 
 /**
  * Rule 36: a member of a collab claims a task that has nobody yet, or any that several people
- * can claim: they are one of its people, after those who got it before them. Returns where the
- * task is; null, changing nothing, for whoever is no member, for a task that is theirs, that is
- * somebody else's alone or that is done, and in a project that has ended or is a template.
+ * can claim: they are one of its people, after those who got it before them, which the hub's
+ * line in its thread tells those (messaging's `noteTask`). Returns where the task is; null,
+ * changing nothing, for whoever is no member, for a task that is theirs, that is somebody else's
+ * alone or that is done, and in a project that has ended or is a template.
  */
 export async function takeTask(person: Person, taskId: string): Promise<TaskPlace | null> {
   if (!inHub(person)) return null
-  try {
-    const taken = await prisma.$transaction(async (tx) => {
+  const taken = await prisma
+    .$transaction(async (tx) => {
       // One claim of a task at a time: two at once of a task for one person give it one.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`task people ${taskId}`}))`
       const task = await tx.task.findFirst({
@@ -993,28 +994,33 @@ export async function takeTask(person: Person, taskId: string): Promise<TaskPlac
       await tx.taskPerson.create({ data: { taskId, userId: person.id } })
       return true
     })
-    return taken ? placeOfTask(taskId) : null
-  } catch (error) {
-    // P2003: the task has been removed in the meantime.
-    if (isCode(error, 'P2003')) return null
-    throw error
-  }
+    .catch((error: unknown) => {
+      // P2003: the task has been removed in the meantime.
+      if (isCode(error, 'P2003')) return false
+      throw error
+    })
+  if (!taken) return null
+  await noteTask(person, taskId, 'claimed')
+  return placeOfTask(taskId)
 }
 
 /**
  * Rule 36: whoever has a task that is not done gives their place on it back, for the
  * project's members to claim (the vault's project ",get protest project template live on the
- * hub", Spec 11.1); its other people keep theirs. What they wrote of where its result is
- * stays, as Undo keeps it. Returns where the task is; null, changing nothing, for a task that
- * is not the person's, one that is done (whoever manages the project reopens it), and in a
- * project that has ended or is a template.
+ * hub", Spec 11.1); its other people keep theirs, which the hub's line in its thread tells them
+ * (messaging's `noteTask`). What they wrote of where its result is stays, as Undo keeps it.
+ * Returns where the task is; null, changing nothing, for a task that is not the person's, one
+ * that is done (whoever manages the project reopens it), and in a project that has ended or is
+ * a template.
  */
 export async function giveTaskBack(person: Person, taskId: string): Promise<TaskPlace | null> {
   if (!inHub(person)) return null
   const { count } = await prisma.taskPerson.deleteMany({
     where: { taskId, userId: person.id, task: { done: false, group: TASKS_CHANGE } },
   })
-  return count > 0 ? placeOfTask(taskId) : null
+  if (count === 0) return null
+  await noteTask(person, taskId, 'given_back')
+  return placeOfTask(taskId)
 }
 
 /**
