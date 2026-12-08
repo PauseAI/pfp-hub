@@ -12,7 +12,19 @@ const muted = '#5b6370'
 
 const text = { margin: '0 0 16px', fontSize: '16px', lineHeight: '24px', color: ink }
 
-export function EmailLayout({ preview, children }: { preview: string; children: ReactNode }) {
+/**
+ * `header`: the bold "People for a Pause" above it all. The email on being added to a team or a
+ * project begins with its greeting instead (Simon's text of 2026-12-08); every other keeps it.
+ */
+export function EmailLayout({
+  preview,
+  header = true,
+  children,
+}: {
+  preview: string
+  header?: boolean
+  children: ReactNode
+}) {
   return (
     <Html lang="en">
       <Head />
@@ -27,7 +39,7 @@ export function EmailLayout({ preview, children }: { preview: string; children: 
         <Container
           style={{ maxWidth: '520px', padding: '32px 24px', borderTop: `4px solid ${red}` }}
         >
-          <Text style={{ ...text, fontWeight: 700 }}>People for a Pause</Text>
+          {header && <Text style={{ ...text, fontWeight: 700 }}>People for a Pause</Text>}
           {children}
         </Container>
       </Body>

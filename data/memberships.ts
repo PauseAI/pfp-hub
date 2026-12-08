@@ -270,11 +270,12 @@ async function letInToday(db: Db, person: Person): Promise<number> {
 }
 
 /**
- * Whom somebody added to a team or a project, and what they added them to, as the email to
- * them names it (lib/hub.ts).
+ * Whom somebody added to a team or a project, with the name the email to them greets them by,
+ * and what they added them to, as that email names it (lib/hub.ts).
  */
 export type Adding = {
   email: string
+  name: string
   group: { kind: GroupKind; name: string; slug: string }
 }
 
@@ -302,7 +303,7 @@ export async function addMember(
   if (!group) return null
   const added = await prisma.user.findFirst({
     where: { id: userId, ...addableTo(groupId, group.teamId) },
-    select: { email: true },
+    select: { email: true, name: true },
   })
   if (!added) return null
   const admitted = await prisma.$transaction(async (tx) => {
@@ -314,7 +315,7 @@ export async function addMember(
   })
   if (!admitted) return 'day'
   const { teamId: _teamId, ...named } = group
-  return { email: added.email, group: named }
+  return { email: added.email, name: added.name, group: named }
 }
 
 /**

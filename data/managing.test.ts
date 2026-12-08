@@ -1087,6 +1087,7 @@ describe('rule 51: admins add someone in the hub to a team or a project, and who
     // What the email to them needs (lib/hub.ts, `tellOfAdding`).
     expect(await addMember(admin, comms.id, stranger.id)).toEqual({
       email: stranger.email,
+      name: 'Stranger',
       group: { kind: 'national_team', name: expect.any(String), slug: 'comms' },
     })
     expect(await membership(stranger, comms)).toMatchObject({
@@ -1120,6 +1121,7 @@ describe('rule 51: admins add someone in the hub to a team or a project, and who
     expect(await names(admin, quest, 'quest')).toEqual([])
     expect(await addMember(admin, merch.id, stranger.id)).toEqual({
       email: stranger.email,
+      name: 'Stranger',
       group: { kind: 'collab', name: 'Merch', slug: 'merch' },
     })
     expect(await membership(stranger, merch)).toMatchObject({
@@ -1158,6 +1160,7 @@ describe('rule 51: admins add someone in the hub to a team or a project, and who
     expect(await names(creator, merch, 'STRANGE')).toEqual(['Stranger'])
     expect(await addMember(creator, merch.id, stranger.id)).toEqual({
       email: stranger.email,
+      name: 'Stranger',
       group: { kind: 'collab', name: 'Merch', slug: 'merch' },
     })
     expect(await membership(stranger, merch)).toMatchObject({

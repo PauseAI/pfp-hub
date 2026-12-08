@@ -99,24 +99,24 @@ export async function tellAdminsOfNewGroup(creator: Person, group: NewGroup): Pr
 
 /**
  * Tells whoever somebody added to a team or a project that they are in it (rule 51; since
- * 2026-11-29, of a project since 2026-12-04): who added them, an admin or whoever manages the
- * project, by the first name alone (`greetingNameOf`), the way to its page, and that they leave
- * it there. Nobody else hears of it.
+ * 2026-11-29, of a project since 2026-12-04): greets them, and names who added them, an admin
+ * or whoever manages the project, each by the first name alone (`greetingNameOf`), and the way
+ * to its page. Nobody else hears of it.
  */
-export async function tellOfAdding({ email, group }: Adding, adder: Person): Promise<void> {
+export async function tellOfAdding({ email, name, group }: Adding, adder: Person): Promise<void> {
   const by = greetingNameOf(adder.name)
-  const name = emailName(group.name)
-  const team = isTeam(group.kind)
+  const groupName = emailName(group.name)
   try {
     await sendEmail({
-      kind: team ? 'added-to-team' : 'added-to-project',
+      kind: isTeam(group.kind) ? 'added-to-team' : 'added-to-project',
       to: email,
-      subject: addedSubject(name, by),
+      subject: addedSubject(groupName, by, group.kind),
       body: AddedEmail({
-        group: name,
+        group: groupName,
         url: `${env.BETTER_AUTH_URL}${groupPath(group)}`,
         by,
-        what: team ? 'team' : 'project',
+        name: greetingNameOf(name),
+        kind: group.kind,
       }),
     })
   } catch (error) {
