@@ -162,6 +162,34 @@ export async function listTeamProjects(person: Person, teamSlug: string): Promis
 }
 
 /**
+ * Rule 69: the projects of the person's email of the hub's new projects, as cards: those listed
+ * for everyone between `since` and `until`, or shown again then after they were hidden (14),
+ * whichever came later, that show to everyone now, also to an admin, have not ended and are none
+ * of their own; the recommended first, in their order, then by name, as `national` has them.
+ * None for whoever is not in the hub.
+ */
+export async function listNewProjects(
+  person: Person,
+  since: Date,
+  until: Date,
+): Promise<ProjectCard[]> {
+  if (!inHub(person)) return []
+  const cards = await cardsOf(person, {
+    ...SHOWN,
+    listed: true,
+    enrolls: null,
+    ended: null,
+    AND: [
+      { OR: [{ listedAt: { gte: since } }, { shownAt: { gte: since } }] },
+      { listedAt: { lt: until } },
+      { OR: [{ shownAt: null }, { shownAt: { lt: until } }] },
+    ],
+  })
+  const place = (card: ProjectCard) => card.recommended ?? Infinity
+  return cards.filter((card) => !card.mine).sort((a, b) => place(a) - place(b))
+}
+
+/**
  * The projects that pass `where`, of those the person may see, by name, as cards. Never a
  * template, which stands in no list (rule 30): Resources has the templates.
  */

@@ -71,12 +71,13 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install --quiet playwright==1.58.0
           .venv/bin/python -m playwright install --with-deps chromium
-      # What a production build needs to show what the walkthrough checks: the fixture's events, messaging for
-      # everyone, and Discord's buttons (any values: Discord itself is never asked).
+      # What a production build needs to show what the walkthrough checks: the fixture's events, messaging and the
+      # email of new projects for everyone, and Discord's buttons (any values: Discord itself is never asked).
       - name: Start the hub
         env:
           LUMA_CALENDAR_ICS: fixture
           MESSAGING: everyone
+          PROJECT_DIGEST: everyone
           DISCORD_CLIENT_ID: walkthrough
           DISCORD_CLIENT_SECRET: walkthrough
           DISCORD_BOT_TOKEN: walkthrough

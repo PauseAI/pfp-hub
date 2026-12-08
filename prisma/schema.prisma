@@ -196,6 +196,11 @@ model User {
   /// Whether they are emailed when a team they are in gets a new project (rule 65 of
   /// data/rules.ts; since 2026-12-01): off by the link at the foot of such an email.
   projectEmails            Boolean     @default(true) @map("project_emails")
+  /// How often they are emailed the projects new in the hub (rule 69 of data/rules.ts; since
+  /// 2026-12-08), as they set it on their profile or by the link at the foot of such an email.
+  /// None, as by default: weekly, but never for whoever unsubscribed from the newsletter
+  /// (`digestOf` in data/digests.ts).
+  projectDigest            Digest?     @map("project_digest")
   /// The volunteer agreement (rule 66 of data/rules.ts; since 2026-12-04): the version they
   /// signed last (`AGREEMENT_VERSION`, lib/agreement.ts), the full name they typed as their
   /// signature, and when. Signing confirms too that they are 18 or older. None: not signed yet.
@@ -242,8 +247,50 @@ model User {
   emailState        EmailState?
   /// What they did in messaging in the last minute, for its limit (M 14).
   messageActs       MessageAct[]
+  /// The emails of the hub's new projects that the loop claimed for them (rule 69).
+  projectDigests    ProjectDigest[]
 
   @@map("users")
+}
+
+/// How often somebody is emailed the projects new in the hub (rule 69): once a week, once a
+/// month, never.
+enum Digest {
+  weekly
+  monthly
+  never
+
+  @@map("digest")
+}
+
+/// An email of the projects new in the hub (rule 69 of data/rules.ts; since 2026-12-08), one
+/// per person and Monday (`day`, by their clock): claimed by its loop (lib/digests.ts) with
+/// what it lists, the projects listed for everyone from `since` to `until`, and sent once, as
+/// an email of messaging is (`MessageEmail`): each try under an idempotency key of its own
+/// (`attempt`), a new one only after the transport refused the last. A person's first row is
+/// the loop's mark alone, done as it is made: they count as having had the email of the Monday
+/// it first saw them on. Not recorded in `history`: the loop's own rows. It goes with its
+/// person.
+model ProjectDigest {
+  userId  String        @map("user_id")
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day     DateTime      @db.Date
+  since   DateTime      @db.Timestamptz(3)
+  until   DateTime      @db.Timestamptz(3)
+  /// When its last try began: another process leaves it alone for a while (`LEASE`).
+  triedAt DateTime?     @map("tried_at") @db.Timestamptz(3)
+  tries   Int           @default(0)
+  /// Which of its idempotency keys its next try goes under (`project-digest/<id>/<day>/<attempt>`).
+  attempt Int           @default(1)
+  /// The transport refused its last try: the next goes under a new key, not before `next_at`.
+  refused Boolean       @default(false)
+  nextAt  DateTime      @default(now()) @map("next_at") @db.Timestamptz(3)
+  doneAt  DateTime?     @map("done_at") @db.Timestamptz(3)
+  outcome EmailOutcome?
+
+  @@id([userId, day])
+  @@index([doneAt, nextAt])
+  @@map("project_digests")
 }
 
 /// Better Auth: a signed-in browser.
@@ -384,11 +431,16 @@ model Group {
   ended         Ending?
 
   /// Left out of every list and page for whoever does not manage it, until it is ready.
-  hidden  Boolean   @default(false)
+  hidden   Boolean   @default(false)
   /// When it was last shown again after it was hidden, as the database notes (the migration
   /// `dms_and_reads`): what was written in its channel before counts as read for its members
   /// (the vault's project ",implement messaging in the hub", Spec 4). None: never shown again.
-  shownAt DateTime? @map("shown_at") @db.Timestamptz(3)
+  shownAt  DateTime? @map("shown_at") @db.Timestamptz(3)
+  /// When it was last listed for everyone, as the database notes (the migration
+  /// `project_digest`): the email of the hub's new projects counts a project new from then, or
+  /// from when it was shown again (`shownAt`), whichever came later (rule 69). None: not listed
+  /// since 2026-11-29, before which nothing tells.
+  listedAt DateTime? @map("listed_at") @db.Timestamptz(3)
 
   /// Of a local group: whether the members within 50 miles were emailed that it is established
   /// (rule 64; since 2026-11-30), which happens once, ever. The migration `nearby_emails` set it
@@ -1145,8 +1197,9 @@ model MessageEmail {
   @@map("message_emails")
 }
 
-/// What became of an email of messaging: it went; nothing of it was left to send as it was to
-/// leave (read, deleted, no longer the reader's); it was given up after a day of refusals.
+/// What became of an email of messaging, or of the hub's new projects (`ProjectDigest`): it
+/// went; nothing of it was left to send as it was to leave (read, deleted, no longer the
+/// reader's; no new project); it was given up after a day of refusals.
 enum EmailOutcome {
   sent
   empty

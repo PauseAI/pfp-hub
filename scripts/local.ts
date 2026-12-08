@@ -30,6 +30,7 @@ async function main() {
   if (built) {
     // What the dev server has for not being production, a built hub has by its settings.
     process.env.MESSAGING ??= 'everyone'
+    process.env.PROJECT_DIGEST ??= 'everyone'
     process.env.LUMA_CALENDAR_ICS ??= 'fixture'
   }
 
