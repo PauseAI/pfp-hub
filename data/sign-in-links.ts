@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { leadsToDeletion } from '@/lib/links'
 import { enterByInvitation, findOpenLink } from './direct-links'
 import { turnedAway } from './hub'
 import { prisma } from './prisma'
@@ -62,11 +63,10 @@ export async function findSignInLink(token: string, next = '/'): Promise<SignInL
   })
   if (!link) return null
   const status = link.usedAt ? 'used' : link.expiresAt <= new Date() ? 'expired' : 'valid'
-  const page = next.split('?')[0]
-  const secret = DIRECT_LINK_PAGE.exec(page)?.[1]
+  const secret = DIRECT_LINK_PAGE.exec(next.split('?')[0])?.[1]
   const applies =
     link.user.standing === 'signed_up' &&
-    page !== '/me/delete' &&
+    !leadsToDeletion(next) &&
     (!secret ||
       ((await findOpenLink(secret)) !== null &&
         (await prisma.user.count({ where: { id: link.user.id, ...turnedAway() } })) > 0))

@@ -7,6 +7,7 @@ import {
   groupOfPage,
   groupPath,
   isNoted,
+  leadsToDeletion,
   pageAfterSignIn,
   rendersAgain,
   roleFormPath,
@@ -309,5 +310,26 @@ describe('a direct link’s page that leads on to the profile’s form', () => {
       expect(thenAfterLink(then)).toBeNull()
     }
     expect(directLinkPath('uLq3mTn0c4Jx7yPz2aBd9eWf')).toBe('/join/uLq3mTn0c4Jx7yPz2aBd9eWf')
+  })
+})
+
+describe('a sign-in link that leads on to the deletion of one’s account', () => {
+  it('is one to that page alone, as it stands or with what it says of a failed try', () => {
+    for (const next of ['/me/delete', '/me/delete?error=1']) {
+      expect(pageAfterSignIn(next)).toBe(next)
+      expect(leadsToDeletion(next), next).toBe(true)
+    }
+    for (const other of [
+      undefined,
+      '',
+      '/',
+      '/me',
+      '/me/edit',
+      '/me/delete/now',
+      '/people/delete',
+      '/join/me?then=profile',
+    ]) {
+      expect(leadsToDeletion(other), String(other)).toBe(false)
+    }
   })
 })

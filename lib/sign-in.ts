@@ -12,7 +12,7 @@ import { sendEmail } from './email'
 import { inboxOf, normalizeEmail } from './email-address'
 import { env } from './env'
 import { greetingNameOf } from './format'
-import { directLinkPath, withNext } from './links'
+import { directLinkPath, leadsToDeletion, withNext } from './links'
 import { allow } from './rate-limit'
 
 const HOUR = 60 * 60 * 1000
@@ -87,7 +87,10 @@ export function admitSignInRequest(rawEmail: string, peer: string): SignInReques
  * `directLinkId`: the link carries that direct link's invitation (lib/join.ts, `joinByLink`),
  * is worded for it, and works as long as the welcome email's. Without it, an account that
  * carries an invitation that lets them in gets the welcome email worded for it, whose link
- * carries the invitation, whatever page was asked for (`invitationUrl`, rule 25).
+ * carries the invitation, whatever page was asked for (`invitationUrl`, rule 25), but their
+ * account's deletion (`leadsToDeletion`): that link is the plain one, as anybody's who has
+ * signed up, so that nobody is let into the hub, where the volunteers see them, on the way to
+ * deleting their account.
  */
 export async function deliverSignInLink(
   email: string,
@@ -100,7 +103,7 @@ export async function deliverSignInLink(
   try {
     const person = await findPersonByEmail(email)
     if (!person || !allow('sign-in:inbox', inboxOf(email), PER_INBOX)) return
-    const invited = directLinkId ? null : await invitationUrl(person.id)
+    const invited = directLinkId || leadsToDeletion(next) ? null : await invitationUrl(person.id)
     if (invited) {
       await sendEmail({
         kind: 'sign-in',
