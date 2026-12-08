@@ -6,6 +6,7 @@ import { EmailList } from '@/components/email-settings'
 import { HubFrame } from '@/components/hub-frame'
 import { ProfileView } from '@/components/profile'
 import { Block, button, quietAction } from '@/components/ui'
+import { digestOf } from '@/data/digests'
 import { canConnectDiscord } from '@/data/discord'
 import { listEmailSettings } from '@/data/messages'
 import { getProfile } from '@/data/profiles'
@@ -19,7 +20,7 @@ import { saveEmails } from './actions'
 // bar: as others see it, with your teams and the applications to teams that wait, and Edit;
 // for whoever has messaging, below it "Email me about", what each of their conversations
 // emails them (the vault's project ",implement messaging in the hub", Spec 16; its prototype's
-// screen 24).
+// screen 24), and for whoever gets it, how often the hub's new projects come (rule 69).
 // Whoever has not connected Discord gets "Connect Discord" here (rule 15: everyone in the hub
 // may), but whoever has messaging (rule 55), who connects on the page of a team or a project
 // that is linked to Discord (Simon, 2026-12-01: "connect discord only on the projects that are
@@ -34,7 +35,8 @@ export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>)
     person.discordUserId === null &&
     canConnectDiscord(person) &&
     !hasMessaging(person)
-  const emails = await listEmailSettings(person)
+  const emails = (await listEmailSettings(person)) ?? []
+  const digest = digestOf(person)
   const { discord, emails: saved } = await searchParams
 
   return (
@@ -52,14 +54,14 @@ export default async function OwnProfilePage({ searchParams }: PageProps<'/me'>)
           </>
         }
       />
-      {emails && emails.length > 0 && (
+      {(emails.length > 0 || digest) && (
         <Block title="Email me about" id="email" testId="email-settings">
           {saved === 'saved' && (
             <p role="status" className="mb-4 font-bold" data-testid="emails-saved">
               Saved.
             </p>
           )}
-          <EmailList rows={emails} action={saveEmails} />
+          <EmailList rows={emails} digest={digest} action={saveEmails} />
         </Block>
       )}
       <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line pt-6">

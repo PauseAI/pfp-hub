@@ -34,6 +34,7 @@ async function toDelete(where: { email: string } | { id: string }) {
           mentions: true,
           emailSettings: true,
           messageEmails: true,
+          projectDigests: true,
         },
       },
     },
@@ -71,6 +72,8 @@ async function toDelete(where: { email: string } | { id: string }) {
       // hub claimed for them, with what each held and the loop's mark of them.
       emailSettings: user._count.emailSettings,
       emails: user._count.messageEmails,
+      // The emails of the hub's new projects that the hub claimed for them (rule 69).
+      digests: user._count.projectDigests,
     },
   }
 }

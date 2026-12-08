@@ -93,3 +93,20 @@ export function lastMorning(now: Date, timeZone: string): string {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone }).format(now)
   return now >= momentIn(today, MORNING, timeZone) ? today : dayAfter(today, -1)
 }
+
+/** The first Monday of the month of `day` (YYYY-MM-DD). */
+function firstMondayOf(day: string): string {
+  const first = `${day.slice(0, 7)}-01`
+  return dayAfter(first, (8 - new Date(first).getUTCDay()) % 7)
+}
+
+/**
+ * The day of the last Monday whose morning (`MORNING`) has passed by `timeZone`'s clock at
+ * `now`: of any week, or (`monthly`) the first of a month. The email of the hub's new projects
+ * that is due then is that Monday's (rule 69 of data/rules.ts).
+ */
+export function lastDigestDay(now: Date, timeZone: string, monthly: boolean): string {
+  const morning = lastMorning(now, timeZone)
+  const monday = dayAfter(morning, -((new Date(morning).getUTCDay() + 6) % 7))
+  return monthly ? firstMondayOf(monday) : monday
+}

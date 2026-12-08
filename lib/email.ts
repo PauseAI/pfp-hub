@@ -56,6 +56,7 @@ export const EMAIL_KINDS = {
   'added-to-project': 'an email about being added to a project',
   'group-nearby': 'an email about a local group nearby',
   'team-project': 'an email about a team’s new project',
+  'project-digest': 'an email of the hub’s new projects',
   messaging: 'an email of messaging',
   test: 'a test email',
 } as const

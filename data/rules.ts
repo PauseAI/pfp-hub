@@ -532,6 +532,20 @@ import type { Person } from './people'
  *     nobody. Whoever is in the hub sees it by its address, nobody else; and a text shows no
  *     other image.
  *
+ * The email of the hub's new projects (data/digests.ts, lib/digests.ts; since 2026-12-08, the
+ * vault's item "send a weekly digest of new hub projects"), tested in digests.test.ts:
+ *
+ * 69. Whoever is in the hub, and gets it by its switch (lib/env.ts, `PROJECT_DIGEST`: the admins
+ *     alone, until the core team switches it on for everyone), is emailed on Monday at 8 in
+ *     the morning by their clock, each week or the first Monday of each month, the projects
+ *     that were listed for everyone (30, 47) since their last such email, and that show to
+ *     everyone now (14), have not ended, and are none of their own (30): none where there is
+ *     none. Its first Monday, and the first after six weeks without one, the hub counts as had,
+ *     so that nobody new is emailed the week they came. Each sets for themselves how often such emails come, weekly,
+ *     as by default, monthly, or never, the default of whoever unsubscribed from the newsletter:
+ *     on their profile, and by the link at their foot without signing in, while they get them.
+ *     Nobody learns who else was emailed: each email is one's own.
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).
@@ -606,6 +620,16 @@ export function hasMessaging(person: Pick<Person, 'standing' | 'isAdmin' | 'emai
   const { messaging } = env
   if (messaging === 'some') return person.isAdmin || env.messagingFor.includes(person.email)
   return messaging === 'everyone'
+}
+
+/** Rule 69: whether the person gets the email of the hub's new projects, by its switch. */
+export function getsDigest(person: Pick<Person, 'standing' | 'isAdmin'>): boolean {
+  return inHub(person) && (env.projectDigest === 'everyone' || person.isAdmin)
+}
+
+/** The same as a filter on people. */
+export function withDigest(): Prisma.UserWhereInput {
+  return env.projectDigest === 'everyone' ? IN_HUB : { ...IN_HUB, isAdmin: true }
 }
 
 /**
