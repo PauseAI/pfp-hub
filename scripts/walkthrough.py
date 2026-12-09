@@ -676,12 +676,11 @@ def messages_checks(w, state, path):
             expect(w.tid("placeholder")).to_have_text("Pick a conversation")
         else:
             expect(w.tid("placeholder")).to_be_hidden()
-    # No box to write in on this page: the feedback button stands on it, on a laptop at the left.
+    # No box to write in on this page: the feedback button stands on it, in the bottom right corner as on every page.
     expect(w.tid("composer")).to_have_count(0)
     expect(w.tid("feedback-button")).to_be_visible()
     button = w.tid("feedback-button").bounding_box()
-    if w.width == "desktop":
-        assert button["x"] < 100, "the feedback button is not at the left of Messages"
+    assert button["x"] > w.page.viewport_size["width"] - 100, "the feedback button is not at the right of Messages"
     # The page fills the window and scrolls within itself.
     assert w.page.evaluate("document.documentElement.scrollHeight <= innerHeight"), "Messages is taller than the window"
 
@@ -2548,8 +2547,10 @@ def messages(browser, width, options, shots, errors, emails):
         # The list stays beside it, its row marked.
         expect(laura.tid("row").filter(has=laura.tid("row-name").get_by_text("Movie night", exact=True))).to_have_attribute("aria-current", "page")
         expect(laura.tid("back")).to_be_hidden()
-        # The feedback button at the left, clear of the box (the prototype's Uncertain choice 35).
-        assert laura.tid("feedback-button").bounding_box()["x"] < 100
+        # The feedback button in the bottom right corner, clear of the box and its Send (Simon, 2026-12-09).
+        button, send = laura.tid("feedback-button").bounding_box(), laura.tid("send").bounding_box()
+        assert button["x"] > laura.page.viewport_size["width"] - 100, "the feedback button is not at the right"
+        assert button["x"] >= send["x"] + send["width"], "the feedback button covers Send"
     else:
         # A screen of its own: no list, the way back to it, and no feedback button over the box.
         expect(laura.tid("conversation-list")).to_be_hidden()
@@ -3501,15 +3502,34 @@ def around(browser, width, options, shots, errors, emails):
     expect(marcus.tid("feedback-sent")).to_have_text("Thanks! The answer comes in Messages.")
     marcus.close()
 
-    # Hannah reports somebody: "Report someone" in Help & feedback (the prototype's Spec 18).
+    # Hannah reports somebody: "Report someone" in Help & feedback (the prototype's Spec 18). What she wrote stays, its
+    # kind picked, while she looks elsewhere: a click beside the form closes it, and another page has a form of its own;
+    # sent, it is gone, and Cancel takes away what is typed too (Simon, 2026-12-09).
+    report = "Somebody I don’t know keeps sending me the same link in a DM."
     hannah = Walk(browser, width, options, shots, errors)
     hannah.sign_in(emails["month-end"])
-    hannah.goto("/teams/asheville")
+    hannah.goto("/projects")
     hannah.tid("feedback-button").click()
     hannah.tid("feedback-report").check()
-    hannah.tid("feedback-text").fill("Somebody I don’t know keeps sending me the same link in a DM.")
+    hannah.tid("feedback-text").fill(report)
+    hannah.page.mouse.click(8, 300)
+    expect(hannah.tid("feedback")).to_be_hidden()
+    hannah.tid("feedback-button").click()
+    expect(hannah.tid("feedback-report")).to_be_checked()
+    expect(hannah.tid("feedback-text")).to_have_value(report)
+    hannah.goto("/teams/asheville")
+    hannah.tid("feedback-button").click()
+    expect(hannah.tid("feedback-report")).to_be_checked()
+    expect(hannah.tid("feedback-text")).to_have_value(report)
     hannah.tid("feedback-send").click()
     expect(hannah.tid("feedback-sent")).to_have_text("Thanks. An admin will look into it.")
+    hannah.page.keyboard.press("Escape")
+    hannah.tid("feedback-button").click()
+    expect(hannah.tid("feedback-text")).to_have_value("")
+    hannah.tid("feedback-text").fill("Never mind")
+    hannah.tid("feedback-cancel").click()
+    hannah.tid("feedback-button").click()
+    expect(hannah.tid("feedback-text")).to_have_value("")
     hannah.page.keyboard.press("Escape")
     # "Open channel" on her group's page leads to its channel.
     hannah.tid("open-channel").click()

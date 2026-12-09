@@ -183,7 +183,7 @@ export async function HubFrame({
               <PrivacyLink />
             </div>
           </footer>
-          {person && <FeedbackButton compact={full} messaging={messaging} />}
+          {person && <FeedbackButton reader={person.id} compact={full} messaging={messaging} />}
         </>
       )}
     </div>

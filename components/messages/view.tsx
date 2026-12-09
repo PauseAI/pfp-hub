@@ -48,7 +48,7 @@ import { EmailChoices } from '../email-settings'
 import { AskTheTeam, FeedbackButton } from '../feedback'
 import { PrivacyLink } from '../hub-frame'
 import { Icon, type IconName } from '../icon'
-import { button, quietAction, Stamp, textLink } from '../ui'
+import { button, feedbackRoom, quietAction, Stamp, textLink } from '../ui'
 import { Composer } from './composer'
 import { Conversation, DiscussionBox, NewLine, PendingMessages } from './conversation'
 import { EditForm } from './edit'
@@ -256,7 +256,7 @@ export function MessagesView({
       )}
       <LiveSignal open={channel?.channel.id ?? null} renderedAt={now.getTime()} />
       <ZoneNote zone={zone} />
-      <FeedbackButton messages offPhone={open !== null} messaging />
+      <FeedbackButton reader={person.id} compact offPhone={open !== null} messaging />
     </div>
   )
 }
@@ -267,8 +267,8 @@ export function MessagesView({
  * messages' conversations, each with its newest message and when it was written, an unread one
  * bold, with its count in blue. For whoever is in no team or project, at its top, what gets them
  * a channel (its Spec 17), also once they have a DM (its Uncertain choice 27). `wide`: Messages
- * holds nothing, and the list is all there is. At its foot, on the line of the feedback button
- * and at the other end, the privacy page, which the frame's foot has on every other page.
+ * holds nothing, and the list is all there is. At its foot, at the left, the privacy page, which
+ * the frame's foot has on every other page.
  */
 function ConversationsList({
   list,
@@ -342,7 +342,7 @@ function ConversationsList({
             ),
         )}
       </nav>
-      <p className="mt-auto flex px-4 pt-10 pb-6 sm:pb-8 lg:justify-end lg:px-5">
+      <p className="mt-auto flex px-4 pt-10 pb-6 sm:pb-8 lg:px-5">
         <PrivacyLink />
       </p>
     </>
@@ -579,7 +579,7 @@ function ChannelPane({
       {channel.ended ? (
         <ClosedLine testId="channel-ended">This project has ended.</ClosedLine>
       ) : !channel.writes ? (
-        <JoinLine channel={channel} back={here} />
+        <JoinLine channel={channel} back={here} corner={thread === null} />
       ) : (
         <Composer
           to={{ channel: channel.id }}
@@ -590,6 +590,7 @@ function ChannelPane({
           mentionable={channel.mentionable}
           everyone={channel.manages ? channel.people : null}
           focus={thread === null}
+          corner={thread === null}
         />
       )}
     </Conversation>
@@ -700,7 +701,7 @@ function ThreadPane({
       {channel.ended ? (
         <ClosedLine testId="channel-ended">This project has ended.</ClosedLine>
       ) : !channel.writes ? (
-        <JoinLine channel={channel} back={here} />
+        <JoinLine channel={channel} back={here} corner />
       ) : (
         <Composer
           to={{ channel: channel.id, thread: first.id }}
@@ -712,6 +713,7 @@ function ThreadPane({
           mentionable={channel.mentionable}
           everyone={channel.manages ? channel.people : null}
           focus
+          corner
         />
       )}
     </Conversation>
@@ -1011,6 +1013,7 @@ function DmPane({
           sentAs={crypto.randomUUID()}
           about={offered?.about ?? null}
           focus
+          corner
         />
       ) : (
         <ClosedLine testId="dm-closed">You can no longer write here.</ClosedLine>
@@ -1021,19 +1024,22 @@ function DmPane({
 
 /**
  * Where the box stands, for whoever only reads a channel (a local circle's: rule 56): Join, with
- * one click (rule 7), which leads back to this page (`back`), now with the box.
+ * one click (rule 7), which leads back to this page (`back`), now with the box. `corner`: in the
+ * rightmost pane, beside the feedback button (`feedbackRoom`).
  */
 function JoinLine({
   channel,
   back,
+  corner = false,
 }: {
   channel: Pick<ChannelPage, 'name' | 'slug'>
   back: string
+  corner?: boolean
 }) {
   return (
     <form
       action={join}
-      className="flex flex-none flex-wrap items-center gap-x-4 gap-y-2.5 border-t border-line bg-paper px-4 py-3 sm:px-5"
+      className={`flex flex-none flex-wrap items-center gap-x-4 gap-y-2.5 border-t border-line bg-paper px-4 py-3 sm:px-5 ${corner ? feedbackRoom : ''}`}
       data-testid="join-to-write"
     >
       <input type="hidden" name="slug" value={channel.slug} />

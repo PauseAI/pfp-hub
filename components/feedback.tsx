@@ -15,7 +15,9 @@ import { button, quietAction } from './ui'
 // page stays as it was. A client component: a form that answers with `redirect()` would
 // reload the page under it. The browser opens and closes the form (`popover`), with or without
 // JavaScript. A feedback that is not sent stays in the form, its kind picked, to send later or
-// to copy.
+// to copy. What the form holds is kept in the browser for the person (`localStorage`, as
+// Messages' box keeps its drafts), until it is sent or Cancel takes it away: a click elsewhere
+// closes the form, and another page opens a form of its own, both with it still in.
 //
 // For whoever has messaging (`messaging`; the vault's project ",implement messaging in the hub",
 // Spec 31, and its prototype's Spec 17 and 18, Uncertain choice 35, screens 13 and 14) it is
@@ -33,6 +35,30 @@ const NOTICE: Record<Extract<FeedbackState, { refused: string }>['refused'], str
   limit: 'That’s five today. Please try again tomorrow.',
 }
 
+/** Where this browser keeps what the form held, for the person signed in (`reader`). */
+const draftOf = (reader: string) => `pfp-hub-feedback:${reader}`
+
+/** Keeps what the form holds; `null`, once it is sent or Cancel is pressed, forgets it. */
+function keep(reader: string, form: HTMLFormElement | null) {
+  const data = form ? new FormData(form) : null
+  const draft = { kind: data?.get('kind') ?? null, text: data?.get('text') ?? '' }
+  try {
+    if (draft.kind || draft.text) localStorage.setItem(draftOf(reader), JSON.stringify(draft))
+    else localStorage.removeItem(draftOf(reader))
+  } catch {
+    // A browser that keeps nothing: the form holds it still, until it is closed.
+  }
+}
+
+/** What the form held, as `keep` left it. */
+function kept(reader: string): { kind: unknown; text: unknown } | null {
+  try {
+    return JSON.parse(localStorage.getItem(draftOf(reader)) ?? 'null')
+  } catch {
+    return null
+  }
+}
+
 /** What the form says once it was sent, by its kind, to whoever has messaging. */
 const THANKS: Record<FeedbackKind, string> = {
   question: 'Thanks! The answer comes in Messages.',
@@ -46,21 +72,22 @@ const FEEDBACK =
   'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-line-strong bg-paper py-2.5 leading-tight font-bold text-ink hover:bg-paper-2'
 
 /**
- * `compact`: its mark alone at every width, as on a phone. For the page that fills the window
- * (the map), whose panel reaches the corner: the word would lie over the panel's buttons.
- * `messages`: on Messages, where a box to write in fills the foot of a conversation (the
- * vault's project ",create messaging prototype", Uncertain choice 35): on a laptop it stands
- * bottom left, below the list of conversations, and on a phone on that list alone
- * (`offPhone`: a conversation is open, and the phone shows no list).
+ * `compact`: its mark alone at every width, as on a phone. For the pages that fill the window:
+ * the map, whose panel reaches the corner, where the word would lie over the panel's buttons;
+ * and Messages, where a box to write in fills the foot of a conversation, and on a laptop leaves
+ * the corner free beside its Send (`feedbackRoom` in components/ui.tsx; Simon, 2026-12-09:
+ * bottom right everywhere). `offPhone`: on a phone it stands on Messages' list alone (a
+ * conversation is open, and the phone shows no list, but its box).
  */
 export function FeedbackButton({
+  reader,
   compact = false,
-  messages = false,
   offPhone = false,
   messaging = false,
 }: {
+  /** The person signed in, whose the form's draft is (`draftOf`). */
+  reader: string
   compact?: boolean
-  messages?: boolean
   offPhone?: boolean
   /** The person has messaging: "Help & feedback", with its kinds and words (the head). */
   messaging?: boolean
@@ -79,14 +106,13 @@ export function FeedbackButton({
     window.addEventListener(OPEN, open)
     return () => window.removeEventListener(OPEN, open)
   }, [])
-  const side = messages ? 'right-3 sm:right-5 lg:right-auto lg:left-5' : 'right-3 sm:right-5'
   const label = messaging ? 'Help & feedback' : 'Feedback'
   return (
     <>
       <button
         type="button"
         popoverTarget="feedback"
-        className={`${FEEDBACK} fixed bottom-3 z-20 px-3 shadow-[0_2px_8px_rgba(14,17,22,0.18)] sm:bottom-5 ${side} ${compact ? '' : 'sm:px-[18px]'} ${offPhone ? 'max-lg:hidden' : ''}`}
+        className={`${FEEDBACK} fixed bottom-3 z-20 px-3 shadow-[0_2px_8px_rgba(14,17,22,0.18)] right-3 sm:right-5 sm:bottom-5 ${compact ? '' : 'sm:px-[18px]'} ${offPhone ? 'max-lg:hidden' : ''}`}
         aria-label={label}
         data-testid="feedback-button"
       >
@@ -102,10 +128,10 @@ export function FeedbackButton({
           setKind(null)
           setRound((n) => n + 1)
         }}
-        className={`fixed inset-auto bottom-[64px] m-0 w-[min(380px,calc(100vw-24px))] panel p-[18px] shadow-lg sm:bottom-[76px] ${side}`}
+        className="fixed inset-auto right-3 bottom-[64px] m-0 w-[min(380px,calc(100vw-24px))] panel p-[18px] shadow-lg sm:right-5 sm:bottom-[76px]"
         data-testid="feedback"
       >
-        <FeedbackForm key={round} kind={kind} messaging={messaging} />
+        <FeedbackForm key={round} kind={kind} messaging={messaging} reader={reader} />
       </div>
     </>
   )
@@ -131,9 +157,37 @@ export function AskTheTeam() {
   )
 }
 
-function FeedbackForm({ kind, messaging }: { kind: FeedbackKind | null; messaging: boolean }) {
+function FeedbackForm({
+  kind,
+  messaging,
+  reader,
+}: {
+  kind: FeedbackKind | null
+  messaging: boolean
+  reader: string
+}) {
   const [state, action, pending] = useActionState(sendFeedback, null)
   const page = usePathname()
+  const form = useRef<HTMLFormElement>(null)
+  const sent = state !== null && 'sent' in state
+
+  // What it held before it was closed, or on another page, once React has hydrated it
+  // (CLAUDE.md, Layout, 10.6); the kind that "Ask the PFP team" picked stands.
+  useEffect(() => {
+    const fields = form.current
+    const draft = kept(reader)
+    if (!fields || !draft) return
+    const text = fields.elements.namedItem('text') as HTMLTextAreaElement
+    if (!text.value && typeof draft.text === 'string') text.value = draft.text
+    const radios = Array.from(fields.querySelectorAll<HTMLInputElement>('input[name=kind]'))
+    const picked = radios.find((radio) => radio.value === draft.kind)
+    if (!kind && picked) picked.checked = true
+    keep(reader, fields)
+  }, [kind, reader])
+
+  useEffect(() => {
+    if (sent) keep(reader, null)
+  }, [sent, reader])
 
   if (state && 'sent' in state) {
     return (
@@ -155,7 +209,13 @@ function FeedbackForm({ kind, messaging }: { kind: FeedbackKind | null; messagin
   }
 
   return (
-    <form action={action} className="flex flex-col gap-3" data-testid="feedback-form">
+    <form
+      ref={form}
+      action={action}
+      onChange={(event) => keep(reader, event.currentTarget)}
+      className="flex flex-col gap-3"
+      data-testid="feedback-form"
+    >
       <SizeCheck />
       <fieldset>
         <legend className="mb-2.5 text-[17px] font-bold">
@@ -204,7 +264,9 @@ function FeedbackForm({ kind, messaging }: { kind: FeedbackKind | null; messagin
           type="button"
           popoverTarget="feedback"
           popoverTargetAction="hide"
+          onClick={() => keep(reader, null)}
           className={quietAction}
+          data-testid="feedback-cancel"
         >
           Cancel
         </button>

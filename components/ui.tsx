@@ -39,6 +39,14 @@ export const textLink =
 export const quietAction = 'cursor-pointer text-[15px] font-semibold underline'
 
 /**
+ * The room that the foot of Messages' rightmost pane (its box, or Join) leaves at its right end on
+ * a laptop, where the feedback button stands in the window's corner (components/feedback.tsx):
+ * its 44 px, its 20 px from the edge, 12 px between. From 1408 px on (1280 + 2 × 64) the button
+ * stands beside Messages, which is 1280 px wide at most, and the foot needs none.
+ */
+export const feedbackRoom = 'lg:max-[88rem]:pr-[76px]'
+
+/**
  * A page's head: the title in ink, with a badge, and beside it (on a phone right below it) the
  * page's call to action. `before` stands left of it all: a profile's initials. No chip stands
  * above a title and no title is blue, on every page as on Projects (Simon, 2026-11-29): what a
