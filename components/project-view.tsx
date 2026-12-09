@@ -1,5 +1,11 @@
 import Link from 'next/link'
-import { endProject, join, joinAsAdmin, leaveGroup } from '@/app/projects/actions'
+import {
+  endProject,
+  join,
+  joinAsAdmin,
+  leaveGroup,
+  markListedTaskDone,
+} from '@/app/projects/actions'
 import { progressOf } from '@/data/groups'
 import type { GroupMessaging, TaskTalk } from '@/data/messages'
 import type { Person } from '@/data/people'
@@ -535,7 +541,10 @@ function Steps({ project }: { project: ProjectPage }) {
  * Start (Matilda, 2026-12-04: that a task can be claimed shows at a glance; the vault's item
  * "let several people claim one hub task and replace Open with a Claim button"); a row's
  * action, of which the list may have many, so ink (components/ui.tsx). A member's own that is
- * not done stands out, as their next step does. A template's, which are nobody's, have none of
+ * not done stands out, as their next step does. Whoever manages it has Mark done, in ink, below
+ * each that is not done, while it runs (since 2026-12-09, Matilda's ask in the vault's item "add
+ * a Mark as done button to the task list of a hub project"): as Done in its form, without
+ * opening it. A template's, which are nobody's, have none of
  * that: their numbers stand in their marks, as a quest's steps' do (since 2026-11-28). Below them
  * "Add a task" for whoever manages it (`Add`), and the way to all of them in full on one page
  * (since 2026-11-28, the vault's project ",get protest project template live on the hub", Spec
@@ -553,6 +562,8 @@ function Tasks({
       Add a task
     </Add>
   ) : null
+  // Nobody marks a template's tasks done (rule 30).
+  const marks = addsTo(project) && !project.template
   if (project.tasks.length === 0) {
     return add ? (
       <Block title="Tasks" id="tasks" testId="tasks">
@@ -592,6 +603,15 @@ function Tasks({
                   {task.title}
                 </Link>
                 {!project.template && <TaskFacts task={task} />}
+                {marks && !task.done && (
+                  <form action={markListedTaskDone} className="mt-2">
+                    <input type="hidden" name="task" value={task.id} />
+                    {/* Above the line's link, which covers the line. */}
+                    <button className={`${button.tool} relative`} data-testid="list-mark-done">
+                      <Icon name="check" /> Mark done
+                    </button>
+                  </form>
+                )}
               </div>
               {task.claims && (
                 <span

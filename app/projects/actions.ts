@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { getGroup } from '@/data/groups'
+import { updateTask } from '@/data/manage'
 import { admitAdmin, applyTo, joinOpen, leave } from '@/data/memberships'
 import type { Person } from '@/data/people'
 import { setStepDone } from '@/data/progress'
@@ -45,7 +46,8 @@ import { lines, oneLine } from '@/lib/text'
 // browser fetch every page afresh, also on the way back. A form with text that is not saved
 // comes back as it was sent, saying why (`sendBack` in lib/kept.ts), and so does what was
 // typed beside a button that is no Save: a task's result, below its steps and above "Give this
-// task back" (since 2026-11-29).
+// task back" (since 2026-11-29). Whoever manages a collab marks its tasks done from its page's
+// list too (since 2026-12-09).
 
 /**
  * The Join button of what anybody joins (rule 7): in at once. An invitation to it, below the
@@ -232,6 +234,19 @@ export async function markTaskDone(formData: FormData): Promise<void> {
 /** Undo, on the page of the person's own task that is done. */
 export async function undoTaskDone(formData: FormData): Promise<void> {
   await markTask(formData, false)
+}
+
+/**
+ * Mark done, on a task's line in its project's list, for whoever manages the project (rule 45;
+ * since 2026-12-09, Matilda's ask in the vault's item "add a Mark as done button to the task
+ * list of a hub project"): done as Done in its form makes it, with no result, and back to the
+ * list. Undone, as before, in that form.
+ */
+export async function markListedTaskDone(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const project = await updateTask(person, oneLine(formData.get('task')), { done: true })
+  revalidatePath('/', 'layout')
+  redirect(project ? `${groupPath(project)}#tasks` : '/')
 }
 
 /**

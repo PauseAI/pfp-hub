@@ -1174,6 +1174,7 @@ def projects_checks(w, state, path):
         expect(w.tid("members").locator("li")).to_have_count(3)
         expect(w.tid("manage")).to_have_count(0)
         expect(w.tid("add-task")).to_have_count(0)
+        expect(w.tid("list-mark-done")).to_have_count(0)
         parts = "[data-testid=about], [data-testid=instructions], [data-testid=tasks], [data-testid=resources], [data-testid=members]"
         order = w.page.locator(parts).evaluate_all("parts => parts.map((part) => part.dataset.testid)")
         assert order == ["about", "tasks", "resources", "members"], order
@@ -1318,6 +1319,9 @@ def projects_checks(w, state, path):
         expect(w.tid("manage").get_by_test_id("waiting")).to_have_text("2")
         # Spec 14.1: whoever manages a project adds to it from its page too, below the list.
         expect(w.tid("add-task")).to_have_attribute("href", "/manage/t-shirts-and-stickers/task?from=page")
+        # And marks a task done from the list, each that is not done (the vault's item "add a Mark as done button to the
+        # task list of a hub project").
+        expect(w.tid("list-mark-done")).to_have_count(2)
     if state == "creator" and path == "/manage/t-shirts-and-stickers":
         # Spec 14.1: a project's creator manages it.
         expect(w.tid("accept")).to_have_count(2)
@@ -4948,7 +4952,9 @@ def manage(browser, width, options, shots, errors, emails):
     tasks = creator.tid("manage-task")
     expect(tasks).to_have_count(4)
     expect(tasks.last).to_contain_text("Order 50 stickers")
-    expect(tasks.last.get_by_test_id("task-facts")).to_have_text("Priya Raman · " + due_label)
+    expect(tasks.last.get_by_test_id("task-facts")).to_have_text(
+        "Priya Raman · Several people can claim it · " + due_label
+    )
     # Whoever manages the project ticks a task's steps on its page too, which marks nothing done.
     creator.goto("/projects/t-shirts-and-stickers/4")
     expect(creator.tid("due")).to_have_text(due_label)
@@ -5052,6 +5058,13 @@ def manage(browser, width, options, shots, errors, emails):
     creator.goto("/projects/t-shirts-and-stickers")
     expect(creator.tid("task-done")).to_have_count(1)
     expect(creator.tid("tasks")).to_contain_text("Set up the order form for the local teams")
+    # Mark done in the list, without its form: done, and back to the list.
+    expect(creator.tid("list-mark-done")).to_have_count(2)
+    creator.tid("tasks").locator("li").nth(1).get_by_test_id("list-mark-done").click()
+    expect(creator.page).to_have_url(URL + "/projects/t-shirts-and-stickers#tasks")
+    expect(creator.tid("task-done")).to_have_count(2)
+    expect(creator.tid("list-mark-done")).to_have_count(1)
+    creator.shot("project-list-mark-done")
     # An application accepted, with what was typed into the form at that moment kept.
     creator.tid("manage").click()
     creator.page.locator("input[name=commitment]").fill("A few evenings")
@@ -5095,6 +5108,7 @@ def manage(browser, width, options, shots, errors, emails):
     creator.goto("/projects/t-shirts-and-stickers")
     expect(creator.tid("tasks").locator("li")).to_have_count(3)
     expect(creator.tid("add-task")).to_have_count(0)
+    expect(creator.tid("list-mark-done")).to_have_count(0)
     creator.goto("/manage/t-shirts-and-stickers")
     creator.tid("reopen").click()
     expect(creator.tid("end")).to_be_visible()
