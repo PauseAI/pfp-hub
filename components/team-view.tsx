@@ -31,6 +31,7 @@ import { Crumb } from './crumb'
 import {
   Block,
   button,
+  Card,
   Empty,
   Folded,
   FootLink,
@@ -47,7 +48,9 @@ import {
 } from './ui'
 
 // A team's page (P 19; rule 40), the same for everyone in the hub, top to bottom: its kind (an
-// local circle, a local group or a national team: Spec 12); the description, what the
+// local circle, a local group or a national team: Spec 12); the roles nobody holds, each a card
+// that opens its page (rule 53; high on the page since 2026-12-09, as Matilda asked: the vault's
+// item "make a team's open roles prominent on its hub page"); the description, what the
 // team does and who should apply, with Join or "Apply to join" for whoever has no part in it,
 // and folded away for whoever is in it; for those the Discord channel, where its projects are
 // talked about too (where it has one from before: lib/kinds.ts, `carriesDiscord`), below it
@@ -55,9 +58,9 @@ import {
 // locally (`LOCAL_ORGANIZING`), and the team's resources; its projects, all of them (a local
 // circle's own made from the templates admins picked when it was created among them: rule 67),
 // and for whoever is in the team "Create team project" below them (Spec 21.4); who is in it, by what they are there,
-// each with the roles they hold, and below them the roles nobody holds, each role opening its
-// page (rule 53; since 2026-11-29); of a local circle or a local group, whose
-// members are "Circle members" and "Group members", below them for whoever is in it or manages
+// each with the roles they hold, each role opening its page (rule 53; since 2026-11-29); of a
+// local circle or a local group, whose members are "Circle members" and "Group members", below
+// them for whoever is in it or manages
 // it who else in the hub lives near it, nearest first (rule 69), whom they invite with
 // "Message" (Simon, 2026-12-09). At the foot, for a local circle's member its
 // application to become a local group (Spec 15), and Leave (rule 21). Whoever manages it gets
@@ -141,7 +144,7 @@ function HelloBox({ team }: { team: TeamPage }) {
   )
 }
 
-/** Roles by name, each a link to its page (rule 53), in the color of the line they stand in. */
+/** A member's roles by name, each a link to its page (rule 53), muted as the line they stand in. */
 function RoleLinks({ team, roles }: { team: TeamPage; roles: RoleName[] }) {
   return roles.map((role, index) => (
     <Fragment key={role.id}>
@@ -258,11 +261,29 @@ export function TeamView({
         <DiscordNotice status={discord} />
       </PageHead>
 
-      {inside ? (
-        <Folded title={`About ${team.name}`}>{about}</Folded>
-      ) : (
-        <div data-testid="about">{about}</div>
+      {team.openRoles.length > 0 && (
+        <Block title="Open roles" testId="open-roles">
+          <Grid>
+            {team.openRoles.map((role) => (
+              <Card
+                key={role.id}
+                href={rolePath(team, role.id)}
+                title={role.name}
+                small
+                testId="role"
+              />
+            ))}
+          </Grid>
+        </Block>
       )}
+
+      <div className={team.openRoles.length > 0 ? 'mt-9' : undefined}>
+        {inside ? (
+          <Folded title={`About ${team.name}`}>{about}</Folded>
+        ) : (
+          <div data-testid="about">{about}</div>
+        )}
+      </div>
 
       {inside && discordOn() && (
         <DiscordBar
@@ -316,11 +337,6 @@ export function TeamView({
               dm: messaging ? dmPath(id) : null,
             }))}
           />
-        )}
-        {team.openRoles.length > 0 && (
-          <p className="mt-4 text-[15px] text-muted" data-testid="open-roles">
-            Open roles: <RoleLinks team={team} roles={team.openRoles} />
-          </p>
         )}
       </Block>
 

@@ -1600,8 +1600,8 @@ def teams_checks(w, state, path):
         expect(w.tid("apply")).to_have_attribute("href", "/teams/comms/apply")
         expect(w.tid("about")).to_contain_text("Who should apply")
         expect(w.tid("projects").locator("article")).to_have_count(4)
-        # Rule 53: each member's roles follow their name and what they are there, by name, each a link to its page; in
-        # one line below, the roles nobody holds. Roles have no section of their own.
+        # Rule 53: the roles nobody holds stand high on the page, right below its head, each a card that opens its page;
+        # each member's roles follow their name and what they are there, by name, each a link to its page.
         members = w.tid("members").locator("li")
         expect(members).to_have_text(
             [
@@ -1613,11 +1613,9 @@ def teams_checks(w, state, path):
         expect(members.get_by_test_id("role").nth(1)).to_have_attribute(
             "href", "/teams/comms/roles/comms-press-officer"
         )
-        expect(w.tid("open-roles")).to_have_text("Open roles: Designer, Social media manager")
-        expect(w.tid("open-roles").get_by_test_id("role").first).to_have_attribute(
-            "href", "/teams/comms/roles/comms-designer"
-        )
-        expect(w.page.locator("h2")).to_have_text(["Projects", "Members"])
+        expect(w.tid("open-roles").locator("h3")).to_have_text(["Designer", "Social media manager"])
+        expect(w.tid("open-roles").locator("h3 a").first).to_have_attribute("href", "/teams/comms/roles/comms-designer")
+        expect(w.page.locator("h2")).to_have_text(["Open roles", "Projects", "Members"])
         for members_only in ("resources", "create-project", "leave", "manage"):
             expect(w.tid(members_only)).to_have_count(0)
     if state == "accepted" and path == "/teams/comms/roles/comms-press-officer":
@@ -5175,7 +5173,7 @@ def manage(browser, width, options, shots, errors, emails):
     expect(lead.tid("holders").locator("a")).to_have_text(["Laura Whitfield", "Nadia Haddad"])
     expect(lead.tid("role-text").locator("h3")).to_have_text(["About the role", "Reports to"])
     # Edit, on its page, opens its form, whose crumb, Cancel and Save lead back there. Taken from both, it is open: on
-    # its page, and in the line below the team's members.
+    # its page, and among the team's open roles.
     lead.tid("edit").click()
     expect(lead.tid("page-head")).to_contain_text("Edit role")
     expect(lead.tid("back")).to_have_text("Welcome call host")
@@ -5190,10 +5188,11 @@ def manage(browser, width, options, shots, errors, emails):
     lead.shot("role-open")
     lead.tid("back").click()
     expect(lead.page).to_have_url(URL + "/teams/community-engagement")
-    expect(lead.tid("open-roles")).to_have_text("Open roles: Welcome call host")
+    expect(lead.tid("open-roles").locator("h3")).to_have_text(["Welcome call host"])
     expect(lead.tid("members").locator("li").get_by_test_id("role")).to_have_count(0)
+    lead.shot("team-open-role")
     # Remove, in its form: back to Manage's roles, and the role is gone.
-    lead.tid("open-roles").get_by_test_id("role").click()
+    lead.tid("open-roles").locator("h3 a").click()
     lead.tid("edit").click()
     lead.tid("remove").locator("summary").click()
     expect(lead.tid("remove-what")).to_have_text("“Welcome call host”. It can’t be undone.")
