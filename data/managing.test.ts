@@ -315,6 +315,11 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
     // At the end of the list it stays.
     expect(await moveTask(creator, two.id, 1)).not.toBeNull()
     expect(await titles()).toEqual(['Three', 'One', 'Two'])
+    // A drag moves it any number of places.
+    expect(await moveTask(creator, two.id, -2)).not.toBeNull()
+    expect(await titles()).toEqual(['Two', 'Three', 'One'])
+    expect(await moveTask(creator, two.id, 2)).not.toBeNull()
+    expect(await titles()).toEqual(['Three', 'One', 'Two'])
     // Its page's number is its place.
     expect(await updateTask(creator, three.id, { title: 'Three' })).toMatchObject({ number: 1 })
     // Nobody else moves one, and nobody in a project that has ended.

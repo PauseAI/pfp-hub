@@ -88,22 +88,21 @@ export const roleOrder = [
 export const HOLDS = { membership: { status: 'member' } } satisfies Prisma.RoleHolderWhereInput
 
 /**
- * The places of a list of ids, in order, once `id` has moved one place up (`by` -1) or down
- * (1); null where it is at that end already, or not in the list. They come sorted by id, so
- * that two who move items of one list at the same moment, writing them in this order, wait for
- * each other instead of blocking each other for good.
+ * The places of a list of ids, in order, once `id` has moved `by` places up (below 0) or down,
+ * as far as the list goes; null where that leaves it where it is, or it is not in the list.
+ * They come sorted by id, so that two who move items of one list at the same moment, writing
+ * them in this order, wait for each other instead of blocking each other for good.
  */
 export function moved(
   ids: string[],
   id: string,
-  by: -1 | 1,
+  by: number,
 ): { id: string; position: number }[] | null {
   const from = ids.indexOf(id)
-  const to = from + by
-  if (from < 0 || to < 0 || to >= ids.length) return null
-  const order = [...ids]
-  order[from] = order[to]
-  order[to] = id
+  const to = Math.min(Math.max(from + by, 0), ids.length - 1)
+  if (from < 0 || !Number.isSafeInteger(by) || to === from) return null
+  const order = ids.filter((one) => one !== id)
+  order.splice(to, 0, id)
   return order
     .map((one, index) => ({ id: one, position: index + 1 }))
     .sort((a, b) => a.id.localeCompare(b.id))

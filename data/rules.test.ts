@@ -1350,6 +1350,11 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
     await moveStep(lead, first.id, 1)
     await moveStep(lead, first.id, 1)
     expect(await stepTitles('town-halls')).toEqual(['The second step', 'A new step', 'First step'])
+    // A drag moves it any number of places, as far as the list goes.
+    await moveStep(lead, first.id, -2)
+    expect(await stepTitles('town-halls')).toEqual(['First step', 'The second step', 'A new step'])
+    await moveStep(lead, first.id, 7)
+    expect(await stepTitles('town-halls')).toEqual(['The second step', 'A new step', 'First step'])
     expect((await getGroup(member, 'town-halls'))!.steps.map((step) => step.done)).toEqual([
       true,
       false,

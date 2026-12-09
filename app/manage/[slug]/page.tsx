@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { Marks, NotSaved, Refused } from '@/components/form'
 import { SHARED, ShareWith } from '@/components/project-form'
 import { SizeCheck } from '@/components/size-check'
+import { Sortable } from '@/components/sortable'
 import { EventMark } from '@/components/group-cards'
 import { MoreAnswers } from '@/components/profile'
 import { HubFrame } from '@/components/hub-frame'
@@ -47,10 +48,8 @@ import {
   makeLead,
   makeManager,
   makeMember,
-  moveStepDown,
-  moveStepUp,
-  moveTaskDown,
-  moveTaskUp,
+  moveStepBy,
+  moveTaskBy,
   openAddMember,
   openRole,
   openStep,
@@ -91,8 +90,9 @@ import {
 //
 // The whole page is one form with one Save at its foot. Every other button in it (a step's or
 // a task's arrows, its line, a role's line, "Add a step", "Add a task", "Add a role", "Make
-// team member", "Make manager", "Make lead", "End project") saves too before doing its part
-// (./actions.ts), so that no button takes typed text away. A step's, a task's and a role's own
+// team member", "Make manager", "Make lead", "End project"), and a step or a task that a mouse
+// drags to another place, saves too before doing its part (./actions.ts), so that no button
+// takes typed text away. A step's, a task's and a role's own
 // fields are in a form of their own, behind its line. Save leads back to the page it manages,
 // which shows what was saved.
 //
@@ -408,42 +408,44 @@ function Sharing({
 
 /**
  * The steps as a list (Spec 14.1), an event with its calendar mark: each line opens the step's
- * form; the arrows move it; below, a new one. All of them buttons of Manage's form, which save
- * it first.
+ * form; the arrows move it, and so does a mouse that drags it (`Sortable`); below, a new one.
+ * All of them buttons of Manage's form, which save it first.
  */
 function Steps({ group }: { group: ManagedGroup }) {
   const last = group.steps.length - 1
   return (
     <Block title="Steps" id="steps" testId="manage-steps">
       {group.steps.length > 0 && (
-        <ol className="mb-4 panel">
-          {group.steps.map((step, index) => (
-            <li
-              key={step.id}
-              className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
-              data-testid="manage-step"
-            >
-              <span className="grid size-7 flex-none place-items-center rounded-full border-2 border-line-strong bg-paper text-sm font-extrabold text-muted">
-                {index + 1}
-              </span>
-              <div className="min-w-0 flex-1">
-                <button
-                  formAction={openStep.bind(null, step.id)}
-                  className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
-                  data-testid="open-step"
-                >
-                  {step.isEvent && <EventMark />}
-                  {step.title}
-                </button>
-                <StepFacts step={step} />
-              </div>
-              <div className="relative flex flex-none gap-1.5">
-                <Move action={moveStepUp} id={step.id} off={index === 0} up />
-                <Move action={moveStepDown} id={step.id} off={index === last} />
-              </div>
-            </li>
-          ))}
-        </ol>
+        <Sortable ids={group.steps.map(({ id }) => id)} move={moveStepBy}>
+          <ol className="mb-4 panel">
+            {group.steps.map((step, index) => (
+              <li
+                key={step.id}
+                className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
+                data-testid="manage-step"
+              >
+                <span className="grid size-7 flex-none place-items-center rounded-full border-2 border-line-strong bg-paper text-sm font-extrabold text-muted">
+                  {index + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <button
+                    formAction={openStep.bind(null, step.id)}
+                    className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
+                    data-testid="open-step"
+                  >
+                    {step.isEvent && <EventMark />}
+                    {step.title}
+                  </button>
+                  <StepFacts step={step} />
+                </div>
+                <div className="relative flex flex-none gap-1.5" data-arrows>
+                  <Move move={moveStepBy} id={step.id} by={-1} off={index === 0} />
+                  <Move move={moveStepBy} id={step.id} by={1} off={index === last} />
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Sortable>
       )}
       <button formAction={openStep.bind(null, '')} className={button.tool} data-testid="add-step">
         Add a step
@@ -474,24 +476,25 @@ function StepFacts({ step }: { step: ManagedGroup['steps'][number] }) {
 }
 
 /**
- * A step's or a task's way one place up or down; at the end of the list it is there and does
- * nothing.
+ * A step's or a task's way one place up (`by` -1) or down (1); at the end of the list it is
+ * there and does nothing.
  */
 function Move({
-  action,
+  move,
   id,
+  by,
   off,
-  up = false,
 }: {
-  action: (id: string, formData: FormData) => Promise<void>
+  move: typeof moveStepBy
   id: string
+  by: -1 | 1
   off: boolean
-  up?: boolean
 }) {
+  const up = by < 0
   return (
     <button
       // Bound: React takes a button's own name for the action it names.
-      formAction={action.bind(null, id)}
+      formAction={move.bind(null, id, by)}
       disabled={off}
       className={`${button.tool} disabled:cursor-default disabled:opacity-25 disabled:hover:bg-paper`}
       aria-label={up ? 'Move up' : 'Move down'}
@@ -510,52 +513,54 @@ type Member = NonNullable<Awaited<ReturnType<typeof listMembers>>>[number]
  * alone, as a quest's steps,
  * whom nobody is on (since 2026-11-28): each line opens the task's form; the arrows move it
  * (since 2026-11-28, the vault's project ",get protest project template live on the hub",
- * Spec 22); below, a new one. Buttons of Manage's form, which save it first.
+ * Spec 22), and so does a mouse that drags it, as a step; below, a new one. Buttons of Manage's form, which save it first.
  */
 function Tasks({ tasks, template }: { tasks: ManagedGroup['tasks']; template: boolean }) {
   const last = tasks.length - 1
   return (
     <Block title="Tasks" id="tasks" testId="manage-tasks">
       {tasks.length > 0 && (
-        <ul className="mb-4 panel">
-          {tasks.map((task, index) => (
-            <li
-              key={task.id}
-              className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
-              data-testid="manage-task"
-            >
-              {template ? (
-                <span className="grid size-7 flex-none place-items-center rounded-full border-2 border-line-strong bg-paper text-sm font-extrabold text-muted">
-                  {index + 1}
-                </span>
-              ) : (
-                <span
-                  className={`grid size-7 flex-none place-items-center rounded-full border-2 bg-paper ${task.done ? 'border-ink text-ink' : 'border-line-strong'}`}
-                >
-                  {task.done && <Icon name="check" />}
-                </span>
-              )}
-              <div className="min-w-0 flex-1">
-                <button
-                  formAction={openTask.bind(null, task.id)}
-                  className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
-                  data-testid="open-task"
-                >
-                  {task.title}
-                </button>
-                {!template && (
-                  <span className="block text-sm text-muted" data-testid="task-facts">
-                    {taskFactsLabel(task)}
+        <Sortable ids={tasks.map(({ id }) => id)} move={moveTaskBy}>
+          <ul className="mb-4 panel">
+            {tasks.map((task, index) => (
+              <li
+                key={task.id}
+                className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
+                data-testid="manage-task"
+              >
+                {template ? (
+                  <span className="grid size-7 flex-none place-items-center rounded-full border-2 border-line-strong bg-paper text-sm font-extrabold text-muted">
+                    {index + 1}
+                  </span>
+                ) : (
+                  <span
+                    className={`grid size-7 flex-none place-items-center rounded-full border-2 bg-paper ${task.done ? 'border-ink text-ink' : 'border-line-strong'}`}
+                  >
+                    {task.done && <Icon name="check" />}
                   </span>
                 )}
-              </div>
-              <div className="relative flex flex-none gap-1.5">
-                <Move action={moveTaskUp} id={task.id} off={index === 0} up />
-                <Move action={moveTaskDown} id={task.id} off={index === last} />
-              </div>
-            </li>
-          ))}
-        </ul>
+                <div className="min-w-0 flex-1">
+                  <button
+                    formAction={openTask.bind(null, task.id)}
+                    className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
+                    data-testid="open-task"
+                  >
+                    {task.title}
+                  </button>
+                  {!template && (
+                    <span className="block text-sm text-muted" data-testid="task-facts">
+                      {taskFactsLabel(task)}
+                    </span>
+                  )}
+                </div>
+                <div className="relative flex flex-none gap-1.5" data-arrows>
+                  <Move move={moveTaskBy} id={task.id} by={-1} off={index === 0} />
+                  <Move move={moveTaskBy} id={task.id} by={1} off={index === last} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Sortable>
       )}
       <button formAction={openTask.bind(null, '')} className={button.tool} data-testid="add-task">
         Add a task
