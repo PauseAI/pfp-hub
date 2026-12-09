@@ -6,7 +6,7 @@ import { after } from 'next/server'
 import { addGroup } from '@/data/manage'
 import { createCommunity, getTeam, requestLocalGroup } from '@/data/teams'
 import { forgetGroupInvite } from '@/lib/group-invite'
-import { emailNearby, tellAdminsOfNewGroup, tellAdminsOfRequest } from '@/lib/hub'
+import { tellAdminsOfNewGroup, tellAdminsOfRequest } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
 import { adminErrorsPath, groupPath, helloPath, pageAfterSignIn } from '@/lib/links'
 import { addedBy, readContent, readNewSettings } from '@/lib/manage'
@@ -75,9 +75,8 @@ export async function dismissGroupInvite(formData: FormData): Promise<void> {
  * ",create hub v2", Spec 18; app/teams/new/page.tsx at `?kind=`): an admin's, by the data-access
  * module's rule 11. Nothing of it is there before; then on to its page. Where the lead that was
  * named could not be taken, it is there all the same, and its Manage says so, where the lead is
- * set, with what was typed. A local group added with its lead, established, is emailed to the
- * members near it (rule 64), which its page then says. Nothing of it goes on Discord
- * (since 2026-12-01): it talks in its channel in Messages.
+ * set, with what was typed. Nothing of it goes on Discord (since 2026-12-01): it talks in its
+ * channel in Messages.
  */
 export async function createTeam(formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -89,8 +88,7 @@ export async function createTeam(formData: FormData): Promise<void> {
   if (!content || !settings) return sendBack(person, formData, why)
   const group = await addGroup(person, adding, content, settings)
   if (!group) return sendBack(person, formData, [NO_LONGER])
-  const emailed = await emailNearby(person, group.id)
   revalidatePath('/', 'layout')
   if (group.leadUnknown) return sendBack(person, formData, [], adminErrorsPath(group, ['new-lead']))
-  redirect(`${groupPath(group)}${emailed > 0 ? `?emailed=${emailed}` : ''}`)
+  redirect(groupPath(group))
 }

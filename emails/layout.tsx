@@ -138,8 +138,8 @@ export function ActionButton({
 
 /**
  * The line at an email's foot: why it came, and the page that changes what we email its reader,
- * without signing in (`settings`, lib/email-links.ts): messaging's (M 19), and that of a local
- * group established near them (rule 64).
+ * without signing in (`settings`, lib/email-links.ts): messaging's (M 19), and that of a team's
+ * new project (rule 65).
  */
 export function Foot({ settings, children }: { settings: string; children: string }) {
   return (

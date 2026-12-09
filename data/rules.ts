@@ -479,18 +479,6 @@ import type { Person } from './people'
  *     Its questions stay stored whatever its way in, and the applications it had show in its
  *     Manage.
  *
- * The email of a local group established near a member (data/teams.ts; since 2026-11-30, the
- * vault's item "alert members when a local group starts near them"), tested in teams.test.ts:
- *
- * 64. When an admin makes a local group established (11, 43, 48: an application accepted, a
- *     local circle's lead named, a group added with its lead), whoever is in the hub with a
- *     ZIP code on the map near its town area's centre (as 54 measures; until 2026-12-08 within
- *     40 miles, short of 54's near), and is not in it, is emailed that it is, once per group,
- *     ever: not again with a new lead, not of a group established before 2026-11-30, not of a
- *     hidden one, then or later. Each sets for themselves whether such emails come, by the link
- *     at their foot, without signing in, while they are in the hub. Nobody learns who else was
- *     emailed: each email is one's own.
- *
  * The email of a team's new project (data/projects.ts; since 2026-12-01, Matilda's ask in the
  * vault's item "email members about new projects in the teams and groups they are part of"),
  * tested in projects.test.ts:
@@ -539,16 +527,19 @@ import type { Person } from './people'
  *     nobody. Whoever is in the hub sees it by its address, nobody else; and a text shows no
  *     other image.
  *
- * Who lives near a local circle (data/teams.ts; since 2026-12-09, Simon's word in the vault's
- * item "let circle members invite the volunteers near them by message"), tested in
- * teams.test.ts:
+ * Who lives near a local circle or a local group (data/teams.ts; since 2026-12-09, Simon's word
+ * in the vault's items "let circle members invite the volunteers near them by message" and
+ * "list hub members nearby on local groups too, for members only, and drop the email of a new
+ * local group"), tested in teams.test.ts:
  *
- * 69. Whoever reads a local circle's page (40) reads who else is in the hub with a ZIP code on
- *     the map within `NEARBY_MILES` of its town area's centre (as 54 measures) and is not in
- *     it, nearest the circle first, as the map's lists of people show them (6, 54): by name,
- *     with their town and their miles in steps of 5, and "Message" where both have messaging
- *     (57). Never the reader themself; nobody of a local group or a national team, nor of a
- *     circle without a place.
+ * 69. Whoever is in a local circle or a local group, or manages it (39), reads on its page
+ *     (40) who else is in the hub with a ZIP code on the map within `NEARBY_MILES` of where it
+ *     stands (as 54 places it and measures) and is not in it, nearest it first, as the map's lists of
+ *     people show them (6, 54): by name, with their town and their miles in steps of 5, and
+ *     "Message" where both have messaging (57), to invite them by hand: the hub emails nobody
+ *     of a local group established near them (until 2026-12-09 it did, once per group, as
+ *     rule 64). Never the reader themself; nobody else reads it there, whom the map shows who
+ *     lives near a place (54); nobody of a national team, nor of a team without a place.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

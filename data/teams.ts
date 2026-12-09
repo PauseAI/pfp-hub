@@ -1,7 +1,7 @@
 import type { Prisma } from '@/generated/prisma/client'
 import { carriesDiscord, isLocal, TEAMS, type TeamKind, type TeamAccess } from '@/lib/kinds'
 import { NEARBY_MILES } from '@/lib/links'
-import { milesWithin, placeName, placeOfZip } from '@/lib/map'
+import { milesWithin, spotOfGroup } from '@/lib/map'
 import { pointOfTown } from '@/lib/places'
 import { communityName } from '@/lib/teams'
 import { nameTooLong } from '@/lib/text'
@@ -12,16 +12,7 @@ import { createAtFreeAddress, startCircleProjects } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { byName, namesFor } from './profiles'
-import {
-  canManage,
-  editsAsMember,
-  IN_HUB,
-  inHub,
-  isAdmin,
-  MANAGED,
-  visibleTo,
-  writesTo,
-} from './rules'
+import { canManage, editsAsMember, IN_HUB, inHub, MANAGED, visibleTo, writesTo } from './rules'
 
 // Teams (the project ",create hub v2", Spec 12, 14 and 15; P 17 to 19; rules 39 to 43 of
 // data/rules.ts): what the tab Teams lists, a team's page, with its roles (rule 53), a role's
@@ -268,40 +259,50 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
   }
 }
 
-/** Somebody in the hub near a local circle and not in it (rule 69), as a row of the map says them. */
+/**
+ * Somebody in the hub near a local circle or a local group and not in it (rule 69), as a row of
+ * the map says them.
+ */
 export type NearbyPerson = {
   id: string
   name: string
   /** "Asheville, NC". */
   town: string | null
-  /** From the circle's town area's centre, in steps of 5 (`personMiles` of lib/zip.ts). */
+  /** From where the team stands, in steps of 5 (`personMiles` of lib/zip.ts). */
   miles: number
   /** Whether "Message" stands beside them (rule 57). */
   messaging: boolean
 }
 
 /**
- * Rule 69: who else is in the hub with a ZIP code on the map within `NEARBY_MILES` of a local
- * circle's town area's centre, as the map measures it (rule 54: `milesWithin`, from where
- * data/map.ts places the circle), and is not in it, nearest first, then by name. Empty for
- * whoever is not in the hub, for a team they may not see, for a local group or a national
- * team, and for a circle without a place.
+ * Rule 69: who else is in the hub with a ZIP code on the map within `NEARBY_MILES` of where a
+ * local circle or a local group stands, as the map measures it (rule 54: `milesWithin`, from
+ * where data/map.ts places the team, `spotOfGroup`), and is not in it, nearest first, then by
+ * name: for whoever is in it or manages it, to invite them. Empty for anybody else, for a team
+ * they may not see, for a national team, and for a team without a place.
  */
 export async function listNearby(person: Person, slug: string): Promise<NearbyPerson[]> {
   if (!inHub(person)) return []
-  const circle = await prisma.group.findFirst({
-    where: { slug, kind: 'local_community', AND: [visibleTo(person)] },
-    select: { id: true, zip: true },
+  const team = await prisma.group.findFirst({
+    where: { slug, kind: { in: ['local_community', 'local_group'] }, AND: [visibleTo(person)] },
+    select: {
+      ...MANAGED,
+      id: true,
+      place: true,
+      zip: true,
+      memberships: { where: { userId: person.id, status: 'member' }, select: { id: true } },
+    },
   })
-  const area = circle?.zip ? placeOfZip(circle.zip) : null
-  if (!circle || !area) return []
+  if (!team || (team.memberships.length === 0 && !canManage(person, team))) return []
+  const at = spotOfGroup(team.place, team.zip)?.spot
+  if (!at) return []
   const [people, names] = await Promise.all([
     prisma.user.findMany({
       where: {
         ...IN_HUB,
         id: { not: person.id },
         zip: { not: null },
-        memberships: { none: { groupId: circle.id, status: 'member' } },
+        memberships: { none: { groupId: team.id, status: 'member' } },
       },
       select: {
         id: true,
@@ -317,8 +318,8 @@ export async function listNearby(person: Person, slug: string): Promise<NearbyPe
   ])
   return people
     .flatMap((one): NearbyPerson[] => {
-      if (milesWithin(one.zip!, area) === null) return []
-      const miles = personMiles([area.lat, area.lon], one.zip)!
+      if (milesWithin(one.zip!, at) === null) return []
+      const miles = personMiles([at.lat, at.lon], one.zip)!
       const messaging = writesTo(person, one)
       return [{ id: one.id, name: names(one), town: placeOf(one), miles, messaging }]
     })
@@ -526,75 +527,4 @@ export async function requestLocalGroup(
     data: { ...sent, status: 'pending', createdAt: new Date(), decidedAt: null, decidedById: null },
   })
   return again.count > 0
-}
-
-/** The email of a local group established near a member (rule 64): of the group, and to whom. */
-export type NearbyEmails = {
-  group: NewGroup
-  /** Its town, as its page says it, or its town area's. */
-  town: string
-  to: { id: string; email: string; miles: number }[]
-}
-
-/**
- * Rule 64: claims, once ever, the email that a local group is established, to whoever is in
- * the hub with a ZIP code on the map within `NEARBY_MILES` of its town area's centre (the
- * map's near; since 2026-12-08, before which it reached 40 miles of the map's 50), measured as
- * the map does (`milesWithin` of lib/map.ts), but those in it and those who turned it off
- * (`localGroupEmails`). The action that made it established (rules 11, 43, 48: an accepted
- * application, "Make … lead", a group added with its lead) calls it right after, and sends
- * them after its response. Null, claiming nothing, for anybody but an admin, for anything but
- * a local group, for a hidden one, and for one that was claimed before (so the groups
- * established before 2026-11-30, which the migration `nearby_emails` marked): it emails
- * nobody, then or later.
- */
-export async function claimNearbyEmails(
-  person: Person,
-  groupId: string,
-): Promise<NearbyEmails | null> {
-  if (!isAdmin(person)) return null
-  const { count } = await prisma.group.updateMany({
-    where: { id: groupId, kind: 'local_group', hidden: false, nearbyEmailed: false },
-    data: { nearbyEmailed: true },
-  })
-  if (count === 0) return null
-  const { zip, ...group } = await prisma.group.findUniqueOrThrow({
-    where: { id: groupId },
-    select: { ...NEW_GROUP, zip: true },
-  })
-  const area = zip ? placeOfZip(zip) : null
-  if (!area) return { group, town: group.place, to: [] }
-  const people = await prisma.user.findMany({
-    where: {
-      ...IN_HUB,
-      zip: { not: null },
-      localGroupEmails: true,
-      memberships: { none: { groupId, status: 'member' } },
-    },
-    select: { id: true, email: true, zip: true },
-  })
-  const to = people.flatMap(({ id, email, zip }) => {
-    const miles = zip ? milesWithin(zip, area, NEARBY_MILES) : null
-    return miles === null ? [] : [{ id, email, miles }]
-  })
-  return { group, town: group.place || placeName(area), to }
-}
-
-/**
- * Rule 64: whether the person is emailed of a local group established near them, for the
- * page that such an email's link opens; null for whoever is not in the hub.
- */
-export function localGroupEmailsOf(person: Person): boolean | null {
-  return inHub(person) ? person.localGroupEmails : null
-}
-
-/**
- * Rule 64: sets whether the person is emailed of a local group established near them, as
- * the page that such an email's link opens, and its one click, do for them. False, changing
- * nothing, for whoever is not in the hub.
- */
-export async function setLocalGroupEmails(person: Person, on: boolean): Promise<boolean> {
-  if (!inHub(person)) return false
-  await prisma.user.update({ where: { id: person.id }, data: { localGroupEmails: on } })
-  return true
 }

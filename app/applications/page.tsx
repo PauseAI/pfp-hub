@@ -5,7 +5,7 @@ import { KIND } from '@/components/group-cards'
 import { Answer, HubAnswers, inkLink, Who } from '@/components/hub-application'
 import { HubFrame } from '@/components/hub-frame'
 import { Crumb } from '@/components/crumb'
-import { Block, button, EmailedNearby, Empty, PageHead, WaitingCount } from '@/components/ui'
+import { Block, button, Empty, PageHead, WaitingCount } from '@/components/ui'
 import { listRequests } from '@/data/hub'
 import { listLeadApplications, listWaiting } from '@/data/memberships'
 import { listGroupRequests } from '@/data/requests'
@@ -45,7 +45,7 @@ type Action = (formData: FormData) => Promise<void>
 // counted (./heard), who has signed the volunteer agreement (./agreement, rule 66), and below it
 // the application to the hub as applicants see it (/apply,
 // which shows it to whoever is in the hub; since 2026-11-30).
-export default async function ApplicationsPage({ searchParams }: PageProps<'/applications'>) {
+export default async function ApplicationsPage() {
   const person = await requireInHub()
   const [waiting, requests, groupRequests, leads] = await Promise.all([
     listWaiting(person),
@@ -91,7 +91,6 @@ export default async function ApplicationsPage({ searchParams }: PageProps<'/app
           </Link>
         </p>
       </PageHead>
-      <EmailedNearby count={(await searchParams).emailed} className="mb-6" />
       {nothing && <Empty testId="no-applications">No applications waiting.</Empty>}
 
       {toHub.length > 0 && (

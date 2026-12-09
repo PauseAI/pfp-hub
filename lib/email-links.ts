@@ -11,20 +11,19 @@ import type { EmailLine } from './messages'
 // are signed by a key of the database's (`emailLinkKey`), not by `BETTER_AUTH_SECRET`: a new one
 // of that leaves them working. They change nothing else and open nothing else. A link names the
 // first conversations of its email, as many as it may (`NAMED`): what an email holds of more is
-// set in the hub. The email of a local group established near its reader (rule 64 of
-// data/rules.ts; since 2026-11-30) has the same two, which name `groups` in place of
-// conversations: whether such emails come, for whoever is in the hub, with messaging or without;
-// and so does the email of a new project of a team of theirs (rule 65; since 2026-12-01), which
-// names `projects`.
+// set in the hub. The email of a new project of a team of its reader's (rule 65 of
+// data/rules.ts; since 2026-12-01) has the same two, which name `projects` in place of
+// conversations: whether such emails come, for whoever is in the hub, with messaging or without.
+// Until 2026-12-09 the email of a local group established near its reader had them too, naming
+// `groups` (`GONE`).
 
 /**
  * What a link of an email names: its reader, of each conversation the lines that put it there,
- * of the email of a local group near them `groups`, and of a team's new project `projects`.
+ * and of the email of a team's new project `projects`.
  */
 export type Stops = {
   person: string
   lines: [conversation: string, lines: EmailLine[]][]
-  groups?: true
   projects?: true
 }
 
@@ -37,8 +36,13 @@ export const UNSUBSCRIBE_PATH = '/api/messages/unsubscribe'
 // A conversation and its lines, as a link writes them: "<id>.m", "<id>.r", "<id>.mr".
 const LETTER: Record<EmailLine, string> = { mentions: 'm', rest: 'r' }
 const PART = /^([A-Za-z0-9-]{1,64})\.(m|r|mr)$/
-/** The part that names the emails of a local group near the reader (rule 64). */
-const GROUPS = 'groups'
+/**
+ * The part that named the emails of a local group established near the reader, which the hub
+ * sent until 2026-12-09 (the vault's item "list hub members nearby on local groups too, for
+ * members only, and drop the email of a new local group"): a link of one of them still opens,
+ * and names nothing.
+ */
+const GONE = 'groups'
 /** The part that names the emails of a new project of a team of the reader's (rule 65). */
 const PROJECTS = 'projects'
 
@@ -69,15 +73,11 @@ async function signatureOf(person: string, lines: string): Promise<string> {
 
 /**
  * What a link carries in its query: the reader, the first `atMost` conversations with their
- * lines, `groups` and `projects` where it names them, and the signature.
+ * lines, `projects` where it names them, and the signature.
  */
-async function queryOf(
-  { person, lines, groups, projects }: Stops,
-  atMost: number,
-): Promise<string> {
+async function queryOf({ person, lines, projects }: Stops, atMost: number): Promise<string> {
   const written = [
     ...lines.slice(0, atMost).map(([id, of]) => `${id}.${of.map((line) => LETTER[line]).join('')}`),
-    ...(groups ? [GROUPS] : []),
     ...(projects ? [PROJECTS] : []),
   ].join(',')
   const params = new URLSearchParams({
@@ -111,13 +111,9 @@ export async function readStops(query: {
   const given = Buffer.from(sig)
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
   const lines: Stops['lines'] = []
-  let groups = false
   let projects = false
   for (const part of written.split(',')) {
-    if (part === GROUPS) {
-      groups = true
-      continue
-    }
+    if (part === GONE) continue
     if (part === PROJECTS) {
       projects = true
       continue
@@ -130,12 +126,7 @@ export async function readStops(query: {
       letters === 'm' ? ['mentions'] : letters === 'r' ? ['rest'] : ['mentions', 'rest'],
     ])
   }
-  return {
-    person,
-    lines,
-    ...(groups && { groups: true }),
-    ...(projects && { projects: true }),
-  }
+  return { person, lines, ...(projects && { projects: true }) }
 }
 
 /** Forgets the key the process holds (tests, which empty the database before each). */

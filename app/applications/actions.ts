@@ -17,7 +17,7 @@ import { decideGroupRequest } from '@/data/requests'
 import { readEmailText, readWelcomeTexts } from '@/lib/admin-email'
 import { notifyApplicant } from '@/lib/applications'
 import { syncGroupLogged, syncRolesLogged } from '@/lib/discord'
-import { emailNearby, tellOfAcceptance, tellOfDecision, tellOfGroupDecision } from '@/lib/hub'
+import { tellOfAcceptance, tellOfDecision, tellOfGroupDecision } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
 import { acceptPath, WELCOME_PATH } from '@/lib/links'
 import { changed } from '@/lib/manage'
@@ -38,8 +38,7 @@ import { oneLine } from '@/lib/text'
  * id says which. A project that is listed gives its members the Discord role it has from
  * before, if any, and gets none (Spec 17). An application to the hub is accepted from the page
  * of its welcome alone (`acceptAndSend`): this Accept takes none (`decideRequest`), and leads
- * back to the list, where it waits. A community made a local group is emailed to the members
- * within `NEARBY_MILES` (rule 64), which the list then says.
+ * back to the list, where it waits.
  */
 async function decide(formData: FormData, status: 'accepted' | 'rejected'): Promise<never> {
   const person = await requireInHub()
@@ -49,12 +48,8 @@ async function decide(formData: FormData, status: 'accepted' | 'rejected'): Prom
   const ofGroup = decision ? null : await decideGroupRequest(person, id, status)
   if (ofGroup) after(() => tellOfGroupDecision(ofGroup))
   if (ofGroup && status === 'accepted') after(() => syncGroupLogged(ofGroup.group.id))
-  const emailed =
-    ofGroup?.status === 'accepted' && ofGroup.kind === 'local_group'
-      ? await emailNearby(person, ofGroup.group.id)
-      : 0
   revalidatePath('/', 'layout')
-  redirect(emailed > 0 ? `/applications?emailed=${emailed}` : '/applications')
+  redirect('/applications')
 }
 
 /** Accept: a trial member is a member; a project is listed; a community is a local group. */

@@ -10,7 +10,7 @@ import { requireInHub } from '@/lib/session'
 // messaging, what it offers of its channel (the vault's project ",implement messaging in the
 // hub", Spec 31.1; data/messages.ts), for whoever has it; of a local circle right after it was
 // started or joined (`?hello=1`), the box that leads to it to introduce oneself there. Of a
-// local circle, who else in the hub lives near it (rule 69).
+// local circle or a local group, for its own people, who else in the hub lives near it (rule 69).
 export default async function TeamPage({ params, searchParams }: PageProps<'/teams/[slug]'>) {
   const person = await requireInHub()
   const { slug } = await params
@@ -21,14 +21,13 @@ export default async function TeamPage({ params, searchParams }: PageProps<'/tea
     groupMessaging(person, team.id),
     listNearby(person, slug),
   ])
-  const { discord, emailed, hello } = await searchParams
+  const { discord, hello } = await searchParams
   return (
     <TeamView
       person={person}
       team={team}
       projects={projects}
       discord={discord}
-      emailed={emailed}
       messaging={messaging}
       nearby={nearby}
       hello={readHello(hello)}

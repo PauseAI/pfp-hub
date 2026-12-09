@@ -1,6 +1,8 @@
+import { createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '@/app/api/messages/unsubscribe/route'
 import { createLink } from '@/data/direct-links'
+import { emailLinkKey } from '@/data/messages'
 import { getPerson, type Person } from '@/data/people'
 import { prisma } from '@/data/prisma'
 import { redeemSignInToken } from '@/data/sign-in-links'
@@ -17,7 +19,6 @@ import {
   tellOfDecision,
   tellOfPart,
   tellOfGroupDecision,
-  tellNearby,
   tellTeam,
 } from './hub'
 import { admitLinkSignup, joinByLink, readLinkSignup } from './join'
@@ -569,75 +570,27 @@ describe('signing up on a direct link’s page', () => {
   })
 })
 
-describe('the email of a local group established near a member (rule 64; since 2026-11-30)', () => {
-  const group = {
-    id: 'the-group',
-    kind: 'local_group',
-    slug: 'asheville',
-    name: 'Asheville for a Pause',
-    place: 'Asheville, NC',
-  } as const
-  const toOf = (person: Person, miles: number) => ({ id: person.id, email: person.email, miles })
-
+describe('the links of an email of a local group established near its reader, which the hub sent until 2026-12-09', () => {
   beforeEach(() => forgetEmailLinkKey())
-  afterEach(() => {
-    vi.unstubAllEnvs()
-    setEmailTransport({
-      async send(email) {
-        outbox.push(email)
-      },
-    })
-  })
 
-  it('goes to each one alone: the group, its town, how far, its page, and the way to stop them', async () => {
+  it('still open, and its one click still answers: they name nothing, and change nothing', async () => {
     const one = await createPerson({ email: 'one@example.com' })
-    const two = await createPerson({ email: 'two@example.com' })
-    await tellNearby({ group, town: 'Asheville, NC', to: [toOf(one, 3.49), toOf(two, 0.4)] }, 0)
-    expect(outbox.map(({ to }) => to)).toEqual(['one@example.com', 'two@example.com'])
-    const [first, second] = outbox
-    expect(first.subject).toBe('A local group near you: Asheville for a Pause')
-    expect(first.text).toContain(
-      'Asheville for a Pause is now a local group. It’s in Asheville, NC, 3 miles from you.',
-    )
-    expect(second.text).toContain('Asheville, NC, 1 mile from you.')
-    expect(first.text).toContain('https://hub.test/teams/asheville')
-    expect(first.text).toContain(
-      'We email you when a local group is established within 30 miles of you.',
-    )
-    expect(first.idempotencyKey).toBe(`nearby/the-group/${one.id}`)
-    // Its foot opens the page of this one setting, for its reader alone, without signing in.
-    const settings = new URL(/https:\/\/hub\.test\/emails\?[^\s\]]+/.exec(first.text)![0])
-    expect(await readStops(Object.fromEntries(settings.searchParams))).toEqual({
-      person: one.id,
-      lines: [],
-      groups: true,
-    })
-    // Its one click turns them off for its reader, whether or not they have messaging.
-    vi.stubEnv('MESSAGING', 'off')
-    expect(first.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
-    const unsubscribe = new URL(first.headers!['List-Unsubscribe'].slice(1, -1))
+    // As such an email's links were signed: its reader and `groups`, by the database's key.
+    const sig = createHmac('sha256', await emailLinkKey())
+      .update(`${one.id}\ngroups`)
+      .digest('base64url')
+      .slice(0, 32)
+    const query = { for: one.id, c: 'groups', sig }
+    expect(await readStops(query)).toEqual({ person: one.id, lines: [] })
     const clicked = await POST(
-      new Request(unsubscribe, { method: 'POST', body: 'List-Unsubscribe=One-Click' }),
+      new Request(`https://hub.test/api/messages/unsubscribe?${new URLSearchParams(query)}`, {
+        method: 'POST',
+        body: 'List-Unsubscribe=One-Click',
+      }),
     )
     expect(clicked.status).toBe(200)
-    expect((await getPerson(one.id))!.localGroupEmails).toBe(false)
-    expect((await getPerson(two.id))!.localGroupEmails).toBe(true)
-  })
-
-  it('goes to the others where one fails', async () => {
-    const people = [
-      await createPerson({ email: 'one@example.com' }),
-      await createPerson({ email: 'two@example.com' }),
-      await createPerson({ email: 'three@example.com' }),
-    ]
-    setEmailTransport({
-      async send(email) {
-        if (email.to === 'two@example.com') throw new EmailError('refused', 'validation_error')
-        outbox.push(email)
-      },
-    })
-    await tellNearby({ group, town: 'Asheville, NC', to: people.map((one) => toOf(one, 10)) }, 0)
-    expect(outbox.map(({ to }) => to)).toEqual(['one@example.com', 'three@example.com'])
+    expect((await getPerson(one.id))!.projectEmails).toBe(true)
+    expect(await readStops({ ...query, sig: 'x'.repeat(32) })).toBeNull()
   })
 })
 
@@ -681,8 +634,7 @@ describe('the email of a team’s new project to its members (rule 65; since 202
       lines: [],
       projects: true,
     })
-    // Its one click turns them off for its reader, whether or not they have messaging, and
-    // leaves the emails of a local group near them as they were.
+    // Its one click turns them off for its reader, whether or not they have messaging.
     vi.stubEnv('MESSAGING', 'off')
     expect(first.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
     const unsubscribe = new URL(first.headers!['List-Unsubscribe'].slice(1, -1))
@@ -690,7 +642,7 @@ describe('the email of a team’s new project to its members (rule 65; since 202
       new Request(unsubscribe, { method: 'POST', body: 'List-Unsubscribe=One-Click' }),
     )
     expect(clicked.status).toBe(200)
-    expect(await getPerson(one.id)).toMatchObject({ projectEmails: false, localGroupEmails: true })
+    expect((await getPerson(one.id))!.projectEmails).toBe(false)
     expect((await getPerson(two.id))!.projectEmails).toBe(true)
   })
 

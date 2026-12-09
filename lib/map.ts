@@ -207,8 +207,7 @@ function townSpot(town: string, state: string): GroupSpot | null {
 /**
  * The miles from the centre of a ZIP code that is on the map to a spot, where that is within 50
  * miles (Spec, Terms, 6), or `within`; null farther, and off the map. Who is near a point on
- * the map, and within 40 who gets the email of a local group established near them (rule 64 of
- * data/rules.ts).
+ * the map, and near a local circle or a local group (rule 69 of data/rules.ts).
  */
 export function milesWithin(
   zip: string,

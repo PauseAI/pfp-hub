@@ -521,13 +521,6 @@ describe('the switch to v2', () => {
     expect(moved.sort()).toEqual([...localWaited, ...waited.map(({ id }) => id)].sort())
   })
 
-  it('emails nobody of a local group established before 2026-11-30, and everyone of the next ones', async () => {
-    // The vault's item "alert members when a local group starts near them" (`nearby_emails`).
-    const groups = await db.group.findMany({ select: { kind: true, nearbyEmailed: true } })
-    for (const { kind, nearbyEmailed } of groups) expect(nearbyEmailed).toBe(kind === 'local_group')
-    expect(await db.user.count({ where: { localGroupEmails: false } })).toBe(0)
-  })
-
   it('emails no team of a project that was its before 2026-12-01, and every team of the next ones', async () => {
     // The vault's item "email members about new projects in the teams and groups they are part
     // of" (`team_project_emails`).
