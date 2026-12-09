@@ -299,6 +299,8 @@ export type ProjectTask = {
    * none: it is unclaimed.
    */
   people: { id: string; name: string; you: boolean }[]
+  /** Several people can claim it (rule 36), as whoever manages the project ticked it. */
+  several: boolean
   /** The person is one of its people. */
   mine: boolean
   /**
@@ -449,6 +451,7 @@ async function pageOf(person: Person, row: PageRow): Promise<ProjectPage> {
         name: named(user),
         you: user.id === person.id,
       })),
+      several,
       result: isMember || manages ? result : null,
       due: dayOfDate(due),
       mine: isMine({ people }),

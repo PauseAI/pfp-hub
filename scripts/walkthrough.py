@@ -709,11 +709,12 @@ def around_checks(w, state, path):
         # with a Claim button"): the posters, which Laura has and several people can claim, and the projector, unclaimed.
         expect(w.tid("claim")).to_have_count(2)
         expect(w.tid("task-facts")).to_have_text(
-            ["You · Done", re.compile("^Laura W. · Due "), "Priya R.", "Laura W.", "Unclaimed"]
+            ["You · Done", re.compile("^Laura W. · Due "), "Priya R.", "Laura W. · Several people can claim it", "Unclaimed"]
         )
     if state == "month-end" and path == "/projects/movie-night/4":
         # A task that several people can claim, which Laura has: she claims a place on it too.
         expect(w.tid("task-people")).to_have_text("Laura W.")
+        expect(w.tid("several")).to_have_text("Several people can claim it")
         expect(w.tid("claim-task")).to_have_text("Claim this task")
     if state == "accepted-nearby" and path == "/projects/movie-night":
         # Marcus, in no team: the way in, and "Ask a question", the DM with Laura, who started it, with its card (M 10).
@@ -1159,7 +1160,9 @@ def projects_checks(w, state, path):
         # Spec 21.3: each task opens its own page, where it is claimed and marked; the parts in this order.
         expect(w.tid("tasks").locator("li a")).to_have_count(4)
         expect(w.tid("tasks").locator("li").nth(1)).to_contain_text("You")
-        expect(w.tid("tasks").locator("li").nth(3).get_by_test_id("task-facts")).to_have_text("Unclaimed")
+        expect(w.tid("tasks").locator("li").nth(3).get_by_test_id("task-facts")).to_have_text(
+            "Unclaimed · Several people can claim it"
+        )
         expect(w.tid("claim")).to_have_count(1)
         expect(w.tid("members").locator("li")).to_have_count(3)
         expect(w.tid("manage")).to_have_count(0)

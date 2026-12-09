@@ -561,6 +561,7 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
         due: null,
         steps: [],
         people: [{ id: creator.id, name: 'Creator', you: false }],
+        several: false,
         mine: false,
         claims: false,
       },
@@ -573,6 +574,7 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
         due: null,
         steps: [],
         people: [],
+        several: false,
         mine: false,
         claims: false,
       },
@@ -585,6 +587,7 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
         due: null,
         steps: [],
         people: [{ id: creator.id, name: 'Creator', you: false }],
+        several: false,
         mine: false,
         claims: false,
       },
@@ -1005,6 +1008,7 @@ describe('rule 36: a member claims a task, and whoever has one marks it done', (
     // Who has it, and who may still claim it, as its project's page says.
     expect(await handout(stranger)).toMatchObject({
       people: [{ id: stranger.id, you: true }],
+      several: true,
       mine: true,
       claims: false,
     })

@@ -642,9 +642,9 @@ function TaskCount({ talk }: { talk: TaskTalk }) {
 }
 
 /**
- * Below a task's title: who has it (their names, "You" among them, or "Unclaimed"), and
- * whether it is done or else the day it is due; of a task that is
- * done and nobody's, "Done" alone.
+ * Below a task's title: who has it (their names, "You" among them, or "Unclaimed"), whether
+ * several people can claim it, and whether it is done or else the day it is due; of a task that
+ * is done and nobody's, "Done" alone (lib/format.ts, `taskFactsLabel`).
  */
 export function TaskFacts({ task }: { task: ProjectTask }) {
   return (

@@ -236,7 +236,8 @@ describe('taskFactsLabel (since 2026-12-04)', () => {
     people: { name: string; you?: boolean }[],
     done = false,
     due: string | null = null,
-  ) => taskFactsLabel({ people, done, due })
+    several = false,
+  ) => taskFactsLabel({ people, several, done, due })
 
   it('names a task’s people in the order they claimed it, the reader as "You"', () => {
     expect(facts([jane, you])).toBe('Jane D., You')
@@ -248,6 +249,14 @@ describe('taskFactsLabel (since 2026-12-04)', () => {
     expect(facts([jane], false, '2026-12-03')).toBe('Jane D. · Due Thu, Dec 3')
     expect(facts([jane], true, '2026-12-03')).toBe('Jane D. · Done')
     expect(facts([], true)).toBe('Done')
+  })
+
+  it('says that several people can claim a task that is not done, which shows no Claim to whoever has it (since 2026-12-09)', () => {
+    expect(facts([jane, you], false, '2026-12-03', true)).toBe(
+      'Jane D., You · Several people can claim it · Due Thu, Dec 3',
+    )
+    expect(facts([], false, null, true)).toBe('Unclaimed · Several people can claim it')
+    expect(facts([jane], true, null, true)).toBe('Jane D. · Done')
   })
 })
 
