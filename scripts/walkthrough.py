@@ -5223,7 +5223,7 @@ def manage(browser, width, options, shots, errors, emails):
     expect(open_roles.locator("h3")).to_have_text(["Welcome call host"])
     expect(open_roles.locator("p")).to_have_text(["Nadia Haddad, Laura Whitfield"])
     lead.shot("team-role-open-to-more")
-    lead.goto(role_page)
+    lead.goto(role_page.removeprefix(URL))
     lead.tid("edit").click()
     lead.tid("role-holders").get_by_label("Laura Whitfield").uncheck()
     lead.tid("role-holders").get_by_label("Nadia Haddad").uncheck()
