@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import {
+  CheckBox,
   FormActions,
   FormCard,
   Marks,
@@ -24,9 +25,11 @@ import { deleteRole, saveRole } from '../actions'
 // A team's role's form in Manage (rule 53; since 2026-11-29; the vault's item "create a role
 // feature within Teams in the hub", Spec 11), built as a collab's task's is, for whoever manages
 // the team (a local community's members do not): its name; its text, where all else of it
-// stands, which a new role's starts with four headings to write below (`NEW_ROLE_TEXT`); and
-// "Held by", a box for each of the team's members, its lead first, then by name, a trial team
-// member marked. With `?id=` the role of that id, to change or to remove; without, a new one.
+// stands, which a new role's starts with four headings to write below (`NEW_ROLE_TEXT`);
+// whether it is open to more people, which keeps it among the team's open roles while others
+// hold it (a box, not ticked for a new one; since 2026-12-09, the vault's item "let several
+// people share a role of a hub team", as Matilda asked); and "Held by", a box for each of the
+// team's members, its lead first, then by name, a trial team member marked. With `?id=` the role of that id, to change or to remove; without, a new one.
 // With `?from=page` it was opened by Edit on the role's page, and its crumb, Save and Cancel
 // lead back there; otherwise to Manage's roles. A form that was not saved comes back as it was
 // sent (`?kept=`, lib/kept.ts), saying why; where it can no longer be shown (the role is gone,
@@ -70,6 +73,7 @@ export default async function RoleFormPage({
               name: role.name,
               description: role.description,
               holders: role.holders.join(','),
+              several: role.several,
             }}
           />
         )}
@@ -89,6 +93,13 @@ export default async function RoleFormPage({
           kept={kept}
           markdown
           testId="role-description"
+        />
+        <CheckBox
+          name="several"
+          label="Open to more people"
+          defaultChecked={role?.several ?? false}
+          kept={kept}
+          testId="role-several"
         />
         {members.length > 0 && (
           <fieldset>

@@ -280,6 +280,7 @@ describe('the seed', () => {
       select: {
         id: true,
         name: true,
+        several: true,
         group: { select: { slug: true } },
         holders: {
           orderBy: { membership: { user: { name: 'asc' } } },
@@ -293,8 +294,8 @@ describe('the seed', () => {
       ...holders.map(({ membership }) => membership.user.email),
     ])
     // One that one person holds, who holds a second; one that two hold, the team's lead and a
-    // trial team member; two that are open; and in a local group one whose holder is
-    // outside the hub. The other four teams have none.
+    // trial team member, open to more people; two that are open; and in a local group one whose
+    // holder is outside the hub. The other four teams have none.
     expect(held).toEqual([
       ['comms', 'Designer'],
       ['comms', 'Newsletter editor', emailOf('diane'), emailOf('laura')],
@@ -306,6 +307,7 @@ describe('the seed', () => {
     ])
     const [, editor, press, , , , treasurer] = roles
     expect(editor.holders.map(({ membership }) => membership.trial)).toEqual([false, true])
+    expect(roles.filter(({ several }) => several)).toEqual([editor])
     expect(treasurer.holders[0].membership.user.standing).toBe('invited')
     // Each at an address the walkthrough names.
     expect(press.id).toBe(roleId('comms', 'Press officer'))

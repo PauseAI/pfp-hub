@@ -368,6 +368,7 @@ export async function seed(): Promise<void> {
           groupId: id,
           name: role.name,
           description: role.text,
+          several: role.several ?? false,
           holders: { create: (role.holders ?? []).map((key) => ({ userId: people[key] })) },
         },
       })

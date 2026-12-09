@@ -570,6 +570,10 @@ model Role {
   /// and people: markdown, like a team's description.
   description String       @default("")
   holders     RoleHolder[]
+  /// Open to more people, which whoever manages the team ticks: it stays among the team's open
+  /// roles while others hold it. Since 2026-12-09 (the vault's item "let several people share
+  /// a role of a hub team"), before which a role was open only while nobody held it.
+  several     Boolean      @default(false)
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 

@@ -571,7 +571,8 @@ function Tasks({ tasks, template }: { tasks: ManagedGroup['tasks']; template: bo
 
 /**
  * A team's roles as a list (rule 53; since 2026-11-29), by name, each with who holds it, by
- * name, or "Open": each line opens the role's form; below, a new one. Buttons of Manage's form,
+ * name, then "Open to more people" where it is, or "Open": each line opens the role's form;
+ * below, a new one. Buttons of Manage's form,
  * which save it first.
  */
 function Roles({ roles, members }: { roles: ManagedGroup['roles']; members: Member[] }) {
@@ -595,7 +596,10 @@ function Roles({ roles, members }: { roles: ManagedGroup['roles']; members: Memb
                   {role.name}
                 </button>
                 <span className="block text-sm text-muted" data-testid="role-facts">
-                  {holders.map(({ name }) => name).join(', ') || 'Open'}
+                  {holders.length === 0
+                    ? 'Open'
+                    : holders.map(({ name }) => name).join(', ') +
+                      (role.several ? ' · Open to more people' : '')}
                 </span>
               </li>
             )

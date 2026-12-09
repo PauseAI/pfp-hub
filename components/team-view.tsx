@@ -32,6 +32,7 @@ import {
   Block,
   button,
   Card,
+  CardMeta,
   Empty,
   Folded,
   FootLink,
@@ -48,9 +49,11 @@ import {
 } from './ui'
 
 // A team's page (P 19; rule 40), the same for everyone in the hub, top to bottom: its kind (an
-// local circle, a local group or a national team: Spec 12); the roles nobody holds, each a card
-// that opens its page (rule 53; high on the page since 2026-12-09, as Matilda asked: the vault's
-// item "make a team's open roles prominent on its hub page"); the description, what the
+// local circle, a local group or a national team: Spec 12); its open roles, those nobody holds
+// and those open to more people, which name who holds them (since 2026-12-09; the vault's item
+// "let several people share a role of a hub team"), each a card that opens its page (rule 53;
+// high on the page since 2026-12-09, as Matilda asked: the vault's item "make a team's open
+// roles prominent on its hub page"); the description, what the
 // team does and who should apply, with Join or "Apply to join" for whoever has no part in it,
 // and folded away for whoever is in it; for those the Discord channel, where its projects are
 // talked about too (where it has one from before: lib/kinds.ts, `carriesDiscord`), below it
@@ -271,7 +274,9 @@ export function TeamView({
                 title={role.name}
                 small
                 testId="role"
-              />
+              >
+                <CardMeta icon="users" parts={[role.holders.join(', ') || null]} />
+              </Card>
             ))}
           </Grid>
         </Block>

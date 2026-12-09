@@ -65,9 +65,13 @@ describe('a name longer than a name may be', () => {
 
   it('adds and renames no team’s role', async () => {
     const holders = [member.id]
-    expect(await addRole(admin, team.id, { name: tooLong, description: '', holders })).toBe(false)
+    expect(
+      await addRole(admin, team.id, { name: tooLong, description: '', holders, several: false }),
+    ).toBe(false)
     expect(await prisma.role.count()).toBe(0)
-    expect(await addRole(admin, team.id, { name: 'Press', description: '', holders })).toBe(true)
+    expect(
+      await addRole(admin, team.id, { name: 'Press', description: '', holders, several: false }),
+    ).toBe(true)
     const { id } = await prisma.role.findFirstOrThrow()
     expect(await updateRole(admin, id, { name: tooLong })).toBeNull()
     expect(await prisma.role.findUniqueOrThrow({ where: { id } })).toMatchObject({ name: 'Press' })

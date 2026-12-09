@@ -441,10 +441,15 @@ export function readTask(
 
 /**
  * A team's role as Manage changes it (data/rules.ts, rule 53): its name, its text (markdown),
- * where all else of it stands, and who holds it, by their ids, sorted, so that a form's mark of
- * them tells whether they were changed.
+ * where all else of it stands, who holds it, by their ids, sorted, so that a form's mark of
+ * them tells whether they were changed, and whether it is open to more people while held.
  */
-export type RoleContent = { name: string; description: string; holders: string[] }
+export type RoleContent = {
+  name: string
+  description: string
+  holders: string[]
+  several: boolean
+}
 
 /**
  * What a new role's text starts with (the vault's item "create a role feature within Teams in
@@ -464,10 +469,10 @@ export function holdersOf(ids: readonly string[]): string[] {
 }
 
 /**
- * A role's form in Manage: its name, its text, and "Held by", a box for each of the team's
- * members, of which those ticked are sent. Who of them is a member, the data-access module
- * holds against the team. Null unless there is a name, of `NAME_MAX` characters at most; `why`
- * says why not.
+ * A role's form in Manage: its name, its text, whether it is open to more people (a box), and
+ * "Held by", a box for each of the team's members, of which those ticked are sent. Who of them
+ * is a member, the data-access module holds against the team. Null unless there is a name, of
+ * `NAME_MAX` characters at most; `why` says why not.
  */
 export function readRole(form: FormData, why: string[] = []): RoleContent | null {
   const name = oneLine(form.get('name'))
@@ -477,6 +482,7 @@ export function readRole(form: FormData, why: string[] = []): RoleContent | null
     name,
     description: markdown(form.get('description')),
     holders: holdersOf(holders.filter(Boolean)),
+    several: form.get('several') === 'on',
   }
 }
 

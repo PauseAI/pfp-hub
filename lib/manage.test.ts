@@ -647,24 +647,31 @@ describe('readRole (rule 53; since 2026-11-29)', () => {
     const sent = form({
       name: ' Press  officer ',
       description: '\r\n## Reports to\r\n\r\nDiane\r\n',
+      several: 'on',
     })
     for (const holder of ['walt', 'diane', 'walt', ' ']) sent.append('holder', holder)
-    // Its holders once each, sorted, as the form's mark has them.
+    // Its holders once each, sorted, as the form's mark has them; open to more people.
     expect(readRole(sent)).toEqual({
       name: 'Press officer',
       description: '## Reports to\n\nDiane',
       holders: ['diane', 'walt'],
+      several: true,
     })
-    // No box ticked: it is open.
+    // No box ticked: it is open, and only while nobody holds it.
     expect(readRole(form({ name: 'Press officer' }))).toEqual({
       name: 'Press officer',
       description: '',
       holders: [],
+      several: false,
     })
   })
 
   it('tells from its mark whether its holders were changed', () => {
-    const sent = form({ name: 'Press officer', 'was.holders': mark('diane,walt') })
+    const sent = form({
+      name: 'Press officer',
+      'was.holders': mark('diane,walt'),
+      'was.several': mark(false),
+    })
     for (const holder of ['walt', 'diane']) sent.append('holder', holder)
     expect(changed(readRole(sent)!, sent)).toEqual({ name: 'Press officer', description: '' })
     sent.append('holder', 'caleb')
