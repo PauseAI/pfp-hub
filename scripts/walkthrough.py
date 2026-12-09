@@ -4952,7 +4952,9 @@ def manage(browser, width, options, shots, errors, emails):
     tasks = creator.tid("manage-task")
     expect(tasks).to_have_count(4)
     expect(tasks.last).to_contain_text("Order 50 stickers")
-    expect(tasks.last.get_by_test_id("task-facts")).to_have_text("Priya Raman · " + due_label)
+    expect(tasks.last.get_by_test_id("task-facts")).to_have_text(
+        "Priya Raman · Several people can claim it · " + due_label
+    )
     # Whoever manages the project ticks a task's steps on its page too, which marks nothing done.
     creator.goto("/projects/t-shirts-and-stickers/4")
     expect(creator.tid("due")).to_have_text(due_label)
