@@ -15,6 +15,7 @@ import {
   mentionsIn,
   mentionText,
   saysChannel,
+  SOON_A_DAY,
   tooLong,
   type EmailLine,
   type Frequency,
@@ -3238,9 +3239,27 @@ const zoneFor = ({ state }: { state: string | null }) =>
   state ? timeZoneOf(state) : 'America/New_York'
 
 /**
+ * How many emails within 10 minutes the person was claimed since `from` that went or are still
+ * to go (`SOON_A_DAY`): one that left empty, or was given up, counts for nothing.
+ */
+const soonSince = (db: Db, userId: string, from: Date): Promise<number> =>
+  db.messageEmail.count({
+    where: {
+      userId,
+      kind: 'soon',
+      createdAt: { gte: from },
+      OR: [{ doneAt: null }, { outcome: 'sent' }],
+    },
+  })
+
+/** A person's last morning (`lastMorning`): its day by their clock, and the moment it began. */
+type Morning = { day: string; from: Date }
+
+/**
  * M 17.1 and 17.2: claims the emails that are due at `now` for whoever has messaging (rule 55):
  * within 10 minutes for whoever has had something of that setting unread for 10 minutes, 15
- * minutes after their last at the earliest; and the morning's for whoever's clock has passed 8
+ * minutes after their last at the earliest and `SOON_A_DAY` since their last morning at the
+ * most; and the morning's for whoever's clock has passed 8
  * since their last morning, also where there is nothing to send. A person seen for the first time
  * has had this morning. Each claim is its own transaction, which holds the person's mark (a
  * second process waits for it, and then finds nothing due), and takes each message once (M
@@ -3257,14 +3276,20 @@ export async function claimEmails(now = new Date()): Promise<number> {
   if (people.length === 0) return 0
   const ids = people.map(({ id }) => id)
   // The day of each zone's last morning, once per zone: a person's takes 0.2 ms (lib/days.ts).
-  const mornings = new Map<string, string>()
+  const mornings = new Map<string, Morning>()
   const morningOf = (person: { state: string | null }) => {
     const zone = zoneFor(person)
-    if (!mornings.has(zone)) mornings.set(zone, lastMorning(now, zone))
+    if (!mornings.has(zone)) {
+      const day = lastMorning(now, zone)
+      mornings.set(zone, { day, from: momentIn(day, MORNING, zone) })
+    }
     return mornings.get(zone)!
   }
   await prisma.emailState.createMany({
-    data: people.map((person) => ({ userId: person.id, morningOn: new Date(morningOf(person)) })),
+    data: people.map((person) => ({
+      userId: person.id,
+      morningOn: new Date(morningOf(person).day),
+    })),
     skipDuplicates: true,
   })
   let claimed = 0
@@ -3284,7 +3309,7 @@ export async function claimEmails(now = new Date()): Promise<number> {
       .map(({ userId }) => userId),
   )
   const states = await prisma.emailState.findMany({ where: { userId: { in: ids } } })
-  const claim = (userId: string, kind: 'soon' | 'daily', morning: string | null) =>
+  const claim = (userId: string, kind: 'soon' | 'daily', morning: Morning) =>
     claimFor(userId, kind, now, morning).catch((error: unknown) => {
       console.error('[messages] a claim failed', error)
       return false
@@ -3292,17 +3317,18 @@ export async function claimEmails(now = new Date()): Promise<number> {
   for (const person of people) {
     const state = states.find(({ userId }) => userId === person.id)
     const spaced = !state?.soonAt || now.getTime() - state.soonAt.getTime() >= SOON_APART
-    if (waited.has(person.id) && spaced && (await claim(person.id, 'soon', null))) claimed += 1
     const morning = morningOf(person)
-    if (state?.morningOn && dayOfDate(state.morningOn)! >= morning) continue
+    if (waited.has(person.id) && spaced && (await claim(person.id, 'soon', morning))) claimed += 1
+    if (state?.morningOn && dayOfDate(state.morningOn)! >= morning.day) continue
     if (await claim(person.id, 'daily', morning)) claimed += 1
   }
   return claimed
 }
 
 /**
- * One email of the person's, of `kind`, at `now`, as `claimEmails` says (`morning`: of the
- * morning's, its day by their clock): in one transaction, which holds their mark of the loop;
+ * One email of the person's, of `kind`, at `now`, as `claimEmails` says (`morning`: their last
+ * morning, whose day the morning's email is of, and since which the emails within 10 minutes
+ * count): in one transaction, which holds their mark of the loop;
  * whatever of what would go into it they may no longer read is marked as taken by no email, so
  * that the loop asks no more of it. Whether it claimed one.
  */
@@ -3310,7 +3336,7 @@ function claimFor(
   userId: string,
   kind: 'soon' | 'daily',
   now: Date,
-  morning: string | null,
+  morning: Morning,
 ): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
     await planForValues(tx)
@@ -3318,12 +3344,13 @@ function claimFor(
     const [state] = await tx.$queryRaw<{ soonAt: Date | null; morningOn: Date | null }[]>`
       SELECT soon_at AS "soonAt", morning_on AS "morningOn" FROM email_states
       WHERE user_id = ${userId} FOR UPDATE`
-    if (kind === 'soon' && state.soonAt && now.getTime() - state.soonAt.getTime() < SOON_APART) {
-      return false
+    if (kind === 'soon') {
+      if (state.soonAt && now.getTime() - state.soonAt.getTime() < SOON_APART) return false
+      if ((await soonSince(tx, userId, morning.from)) >= SOON_A_DAY) return false
     }
     if (kind === 'daily') {
-      if (state.morningOn && dayOfDate(state.morningOn)! >= morning!) return false
-      await tx.emailState.update({ where: { userId }, data: { morningOn: new Date(morning!) } })
+      if (state.morningOn && dayOfDate(state.morningOn)! >= morning.day) return false
+      await tx.emailState.update({ where: { userId }, data: { morningOn: new Date(morning.day) } })
     }
     const person = await tx.user.findUnique({ where: { id: userId } })
     if (!person) return false
@@ -3490,6 +3517,11 @@ export type EmailedMessage = {
 /** What an email of messaging holds as it leaves (M 17.3): its kind, its messages, their conversations. */
 export type EmailContent = {
   kind: 'soon' | 'daily'
+  /**
+   * Of an email within 10 minutes: it is the last of its reader's day (`SOON_A_DAY`), and says
+   * that what comes after it waits until 8 the next morning.
+   */
+  last: boolean
   /** Those it quotes (`QUOTED`), in the order written. */
   messages: EmailedMessage[]
   /** All it holds something of, those it quotes nothing of too, in the order of their first message. */
@@ -3521,7 +3553,7 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
   if (!hasMessaging(person)) return null
   const email = await prisma.messageEmail.findFirst({
     where: { id: emailId, userId: person.id, doneAt: null },
-    select: { kind: true, items: { select: { messageId: true } } },
+    select: { kind: true, createdAt: true, items: { select: { messageId: true } } },
   })
   if (!email || email.kind === 'never' || email.items.length === 0) return null
   const kind = email.kind
@@ -3647,7 +3679,10 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
   })
   // What it quotes was deleted in the moment since it was read: nothing is left to say.
   if (messages.length === 0) return null
-  return { kind, messages, conversations: [...conversations.values()] }
+  const zone = zoneFor(person)
+  const from = momentIn(lastMorning(email.createdAt, zone), MORNING, zone)
+  const last = kind === 'soon' && (await soonSince(prisma, person.id, from)) >= SOON_A_DAY
+  return { kind, last, messages, conversations: [...conversations.values()] }
 }
 
 /**
