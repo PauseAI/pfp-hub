@@ -26,9 +26,10 @@ import { deleteRole, saveRole } from '../actions'
 // feature within Teams in the hub", Spec 11), built as a collab's task's is, for whoever manages
 // the team (a local community's members do not): its name; its text, where all else of it
 // stands, which a new role's starts with four headings to write below (`NEW_ROLE_TEXT`);
-// whether it is open to more people, which keeps it among the team's open roles while others
-// hold it (a box, not ticked for a new one; since 2026-12-09, the vault's item "let several
-// people share a role of a hub team", as Matilda asked); and "Held by", a box for each of the
+// whether it shows as an open role even while somebody holds it, among the team's open roles (a
+// box, not ticked for a new one; since 2026-12-09, the vault's item "let several people share a
+// role of a hub team", as Matilda asked; its words Simon's: the vault's item "move a team's open
+// roles below its projects and make the role form's box say what it does"); and "Held by", a box for each of the
 // team's members, its lead first, then by name, a trial team member marked. With `?id=` the role of that id, to change or to remove; without, a new one.
 // With `?from=page` it was opened by Edit on the role's page, and its crumb, Save and Cancel
 // lead back there; otherwise to Manage's roles. A form that was not saved comes back as it was
@@ -96,7 +97,7 @@ export default async function RoleFormPage({
         />
         <CheckBox
           name="several"
-          label="Open to more people"
+          label="Show as an open role even if someone already holds it"
           defaultChecked={role?.several ?? false}
           kept={kept}
           testId="role-several"

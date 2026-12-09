@@ -11,9 +11,9 @@ import { requireInHub } from '@/lib/session'
 
 // A team's role's page (rule 53; since 2026-11-29; the vault's item "create a role feature
 // within Teams in the hub", Spec 8), for whoever reads its team's page: its name; "Role", the
-// first fact, and who holds it, each opening their profile, then "Open to more people" where it
-// is (since 2026-12-09; the vault's item "let several people share a role of a hub team"), or
-// "Open"; then its text, which says all else of it. Its crumb is its team. Whoever manages the team gets Edit, the role's
+// first fact, and who holds it, each opening their profile, then "Open" where it shows as an
+// open role while held (since 2026-12-09; the vault's item "let several people share a role of
+// a hub team"), or "Open" alone, where nobody holds it; then its text, which says all else of it. Its crumb is its team. Whoever manages the team gets Edit, the role's
 // form in Manage, which leads back here. A role gives no rights: nothing here is done.
 export default async function RolePage({ params }: PageProps<'/teams/[slug]/roles/[id]'>) {
   const person = await requireInHub()
@@ -57,7 +57,7 @@ export default async function RolePage({ params }: PageProps<'/teams/[slug]/role
                         </Link>
                       </Fragment>
                     ))}
-                {holders.length > 0 && role.open && ' · Open to more people'}
+                {holders.length > 0 && role.open && ' · Open'}
               </span>
             </MetaItem>
           )}

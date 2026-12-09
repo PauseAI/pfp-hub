@@ -49,18 +49,20 @@ import {
 } from './ui'
 
 // A team's page (P 19; rule 40), the same for everyone in the hub, top to bottom: its kind (an
-// local circle, a local group or a national team: Spec 12); its open roles, those nobody holds
-// and those open to more people, which name who holds them (since 2026-12-09; the vault's item
-// "let several people share a role of a hub team"), each a card that opens its page (rule 53;
-// high on the page since 2026-12-09, as Matilda asked: the vault's item "make a team's open
-// roles prominent on its hub page"); the description, what the
+// local circle, a local group or a national team: Spec 12); the description, what the
 // team does and who should apply, with Join or "Apply to join" for whoever has no part in it,
 // and folded away for whoever is in it; for those the Discord channel, where its projects are
 // talked about too (where it has one from before: lib/kinds.ts, `carriesDiscord`), below it
 // in a local team, to whoever has connected Discord, the channel of everyone who organizes
 // locally (`LOCAL_ORGANIZING`), and the team's resources; its projects, all of them (a local
 // circle's own made from the templates admins picked when it was created among them: rule 67),
-// and for whoever is in the team "Create team project" below them (Spec 21.4); who is in it, by what they are there,
+// and for whoever is in the team "Create team project" below them (Spec 21.4); its open roles,
+// those nobody holds and those shown as open while somebody holds them, which name who does
+// (since 2026-12-09; the vault's item "let several people share a role of a hub team"), each a
+// card that opens its page (rule 53; a section of their own since 2026-12-09, as Matilda asked,
+// below the projects, as Simon put it: the vault's items "make a team's open roles prominent on
+// its hub page" and "move a team's open roles below its projects and make the role form's box
+// say what it does"); who is in it, by what they are there,
 // each with the roles they hold, each role opening its page (rule 53; since 2026-11-29); of a
 // local circle or a local group, whose members are "Circle members" and "Group members", below
 // them for whoever is in it or manages
@@ -264,31 +266,11 @@ export function TeamView({
         <DiscordNotice status={discord} />
       </PageHead>
 
-      {team.openRoles.length > 0 && (
-        <Block title="Open roles" testId="open-roles">
-          <Grid>
-            {team.openRoles.map((role) => (
-              <Card
-                key={role.id}
-                href={rolePath(team, role.id)}
-                title={role.name}
-                small
-                testId="role"
-              >
-                <CardMeta icon="users" parts={[role.holders.join(', ') || null]} />
-              </Card>
-            ))}
-          </Grid>
-        </Block>
+      {inside ? (
+        <Folded title={`About ${team.name}`}>{about}</Folded>
+      ) : (
+        <div data-testid="about">{about}</div>
       )}
-
-      <div className={team.openRoles.length > 0 ? 'mt-9' : undefined}>
-        {inside ? (
-          <Folded title={`About ${team.name}`}>{about}</Folded>
-        ) : (
-          <div data-testid="about">{about}</div>
-        )}
-      </div>
 
       {inside && discordOn() && (
         <DiscordBar
@@ -326,6 +308,24 @@ export function TeamView({
           </p>
         )}
       </Block>
+
+      {team.openRoles.length > 0 && (
+        <Block title="Open roles" testId="open-roles">
+          <Grid>
+            {team.openRoles.map((role) => (
+              <Card
+                key={role.id}
+                href={rolePath(team, role.id)}
+                title={role.name}
+                small
+                testId="role"
+              >
+                <CardMeta icon="users" parts={[role.holders.join(', ') || null]} />
+              </Card>
+            ))}
+          </Grid>
+        </Block>
+      )}
 
       <Block title={MEMBERS[team.kind]} testId="members">
         {/* A local circle that an admin added has nobody in it yet (since 2026-11-30). */}

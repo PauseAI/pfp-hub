@@ -341,7 +341,7 @@ describe('the forms of Manage', () => {
         `redirect /teams/comms/roles/${role.id}`,
       )
       expect(await stored()).toMatchObject({ name: 'Press lead', several: false })
-      // Open to more people while held: its box ticked, which leaves the rest as it is.
+      // Shown as an open role while held: its box ticked, which leaves the rest as it is.
       expect(await led(roleForm({ several: 'on', name: 'Press lead' }))).toBe(
         'redirect /manage/comms#roles',
       )
