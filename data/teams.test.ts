@@ -33,6 +33,7 @@ import {
   getRole,
   getTeam,
   invitedTo,
+  listNearby,
   listOwnCommunities,
   listTeams,
   localGroupEmailsOf,
@@ -1025,5 +1026,46 @@ describe('rule 64: a local group that an admin establishes is emailed once to th
     expect(
       (await prisma.user.findUniqueOrThrow({ where: { id: outside.id } })).localGroupEmails,
     ).toBe(true)
+  })
+})
+
+describe('rule 69: a local circle’s page lists who else in the hub lives near it (since 2026-12-09)', () => {
+  const rows = (people: Awaited<ReturnType<typeof listNearby>>) =>
+    people.map(({ name, town, miles }) => `${name} · ${town} · ${miles}`)
+
+  it('lists whoever is in the hub within 30 miles of its town area and not in it, nearest first, as the map does', async () => {
+    await createPerson({ name: 'Tess Trial', zip: '28803', state: 'NC', standing: 'trial' })
+    await createPerson({ name: 'Sam Signed', zip: '28803', state: 'NC', standing: 'signed_up' })
+    // 29.6 miles from Asheville's centre, inside the 30; Marion, 30.5 miles off, outside.
+    await createPerson({ name: 'Eve Edge', zip: '28718', state: 'NC' })
+    await createPerson({ name: 'Mo Marion', zip: '28752', state: 'NC' })
+    // Not its creator and its member, who are in it, nor Greenville's lead, 47 miles off, nor
+    // whoever is far, outside the hub or without a ZIP code (the admin); names as rule 6 gives
+    // them, miles in steps of 5 from the circle's centre.
+    const listed = await listNearby(member, community.slug)
+    expect(rows(listed)).toEqual([
+      'Neighbor · Asheville, NC · 5',
+      'Tess T. · Asheville, NC · 5',
+      'Eve E. · North Carolina · 30',
+    ])
+    expect(listed.every(({ messaging }) => messaging)).toBe(true)
+    // Never the reader themself; an admin reads names whole.
+    expect(rows(await listNearby(neighbor, community.slug))).not.toContain(
+      'Neighbor · Asheville, NC · 5',
+    )
+    expect(rows(await listNearby(admin, community.slug))).toContain(
+      'Eve Edge · North Carolina · 30',
+    )
+  })
+
+  it('lists nobody of a local group, a national team, a hidden circle or one without a place, nor to whoever is not in the hub', async () => {
+    expect(await listNearby(neighbor, group.slug)).toEqual([])
+    expect(await listNearby(neighbor, comms.slug)).toEqual([])
+    const outside = await createPerson({ standing: 'signed_up', zip: '28806', state: 'NC' })
+    expect(await listNearby(outside, community.slug)).toEqual([])
+    await prisma.group.update({ where: { id: community.id }, data: { hidden: true } })
+    expect(await listNearby(member, community.slug)).toEqual([])
+    await prisma.group.update({ where: { id: community.id }, data: { hidden: false, zip: null } })
+    expect(await listNearby(member, community.slug)).toEqual([])
   })
 })

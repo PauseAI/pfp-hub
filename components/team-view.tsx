@@ -4,7 +4,7 @@ import { leaveGroup } from '@/app/projects/actions'
 import type { GroupMessaging } from '@/data/messages'
 import type { Person } from '@/data/people'
 import type { ProjectCard as Project } from '@/data/projects'
-import type { RoleName, TeamPage } from '@/data/teams'
+import type { NearbyPerson, RoleName, TeamPage } from '@/data/teams'
 import { discordOn, LOCAL_ORGANIZING } from '@/lib/discord'
 import { firstNameOf, membersLabel, milesLabel } from '@/lib/format'
 import { isLocal, TEAM_KINDS } from '@/lib/kinds'
@@ -18,6 +18,7 @@ import {
   rolePath,
   teamProjectPath,
 } from '@/lib/links'
+import { mapPath } from '@/lib/map'
 import { DiscordNotice } from './discord'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
@@ -41,6 +42,7 @@ import {
   PageHead,
   PersonList,
   quietAction,
+  SmallLinks,
   textLink,
   WaitingCount,
 } from './ui'
@@ -55,7 +57,9 @@ import {
 // circle's own made from the templates admins picked when it was created among them: rule 67),
 // and for whoever is in the team "Create team project" below them (Spec 21.4); who is in it, by what they are there,
 // each with the roles they hold, and below them the roles nobody holds, each role opening its
-// page (rule 53; since 2026-11-29). At the foot, for a local circle's member its
+// page (rule 53; since 2026-11-29); of a local circle below them, under "Circle members", who
+// else in the hub lives near it, nearest first (rule 69), whom its members invite with
+// "Message" (Simon, 2026-12-09). At the foot, for a local circle's member its
 // application to become a local group (Spec 15), and Leave (rule 21). Whoever manages it gets
 // Manage beside the link back, with the number of applications that wait, and so does an
 // local circle's member, who edits its description and resources there (rule 39). What
@@ -68,6 +72,12 @@ import {
 // started or joined, the box that leads to its channel to introduce oneself (`HelloBox`).
 
 const NOTES = { lead: 'lead', member: undefined, trial: 'trial team member' }
+
+/**
+ * How many of a local circle's hub members nearby (rule 69) its page lists, nearest first; the
+ * map's view of the circle lists them all, its own members among them.
+ */
+const NEARBY_SHOWN = 24
 
 /**
  * The box over a local circle's page right after its creator started it or somebody joined it
@@ -143,6 +153,7 @@ export function TeamView({
   discord,
   emailed,
   messaging = null,
+  nearby = [],
   hello = false,
 }: {
   person: Person
@@ -154,6 +165,8 @@ export function TeamView({
   emailed?: string | string[]
   /** What the page offers of its channel (data/messages.ts, `groupMessaging`). */
   messaging?: GroupMessaging | null
+  /** Of a local circle, who else in the hub lives near it (rule 69). */
+  nearby?: NearbyPerson[]
   /** Of a local circle, whether it was just started or joined (its hello box), from the query. */
   hello?: boolean
 }) {
@@ -285,7 +298,10 @@ export function TeamView({
         )}
       </Block>
 
-      <Block title="Members" testId="members">
+      <Block
+        title={team.kind === 'local_community' ? 'Circle members' : 'Members'}
+        testId="members"
+      >
         {/* A local circle that an admin added has nobody in it yet (since 2026-11-30). */}
         {team.size === 0 ? (
           <Empty testId="no-members">No members yet.</Empty>
@@ -307,6 +323,31 @@ export function TeamView({
           </p>
         )}
       </Block>
+
+      {nearby.length > 0 && (
+        <Block title="Hub members nearby" testId="nearby">
+          <PersonList
+            people={nearby.slice(0, NEARBY_SHOWN).map(({ id, name, town, miles, messaging }) => ({
+              id,
+              name,
+              href: profilePath(id),
+              note: [town, `${miles} mi`].filter(Boolean).join(' · '),
+              dm: messaging ? dmPath(id) : null,
+            }))}
+          />
+          {nearby.length > NEARBY_SHOWN && !team.hidden && (
+            <SmallLinks>
+              <Link
+                href={mapPath({ kind: 'group', slug: team.slug })}
+                className={textLink}
+                data-testid="nearby-map"
+              >
+                All on the map
+              </Link>
+            </SmallLinks>
+          )}
+        </Block>
+      )}
 
       {team.becoming === 'open' && (
         <FootLink

@@ -742,15 +742,26 @@ def around_checks(w, state, path):
     if state == "month-end" and path == "/teams/asheville":
         expect(w.tid("open-channel")).to_have_attribute("href", CHANNELS["asheville"])
         expect(w.tid("members").get_by_test_id("message-person")).to_have_count(3)
+        # Rule 69 (since 2026-12-09): a local circle's members are "Circle members", and below them whoever else in the
+        # hub lives within 30 miles, with "Message": Marcus.
+        expect(w.tid("members").locator("h2")).to_have_text("Circle members")
+        expect(w.tid("nearby").locator("h2")).to_have_text("Hub members nearby")
+        expect(w.tid("nearby").locator("li")).to_have_text(["MEMarcus E. · Asheville, NC · 5 mi"])
+        expect(w.tid("nearby").get_by_test_id("message-person")).to_have_attribute("href", DMS["marcus"])
     if state == "accepted-nearby" and path == "/teams/asheville":
         # A local circle has no lead: nobody to ask (M 31.1). Its channel everyone in the hub reads (rule 56; since
         # 2026-12-06): "Open channel" beside Join, blue.
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("ask")).to_have_count(0)
         expect(w.tid("open-channel")).to_have_attribute("href", CHANNELS["asheville"])
+        # Nobody else in the hub lives near it but himself: no "Hub members nearby".
+        expect(w.tid("nearby")).to_have_count(0)
     if state == "accepted-nearby" and path == "/teams/greenville":
-        # A local group: Join, and "Ask a question" of Walt, its lead (the prototype's screen 19).
+        # A local group: Join, and "Ask a question" of Walt, its lead (the prototype's screen 19); its members are
+        # "Members", and nobody nearby is listed (rule 69).
         expect(w.tid("join")).to_be_visible()
+        expect(w.tid("members").locator("h2")).to_have_text("Members")
+        expect(w.tid("nearby")).to_have_count(0)
         expect(w.tid("ask")).to_have_attribute("href", f"{DMS['walt']}?about={of('greenville')}")
     if state == "accepted-nearby" and path == "/map/you":
         # The map's list of people, where People stood: "Message" beside each but himself (the prototype's screen 22).
@@ -777,7 +788,7 @@ PANEL_PARTS = """(panel) => {
 
 def map_checks(w, state, path):
     """The map (the vault's task "add a events and groups map", Spec), as the seed's people meet it: what stands on the
-    map and in its panel, in the panel's order, for each kind of view. The seed has 22 members, Joy without a ZIP code
+    map and in its panel, in the panel's order, for each kind of view. The seed has 24 members, Joy without a ZIP code
     among them, in 14 town areas, four people who signed up and are not in the hub, four local groups, and the
     fixture's three events, two of them in person."""
     if not path.startswith("/map"):
@@ -852,7 +863,7 @@ def map_checks(w, state, path):
         expect(title).to_have_text("United States")
         parts("counts", *newsletter, "add-zip" if state == "no-zip" else "near-you", "map-groups-list",
               "map-events-list", "map-people", "map-below")  # fmt: skip
-        numbers((22, "members"), (2, "local groups"))
+        numbers((24, "members"), (2, "local groups"))
         if newsletter:
             expect(w.tid("newsletter")).to_have_text("4 more on our newsletter")
         expect(marks("state")).to_have_count(51)
@@ -881,13 +892,13 @@ def map_checks(w, state, path):
         if "people=" in path:
             # People, 1, 2 and 4: every member, nearest first, whoever has no ZIP code last; an admin is "Admin" in
             # place of "Member", and a team's lead says what kind of team they lead (Spec 16).
-            expect(rows).to_have_count(22)
+            expect(rows).to_have_count(24)
             expect(w.tid("show-more")).to_have_count(0)
             expect(rows.first).to_contain_text("Laura Whitfield")
             expect(rows.last).to_contain_text("Joy P.")
             expect(rows.last).not_to_have_text(MILES)
             far = [int(miles.replace(",", "")) for row in rows.all_inner_texts() for miles in MILES.findall(row)]
-            assert len(far) == 20 and far == sorted(far), far
+            assert len(far) == 22 and far == sorted(far), far
 
             def stamp(name):
                 return rows.filter(has_text=name).get_by_test_id("standing")
@@ -898,7 +909,7 @@ def map_checks(w, state, path):
             expect(stamp("Curtis O.")).to_have_text("Member")
         else:
             expect(rows).to_have_count(8)
-            expect(w.tid("show-more")).to_have_text("Show 14 more")
+            expect(w.tid("show-more")).to_have_text("Show 16 more")
             expect(w.tid("show-more")).to_have_attribute("href", "/map?" + ("shade=1&" if shaded else "") + "people=58")
         if state == "active":
             # Nearest her first: the group she is in says so, in place of Join.
@@ -1730,6 +1741,9 @@ def teams_checks(w, state, path):
         expect(w.tid("becoming")).to_have_text("Your circle’s application to become a local group is in.")
         expect(w.tid("become-group")).to_have_count(0)
         expect(w.tid("manage")).to_be_visible()
+        # Rule 69: Dan and Rosa, in the hub in Boise and not in the circle, nearest first, then by name.
+        expect(w.tid("nearby").locator("li")).to_have_text(["DODan O. · Boise, ID · 5 mi", "RDRosa D. · Boise, ID · 5 mi"])
+        expect(w.tid("nearby").get_by_test_id("message-person")).to_have_count(2)
     if state in ("creator", "month-end") and path in ("/manage/boise", "/manage/asheville"):
         # Spec 14.1: a community has no lead; each member, its creator too, edits its description and resources,
         # and nothing else: no name, town or ZIP code, no members to remove, no Admin.
