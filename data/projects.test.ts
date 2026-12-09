@@ -30,6 +30,7 @@ import {
   listProjects,
   listTeamProjects,
   listTemplates,
+  ownProjectEmails,
   pickCircleTemplates,
   projectEmailsOf,
   requestListing,
@@ -1305,6 +1306,28 @@ describe('rule 65: a project created as a teamâ€™s is emailed once to the teamâ€
     expect((await prisma.user.findUniqueOrThrow({ where: { id: outside.id } })).projectEmails).toBe(
       true,
     )
+  })
+
+  it('stands on the profile of whoever is a member of a team that is shown, to turn off and on again', async () => {
+    expect(await ownProjectEmails(inTeam)).toBe(true)
+    expect(await setProjectEmails(inTeam, false)).toBe(true)
+    const off = await prisma.user.findUniqueOrThrow({ where: { id: inTeam.id } })
+    expect(await ownProjectEmails(off)).toBe(false)
+    expect(await setProjectEmails(off, true)).toBe(true)
+    const on = await prisma.user.findUniqueOrThrow({ where: { id: inTeam.id } })
+    expect(await ownProjectEmails(on)).toBe(true)
+    // Nobody else: in no team, an applicant who waits, in a project alone, outside the hub.
+    const alone = await createPerson()
+    expect(await ownProjectEmails(alone)).toBeNull()
+    await createMembership(alone.id, team.id, 'pending')
+    await createMembership(alone.id, talk.id, 'member')
+    expect(await ownProjectEmails(alone)).toBeNull()
+    const outside = await createPerson({ standing: 'signed_up' })
+    await createMembership(outside.id, team.id, 'member')
+    expect(await ownProjectEmails(outside)).toBeNull()
+    // Nor of a hidden team alone, whose new projects are emailed to nobody.
+    await prisma.group.update({ where: { id: team.id }, data: { hidden: true } })
+    expect(await ownProjectEmails(inTeam)).toBeNull()
   })
 })
 

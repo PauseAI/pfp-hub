@@ -489,8 +489,9 @@ import type { Person } from './people'
  *     group or a local circle), whoever else is a member of that team and in the hub is emailed
  *     that it has a new project, once per project, ever, where the team is not hidden: not of a
  *     project that was a team's before 2026-12-01, not for an applicant who waits. Each sets
- *     for themselves whether such emails come, by the link at their foot, without signing in,
- *     while they are in the hub. Nobody learns who else was emailed: each email is one's own.
+ *     for themselves whether such emails come, while they are in the hub: by the link at their
+ *     foot, without signing in, and on their own profile while they are a member of a team that
+ *     is not hidden. Nobody learns who else was emailed: each email is one's own.
  *
  * The volunteer agreement (data/agreement.ts; since 2026-12-04, as Simon and Matilda settled it
  * for the vault's item "have volunteers sign the volunteer agreement after approval"), tested in

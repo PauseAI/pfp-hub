@@ -17,9 +17,9 @@ import { Avatar, GroupMark } from './messages/parts'
 // conversation's head the choices are the buttons of one form (`EmailChoices`), which the bell
 // opens (components/messages/notify.tsx): one press sets one, with scripts and without. On the
 // profile, and on the page an email's link opens without signing in, every conversation is a row
-// of selects, saved with one Save (`EmailList`), which sends only what was changed. The page an
-// email's link opens has, for the email of a new project of a team of its reader's (rule 65;
-// since 2026-12-01), one more row: whether such emails come.
+// of selects, saved with one Save (`EmailList`), which sends only what was changed. Both have,
+// for the email of a new project of a team of their reader's (rule 65), one more row: whether
+// such emails come; the profile where its reader is in a team.
 
 const ORDER = Object.keys(FREQUENCIES) as Frequency[]
 
@@ -172,7 +172,7 @@ function Line({
 /**
  * The profile's list of what comes by email (the prototype's `NotifyList`), and the page an
  * email's link opens: each conversation with its mark, its name and a select of each line, and
- * one Save; there also, where `projects` is given, whether a team's new project is emailed. Each select
+ * one Save; where `projects` is given, also whether a team's new project is emailed. Each select
  * carries what it showed (`was:…`), so that its action stores only what was changed (M 16: a
  * setting is stored only where somebody chose it).
  */

@@ -3393,10 +3393,21 @@ def emailing(browser, width, options, shots, errors, emails):
     expect(group.get_by_test_id("notify-select-rest")).to_have_value("never")
     dm = rows.filter(has=hannah.page.get_by_text("Priya R.", exact=True))
     expect(dm.get_by_test_id("notify-select-rest")).to_have_count(0)
+    # Last, since she is in a team: whether its new projects are emailed (rule 65; on the profile since 2026-12-09),
+    # which she turns off and, with her group's line, on again.
+    expect(rows.get_by_test_id("notify-name").last).to_have_text("Teams you’re in")
+    own = hannah.tid("notify-select-projects")
+    expect(own).to_have_value("on")
+    own.select_option("never")
+    hannah.tid("notify-save").click()
+    expect(hannah.tid("emails-saved")).to_have_text("Saved.")
+    expect(own).to_have_value("never")
+    own.select_option("on")
     group.get_by_test_id("notify-select-rest").select_option("daily")
     hannah.tid("notify-save").click()
     expect(hannah.tid("emails-saved")).to_have_text("Saved.")
     expect(group.get_by_test_id("notify-select-rest")).to_have_value("daily")
+    expect(own).to_have_value("on")
     hannah.shot("month-end-email-settings")
     hannah.close()
 

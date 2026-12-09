@@ -795,9 +795,26 @@ export function projectEmailsOf(person: Person): boolean | null {
 }
 
 /**
+ * Rule 65: the same for the person's own profile, "Email me about": null too for whoever is a
+ * member of no team that is shown, whom no such email reaches.
+ */
+export async function ownProjectEmails(person: Person): Promise<boolean | null> {
+  if (!inHub(person)) return null
+  const team = await prisma.membership.findFirst({
+    where: {
+      userId: person.id,
+      status: 'member',
+      group: { kind: { in: [...TEAMS] }, hidden: false },
+    },
+    select: { id: true },
+  })
+  return team ? person.projectEmails : null
+}
+
+/**
  * Rule 65: sets whether the person is emailed when a team they are in gets a new project, as
- * the page that such an email's link opens, and its one click, do for them. False, changing
- * nothing, for whoever is not in the hub.
+ * their profile, the page that such an email's link opens, and its one click, do for them.
+ * False, changing nothing, for whoever is not in the hub.
  */
 export async function setProjectEmails(person: Person, on: boolean): Promise<boolean> {
   if (!inHub(person)) return false
