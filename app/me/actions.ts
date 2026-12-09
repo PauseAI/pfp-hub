@@ -5,12 +5,14 @@ import { redirect } from 'next/navigation'
 import { deleteOwnAccount, ownAccount } from '@/data/deletion'
 import { setEmailSetting } from '@/data/messages'
 import { updateOwnProfile } from '@/data/profiles'
+import { setProjectEmails } from '@/data/projects'
 import { auth } from '@/lib/auth'
 import { deletionRecord, eraseTraces, tracesOf, type Traces } from '@/lib/deletion'
 import { sendBack } from '@/lib/kept'
 import { readEmailChanges } from '@/lib/messages'
 import { readProfile } from '@/lib/profile'
 import { requireInHub, requirePerson, sessionHeaders } from '@/lib/session'
+import { oneLine } from '@/lib/text'
 
 /**
  * The form of your profile (P 20): your name, ZIP code and answers. Without a tag picked, which
@@ -59,12 +61,17 @@ export async function deleteAccount(): Promise<void> {
  * "Email me about" on your profile (the vault's project ",implement messaging in the hub", Spec
  * 16; the prototype's screen 24): each line whose select you changed is emailed as you set it,
  * for what is written from now on; what you left as it showed stays as it was, and is stored
- * nowhere where it was the default.
+ * nowhere where it was the default. Likewise whether a new project of a team of yours is
+ * emailed (rule 65), where you changed it: "Never", and "Email me" to have them again.
  */
 export async function saveEmails(formData: FormData): Promise<void> {
   const person = await requireInHub()
   for (const [of, line, frequency] of readEmailChanges(formData)) {
     await setEmailSetting(person, of, line, frequency)
+  }
+  const projects = oneLine(formData.get('projects'))
+  if (projects && projects !== oneLine(formData.get('was:projects'))) {
+    await setProjectEmails(person, projects === 'on')
   }
   revalidatePath('/', 'layout')
   redirect('/me?emails=saved#email')

@@ -149,6 +149,7 @@ import {
   listEnrolling,
   listOwnTeams,
   listTemplates,
+  ownProjectEmails,
   pickCircleTemplates,
   projectEmailsOf,
   reopenProject,
@@ -457,6 +458,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       return claimTeamEmails(person, made.id)
     },
     projectEmailsOf: (person) => projectEmailsOf(person),
+    ownProjectEmails: (person) => ownProjectEmails(person),
     setProjectEmails: (person) => setProjectEmails(person, false),
     // A role of the group they lead (rule 53), which they hold.
     getRole: (person) => getRole(person, group.slug, 'a-role'),
