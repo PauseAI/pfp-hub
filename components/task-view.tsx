@@ -197,6 +197,12 @@ export function TaskView({
                       ))}
                 </span>
               </MetaItem>
+              {task.several && !task.done && (
+                // As its facts in a list say it (lib/format.ts, `taskFactsLabel`).
+                <MetaItem icon="users">
+                  <span data-testid="several">Several people can claim it</span>
+                </MetaItem>
+              )}
               {task.due && (
                 <MetaItem icon="calendar">
                   <span data-testid="due">{dueLabel(task.due)}</span>

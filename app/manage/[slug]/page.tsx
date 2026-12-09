@@ -515,8 +515,8 @@ function Move({
 type Member = NonNullable<Awaited<ReturnType<typeof listMembers>>>[number]
 
 /**
- * A collab's tasks as a list (Spec 14.1; rule 45), each with whose it is, how many more people
- * it needs, and whether it is done or else the day it is due; a template's with its number
+ * A collab's tasks as a list (Spec 14.1; rule 45), each with whose it is, whether several people
+ * can claim it, and whether it is done or else the day it is due; a template's with its number
  * alone, as a quest's steps,
  * whom nobody is on (since 2026-11-28): each line opens the task's form; the arrows move it
  * (since 2026-11-28, the vault's project ",get protest project template live on the hub",

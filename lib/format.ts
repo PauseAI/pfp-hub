@@ -228,17 +228,23 @@ export function namesLabel(names: string[]): string {
 }
 
 /**
- * A task's facts below its title in a list (rule 31): who has it, and "Done" or else the day it
- * is due; of a task that is done and nobody's, "Done" alone: "Jane D., You · Due Thu, Dec 3".
+ * A task's facts below its title in a list (rule 31): who has it, whether several people can
+ * claim it while it is not done, and "Done" or else the day it is due; of a task that is done
+ * and nobody's, "Done" alone: "Jane D., You · Several people can claim it · Due Thu, Dec 3".
+ * Whoever has such a task sees no Claim on it, so its facts say that it takes more people
+ * (Matilda's feedback of 2026-12-07, the vault's item "keep the Claim button on hub tasks that
+ * several people can claim"), in the words of its form's box.
  */
 export function taskFactsLabel(task: {
   people: { name: string; you?: boolean }[]
+  several: boolean
   done: boolean
   due: string | null
 }): string {
-  const { people, done, due } = task
+  const { people, several, done, due } = task
   return [
     done && people.length === 0 ? null : whoHasLabel(people),
+    several && !done && 'Several people can claim it',
     done && 'Done',
     !done && due && dueLabel(due),
   ]
