@@ -620,7 +620,7 @@ function Scene({ scene }: { scene: MapScene }) {
     groupsAt.set(spot, nth + 1)
     const dot = dotAt.get(spot)
     const off = dot ? radius(dot) * 0.707 : 0
-    return { group, x: off + nth * 12, y: -off - 10 }
+    return { group, x: off + nth * 14, y: -off - 10 }
   })
 
   // What a flag or a name must not cover: the local groups' squares.
