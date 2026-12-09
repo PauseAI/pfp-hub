@@ -175,6 +175,7 @@ const applicant = {
   whichEvent: true,
   heardFrom: true,
   heardFromOther: true,
+  heardFromSearch: true,
 } satisfies Prisma.UserSelect
 
 /**
@@ -219,10 +220,11 @@ export async function listPastApplications(person: Person) {
 /**
  * Rule 23: how people heard about us (since 2026-11-30, the vault's item "add how did you hear
  * about us after signup"), for admins: how many answered; how many picked each answer, in the
- * application's order, where one may pick several; what those who picked "Other" wrote, with
- * who and the day they applied, newest first; and how many came in through a direct link, which
- * asks none of it. Of what stands: a rejected applicant's answers go after `KEPT_DAYS` (rule
- * 28). Null for anybody else.
+ * application's order, where one may pick several; what those who picked "Other" wrote, and
+ * what those who picked "Web search" searched for (since 2026-12-09), each with who and the day
+ * they applied, newest first; and how many came in through a direct link, which asks none of
+ * it. Of what stands: a rejected applicant's answers go after `KEPT_DAYS` (rule 28). Null for
+ * anybody else.
  */
 export async function countHeardFrom(person: Person) {
   if (!isAdmin(person)) return null
@@ -234,6 +236,7 @@ export async function countHeardFrom(person: Person) {
         name: true,
         heardFrom: true,
         heardFromOther: true,
+        heardFromSearch: true,
         requests: { where: { kind: 'hub' }, select: { createdAt: true } },
       },
     }),
@@ -243,14 +246,19 @@ export async function countHeardFrom(person: Person) {
     key,
     count: answers.filter(({ heardFrom }) => heardFrom.includes(key)).length,
   }))
-  const other = answers
-    .flatMap(({ id, name, heardFrom, heardFromOther, requests }) =>
-      heardFrom.includes('other') && heardFromOther
-        ? [{ id, name, text: heardFromOther, appliedAt: requests[0]?.createdAt ?? null }]
-        : [],
-    )
-    .sort((a, b) => (b.appliedAt?.getTime() ?? 0) - (a.appliedAt?.getTime() ?? 0))
-  return { answered: answers.length, picked, other, byLink }
+  // What they wrote below the answer `key`, newest first.
+  const written = (key: HeardFrom, line: 'heardFromOther' | 'heardFromSearch') =>
+    answers
+      .flatMap(({ id, name, heardFrom, requests, ...lines }) => {
+        const text = lines[line]
+        return heardFrom.includes(key) && text
+          ? [{ id, name, text, appliedAt: requests[0]?.createdAt ?? null }]
+          : []
+      })
+      .sort((a, b) => (b.appliedAt?.getTime() ?? 0) - (a.appliedAt?.getTime() ?? 0))
+  const other = written('other', 'heardFromOther')
+  const searched = written('web_search', 'heardFromSearch')
+  return { answered: answers.length, picked, other, searched, byLink }
 }
 
 export type RequestDecision = {
@@ -448,6 +456,7 @@ export function forgetRejected(now = new Date()): Promise<number> {
         whichEvent: null,
         heardFrom: [],
         heardFromOther: null,
+        heardFromSearch: null,
       },
       select: { id: true },
     })

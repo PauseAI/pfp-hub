@@ -1037,8 +1037,14 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
     expect((await listPastApplications(admin))?.map(({ id }) => id)).toEqual([id])
   })
 
-  it('counts for admins how people heard about us, with what "Other" says, newest first', async () => {
-    const someone = await createPerson({ name: 'Someone', heardFrom: ['friend', 'event'] })
+  it('counts for admins how people heard about us, with what "Other" and "Web search" say, newest first', async () => {
+    const someone = await createPerson({
+      name: 'Someone',
+      heardFrom: ['friend', 'event', 'web_search'],
+      heardFromSearch: 'pause ai',
+    })
+    // "Web search" with nothing below it is counted, and has no line.
+    await createPerson({ name: 'Unsaid', heardFrom: ['web_search'] })
     const before = await createPerson({
       name: 'Before',
       standing: 'applied',
@@ -1067,7 +1073,7 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
       expect(await countHeardFrom(person)).toBeNull()
     }
     const counted = (await countHeardFrom(admin))!
-    expect(counted.answered).toBe(3)
+    expect(counted.answered).toBe(4)
     expect(counted.byLink).toBe(1)
     // Every answer, in the application's order, how many picked it.
     expect(Object.fromEntries(counted.picked.map(({ key, count }) => [key, count]))).toEqual({
@@ -1075,6 +1081,7 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
       event: 1,
       news: 0,
       social_media: 0,
+      web_search: 2,
       student_group: 0,
       pauseai: 0,
       organization: 0,
@@ -1084,6 +1091,9 @@ describe('rule 23: whoever has signed up applies to the hub, and admins decide',
     expect(counted.other).toMatchObject([
       { id: after.id, name: 'After', text: 'A podcast' },
       { id: before.id, name: 'Before', text: 'A flyer' },
+    ])
+    expect(counted.searched).toEqual([
+      { id: someone.id, name: 'Someone', text: 'pause ai', appliedAt: expect.any(Date) },
     ])
   })
 
@@ -1706,8 +1716,9 @@ describe('rule 28: what a rejected applicant wrote is deleted after 30 days', ()
       ...ANSWERS,
       wantedWork: 'Calls',
       whichEvent: 'A march',
-      heardFrom: ['friend', 'other'],
+      heardFrom: ['friend', 'other', 'web_search'],
       heardFromOther: 'A newsletter',
+      heardFromSearch: 'pause ai',
     }
     const make = async (standing: Person['standing'], decided: number, status = 'rejected') => {
       const person = await createPerson({ standing, ...written, interests: ['flyering'] })
@@ -1743,6 +1754,7 @@ describe('rule 28: what a rejected applicant wrote is deleted after 30 days', ()
       whichEvent: null,
       heardFrom: [],
       heardFromOther: null,
+      heardFromSearch: null,
       name: old.name,
       email: old.email,
     })

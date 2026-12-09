@@ -160,11 +160,12 @@ model User {
   /// on no profile (P 11.5).
   beenToEvent              Boolean?    @map("been_to_event")
   whichEvent               String?     @map("which_event")
-  /// "How did you hear about us?": keys of `HEARD_FROM` (lib/profile.ts), and the line below
-  /// "Other". Asked by the application alone, for the core team, on no profile (Simon,
-  /// 2026-11-30).
+  /// "How did you hear about us?": keys of `HEARD_FROM` (lib/profile.ts), the line below
+  /// "Other", and what they searched for, the line below "Web search", which may stay empty.
+  /// Asked by the application alone, for the core team, on no profile (Simon, 2026-11-30).
   heardFrom                String[]    @default([]) @map("heard_from")
   heardFromOther           String?     @map("heard_from_other")
+  heardFromSearch          String?     @map("heard_from_search")
   /// The hub's day (lib/days.ts) of their last visit signed in (Spec 16).
   lastActiveOn             DateTime?   @map("last_active_on") @db.Date
   /// The core team: sees Manage everywhere and reads everything (Spec 18, 21).

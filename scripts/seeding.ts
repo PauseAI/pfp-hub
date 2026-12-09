@@ -190,6 +190,7 @@ function personRow(key: PersonKey, person: Person) {
     whichEvent: person.event,
     heardFrom: [...(person.heard ?? [])],
     heardFromOther: person.heardOther,
+    heardFromSearch: person.heardSearch,
     isAdmin: person.admin ?? false,
     discordUserId: person.discord ? discordId(2) : null,
     discordName: person.discord,

@@ -62,6 +62,7 @@ async function answer(person: Person, formData: FormData): Promise<void> {
     whichEvent: _which,
     heardFrom: _heard,
     heardFromOther: _where,
+    heardFromSearch: _searched,
     ...profile
   } = answers
   await updateOwnProfile(person, inside ? profile : answers)

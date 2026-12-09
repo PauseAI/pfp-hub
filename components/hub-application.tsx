@@ -55,6 +55,7 @@ export function HubAnswers({
     whichEvent: string | null
     heardFrom: string[]
     heardFromOther: string | null
+    heardFromSearch: string | null
   }
 }) {
   const interests = user.interests

@@ -147,7 +147,10 @@ export function ApplicationFields({
         kept={kept}
         testId="hours"
       />
-      {/* Where is asked of whoever picks "Other", and the name of the event of whoever says yes. */}
+      {/* Where is asked of whoever picks "Other", what they searched for of whoever picks "Web
+          search", and the name of the event of whoever says yes. The note below "How did you
+          hear about us?" is Matilda's ask (2026-12-09), so that more people answer it. In a class,
+          Tailwind reads "_" as a space: "\_" is the key's own. */}
       {application && (
         <>
           <div className="group/heard flex flex-col gap-3">
@@ -157,8 +160,18 @@ export function ApplicationFields({
               tags={HEARD_FROM}
               picked={person.heardFrom}
               kept={kept}
+              note="This information helps people like you find their way to us."
               testId="heard"
             />
+            <div className="hidden group-has-[[value=web\_search]:checked]/heard:block">
+              <TextField
+                name="heard-search"
+                label="What did you search for?"
+                defaultValue={person.heardFromSearch ?? ''}
+                kept={kept}
+                optional
+              />
+            </div>
             <div className="hidden group-has-[[value=other]:checked]/heard:block">
               <TextField
                 name="heard-other"

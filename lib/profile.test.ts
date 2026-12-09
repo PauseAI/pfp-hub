@@ -67,6 +67,7 @@ describe('readAnswers', () => {
       whichEvent: 'The march',
       heardFrom: ['friend', 'other'],
       heardFromOther: 'A newsletter',
+      heardFromSearch: null,
     })
     expect(hasAnswers(answers)).toBe(true)
   })
@@ -157,6 +158,21 @@ describe('readAnswers', () => {
     expect(hasAnswers(where)).toBe(true)
   })
 
+  it('keeps what they searched for only with "Web search", which needs none', () => {
+    const searched = readAnswers(
+      applicationForm({ ...application, 'heard-search': ' pause  ai ' }, undefined, ['web_search']),
+    )
+    expect(searched).toMatchObject({ heardFrom: ['web_search'], heardFromSearch: 'pause ai' })
+    expect(hasAnswers(searched)).toBe(true)
+    const empty = readAnswers(
+      applicationForm({ ...application, 'heard-search': ' ' }, undefined, ['web_search']),
+    )
+    expect(empty).toMatchObject({ heardFrom: ['web_search'], heardFromSearch: null })
+    expect(hasAnswers(empty)).toBe(true)
+    const without = readAnswers(applicationForm({ ...application, 'heard-search': 'pause ai' }))
+    expect(without).toMatchObject({ heardFrom: ['friend'], heardFromSearch: null })
+  })
+
   it('keeps "I don’t remember" only where nothing else of how they heard about us is', () => {
     const alone = readAnswers(applicationForm(application, undefined, ['dont_remember']))
     expect(alone).toMatchObject({ heardFrom: ['dont_remember'] })
@@ -168,10 +184,18 @@ describe('readAnswers', () => {
 
 describe('heardLabels', () => {
   it('names what was picked in the application’s order, "Other" as what was written below it', () => {
-    const heard = (heardFrom: string[], heardFromOther: string | null = null) =>
-      heardLabels({ heardFrom, heardFromOther })
+    const heard = (
+      heardFrom: string[],
+      heardFromOther: string | null = null,
+      heardFromSearch: string | null = null,
+    ) => heardLabels({ heardFrom, heardFromOther, heardFromSearch })
     expect(heard(['other', 'friend'], 'A forum')).toEqual(['Someone I know', 'A forum'])
     expect(heard(['other'])).toEqual(['Other'])
+    expect(heard(['other', 'web_search'], 'A forum', 'pause ai')).toEqual([
+      'Web search for “pause ai”',
+      'A forum',
+    ])
+    expect(heard(['web_search'])).toEqual(['Web search'])
     expect(heard(['dont_remember'])).toEqual(['I don’t remember'])
     // A key that is no longer asked shows nowhere.
     expect(heard(['gone', 'pauseai'])).toEqual(['PauseAI'])
