@@ -920,9 +920,11 @@ def map_checks(w, state, path):
             expect(w.tid("show-more")).to_have_text("Show 16 more")
             expect(w.tid("show-more")).to_have_attribute("href", "/map?" + ("shade=1&" if shaded else "") + "people=58")
         if state == "active":
-            # Nearest her first: the group she is in says so, in place of Join.
+            # Nearest her first: the group she is in says so, in place of Join. Its miles are from Asheville's Census
+            # point, 5.1 from her ZIP code in North Asheville (4.3 from its town area's centre, where it stood until
+            # 2026-12-09).
             expect(groups.first).to_contain_text("Asheville circle")
-            expect(groups.first).to_contain_text("Local circle · Asheville, NC · 4 mi from you · 4 members")
+            expect(groups.first).to_contain_text("Local circle · Asheville, NC · 5 mi from you · 4 members")
             expect(groups.first.get_by_test_id("badge")).to_have_text("Team member")
             expect(groups.get_by_test_id("join")).to_have_count(3)
         if state == "admin":
