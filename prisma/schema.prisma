@@ -190,9 +190,6 @@ model User {
   /// vault's project ",implement messaging in the hub", Spec 7). None: they had it from the
   /// start, or got into the hub since (`accepted_at`).
   messagingFrom            DateTime?   @map("messaging_from") @db.Timestamptz(3)
-  /// Whether they are emailed when a local group within 50 miles of them is established (rule
-  /// 64 of data/rules.ts; since 2026-11-30): off by the link at the foot of such an email.
-  localGroupEmails         Boolean     @default(true) @map("local_group_emails")
   /// Whether they are emailed when a team they are in gets a new project (rule 65 of
   /// data/rules.ts; since 2026-12-01): off by the link at the foot of such an email.
   projectEmails            Boolean     @default(true) @map("project_emails")
@@ -390,10 +387,6 @@ model Group {
   /// (the vault's project ",implement messaging in the hub", Spec 4). None: never shown again.
   shownAt DateTime? @map("shown_at") @db.Timestamptz(3)
 
-  /// Of a local group: whether the members within 50 miles were emailed that it is established
-  /// (rule 64; since 2026-11-30), which happens once, ever. The migration `nearby_emails` set it
-  /// on every local group that was established before.
-  nearbyEmailed Boolean @default(false) @map("nearby_emailed")
   /// Of a team's project: whether its team's members were emailed that it is new (rule 65;
   /// since 2026-12-01), which happens once, ever. The migration `team_project_emails` set it on
   /// every team's project there was.

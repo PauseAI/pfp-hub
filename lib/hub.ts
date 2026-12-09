@@ -5,7 +5,7 @@ import { listReviewerEmails } from '@/data/people'
 import type { Person } from '@/data/people'
 import type { GroupDecision } from '@/data/requests'
 import { claimTeamEmails, type TeamEmails } from '@/data/projects'
-import { claimNearbyEmails, type NearbyEmails, type NewGroup } from '@/data/teams'
+import type { NewGroup } from '@/data/teams'
 import {
   AddedEmail,
   addedSubject,
@@ -23,8 +23,6 @@ import {
   memberAcceptedSubject,
   MemberDeclinedEmail,
   memberDeclinedSubject,
-  NearbyGroupEmail,
-  nearbyGroupSubject,
   NEW_REQUEST,
   NewLocalGroupEmail,
   newLocalGroupSubject,
@@ -52,9 +50,8 @@ import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 // request to list a project and a community's application to become a local group, and a
 // decision on any of them, an acceptance into the hub as its admin's own welcome (since
 // 2026-11-30); to every admin, a new local group; and to whoever an admin adds to a team, that
-// they are in it (since 2026-11-29); to the members near a local group that an
-// admin made established (rule 64; since 2026-11-30); and to a team's members, of a project
-// created as the team's (rule 65; since 2026-12-01). The actions send them after the response
+// they are in it (since 2026-11-29); and to a team's members, of a project created as the
+// team's (rule 65; since 2026-12-01). The actions send them after the response
 // (`after()`): an email that fails is logged and changes nothing that was saved. All but the
 // welcome, which an admin wrote and is told of (`tellOfAcceptance`; lib/admin-email.ts).
 
@@ -245,63 +242,10 @@ export async function tellOfGroupDecision(decision: GroupDecision): Promise<void
 }
 
 /**
- * Between two emails that one click sends to many (a local group near its members, rule 64; a
- * team's new project, rule 65): Resend takes 10 a second of the team's.
+ * Between two emails that one click sends to many (a team's new project, rule 65): Resend takes
+ * 10 a second of the team's.
  */
 const PAUSE_MS = 300
-
-/**
- * Rule 64: right after an admin's action that may have made a local group established (an
- * accepted application, "Make … lead", a group added with its lead), claims the email of it to
- * the members near it (`claimNearbyEmails`, which does so once per group, ever) and
- * sends it after the response (`tellNearby`). Returns to how many it goes, for the page's
- * status line: 0 where nothing was claimed, and where the claim failed, which is logged and
- * fails nothing.
- */
-export async function emailNearby(person: Person, groupId: string): Promise<number> {
-  try {
-    const claimed = await claimNearbyEmails(person, groupId)
-    if (!claimed || claimed.to.length === 0) return 0
-    after(() => tellNearby(claimed))
-    return claimed.to.length
-  } catch (error) {
-    console.error('[hub] the email of a local group to the members near it was not claimed', error)
-    return 0
-  }
-}
-
-/**
- * Rule 64: emails each member near a local group that it is established, one by one: their
- * own email, with the link that stops these emails (lib/email-links.ts, `groups`) and its one
- * click; a failure is logged, and the others go all the same. A restart meanwhile loses the
- * rest: nothing tries them again.
- */
-export async function tellNearby(
-  { group, town, to }: NearbyEmails,
-  pauseMs = PAUSE_MS,
-): Promise<void> {
-  const url = `${env.BETTER_AUTH_URL}${groupPath(group)}`
-  const name = emailName(group.name)
-  for (const [index, { id, email, miles }] of to.entries()) {
-    if (index > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs))
-    try {
-      const { settings, unsubscribe } = await stopLinks({ person: id, lines: [], groups: true })
-      await sendEmail({
-        kind: 'group-nearby',
-        to: email,
-        subject: nearbyGroupSubject(name),
-        body: NearbyGroupEmail({ group: name, town, miles, url, settings }),
-        idempotencyKey: `nearby/${group.id}/${id}`,
-        headers: {
-          'List-Unsubscribe': `<${unsubscribe}>`,
-          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-        },
-      })
-    } catch (error) {
-      console.error('[hub] the email of a local group to a member near it could not be sent', error)
-    }
-  }
-}
 
 /**
  * Rule 65: right after "Create project" made a team's project, claims the email of it to the

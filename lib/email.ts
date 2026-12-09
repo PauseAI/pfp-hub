@@ -55,7 +55,6 @@ export const EMAIL_KINDS = {
   'added-to-team': 'an email about being added to a team',
   'added-to-project': 'an email about being added to a project',
   'given-part': 'an email about being made lead or manager, or given a role',
-  'group-nearby': 'an email about a local group nearby',
   'team-project': 'an email about a team’s new project',
   messaging: 'an email of messaging',
   test: 'a test email',

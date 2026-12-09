@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import type { EmailRow, EmailSetting, Of } from '@/data/messages'
-import { NEARBY_MILES } from '@/lib/links'
 import {
   EMAIL_DEFAULTS,
   FREQUENCIES,
@@ -19,13 +18,12 @@ import { Avatar, GroupMark } from './messages/parts'
 // opens (components/messages/notify.tsx): one press sets one, with scripts and without. On the
 // profile, and on the page an email's link opens without signing in, every conversation is a row
 // of selects, saved with one Save (`EmailList`), which sends only what was changed. The page an
-// email's link opens has, for the email of a local group near its reader (rule 64; since
-// 2026-11-30) and for that of a new project of a team of theirs (rule 65; since 2026-12-01), one
-// more row each: whether such emails come.
+// email's link opens has, for the email of a new project of a team of its reader's (rule 65;
+// since 2026-12-01), one more row: whether such emails come.
 
 const ORDER = Object.keys(FREQUENCIES) as Frequency[]
 
-/** The choices of a row of the emails that one click sends to many (rules 64, 65). */
+/** The choices of the row of the emails that one click sends to many (rule 65). */
 const ON_OFF: [value: string, words: string][] = [
   ['on', 'Email me (default)'],
   ['never', 'Never'],
@@ -174,21 +172,17 @@ function Line({
 /**
  * The profile's list of what comes by email (the prototype's `NotifyList`), and the page an
  * email's link opens: each conversation with its mark, its name and a select of each line, and
- * one Save; there also, where `groups` is given, whether a local group established within 40
- * miles is emailed, and where `projects` is, whether a team's new project is. Each select
+ * one Save; there also, where `projects` is given, whether a team's new project is emailed. Each select
  * carries what it showed (`was:…`), so that its action stores only what was changed (M 16: a
  * setting is stored only where somebody chose it).
  */
 export function EmailList({
   rows,
-  groups = null,
   projects = null,
   action,
   hidden,
 }: {
   rows: EmailRow[]
-  /** Whether a local group established near the reader is emailed (rule 64); null: no such row. */
-  groups?: boolean | null
   /** Whether a new project of a team of the reader's is emailed (rule 65); null: no such row. */
   projects?: boolean | null
   action: (formData: FormData) => Promise<void>
@@ -229,21 +223,6 @@ export function EmailList({
             ))}
           </Row>
         ))}
-        {groups !== null && (
-          <Row
-            id="groups"
-            mark={<GroupMark team size={32} />}
-            name={`Local groups within ${NEARBY_MILES} miles`}
-          >
-            <Line
-              label="Newly established"
-              name="groups"
-              value={groups ? 'on' : 'never'}
-              options={ON_OFF}
-              testId="notify-select-groups"
-            />
-          </Row>
-        )}
         {projects !== null && (
           <Row id="projects" mark={<GroupMark team size={32} />} name="Teams you’re in">
             <Line

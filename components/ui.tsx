@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { initialsOf } from '@/lib/format'
-import { managePath, MARKDOWN_URL, NEARBY_MILES, PRIVACY_URL } from '@/lib/links'
+import { managePath, MARKDOWN_URL, PRIVACY_URL } from '@/lib/links'
 import { HeadPhoto, type Photo } from './head-photo'
 import { Icon, type IconName } from './icon'
 
@@ -237,32 +237,6 @@ export function FootLink({ href, testId, label }: { href: string; testId: string
 /** To how many people an action's emails go, from the query's `emailed`: 0 for anything else. */
 const emailedOf = (count: string | string[] | undefined) =>
   typeof count === 'string' && /^[1-9]\d{0,5}$/.test(count) ? Number(count) : 0
-
-/**
- * After an admin's click that made a local group established (rule 64; since 2026-11-30): to
- * how many members within `NEARBY_MILES` its email goes, from the query's `emailed`, which its
- * action sets where that is any. Nothing for anything else.
- */
-export function EmailedNearby({
-  count,
-  className = '',
-}: {
-  count: string | string[] | undefined
-  className?: string
-}) {
-  const emailed = emailedOf(count)
-  if (emailed === 0) return null
-  return (
-    <p
-      role="status"
-      className={`border-l-4 border-ink pl-3 font-bold ${className}`}
-      data-testid="emailed-nearby"
-    >
-      Emailed {emailed} {emailed === 1 ? 'member' : 'members'} within {NEARBY_MILES} miles that the
-      group is established.
-    </p>
-  )
-}
 
 /**
  * After "Create project" made a team's project (rule 65; since 2026-12-01): to how many of the

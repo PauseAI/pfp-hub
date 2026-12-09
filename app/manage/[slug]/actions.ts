@@ -38,7 +38,7 @@ import { discordOfGroup } from '@/data/discord'
 import { notifyApplicant } from '@/lib/applications'
 import { dropGroupRoleLogged, syncGroupLogged, syncRolesLogged } from '@/lib/discord'
 import type { Part } from '@/emails/hub'
-import { emailNearby, tellAdminsOfRequest, tellOfAdding, tellOfPart } from '@/lib/hub'
+import { tellAdminsOfRequest, tellOfAdding, tellOfPart } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
 import { isTeam } from '@/lib/kinds'
 import {
@@ -388,8 +388,7 @@ export async function addToGroup(userId: string, formData: FormData): Promise<vo
 /**
  * "Make … lead", below "Make lead" beside a member, for admins (rules 11, 48; since 2026-11-29):
  * they lead the group from then on, and the one before stays a member; a local circle
- * becomes a local group with that, which is emailed to the members near it (rule 64),
- * and the page then says to how many. Their Discord roles follow, which an invitation may change,
+ * becomes a local group with that. Their Discord roles follow, which an invitation may change,
  * and they are emailed that they lead it, unless they made themselves its lead (`tellOfParts`).
  */
 export async function makeLead(userId: string, formData: FormData): Promise<void> {
@@ -397,16 +396,14 @@ export async function makeLead(userId: string, formData: FormData): Promise<void
   const person = await requireInHub()
   const member = oneLine(userId)
   const groupId = oneLine(formData.get('group'))
-  let emailed = 0
   if (await setLead(person, groupId, member)) {
     after(() => syncRolesLogged(member))
     // As it is now: a local circle made a local group has its name and its kind.
     const led = await getManaged(person, { id: groupId })
     if (led) tellOfParts(person, led, [member], { kind: 'lead' }, groupPath(led))
-    emailed = await emailNearby(person, groupId)
   }
   revalidatePath('/', 'layout')
-  redirect(`${managePath(saved)}${emailed > 0 ? `?emailed=${emailed}` : ''}#members`)
+  redirect(`${managePath(saved)}#members`)
 }
 
 /** "Make team member", beside a team's trial team member (rule 44). */

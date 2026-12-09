@@ -161,7 +161,6 @@ import {
 import { countAllWaiting, decideGroupRequest, listGroupRequests } from './requests'
 import { createSignInToken, redeemSignInToken } from './sign-in-links'
 import {
-  claimNearbyEmails,
   createCommunity,
   getRole,
   getTeam,
@@ -169,9 +168,7 @@ import {
   listNearby,
   listOwnCommunities,
   listTeams,
-  localGroupEmailsOf,
   requestLocalGroup,
-  setLocalGroupEmails,
 } from './teams'
 
 // One test per rule of who is in the hub (data/rules.ts, 22 to 28; the project ",create hub
@@ -451,13 +448,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     listOwnCommunities: (person) => listOwnCommunities(person),
     // A local group they are not in (rule 52).
     invitedTo: (person) => invitedTo(person, 'another-group'),
-    // Who lives near a local circle (rule 69): of one they are not in.
+    // Who lives near a local circle (rule 69).
     listNearby: (person) => listNearby(person, 'a-circle'),
-    // The email of the local group they lead to the members near it, and their own setting of
-    // such emails (rule 64).
-    claimNearbyEmails: (person) => claimNearbyEmails(person, group.id),
-    localGroupEmailsOf: (person) => localGroupEmailsOf(person),
-    setLocalGroupEmails: (person) => setLocalGroupEmails(person, false),
     // The email of a project they created as the group's to its members, and their own setting
     // of such emails (rule 65).
     claimTeamEmails: async (person) => {

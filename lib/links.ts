@@ -14,9 +14,8 @@ export const MARKDOWN_URL = 'https://commonmark.org/help/'
 
 /**
  * A local team, a member or an event is near a person or a point within this many miles (P
- * 14.4, 18): on Teams, on the map, and for the email of a local group established near a member
- * (rule 64). 30 since 2026-12-08 (Simon: 50 is too far to meet; at 40 Baltimore would be near
- * DC); before, the email's reach was 40 of its own.
+ * 14.4, 18): on Teams, on the map, and on a local circle's or a local group's page (rule 69).
+ * 30 since 2026-12-08 (Simon: 50 is too far to meet; at 40 Baltimore would be near DC).
  */
 export const NEARBY_MILES = 30
 

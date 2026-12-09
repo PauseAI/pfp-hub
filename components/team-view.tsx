@@ -31,7 +31,6 @@ import { Crumb } from './crumb'
 import {
   Block,
   button,
-  EmailedNearby,
   Empty,
   Folded,
   FootLink,
@@ -57,8 +56,9 @@ import {
 // circle's own made from the templates admins picked when it was created among them: rule 67),
 // and for whoever is in the team "Create team project" below them (Spec 21.4); who is in it, by what they are there,
 // each with the roles they hold, and below them the roles nobody holds, each role opening its
-// page (rule 53; since 2026-11-29); of a local circle below them, under "Circle members", who
-// else in the hub lives near it, nearest first (rule 69), whom its members invite with
+// page (rule 53; since 2026-11-29); of a local circle or a local group, whose
+// members are "Circle members" and "Group members", below them for whoever is in it or manages
+// it who else in the hub lives near it, nearest first (rule 69), whom they invite with
 // "Message" (Simon, 2026-12-09). At the foot, for a local circle's member its
 // application to become a local group (Spec 15), and Leave (rule 21). Whoever manages it gets
 // Manage beside the link back, with the number of applications that wait, and so does an
@@ -73,9 +73,16 @@ import {
 
 const NOTES = { lead: 'lead', member: undefined, trial: 'trial team member' }
 
+/** The heading above a team's members: a local team's says whose they are, as "Hub members nearby" stands below. */
+const MEMBERS = {
+  local_community: 'Circle members',
+  local_group: 'Group members',
+  national_team: 'Members',
+}
+
 /**
- * How many of a local circle's hub members nearby (rule 69) its page lists, nearest first; the
- * map's view of the circle lists them all, its own members among them.
+ * How many of a local circle's or a local group's hub members nearby (rule 69) its page lists,
+ * nearest first; the map's view of it lists them all, its own members among them.
  */
 const NEARBY_SHOWN = 24
 
@@ -151,7 +158,6 @@ export function TeamView({
   team,
   projects,
   discord,
-  emailed,
   messaging = null,
   nearby = [],
   hello = false,
@@ -161,11 +167,9 @@ export function TeamView({
   projects: Project[]
   /** How "Connect Discord" ended, from the query. */
   discord?: string | string[]
-  /** To how many members near it an admin's adding it emailed it (rule 64), from the query. */
-  emailed?: string | string[]
   /** What the page offers of its channel (data/messages.ts, `groupMessaging`). */
   messaging?: GroupMessaging | null
-  /** Of a local circle, who else in the hub lives near it (rule 69). */
+  /** Of a local circle or a local group, for its own people: who else in the hub lives near it (rule 69). */
   nearby?: NearbyPerson[]
   /** Of a local circle, whether it was just started or joined (its hello box), from the query. */
   hello?: boolean
@@ -252,7 +256,6 @@ export function TeamView({
         </MetaList>
         {team.access === 'applied' && <Pending slug={team.slug} reviewer={team.lead?.name} />}
         <DiscordNotice status={discord} />
-        <EmailedNearby count={emailed} className="mt-4" />
       </PageHead>
 
       {inside ? (
@@ -298,10 +301,7 @@ export function TeamView({
         )}
       </Block>
 
-      <Block
-        title={team.kind === 'local_community' ? 'Circle members' : 'Members'}
-        testId="members"
-      >
+      <Block title={MEMBERS[team.kind]} testId="members">
         {/* A local circle that an admin added has nobody in it yet (since 2026-11-30). */}
         {team.size === 0 ? (
           <Empty testId="no-members">No members yet.</Empty>

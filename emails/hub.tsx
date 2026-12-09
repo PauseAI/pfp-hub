@@ -1,6 +1,5 @@
 import type { GroupKind } from '@/generated/prisma/client'
 import { hasSteps, isTeam, TEAM_KINDS, type TeamKind } from '@/lib/kinds'
-import { NEARBY_MILES } from '@/lib/links'
 import { ActionButton, AdminEmail, EmailLayout, Foot, Paragraph } from './layout'
 
 // The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9, 14.3,
@@ -329,36 +328,6 @@ export function NewLocalGroupEmail({
       <Paragraph>{created}</Paragraph>
       <Paragraph>Nobody has to approve it. You can see who is in it on its page.</Paragraph>
       <ActionButton href={url}>Open the circle</ActionButton>
-    </EmailLayout>
-  )
-}
-
-export const nearbyGroupSubject = (group: string) => `A local group near you: ${group}`
-
-/**
- * To each member within `NEARBY_MILES` of a group that an admin made a local group (rule 64; since
- * 2026-11-30): its name, its town, how far it is from them (from their ZIP code's centre
- * to its town area's, as the map measures it), the way to its page, and at the foot the page
- * that turns these emails off (`settings`, lib/email-links.ts). It names nobody.
- */
-export function NearbyGroupEmail({
-  group,
-  town,
-  miles,
-  url,
-  settings,
-}: Of & { town: string; miles: number; settings: string }) {
-  const far = Math.max(1, Math.round(miles))
-  return (
-    <EmailLayout preview={`${group} is now a local group.`}>
-      <Paragraph>
-        {group} is now a local group. It’s in {town}, {far} {far === 1 ? 'mile' : 'miles'} from you.
-      </Paragraph>
-      <ActionButton href={url}>Open {group}</ActionButton>
-      <Paragraph>The People for a Pause team</Paragraph>
-      <Foot settings={settings}>
-        {`We email you when a local group is established within ${NEARBY_MILES} miles of you.`}
-      </Foot>
     </EmailLayout>
   )
 }

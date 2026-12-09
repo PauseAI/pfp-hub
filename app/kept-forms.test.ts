@@ -1432,7 +1432,7 @@ describe('the way in', () => {
   })
 })
 
-describe('the email of a local group that an admin establishes (rule 64; since 2026-11-30)', () => {
+describe('a local group that an admin establishes (rule 69: until 2026-12-09 the members near it were emailed of it)', () => {
   // The volunteer lives in Asheville; the member, who would lead it, is in the group.
   let community: { id: string; slug: string }
   beforeEach(async () => {
@@ -1454,9 +1454,10 @@ describe('the email of a local group that an admin establishes (rule 64; since 2
     for (const task of later) await task()
     return led
   }
-  const emailed = () => outbox.filter(({ subject }) => subject.startsWith('A local group near you'))
+  /** What the hub emailed whoever lives near it and is not in it. */
+  const emailed = () => outbox.filter(({ to }) => to === volunteer.email)
 
-  it('"Make … lead": to Manage’s members, which say to how many it went', async () => {
+  it('"Make … lead": to Manage’s members; its new lead is told, nobody near it', async () => {
     const sent = form({
       group: community.id,
       name: 'Asheville for a Pause',
@@ -1467,18 +1468,18 @@ describe('the email of a local group that an admin establishes (rule 64; since 2
       slug: 'asheville',
     })
     expect(await run(() => manage.makeLead(member.id, sent))).toBe(
-      'redirect /manage/asheville?emailed=1#members',
+      'redirect /manage/asheville#members',
     )
-    expect(emailed().map(({ to }) => to)).toEqual([volunteer.email])
     // Its new lead hears that they lead it, as it is named now (the vault's item "map the hub's
     // triggers and notifications as a flowchart", Decided changes, 2).
-    expect(
-      outbox.filter(({ kind }) => kind === 'given-part').map(({ to, subject }) => [to, subject]),
-    ).toEqual([
-      [member.email, 'P4P Hub: Admin made you the lead of the local group “Asheville for a Pause”'],
+    expect(outbox.map(({ kind, to, subject }) => [kind, to, subject])).toEqual([
+      [
+        'given-part',
+        member.email,
+        'P4P Hub: Admin made you the lead of the local group “Asheville for a Pause”',
+      ],
     ])
-    // A lead named again emails nobody, and the page says nothing; nor is whoever made themselves
-    // its lead told.
+    // Whoever made themselves its lead is not told.
     later.length = 0
     outbox.length = 0
     await createMembership(admin.id, community.id, 'member')
@@ -1488,35 +1489,28 @@ describe('the email of a local group that an admin establishes (rule 64; since 2
     expect(outbox).toEqual([])
   })
 
-  it('Accept of its application: to the list, which says it', async () => {
+  it('Accept of its application: to the list, and nobody near it is emailed', async () => {
     const request = await prisma.request.create({
       data: { kind: 'local_group', groupId: community.id, senderId: member.id, leadId: member.id },
     })
     expect(await run(() => applications.acceptRequest(form({ request: request.id })))).toBe(
-      'redirect /applications?emailed=1',
+      'redirect /applications',
     )
-    expect(emailed().map(({ to }) => to)).toEqual([volunteer.email])
+    expect(emailed()).toEqual([])
   })
 
-  it('a local group added with its lead: to its page, which says it; without one, a local circle, none', async () => {
-    const group = (name: string, leadEmail: string) =>
-      form({
-        kind: 'local_group',
-        name,
-        place: 'Asheville, NC',
-        zip: '28801',
-        description: '',
-        resources: '',
-        leadEmail,
-      })
-    expect(
-      await run(() => teams.createTeam(group('Hendersonville for a Pause', member.email))),
-    ).toBe('redirect /teams/hendersonville-for-a-pause?emailed=1')
-    expect(emailed().map(({ to }) => to)).toEqual([volunteer.email])
-    later.length = 0
-    outbox.length = 0
-    expect(await run(() => teams.createTeam(group('Weaverville for a Pause', '')))).toBe(
-      'redirect /teams/weaverville-for-a-pause',
+  it('a local group added with its lead: to its page, and nobody near it is emailed', async () => {
+    const group = form({
+      kind: 'local_group',
+      name: 'Hendersonville for a Pause',
+      place: 'Asheville, NC',
+      zip: '28801',
+      description: '',
+      resources: '',
+      leadEmail: member.email,
+    })
+    expect(await run(() => teams.createTeam(group))).toBe(
+      'redirect /teams/hendersonville-for-a-pause',
     )
     expect(emailed()).toEqual([])
   })
