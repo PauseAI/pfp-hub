@@ -96,6 +96,15 @@ export type Frequency = keyof typeof FREQUENCIES
  */
 export type EmailLine = 'mentions' | 'rest'
 
+/**
+ * How many emails "After 10 minutes" a person gets in a day at most, a day being from one 8 in
+ * the morning by their clock to the next (Simon, 2026-12-09: the vault's item "cap the hub's
+ * emails after 10 minutes at 10 a day"). What stands unread beyond them waits, and goes in the
+ * first one of the next day, at its 8 in the morning (data/messages.ts, `claimEmails`); the
+ * day's last says so (emails/messages.tsx).
+ */
+export const SOON_A_DAY = 10
+
 /** What a line emails where nobody chose (M 16; the prototype's `DEFAULT_NOTIFY`). */
 export const EMAIL_DEFAULTS: Record<EmailLine, Frequency> = { mentions: 'soon', rest: 'daily' }
 

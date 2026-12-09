@@ -2,6 +2,7 @@ import { Text } from '@react-email/components'
 import { Fragment } from 'react'
 import type { Did, EmailContent, EmailedConversation, EmailedMessage } from '@/data/messages'
 import { clockLabel, dayIn, eventDayLabel, firstNameOf, namesLabel } from '@/lib/format'
+import { SOON_A_DAY } from '@/lib/messages'
 import { ActionButton, EmailLayout, Foot, Paragraph } from './layout'
 
 // Messaging's two emails, by which a message reaches somebody who doesn't have the hub open (the
@@ -157,6 +158,15 @@ function buttonOf({ by, conversation, thread }: EmailedMessage): string {
   return thread ? 'Open the thread' : 'Open the channel'
 }
 
+const SOON_FOOT =
+  'You get this email when a message you set to “After 10 minutes” has been unread for 10 minutes.'
+/**
+ * What the last of a day's emails after 10 minutes adds (Simon, 2026-12-09: the vault's item
+ * "cap the hub's emails after 10 minutes at 10 a day"), so that the silence after it is not read
+ * as nothing written.
+ */
+const SOON_LAST = `You have now had ${SOON_A_DAY} of these since 8 in the morning, the most the hub sends in a day: what comes after it waits until 8 the next morning.`
+
 /** The email after 10 minutes (M 17.1; the prototype's screens 28 and 29). */
 export function SoonEmail({ content, now, zone, link, settings }: MessageEmailProps) {
   const [first] = content.messages
@@ -174,10 +184,7 @@ export function SoonEmail({ content, now, zone, link, settings }: MessageEmailPr
         </div>
       ))}
       {more > 0 && <Text style={line}>{moreLine(more)}</Text>}
-      <Foot settings={settings}>
-        You get this email when a message you set to “After 10 minutes” has been unread for 10
-        minutes.
-      </Foot>
+      <Foot settings={settings}>{content.last ? `${SOON_FOOT} ${SOON_LAST}` : SOON_FOOT}</Foot>
     </EmailLayout>
   )
 }

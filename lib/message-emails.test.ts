@@ -18,7 +18,7 @@ import type { Person } from '@/data/people'
 import { prisma } from '@/data/prisma'
 import { takeTask } from '@/data/projects'
 import { createGroup, createMembership, createPerson, secondsAgo } from '@/test/factories'
-import { dayAfter, momentIn } from './days'
+import { dayAfter, lastMorning, momentIn } from './days'
 import { EmailError, setEmailTransport, type OutgoingEmail } from './email'
 import { forgetEmailLinkKey, readStops, stopLinks, type Stops } from './email-links'
 import { runMessaging } from './message-emails'
@@ -153,6 +153,46 @@ describe('the email within 10 minutes (Spec 17.1)', () => {
     ])
     expect(words(to(member)[1])).toContain('@Mia and the tape')
     expect(words(to(member)[1])).not.toContain('banner')
+  })
+
+  it('sends a person 10 in a day at most, from one 8 in the morning by their clock to the next: the last says so, and what waited goes at the next 8 (the vault’s item "cap the hub’s emails after 10 minutes at 10 a day")', async () => {
+    // A reader whose next morning is hours from the test's minutes: in Honolulu or in New York.
+    const next = (zone: string) => momentIn(dayAfter(lastMorning(later(0), zone)), 8, zone)
+    const [state, zone] =
+      next('Pacific/Honolulu') > next('America/New_York')
+        ? ['HI', 'Pacific/Honolulu']
+        : ['NY', 'America/New_York']
+    const reader = await createPerson({ name: 'Hana Reader', state })
+    // One that left empty, or was given up, is none of the day's.
+    await prisma.messageEmail.createMany({
+      data: (['empty', 'given_up'] as const).flatMap((outcome) =>
+        Array.from({ length: 5 }, () => ({
+          userId: reader.id,
+          kind: 'soon' as const,
+          createdAt: later(0),
+          doneAt: later(0),
+          outcome,
+        })),
+      ),
+    })
+    const last =
+      'You have now had 10 of these since 8 in the morning, the most the hub sends in a day: what comes after it waits until 8 the next morning.'
+    for (let n = 1; n <= 10; n += 1) {
+      await sendDm(other, reader.id, `Message ${n}.`)
+      await runMessaging(later(15 * n))
+      expect(to(reader)).toHaveLength(n)
+      expect(words(to(reader)[n - 1]).includes(last)).toBe(n === 10)
+    }
+    // The eleventh waits, however long it stands unread that day,
+    await sendDm(other, reader.id, 'Message 11.')
+    await runMessaging(later(15 * 11))
+    await runMessaging(new Date(next(zone).getTime() - MINUTE))
+    expect(to(reader)).toHaveLength(10)
+    // and goes at 8, in the first of the next day's.
+    await runMessaging(next(zone))
+    expect(to(reader)).toHaveLength(11)
+    expect(words(to(reader)[10])).toContain('Message 11.')
+    expect(words(to(reader)[10])).not.toContain(last)
   })
 
   it('holds a DM, a reply in a thread one wrote in and `@channel`, each with its button, and nothing one has read or wrote', async () => {
