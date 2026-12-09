@@ -612,32 +612,46 @@ const titleOf = ({ panel }: MapData) =>
   panel.kind === 'point' && panel.of === 'you' ? 'Near you' : panel.name
 
 /**
- * The way up, at the map's top left, where one looks for it (Simon, 2026-11-30): the views
- * this one lies in, each a link, then its own name: "United States › Maryland › MD-8". None in
- * the US's, which lies in none. `to` as the panel's.
+ * The way up, over the map's top: at its left, where one looks for it (Simon, 2026-11-30), the
+ * crumbs, the views this one lies in, each a link, then its own name: "United States ›
+ * Maryland › MD-8"; at its right "Zoom out", one view up, to the last of them, since the crumbs
+ * alone did not say how to get out again (Matilda's feedback, 2026-12-09; one button, not a
+ * +/- pair: the map has views, not zoom levels). Where both do not fit in a row, "Zoom out"
+ * goes below, at the right. None in the US's, which lies in none. `to` as the panel's.
  */
 export function MapCrumbs({ map, to }: { map: MapData; to: To }) {
-  if (map.crumbs.length === 0) return null
+  const up = map.crumbs.at(-1)
+  if (!up) return null
   return (
-    <nav
-      aria-label="Breadcrumb"
-      className="absolute top-3 left-3 z-[1] flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 panel px-3 py-1.5 text-sm whitespace-nowrap shadow-sm"
-      data-testid="crumbs"
-    >
-      {map.crumbs.map((crumb) => (
-        <Fragment key={crumb.path}>
-          <Link href={to(crumb.path)} className="text-muted hover:text-ink hover:underline">
-            {crumb.name}
-          </Link>
-          <span className="text-muted" aria-hidden="true">
-            ›
-          </span>
-        </Fragment>
-      ))}
-      <span className="min-w-0 truncate font-bold" aria-current="page">
-        {titleOf(map)}
-      </span>
-    </nav>
+    <div className="pointer-events-none absolute inset-x-3 top-3 z-[1] flex flex-wrap items-center gap-2">
+      <nav
+        aria-label="Breadcrumb"
+        className="pointer-events-auto flex max-w-full min-w-0 items-center gap-1.5 panel px-3 py-1.5 text-sm whitespace-nowrap shadow-sm"
+        data-testid="crumbs"
+      >
+        {map.crumbs.map((crumb) => (
+          <Fragment key={crumb.path}>
+            <Link href={to(crumb.path)} className="text-muted hover:text-ink hover:underline">
+              {crumb.name}
+            </Link>
+            <span className="text-muted" aria-hidden="true">
+              ›
+            </span>
+          </Fragment>
+        ))}
+        <span className="min-w-0 truncate font-bold" aria-current="page">
+          {titleOf(map)}
+        </span>
+      </nav>
+      <Link
+        href={to(up.path)}
+        className={`${button.tool} pointer-events-auto ml-auto shadow-sm`}
+        data-testid="zoom-out"
+      >
+        <Icon name="zoomOut" />
+        Zoom out
+      </Link>
+    </div>
   )
 }
 

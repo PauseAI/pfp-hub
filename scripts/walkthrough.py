@@ -54,10 +54,10 @@ in its form. A local group's invite link is opened signed out, before acceptance
 hub, where it is declined and then joined from the bar below the top bar; a national team's leads from that bar to its
 application. Last, `the_map` goes over the map (the vault's task "add a events and groups map", Spec) with the mouse,
 the finger and the keyboard: what the mouse says over a shape, a click that zooms and Back, "Skip the map" and where
-the focus goes after a selection, the switch to the shading and back, a row of the panel and the map's crumbs, "Show more",
-the old address of People, a member without a ZIP code who adds one and joins the local group nearby from the map, and
-the page without scripts. And `names`, which runs first, on the seed as it was written, holds rule 6's names (since
-2026-11-30): whoever manages nothing reads nobody else's last name but an admin's and a lead's, and no Discord name
+the focus goes after a selection, the switch to the shading and back, a row of the panel, the map's crumbs and
+"Zoom out", "Show more", the old address of People, a member without a ZIP code who adds one and joins the local group
+nearby from the map, and the page without scripts. And `names`, which runs first, on the seed as it was written, holds
+rule 6's names (since 2026-11-30): whoever manages nothing reads nobody else's last name but an admin's and a lead's, and no Discord name
 (`names_check`, which every page of theirs above meets too), a lead their group's members' whole, an admin everybody's.
 Then `messages`, on the seed as it was written too, goes through Messages (the
 vault's project ",implement messaging in the hub"): the list of one's channels and a channel with its messages, which
@@ -851,6 +851,20 @@ def map_checks(w, state, path):
         expect(crumbs.locator("[aria-current=page]")).to_have_text(title.inner_text())
         box, corner = crumbs.bounding_box(), chart.bounding_box()
         assert abs(box["x"] - corner["x"] - 12) < 2 and abs(box["y"] - corner["y"] - 12) < 2, f"{path}: crumbs at {box}"
+    # "Zoom out" (Matilda, 2026-12-09) at the map's top right, in every view but the US's: one view up, where the last
+    # crumb leads, with the query; it covers neither the crumbs nor the feedback button.
+    zoom_out = w.tid("zoom-out")
+    if view == "/map":
+        expect(zoom_out).to_have_count(0)
+    else:
+        expect(zoom_out).to_have_text("Zoom out")
+        expect(zoom_out).to_have_attribute("href", crumbs.locator("a").last.get_attribute("href"))
+        out = zoom_out.bounding_box()
+        assert abs(corner["x"] + corner["width"] - out["x"] - out["width"] - 12) < 2, f"{path}: Zoom out at {out}"
+        for name, other in (("crumbs", box), ("feedback button", w.tid("feedback-button").bounding_box())):
+            apart = (out["x"] + out["width"] <= other["x"] or other["x"] + other["width"] <= out["x"]
+                     or out["y"] + out["height"] <= other["y"] or other["y"] + other["height"] <= out["y"])
+            assert apart, f"{path}: Zoom out covers the {name}"
     # The map, 4: the switch, and with the shading the legend's scale with the value at each end.
     expect(w.tid("shade-toggle" if shaded else "show-dots")).to_have_attribute("aria-current", "true")
     expect(w.tid("shade-scale")).to_have_count(1 if shaded else 0)
@@ -5862,14 +5876,17 @@ def the_map(browser, width, options, shots, errors, emails):
     lead.tid("show-dots").click()
     expect(lead.page).to_have_url(URL + "/map/you")
     expect(lead.tid("shade-scale")).to_have_count(0)
-    # The map's crumbs lead up, and a row of the panel's lists opens its view: a phone's way to what is too small to
-    # tap.
+    # The map's crumbs lead up, and so does "Zoom out", and a row of the panel's lists opens its view: a phone's way to
+    # what is too small to tap.
     lead.tid("crumbs").get_by_role("link", name="Arizona").click()
     expect(lead.page).to_have_url(URL + "/map/az")
     expect(title).to_have_text("Arizona")
     lead.tid("map-below").get_by_test_id("map-area").first.get_by_role("link").click()
     expect(lead.page).to_have_url(re.compile(r"/map/az-\d+$"))
     expect(lead.tid("crumbs").locator("a")).to_have_text(["United States", "Arizona"])
+    lead.tid("zoom-out").click()
+    expect(lead.page).to_have_url(URL + "/map/az")
+    expect(title).to_have_text("Arizona")
     lead.tid("crumbs").get_by_role("link", name="United States").click()
     expect(lead.page).to_have_url(URL + "/map")
     # People, 4: "Show … more" adds its rows in place, and the focus is on the first of them.
