@@ -3395,7 +3395,7 @@ def emailing(browser, width, options, shots, errors, emails):
     expect(dm.get_by_test_id("notify-select-rest")).to_have_count(0)
     # Last, since she is in a team: whether its new projects are emailed (rule 65; on the profile since 2026-12-09),
     # which she turns off and, with her group's line, on again.
-    expect(rows.get_by_test_id("notify-name").last).to_have_text("Teams you’re in")
+    expect(rows.get_by_test_id("notify-name").last).to_have_text("New projects in teams I’m in")
     own = hannah.tid("notify-select-projects")
     expect(own).to_have_value("on")
     own.select_option("never")
@@ -3429,7 +3429,7 @@ def emailing(browser, width, options, shots, errors, emails):
     # The same page of the email of a new project in a team of Hannah's (rule 65; since 2026-12-01): one row, whether
     # such emails come, which needs no messaging; turned off.
     out.goto(EMAIL_LINK["projects"])
-    expect(out.tid("notify-name")).to_have_text(["Teams you’re in"])
+    expect(out.tid("notify-name")).to_have_text(["New projects in teams I’m in"])
     projects = out.tid("notify-select-projects")
     expect(projects).to_have_value("on")
     projects.select_option("never")

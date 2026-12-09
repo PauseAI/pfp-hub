@@ -23,10 +23,14 @@ import { Avatar, GroupMark } from './messages/parts'
 
 const ORDER = Object.keys(FREQUENCIES) as Frequency[]
 
-/** The choices of the row of the emails that one click sends to many (rule 65). */
-const ON_OFF: [value: string, words: string][] = [
-  ['on', 'Email me (default)'],
-  ['never', 'Never'],
+/**
+ * The choices of the row of the emails that one click sends to many (rule 65), whose name asks
+ * and which has no line beside its select: "New projects in teams I’m in", yes or no (Simon,
+ * 2026-12-09).
+ */
+const YES_NO: [value: string, words: string][] = [
+  ['on', 'Yes (default)'],
+  ['never', 'No'],
 ]
 
 /** The lines of a conversation's setting, by what each sets, with its words. */
@@ -104,6 +108,9 @@ export function EmailChoices({
 /** The name of a select of `EmailList`: the conversation and the line it sets (`readEmailChanges`). */
 const selectName = (of: Of, line: EmailLine) => `email:${writeOf(of)}:${line}`
 
+/** The id of a row's name, which names its group, and its select where that has no line. */
+const nameId = (id: string) => `notify-${id}`
+
 /** A row of `EmailList`: its mark, its name, and a select of each of its lines. */
 function Row({
   id,
@@ -120,13 +127,13 @@ function Row({
     <li
       // A screen reader names each select by its line and the row's name with it.
       role="group"
-      aria-labelledby={`notify-${id}`}
+      aria-labelledby={nameId(id)}
       className="flex flex-wrap items-start gap-x-4 gap-y-2.5 border-line px-4 py-3.5 not-first:border-t"
       data-testid="notify-row"
     >
       <span className="flex min-w-0 flex-1 basis-[220px] items-center gap-3 pt-1.5 font-bold">
         {mark}
-        <span id={`notify-${id}`} className="min-w-0" data-testid="notify-name">
+        <span id={nameId(id)} className="min-w-0" data-testid="notify-name">
           {name}
         </span>
       </span>
@@ -135,27 +142,31 @@ function Row({
   )
 }
 
-/** A line of a row: its label, and the select of what it is set to, with what it showed (`was:…`). */
+/**
+ * A line of a row: its label, and the select of what it is set to, with what it showed
+ * (`was:…`). A row whose name says it all has one line without a label: its select stands where
+ * the others stand, and the row's name names it (`row`, the row's id).
+ */
 function Line({
   label,
+  row,
   name,
   value,
   options,
   testId,
 }: {
-  label: string
   name: string
   value: string
   options: [value: string, words: string][]
   testId: string
-}) {
-  return (
-    <label className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-      <span className="text-[15px] text-muted">{label}</span>
+} & ({ label: string; row?: undefined } | { label?: undefined; row: string })) {
+  const select = (
+    <>
       <input type="hidden" name={`was:${name}`} value={value} />
       <select
         name={name}
         defaultValue={value}
+        aria-labelledby={row === undefined ? undefined : nameId(row)}
         className="input-box w-full cursor-pointer px-3 py-2 leading-[1.45] sm:w-[250px]"
         data-testid={testId}
       >
@@ -165,6 +176,14 @@ function Line({
           </option>
         ))}
       </select>
+    </>
+  )
+  return label === undefined ? (
+    <span className="flex justify-end">{select}</span>
+  ) : (
+    <label className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <span className="text-[15px] text-muted">{label}</span>
+      {select}
     </label>
   )
 }
@@ -224,12 +243,16 @@ export function EmailList({
           </Row>
         ))}
         {projects !== null && (
-          <Row id="projects" mark={<GroupMark team size={32} />} name="Teams you’re in">
+          <Row
+            id="projects"
+            mark={<GroupMark team size={32} />}
+            name="New projects in teams I’m in"
+          >
             <Line
-              label="New projects"
+              row="projects"
               name="projects"
               value={projects ? 'on' : 'never'}
-              options={ON_OFF}
+              options={YES_NO}
               testId="notify-select-projects"
             />
           </Row>
