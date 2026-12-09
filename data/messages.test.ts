@@ -2620,7 +2620,13 @@ describe('rule 60: a DM’s card says what it was begun from, as the server deci
     expect((await getDm(lead, member.id, null, about))?.offered).toBeNull()
     expect((await getDm(admin, stranger.id, null, about))?.offered).toBeNull()
     expect((await getDm(admin, member.id, null, about))?.offered).toMatchObject({
-      card: { kind: 'feedback', feedback: 'question', text: 'Can I post in local groups?' },
+      card: {
+        kind: 'feedback',
+        id: feedback.id,
+        feedback: 'question',
+        text: 'Can I post in local groups?',
+        opens: true,
+      },
       about,
     })
     expect(await sendDm(lead, member.id, 'Answer', undefined, about)).toBe('sent')
@@ -2629,6 +2635,12 @@ describe('rule 60: a DM’s card says what it was begun from, as the server deci
       (await getDm(person, other.id))?.messages.map(({ card }) => card?.kind ?? null)
     expect(await cards(member, lead)).toEqual([null])
     expect(await cards(member, admin)).toEqual(['feedback'])
+    // It opens on Feedback for the admin, and for its writer, who has no Feedback, in place
+    // (the vault's item "let the feedback card of a message open its feedback").
+    const opens = async (person: Person, other: Person) =>
+      (await getDm(person, other.id))?.messages[0].card
+    expect(await opens(admin, member)).toMatchObject({ id: feedback.id, opens: true })
+    expect(await opens(member, admin)).toMatchObject({ id: feedback.id, opens: false })
     // Its writer deletes it: the card goes, the message stays.
     await prisma.feedback.delete({ where: { id: feedback.id } })
     expect(await cards(member, admin)).toEqual([null])

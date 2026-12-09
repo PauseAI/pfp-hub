@@ -3281,9 +3281,17 @@ def doings(browser, width, options, shots, errors, emails):
     )
     laura.shot("active-messages-question")
     hannah.goto(DMS["renee"])
-    expect(hannah.tid("feedback-card")).to_contain_text("Feedback · Question · ")
-    expect(hannah.tid("feedback-card")).to_contain_text("Is it ok to post our events in local Facebook")
+    card = hannah.tid("feedback-card")
+    expect(card).to_contain_text("Feedback · Question · ")
+    expect(card).to_contain_text("Is it ok to post our events in local Facebook")
     hannah.shot("month-end-messages-answered")
+    # Its first four lines; a click shows all of it, in place, since she has no Feedback to open (the vault's item "let
+    # the feedback card of a message open its feedback").
+    expect(card).not_to_have_attribute("open", "")
+    card.click()
+    expect(card).to_have_attribute("open", "")
+    expect(card.get_by_text("Is there a guide for this somewhere?", exact=False)).to_be_in_viewport()
+    hannah.shot("month-end-messages-answered-open")
     hannah.close()
 
     # Marcus, in no team, asks Laura about Movie night from its address (what "Ask a question" opens: lib/links.ts,
@@ -3585,6 +3593,15 @@ def around(browser, width, options, shots, errors, emails):
     # (the prototype's screens 25 and 26); then she resolves both, which "Reply in a DM" does not.
     renee = Walk(browser, width, options, shots, errors)
     renee.sign_in(emails["admin"])
+    # A card's feedback opens on Feedback for an admin, also where it is resolved, as Hannah's is, folded away there (the
+    # vault's item "let the feedback card of a message open its feedback").
+    renee.goto(DMS["hannah"])
+    renee.tid("feedback-card").click()
+    expect(renee.page).to_have_url(re.compile(r"/feedback\?id=[^#]+#feedback-"))
+    expect(renee.tid("resolved-feedback")).to_have_attribute("open", "")
+    hers = renee.tid("resolved-feedback").get_by_test_id("feedback-item").filter(has_text="Is it ok to post our events")
+    expect(hers).to_be_in_viewport()
+    renee.shot("admin-feedback-from-its-card")
     renee.goto("/feedback")
     question = renee.tid("open-feedback").get_by_test_id("feedback-item").filter(has_text="meets on weekends")
     report = renee.tid("open-feedback").get_by_test_id("feedback-item").filter(has_text="the same link in a DM")
@@ -3599,7 +3616,8 @@ def around(browser, width, options, shots, errors, emails):
     answer = renee.tid("message").filter(has_text="Laura knows more")
     expect(answer.get_by_test_id("feedback-card")).to_contain_text("meets on weekends")
     renee.shot("admin-replied-in-a-dm")
-    renee.goto("/feedback")
+    answer.get_by_test_id("feedback-card").click()
+    expect(question).to_be_in_viewport()
     # Feedback then says who answered it in a DM, and never what the DM says (the vault's item "let admins reply to
     # feedback by email from the hub", Spec 8); the report, which nobody answered, has no such line.
     expect(question.get_by_test_id("reply")).to_have_text(re.compile(r"^Renee Calloway replied in a DM \w{3} \d{1,2}$"))

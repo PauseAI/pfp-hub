@@ -72,6 +72,20 @@ export function replyPath(id: string): string {
   return `/feedback/reply?id=${encodeURIComponent(id)}`
 }
 
+/**
+ * A piece of feedback on Feedback, from its card in a DM, for admins (the vault's item "let the
+ * feedback card of a message open its feedback"): the page there, marked and open where it is
+ * resolved (`id`), scrolled to it. `id` is the feedback's.
+ */
+export function feedbackPath(id: string): string {
+  return `/feedback?id=${encodeURIComponent(id)}#${feedbackAnchor(id)}`
+}
+
+/** The element of a piece of feedback on Feedback, which `feedbackPath` scrolls to. */
+export function feedbackAnchor(id: string): string {
+  return `feedback-${id}`
+}
+
 // A page of the hub, as the hub writes its addresses: /, /teams, /projects/town-halls/2,
 // /manage/town-halls/step?id=…. Nothing with dots, backslashes, empty segments or escapes,
 // which a browser may read as another site (//example.org, /..//example.org).
