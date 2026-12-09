@@ -1330,7 +1330,12 @@ describe('the way in', () => {
     it('saves every answer it shows, and leads to the profile', async () => {
       current.person = volunteer
       current.page = '/apply'
-      const sent = form({ ...answers, heard: ['friend', 'other'], 'heard-other': 'A poster' })
+      const sent = form({
+        ...answers,
+        heard: ['friend', 'web_search', 'other'],
+        'heard-other': 'A poster',
+        'heard-search': 'pause ai',
+      })
       const led = await applying.updateAnswers(sent).then(
         () => 'saved',
         (error: Error) => error.message,
@@ -1342,8 +1347,9 @@ describe('the way in', () => {
         interests: ['writing'],
         hours: 'from_5_to_10',
         beenToEvent: false,
-        heardFrom: ['friend', 'other'],
+        heardFrom: ['friend', 'web_search', 'other'],
         heardFromOther: 'A poster',
+        heardFromSearch: 'pause ai',
       })
     })
   })

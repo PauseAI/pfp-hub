@@ -47,13 +47,16 @@ export type Interest = keyof typeof INTERESTS
  * holds the keys, so a label changes without the answers given (`friend` was "A friend or
  * someone I know" until the evening of 2026-11-30, when the tags came to stand in two rows on
  * a laptop and five on a phone, in this order). "Other" opens a line of its own
- * (`heardFromOther`). A key that is no longer here shows nowhere.
+ * (`heardFromOther`), and so does "Web search" (since 2026-12-09, Matilda's ask): what they
+ * searched for (`heardFromSearch`), which may stay empty. A key that is no longer here shows
+ * nowhere.
  */
 export const HEARD_FROM = {
   friend: 'Someone I know',
   event: 'A protest or event',
   news: 'News, a podcast or a video',
   social_media: 'Social media',
+  web_search: 'Web search',
   student_group: 'A student group',
   pauseai: 'PauseAI',
   organization: 'Another organization',
@@ -65,15 +68,23 @@ export type HeardFrom = keyof typeof HEARD_FROM
 /**
  * How somebody heard about us as the admins read it, on an application and a profile: what
  * they picked, in the application's order, "Other" as what they wrote below it where they
- * wrote anything.
+ * wrote anything, and "Web search" with what they searched for where they said.
  */
 export function heardLabels(person: {
   heardFrom: readonly string[]
   heardFromOther: string | null
+  heardFromSearch: string | null
 }): string[] {
+  const { heardFromOther: other, heardFromSearch: search } = person
   return (Object.keys(HEARD_FROM) as HeardFrom[])
     .filter((key) => person.heardFrom.includes(key))
-    .map((key) => (key === 'other' ? person.heardFromOther || HEARD_FROM.other : HEARD_FROM[key]))
+    .map((key) =>
+      key === 'other' && other
+        ? other
+        : key === 'web_search' && search
+          ? `${HEARD_FROM.web_search} for “${search}”`
+          : HEARD_FROM[key],
+    )
 }
 
 /** The hours the application offers (P 11.4): all but "Under 1 hour". */
@@ -96,9 +107,10 @@ export type Answers = {
   hours: Hours | null
   beenToEvent: boolean | null
   whichEvent: string | null
-  /** "How did you hear about us?" (Simon, 2026-11-30), and the line of "Other". */
+  /** "How did you hear about us?" (Simon, 2026-11-30), the line of "Other" and of "Web search". */
   heardFrom: HeardFrom[]
   heardFromOther: string | null
+  heardFromSearch: string | null
 }
 
 /**
@@ -157,11 +169,11 @@ export function readSought(value: unknown): string {
 
 /**
  * The application's form (P 11), as far as it was filled in: what is missing or unsound is
- * null. `hasAnswers` says whether it is complete. "Something else", which event and the line
- * of "Other" are one line each, the last two only where "Yes" and "Other" are picked. "I don’t
- * remember" stays only where nothing else of how they heard about us is picked. Every answer
- * as long as it is (since 2026-11-29: before, one that was longer than 2,000 characters, or an
- * event's name than 200, was dropped).
+ * null. `hasAnswers` says whether it is complete. "Something else", which event and the lines
+ * of "Other" and "Web search" are one line each, the last three only where "Yes", "Other" and
+ * "Web search" are picked. "I don’t remember" stays only where nothing else of how they heard
+ * about us is picked. Every answer as long as it is (since 2026-11-29: before, one that was
+ * longer than 2,000 characters, or an event's name than 200, was dropped).
  */
 export function readAnswers(form: FormData): Answers {
   const hours = oneLine(form.get('hours'))
@@ -183,6 +195,7 @@ export function readAnswers(form: FormData): Answers {
     heardFrom:
       heardFrom.length > 1 ? heardFrom.filter((key) => key !== 'dont_remember') : heardFrom,
     heardFromOther: heard.includes('other') ? line('heard-other') : null,
+    heardFromSearch: heard.includes('web_search') ? line('heard-search') : null,
   }
 }
 

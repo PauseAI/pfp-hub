@@ -417,6 +417,7 @@ export function Choice({
  * Any of several, as tags to pick: each a box to tick that shows as a tag, ink once picked.
  * Ink, because a form may hold many picked tags, and they should tip no screen's balance of
  * red and blue. That at least one is picked the browser cannot ask for: the action does.
+ * `note` stands between the legend and the tags, as a field's does.
  */
 export function TagPicker({
   name,
@@ -424,6 +425,7 @@ export function TagPicker({
   tags,
   picked: stored = [],
   kept,
+  note,
   testId,
 }: {
   name: string
@@ -432,12 +434,18 @@ export function TagPicker({
   tags: Record<string, string>
   picked?: readonly string[]
   kept?: Kept | null
+  note?: ReactNode
   testId: string
 }) {
   const picked = kept ? kept.values(name) : stored
   return (
     <fieldset>
-      <legend className={`${LABEL} mb-2`}>{legend}</legend>
+      <legend className={`${LABEL} ${note ? 'mb-1.5' : 'mb-2'}`}>{legend}</legend>
+      {note && (
+        <div className="mb-2">
+          <Note of={name}>{note}</Note>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2" data-testid={testId}>
         {Object.entries(tags).map(([value, label]) => (
           <label

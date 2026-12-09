@@ -363,10 +363,13 @@ def checks(w, state, path):
         # How they heard about us needs an answer (Simon, 2026-11-30), and "I don’t remember" is one.
         expect(w.page.locator("fieldset:has([data-testid=heard]) > legend")).to_have_text("How did you hear about us?")
         expect(w.tid("heard").locator("label").last).to_have_text("I don’t remember")
-        # On a laptop its tags stand in two rows (Simon, 2026-11-30).
+        # Below the question, why it is asked (Matilda, 2026-12-09).
+        expect(w.tid("heard-note")).to_have_text("This information helps people like you find their way to us.")
+        # On a laptop its tags stand in three rows: two (Simon, 2026-11-30) until "Web search" came (2026-12-09), which
+        # the ten tags' labels leave no room for.
         if w.width == "desktop":
             rows = w.tid("heard").locator("label").evaluate_all("tags => [...new Set(tags.map((tag) => tag.offsetTop))]")
-            assert len(rows) == 2, f"How did you hear about us?: {len(rows)} rows of tags"
+            assert len(rows) == 3, f"How did you hear about us?: {len(rows)} rows of tags"
     if path == "/me/delete":
         # Spec 6: deleting one's account keeps one on the newsletter, which has its own way out.
         expect(w.tid("delete-newsletter")).to_contain_text("You stay on our newsletter")
@@ -427,11 +430,12 @@ def checks(w, state, path):
         expect(w.tid("apply")).to_have_count(0)
         expect(w.tid("update-profile")).to_have_text("Update profile")
         expect(w.tid("application").locator(":disabled")).to_have_count(0)
-        # Its questions as applicants have them: "Other" opens its line.
-        where = w.page.locator("input[name=heard-other]")
-        expect(where).to_be_hidden()
-        w.tid("heard").get_by_text("Other", exact=True).click()
-        expect(where).to_be_visible()
+        # Its questions as applicants have them: "Other" opens its line, and "Web search" its own (2026-12-09).
+        for tag, line in (("Other", "heard-other"), ("Web search", "heard-search")):
+            where = w.page.locator(f"input[name={line}]")
+            expect(where).to_be_hidden()
+            w.tid("heard").get_by_text(tag, exact=True).click()
+            expect(where).to_be_visible()
     if path == "/" and state in WAY_IN:
         expect(w.tid(WAY_IN[state])).to_be_visible()
     if path == "/" and state == "rejected":
@@ -1830,7 +1834,9 @@ def manage_checks(w, state, path):
         expect(w.tid("past-applications")).to_have_attribute("href", "/applications/past")
         expect(w.tid("decided")).to_have_count(0)
         expect(w.tid("hub-application")).to_have_count(1)
-        expect(w.tid("hub-application")).to_contain_text("Someone I know · A protest or event")
+        expect(w.tid("hub-application")).to_contain_text(
+            "Someone I know · A protest or event · Web search for “ai protest duluth”"
+        )
         expect(w.tid("member-request")).to_have_count(1)
         expect(w.tid("listing-request")).to_contain_text("A talk for churches and civic clubs")
         expect(w.tid("listing-request")).to_contain_text("by Laura Whitfield")
@@ -1872,8 +1878,9 @@ def manage_checks(w, state, path):
         expect(w.tid("signed-person").filter(has_text="Renee")).to_contain_text("As “Renee")
     if state == "admin" and path == "/applications/heard":
         # How people heard about us, for admins (the vault's item "add how did you hear about us after signup",
-        # 2026-11-30): the seed's four who answered, each answer counted in the application's order, what "Other"
-        # says with who wrote it, and the one who came in through a direct link, which asks none of it.
+        # 2026-11-30): the seed's four who answered, each answer counted in the application's order, what "Web search"
+        # was for and what "Other" says (2026-12-09) with who wrote it, and the one who came in through a direct link,
+        # which asks none of it.
         expect(w.tid("answered")).to_have_text("4 people answered")
         expect(w.tid("by-link")).to_have_text("1 came in through a direct link")
         expect(w.tid("by-link")).to_have_attribute("href", "/direct-links")
@@ -1883,6 +1890,7 @@ def manage_checks(w, state, path):
                 "A protest or event1",
                 "News, a podcast or a video0",
                 "Social media1",
+                "Web search1",
                 "A student group0",
                 "PauseAI1",
                 "Another organization0",
@@ -1896,6 +1904,10 @@ def manage_checks(w, state, path):
         victor = other.get_by_role("link", name="Victor Hale")
         expect(victor).to_have_attribute("href", re.compile(r"^/people/[\w-]+$"))
         expect(other).to_contain_text("applied")
+        searched = w.tid("heard-search-answer")
+        expect(searched).to_have_count(1)
+        expect(searched).to_contain_text("ai protest duluth")
+        expect(searched.get_by_role("link", name="Theo Lindgren")).to_have_count(1)
     if state == "admin" and path == "/applications/welcome":
         # Spec 9 to 15 there: the text for everyone in one field, as the email goes: from People for a Pause, replies to
         # her, its subject, the hub's greeting above the field and her first name below it, which are no part of the
@@ -3984,6 +3996,14 @@ def story(browser, width, options, shots, errors, emails):
     expect(new.tid("notice")).to_have_text("Say where you heard about us.")
     new.shot("story-application-without-where")
     new.page.locator("input[name=heard-other]").fill("A flyer at the library")
+    # "Web search" opens a line of its own, what she searched for, which may stay empty (2026-12-09).
+    search = new.page.locator("input[name=heard-search]")
+    expect(search).to_be_hidden()
+    new.tid("heard").get_by_text("Web search", exact=True).click()
+    expect(search).to_be_visible()
+    expect(new.page.locator("[data-field=heard-search] label")).to_have_text("What did you search for? (optional)")
+    search.fill("stop ai tulsa")
+    new.shot("story-application-web-search")
     new.tid("apply").click()
     expect(new.tid("waiting-status")).to_be_visible()
 
@@ -4035,7 +4055,7 @@ def story(browser, width, options, shots, errors, emails):
     admin.tid("back").click()
     application = admin.tid("hub-application").filter(has_text="Olivia Hartman")
     expect(application).to_contain_text("The march in Tulsa")
-    expect(application).to_contain_text("A flyer at the library")
+    expect(application).to_contain_text("Web search for “stop ai tulsa” · A flyer at the library")
     expect(application).to_contain_text("olivia@seed.example")
     admin.shot("story-admin-applications")
     application.get_by_test_id("accept").click()

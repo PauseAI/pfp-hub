@@ -299,6 +299,8 @@ async function main() {
     application.set('event', 'yes')
     application.set('which-event', 'The last deploy')
     application.append('heard', 'news')
+    application.append('heard', 'web_search')
+    application.set('heard-search', 'smoke test')
     application.append('heard', 'other')
     application.set('heard-other', 'A deploy log')
     application.set('commitment', 'on')
@@ -423,9 +425,9 @@ async function main() {
     applied.status === 303 &&
       applied.headers.get('location') === '/apply' &&
       sql(
-        "select standing, about, why_ai_risk, interests, wanted_work, experience, hours, been_to_event, which_event, heard_from, heard_from_other, agreement_version, agreement_name from users where email = 'smoke@example.com'",
+        "select standing, about, why_ai_risk, interests, wanted_work, experience, hours, been_to_event, which_event, heard_from, heard_from_search, heard_from_other, agreement_version, agreement_name from users where email = 'smoke@example.com'",
       ) ===
-        'applied|I am the smoke test.|So that the hub works.|{writing}|Testing.|Every deploy.|from_1_to_2|t|The last deploy|{news,other}|A deploy log|1|Smoke T. Test' &&
+        'applied|I am the smoke test.|So that the hub works.|{writing}|Testing.|Every deploy.|from_1_to_2|t|The last deploy|{news,web_search,other}|smoke test|A deploy log|1|Smoke T. Test' &&
       sql('select kind, status from requests') === 'hub|pending',
   )
   const waitingPage = await page('/apply')
@@ -474,7 +476,7 @@ async function main() {
       list.html.includes('smoke@example.com') &&
       list.html.includes('So that the hub works.') &&
       list.html.includes('The last deploy') &&
-      list.html.includes('News, a podcast or a video · A deploy log'),
+      list.html.includes('News, a podcast or a video · Web search for “smoke test” · A deploy log'),
   )
   // Accept opens the page of the welcome it sends (the vault's item `make the hub's acceptance
   // email a personal welcome from the admin who accepted`, Spec 2, 9 to 12, 14 and 15): below the

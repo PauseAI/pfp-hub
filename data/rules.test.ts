@@ -831,16 +831,22 @@ describe('rule 6: who reads a profile', () => {
   it('tells admins alone how somebody else heard about us, never in a list of people', async () => {
     await prisma.user.update({
       where: { id: member.id },
-      data: { heardFrom: ['social_media', 'other'], heardFromOther: 'A forum' },
+      data: {
+        heardFrom: ['social_media', 'web_search', 'other'],
+        heardFromOther: 'A forum',
+        heardFromSearch: 'pause ai',
+      },
     })
     expect(await getProfile(admin, member.id)).toMatchObject({
-      heardFrom: ['social_media', 'other'],
+      heardFrom: ['social_media', 'web_search', 'other'],
       heardFromOther: 'A forum',
+      heardFromSearch: 'pause ai',
     })
     for (const person of [stranger, lead, member]) {
       expect(await getProfile(person, member.id)).toMatchObject({
         heardFrom: [],
         heardFromOther: null,
+        heardFromSearch: null,
       })
     }
     // Nor on an admin's own: their profile is no application they review.
@@ -848,6 +854,7 @@ describe('rule 6: who reads a profile', () => {
     expect(await getProfile(admin, admin.id)).toMatchObject({ heardFrom: [] })
     for (const person of [stranger, admin]) {
       expect(JSON.stringify(await listPeople(person))).not.toContain('A forum')
+      expect(JSON.stringify(await listPeople(person))).not.toContain('pause ai')
     }
   })
 

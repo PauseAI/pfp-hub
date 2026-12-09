@@ -13,14 +13,15 @@ import { requireInHub } from '@/lib/session'
 // How people heard about us (the vault's item "add how did you hear about us after signup";
 // Simon, 2026-11-30), for admins, from beside the title of Applications: how many answered the
 // application's question, how many picked each answer, in its order (one may pick several),
-// and what "Other" says, with who wrote it, whose profile it opens, and the day they applied,
-// newest first; and how many came in through a direct link, which asks none of it, with the
-// way to the direct links, which say who came in through each. Anybody else finds nothing here.
+// and what "Other" says and what "Web search" was for (since 2026-12-09), with who wrote it,
+// whose profile it opens, and the day they applied, newest first; and how many came in through
+// a direct link, which asks none of it, with the way to the direct links, which say who came in
+// through each. Anybody else finds nothing here.
 export default async function HeardPage() {
   const person = await requireInHub()
   const heard = await countHeardFrom(person)
   if (!heard) notFound()
-  const { answered, picked, other, byLink } = heard
+  const { answered, picked, other, searched, byLink } = heard
 
   return (
     <HubFrame person={person}>
@@ -55,31 +56,46 @@ export default async function HeardPage() {
               </li>
             ))}
           </ul>
-          {other.length > 0 && (
-            <Block title="Other" testId="heard-other">
-              <ul className="panel">
-                {other.map(({ id, name, text, appliedAt }) => (
-                  <li
-                    key={id}
-                    className="border-line px-4 py-3 not-first:border-t"
-                    data-testid="heard-other-answer"
-                  >
-                    <p>{text}</p>
-                    <p className="text-[15px] text-muted">
-                      <Link href={profilePath(id)} className={inkLink}>
-                        {name}
-                      </Link>
-                      {appliedAt && ` · applied ${dayOf(appliedAt)}`}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </Block>
-          )}
+          <Written title="Web search" lines={searched} testId="heard-search" />
+          <Written title="Other" lines={other} testId="heard-other" />
         </>
       ) : (
         <Empty testId="nobody-answered">Nobody has answered yet.</Empty>
       )}
     </HubFrame>
+  )
+}
+
+/** What people wrote below an answer, each with who wrote it and the day they applied. */
+function Written({
+  title,
+  lines,
+  testId,
+}: {
+  title: string
+  lines: NonNullable<Awaited<ReturnType<typeof countHeardFrom>>>['other']
+  testId: string
+}) {
+  if (lines.length === 0) return null
+  return (
+    <Block title={title} testId={testId}>
+      <ul className="panel">
+        {lines.map(({ id, name, text, appliedAt }) => (
+          <li
+            key={id}
+            className="border-line px-4 py-3 not-first:border-t"
+            data-testid={`${testId}-answer`}
+          >
+            <p>{text}</p>
+            <p className="text-[15px] text-muted">
+              <Link href={profilePath(id)} className={inkLink}>
+                {name}
+              </Link>
+              {appliedAt && ` · applied ${dayOf(appliedAt)}`}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </Block>
   )
 }

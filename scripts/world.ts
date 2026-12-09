@@ -104,9 +104,10 @@ export type Person = {
   /** "Something else", below the interests. */
   other?: string
   event?: string
-  /** How they heard about us, which the application asks, and the line of "Other". */
+  /** How they heard about us, which the application asks, and the lines of "Other" and "Web search". */
   heard?: HeardFrom[]
   heardOther?: string
+  heardSearch?: string
   /** Their Discord name, once they have connected: Get started's last step, which is optional. */
   discord?: string
   /** Days since their last visit signed in. */
@@ -395,7 +396,8 @@ export const PEOPLE = {
     why: 'A coworker showed me a video of one of these systems lying to its own testers.',
     experience: 'I put up posters for a union drive once.',
     event: 'The march in Minneapolis',
-    heard: ['friend', 'event'],
+    heard: ['friend', 'event', 'web_search'],
+    heardSearch: 'ai protest duluth',
   },
   victor: {
     name: 'Victor Hale',

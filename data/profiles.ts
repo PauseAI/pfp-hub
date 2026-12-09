@@ -62,12 +62,13 @@ export type Profile = PersonRow & {
   outside: Outside | null
   /**
    * For admins alone, on somebody else's profile: how they heard about us, as the application
-   * asked it (keys of `HEARD_FROM` in lib/profile.ts, and the line of "Other"; since
-   * 2026-11-30, the vault's item "add how did you hear about us after signup"); none for
-   * everybody else.
+   * asked it (keys of `HEARD_FROM` in lib/profile.ts, and the lines of "Other" and "Web
+   * search"; since 2026-11-30, the vault's item "add how did you hear about us after signup");
+   * none for everybody else.
    */
   heardFrom: string[]
   heardFromOther: string | null
+  heardFromSearch: string | null
   teams: TeamOf[]
 }
 
@@ -176,6 +177,7 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
       email: true,
       heardFrom: true,
       heardFromOther: true,
+      heardFromSearch: true,
       // A lead is a member of what they lead (rule 11), with a membership or without.
       ledGroups: { where: team, select: { name: true, slug: true, kind: true } },
       memberships: {
@@ -189,7 +191,16 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
     },
   })
   if (!profile) return null
-  const { ledGroups, memberships, email, discordName, heardFrom, heardFromOther, ...rest } = profile
+  const {
+    ledGroups,
+    memberships,
+    email,
+    discordName,
+    heardFrom,
+    heardFromOther,
+    heardFromSearch,
+    ...rest
+  } = profile
   const reviews = isAdmin(viewer) && !own
   // Of the kinds of a team alone, which the query asked for.
   const teamOf = (
@@ -220,6 +231,7 @@ export async function getProfile(viewer: Person, userId: string): Promise<Profil
     outside: isAdmin(viewer) && !inHub(rest) ? (rest.standing as Outside) : null,
     heardFrom: reviews ? heardFrom : [],
     heardFromOther: reviews ? heardFromOther : null,
+    heardFromSearch: reviews ? heardFromSearch : null,
     leads: leadsOf(ledGroups),
     messaging: writesTo(viewer, { ...rest, email }),
     teams,
@@ -239,13 +251,13 @@ export type ProfileChanges = Partial<Answers> & { name?: string; zip?: string }
 export async function updateOwnProfile(person: Person, changes: ProfileChanges): Promise<void> {
   if (nameTooLong(changes.name)) return
   const { name, zip, about, whyAiRisk, interests, wantedWork, experience, hours } = changes
-  const { beenToEvent, whichEvent, heardFrom, heardFromOther } = changes
+  const { beenToEvent, whichEvent, heardFrom, heardFromOther, heardFromSearch } = changes
   const state = zip === undefined ? undefined : stateOfZip(zip)
   await prisma.user.updateMany({
     where: { id: person.id, standing: { not: 'applied' } },
     data: {
       ...{ name, zip, state, about, whyAiRisk, interests, wantedWork, experience, hours },
-      ...{ beenToEvent, whichEvent, heardFrom, heardFromOther },
+      ...{ beenToEvent, whichEvent, heardFrom, heardFromOther, heardFromSearch },
     },
   })
 }
