@@ -16,7 +16,7 @@ import type { About, ChannelTask } from '@/data/messages'
 import { dueLabel, membersLabel, whoHasLabel } from '@/lib/format'
 import { draftKey, LONGEST, mentionsTyped, tooLong, type Mentionable } from '@/lib/messages'
 import { Icon } from '../icon'
-import { button } from '../ui'
+import { button, feedbackRoom } from '../ui'
 import { useConversation } from './conversation'
 import { Avatar } from './parts'
 
@@ -90,7 +90,8 @@ function keep(path: string, text: string) {
  * offers; `everyone`: how many `@channel` reaches, where the reader may write it. `about`: of a
  * DM, the card its next message carries. `focus`: the box takes the focus as it opens, where
  * there is a keyboard (a conversation or a thread opened on a laptop), so that one writes at once
- * and finds the newest messages right above it.
+ * and finds the newest messages right above it. `corner`: the box of Messages' rightmost pane,
+ * beside the feedback button (`feedbackRoom`).
  */
 export function Composer({
   to,
@@ -104,6 +105,7 @@ export function Composer({
   everyone = null,
   about = null,
   focus = false,
+  corner = false,
 }: {
   to: { channel: string; thread?: string; task?: string } | { dm: string }
   path: string
@@ -116,6 +118,7 @@ export function Composer({
   everyone?: number | null
   about?: About | null
   focus?: boolean
+  corner?: boolean
 }) {
   // The page's answer to a form that was sent without scripts (`useActionState`).
   const [state, action] = useActionState(send, null)
@@ -243,7 +246,7 @@ export function Composer({
     <form
       action={action}
       onSubmit={submit}
-      className="relative flex-none border-t border-line bg-paper px-3 pt-3 pb-3 sm:px-4"
+      className={`relative flex-none border-t border-line bg-paper px-3 pt-3 pb-3 sm:px-4 ${corner ? feedbackRoom : ''}`}
       data-testid="composer"
     >
       {'channel' in to ? (
