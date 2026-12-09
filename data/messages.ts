@@ -26,7 +26,15 @@ import { taskOrder, taskPeopleOrder } from './groups'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { byName, namesFor, type Names } from './profiles'
-import { hasMessaging, inHub, managedBy, visibleTo, withMessaging, writesTo } from './rules'
+import {
+  hasMessaging,
+  inHub,
+  isAdmin,
+  managedBy,
+  visibleTo,
+  withMessaging,
+  writesTo,
+} from './rules'
 
 // Messaging (the vault's project ",implement messaging in the hub", whose Spec is "M N" here;
 // rules 55 to 62 of data/rules.ts): the channels of teams and projects, the direct messages
@@ -246,7 +254,9 @@ export type ShownReaction = { emoji: string; count: number; mine: boolean; who: 
 /**
  * A DM's card (M 10; the prototype's Spec 14 and 18, its Uncertain choice 13): the team or
  * project its sender asks about, with its page's address where it opens for the reader (`opens`),
- * or the feedback an admin answers, with its kind, when it was sent and what it says.
+ * or the feedback an admin answers, with its kind, when it was sent and what it says, and whether
+ * it opens on Feedback for the reader (`opens`: an admin, rule 18; the vault's item "let the
+ * feedback card of a message open its feedback").
  */
 export type Card =
   | {
@@ -254,7 +264,14 @@ export type Card =
       group: { name: string; kind: GroupKind; slug: string; template: boolean }
       opens: boolean
     }
-  | { kind: 'feedback'; feedback: FeedbackKind | null; at: Date; text: string }
+  | {
+      kind: 'feedback'
+      id: string
+      feedback: FeedbackKind | null
+      at: Date
+      text: string
+      opens: boolean
+    }
 
 /**
  * What a DM's box carries for its card (M 10), from its address: the id of a team or project
@@ -471,7 +488,7 @@ const SHOWN = {
     select: { emoji: true, userId: true, user: { select: { id: true, name: true } } },
   },
   aboutGroup: { select: { id: true, name: true, kind: true, slug: true, template: true } },
-  aboutFeedback: { select: { kind: true, createdAt: true, text: true } },
+  aboutFeedback: { select: { id: true, kind: true, createdAt: true, text: true } },
 } satisfies Prisma.MessageSelect
 
 type Selected = Prisma.MessageGetPayload<{ select: typeof SHOWN }>
@@ -596,7 +613,8 @@ function reactionsOf(reactions: Selected['reactions'], me: string, named: Names)
 /**
  * A message as the database has it, as a page shows it to the reader `me`, who reads names as
  * `named` (rule 6); `numbers`: of its project's tasks; `opens`: the ids of the groups whose page
- * opens for the reader, of what the cards of a DM ask about.
+ * opens for the reader, of what the cards of a DM ask about, and of the feedback they answer
+ * where the reader reads Feedback.
  */
 function shownMessage(
   message: Selected,
@@ -653,9 +671,11 @@ function shownMessage(
       : aboutFeedback
         ? {
             kind: 'feedback',
+            id: aboutFeedback.id,
             feedback: aboutFeedback.kind,
             at: aboutFeedback.createdAt,
             text: aboutFeedback.text,
+            opens: opens.has(aboutFeedback.id),
           }
         : null,
   }
@@ -720,13 +740,17 @@ async function shownOf(
 ): Promise<Pick<Shown, 'messages' | 'earlier'>> {
   if (!conversationId) return { messages: [], earlier: null }
   const { shown, earlier } = await shownFrom({ conversationId, ...IN_CHANNEL }, from)
-  const [opens, named] = await Promise.all([
+  const [groups, named] = await Promise.all([
     opening(
       person,
       shown.flatMap(({ aboutGroup }) => (aboutGroup ? [aboutGroup.id] : [])),
     ),
     namesFor(person),
   ])
+  // A card's feedback opens on Feedback for an admin alone (rule 18).
+  const opens = isAdmin(person)
+    ? new Set([...groups, ...shown.flatMap(({ aboutFeedback: one }) => (one ? [one.id] : []))])
+    : groups
   return {
     messages: shown.map((message) =>
       shownMessage(message, person.id, named, numbers, opens, leads),
@@ -1835,9 +1859,11 @@ async function cardOf(
       stored: { aboutFeedbackId: feedback.id },
       shown: {
         kind: 'feedback',
+        id: feedback.id,
         feedback: feedback.kind,
         at: feedback.createdAt,
         text: feedback.text,
+        opens: true,
       },
       about: { feedback: feedback.id },
     }

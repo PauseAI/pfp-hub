@@ -7,7 +7,7 @@ import { Empty, PageHead, button, quietAction, textLink } from '@/components/ui'
 import { listFeedback } from '@/data/feedback'
 import { dayOf } from '@/lib/format'
 import { FEEDBACK_KINDS } from '@/lib/feedback'
-import { dmPath, profilePath, replyPath } from '@/lib/links'
+import { dmPath, feedbackAnchor, profilePath, replyPath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { reopenFeedback, resolveFeedback } from './actions'
 
@@ -34,10 +34,12 @@ type Feedback = NonNullable<Awaited<ReturnType<typeof listFeedback>>>['open'][nu
 // outside the hub, "Reply by email" (the vault's item `let admins reply to feedback by email
 // from the hub`, Spec 1 and 4). Neither resolves it. Under what was written, its replies in the
 // order they went (`Replies`; Spec 7 and 8 there): each by email a line that opens to its text,
-// and an answer in a DM a line alone.
-export default async function FeedbackPage() {
+// and an answer in a DM a line alone. From a DM's card of a piece of feedback (`feedbackPath`; the
+// vault's item "let the feedback card of a message open its feedback"), the page scrolls to it,
+// which stands marked, and opens what is resolved where it is among it.
+export default async function FeedbackPage({ searchParams }: PageProps<'/feedback'>) {
   const person = await requireInHub()
-  const feedback = await listFeedback(person)
+  const [feedback, { id: marked }] = await Promise.all([listFeedback(person), searchParams])
   if (!feedback) notFound()
   const { open, resolved } = feedback
 
@@ -48,7 +50,7 @@ export default async function FeedbackPage() {
       {open.length > 0 ? (
         <ul className="flex flex-col gap-4" data-testid="open-feedback">
           {open.map((one) => (
-            <Item key={one.id} feedback={one} />
+            <Item key={one.id} feedback={one} marked={one.id === marked} />
           ))}
         </ul>
       ) : (
@@ -57,11 +59,15 @@ export default async function FeedbackPage() {
         </Empty>
       )}
       {resolved.length > 0 && (
-        <details className="mt-8" data-testid="resolved-feedback">
+        <details
+          className="mt-8"
+          open={resolved.some((one) => one.id === marked) || undefined}
+          data-testid="resolved-feedback"
+        >
           <summary className={`${quietAction} text-muted`}>Resolved ({resolved.length})</summary>
           <ul className="mt-4 flex flex-col gap-4">
             {resolved.map((one) => (
-              <Item key={one.id} feedback={one} />
+              <Item key={one.id} feedback={one} marked={one.id === marked} />
             ))}
           </ul>
         </details>
@@ -72,12 +78,17 @@ export default async function FeedbackPage() {
 
 /**
  * One feedback, with its replies so far, its one way to reply, "Reply in a DM" where its writer
- * has messaging, else "Reply by email", and Resolve while it is open, Reopen once it is resolved.
+ * has messaging, else "Reply by email", and Resolve while it is open, Reopen once it is resolved;
+ * `marked` where the address names it.
  */
-function Item({ feedback }: { feedback: Feedback }) {
+function Item({ feedback, marked }: { feedback: Feedback; marked: boolean }) {
   const { id, kind, text, page, createdAt, resolvedAt, resolvedBy, user, dm, replies } = feedback
   return (
-    <li className="panel px-4 py-3" data-testid="feedback-item">
+    <li
+      id={feedbackAnchor(id)}
+      className={`scroll-mt-24 panel px-4 py-3 ${marked ? 'outline-2 outline-ink' : ''}`}
+      data-testid="feedback-item"
+    >
       {kind && (
         <p className="mb-1 font-bold" data-testid="feedback-kind">
           {FEEDBACK_KINDS[kind]}

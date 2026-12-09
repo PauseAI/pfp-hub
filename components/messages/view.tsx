@@ -32,6 +32,7 @@ import {
   channelPath,
   dmPath,
   editPath,
+  feedbackPath,
   fromPath,
   groupPath,
   MESSAGES_PATH,
@@ -1944,7 +1945,10 @@ function MessageActions({
  * A DM's card (M 10; the prototype's AboutCard, screens 11, 15 and 26): the team or project it
  * asks about, "Question about" and its name, which opens its page where it opens for the
  * reader; or the feedback an admin answers, with its kind and its day, by the reader's clock
- * (`now`, of the page, gives a day of another year its year), and what it says.
+ * (`now`, of the page, gives a day of another year its year), and what it says, its first four
+ * lines. A click on it (the vault's item "let the feedback card of a message open its
+ * feedback"): for an admin (`opens`), the feedback on Feedback; for its writer, who has no
+ * Feedback, the card opens in place to all it says, and closes again, without scripts.
  */
 function CardView({ card, now, zone }: { card: Card; now: Date | null; zone: string }) {
   if (card.kind === 'group') {
@@ -1973,15 +1977,28 @@ function CardView({ card, now, zone }: { card: Card; now: Date | null; zone: str
     )
   }
   const day = eventDayLabel(dayIn(card.at, zone), dayIn(now ?? new Date(), zone))
-  return (
-    <div className="my-1.5 max-w-[420px] panel px-3.5 py-3 text-left" data-testid="feedback-card">
-      <p className="text-[13px] font-bold text-muted">
+  // Spans: a <summary> holds no <p>.
+  const content = (
+    <>
+      <span className="block text-[13px] font-bold text-muted">
         Feedback · {card.feedback ? `${FEEDBACK_KINDS[card.feedback]} · ` : ''}
         {day}
-      </p>
-      <p className="mt-1.5 line-clamp-4 border-l-4 border-line pl-3 text-[15px] whitespace-pre-line">
+      </span>
+      <span className="mt-1.5 line-clamp-4 border-l-4 border-line pl-3 text-[15px] whitespace-pre-line group-open/card:line-clamp-none">
         {card.text}
-      </p>
-    </div>
+      </span>
+    </>
+  )
+  const box = 'my-1.5 block max-w-[420px] panel px-3.5 py-3 text-left hover:border-line-strong'
+  return card.opens ? (
+    <Link href={feedbackPath(card.id)} prefetch={false} className={box} data-testid="feedback-card">
+      {content}
+    </Link>
+  ) : (
+    <details className={`group/card ${box}`} data-testid="feedback-card">
+      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        {content}
+      </summary>
+    </details>
   )
 }

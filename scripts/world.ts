@@ -1689,7 +1689,7 @@ export const DIRECT_MESSAGES: readonly DirectMessage[] = [
     at: [17, '11:15'],
     answers: {
       kind: 'question',
-      text: 'Is it ok to post our events in local Facebook and Reddit groups, or is that spam?',
+      text: 'Is it ok to post our events in local Facebook and Reddit groups, or is that spam? We have a town hall on the 21st and a few people asked how to spread the word. One of the groups here has 40,000 members, and I don’t want us to get banned or to look like we’re pushing ads. Is there a guide for this somewhere?',
       page: '/resources',
     },
     text: 'There is a guide, Social media basics, under Resources. Short version: post once, only in groups you’re actually in, and say who you are.',
