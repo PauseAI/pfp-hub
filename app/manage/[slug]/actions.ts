@@ -155,37 +155,28 @@ export async function openStep(stepId: string, formData: FormData): Promise<void
 async function move(
   of: 'steps' | 'tasks',
   id: string,
+  by: number,
   formData: FormData,
-  by: -1 | 1,
 ): Promise<never> {
   const saved = await save(formData)
   const person = await requireInHub()
-  const group = await (of === 'steps' ? moveStep : moveTask)(person, oneLine(id), by)
+  // Sent by the browser, where a drag dropped it: whatever is no whole number moves nothing.
+  const places = Number.isSafeInteger(by) ? by : 0
+  const group = await (of === 'steps' ? moveStep : moveTask)(person, oneLine(id), places)
   revalidatePath('/', 'layout')
   redirect(group ? `${managePath(saved)}#${of}` : '/')
 }
 
-/** A step's way up in the list of Manage. */
-export async function moveStepUp(stepId: string, formData: FormData): Promise<void> {
-  await move('steps', stepId, formData, -1)
-}
-
-/** And down. */
-export async function moveStepDown(stepId: string, formData: FormData): Promise<void> {
-  await move('steps', stepId, formData, 1)
+/** A step's arrow in the list of Manage (`by` -1 up, 1 down), or a drag that moved it. */
+export async function moveStepBy(stepId: string, by: number, formData: FormData): Promise<void> {
+  await move('steps', stepId, by, formData)
 }
 
 /**
- * A task's way up in the list of Manage (the vault's project ",get protest project template
- * live on the hub", Spec 22).
+ * And a task's (the vault's project ",get protest project template live on the hub", Spec 22).
  */
-export async function moveTaskUp(taskId: string, formData: FormData): Promise<void> {
-  await move('tasks', taskId, formData, -1)
-}
-
-/** And down. */
-export async function moveTaskDown(taskId: string, formData: FormData): Promise<void> {
-  await move('tasks', taskId, formData, 1)
+export async function moveTaskBy(taskId: string, by: number, formData: FormData): Promise<void> {
+  await move('tasks', taskId, by, formData)
 }
 
 /**

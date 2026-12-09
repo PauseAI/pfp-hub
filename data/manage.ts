@@ -448,13 +448,14 @@ export async function updateStep(
 }
 
 /**
- * Rule 10: moves a step one place up (`by` -1) or down (1) among its group's steps; at the
- * end of the list it stays. Members keep their progress: it hangs on the step, not its place.
+ * Rule 10: moves a step `by` places up (below 0: an arrow's -1) or down (an arrow's 1) among
+ * its group's steps, as far as the list goes, where a drag dropped it; at the end of the list
+ * it stays. Members keep their progress: it hangs on the step, not its place.
  */
 export async function moveStep(
   person: Person,
   stepId: string,
-  by: -1 | 1,
+  by: number,
 ): Promise<GroupPlace | null> {
   const found = await managedStep(person, stepId)
   if (!found) return null
@@ -657,14 +658,14 @@ export async function updateTask(
 }
 
 /**
- * Rule 45: moves a task one place up (`by` -1) or down (1) among its collab's tasks, as
- * `moveStep` moves a step; at the end of the list it stays. Its page's number is its new place.
+ * Rule 45: moves a task `by` places up or down among its collab's tasks, as `moveStep` moves a
+ * step. Its page's number is its new place.
  * Returns its collab; null, changing nothing, for anybody else and in a project that has ended.
  */
 export async function moveTask(
   person: Person,
   taskId: string,
-  by: -1 | 1,
+  by: number,
 ): Promise<GroupPlace | null> {
   const found = await managedTaskPlace(person, taskId)
   if (!found) return null
