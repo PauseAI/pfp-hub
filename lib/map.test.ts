@@ -22,6 +22,7 @@ import {
   shadeOf,
   shareLabel,
   spotAt,
+  spotOfGroup,
   spotOfZip,
   STATES,
   timeZoneOf,
@@ -258,6 +259,29 @@ describe('a ZIP code’s district and spot', () => {
     expect(zipOfVenue(london)).toBeNull()
     const sanJuan = { name: 'Plaza Colón, San Juan, PR 00901', lat: 18.4655, lon: -66.1057 }
     expect(zipOfVenue(sanJuan)).toBeNull()
+  })
+
+  it('stands a local group at its town’s point, else at its ZIP code’s town area, never at the ZIP code', () => {
+    // Redwood City's ZIP codes are of Sunnyvale's town area, 14 miles away: the group stands in
+    // Redwood City, in the district of that state's ZIP code nearest its point.
+    const redwood = spotOfGroup('Redwood City, CA', '94061')!
+    expect(redwood).toEqual({ spot: spotAt(37.515, -122.214), state: 'CA', district: 'CA-15' })
+    expect(placeOfZip('94061')!.id).toBe('sunnyvale-ca')
+    // A borough, a township, a place without its state, one of no state: the Census has no
+    // town of that name, so the town area's centre, not 11215's own point.
+    const york = placeById('new-york-ny')!
+    const area = { lat: york.lat, lon: york.lon, x: york.x, y: york.y }
+    for (const place of ['Brooklyn, NY', 'Brooklyn', 'Shelby Township, MI', 'Paris, FR', ', NY']) {
+      expect(spotOfGroup(place, '11215'), place).toEqual({
+        spot: area,
+        state: 'NY',
+        district: york.district,
+      })
+    }
+    expect(spotOfZip('11215')).not.toEqual(area)
+    // Neither: no place.
+    expect(spotOfGroup('Brooklyn, NY', null)).toBeNull()
+    expect(spotOfGroup('Brooklyn, NY', '00901')).toBeNull()
   })
 
   it('says a state’s time zone', () => {

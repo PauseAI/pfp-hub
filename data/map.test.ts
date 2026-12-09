@@ -6,12 +6,14 @@ import {
   placeOfZip,
   residentsOf,
   ringOf,
+  spotAt,
   spotOfZip,
   US_VIEW,
   viewOf,
   type Selection,
 } from '@/lib/map'
 import { forgetEvents } from '@/lib/luma'
+import { pointOfTown } from '@/lib/places'
 import { filterOf, passes } from '@/lib/people-filter'
 import { milesBetween } from '@/lib/zip'
 import { getMap, nextOnlineEvent, type AreaPanel, type MapData, type PointPanel } from './map'
@@ -515,9 +517,9 @@ describe('the viewer’s own position', () => {
 })
 
 describe('the local groups of the map', () => {
-  it('stand at the centre of their town’s area, never at their ZIP code', async () => {
+  it('stand at their town’s point, never at their ZIP code', async () => {
     const map = await us()
-    const asheville = placeById('asheville-nc')!
+    const asheville = spotAt(...pointOfTown('Asheville', 'NC')!)
     expect(map.groups).toHaveLength(1)
     expect(map.groups[0]).toMatchObject({
       slug: 'asheville',
@@ -531,7 +533,7 @@ describe('the local groups of the map', () => {
       y: asheville.y,
       path: '/map/groups/asheville',
     })
-    // Its miles are from its town area's centre too, not from its creator's ZIP code.
+    // Its miles are from its town's point too, not from its creator's ZIP code.
     const centre = [asheville.lat, asheville.lon]
     const own = spotOfZip('28801')!
     expect(map.groups[0].miles).toBeCloseTo(
@@ -541,9 +543,9 @@ describe('the local groups of the map', () => {
     expect(map.groups[0].miles).not.toBeCloseTo(milesBetween('28801', '28806')!, 3)
   })
 
-  it('stand in their town when created in the hub: where its ZIP code nearest the town’s middle is', async () => {
-    // Nat, of Manhattan, creates a group for Hendersonville, North Carolina: it stands at the
-    // centre of Hendersonville's town area, 18 miles from Asheville, not in New York.
+  it('stand in their town when created in the hub, at its point', async () => {
+    // Nat, of Manhattan, creates a group for Hendersonville, North Carolina: it stands at
+    // Hendersonville's point, 18 miles from Asheville's, not in New York.
     const created = (await createCommunity(inNewYork, {
       town: 'Hendersonville',
       state: 'NC',
@@ -551,7 +553,7 @@ describe('the local groups of the map', () => {
     }))!
     const map = await us()
     const group = map.groups.find(({ slug }) => slug === created.slug)!
-    const town = placeById('hendersonville-nc')!
+    const town = spotAt(...pointOfTown('Hendersonville', 'NC')!)
     expect(group).toMatchObject({ place: 'Hendersonville, NC', state: 'NC' })
     expect([group.x, group.y]).toEqual([town.x, town.y])
     // An area counts its local groups alone (since 2026-12-01): North Carolina's two are
@@ -607,7 +609,7 @@ describe('the local groups of the map', () => {
     // The districts of its state are drawn around it.
     expect(map.state).toBe('NC')
     expect(map.districts).toHaveLength(14)
-    const asheville = placeById('asheville-nc')!
+    const asheville = spotAt(...pointOfTown('Asheville', 'NC')!)
     expect(panel.ring).toEqual(ringOf(asheville))
     expect(map.view).toEqual(viewOf(ringOf(asheville).box, 0.1))
   })

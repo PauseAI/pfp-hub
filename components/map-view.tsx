@@ -606,28 +606,29 @@ function Scene({ scene }: { scene: MapScene }) {
   // to the browser): smaller on a small map, larger the further the view is zoomed in.
   const grow = Math.min(1, Math.max(0.7, ppu)) * growth(view)
   const radius = (dot: Dot) => sizeOf(dot) * grow
-  const dotAt = new Map(drawn.map((dot) => [`${dot.x} ${dot.y}`, dot]))
   const seen = (x: number, y: number) =>
     x >= view.x && x <= view.x + view.width && y >= view.y && y <= view.y + view.height
   const screen = (x: number, y: number) => [(x - view.x) * k, (y - view.y) * k]
 
-  // A local group's square stands on its place's dot, at its upper right; a place's second
-  // group beside the first.
-  const groupsAt = new Map<string, number>()
+  // A local group's square stands centred on its spot, its town's point, also where that lies
+  // in a town's dot (`onTop`, below, says which of the two is drawn over the other); several of
+  // one town side by side, centred on it together. `x` and `y` are its corner.
+  const atSpot = (group: { x: number; y: number }) => `${group.x} ${group.y}`
+  const inTown = new Map<string, number>()
+  for (const group of scene.groups) inTown.set(atSpot(group), (inTown.get(atSpot(group)) ?? 0) + 1)
+  const drawnAt = new Map<string, number>()
   const squares = scene.groups.map((group) => {
-    const spot = `${group.x} ${group.y}`
-    const nth = groupsAt.get(spot) ?? 0
-    groupsAt.set(spot, nth + 1)
-    const dot = dotAt.get(spot)
-    const off = dot ? radius(dot) * 0.707 : 0
-    return { group, x: off + nth * 14, y: -off - 10 }
+    const nth = drawnAt.get(atSpot(group)) ?? 0
+    drawnAt.set(atSpot(group), nth + 1)
+    return { group, x: (nth - (inTown.get(atSpot(group))! - 1) / 2) * 14 - 5, y: -5 }
   })
 
-  // What a flag or a name must not cover: the local groups' squares.
-  const taken: Rect[] = squares.map(({ group, x, y }) => {
+  // The squares on the screen, with a margin: what a flag or a name must not cover.
+  const squareRects = squares.map(({ group, x, y }): Rect => {
     const [left, top] = screen(group.x, group.y)
     return [left + x - 2, top + y - 2, left + x + 12, top + y + 12]
   })
+  const taken: Rect[] = [...squareRects]
   const free = (rect: Rect) => !taken.some((other) => meet(other, rect))
 
   // The dots in view, where they are on the screen and how large.
@@ -640,14 +641,23 @@ function Scene({ scene }: { scene: MapScene }) {
   )
   const offDots = (rect: Rect, own?: Dot) =>
     !dots.some((dot) => dot !== own && meet(dotRects.get(dot)!, rect))
+  // A dot smaller than a square that stands on its middle is drawn over the square, the
+  // smaller on top as among the dots, so that both show: the dot opens its town, the square's
+  // rim around it the group.
+  const onTop = new Set(
+    dots.filter((dot) => {
+      const [x, y] = screen(dot.x, dot.y)
+      return radius(dot) < 6 && squareRects.some(([l, t, r, b]) => x > l && x < r && y > t && y < b)
+    }),
+  )
   // A small dot is easier to hit than to see: up to 7 pixels around its middle, but never
-  // into a larger dot beside it, whose middle would then open the small one.
+  // into a larger dot beside it, whose middle would then open the small one, nor over a square.
   const bySize = dots
     .map((dot) => ({ dot, spot: screen(dot.x, dot.y), r: radius(dot) }))
     .sort((a, b) => b.r - a.r)
   const reach = new Map<Dot, number>()
   bySize.forEach((one, index) => {
-    let room = 7
+    let room = onTop.has(one.dot) ? 0 : 7
     for (let larger = 0; larger < index && room > one.r; larger++) {
       const { spot, r } = bySize[larger]
       room = Math.min(room, Math.hypot(one.spot[0] - spot[0], one.spot[1] - spot[1]) - r)
@@ -755,6 +765,41 @@ function Scene({ scene }: { scene: MapScene }) {
     const [left, top] = screen(x, y)
     const rect: Rect = [left - 12, top - 8, left + 12, top + 8]
     return free(rect) && offDots(rect)
+  }
+
+  // The large ones first, so that a small one beside them can be hit; the viewer's own last,
+  // over its neighbours.
+  const dotOrder = (a: Dot, b: Dot) => Number(mine(a)) - Number(mine(b)) || b.members - a.members
+  const dotMark = (dot: Dot) => {
+    const r = sizeOf(dot)
+    // The viewer's own dot (Spec, The map, 3): it says "You" and opens their own view, not the
+    // town area's.
+    const you = mine(dot) ? scene.you : null
+    const town = `${dot.name}, ${dot.state}`
+    const selected = chosen('place', dot.id) || (you !== null && chosen('you', 'you'))
+    return (
+      <Link
+        key={dot.id}
+        href={href(you ? you.path : dot.path)}
+        prefetch={false}
+        className={`map-px map-spot ${you ? 'is-you' : ''} ${faded(dot.state) ? 'is-far' : ''}`}
+        style={at(dot.x, dot.y)}
+        tabIndex={tabStop(seen(dot.x, dot.y))}
+        aria-label={`${you ? 'You: ' : ''}${town}: ${members(dot.members)}`}
+        aria-current={selected ? 'page' : undefined}
+        data-tip={you ? `You · ${town}` : town}
+        data-facts={members(dot.members)}
+        data-testid={`dot-${dot.id}`}
+      >
+        {(reach.get(dot) ?? 0) > r * grow && (
+          <circle r={px(reach.get(dot)! / grow)} className="map-hit" />
+        )}
+        <circle r={r} className="map-dot" />
+        {(you || chosen('place', dot.id)) && (
+          <circle r={px(r + 3.5 / grow)} className="map-chosen" />
+        )}
+      </Link>
+    )
   }
 
   return (
@@ -872,40 +917,9 @@ function Scene({ scene }: { scene: MapScene }) {
 
             <g data-testid={inset === 'lower48' ? 'map-dots' : undefined}>
               {within(drawn)
-                // The large ones first, so that a small one beside them can be hit; the
-                // viewer's own last, over its neighbours.
-                .sort((a, b) => Number(mine(a)) - Number(mine(b)) || b.members - a.members)
-                .map((dot) => {
-                  const r = sizeOf(dot)
-                  // The viewer's own dot (Spec, The map, 3): it says "You" and opens their own
-                  // view, not the town area's.
-                  const you = mine(dot) ? scene.you : null
-                  const town = `${dot.name}, ${dot.state}`
-                  const selected = chosen('place', dot.id) || (you !== null && chosen('you', 'you'))
-                  return (
-                    <Link
-                      key={dot.id}
-                      href={href(you ? you.path : dot.path)}
-                      prefetch={false}
-                      className={`map-px map-spot ${you ? 'is-you' : ''} ${faded(dot.state) ? 'is-far' : ''}`}
-                      style={at(dot.x, dot.y)}
-                      tabIndex={tabStop(seen(dot.x, dot.y))}
-                      aria-label={`${you ? 'You: ' : ''}${town}: ${members(dot.members)}`}
-                      aria-current={selected ? 'page' : undefined}
-                      data-tip={you ? `You · ${town}` : town}
-                      data-facts={members(dot.members)}
-                      data-testid={`dot-${dot.id}`}
-                    >
-                      {(reach.get(dot) ?? 0) > r * grow && (
-                        <circle r={px(reach.get(dot)! / grow)} className="map-hit" />
-                      )}
-                      <circle r={r} className="map-dot" />
-                      {(you || chosen('place', dot.id)) && (
-                        <circle r={px(r + 3.5 / grow)} className="map-chosen" />
-                      )}
-                    </Link>
-                  )
-                })}
+                .filter((dot) => !onTop.has(dot))
+                .sort(dotOrder)
+                .map(dotMark)}
             </g>
             <g aria-hidden="true" data-testid={inset === 'lower48' ? 'map-towns' : undefined}>
               {labels
@@ -941,7 +955,7 @@ function Scene({ scene }: { scene: MapScene }) {
                     data-facts={group.facts}
                     data-testid={`group-${group.id}`}
                   >
-                    <rect x={x - 1} y={y - 5} width={16} height={16} className="map-hit" />
+                    <rect x={x - 3} y={y - 3} width={16} height={16} className="map-hit" />
                     <rect
                       x={x}
                       y={y}
@@ -962,6 +976,12 @@ function Scene({ scene }: { scene: MapScene }) {
                     )}
                   </Link>
                 ))}
+            </g>
+            <g>
+              {within(drawn)
+                .filter((dot) => onTop.has(dot))
+                .sort(dotOrder)
+                .map(dotMark)}
             </g>
             <g data-testid={inset === 'lower48' ? 'map-events' : undefined}>
               {flags

@@ -384,9 +384,9 @@ import type { Person } from './people'
  *     who, and never per ZIP code: who is where the map says of the members alone, as the
  *     People page did (6), with their town, and their miles in steps of 5, from the reader's
  *     own ZIP code as from any other point, on a profile too (`personMiles` of lib/zip.ts), a
- *     list of them in the order of those miles; a local group stands at the centre of its
- *     town's area, not at its ZIP code, which of an older one is its creator's; and nobody is
- *     told their district, which a ZIP code does not say.
+ *     list of them in the order of those miles; a local group stands at its town's point, or
+ *     else at the centre of its town area, not at its ZIP code, which of an older one is its
+ *     creator's; and nobody is told their district, which a ZIP code does not say.
  *
  * Messaging (data/messages.ts; the vault's project ",implement messaging in the hub", whose Spec
  * is "M N" here and in messaging's code), tested in messages.test.ts:

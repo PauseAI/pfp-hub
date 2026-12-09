@@ -18,6 +18,7 @@ import {
   residentsOf,
   ringOf,
   spotAt,
+  spotOfGroup,
   spotOfZip,
   STATES,
   timeZoneOf,
@@ -89,14 +90,15 @@ export type Dot = {
 /**
  * A local group or circle, as Teams' card has it (`TeamCard`: which it is by
  * `kind`, its town in `place`, its `size`, what the viewer is in it (`access`) and their `way` in, which
- * `JoinTeam` of components/team-card.tsx takes), on the map: at the centre of its town's area
- * (Spec, Access and privacy, 5), never at its ZIP code. `miles` are from there too: to the
- * viewer's own ZIP code in an area's lists and on its card, to the point in a point's lists.
+ * `JoinTeam` of components/team-card.tsx takes), on the map: at its town's point, else at the
+ * centre of its town area (lib/map.ts, `spotOfGroup`), never at its ZIP code. `miles` are from
+ * there too: to the viewer's own ZIP code in an area's lists and on its card, to the point in a
+ * point's lists.
  */
 export type MapGroup = TeamCard & {
   /** The first line of its description. */
   line: string
-  /** Its town area's state: Alaska and Hawaii are insets of the map. */
+  /** Its town's state: Alaska and Hawaii are insets of the map. */
   state: string
   x: number
   y: number
@@ -331,23 +333,18 @@ export async function getMap(
     groups,
   })
 
-  // The local groups, at the centre of their town's area (Spec, Access and privacy, 5): the
-  // area of their ZIP code, which of a group created since 2026-11-29 is the one nearest its
-  // town's Census point (data/teams.ts, `createCommunity`), and of an older one, or of one in a
-  // town the Census does not know, its creator's. Either stays in here: the town area alone
-  // says where a group is. A hidden one is on no map, its manager's neither, and one without a
-  // ZIP code has no place.
+  // The local groups, at their town's point, or else at the centre of their ZIP code's town
+  // area (lib/map.ts, `spotOfGroup`; since 2026-12-09: before, always the area's). The ZIP
+  // code stays in here. A hidden one is on no map, its manager's neither, and one with neither
+  // has no place.
   const shown = teams.local.filter((team) => !team.hidden)
   const zips = await prisma.group.findMany({
     where: { id: { in: shown.map(({ id }) => id) } },
     select: { id: true, zip: true },
   })
   const placedGroups: Placed<TeamCard>[] = shown.flatMap((team) => {
-    const zip = zips.find(({ id }) => id === team.id)?.zip
-    const place = zip ? placeOfZip(zip) : null
-    if (!place) return []
-    const spot = { lat: place.lat, lon: place.lon, x: place.x, y: place.y }
-    return [{ item: team, spot, state: place.state, district: place.district }]
+    const placed = spotOfGroup(team.place, zips.find(({ id }) => id === team.id)?.zip ?? null)
+    return placed ? [{ item: team, ...placed }] : []
   })
   const groupFrom = (from: Spot | null) =>
     function group({ item, spot, state }: Placed<TeamCard>): MapGroup {

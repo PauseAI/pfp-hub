@@ -1,6 +1,6 @@
 // The map's geography (the vault's task "add a events and groups map", Spec, Terms and The
 // map): the town areas (`Place`) members are counted in, which town area and district a ZIP
-// code belongs to, how many people live in a state or a district, what a path below /map
+// code belongs to, where a local group stands, how many people live in a state or a district, what a path below /map
 // selects, the 50-mile ring, and, handed on from lib/map-shapes.ts,
 // the states and districts that `npm run generate-map` drew ahead of time (lib/map/), the view
 // each selection zooms to, how a dot is sized and how an area is shaded. Server code only: it
@@ -10,10 +10,11 @@ import { NEARBY_MILES } from './links'
 import placeData from './map/places.json'
 import zipData from './map/zips.json'
 import { isState, round, STATES, type Box } from './map-shapes'
+import { pointOfTown, townKey } from './places'
 import { POPULATION } from './population'
 import { project, ringAround } from './projection'
 import centroidData from './zip-centroids.json'
-import { milesApart, pointOfZip, stateOfZip } from './zip'
+import { milesApart, nearestZip, pointOfZip, stateOfZip } from './zip'
 
 export * from './map-shapes'
 
@@ -165,6 +166,42 @@ export function spotAt(lat: number, lon: number): Spot {
 export function spotOfZip(zip: string): Spot | null {
   const point = placeOfZip(zip) && pointOfZip(zip)
   return point ? spotAt(point[0], point[1]) : null
+}
+
+/** Where a local circle or group stands, and the state and district it is counted in. */
+export type GroupSpot = { spot: Spot; state: string; district: string | null }
+
+const townSpots = new Map<string, GroupSpot | null>()
+
+/**
+ * Where a local circle or group stands (Spec, Access and privacy, 5: at its town's centre): at
+ * its town's own point (lib/places.ts, `pointOfTown`), of its place, "Redwood City, CA", in the
+ * district of that state's ZIP code nearest it. Where the Census has no town of that name in
+ * that state (a borough, a township), at the centre of its ZIP code's town area, which of a
+ * circle created before 2026-11-29 is its creator's, and so says no more of where they live
+ * than the dots do; never at the ZIP code. Null with neither. Kept per town: the map asks with
+ * every page.
+ */
+export function spotOfGroup(place: string, zip: string | null): GroupSpot | null {
+  const at = place.lastIndexOf(', ')
+  const [town, state] = [place.slice(0, at), place.slice(at + 2)]
+  if (at > 0 && isState(state)) {
+    const key = `${state} ${townKey(town)}`
+    if (!townSpots.has(key)) townSpots.set(key, townSpot(town, state))
+    const own = townSpots.get(key)
+    if (own) return own
+  }
+  const area = zip ? placeOfZip(zip) : null
+  if (!area) return null
+  const spot = { lat: area.lat, lon: area.lon, x: area.x, y: area.y }
+  return { spot, state: area.state, district: area.district }
+}
+
+function townSpot(town: string, state: string): GroupSpot | null {
+  const point = pointOfTown(town, state)
+  if (!point) return null
+  const zip = nearestZip(point, state)
+  return { spot: spotAt(point[0], point[1]), state, district: zip && districtOfZip(zip) }
 }
 
 /**
