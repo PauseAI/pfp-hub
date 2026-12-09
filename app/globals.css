@@ -441,17 +441,15 @@ body {
     vector-effect: non-scaling-stroke;
   }
 
+  /* A local group's square; a local circle's is as large, and hollow. */
   .map-group {
     fill: var(--color-red);
-    stroke: var(--color-paper);
-    stroke-width: 1.5px;
-  }
-
-  /* A local circle: hollow. */
-  .map-group.is-open {
-    fill: var(--color-paper);
     stroke: var(--color-red);
     stroke-width: 2px;
+  }
+
+  .map-group.is-open {
+    fill: var(--color-paper);
   }
 
   .map-flag path {
