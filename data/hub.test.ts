@@ -166,6 +166,7 @@ import {
   getRole,
   getTeam,
   invitedTo,
+  listNearby,
   listOwnCommunities,
   listTeams,
   localGroupEmailsOf,
@@ -450,6 +451,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     listOwnCommunities: (person) => listOwnCommunities(person),
     // A local group they are not in (rule 52).
     invitedTo: (person) => invitedTo(person, 'another-group'),
+    // Who lives near a local circle (rule 69): of one they are not in.
+    listNearby: (person) => listNearby(person, 'a-circle'),
     // The email of the local group they lead to the members near it, and their own setting of
     // such emails (rule 64).
     claimNearbyEmails: (person) => claimNearbyEmails(person, group.id),
@@ -614,6 +617,14 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       await prisma.group.update({ where: { id: group.id }, data: { leadId: outsider.id } })
       await createGroup({ kind: 'quest', byApplication: false, slug: 'open-two' })
       await createGroup({ kind: 'local_group', byApplication: false, slug: 'another-group' })
+      // A local circle with somebody in the hub near it (rule 69).
+      await createGroup({
+        kind: 'local_community',
+        byApplication: false,
+        slug: 'a-circle',
+        zip: '28801',
+      })
+      await createPerson({ zip: '28806', state: 'NC' })
       await createGroup({ kind: 'quest', byApplication: true, slug: 'by-application' })
       await createMembership(outsider.id, group.id, 'member')
       await createMembership(outsider.id, open.id, 'member')

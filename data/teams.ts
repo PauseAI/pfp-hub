@@ -5,7 +5,7 @@ import { milesWithin, placeName, placeOfZip } from '@/lib/map'
 import { pointOfTown } from '@/lib/places'
 import { communityName } from '@/lib/teams'
 import { nameTooLong } from '@/lib/text'
-import { milesBetween, nearestZip } from '@/lib/zip'
+import { milesBetween, nearestZip, personMiles, placeOf } from '@/lib/zip'
 import { CARRIES } from './discord'
 import { countWaiting, HOLDS, roleOrder } from './groups'
 import { createAtFreeAddress, startCircleProjects } from './manage'
@@ -266,6 +266,63 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     becoming:
       row.kind !== 'local_community' || !inside ? null : requests.length > 0 ? 'waiting' : 'open',
   }
+}
+
+/** Somebody in the hub near a local circle and not in it (rule 69), as a row of the map says them. */
+export type NearbyPerson = {
+  id: string
+  name: string
+  /** "Asheville, NC". */
+  town: string | null
+  /** From the circle's town area's centre, in steps of 5 (`personMiles` of lib/zip.ts). */
+  miles: number
+  /** Whether "Message" stands beside them (rule 57). */
+  messaging: boolean
+}
+
+/**
+ * Rule 69: who else is in the hub with a ZIP code on the map within `NEARBY_MILES` of a local
+ * circle's town area's centre, as the map measures it (rule 54: `milesWithin`, from where
+ * data/map.ts places the circle), and is not in it, nearest first, then by name. Empty for
+ * whoever is not in the hub, for a team they may not see, for a local group or a national
+ * team, and for a circle without a place.
+ */
+export async function listNearby(person: Person, slug: string): Promise<NearbyPerson[]> {
+  if (!inHub(person)) return []
+  const circle = await prisma.group.findFirst({
+    where: { slug, kind: 'local_community', AND: [visibleTo(person)] },
+    select: { id: true, zip: true },
+  })
+  const area = circle?.zip ? placeOfZip(circle.zip) : null
+  if (!circle || !area) return []
+  const [people, names] = await Promise.all([
+    prisma.user.findMany({
+      where: {
+        ...IN_HUB,
+        id: { not: person.id },
+        zip: { not: null },
+        memberships: { none: { groupId: circle.id, status: 'member' } },
+      },
+      select: {
+        id: true,
+        name: true,
+        zip: true,
+        state: true,
+        standing: true,
+        isAdmin: true,
+        email: true,
+      },
+    }),
+    namesFor(person),
+  ])
+  return people
+    .flatMap((one): NearbyPerson[] => {
+      if (milesWithin(one.zip!, area) === null) return []
+      const miles = personMiles([area.lat, area.lon], one.zip)!
+      const messaging = writesTo(person, one)
+      return [{ id: one.id, name: names(one), town: placeOf(one), miles, messaging }]
+    })
+    .sort((a, b) => a.miles - b.miles || byName(a, b))
 }
 
 /** A role's page (rule 53). */

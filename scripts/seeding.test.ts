@@ -164,7 +164,7 @@ describe('the seed', () => {
   it('has what the map shows: members in several towns and states, one without a ZIP code, and who only signed up', async () => {
     await seed()
     const inHub = { standing: { in: ['trial', 'member'] as ('trial' | 'member')[] } }
-    expect(await prisma.user.count({ where: inHub })).toBe(22)
+    expect(await prisma.user.count({ where: inHub })).toBe(24)
     expect(await prisma.user.count({ where: { ...inHub, zip: null } })).toBe(1)
     const states = await prisma.user.groupBy({
       by: ['state'],

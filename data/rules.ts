@@ -539,6 +539,17 @@ import type { Person } from './people'
  *     nobody. Whoever is in the hub sees it by its address, nobody else; and a text shows no
  *     other image.
  *
+ * Who lives near a local circle (data/teams.ts; since 2026-12-09, Simon's word in the vault's
+ * item "let circle members invite the volunteers near them by message"), tested in
+ * teams.test.ts:
+ *
+ * 69. Whoever reads a local circle's page (40) reads who else is in the hub with a ZIP code on
+ *     the map within `NEARBY_MILES` of its town area's centre (as 54 measures) and is not in
+ *     it, nearest the circle first, as the map's lists of people show them (6, 54): by name,
+ *     with their town and their miles in steps of 5, and "Message" where both have messaging
+ *     (57). Never the reader themself; nobody of a local group or a national team, nor of a
+ *     circle without a place.
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).

@@ -5,10 +5,10 @@
 // made up. The towns and their ZIP codes are real, so that miles are, and chosen so that the
 // states show what they should: the Asheville group (28801), a local circle, is 4 miles
 // from Marcus (28806), and Carmen (87102) has no local group or circle within 50
-// miles. They are also what the map shows (the vault's task "add a events and groups map"): 22
-// members, 21 of them in 14 town areas of nine states and DC and one without a ZIP code (Joy);
+// miles. They are also what the map shows (the vault's task "add a events and groups map"): 24
+// members, 23 of them in 14 town areas of nine states and DC and one without a ZIP code (Joy);
 // four more who signed up and are not in the hub; two local circles and two local
-// groups. Its events are those of the calendar's fixture (lib/luma.ts): Renee (20002) is 2
+// groups; Dan and Rosa live in Boise, near its circle and not in it. Its events are those of the calendar's fixture (lib/luma.ts): Renee (20002) is 2
 // miles from the rally at the Capitol.
 import type { GroupKind, Hours } from '@/generated/prisma/client'
 import type { HeardFrom, Interest } from '@/lib/profile'
@@ -291,6 +291,29 @@ export const PEOPLE = {
     why: 'I heard a talk about it at my library and signed up that night.',
     experience: 'The PTA, and ten years in a classroom.',
     active: 12,
+  },
+  // In the hub near the Boise circle and not in it: its page's "Hub members nearby" (rule 69).
+  dan: {
+    name: 'Dan Okafor',
+    zip: '83704',
+    standing: 'member',
+    days: 45,
+    hours: 'from_2_to_5',
+    interests: ['lawmakers', 'events'],
+    about: 'Civil engineer at the county. I run the youth soccer league on weekends.',
+    why: 'I build things that have to be safe before anyone uses them. Nobody asks that of AI.',
+    active: 3,
+  },
+  rosa: {
+    name: 'Rosa Delgado',
+    zip: '83709',
+    standing: 'trial',
+    days: 6,
+    hours: 'from_1_to_2',
+    interests: ['flyering', 'social_media'],
+    about: 'Nursing student at Boise State.',
+    why: 'A friend sent me the statement the scientists signed.',
+    active: 1,
   },
   greg: {
     name: 'Greg Sandoval',
