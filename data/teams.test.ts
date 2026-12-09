@@ -685,7 +685,12 @@ describe('rule 52: a team’s invite link offers it once in the hub, as its page
 })
 
 describe('rule 53: a team has roles, which whoever manages it gives to its members, and whoever reads its page reads (since 2026-11-29)', () => {
-  const ROLE = { name: 'Press officer', description: '## About the role', holders: [] }
+  const ROLE = {
+    name: 'Press officer',
+    description: '## About the role',
+    holders: [],
+    several: false,
+  }
   /** A role of a team, held by these, as the database has it. */
   const give = (team: { id: string }, name: string, ...people: Person[]) =>
     prisma.role.create({
@@ -828,6 +833,45 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
       members: [{ name: 'Group Lead', roles: [] }],
       openRoles: [],
     })
+  })
+
+  it('keeps a role that is open to more people among the open ones while others hold it, naming them (since 2026-12-09)', async () => {
+    await accepted(member, comms, teamLead)
+    expect(await addRole(teamLead, comms.id, { ...ROLE, holders: [teamLead.id] })).toBe(true)
+    const press = await prisma.role.findFirstOrThrow({ where: { groupId: comms.id } })
+    await give(comms, 'Video editor')
+    const open = async (person: Person) =>
+      (await getTeam(person, 'comms'))!.openRoles.map(({ name, holders }) => [name, holders])
+    // Held, and not open to more people: not open, as before.
+    expect(await open(far)).toEqual([['Video editor', []]])
+    expect(await getRole(far, 'comms', press.id)).toMatchObject({ open: false })
+    // Ticked by whoever manages the team: open, with who holds it, also when two do.
+    expect(await updateRole(teamLead, press.id, { several: true })).not.toBeNull()
+    expect(await open(far)).toEqual([
+      ['Press officer', ['Team Lead']],
+      ['Video editor', []],
+    ])
+    await updateRole(admin, press.id, { holders: sorted(teamLead, member) })
+    expect(await open(far)).toEqual([
+      ['Press officer', ['Team Lead', 'Member']],
+      ['Video editor', []],
+    ])
+    expect(await getRole(far, 'comms', press.id)).toMatchObject({
+      holders: [
+        { id: member.id, name: 'Member' },
+        { id: teamLead.id, name: 'Team Lead' },
+      ],
+      open: true,
+    })
+    // Its holders stand beside it among the members too.
+    expect((await getTeam(far, 'comms'))?.members.map(({ roles }) => names(roles))).toEqual([
+      ['Press officer'],
+      ['Press officer'],
+    ])
+    // Nobody else ticks it; unticked, it is no longer open.
+    expect(await updateRole(member, press.id, { several: false })).toBeNull()
+    expect(await updateRole(teamLead, press.id, { several: false })).not.toBeNull()
+    expect(await open(far)).toEqual([['Video editor', []]])
   })
 
   it('opens a role’s page for whoever reads its team’s page, and for nobody else', async () => {

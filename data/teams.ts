@@ -149,8 +149,11 @@ export type TeamPage = TeamCard & {
   questions: string
   /** Who is in it: its lead, then the team members, then the trial team members, each by name. */
   members: TeamMember[]
-  /** Its roles that nobody holds, by name (rule 53). */
-  openRoles: RoleName[]
+  /**
+   * Its open roles, by name (rule 53): those that nobody holds, and those open to more people,
+   * each with the names of its holders who stand among its members here.
+   */
+  openRoles: (RoleName & { holders: string[] })[]
   /** Its members' (rule 3); null for everybody else but whoever manages it. */
   resources: string | null
   /**
@@ -222,11 +225,17 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
   ])
   // Rule 53: a role stands beside each of its holders who shows here; one that nobody holds
   // is open, and one whose holders are all outside the hub stands nowhere for whoever is not
-  // of the team, as they do.
+  // of the team, as they do, unless it is open to more people (`several`), which it is
+  // whoever holds it.
   const roles = await prisma.role.findMany({
     where: { groupId: row.id },
     orderBy: roleOrder,
-    select: { id: true, name: true, holders: { where: HOLDS, select: { userId: true } } },
+    select: {
+      id: true,
+      name: true,
+      several: true,
+      holders: { where: HOLDS, select: { userId: true } },
+    },
   })
   const named = (held: typeof roles) => held.map(({ id, name }): RoleName => ({ id, name }))
   const order = ['lead', 'member', 'trial']
@@ -248,7 +257,15 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     expectations,
     questions,
     members,
-    openRoles: named(roles.filter(({ holders }) => holders.length === 0)),
+    openRoles: roles
+      .filter(({ holders, several }) => several || holders.length === 0)
+      .map(({ id, name }) => ({
+        id,
+        name,
+        holders: members
+          .filter((member) => member.roles.some((role) => role.id === id))
+          .map((member) => member.name),
+      })),
     resources: inside || manages ? resources : null,
     discord: inside && carries ? { channelId: discordChannelId } : null,
     canManage: manages,
@@ -333,7 +350,7 @@ export type RolePage = RoleName & {
   team: Pick<TeamCard, 'kind' | 'name' | 'slug'>
   /** Who holds it, by name: of its holders, those who show on the team's page (rule 40). */
   holders: { id: string; name: string }[]
-  /** Nobody holds it. */
+  /** It is open: nobody holds it, or it is open to more people (`several`). */
   open: boolean
   /** Whether the person manages its team, and so changes it (Edit). */
   canManage: boolean
@@ -357,6 +374,7 @@ export async function getRole(
       id: true,
       name: true,
       description: true,
+      several: true,
       group: { select: cardFields(person) },
       holders: {
         where: HOLDS,
@@ -367,7 +385,7 @@ export async function getRole(
     },
   })
   if (!role) return null
-  const { group, holders, ...page } = role
+  const { group, holders, several, ...page } = role
   const manages = canManage(person, group)
   const own = manages || isIn(accessOf(person, group))
   const named = await namesFor(person)
@@ -380,7 +398,7 @@ export async function getRole(
       .filter((user) => own || inHub(user))
       .map((user) => ({ id: user.id, name: named(user) }))
       .sort(byName),
-    open: holders.length === 0,
+    open: several || holders.length === 0,
     canManage: manages,
   }
 }

@@ -461,7 +461,12 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // A role of the group they lead (rule 53), which they hold.
     getRole: (person) => getRole(person, group.slug, 'a-role'),
     addRole: (person) =>
-      addRole(person, group.id, { name: 'Mine', description: '', holders: [person.id] }),
+      addRole(person, group.id, {
+        name: 'Mine',
+        description: '',
+        holders: [person.id],
+        several: false,
+      }),
     updateRole: (person) => updateRole(person, 'a-role', { name: 'Mine', holders: [] }),
     removeRole: (person) => removeRole(person, 'a-role'),
     // Manage and the admins' one list (rules 44 to 48, 51).

@@ -304,6 +304,7 @@ describe('the forms of Manage', () => {
         'was.name': mark('Press officer'),
         'was.description': mark('The old text.'),
         'was.holders': mark(admin.id),
+        'was.several': mark(false),
         name: 'Press officer',
         description: 'A new text, written for a while.',
         holder: admin.id,
@@ -339,7 +340,12 @@ describe('the forms of Manage', () => {
       expect(await led(roleForm({ from: 'page', name: 'Press lead' }))).toBe(
         `redirect /teams/comms/roles/${role.id}`,
       )
-      expect(await stored()).toMatchObject({ name: 'Press lead' })
+      expect(await stored()).toMatchObject({ name: 'Press lead', several: false })
+      // Open to more people while held: its box ticked, which leaves the rest as it is.
+      expect(await led(roleForm({ several: 'on', name: 'Press lead' }))).toBe(
+        'redirect /manage/comms#roles',
+      )
+      expect(await stored()).toMatchObject({ name: 'Press lead', several: true })
       // A new one: back to the list, where the next is added.
       const added = form({ group: comms.id, name: 'Video editor', description: '' })
       expect(await led(added)).toBe('redirect /manage/comms#roles')

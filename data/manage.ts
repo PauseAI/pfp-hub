@@ -112,6 +112,7 @@ const managedFields = {
       id: true,
       name: true,
       description: true,
+      several: true,
       holders: { where: HOLDS, select: { userId: true } },
     },
   },
@@ -700,7 +701,7 @@ const managedRole = (person: Person, roleId: string) =>
 
 /**
  * Rule 53: whoever manages a team adds a role to it: its name and its text, open or given to
- * members of the team, any number of them. One of the same name added within the last minute
+ * members of the team, any number of them, and whether it is open to more people while held. One of the same name added within the last minute
  * is the same Save sent twice and adds nothing. False, changing nothing, for anybody else (a
  * local community's member too), for a project, for a holder who is no member of the team, and
  * for a name longer than a name may be (`NAME_MAX`).
@@ -708,7 +709,7 @@ const managedRole = (person: Person, roleId: string) =>
 export async function addRole(
   person: Person,
   groupId: string,
-  { name, description, holders }: RoleContent,
+  { name, description, holders, several }: RoleContent,
 ): Promise<boolean> {
   if (nameTooLong(name)) return false
   const group = await prisma.group.findFirst({
@@ -725,7 +726,7 @@ export async function addRole(
   if (group.roles.length > 0) return true
   try {
     await prisma.role.create({
-      data: { groupId, name, description, holders: { create: holders.map(holding) } },
+      data: { groupId, name, description, several, holders: { create: holders.map(holding) } },
     })
   } catch (error) {
     // P2003: the team, or a holder's membership, has gone in the meantime.
@@ -736,15 +737,16 @@ export async function addRole(
 }
 
 /**
- * Rule 53: whoever manages a team changes a role of it: its name, its text and who holds it
- * (members of the team; none: it is open), of them what it is given. Returns its team; null,
+ * Rule 53: whoever manages a team changes a role of it: its name, its text, who holds it
+ * (members of the team; none: it is open) and whether it is open to more people while held, of
+ * them what it is given. Returns its team; null,
  * changing nothing, for anybody else, for a holder who is no member of the team, and for a name
  * longer than a name may be (`NAME_MAX`).
  */
 export async function updateRole(
   person: Person,
   roleId: string,
-  { name, description, holders }: Partial<RoleContent>,
+  { name, description, holders, several }: Partial<RoleContent>,
 ): Promise<GroupPlace | null> {
   if (nameTooLong(name)) return null
   const role = await prisma.role.findFirst({
@@ -758,6 +760,7 @@ export async function updateRole(
       data: {
         name,
         description,
+        several,
         holders: holders && {
           deleteMany: { userId: { notIn: holders } },
           createMany: { data: holders.map(holding), skipDuplicates: true },

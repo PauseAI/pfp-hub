@@ -463,10 +463,15 @@ export const PEOPLE = {
 export type PersonKey = keyof typeof PEOPLE
 
 /**
- * A team's role (rule 53): its name, its text, and who of the team's members holds it; none:
- * it is open.
+ * A team's role (rule 53): its name, its text, who of the team's members holds it (none: it is
+ * open), and whether it is open to more people while held (`several`).
  */
-export type Role = { name: string; text: string; holders?: readonly PersonKey[] }
+export type Role = {
+  name: string
+  text: string
+  holders?: readonly PersonKey[]
+  several?: boolean
+}
 
 /** A role's text under the four headings a new role's form starts with (lib/manage.ts). */
 const roleText = (about: string, reportsTo: string, objectives: string, resources: string) =>
@@ -575,7 +580,7 @@ export const TEAMS: readonly Team[] = [
     trial: ['laura'],
     applied: [['priya', 'I’d like to design for the accounts. I can do two posts a week.']],
     // One that one person holds, and that person a second; one that two hold, the lead and a
-    // trial team member; two that are open.
+    // trial team member, open to more people; two that are open.
     roles: [
       {
         name: 'Press officer',
@@ -606,6 +611,7 @@ export const TEAMS: readonly Team[] = [
           `- ${doc('newsletter_plan')}\n- The [Newsletter](/projects/newsletter) project, where each issue’s tasks are.`,
         ),
         holders: ['diane', 'laura'],
+        several: true,
       },
       {
         name: 'Designer',

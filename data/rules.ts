@@ -359,12 +359,14 @@ import type { Person } from './people'
  * 53. A team (a local group, a local circle or a national team) has roles, and a
  *     project none: a role is a responsibility by name, with a text that says all else of it,
  *     and its holders, any number of the team's members, its lead and its trial team members
- *     among them; one that nobody holds is open. Whoever reads a team's page (40) reads its
+ *     among them; one that nobody holds is open, and one open to more people (since
+ *     2026-12-09) is open while others hold it too. Whoever reads a team's page (40) reads its
  *     roles, on its page and each on a page of its own, with who holds it; of its holders,
  *     those outside the hub show to the team's own people alone, as among its members.
  *     Whoever manages the team (39: its lead and admins; of a local community admins alone,
- *     whose members edit none of it) adds a role, changes its name, its text and who holds
- *     it, and removes it, and gives it to members of the team alone. A role gives no rights,
+ *     whose members edit none of it) adds a role, changes its name, its text, who holds it and
+ *     whether it is open to more people, and removes it, and gives it to members of the team
+ *     alone. A role gives no rights,
  *     in the hub or on Discord. Whoever is given one is emailed (since 2026-12-08; before,
  *     nobody), unless they gave it to themselves; taking one emails nobody. Whatever ends a
  *     membership (13, 19, 20, 21, 27) ends that person's roles in the team (38): the role
