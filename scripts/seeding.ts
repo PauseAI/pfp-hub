@@ -826,11 +826,12 @@ export async function seed(): Promise<void> {
       // To become a member, after the trial month: one waits, one was accepted.
       { kind: 'member', ...mine('emily'), createdAt: ago(2) },
       { kind: 'member', ...mine('curtis'), ...accepted(44) },
-      // To list a project for everyone.
+      // To list a project for everyone, joined by application once it is (rule 63).
       {
         kind: 'listing',
         groupId: projects['a-talk-for-churches-and-civic-clubs'],
         senderId: people.laura,
+        byApplication: true,
         createdAt: ago(3),
       },
       // A community's application to become a local group, naming who would lead.
