@@ -110,13 +110,6 @@ export function lineOf(description: string): string {
   return ''
 }
 
-/** The time a task for everyone takes: "20 min", "1 hour", "1.5 hours". */
-export function minutesLabel(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`
-  const hours = Math.round(minutes / 30) / 2
-  return hours === 1 ? '1 hour' : `${hours} hours`
-}
-
 /** The day something happened, as the hub's reviewers read it: "Nov 11", in Eastern time. */
 export function dayOf(date: Date): string {
   return date.toLocaleDateString('en-US', {
@@ -234,18 +227,8 @@ export function namesLabel(names: string[]): string {
  */
 export const EVERYONE = 'Everyone'
 
-/**
- * That the reader did a task for everyone, for themselves alone (Spec 3 there): "You did this",
- * of an event to RSVP to "You RSVPed".
- */
-export function didThisLabel(task: { isEvent: boolean; recordingUrl: string | null }): string {
-  return task.isEvent && task.recordingUrl === null ? 'You RSVPed' : 'You did this'
-}
-
-/** How many of a project's tasks for everyone the reader did (`progressOf`): "You did 2 of 5". */
-export function progressLabel(progress: { done: number; of: number }): string {
-  return `You did ${progress.done} of ${progress.of}`
-}
+/** That the reader did a task for everyone, for themselves alone (Spec 3 there). */
+export const DID_THIS = 'You did this'
 
 /**
  * A task's facts below its title in a list (rule 31): who has it, whether several people can
@@ -253,9 +236,10 @@ export function progressLabel(progress: { done: number; of: number }): string {
  * and nobody's, "Done" alone: "Jane D., You · Several people can claim it · Due Thu, Dec 3".
  * Whoever has such a task sees no Claim on it, so its facts say that it takes more people
  * (Matilda's feedback of 2026-12-07, the vault's item "keep the Claim button on hub tasks that
- * several people can claim"), in the words of its form's box. Of a task for everyone:
- * "Everyone", whether the reader did it (`didThisLabel`) and whether it is optional:
- * "Everyone · You did this".
+ * several people can claim"), in the words of its form's box. Of a task for everyone, the same
+ * with "Everyone" for its people, and done as the reader did it: "Everyone · You did this",
+ * "Everyone · Due Thu, Dec 3" (since 2026-12-10, the vault's item "consider revamping projects
+ * so it's not project level quest vs collab but task level", Spec 7).
  */
 export function taskFactsLabel(task: {
   everyone?: boolean
@@ -263,16 +247,9 @@ export function taskFactsLabel(task: {
   several: boolean
   done: boolean
   due: string | null
-  optional?: boolean
-  isEvent?: boolean
-  recordingUrl?: string | null
 }): string {
   const { people, several, done, due } = task
-  if (task.everyone) {
-    const { isEvent = false, recordingUrl = null } = task
-    const did = done && didThisLabel({ isEvent, recordingUrl })
-    return [EVERYONE, did, task.optional && 'Optional'].filter(Boolean).join(' · ')
-  }
+  if (task.everyone) return [EVERYONE, done ? DID_THIS : due && dueLabel(due)].filter(Boolean).join(' · ')
   return [
     done && people.length === 0 ? null : whoHasLabel(people),
     several && !done && 'Several people can claim it',

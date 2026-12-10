@@ -103,7 +103,6 @@ const isOfMembers = (field: string) => (OF_MEMBERS as readonly string[]).include
 
 /** A page's address: short enough for a link to be read. */
 export const SLUG_MAX = 60
-export const MINUTES_MAX = 10_000
 /** A project's place among the recommended ones. */
 export const PLACE_MAX = 99
 
@@ -164,14 +163,14 @@ export function readContent(
   return refuse(why, refused) ? null : content
 }
 
-/** Why a link of a task's button or of a resource is refused (`readPageLink`), named as `what`. */
+/** Why a link of a resource is refused (`readPageLink`), named as `what`. */
 export function notAPage(what: string): string {
   return `${what} starts with https:// for a page of the web, or with / for a page of the hub, such as /teams, without # or a dot.`
 }
 
 /**
- * A link somebody typed for a task's button or a resource: a page of the web, or a page of the
- * hub (`/teams`). Null for none, undefined for one no page may link.
+ * A link somebody typed for a resource: a page of the web, or a page of the hub (`/teams`).
+ * Null for none, undefined for one no page may link.
  */
 export function readPageLink(value: unknown): string | null | undefined {
   const typed = oneLine(value)
@@ -288,17 +287,14 @@ export function readSettings(group: Set, form: FormData): Settings | null {
 }
 
 /**
- * A project's task as Manage changes it (Spec 14.1, 14.2): its title, its how-to (markdown), who
- * does it (since 2026-12-10, the vault's item "consider revamping projects so it's not project
- * level quest vs collab but task level"): one person, several (`several`) or everyone
- * (`everyone`, never with `several`). Of a task for people: whose it is (`people`, the ids of its
- * people, sorted as `holdersOf` sorts them, so that a form's mark of them tells whether they were
- * changed; none: unclaimed), done or not, where its result is (`readResult`), its steps, one to a
- * line (`readTaskSteps`), and the day it is due (null: none). Of a task for everyone, what a
- * quest's step had: the minutes it takes; whether it is an event, with its day and its
- * recording's link, which makes it a workshop; its button's link, an event's RSVP, and of a task
- * of Get started what its button says, or "Connect Discord" in the link's place; and the
- * question of a task that asks for a report.
+ * A project's task as Manage changes it (Spec 14.1): its title, its how-to (markdown), who does
+ * it (since 2026-12-10, the vault's item "consider revamping projects so it's not project level
+ * quest vs collab but task level"): one person, several (`several`) or everyone (`everyone`,
+ * never with `several`); its steps, one to a line (`readTaskSteps`), and the day it is due
+ * (null: none). Of a task for people also whose it is (`people`, the ids of its people, sorted
+ * as `holdersOf` sorts them, so that a form's mark of them tells whether they were changed;
+ * none: unclaimed), done or not, and where its result is (`readResult`). Since round 2 of that
+ * item, every task has this one form: a task for everyone has what a quest's step had no more.
  */
 export type TaskContent = {
   title: string
@@ -310,20 +306,6 @@ export type TaskContent = {
   result: string
   steps: string
   due: string | null
-  minutes: number | null
-  /** The link of its button: of a task of Get started, and an event's, which is its RSVP. */
-  actionUrl: string | null
-  /** What a task of Get started's button says; empty: the page words it from the link. */
-  actionLabel: string
-  /** A task of Get started whose action is "Connect Discord": connecting marks it done. */
-  connectsDiscord: boolean
-  isEvent: boolean
-  /** An event's day, if any (lib/days.ts). */
-  day: string | null
-  /** A workshop's recording: an event that has one can be done after its day too. */
-  recordingUrl: string | null
-  /** What a task that asks for a report asks; empty: it asks for none. */
-  reportQuestion: string
 }
 
 /** Who does a task, as its form's choice "Who does it" names it (`who`). */
@@ -349,87 +331,78 @@ export function readResult(value: unknown): string {
 }
 
 /**
- * A task's form in Manage: its title and its how-to; who does it (`who`: `WHO`); of a task for
- * people, whose it is ("Claimed by", a box for each of the project's members, of which those
- * ticked are sent), whether it is done, where its result is (a new task's form has neither: it
- * is not done), its steps and its due date (a template's form has its title, how-to, who does it
- * and steps alone: its task is nobody's and not done, and a copy gets no due date); of a task for
- * everyone, the minutes it takes, whether it is an event (its box), an event's day, its link to
- * RSVP and its recording's link, and the question of a task that asks for a report, and of a
- * task of Get started (`buttons`; admins alone manage Get started) a button: its link with what
- * it says, or "Connect Discord" in the link's place. The form has both kinds' fields, and shows
- * those of the one picked: of the other nothing is read, and what its task has of them stays as
- * it is. A project nobody joins has only tasks for everyone (`buttons`). Whose it is, the
- * data-access module holds against the project's members. Null unless there is a title, who
- * does it is picked, the due date and the event's day, if any, are days, the links are sound and
- * the minutes a whole number in range; `why` says why not.
+ * A task's form in Manage: its title and its how-to; who does it (`who`: `WHO`), but in a
+ * project nobody joins, whose tasks are all for everyone (`fixed`: Get started, which admins
+ * alone manage); its steps and its due date (a template's form has its title, how-to, who does
+ * it and steps alone: its task is nobody's and not done, and a copy gets no due date; Get
+ * started's has no due date either); of a task for people, whose it is ("Claimed by", a box for
+ * each of the project's members, of which those ticked are sent), whether it is done and where
+ * its result is (a new task's form has neither: it is not done). The form shows whose it is,
+ * Done and its result while who does it is not "Everyone": of those nothing is read then, and
+ * what its task has of them stays as it is. Whose it is, the data-access module holds against
+ * the project's members. Null unless there is a title, who does it is picked and the due date,
+ * if any, is a day; `why` says why not.
  */
 export function readTask(
   form: FormData,
-  buttons: boolean,
+  fixed: boolean,
   why: string[] = [],
 ): (Pick<TaskContent, 'title' | 'body' | 'everyone' | 'several'> & Partial<TaskContent>) | null {
   const title = oneLine(form.get('title'))
-  const who = buttons ? 'everyone' : oneLine(form.get('who'))
+  const who = fixed ? 'everyone' : oneLine(form.get('who'))
   const everyone = who === 'everyone'
   const due = oneLine(form.get('due'))
-  const typed = oneLine(form.get('minutes'))
-  // Whatever a number field sends for a whole number: 5, 05, 5.0.
-  const minutes = typed ? Number(typed) : null
-  const actionUrl = readPageLink(form.get('actionUrl'))
-  const recordingUrl = readLink(form.get('recordingUrl'))
-  const isEvent = form.get('isEvent') === 'on'
-  const day = oneLine(form.get('day'))
   // In the order of the form.
   const refused = refuse(why, [
     !title && 'The title is empty.',
     !Object.hasOwn(WHO, who) && 'Who does it is not picked.',
-    !everyone && due !== '' && !isDay(due) && 'The due date is no day.',
-    everyone && day !== '' && !isDay(day) && 'The day of the event is no day.',
-    everyone &&
-      actionUrl === undefined &&
-      notAPage(buttons ? 'The link of its button' : 'The link to RSVP'),
-    everyone && recordingUrl === undefined && 'The link to its recording starts with https://.',
-    everyone &&
-      minutes !== null &&
-      !(Number.isInteger(minutes) && minutes >= 1 && minutes <= MINUTES_MAX) &&
-      `The minutes are a whole number from 1 to ${MINUTES_MAX.toLocaleString('en-US')}.`,
+    due !== '' && !isDay(due) && 'The due date is no day.',
   ])
   if (refused) return null
   const body = markdown(form.get('body'))
-  if (everyone) {
-    const connectsDiscord = buttons && form.get('connectsDiscord') === 'on'
-    return {
-      title,
-      body,
-      everyone,
-      several: false,
-      minutes,
-      // Discord's button stands in the link's place; outside Get started only an event has a link.
-      actionUrl: connectsDiscord || !(buttons || isEvent) ? null : (actionUrl ?? null),
-      actionLabel: buttons && !connectsDiscord ? oneLine(form.get('actionLabel')) : '',
-      connectsDiscord,
-      isEvent,
-      // Only an event has a day and a recording.
-      day: isEvent ? day || null : null,
-      recordingUrl: isEvent ? (recordingUrl ?? null) : null,
-      reportQuestion: oneLine(form.get('reportQuestion')),
-    }
-  }
-  const result = form.has('result') ? readResult(form.get('result')) : undefined
   const steps = form.has('steps') ? readTaskSteps(form.get('steps')) : undefined
-  const people = form.getAll('person').map((id) => oneLine(id).slice(0, 100))
-  return {
+  const shared = {
     title,
     body,
     everyone,
     several: who === 'several',
-    people: holdersOf(people.filter(Boolean)),
-    done: form.get('done') === 'on',
-    ...(result !== undefined && { result }),
     ...(steps !== undefined && { steps }),
     ...(form.has('due') && { due: due || null }),
   }
+  if (everyone) return shared
+  const result = form.has('result') ? readResult(form.get('result')) : undefined
+  const people = form.getAll('person').map((id) => oneLine(id).slice(0, 100))
+  return {
+    ...shared,
+    people: holdersOf(people.filter(Boolean)),
+    done: form.get('done') === 'on',
+    ...(result !== undefined && { result }),
+  }
+}
+
+/**
+ * An event of a project or a team as Manage changes it (the vault's item "consider revamping
+ * projects so it's not project level quest vs collab but task level", Spec 10): its title, its
+ * day (null: none, it stands until it is removed), when it starts as one line says it (empty:
+ * not said), and its link (an address of the web; null: none).
+ */
+export type EventContent = { title: string; day: string | null; time: string; link: string | null }
+
+/**
+ * An event's form in Manage: null unless there is a title, the day, if any, is a day and the
+ * link, if any, an address of the web; `why` says why not.
+ */
+export function readEvent(form: FormData, why: string[] = []): EventContent | null {
+  const title = oneLine(form.get('title'))
+  const day = oneLine(form.get('day'))
+  const link = readLink(form.get('link'))
+  const refused = refuse(why, [
+    !title && 'The title is empty.',
+    day !== '' && !isDay(day) && 'The day is no day.',
+    link === undefined && 'The link starts with https://.',
+  ])
+  if (refused) return null
+  return { title, day: day || null, time: oneLine(form.get('time')), link: link ?? null }
 }
 
 /**

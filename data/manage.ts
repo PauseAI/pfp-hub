@@ -1,6 +1,6 @@
 import { Prisma, type GroupKind } from '@/generated/prisma/client'
-import { dateOfDay, dayOfDate, hasPassed, hubToday } from '@/lib/days'
-import { hasLead, isProject, PROJECTS, TEAMS } from '@/lib/kinds'
+import { dateOfDay, dayOfDate, hubToday } from '@/lib/days'
+import { hasLead, isProject, isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
 import { localGroupName } from '@/lib/teams'
 import {
   holdersOf,
@@ -19,6 +19,7 @@ import { nameTooLong } from '@/lib/text'
 import { HOLDS, moved, roleOrder, taskOrder, taskPeopleOrder, taskStepOrder } from './groups'
 import { admit, decide, type Decision } from './memberships'
 import { noteDone, noteTask } from './messages'
+import { eventOf, shownEvents, type GroupEvent } from './events'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { namesFor } from './profiles'
@@ -83,14 +84,6 @@ const managedFields = {
       people: { orderBy: taskPeopleOrder, select: { user: { select: { id: true, name: true } } } },
       due: true,
       steps: { orderBy: taskStepOrder, select: { title: true } },
-      minutes: true,
-      actionUrl: true,
-      actionLabel: true,
-      connectsDiscord: true,
-      isEvent: true,
-      day: true,
-      recordingUrl: true,
-      reportQuestion: true,
     },
   },
   roles: {
@@ -120,18 +113,20 @@ export type ManagedGroup = Omit<ManagedRow, 'tasks' | 'roles' | 'managers' | 're
   /** Of a request that waits, that it be joined by application once listed (rule 63). */
   listingByApplication: boolean
   /**
-   * Each with its due date and an event's day as days, whether that event has passed
-   * (lib/days.ts), its steps as its form has them, one to a line, its people in the order they
-   * got it, by name (rule 6), also who has left the project since and keeps a task they did
-   * (rule 38).
+   * Each with its due date as a day (lib/days.ts), its steps as its form has them, one to a
+   * line, its people in the order they got it, by name (rule 6), also who has left the project
+   * since and keeps a task they did (rule 38).
    */
-  tasks: (Omit<ManagedTask, 'due' | 'day' | 'steps' | 'people'> & {
+  tasks: (Omit<ManagedTask, 'due' | 'steps' | 'people'> & {
     due: string | null
-    day: string | null
-    past: boolean
     steps: string
     people: { id: string; name: string }[]
   })[]
+  /**
+   * Its events that pages show (rule 71: of a project that runs and is no template, and of a
+   * team), as they list them; none of anything else.
+   */
+  events: GroupEvent[]
   /**
    * A team's roles, by name, each with who holds it, as its form has them (`holdersOf`); none
    * for a local community's member, who does not manage it (rule 53).
@@ -182,12 +177,14 @@ export async function getManaged(
 ): Promise<ManagedGroup | null> {
   const group = await prisma.group.findFirst({
     where: { ...where, ...editedBy(person) },
-    select: managedFields,
+    select: { ...managedFields, events: shownEvents(hubToday()) },
   })
   if (!group) return null
-  const { tasks, roles, managers: _managers, requests, ...managed } = group
+  const { tasks, roles, events, managers: _managers, requests, ...managed } = group
   const manages = canManage(person, group)
-  const today = hubToday()
+  // Rule 71: a project's that runs and is no template, a team's.
+  const hasEvents =
+    (isProject(managed.kind) && !managed.ended && !managed.template) || isTeam(managed.kind)
   const inIt = isAdmin(person) ? await inGroup(managed.id) : null
   const named = await namesFor(person)
   return {
@@ -196,17 +193,13 @@ export async function getManaged(
     listing: requests.length > 0,
     listingByApplication: requests[0]?.byApplication ?? false,
     zip: manages ? managed.zip : null,
-    tasks: tasks.map(({ people, ...task }) => {
-      const day = dayOfDate(task.day)
-      return {
-        ...task,
-        due: dayOfDate(task.due),
-        day,
-        past: hasPassed({ ...task, day }, today),
-        steps: task.steps.map(({ title }) => title).join('\n'),
-        people: people.map(({ user }) => ({ id: user.id, name: named(user) })),
-      }
-    }),
+    tasks: tasks.map(({ people, ...task }) => ({
+      ...task,
+      due: dayOfDate(task.due),
+      steps: task.steps.map(({ title }) => title).join('\n'),
+      people: people.map(({ user }) => ({ id: user.id, name: named(user) })),
+    })),
+    events: hasEvents ? events.map(eventOf) : [],
     roles: manages
       ? roles.map(({ holders, ...role }) => ({
           ...role,
@@ -365,33 +358,13 @@ const stepRows = (steps: string) =>
   (steps ? steps.split('\n') : []).map((title, index) => ({ title, position: index + 1 }))
 
 /**
- * What a task for everyone has that a task for people lacks, of what it is given: its minutes,
- * its button, an event with its day, RSVP and recording, the question of its report; an
- * event's day as its column takes it.
- */
-function forEveryoneFields(task: Partial<TaskContent>) {
-  const { minutes, actionUrl, actionLabel, connectsDiscord, isEvent, day, recordingUrl } = task
-  return {
-    minutes,
-    actionUrl,
-    actionLabel,
-    connectsDiscord,
-    isEvent,
-    day: dateOf(day),
-    recordingUrl,
-    reportQuestion: task.reportQuestion,
-  }
-}
-
-/**
- * Rule 45: whoever manages a project that runs adds a task to it, as the last, with its how-to:
- * a task for everyone, with its minutes, button, event and report's question, or a task for
- * people (rule 36), unclaimed or given to members of it, any number, for several people where
- * it is so or given to more than one, which the hub's line tells them (messaging's
- * `noteTask`), with its steps, none ticked, and its due date. One that is the last one over
- * again, within a minute, is the same Save sent twice and adds nothing. False, changing
- * nothing, for anybody else, for a project that has ended, and for somebody who is no member
- * of it.
+ * Rule 45: whoever manages a project that runs adds a task to it, as the last, with its how-to,
+ * its steps, none ticked, and its due date: a task for everyone, or a task for people (rule 36),
+ * unclaimed or given to members of it, any number, for several people where it is so or given
+ * to more than one, which the hub's line tells them (messaging's `noteTask`). One that is the
+ * last one over again, within a minute, is the same Save sent twice and adds nothing. False,
+ * changing nothing, for anybody else, for a project that has ended, and for somebody who is no
+ * member of it.
  */
 export async function addTask(
   person: Person,
@@ -416,14 +389,10 @@ export async function addTask(
         body,
         everyone,
         position: (last?.position ?? 0) + 1,
-        ...(everyone
-          ? forEveryoneFields(task)
-          : {
-              people: { create: people.map(holding) },
-              several: several || people.length > 1,
-              due: dateOfDay(due),
-              steps: { create: stepRows(steps) },
-            }),
+        people: { create: people.map(holding) },
+        several: !everyone && (several || people.length > 1),
+        due: dateOfDay(due),
+        steps: { create: stepRows(steps) },
       },
       select: { id: true },
     })
@@ -488,21 +457,19 @@ function stepsAfter(old: { id: string; title: string }[], steps: string) {
 
 /**
  * Rule 45: whoever manages a project that runs changes a task, of what it is given: its title,
- * its how-to, who does it, and what a task of that kind has. Of a task for people: whose it is
- * (members of the project, any number, who keep the place they had, and who has it already, a
- * member or not, as a task they did stays theirs once they left: rule 38; none: unclaimed),
- * whether several people can claim it (more than one given makes it so), whether it is done,
- * where its result is (done needs none from them), its steps (`stepsAfter`) and its due date;
- * of a task for everyone what `forEveryoneFields` names. A task made one for everyone is
- * nobody's, not done and due on no day from then on (the vault's item "consider revamping
- * projects so it's not project level quest vs collab but task level", Spec 3); of either kind
- * what the other has stays stored, unshown, and comes back with it. Who has done it for
- * themselves stays so, also when an event's day changes, and a report that was sent stays with
- * its mark. The hub's lines tell whom it was given to or taken off, that it was done, and that
- * its due date changed (messaging's `noteTask`, `noteDone`); nothing else that changed.
- * Returns where the task is (its project, and its number among its tasks); null, changing
- * nothing, for anybody else, in a project that has ended, and for somebody it is given to who
- * is no member of it.
+ * its how-to, who does it, its steps (`stepsAfter`) and its due date; and of a task for people
+ * whose it is (members of the project, any number, who keep the place they had, and who has it
+ * already, a member or not, as a task they did stays theirs once they left: rule 38; none:
+ * unclaimed), whether several people can claim it (more than one given makes it so), whether it
+ * is done and where its result is (done needs none from them). A task made one for everyone is
+ * nobody's and not done from then on (the vault's item "consider revamping projects so it's not
+ * project level quest vs collab but task level", Spec 3); who has done it for themselves, and
+ * their ticks of its steps, stay stored, unshown, while it is one for people, and come back
+ * with it. The hub's lines tell whom it was given to or taken off, that it was done, and that
+ * its due date changed (messaging's `noteTask`, `noteDone`), of a task for people; nothing else
+ * that changed. Returns where the task is (its project, and its number among its tasks); null,
+ * changing nothing, for anybody else, in a project that has ended, and for somebody it is given
+ * to who is no member of it.
  */
 export async function updateTask(
   person: Person,
@@ -528,19 +495,17 @@ export async function updateTask(
           deleteMany: { userId: { notIn: people } },
           createMany: { data: people.map(holding), skipDuplicates: true },
         },
-        ...(everyone
-          ? forEveryoneFields(task)
-          : {
-              several:
-                people !== undefined || several !== undefined
-                  ? (several ?? found.several) || (people ?? found.people).length > 1
-                  : undefined,
-              done,
-              result,
-              due: dateOf(due),
-              steps: steps === undefined ? undefined : stepsAfter(found.steps, steps),
-            }),
-        ...(becomes && { several: false, done: false, due: null }),
+        due: dateOf(due),
+        steps: steps === undefined ? undefined : stepsAfter(found.steps, steps),
+        ...(!everyone && {
+          several:
+            people !== undefined || several !== undefined
+              ? (several ?? found.several) || (people ?? found.people).length > 1
+              : undefined,
+          done,
+          result,
+        }),
+        ...(becomes && { several: false, done: false }),
       },
     })
   } catch (error) {
@@ -589,9 +554,9 @@ export async function moveTask(
 }
 
 /**
- * Rule 45: and removes one, with who has done it for themselves and their reports, which the
- * hub's line tells its people, written before it goes (messaging's `noteTask`). Returns its
- * project; null, changing nothing, as above.
+ * Rule 45: and removes one, with who has done it for themselves, which the hub's line tells its
+ * people, written before it goes (messaging's `noteTask`). Returns its project; null, changing
+ * nothing, as above.
  */
 export async function removeTask(person: Person, taskId: string): Promise<GroupPlace | null> {
   const found = await managedTaskPlace(person, taskId)
@@ -693,45 +658,6 @@ export async function removeRole(person: Person, roleId: string): Promise<GroupP
   if (!role) return null
   const { count } = await prisma.role.deleteMany({ where: managedRole(person, roleId) })
   return count > 0 ? role.group : null
-}
-
-/**
- * Rule 46: the reports of a project, for whoever manages it: each task for everyone that asks
- * for one or has got one, in the project's order, with what was sent, newest first, and by
- * whom. Null for anybody else.
- */
-export async function listReports(person: Person, groupId: string) {
-  const group = await prisma.group.findFirst({
-    where: { id: groupId, AND: [managedBy(person)] },
-    select: {
-      tasks: {
-        where: {
-          everyone: true,
-          OR: [{ reportQuestion: { not: '' } }, { progress: { some: { report: { not: null } } } }],
-        },
-        orderBy: taskOrder,
-        select: {
-          id: true,
-          title: true,
-          reportQuestion: true,
-          progress: {
-            where: { report: { not: null } },
-            orderBy: [{ doneAt: 'desc' }, { userId: 'asc' }],
-            select: { report: true, doneAt: true, user: { select: { id: true, name: true } } },
-          },
-        },
-      },
-    },
-  })
-  if (!group) return null
-  const named = await namesFor(person)
-  return group.tasks.map(({ progress, ...task }) => ({
-    ...task,
-    reports: progress.map(({ user, ...report }) => ({
-      ...report,
-      user: { id: user.id, name: named(user) },
-    })),
-  }))
 }
 
 // What a page is called when its name holds no letter or digit to make an address of.
@@ -849,14 +775,6 @@ export const COPIED = {
       everyone: true,
       several: true,
       steps: { orderBy: taskStepOrder, select: { position: true, title: true } },
-      minutes: true,
-      actionUrl: true,
-      actionLabel: true,
-      connectsDiscord: true,
-      isEvent: true,
-      day: true,
-      recordingUrl: true,
-      reportQuestion: true,
     },
   },
 } satisfies Prisma.GroupSelect

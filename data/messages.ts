@@ -3846,6 +3846,9 @@ export async function noteOverdue(now = new Date()): Promise<number> {
   if (env.messaging === 'off') return 0
   const tasks = await prisma.task.findMany({
     where: {
+      // Of a task for everyone, nothing (the vault's item "consider revamping projects so it's
+      // not project level quest vs collab but task level", Spec 9).
+      everyone: false,
       done: false,
       // A task due as long ago as two days, by any clock of the US, can be due yesterday by one.
       due: { gte: new Date(dayAfter(now.toISOString().slice(0, 10), -3)), lt: now },
@@ -3902,6 +3905,8 @@ export async function noteDueSoon(now = new Date()): Promise<number> {
   const today = now.toISOString().slice(0, 10)
   const tasks = await prisma.task.findMany({
     where: {
+      // Of a task for everyone, nothing (as `noteOverdue`).
+      everyone: false,
       done: false,
       // Tomorrow by any clock of the US is one of these days by the hub's.
       due: { gte: new Date(dayAfter(today, -1)), lte: new Date(dayAfter(today, 2)) },
