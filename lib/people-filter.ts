@@ -2,11 +2,12 @@ import type { Hours } from '@/generated/prisma/client'
 import { HOURS, INTERESTS, type Interest } from './profile'
 
 // The filters of the map's people (the vault's task "add a events and groups map", Spec,
-// People, 3), as the People page had them: interests, of which whoever is shown has every one
-// picked, and hours a week, at least so many; and a name, any part of it (since 2026-12-02, the
-// vault's item "add a name search to the map's people list"). They ride in the address:
-// `interests` once per interest, `hours`, `name`. And how many of the people a list shows
-// (Spec, People, 4): `people`.
+// People, 3): interests, of which whoever is shown has at least one picked, whoever has more of
+// them first (since 2026-12-09, the vault's item "show close matches in the map's people
+// filter"; before, every one picked, as the People page had it), and hours a week, at least so
+// many; and a name, any part of it (since 2026-12-02, the vault's item "add a name search to
+// the map's people list"). They ride in the address: `interests` once per interest, `hours`,
+// `name`. And how many of the people a list shows (Spec, People, 4): `people`.
 
 /** The filter of hours: whoever chose at least so many; "any" takes everyone. */
 export const AT_LEAST = {
@@ -37,25 +38,43 @@ export function filters({ interests, least, name }: PeopleFilter): boolean {
   return interests.length > 0 || least !== 'any' || name !== ''
 }
 
+type Filtered = { name: string; interests: string[]; hours: Hours | null }
+
+/** Which of the interests picked somebody has, in the page's order. */
+export function matched(person: { interests: string[] }, { interests }: PeopleFilter): Interest[] {
+  return interests.filter((key) => person.interests.includes(key))
+}
+
 /**
- * Whoever has every one of the interests picked, at least the hours, and the name typed in any
- * part of theirs, capitals aside: none picked, everyone. `person.name` is the name as the reader
- * reads it (rule 6: "Jane D."), which the map's people carry (`listPeople`), and never one
- * stored whole: a last name typed must find nobody whose name the reader does not read whole
- * (data/map.test.ts holds it).
+ * Whoever has at least one of the interests picked, at least the hours, and the name typed in
+ * any part of theirs, capitals aside: none picked, everyone. `person.name` is the name as the
+ * reader reads it (rule 6: "Jane D."), which the map's people carry (`listPeople`), and never
+ * one stored whole: a last name typed must find nobody whose name the reader does not read
+ * whole (data/map.test.ts holds it).
  */
-export function passes(
-  person: { name: string; interests: string[]; hours: Hours | null },
-  { interests, least, name }: PeopleFilter,
-): boolean {
+export function passes(person: Filtered, filter: PeopleFilter): boolean {
+  const { interests, least, name } = filter
   const hours =
     least === 'any' ||
     (person.hours !== null && ORDER.indexOf(person.hours) >= ORDER.indexOf(least))
   return (
     hours &&
-    interests.every((key) => person.interests.includes(key)) &&
+    (interests.length === 0 || matched(person, filter).length > 0) &&
     person.name.toLowerCase().includes(name.toLowerCase())
   )
+}
+
+/**
+ * The people a filter leaves, whoever has more of the interests picked first, and among as
+ * many in the order they came (nearest first, the viewer first in their own lists): with one
+ * interest picked or none, the order they came in.
+ */
+export function sift<T extends Filtered>(people: T[], filter: PeopleFilter): T[] {
+  return people
+    .filter((person) => passes(person, filter))
+    .map((person) => ({ person, count: matched(person, filter).length }))
+    .sort((a, b) => b.count - a.count)
+    .map(({ person }) => person)
 }
 
 /** A filter as the address carries it: `[name, value]` pairs, none for a filter that takes everyone. */
