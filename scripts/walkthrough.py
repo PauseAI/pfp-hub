@@ -3056,7 +3056,9 @@ def threads(browser, width, options, shots, errors, emails):
     expect(thread.get_by_test_id("also-sent")).to_have_text(["Also sent to the channel"])
     expect(thread.get_by_test_id("reply")).to_have_count(0)
     expect(pane.get_by_test_id("composer-text")).to_have_attribute("placeholder", "Reply")
-    expect(pane.get_by_test_id("composer-plus")).to_have_count(0)
+    # Its "+" attaches a file, and links no task (rule 70).
+    expect(pane.get_by_test_id("composer-plus")).to_have_count(1)
+    expect(pane.get_by_test_id("task-option")).to_have_count(0)
     if desktop:
         expect(hannah.tid("messages")).to_be_visible()
         expect(hannah.tid("close-thread")).to_have_attribute("href", movie)
@@ -3926,9 +3928,12 @@ def keys(browser, width, options, shots, errors, emails):
     expect(laura.tid("notify-rest-never")).to_have_attribute("aria-pressed", "true")
     focus_on(laura, "notify")
     expect(laura.tid("notify-menu")).to_be_hidden()
-    # "+": the arrows move through its tasks without picking one; Enter picks, and the focus is in the box.
+    # "+": "Attach a file" first, then the arrows move through its tasks without picking one; Enter picks, and the
+    # focus is in the box.
     tab_to(laura, "composer-plus")
     page.keyboard.press("Enter")
+    page.keyboard.press("Tab")
+    expect(laura.tid("attach-file")).to_be_focused()
     page.keyboard.press("Tab")
     page.keyboard.press("ArrowDown")
     expect(laura.tid("task-picker")).to_be_visible()
