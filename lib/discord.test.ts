@@ -164,7 +164,7 @@ describe('nothing new goes on Discord (Simon, 2026-12-01)', () => {
     ))!
     // Her project, which an admin lists for everyone in its Manage (the Save's `after()`).
     const project = await createGroup({
-      kind: 'collab',
+      kind: 'project',
       byApplication: false,
       listed: false,
       creatorId: person.id,
@@ -204,7 +204,7 @@ describe('nothing new goes on Discord (Simon, 2026-12-01)', () => {
     members.set(USER, [OTHER_ROLE])
     const sorts = [
       { kind: 'national_team', slug: 'comms-team' },
-      { kind: 'quest', slug: 'meet-with-congress' },
+      { kind: 'project', slug: 'meet-with-congress' },
       { kind: 'local_group', slug: 'washington-dc', zip: '20001' },
     ] as const
     const groups = []
@@ -248,7 +248,7 @@ describe('a project with its role from before that is listed no more, and listed
     const person = await createPerson({ discordUserId: USER })
     members.set(USER, [OTHER_ROLE])
     const project = await createGroup({
-      kind: 'collab',
+      kind: 'project',
       byApplication: false,
       ...fromBefore(1, 'flyers'),
     })
@@ -297,19 +297,19 @@ describe('npm run discord-sync', () => {
     const person = await createPerson({ discordUserId: USER })
     const team = await createGroup({ kind: 'national_team', ...fromBefore(1, 'comms') })
     const listed = await createGroup({
-      kind: 'collab',
+      kind: 'project',
       byApplication: false,
       ...fromBefore(2, 'merch'),
     })
     // Since 2026-12-01: a new national team, and a project listed since, carry none.
     const newTeam = await createGroup({ kind: 'national_team', slug: 'outreach' })
-    const newListed = await createGroup({ kind: 'collab', byApplication: false, slug: 'flyers' })
+    const newListed = await createGroup({ kind: 'project', byApplication: false, slug: 'flyers' })
     const community = await createGroup({ kind: 'local_community', byApplication: false })
-    const unlisted = await createGroup({ kind: 'collab', listed: false, slug: 'a-talk' })
-    const ofTeam = await createGroup({ kind: 'collab', listed: false, teamId: team.id })
-    const start = await createGroup({ kind: 'quest', enrolls: 'everyone', slug: 'get-started' })
+    const unlisted = await createGroup({ kind: 'project', listed: false, slug: 'a-talk' })
+    const ofTeam = await createGroup({ kind: 'project', listed: false, teamId: team.id })
+    const start = await createGroup({ kind: 'project', enrolls: 'everyone', slug: 'get-started' })
     // Listed once, and no more: its role is still the hub's, and nobody's to hold.
-    const once = await createGroup({ kind: 'quest', listed: false, ...fromBefore(3, 'once') })
+    const once = await createGroup({ kind: 'project', listed: false, ...fromBefore(3, 'once') })
     const all = [team, listed, newTeam, newListed, community, unlisted, ofTeam, start, once]
     for (const group of all) await createMembership(person.id, group.id, 'member')
     members.set(USER, [OTHER_ROLE, once.discordRoleId!])
@@ -473,13 +473,13 @@ describe('Spec 17 as a whole: one volunteer’s way through the hub', () => {
     // A project listed for everyone with its role from before gives it; the team's own project
     // none.
     const listed = await createGroup({
-      kind: 'collab',
+      kind: 'project',
       byApplication: false,
       slug: 'merch',
       ...fromBefore(2, 'merch'),
     })
     const ofTeam = await createGroup({
-      kind: 'collab',
+      kind: 'project',
       byApplication: false,
       listed: false,
       teamId: team.id,

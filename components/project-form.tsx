@@ -3,9 +3,9 @@ import type { ReactNode } from 'react'
 import { createProject, createTemplate } from '@/app/projects/actions'
 import type { Template } from '@/data/projects'
 import type { Kept } from '@/lib/kept'
+import { openLabel } from '@/lib/format'
 import { SHARE } from '@/lib/projects'
 import { Choice, FormActions, NOT_BLANK, Refused, TextArea, TextField } from './form'
-import { KIND } from './group-cards'
 import { Markdown } from './markdown'
 import { SizeCheck } from './size-check'
 import { TemplatePicker } from './template-picker'
@@ -25,13 +25,12 @@ export const PROJECT_TEXTS = {
 /**
  * The form that creates a project (P 15.4; rule 33), on "Create a project" and wherever else
  * one is started: a team's project (`team`). Its first field is "Create from template"
- * (components/template-picker.tsx), each template named with its kind: picking one fills in the
- * form, and names right below the list the template's line, and the steps or tasks and the
- * resources it brings along; its kind is the template's. `picked` is picked from the start:
- * "Use this template" on its page. Its last field says who it is shared with (`Share`), which
- * says how it is joined too: it asks nothing of that (data/rules.ts, rule 63; since
- * 2026-11-30, when its "Joining" went). `back` is where Cancel leads. One that was not saved
- * comes back as it was sent (`kept`, lib/kept.ts).
+ * (components/template-picker.tsx): picking one fills in the form, and names right below the
+ * list the template's line, and the tasks and the resources it brings along. `picked` is picked
+ * from the start: "Use this template" on its page. Its last field says who it is shared with
+ * (`Share`), and below it, while that is "Everyone (needs approval)", how it is joined once
+ * listed, with one click picked (`Joining`; data/rules.ts, rule 63). `back` is where Cancel
+ * leads. One that was not saved comes back as it was sent (`kept`, lib/kept.ts).
  */
 export function ProjectForm({
   templates,
@@ -65,8 +64,6 @@ export function ProjectForm({
           templates={templates.map((template) => ({
             slug: template.slug,
             name: template.name,
-            kind: template.kind,
-            kindName: KIND[template.kind],
             hidden: template.hidden,
             description: template.description,
             brings: <Brings template={template} />,
@@ -75,7 +72,10 @@ export function ProjectForm({
         />
       )}
       <Start template={start} kept={kept} />
-      <Share teams={teams} team={team} kept={kept} />
+      <div className="group/share flex flex-col gap-5">
+        <Share teams={teams} team={team} kept={kept} />
+        {!team && <Joining kept={kept} />}
+      </div>
       <FormActions>
         <button className={button.primary} data-testid="create">
           Create project
@@ -90,8 +90,7 @@ export function ProjectForm({
 
 /**
  * What the forms that create a project and a template ask first (lib/projects.ts, `readStart`):
- * a name, Quest or Collab, a description. A template that is picked (`template`) fills them in,
- * and its kind is out of sight: a copy gets the template's.
+ * a name and a description, which a template that is picked (`template`) fills in.
  */
 function Start({ template, kept }: { template?: Template; kept?: Kept | null }) {
   return (
@@ -103,18 +102,6 @@ function Start({ template, kept }: { template?: Template; kept?: Kept | null }) 
         kept={kept}
         required
         pattern={NOT_BLANK}
-      />
-      <Choice
-        name="kind"
-        legend="Quest or Collab"
-        options={{
-          quest: `${KIND.quest}: everyone goes through the same steps`,
-          collab: `${KIND.collab}: people work on one goal`,
-        }}
-        defaultValue={template?.kind ?? null}
-        kept={kept}
-        hidden={template !== undefined}
-        testId="kind"
       />
       <TextArea
         name="description"
@@ -142,8 +129,7 @@ export const TEMPLATE_TEXTS = {
  * what "Create a project" asks first (`Start`), then what only a template has, the line on what
  * it is a template for, which its card on Resources shows, and its resources, which a copy
  * gets. Nothing of who it is shared with, its team or how it is joined: nobody joins a
- * template. "Create template" makes it hidden, and opens its Manage, where its steps or tasks
- * are added. `back` is where Cancel leads. One that was not saved comes back as it was sent
+ * template. "Create template" makes it hidden, and opens its Manage, where its tasks are added. `back` is where Cancel leads. One that was not saved comes back as it was sent
  * (`kept`, lib/kept.ts).
  */
 export function TemplateForm({ back, kept }: { back: string; kept?: Kept | null }) {
@@ -229,6 +215,28 @@ function Share({
   )
 }
 
+/**
+ * How a project that its creator asks to list for everyone is joined once it is (data/rules.ts,
+ * rule 63; the vault's item "consider revamping projects so it's not project level quest vs
+ * collab but task level", Spec 5): "Joining", as in its Manage, with "Anyone can join" picked,
+ * while "Share with" says "Everyone (needs approval)" (`group/share` around both). What it asks
+ * of applicants is written in its Manage once it is listed.
+ */
+function Joining({ kept }: { kept?: Kept | null }) {
+  return (
+    <div className="hidden group-has-[[value=listed]:checked]/share:block" data-testid="joining">
+      <Choice
+        name="join"
+        legend="Joining"
+        options={{ open: openLabel(0), application: 'By application' }}
+        defaultValue="open"
+        kept={kept}
+        testId="join"
+      />
+    </div>
+  )
+}
+
 /** What "Share with" calls whom a project is shared with (`SHARE` in lib/projects.ts). */
 export const SHARED = {
   private: 'Only the people you invite',
@@ -277,11 +285,10 @@ export function ShareWith({
 /**
  * Below the list of templates, what the one that is picked brings along: its line on what it
  * is a template for (the vault's project ",get protest project template live on the hub", Spec
- * 14.8), its steps or tasks, and its resources folded, which can be long (a guide), so that
- * the form's fields stay near.
+ * 14.8), its tasks, and its resources folded, which can be long (a guide), so that the form's
+ * fields stay near.
  */
 function Brings({ template }: { template: Template }) {
-  const titles = template.kind === 'quest' ? template.steps : template.tasks
   return (
     <div className="mt-2 flex flex-col gap-2" data-testid="template-brings">
       {template.templateLine && (
@@ -290,11 +297,11 @@ function Brings({ template }: { template: Template }) {
         </p>
       )}
       <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <span className={LABEL}>{template.kind === 'quest' ? 'Steps' : 'Tasks'}</span>
+        <span className={LABEL}>Tasks</span>
         <Chip>From the template</Chip>
       </p>
       <ul className="list-disc pl-[22px] marker:text-red">
-        {titles.map((title, index) => (
+        {template.tasks.map((title, index) => (
           <li key={index}>{title}</li>
         ))}
       </ul>

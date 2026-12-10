@@ -21,7 +21,7 @@ const REPORT_PATH = '/api/csp-report'
  * one that does ('strict-dynamic'): Next puts the nonce on its own scripts, and a script that
  * got into a page any other way does not run. No stylesheet but the hub's; `style` attributes
  * are let through, since a few elements size themselves with one (a text field's height, the
- * bar of steps done, a table cell's alignment).
+ * bar of tasks done, a table cell's alignment).
  *
  * In development Next's own tooling needs more: it evaluates code, and it writes styles into
  * the page.

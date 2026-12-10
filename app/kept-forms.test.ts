@@ -138,7 +138,7 @@ beforeEach(async () => {
   member = await createPerson({ name: 'Member' })
   volunteer = await createPerson({ name: 'Volunteer', zip: '28804' })
   merch = await createGroup({
-    kind: 'collab',
+    kind: 'project',
     byApplication: false,
     listed: false,
     slug: 'merch',
@@ -165,6 +165,7 @@ describe('the task form', () => {
       task: task.id,
       'was.title': mark(task.title),
       'was.body': mark(task.body),
+      'was.everyone': mark(false),
       'was.steps': mark('Pick the design'),
       'was.people': mark(''),
       'was.several': mark(false),
@@ -172,7 +173,7 @@ describe('the task form', () => {
       'was.result': mark(''),
       'was.due': mark(null),
       title: task.title,
-      several: '',
+      who: 'one',
       due: '',
       result: '',
       body: 'A new how-to, seventeen minutes of it.',
@@ -275,22 +276,27 @@ describe('the forms of Manage', () => {
     })
   })
 
-  it('a step’s: gives back a step whose minutes are none', async () => {
-    const quest = await createGroup({ kind: 'quest', slug: 'town-halls', creatorId: creator.id })
+  it('a task for everyone’s: gives back one whose minutes are none', async () => {
+    const project = await createGroup({
+      kind: 'project',
+      slug: 'town-halls',
+      creatorId: creator.id,
+    })
     const sent = form({
-      group: quest.id,
+      group: project.id,
       title: 'Call your representative',
+      who: 'everyone',
       minutes: '0',
       body: 'What to say.',
       isEvent: 'on',
       day: '2026-12-05',
     })
-    const page = '/manage/town-halls/step?from=page'
-    const { to, kept } = await refused(manage.saveStep, sent, creator, page)
-    expect(to).toMatch(/^\/manage\/town-halls\/step\?from=page&kept=/)
+    const page = '/manage/town-halls/task?from=page'
+    const { to, kept } = await refused(manage.saveTask, sent, creator, page)
+    expect(to).toMatch(/^\/manage\/town-halls\/task\?from=page&kept=/)
     expectGivenBack(kept, sent)
     expect(kept.said).toEqual(['The minutes are a whole number from 1 to 10,000.'])
-    expect(await prisma.step.count({ where: { groupId: quest.id } })).toBe(0)
+    expect(await prisma.task.count({ where: { groupId: project.id } })).toBe(0)
   })
 
   describe('a role’s (rule 53; since 2026-11-29)', () => {
@@ -586,7 +592,6 @@ describe('the forms that create', () => {
     const sent = form({
       template: '',
       name: '',
-      kind: 'collab',
       description: 'Stickers for everyone.',
       share: 'private',
     })
@@ -600,7 +605,6 @@ describe('the forms that create', () => {
     const sent = form({
       template: '',
       name: 'Newsletter',
-      kind: 'collab',
       description: '',
       share: `team:${team.slug}`,
     })
@@ -610,9 +614,9 @@ describe('the forms that create', () => {
     expect(kept.said).toEqual(['The template or the team you picked is not yours to use.'])
   })
 
-  it('a template: gives back one without its kind, and stores nothing', async () => {
+  it('a template: gives back one without a name, and stores nothing', async () => {
     const sent = form({
-      name: 'Phone bank',
+      name: '',
       description: 'Call your senators.',
       templateLine: 'Template for an evening of calls',
       resources: 'The script',
@@ -620,14 +624,13 @@ describe('the forms that create', () => {
     const { to, kept } = await refused(projects.createTemplate, sent, admin, '/templates/new')
     expect(to).toMatch(/^\/templates\/new\?kept=/)
     expectGivenBack(kept, sent)
-    expect(kept.said).toEqual(['Quest or Collab is not picked.'])
+    expect(kept.said).toEqual(['The name is empty.'])
     expect(await prisma.group.count({ where: { template: true } })).toBe(0)
   })
 
   it('a template, of whoever is no admin: says so, and keeps the text', async () => {
     const sent = form({
       name: 'Phone bank',
-      kind: 'quest',
       description: 'Call your senators.',
       templateLine: '',
       resources: '',
@@ -642,7 +645,7 @@ describe('the forms that create', () => {
     current.person = admin
     const sent = form({
       name: 'Phone bank',
-      kind: 'quest',
+      kind: 'project',
       description: '',
       templateLine: '',
       resources: '',
@@ -668,7 +671,7 @@ describe('the forms that create', () => {
 describe('the forms of applying', () => {
   it('to a project: gives back an answer that is missing, with the others', async () => {
     const asks = await createGroup({
-      kind: 'collab',
+      kind: 'project',
       slug: 'asks',
       questions: 'Why?\nWhen?',
       creatorId: creator.id,
@@ -691,7 +694,7 @@ describe('the forms of applying', () => {
   })
 
   it('to a project, sent twice: leads to its page, where the first waits, as before', async () => {
-    const open = await createGroup({ kind: 'collab', slug: 'open-asks', creatorId: creator.id })
+    const open = await createGroup({ kind: 'project', slug: 'open-asks', creatorId: creator.id })
     const sent = form({ slug: open.slug, text: 'I would like to help.', commit: 'on' })
     current.person = volunteer
     current.page = '/projects/open-asks/apply'
@@ -738,16 +741,22 @@ describe('the forms of one’s own', () => {
     })
   })
 
-  it('a step’s report: gives back one that marks nothing done', async () => {
-    const quest = await createGroup({ kind: 'quest', slug: 'reports' })
-    const step = await prisma.step.create({
-      data: { groupId: quest.id, position: 1, title: 'Tell us', reportQuestion: 'How was it?' },
+  it('a task for everyone’s report: gives back one that marks nothing done', async () => {
+    const project = await createGroup({ kind: 'project', slug: 'reports' })
+    const forEveryone = await prisma.task.create({
+      data: {
+        groupId: project.id,
+        position: 1,
+        title: 'Tell us',
+        everyone: true,
+        reportQuestion: 'How was it?',
+      },
     })
-    // Not a member of the quest: the step is not theirs to mark.
-    const sent = form({ step: step.id, report: 'It went well, and here is how.' })
+    // Not a member of the project: the task is not theirs to mark.
+    const sent = form({ task: forEveryone.id, report: 'It went well, and here is how.' })
     const { kept } = await refused(projects.markDone, sent, volunteer, '/projects/reports/1')
     expectGivenBack(kept, sent)
-    expect(kept.said).toEqual(['You can no longer mark this step done.'])
+    expect(kept.said).toEqual(['You can no longer mark this task done.'])
   })
 
   it('a task’s result: gives back one where the task is no longer theirs', async () => {
@@ -1540,7 +1549,7 @@ describe('the email of a project created as a team’s (rule 65; since 2026-12-0
       await createMembership(one.id, team.id, 'member')
     }
     current.person = volunteer
-    const sent = form({ name: 'Press kit', kind: 'collab', description: '', share: 'team:comms' })
+    const sent = form({ name: 'Press kit', kind: 'project', description: '', share: 'team:comms' })
     const create = () => projects.createProject(sent).catch((error: Error) => error.message)
     expect(await create()).toBe('redirect /projects/press-kit?emailed=2')
     expect(outbox).toEqual([])

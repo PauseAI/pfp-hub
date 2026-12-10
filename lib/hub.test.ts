@@ -124,7 +124,7 @@ describe('what the admins hear of a request', () => {
 
 describe('what whoever sent a project’s or a team’s request hears of a decision', () => {
   const sender = { id: 'laura', email: 'laura@example.com' }
-  const project = { id: 'p', kind: 'collab', name: 'A talk for churches', slug: 'a-talk' } as const
+  const project = { id: 'p', kind: 'project', name: 'A talk for churches', slug: 'a-talk' } as const
   const team = { id: 't', kind: 'local_group', name: 'PFP Boise', slug: 'boise' } as const
 
   it('tells the creator that their project is listed, or is not and stays as it is', async () => {
@@ -197,7 +197,7 @@ describe('what whoever sent a project’s or a team’s request hears of a decis
 })
 
 describe('what whoever is added to a team or a project hears (since 2026-11-29; Simon’s text since 2026-12-08)', () => {
-  const project = { kind: 'collab', name: 'DC rally', slug: 'dc-rally' } as const
+  const project = { kind: 'project', name: 'DC rally', slug: 'dc-rally' } as const
   const circle = { kind: 'local_community', name: 'Asheville circle', slug: 'asheville' } as const
   const added = (name: string, group: Parameters<typeof tellOfAdding>[0]['group']) => ({
     email: 'felix@example.com',
@@ -254,9 +254,6 @@ describe('what whoever is added to a team or a project hears (since 2026-11-29; 
       expect(outbox.at(-1)!.subject).toContain(`added you to the ${what} “Asheville circle”`)
       expect(outbox.at(-1)!.text).toContain(`who else is in the ${what}:`)
     }
-    // A quest has steps, not tasks.
-    await tellOfAdding(added('Felix', { ...project, kind: 'quest' }), admin)
-    expect(outbox.at(-1)!.text).toContain('to see the steps and who else is in the project:')
   })
 
   it('says "Hi," and "We" where a name is no plain first name', async () => {
@@ -273,7 +270,7 @@ describe('what whoever is added to a team or a project hears (since 2026-11-29; 
 
 describe('what whoever is made lead or manager, or given a role, hears (the vault\'s item "map the hub\'s triggers and notifications as a flowchart", Decided changes, 2)', () => {
   const felix = { email: 'felix@example.com', name: 'Felix Weber' }
-  const project = { kind: 'collab', name: 'DC rally' } as const
+  const project = { kind: 'project', name: 'DC rally' } as const
   const group = { kind: 'local_group', name: 'Detroit for a Pause' } as const
   const lines = () => outbox.at(-1)!.text.split('\n').filter(Boolean)
 
@@ -597,7 +594,7 @@ describe('the links of an email of a local group established near its reader, wh
 describe('the email of a team’s new project to its members (rule 65; since 2026-12-01)', () => {
   const project = {
     id: 'the-project',
-    kind: 'collab',
+    kind: 'project',
     slug: 'press-kit',
     template: false,
     name: 'Press kit',

@@ -12,8 +12,7 @@ import {
   rendersAgain,
   roleFormPath,
   rolePath,
-  stepFormPath,
-  stepPath,
+  taskPath,
   taskFormPath,
   thenAfterLink,
   threadPath,
@@ -137,22 +136,21 @@ describe('the way back of a page opened from Messages', () => {
 
 describe('the address of a group’s page', () => {
   it('is below Projects for a project and below Teams for a team, its apply page below it', () => {
-    expect(groupPath({ kind: 'quest', slug: 'town-halls' })).toBe('/projects/town-halls')
-    expect(groupPath({ kind: 'collab', slug: 'newsletter' })).toBe('/projects/newsletter')
+    expect(groupPath({ kind: 'project', slug: 'town-halls' })).toBe('/projects/town-halls')
     for (const kind of ['local_community', 'local_group', 'national_team'] as const) {
       expect(groupPath({ kind, slug: 'asheville' })).toBe('/teams/asheville')
       expect(applyPath({ kind, slug: 'asheville' })).toBe('/teams/asheville/apply')
     }
-    expect(applyPath({ kind: 'quest', slug: 'town-halls' })).toBe('/projects/town-halls/apply')
+    expect(applyPath({ kind: 'project', slug: 'town-halls' })).toBe('/projects/town-halls/apply')
   })
 
   // The vault's project ",get protest project template live on the hub" (since 2026-11-28).
   it('is below Templates for a template, its tasks and their page below it', () => {
-    const template = { kind: 'collab', slug: 'rally-or-protest', template: true } as const
+    const template = { kind: 'project', slug: 'rally-or-protest', template: true } as const
     expect(groupPath(template)).toBe('/templates/rally-or-protest')
-    expect(stepPath(template, 3)).toBe('/templates/rally-or-protest/3')
+    expect(taskPath(template, 3)).toBe('/templates/rally-or-protest/3')
     expect(allTasksPath(template)).toBe('/templates/rally-or-protest/tasks')
-    expect(groupPath({ kind: 'quest', slug: 'town-halls', template: true })).toBe(
+    expect(groupPath({ kind: 'project', slug: 'town-halls', template: true })).toBe(
       '/templates/town-halls',
     )
     expect(groupPath({ ...template, template: false })).toBe('/projects/rally-or-protest')
@@ -175,14 +173,11 @@ describe('the address of a step’s or a task’s form', () => {
   const id = '0b0e7c0a-6d0c-4d2e-9a53-2f5d7c1b9e11'
 
   it('names the step or task, or none for a new one', () => {
-    expect(stepFormPath(group)).toBe('/manage/town-halls/step')
-    expect(stepFormPath(group, id)).toBe(`/manage/town-halls/step?id=${id}`)
     expect(taskFormPath(group)).toBe('/manage/town-halls/task')
     expect(taskFormPath(group, id)).toBe(`/manage/town-halls/task?id=${id}`)
   })
 
   it('says so where the project’s page opened it', () => {
-    expect(stepFormPath(group, undefined, true)).toBe('/manage/town-halls/step?from=page')
     expect(taskFormPath(group, '', true)).toBe('/manage/town-halls/task?from=page')
     expect(taskFormPath(group, id, true)).toBe(`/manage/town-halls/task?id=${id}&from=page`)
     expect(pageAfterSignIn(taskFormPath(group, undefined, true))).toBe(

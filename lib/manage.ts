@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Enrolls, GroupKind } from '@/generated/prisma/client'
 import { isDay } from './days'
 import { normalizeEmail } from './email-address'
-import { webLink } from './format'
+import { EVERYONE, webLink } from './format'
 import { isLocal, isProject, type Joining } from './kinds'
 import { isHubPage, RESERVED_SLUGS } from './links'
 import { SHARE } from './projects'
@@ -38,7 +38,7 @@ export function forMembers(kind: GroupKind): readonly ContentField[] {
 }
 
 /**
- * Its kind, how it is joined, whether it is a template and whether it is a quest nobody joins
+ * Its kind, how it is joined, whether it is a template and whether it is a project nobody joins
  * (`enrolls`) decide which fields a group has.
  */
 type Shaped = Pick<Joining, 'kind' | 'byApplication'> & {
@@ -71,7 +71,7 @@ export function fieldsOf({
   const asked: ContentField[] = byApplication && !template ? ['expectations', 'questions'] : []
   if (isProject(kind)) {
     if (template) return ['name', 'commitment', 'description', 'resources']
-    // A quest nobody joins is applied to by nobody either (rule 7).
+    // A project nobody joins is applied to by nobody either (rule 7).
     const asks: ContentField[] = enrolls === null ? ['questions'] : []
     return [
       'name',
@@ -164,90 +164,18 @@ export function readContent(
   return refuse(why, refused) ? null : content
 }
 
-export type StepContent = {
-  title: string
-  minutes: number | null
-  /** The how-to, where its links and what to read for it stand: markdown. */
-  body: string
-  /** The link of its button: of a step of Get started, and an event's, which is its RSVP. */
-  actionUrl: string | null
-  /** What a step of Get started's button says; empty: the page words it from the link. */
-  actionLabel: string
-  /** A step of Get started whose action is "Connect Discord": connecting marks it done. */
-  connectsDiscord: boolean
-  isEvent: boolean
-  /** An event's day, if any (lib/days.ts). */
-  day: string | null
-  /** A workshop's recording: an event that has one can be done after its day too. */
-  recordingUrl: string | null
-  /** What a step that asks for a report asks; empty: it asks for none. */
-  reportQuestion: string
-}
-
-/** A step that is added: its title, and of the rest what is said; the database has the others' defaults. */
-export type NewStep = Pick<StepContent, 'title'> & Partial<StepContent>
-
-/** Why a link of a step's button or of a resource is refused (`readPageLink`), named as `what`. */
+/** Why a link of a task's button or of a resource is refused (`readPageLink`), named as `what`. */
 export function notAPage(what: string): string {
   return `${what} starts with https:// for a page of the web, or with / for a page of the hub, such as /teams, without # or a dot.`
 }
 
 /**
- * A link somebody typed for a step's button or a resource: a page of the web, or a page of the
+ * A link somebody typed for a task's button or a resource: a page of the web, or a page of the
  * hub (`/teams`). Null for none, undefined for one no page may link.
  */
 export function readPageLink(value: unknown): string | null | undefined {
   const typed = oneLine(value)
   return isHubPage(typed) ? typed : readLink(typed)
-}
-
-/**
- * A step's form (the project ",create hub v2", Spec 14.2): a title; the minutes it takes; its
- * how-to, where its links stand; whether it is an event (its box), an event's day, its link to
- * RSVP and its recording's link; and the question of a step that asks for a report. A step of
- * Get started (`buttons`; admins alone manage Get started) has a button: its link with what it
- * says, or "Connect Discord" in the link's place. Of any other step no button is read but an
- * event's RSVP: whatever else a request holds of one is written as none. Null unless all of it
- * is sound.
- */
-export function readStep(form: FormData, buttons: boolean, why: string[] = []): StepContent | null {
-  const title = oneLine(form.get('title'))
-  const typed = oneLine(form.get('minutes'))
-  // Whatever a number field sends for a whole number: 5, 05, 5.0.
-  const minutes = typed ? Number(typed) : null
-  const body = markdown(form.get('body'))
-  const actionUrl = readPageLink(form.get('actionUrl'))
-  const actionLabel = oneLine(form.get('actionLabel'))
-  const recordingUrl = readLink(form.get('recordingUrl'))
-  const reportQuestion = oneLine(form.get('reportQuestion'))
-  const isEvent = form.get('isEvent') === 'on'
-  const day = oneLine(form.get('day'))
-  // In the order of the form.
-  const refused = refuse(why, [
-    !title && 'The title is empty.',
-    day !== '' && !isDay(day) && 'The day of the event is no day.',
-    actionUrl === undefined && notAPage(buttons ? 'The link of its button' : 'The link to RSVP'),
-    recordingUrl === undefined && 'The link to its recording starts with https://.',
-    minutes !== null &&
-      !(Number.isInteger(minutes) && minutes >= 1 && minutes <= MINUTES_MAX) &&
-      `The minutes are a whole number from 1 to ${MINUTES_MAX.toLocaleString('en-US')}.`,
-  ])
-  if (refused || actionUrl === undefined || recordingUrl === undefined) return null
-  const connectsDiscord = buttons && form.get('connectsDiscord') === 'on'
-  return {
-    title,
-    minutes,
-    body,
-    // Discord's button stands in the link's place; outside Get started only an event has a link.
-    actionUrl: connectsDiscord || !(buttons || isEvent) ? null : actionUrl,
-    actionLabel: buttons && !connectsDiscord ? actionLabel : '',
-    connectsDiscord,
-    isEvent,
-    // Only an event has a day and a recording.
-    day: isEvent ? day || null : null,
-    recordingUrl: isEvent ? recordingUrl : null,
-    reportQuestion,
-  }
 }
 
 /**
@@ -360,22 +288,46 @@ export function readSettings(group: Set, form: FormData): Settings | null {
 }
 
 /**
- * A collab's task as Manage changes it (Spec 14.1): its title, its how-to (markdown, like a
- * step's), whose it is (`people`, the ids of its people, sorted as `holdersOf` sorts them, so
- * that a form's mark of them tells whether they were changed; none: unclaimed), whether several
- * people can claim it (rule 45), done or not, where its result is (`readResult`), its steps, one to a line
- * (`readTaskSteps`), and the day it is due (null: none).
+ * A project's task as Manage changes it (Spec 14.1, 14.2): its title, its how-to (markdown), who
+ * does it (since 2026-12-10, the vault's item "consider revamping projects so it's not project
+ * level quest vs collab but task level"): one person, several (`several`) or everyone
+ * (`everyone`, never with `several`). Of a task for people: whose it is (`people`, the ids of its
+ * people, sorted as `holdersOf` sorts them, so that a form's mark of them tells whether they were
+ * changed; none: unclaimed), done or not, where its result is (`readResult`), its steps, one to a
+ * line (`readTaskSteps`), and the day it is due (null: none). Of a task for everyone, what a
+ * quest's step had: the minutes it takes; whether it is an event, with its day and its
+ * recording's link, which makes it a workshop; its button's link, an event's RSVP, and of a task
+ * of Get started what its button says, or "Connect Discord" in the link's place; and the
+ * question of a task that asks for a report.
  */
 export type TaskContent = {
   title: string
   body: string
-  people: string[]
+  everyone: boolean
   several: boolean
+  people: string[]
   done: boolean
   result: string
   steps: string
   due: string | null
+  minutes: number | null
+  /** The link of its button: of a task of Get started, and an event's, which is its RSVP. */
+  actionUrl: string | null
+  /** What a task of Get started's button says; empty: the page words it from the link. */
+  actionLabel: string
+  /** A task of Get started whose action is "Connect Discord": connecting marks it done. */
+  connectsDiscord: boolean
+  isEvent: boolean
+  /** An event's day, if any (lib/days.ts). */
+  day: string | null
+  /** A workshop's recording: an event that has one can be done after its day too. */
+  recordingUrl: string | null
+  /** What a task that asks for a report asks; empty: it asks for none. */
+  reportQuestion: string
 }
+
+/** Who does a task, as its form's choice "Who does it" names it (`who`). */
+export const WHO = { one: 'One person', several: 'Several people', everyone: EVERYONE } as const
 
 /**
  * A task's steps as its form has them, one to a line, which whoever has the task ticks on its
@@ -397,42 +349,83 @@ export function readResult(value: unknown): string {
 }
 
 /**
- * A task's form in Manage: its title, its how-to, whose it is ("Claimed by", a box for each of
- * the project's members, of which those ticked are sent) and whether several people can claim
- * it (a box, `several`, which a hidden field of the same name stands before, so that the form
- * sends the field ticked or not), whether it is done, where its result is (a new task's form
- * has neither: it is not done), its steps and its due date (a template's form has its title,
- * how-to and steps alone: its task is nobody's and not done, and a copy gets no due date). Whose
- * it is, the data-access module holds against the project's members. A form without the field
- * of the result, the steps, the due date or `several`, opened before the hub had them, leaves
- * it as it is (a form without `several` also leaves whose it is). Null unless there is a title
- * and the due date, if any, is a day; `why` says why not.
+ * A task's form in Manage: its title and its how-to; who does it (`who`: `WHO`); of a task for
+ * people, whose it is ("Claimed by", a box for each of the project's members, of which those
+ * ticked are sent), whether it is done, where its result is (a new task's form has neither: it
+ * is not done), its steps and its due date (a template's form has its title, how-to, who does it
+ * and steps alone: its task is nobody's and not done, and a copy gets no due date); of a task for
+ * everyone, the minutes it takes, whether it is an event (its box), an event's day, its link to
+ * RSVP and its recording's link, and the question of a task that asks for a report, and of a
+ * task of Get started (`buttons`; admins alone manage Get started) a button: its link with what
+ * it says, or "Connect Discord" in the link's place. The form has both kinds' fields, and shows
+ * those of the one picked: of the other nothing is read, and what its task has of them stays as
+ * it is. A project nobody joins has only tasks for everyone (`buttons`). Whose it is, the
+ * data-access module holds against the project's members. Null unless there is a title, who
+ * does it is picked, the due date and the event's day, if any, are days, the links are sound and
+ * the minutes a whole number in range; `why` says why not.
  */
 export function readTask(
   form: FormData,
+  buttons: boolean,
   why: string[] = [],
-):
-  | (Omit<TaskContent, 'result' | 'steps' | 'due' | 'people' | 'several'> & Partial<TaskContent>)
-  | null {
+): (Pick<TaskContent, 'title' | 'body' | 'everyone' | 'several'> & Partial<TaskContent>) | null {
   const title = oneLine(form.get('title'))
+  const who = buttons ? 'everyone' : oneLine(form.get('who'))
+  const everyone = who === 'everyone'
   const due = oneLine(form.get('due'))
+  const typed = oneLine(form.get('minutes'))
+  // Whatever a number field sends for a whole number: 5, 05, 5.0.
+  const minutes = typed ? Number(typed) : null
+  const actionUrl = readPageLink(form.get('actionUrl'))
+  const recordingUrl = readLink(form.get('recordingUrl'))
+  const isEvent = form.get('isEvent') === 'on'
+  const day = oneLine(form.get('day'))
+  // In the order of the form.
   const refused = refuse(why, [
     !title && 'The title is empty.',
-    due !== '' && !isDay(due) && 'The due date is no day.',
+    !Object.hasOwn(WHO, who) && 'Who does it is not picked.',
+    !everyone && due !== '' && !isDay(due) && 'The due date is no day.',
+    everyone && day !== '' && !isDay(day) && 'The day of the event is no day.',
+    everyone &&
+      actionUrl === undefined &&
+      notAPage(buttons ? 'The link of its button' : 'The link to RSVP'),
+    everyone && recordingUrl === undefined && 'The link to its recording starts with https://.',
+    everyone &&
+      minutes !== null &&
+      !(Number.isInteger(minutes) && minutes >= 1 && minutes <= MINUTES_MAX) &&
+      `The minutes are a whole number from 1 to ${MINUTES_MAX.toLocaleString('en-US')}.`,
   ])
   if (refused) return null
   const body = markdown(form.get('body'))
+  if (everyone) {
+    const connectsDiscord = buttons && form.get('connectsDiscord') === 'on'
+    return {
+      title,
+      body,
+      everyone,
+      several: false,
+      minutes,
+      // Discord's button stands in the link's place; outside Get started only an event has a link.
+      actionUrl: connectsDiscord || !(buttons || isEvent) ? null : (actionUrl ?? null),
+      actionLabel: buttons && !connectsDiscord ? oneLine(form.get('actionLabel')) : '',
+      connectsDiscord,
+      isEvent,
+      // Only an event has a day and a recording.
+      day: isEvent ? day || null : null,
+      recordingUrl: isEvent ? (recordingUrl ?? null) : null,
+      reportQuestion: oneLine(form.get('reportQuestion')),
+    }
+  }
   const result = form.has('result') ? readResult(form.get('result')) : undefined
   const steps = form.has('steps') ? readTaskSteps(form.get('steps')) : undefined
   const people = form.getAll('person').map((id) => oneLine(id).slice(0, 100))
   return {
     title,
     body,
+    everyone,
+    several: who === 'several',
+    people: holdersOf(people.filter(Boolean)),
     done: form.get('done') === 'on',
-    ...(form.has('several') && {
-      people: holdersOf(people.filter(Boolean)),
-      several: form.getAll('several').includes('on'),
-    }),
     ...(result !== undefined && { result }),
     ...(steps !== undefined && { steps }),
     ...(form.has('due') && { due: due || null }),
@@ -524,7 +517,7 @@ export function readKind(value: unknown): GroupKind | null {
   return KINDS.includes(kind) ? kind : null
 }
 
-/** What is added, and how it will be joined: nobody joins a quest nobody joins by adding it. */
+/** What is added, and how it will be joined: nobody adds a project nobody joins. */
 export type Added = Joining & { enrolls: null }
 
 /**

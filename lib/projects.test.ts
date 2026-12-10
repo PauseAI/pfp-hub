@@ -7,7 +7,7 @@ const form = (fields: Record<string, string>) => {
   return data
 }
 
-const FILLED = { name: 'Flyers', kind: 'collab', description: 'One page.' }
+const FILLED = { name: 'Flyers', description: 'One page.' }
 
 describe('the form that creates a project', () => {
   it('shares it privately, lists it for everyone, or makes it a team’s, by one field', () => {
@@ -26,15 +26,20 @@ describe('the form that creates a project', () => {
     })
   })
 
-  it('asks nothing of how it is joined, which follows from whom it is shared with', () => {
-    // Rule 63 (since 2026-11-30, when "Joining" went from the form): what a form from before
-    // sends of it is not read.
-    const read = readProject(
-      form({ ...FILLED, share: 'private', join: 'application', questions: 'Why?' }),
-    )
-    expect(read).not.toBeNull()
-    expect(read).not.toHaveProperty('byApplication')
-    expect(read).not.toHaveProperty('questions')
+  it('asks how it is joined once it is listed, of one shared with everyone alone (rule 63)', () => {
+    // Since 2026-12-10, Simon on the vault's item "consider revamping projects so it's not
+    // project level quest vs collab but task level", Spec 5; from 2026-11-30 the form asked
+    // nothing of it. Nothing of questions, which its Manage asks.
+    const read = (share: string, join?: string) =>
+      readProject(form({ ...FILLED, share, ...(join && { join }), questions: 'Why?' }))
+    expect(read('listed', 'application')).toMatchObject({ list: true, byApplication: true })
+    expect(read('listed', 'open')).toMatchObject({ list: true, byApplication: false })
+    // A form without "Joining" (one from before, or a team's) asks for one click.
+    expect(read('listed')).toMatchObject({ list: true, byApplication: false })
+    for (const share of ['private', 'team:asheville']) {
+      expect(read(share, 'application')).toMatchObject({ byApplication: false })
+    }
+    expect(read('listed', 'application')).not.toHaveProperty('questions')
     // What a project's Manage reads below "Share with" while that is "Everyone": nothing, where
     // the form has no "Joining".
     expect(readJoining(form({ join: 'open' }))).toBe(false)
@@ -61,10 +66,9 @@ describe('the form that creates a project', () => {
 })
 
 describe('the form that creates a template (since 2026-11-29)', () => {
-  it('takes its name, kind, description, line and resources, and nothing of joining or sharing', () => {
+  it('takes its name, description, line and resources, and nothing of joining or sharing', () => {
     const sent = form({
       name: 'Phone bank',
-      kind: 'quest',
       description: 'Call your senators.',
       templateLine: '  Template for an evening   of calls. ',
       resources: '- [Script](https://example.org/script)',
@@ -73,17 +77,16 @@ describe('the form that creates a template (since 2026-11-29)', () => {
     })
     expect(readTemplate(sent)).toEqual({
       name: 'Phone bank',
-      kind: 'quest',
       description: 'Call your senators.',
       templateLine: 'Template for an evening of calls.',
       resources: '- [Script](https://example.org/script)',
     })
   })
 
-  it('takes none without a name or a kind, or with a name too long, and says why', () => {
+  it('takes none without a name, or with a name too long, and says why', () => {
     const why: string[] = []
-    expect(readTemplate(form({ name: ' ', kind: 'team' }), why)).toBeNull()
-    expect(why).toEqual(['The name is empty.', 'Quest or Collab is not picked.'])
+    expect(readTemplate(form({ name: ' ' }), why)).toBeNull()
+    expect(why).toEqual(['The name is empty.'])
     const long: string[] = []
     expect(readTemplate(form({ ...FILLED, name: 'n'.repeat(101) }), long)).toBeNull()
     expect(long).toEqual(['The name is longer than 100 characters.'])

@@ -1,4 +1,5 @@
 import type { GroupKind } from '@/generated/prisma/client'
+import { isProject } from './kinds'
 
 /** The website's privacy page: at the foot of every page, and wherever the hub asks for data. */
 export const PRIVACY_URL = 'https://peopleforapause.org/privacy/'
@@ -87,7 +88,7 @@ export function feedbackAnchor(id: string): string {
 }
 
 // A page of the hub, as the hub writes its addresses: /, /teams, /projects/town-halls/2,
-// /manage/town-halls/step?id=…. Nothing with dots, backslashes, empty segments or escapes,
+// /manage/town-halls/task?id=…. Nothing with dots, backslashes, empty segments or escapes,
 // which a browser may read as another site (//example.org, /..//example.org).
 const HUB_PAGE = /^\/$|^(?:\/[A-Za-z0-9_-]+)+\/?(?:\?[A-Za-z0-9_=&-]*)?$/
 
@@ -181,8 +182,7 @@ export function groupPath(group: { kind: GroupKind; slug: string; template?: boo
   if (group.kind === 'vacancy') {
     return group.slug === START_A_GROUP_SLUG ? LEAD_PATH : '/applications'
   }
-  const project = group.kind === 'quest' || group.kind === 'collab'
-  const tab = !project ? 'teams' : group.template ? 'templates' : 'projects'
+  const tab = !isProject(group.kind) ? 'teams' : group.template ? 'templates' : 'projects'
   return `/${tab}/${encodeURIComponent(group.slug)}`
 }
 
@@ -265,15 +265,16 @@ export function profilePath(id: string): string {
 }
 
 /**
- * A step's page, and a collab's task's (Spec 14.1): its number among its project's steps or
- * tasks, from 1.
+ * A task's page (Spec 14.1): its number among its project's tasks, from 1. A quest's step kept
+ * its number as a task (the vault's item "consider revamping projects so it's not project level
+ * quest vs collab but task level"), and so its address.
  */
-export function stepPath(group: { kind: GroupKind; slug: string }, number: number): string {
+export function taskPath(group: { kind: GroupKind; slug: string }, number: number): string {
   return `${groupPath(group)}/${number}`
 }
 
 /**
- * The page of a collab's tasks all in full, one below the other (the vault's project ",get
+ * The page of a project's tasks all in full, one below the other (the vault's project ",get
  * protest project template live on the hub", Spec 19).
  */
 export function allTasksPath(group: { kind: GroupKind; slug: string }): string {
@@ -294,16 +295,8 @@ export function adminErrorsPath(group: { slug: string }, errors: string[]): stri
 }
 
 /**
- * The form of a step in Manage: of the step with this id, or of a new one. `fromPage`: opened
- * by "Add a step" on the quest's page, which it leads back to.
- */
-export function stepFormPath(group: { slug: string }, stepId?: string, fromPage = false): string {
-  return formPath(group, 'step', stepId, fromPage)
-}
-
-/**
- * The form of a collab's task in Manage: of the task with this id, or of a new one; `fromPage`
- * as for a step's, from "Add a task".
+ * The form of a project's task in Manage: of the task with this id, or of a new one. `fromPage`:
+ * opened by "Add a task" on the project's page, which it leads back to.
  */
 export function taskFormPath(group: { slug: string }, taskId?: string, fromPage = false): string {
   return formPath(group, 'task', taskId, fromPage)

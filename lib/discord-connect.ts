@@ -17,7 +17,7 @@ const COOKIE = 'discord_state'
 const STATE_SECONDS = 600
 
 /**
- * Where the person goes back to: the page of a project or of one of its steps (the step whose
+ * Where the person goes back to: the page of a project or of one of its tasks (the task whose
  * action is "Connect Discord"), a team's page, their profile, or the main page.
  */
 export function backPath(value: string | null | undefined): string {

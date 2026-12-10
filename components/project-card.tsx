@@ -2,9 +2,9 @@ import Link from 'next/link'
 import { progressOf } from '@/data/groups'
 import type { ProjectCard as Project, Template } from '@/data/projects'
 import type { Ending } from '@/generated/prisma/client'
-import { lineOf } from '@/lib/format'
+import { lineOf, progressLabel } from '@/lib/format'
 import { groupPath, managePath, NEW_TEMPLATE_PATH } from '@/lib/links'
-import { EventMark, KIND, NextEvent } from './group-cards'
+import { EventMark, NextEvent } from './group-cards'
 import { Icon } from './icon'
 import {
   Badge,
@@ -27,7 +27,7 @@ export function Ended({ how }: { how: Ending }) {
 /**
  * Where a project stands for the person, beside its name, on its card and its page: how it
  * ended; that it waits to be listed; that their application waits; with `joined`, that they
- * joined it. Nothing otherwise, and never "Joined" on a quest nobody joins.
+ * joined it. Nothing otherwise, and never "Joined" on a project nobody joins.
  */
 export function ProjectBadge({
   project,
@@ -56,12 +56,15 @@ export function ProjectBadge({
 }
 
 /**
- * A project's card (P 14.5): its name, the stamp Quest (blue) or Collab (red), the line of its
- * description, the time it takes and its team, which opens the team's page. On one the person
- * is in: their next step, or their task. Get started says "Start here" until its steps are
- * done, but for the optional one (`progressOf`). `standing` adds "Joined" where they joined it: in a list of projects that are not all
- * theirs. `ofTeam` leaves the team out: on the team's own page. Whoever manages it sees that
- * it is hidden, and how many applications wait.
+ * A project's card (P 14.5): its name, the line of its description, the time it takes and its
+ * team, which opens the team's page; no stamp of its kind (since 2026-12-10, when Quest and
+ * Collab went: the vault's item "consider revamping projects so it's not project level quest
+ * vs collab but task level", Spec 1). On one the person is in: their next task for everyone,
+ * with how many of them they did, and their own task. Get started says "Start here" until its
+ * tasks are done, but for the optional one (`progressOf`). `standing` adds "Joined" where they
+ * joined it: in a list of projects that are not all theirs. `ofTeam` leaves the team out: on
+ * the team's own page. Whoever manages it sees that it is hidden, and how many applications
+ * wait.
  */
 export function ProjectCard({
   project,
@@ -73,15 +76,13 @@ export function ProjectCard({
   ofTeam?: boolean
 }) {
   const isMember = project.membership === 'member' && !project.ended
-  const progress = progressOf(project.steps)
+  const progress = progressOf(project.forEveryone)
   const next = isMember ? progress.next : undefined
   const starts = project.enrolls === 'everyone' && next !== undefined
   return (
     <Card
       href={groupPath(project)}
       title={project.name}
-      kind={KIND[project.kind]}
-      tone={project.kind === 'quest' ? 'blue' : 'red'}
       badge={
         <span className="flex flex-wrap gap-2">
           {starts ? <Chip>Start here</Chip> : <ProjectBadge project={project} joined={standing} />}
@@ -115,7 +116,7 @@ export function ProjectCard({
             </p>
           )}
           {isMember && progress.of > 0 && (
-            <p className="text-sm text-muted">{`${progress.done} of ${progress.of} steps done`}</p>
+            <p className="text-sm text-muted">{progressLabel(progress)}</p>
           )}
           {project.task && (
             <p>
@@ -130,8 +131,8 @@ export function ProjectCard({
 
 /**
  * A template on Resources (the vault's project ",get protest project template live on the hub",
- * Spec 14 and 14.1): a project's card made smaller, with less on it: its kind, "Hidden" where it
- * is, Manage for whoever manages it, and the line on what it is a template for, which is not its
+ * Spec 14 and 14.1): a project's card made smaller, with less on it: "Hidden" where it is,
+ * Manage for whoever manages it, and the line on what it is a template for, which is not its
  * description (a copy gets that). The card opens the template's page, where nobody joins it,
  * and "Use this template" starts a project from it.
  */
@@ -140,8 +141,6 @@ export function TemplateCard({ template }: { template: Template }) {
     <Card
       href={groupPath(template)}
       title={template.name}
-      kind={KIND[template.kind]}
-      tone={template.kind === 'quest' ? 'blue' : 'red'}
       status={<HiddenBadge hidden={template.hidden} />}
       badge={
         template.manages && (

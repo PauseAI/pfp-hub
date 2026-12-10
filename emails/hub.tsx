@@ -1,5 +1,5 @@
 import type { GroupKind } from '@/generated/prisma/client'
-import { hasSteps, isTeam, TEAM_KINDS, type TeamKind } from '@/lib/kinds'
+import { isTeam, TEAM_KINDS, type TeamKind } from '@/lib/kinds'
 import { ActionButton, AdminEmail, EmailLayout, Foot, Paragraph } from './layout'
 
 // The emails about what waits for the core team (the project ",create hub v2", Spec 7, 9, 14.3,
@@ -211,11 +211,11 @@ export function NoLocalGroupEmail({ group, url }: Of) {
 /**
  * What one is added to, as the pages name its kind (lib/kinds.ts): a project, or a team as a
  * local circle, a local group or a national team; and what its page shows besides who else is
- * in it: a collab's tasks, a quest's steps, a team's projects.
+ * in it: a project's tasks, a team's projects.
  */
 function addedTo(kind: GroupKind): { what: string; shows: string } {
   if (isTeam(kind)) return { what: TEAM_KINDS[kind as TeamKind].toLowerCase(), shows: 'projects' }
-  return { what: 'project', shows: hasSteps(kind) ? 'steps' : 'tasks' }
+  return { what: 'project', shows: 'tasks' }
 }
 
 const addedLine = (group: string, by: string | null, kind: GroupKind) =>

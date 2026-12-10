@@ -183,7 +183,7 @@ describe('rule 39: a team is managed by its lead; a local community, which has n
     expect(editsAsMember(member, shown, 'pending')).toBe(false)
     expect(editsAsMember(member, { ...shown, hidden: true }, 'member')).toBe(false)
     expect(editsAsMember({ ...member, standing: 'invited' }, shown, 'member')).toBe(false)
-    for (const kind of ['local_group', 'national_team', 'collab'] as const) {
+    for (const kind of ['local_group', 'national_team', 'project'] as const) {
       expect(editsAsMember(member, { kind, hidden: false }, 'member')).toBe(false)
     }
     // A member of a local group or a national team who does not manage it has no Manage.
@@ -215,7 +215,7 @@ describe('rule 39: a team is managed by its lead; a local community, which has n
 
   it('makes a community’s creator no lead: they leave like any member, and no project of it is theirs', async () => {
     expect(await getTeam(creator, 'asheville')).toMatchObject({ access: 'member', leave: 'member' })
-    const project = await createGroup({ kind: 'collab', listed: false, teamId: community.id })
+    const project = await createGroup({ kind: 'project', listed: false, teamId: community.id })
     await prisma.group.update({ where: { id: project.id }, data: { creatorId: member.id } })
     expect((await getProject(creator, project.slug))?.canManage).toBe(false)
     expect(await leave(creator, 'asheville', 'member')).toMatchObject({ slug: 'asheville' })
@@ -265,8 +265,8 @@ describe('rule 40: anyone in the hub reads a team’s page, and its members what
     })
     expect(await getTeam(far, 'no-such-team')).toBeNull()
     // A project and the vacancy are no teams.
-    const quest = await createGroup({ kind: 'quest', slug: 'a-quest' })
-    expect(await getTeam(far, quest.slug)).toBeNull()
+    const project = await createGroup({ kind: 'project', slug: 'a-project' })
+    expect(await getTeam(far, project.slug)).toBeNull()
   })
 
   it('keeps its resources and its Discord channel for whoever is in it', async () => {
@@ -393,9 +393,9 @@ describe('rule 41: whoever is accepted into a team from an application is a tria
     // A team's project is theirs to create and to join (rules 32 and 33).
     const project = await createProject(neighbor, {
       name: 'Op-eds',
-      kind: 'collab',
       description: '',
       list: false,
+      byApplication: false,
       template: null,
       team: 'comms',
     })
@@ -437,7 +437,7 @@ describe('rule 41: whoever is accepted into a team from an application is a tria
   })
 
   it('has no trial in a project: whoever is accepted into one is a member', async () => {
-    const project = await createGroup({ kind: 'collab', byApplication: true, leadId: teamLead.id })
+    const project = await createGroup({ kind: 'project', byApplication: true, leadId: teamLead.id })
     await applyTo(neighbor, project.id, 'Please')
     const [application] = (await listApplications(teamLead, project.id))!
     await decide(teamLead, application.id, 'member')
@@ -672,7 +672,7 @@ describe('rule 52: a team’s invite link offers it once in the hub, as its page
   it('offers nothing hidden, no project, and nothing to whoever is outside the hub', async () => {
     expect(await invitedTo(neighbor, 'no-such-group')).toBeNull()
     // A project's "Invite people" is its page's address (Spec 14.3).
-    await createGroup({ kind: 'collab', byApplication: false, slug: 'flyers' })
+    await createGroup({ kind: 'project', byApplication: false, slug: 'flyers' })
     expect(await invitedTo(neighbor, 'flyers')).toBeNull()
     for (const standing of ['signed_up', 'invited', 'applied'] as const) {
       expect(await invitedTo(await createPerson({ standing }), 'asheville')).toBeNull()
@@ -790,7 +790,7 @@ describe('rule 53: a team has roles, which whoever manages it gives to its membe
 
   it('has none in a project, a team’s neither', async () => {
     const project = await createGroup({
-      kind: 'collab',
+      kind: 'project',
       byApplication: false,
       listed: false,
       teamId: comms.id,

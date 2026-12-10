@@ -54,10 +54,10 @@ async function main() {
 
   console.log(`${dryRun ? 'Would delete' : 'Deleting'} ${email}:`)
   if (person) {
-    const { memberships, stepProgress, taskPlaces, sessions, signInLinks, feedback } = person.rows
+    const { memberships, tasksDone, taskPlaces, sessions, signInLinks, feedback } = person.rows
     const { messages, readMarks, hubLines, reactions, mentions, announcementsDone } = person.rows
     console.log(
-      `  hub: the person, ${memberships} applications and memberships, ${stepProgress} steps done, ` +
+      `  hub: the person, ${memberships} applications and memberships, ${tasksDone} tasks done, ` +
         `${taskPlaces} places on tasks, ` +
         `${announcementsDone} announcements marked done, ` +
         `${feedback} feedback, ${readMarks} read marks, ${reactions} reactions, ` +

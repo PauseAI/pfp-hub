@@ -4,7 +4,7 @@ import { dayAfter, dayOfDate, lastMorning, MORNING, momentIn } from '@/lib/days'
 import { EMOJI } from '@/lib/emoji'
 import { env } from '@/lib/env'
 import { filesLine } from '@/lib/files'
-import { emailName, firstNameOf, shortened } from '@/lib/format'
+import { emailName, EVERYONE, firstNameOf, shortened } from '@/lib/format'
 import { isProject, isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
 import { channelPath, dmPath, threadPath } from '@/lib/links'
 import { personTopic, signal } from '@/lib/live'
@@ -318,7 +318,7 @@ export type ShownMessage = {
   /**
    * Of a thread's first message, the task whose discussion its thread is (M 8); of the line
    * that a task was done, that task, by its title as it was then. `number`: where its page is
-   * among its project's (lib/links.ts, `stepPath`); none once it is removed.
+   * among its project's (lib/links.ts, `taskPath`); none once it is removed.
    */
   task: { title: string; number: number | null } | null
   /**
@@ -407,7 +407,7 @@ export type ChannelPage = Channel &
     /** Its project has ended: nobody sends, edits or reacts (M 4.5). */
     ended: boolean
     /**
-     * Of a collab, its tasks, in their order, which its box links a message to (M 8; the
+     * Of a project, its tasks, in their order, which its box links a message to (M 8; the
      * prototype's Uncertain choice 30): done ones too.
      */
     tasks: ChannelTask[]
@@ -419,7 +419,10 @@ export type ChannelPage = Channel &
 export type ChannelTask = {
   id: string
   title: string
-  /** Who has it, its people by name in the order they got it; none: it is unclaimed. */
+  /**
+   * Who has it, its people by name in the order they got it, or "Everyone"; none: it is
+   * unclaimed.
+   */
   who: string | null
   done: boolean
   /** The day it is due (lib/days.ts), if any. */
@@ -1186,31 +1189,31 @@ async function withReplies(person: Person, messages: ShownMessage[]): Promise<Sh
 }
 
 /**
- * Of a collab, its tasks in their order, who has each as a reader reads names (`named`: rule
- * 6), and where each one's page is among them.
+ * Of a project, its tasks in their order, who has each as a reader reads names (`named`: rule
+ * 6), or "Everyone", and where each one's page is among them.
  */
 async function tasksOf(groupId: string, kind: GroupKind, named: Names) {
-  const tasks =
-    kind === 'collab'
-      ? await prisma.task.findMany({
-          where: { groupId },
-          orderBy: taskOrder,
-          select: {
-            id: true,
-            title: true,
-            done: true,
-            due: true,
-            people: {
-              orderBy: taskPeopleOrder,
-              select: { user: { select: { id: true, name: true } } },
-            },
+  const tasks = isProject(kind)
+    ? await prisma.task.findMany({
+        where: { groupId },
+        orderBy: taskOrder,
+        select: {
+          id: true,
+          title: true,
+          everyone: true,
+          done: true,
+          due: true,
+          people: {
+            orderBy: taskPeopleOrder,
+            select: { user: { select: { id: true, name: true } } },
           },
-        })
-      : []
-  const listed: ChannelTask[] = tasks.map(({ id, title, done, due, people }) => ({
+        },
+      })
+    : []
+  const listed: ChannelTask[] = tasks.map(({ id, title, everyone, done, due, people }) => ({
     id,
     title,
-    who: people.map(({ user }) => named(user)).join(', ') || null,
+    who: everyone ? EVERYONE : people.map(({ user }) => named(user)).join(', ') || null,
     done,
     due: dayOfDate(due),
   }))
@@ -1583,7 +1586,7 @@ export type TaskTalk = {
 }
 
 /**
- * Rule 62 (M 8, 31; the prototype's Spec 15, screen 16): of the collab with this id, the task
+ * Rule 62 (M 8, 31; the prototype's Spec 15, screen 16): of the project with this id, the task
  * of each discussion, by its id, with how many messages it has and how many of them the reader
  * has not read, where they follow it, as its channel shows them below its first message. For
  * whoever opens its channel (rule 56) alone; null for anybody else, and without messaging (55).

@@ -86,13 +86,13 @@ import { createCommunity, getTeam } from './teams'
 // One test per rule of messaging (data/rules.ts, 55 to 62; the vault's project ",implement
 // messaging in the hub", Spec 2.5, 3 to 7, 9, 10, 12 to 14 and 34, with what Spec 6 and 27 ask of its
 // tables), on a small world: a local group with its lead and a member; a project of that
-// group, which its creator and a manager manage; a quest that anybody joins; an admin, who is
+// group, which its creator and a manager manage; a project that anybody joins (Calls); an admin, who is
 // in none of them; and a stranger, who is in the hub and in nothing. Everyone of them is a
 // member of what they are in since an hour ago.
 
 let admin: Person, lead: Person, member: Person, creator: Person, manager: Person, stranger: Person
 let team: { id: string; slug: string }, project: { id: string; slug: string }
-let quest: { id: string; slug: string }
+let calls: { id: string; slug: string }
 
 const fresh = (person: Person) => prisma.user.findUniqueOrThrow({ where: { id: person.id } })
 const rowsOf = (list: ConversationList | null) =>
@@ -188,7 +188,7 @@ beforeEach(async () => {
     leadId: lead.id,
   })
   project = await createGroup({
-    kind: 'collab',
+    kind: 'project',
     byApplication: false,
     listed: false,
     name: 'Movie night',
@@ -196,7 +196,7 @@ beforeEach(async () => {
     teamId: team.id,
     creatorId: creator.id,
   })
-  quest = await createGroup({ kind: 'quest', byApplication: false, name: 'Calls', slug: 'calls' })
+  calls = await createGroup({ kind: 'project', byApplication: false, name: 'Calls', slug: 'calls' })
   const since = secondsAgo(3600)
   for (const person of [lead, member, creator, manager]) {
     await createMembership(person.id, team.id, 'member', null, since)
@@ -205,7 +205,7 @@ beforeEach(async () => {
     await createMembership(person.id, project.id, 'member', null, since)
   }
   await prisma.manager.create({ data: { userId: manager.id, groupId: project.id } })
-  await createMembership(member.id, quest.id, 'member', null, since)
+  await createMembership(member.id, calls.id, 'member', null, since)
 })
 
 afterEach(() => {
@@ -296,14 +296,14 @@ describe('rule 55: messaging is for whoever is in the hub and has it by its swit
 })
 
 describe('rule 56: a team and a project have a channel, for whoever is in it or manages it', () => {
-  it('gives a channel to a team and to a project, and none to a template, a vacancy or a quest nobody joins', async () => {
+  it('gives a channel to a team and to a project, and none to a template, a vacancy or a project nobody joins', async () => {
     expect(await texts(lead, team.id)).toEqual([])
     expect(await texts(creator, project.id)).toEqual([])
-    expect(await texts(member, quest.id)).toEqual([])
+    expect(await texts(member, calls.id)).toEqual([])
     const without = [
-      await createGroup({ kind: 'collab', template: true, creatorId: admin.id }),
+      await createGroup({ kind: 'project', template: true, creatorId: admin.id }),
       await createGroup({ kind: 'vacancy' }),
-      await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone' }),
+      await createGroup({ kind: 'project', byApplication: false, enrolls: 'everyone' }),
     ]
     for (const group of without) {
       // Not for an admin, who manages everything, nor for somebody with a row in it.
@@ -394,7 +394,7 @@ describe('rule 56: a team and a project have a channel, for whoever is in it or 
     expect(await listConversations(member)).toEqual({
       teams: [{ id: team.id, name: 'Asheville', kind: 'team', ...none }],
       projects: [
-        { id: quest.id, name: 'Calls', kind: 'project', ...none },
+        { id: calls.id, name: 'Calls', kind: 'project', ...none },
         { id: project.id, name: 'Movie night', kind: 'project', ...none },
       ],
       dms: [],
@@ -421,7 +421,7 @@ describe('rule 56: a team and a project have a channel, for whoever is in it or 
     expect(await texts(member, team.id)).toBeNull()
     expect(await sendMessage(member, team.id, 'Hidden from me')).toBeNull()
     expect(names(await channelsOf(member))).toEqual(['Calls'])
-    expect(await listWatched(member, team.id)).toEqual([personTopic(member.id), quest.id])
+    expect(await listWatched(member, team.id)).toEqual([personTopic(member.id), calls.id])
     expect(await sendMessage(lead, team.id, 'For those who manage it')).toBe('sent')
     expect(names(await channelsOf(lead))).toEqual(['Asheville'])
     expect(await texts(admin, team.id)).toEqual(['For those who manage it'])
@@ -569,19 +569,19 @@ describe('rule 56: a team and a project have a channel, for whoever is in it or 
   it('goes with its group', async () => {
     await sendMessage(member, team.id, 'In the team')
     await sendMessage(member, project.id, 'In its project')
-    await sendMessage(member, quest.id, 'In the quest')
+    await sendMessage(member, calls.id, 'In Calls')
     // A team takes its projects along (rule 11), and each its channel.
     expect(await removeGroup(admin, team.id)).toBe('local_group')
     expect(await prisma.conversation.count()).toBe(1)
     expect(await prisma.message.findMany({ select: { text: true } })).toEqual([
-      { text: 'In the quest' },
+      { text: 'In Calls' },
     ])
     expect(await getChannel(admin, team.id)).toBeNull()
   })
 
   it('tells whoever has the channel in their list or open that something changed, and nobody else', async () => {
     expect(await listWatched(member, null)).toEqual(
-      expect.arrayContaining([personTopic(member.id), team.id, project.id, quest.id]),
+      expect.arrayContaining([personTopic(member.id), team.id, project.id, calls.id]),
     )
     expect(await listWatched(member, null)).toHaveLength(4)
     // An admin has it in no list: open on their page, it is watched; one they may not open is not.
@@ -598,7 +598,7 @@ describe('rule 56: a team and a project have a channel, for whoever is in it or 
     expect(await sendMessage(member, team.id, 'Hello')).toBe('sent')
     expect(heard.sort()).toEqual(['admin', 'lead'])
     expect(changedSince([team.id], before)).toBe(true)
-    expect(changedSince([project.id, quest.id], before)).toBe(false)
+    expect(changedSince([project.id, calls.id], before)).toBe(false)
     // What is not sent changes nothing.
     await sendMessage(stranger, team.id, 'Let me in')
     await sendMessage(member, team.id, '')
@@ -1403,7 +1403,7 @@ describe('what deleting an account takes of messaging, and what history keeps (S
     }
     await prisma.manager.create({ data: { userId: gone.id, groupId: project.id } })
     await noteSwitch()
-    await joinOpen(gone, quest.slug)
+    await joinOpen(gone, calls.slug)
     const task = await prisma.task.create({
       data: { groupId: project.id, position: 1, title: 'Book the hall', done: true },
     })
@@ -1783,7 +1783,11 @@ describe('a task’s discussion (the prototype’s Spec 8; M 8)', () => {
     ])
     expect(await thread(member, project.id, channel.messages[0].id)).toEqual(['St. Mark’s'])
     // A task of another project, or none that is there: a plain message.
-    const elsewhere = await createGroup({ kind: 'collab', byApplication: false, slug: 'elsewhere' })
+    const elsewhere = await createGroup({
+      kind: 'project',
+      byApplication: false,
+      slug: 'elsewhere',
+    })
     const theirs = await prisma.task.create({
       data: { groupId: elsewhere.id, position: 1, title: 'Theirs' },
     })
@@ -1870,9 +1874,9 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
     // Whoever creates a project or a local group is its first member.
     const made = await createProject(stranger, {
       name: 'Flyers',
-      kind: 'collab',
       description: '',
       list: false,
+      byApplication: false,
       template: null,
       team: null,
     })
@@ -1892,14 +1896,14 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
       data: {
         token: 'a-link',
         label: 'Calls',
-        groupId: quest.id,
+        groupId: calls.id,
         lastDay: new Date('2099-01-01'),
         createdById: admin.id,
       },
     })
     const newcomer = await createPerson({ name: 'Newcomer', standing: 'signed_up' })
     expect(await enterByLink(newcomer, 'a-link')).not.toBeNull()
-    expect(await joined(quest.id)).toEqual(['Newcomer'])
+    expect(await joined(calls.id)).toEqual(['Newcomer'])
     // Whoever leaves and comes back joins again.
     await leave(stranger, team.slug, 'member')
     await joinOpen(stranger, team.slug)
@@ -1918,9 +1922,9 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
     const invited = await createPerson({ name: 'Invited', standing: 'invited' })
     await createMembership(invited.id, team.id, 'member')
     const vacancy = await createGroup({ kind: 'vacancy', slug: 'a-vacancy' })
-    const template = await createGroup({ kind: 'collab', template: true, slug: 'a-template' })
+    const template = await createGroup({ kind: 'project', template: true, slug: 'a-template' })
     const ended = await createGroup({
-      kind: 'collab',
+      kind: 'project',
       byApplication: false,
       slug: 'ended',
       ended: 'done',
@@ -1937,19 +1941,19 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
     ] as const) {
       await prisma.message.deleteMany()
       await prisma.membership.deleteMany({
-        where: { groupId: quest.id, userId: { not: member.id } },
+        where: { groupId: calls.id, userId: { not: member.id } },
       })
       vi.stubEnv('MESSAGING', position)
       vi.stubEnv('MESSAGING_FOR', 'named@example.com')
       await noteSwitch()
       for (const person of [admin, named, stranger]) {
-        await createMembership(person.id, quest.id, 'member')
+        await createMembership(person.id, calls.id, 'member')
         expect(
-          (await joined(quest.id)).includes(person.name),
+          (await joined(calls.id)).includes(person.name),
           `${person.name} at ${position}`,
         ).toBe(hasMessaging(person))
       }
-      expect(await joined(quest.id)).toEqual(expected)
+      expect(await joined(calls.id)).toEqual(expected)
     }
   })
 
@@ -2162,8 +2166,8 @@ describe('what deleting an account keeps of a thread (M 2.5, 6)', () => {
     await markRead(lead, answered.id, true)
     await markRead(member, answered.id, true)
     await noteSwitch()
-    await prisma.membership.deleteMany({ where: { userId: member.id, groupId: quest.id } })
-    await joinOpen(member, quest.slug)
+    await prisma.membership.deleteMany({ where: { userId: member.id, groupId: calls.id } })
+    await joinOpen(member, calls.slug)
     expect((await ownAccount(member))?.rows).toMatchObject({ messages: 3, hubLines: 1 })
     expect(await deleteOwnAccount(member)).toBe(true)
     const [first, second] = (await getChannel(lead, team.id))!.messages
@@ -2291,7 +2295,7 @@ describe('rule 58: a message is edited and deleted by its author alone, and reac
     expect(await prisma.message.count({ where: { conversation: { groupId: null } } })).toBe(0)
     // The hub's own lines are nobody's to delete.
     await noteSwitch()
-    await joinOpen(stranger, quest.slug)
+    await joinOpen(stranger, calls.slug)
     await prisma.user.update({ where: { id: stranger.id }, data: { standing: 'member' } })
     const line = await prisma.message.findFirst({ where: { line: { not: null } } })
     if (line) expect(await deleteMessage(admin, line.id)).toBe(false)
@@ -2367,7 +2371,7 @@ describe('rule 58: a message is edited and deleted by its author alone, and reac
     expect(await takeOutMessage(first)).toBeNull()
     expect(await takeOutMessage(crypto.randomUUID())).toBeNull()
     await noteSwitch()
-    await joinOpen(stranger, quest.slug)
+    await joinOpen(stranger, calls.slug)
     const line = await prisma.message.findFirst({ where: { line: { not: null } } })
     if (line) expect(await takeOutMessage(line.id)).toBeNull()
   })
@@ -2576,7 +2580,7 @@ describe('rule 60: a DM’s card says what it was begun from, as the server deci
         group: {
           id: project.id,
           name: 'Movie night',
-          kind: 'collab',
+          kind: 'project',
           slug: 'movie-night',
           template: false,
         },
@@ -2700,7 +2704,7 @@ describe('rule 61: what somebody is emailed of messaging is theirs to set (M 16 
         email: { mentions: 'soon', rest: 'never' },
       },
       {
-        of: { channel: quest.id },
+        of: { channel: calls.id },
         kind: 'project',
         name: 'Calls',
         email: { mentions: 'soon', rest: 'daily' },
@@ -2815,9 +2819,9 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
       asks: { id: creator.id, name: 'Creator' },
     })
     // A project with a lead asks its lead; one nobody started, its team's lead.
-    const led = await createGroup({ kind: 'collab', leadId: manager.id, creatorId: creator.id })
+    const led = await createGroup({ kind: 'project', leadId: manager.id, creatorId: creator.id })
     expect((await groupMessaging(stranger, led.id))?.asks?.id).toBe(manager.id)
-    const teams = await createGroup({ kind: 'collab', byApplication: false, teamId: team.id })
+    const teams = await createGroup({ kind: 'project', byApplication: false, teamId: team.id })
     expect((await groupMessaging(stranger, teams.id))?.asks?.id).toBe(lead.id)
     // A local circle, whose channel everyone in the hub reads (56), and a project of nobody's,
     // with nobody to ask.
@@ -2831,17 +2835,21 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
       writes: false,
       asks: null,
     })
-    const nobodys = await createGroup({ kind: 'collab', byApplication: false })
+    const nobodys = await createGroup({ kind: 'project', byApplication: false })
     expect(await groupMessaging(stranger, nobodys.id)).toEqual({
       opens: false,
       writes: false,
       asks: null,
     })
     // Nothing of what has no channel, nor of what the person may not see.
-    const template = await createGroup({ kind: 'collab', template: true, creatorId: creator.id })
+    const template = await createGroup({ kind: 'project', template: true, creatorId: creator.id })
     expect(await groupMessaging(stranger, template.id)).toBeNull()
-    expect(await groupMessaging(admin, quest.id)).toEqual({ opens: true, writes: true, asks: null })
-    const everyone = await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone' })
+    expect(await groupMessaging(admin, calls.id)).toEqual({ opens: true, writes: true, asks: null })
+    const everyone = await createGroup({
+      kind: 'project',
+      byApplication: false,
+      enrolls: 'everyone',
+    })
     expect(await groupMessaging(member, everyone.id)).toBeNull()
     await prisma.group.update({ where: { id: team.id }, data: { hidden: true } })
     expect(await groupMessaging(stranger, team.id)).toBeNull()
@@ -3015,29 +3023,25 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
     expect(await offered(admin)).toEqual({ people: [], team: [], project: [], profile: false })
   })
 
-  it('lists a quest’s members who are in the hub to whoever has messaging, and a collab’s as before (M 2.3)', async () => {
+  it('lists a project’s members who are in the hub to anybody who opens it, also without messaging (M 2.3)', async () => {
     const outside = await createPerson({ name: 'Outside', standing: 'invited' })
-    await createMembership(outside.id, quest.id, 'member')
-    await createMembership(lead.id, quest.id, 'member')
+    await createMembership(outside.id, calls.id, 'member')
+    await createMembership(lead.id, calls.id, 'member')
     const listed = async (person: Person, slug: string) =>
       (await getProject(person, slug))?.members?.map(({ name }) => name) ?? null
-    // Of the quest anybody joins, who is in it and in the hub, to anybody who opens it.
-    expect(await listed(stranger, quest.slug)).toEqual(['Lead', 'Member'])
-    // A collab lists its members, whoever is outside the hub too, as before.
+    // Of the project anybody joins, who is in it and in the hub, to anybody who opens it.
+    expect(await listed(stranger, calls.slug)).toEqual(['Lead', 'Member'])
+    // Every project alike since 2026-12-10, when quests and collabs became projects; before, a
+    // collab listed whoever was outside the hub too.
     await createMembership(outside.id, project.id, 'member')
-    expect(await listed(stranger, project.slug)).toEqual([
-      'Creator',
-      'Manager',
-      'Member',
-      'Outside',
-    ])
+    expect(await listed(stranger, project.slug)).toEqual(['Creator', 'Manager', 'Member'])
     // Get started, which everyone is in without a membership, lists nobody.
-    await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone', slug: 'start' })
+    await createGroup({ kind: 'project', byApplication: false, enrolls: 'everyone', slug: 'start' })
     expect(await listed(member, 'start')).toBeNull()
-    // Without messaging, a quest lists nobody, as before.
+    // Without messaging the same (since 2026-12-10; before, a calls listed nobody then).
     vi.stubEnv('MESSAGING', 'off')
-    expect(await listed(stranger, quest.slug)).toBeNull()
-    expect(await listed(stranger, project.slug)).toHaveLength(4)
+    expect(await listed(stranger, calls.slug)).toEqual(['Lead', 'Member'])
+    expect(await listed(stranger, project.slug)).toHaveLength(3)
   })
 
   it('lets an admin answer feedback in a DM where its writer has messaging (rule 18)', async () => {

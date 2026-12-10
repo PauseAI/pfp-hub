@@ -5,11 +5,10 @@ import { nameTooLong } from '@/lib/text'
 import { CARRIES } from './discord'
 import {
   countWaiting,
-  shownStep,
-  stepOrder,
-  stepState,
+  shownTask,
   taskOrder,
   taskPeopleOrder,
+  taskState,
   taskStepOrder,
 } from './groups'
 import { COPIED, copyOf, createAtFreeAddress, isCode, PLACE, type GroupPlace } from './manage'
@@ -20,7 +19,6 @@ import { byName, namesFor } from './profiles'
 import {
   canManage,
   FOR_EVERYONE,
-  hasMessaging,
   IN_HUB,
   inHub,
   isAdmin,
@@ -33,10 +31,10 @@ import {
 } from './rules'
 
 // Projects (the project ",create hub v2", Spec 12 and 14; P 14 to 16; rules 29 to 37 of
-// data/rules.ts): what the tab Projects lists, a project's page with its steps or tasks,
-// creating one, asking to list it, ending it, and a collab's tasks. Joining, applying and
-// leaving are data/memberships.ts, a step's done mark data/progress.ts, and what Manage
-// changes data/manage.ts.
+// data/rules.ts): what the tab Projects lists, a project's page with its tasks, creating one,
+// asking to list it, ending it, and its tasks for one or several people. Joining, applying and
+// leaving are data/memberships.ts, a member's done mark on a task for everyone
+// data/progress.ts, and what Manage changes data/manage.ts.
 
 const ONLY_PROJECTS = { kind: { in: [...PROJECTS] } } satisfies Prisma.GroupWhereInput
 
@@ -59,25 +57,22 @@ const cardFields = {
 } satisfies Prisma.GroupSelect
 
 // Rule 2: the person's own part in a project: their membership, their tasks that are not
-// done, their progress on its steps; and whether it waits to be listed (rule 34).
+// done, their progress on its tasks for everyone; and whether it waits to be listed (rule 34).
 const ownPart = (person: Person) =>
   ({
     memberships: { where: { userId: person.id }, select: { status: true } },
     requests: { where: { kind: 'listing', status: 'pending' }, select: { id: true } },
   }) satisfies Prisma.GroupSelect
 
-const ownTasks = (person: Person) =>
-  ({
-    where: { people: { some: { userId: person.id } }, done: false },
-    orderBy: taskOrder,
-    select: { title: true },
-  }) satisfies Prisma.Group$tasksArgs
+/** A task of the person's that is not done: one they have, of one or several people. */
+const ownOpen = (person: Person) =>
+  ({ people: { some: { userId: person.id } }, done: false }) satisfies Prisma.TaskWhereInput
 
 const ownProgress = (person: Person) =>
   ({
     where: { userId: person.id },
     select: { doneAt: true, report: true },
-  }) satisfies Prisma.Step$progressArgs
+  }) satisfies Prisma.Task$progressArgs
 
 /** The team a project is of, as its card and page name it. */
 type Team = { name: string; slug: string; kind: (typeof TEAMS)[number] }
@@ -87,22 +82,23 @@ export type ProjectCard = Omit<
   'leadId' | 'creatorId' | 'team' | 'managers'
 > & {
   team: Team | null
-  /** The person's own status in it: a member (of a quest nobody joins, whom it enrolls), or waiting. */
+  /** The person's own status in it: a member (of a project nobody joins, whom it enrolls), or waiting. */
   membership: Extract<MembershipStatus, 'member' | 'pending'> | null
   /** Its creator has asked to list it for everyone, and the request waits (rule 34). */
   listing: boolean
   /** The day of its next event (lib/days.ts); null for none. */
   nextEvent: string | null
-  /** Its steps in order, each with whether it is done for the person. */
-  steps: {
+  /** Its tasks for everyone in order, each with whether it is done for the person. */
+  forEveryone: {
     id: string
     title: string
+    everyone: true
     isEvent: boolean
     past: boolean
     done: boolean
     optional: boolean
   }[]
-  /** The first of the person's own tasks in it that is not done. */
+  /** The first of the person's own tasks in it that is not done, of one or several people. */
   task: string | null
   /** One of the person's own: they are in it, wait on it, created or lead it, or have a task in it. */
   mine: boolean
@@ -131,7 +127,7 @@ export async function listProjects(person: Person): Promise<ProjectLists> {
     { memberships: { some: { userId: person.id, status: { in: ['pending', 'member'] } } } },
     { creatorId: person.id },
     { leadId: person.id },
-    { tasks: { some: { people: { some: { userId: person.id } }, done: false } } },
+    { tasks: { some: ownOpen(person) } },
     FOR_EVERYONE,
   ]
   const cards = await cardsOf(person, { OR: [{ listed: true }, ...own] })
@@ -173,10 +169,10 @@ async function cardsOf(person: Person, where: Prisma.GroupWhereInput): Promise<P
       ...cardFields,
       ...ownPart(person),
       team: { select: { name: true, slug: true, kind: true, leadId: true } },
-      tasks: ownTasks(person),
-      steps: {
-        orderBy: stepOrder,
-        select: { id: true, title: true, ...stepState, progress: ownProgress(person) },
+      tasks: {
+        where: { OR: [{ everyone: true }, ownOpen(person)] },
+        orderBy: taskOrder,
+        select: { id: true, title: true, ...taskState, progress: ownProgress(person) },
       },
     },
   })
@@ -185,11 +181,14 @@ async function cardsOf(person: Person, where: Prisma.GroupWhereInput): Promise<P
   )
   const today = hubToday()
   return rows.map((row): ProjectCard => {
-    const { memberships, requests, tasks, steps, leadId, creatorId, team, ...rest } = row
+    const { memberships, requests, tasks, leadId, creatorId, team, ...rest } = row
     const { managers: _managers, ...card } = rest
     const status = statusIn(row, memberships)
     const membership = status === 'rejected' ? null : status
-    const shown = steps.map((step) => shownStep(step, person, today))
+    const shown = tasks.flatMap((task) =>
+      task.everyone ? [{ ...shownTask(task, person, today), everyone: true as const }] : [],
+    )
+    const own = tasks.filter((task) => !task.everyone)
     const leads = leadId === person.id || creatorId === person.id
     return {
       ...card,
@@ -197,16 +196,17 @@ async function cardsOf(person: Person, where: Prisma.GroupWhereInput): Promise<P
       membership,
       listing: requests.length > 0,
       nextEvent: nextEventOf(shown, today),
-      steps: shown.map(({ id, title, isEvent, past, done, optional }) => ({
+      forEveryone: shown.map(({ id, title, everyone, isEvent, past, done, optional }) => ({
         id,
         title,
+        everyone,
         isEvent,
         past,
         done,
         optional,
       })),
-      task: tasks[0]?.title ?? null,
-      mine: membership !== null || leads || tasks.length > 0,
+      task: own[0]?.title ?? null,
+      mine: membership !== null || leads || own.length > 0,
       waiting: canManage(person, row) ? (waiting.get(row.id) ?? 0) : null,
     }
   })
@@ -240,14 +240,12 @@ const pageFields = (person: Person) =>
         memberships: { where: { userId: person.id, status: 'member' }, select: { id: true } },
       },
     },
-    steps: { orderBy: stepOrder, include: { progress: ownProgress(person) } },
     tasks: {
       orderBy: taskOrder,
       select: {
         id: true,
         title: true,
         body: true,
-        done: true,
         result: true,
         due: true,
         steps: { orderBy: taskStepOrder, select: { id: true, title: true, done: true } },
@@ -256,30 +254,37 @@ const pageFields = (person: Person) =>
           orderBy: taskPeopleOrder,
           select: { user: { select: { id: true, name: true } } },
         },
+        ...taskState,
+        minutes: true,
+        actionUrl: true,
+        actionLabel: true,
+        reportQuestion: true,
+        progress: ownProgress(person),
       },
     },
   }) satisfies Prisma.GroupSelect
 
 type PageRow = Prisma.GroupGetPayload<{ select: ReturnType<typeof pageFields> }>
-type StepRow = Prisma.StepGetPayload<object>
 
-export type ProjectStep = Omit<StepRow, 'groupId' | 'position' | 'day'> & {
-  day: string | null
-  /** An event whose day is today or ahead: one can still RSVP. */
-  upcoming: boolean
-  past: boolean
-  done: boolean
-  /** The step that connects Discord, which Get started counts as done without (Spec 14.2). */
-  optional: boolean
-  /** What the person answered to its report question, once they have (rule 37). */
-  report: string | null
-}
-
+/**
+ * A project's task as its pages show it (Spec 14.1, 14.2; P 15): for one person, several, or,
+ * since 2026-12-10, for everyone (`everyone`; the vault's item "consider revamping projects so
+ * it's not project level quest vs collab but task level"), which took in what a quest's step
+ * had. Of a task for everyone, nobody's, no field of a task for people counts (`people`,
+ * `several`, `due`, `steps`, `result`), and of any other no field of a task for everyone
+ * (`minutes` to `report`): what is stored of them stays out of sight.
+ */
 export type ProjectTask = {
   id: string
   title: string
   /** The how-to, on the task's own page. */
   body: string
+  /** Everyone does it: nobody claims it, and each member marks it done for themselves (rule 8). */
+  everyone: boolean
+  /**
+   * Of a task for everyone, whether the person has done it (rule 37); of any other, whether it
+   * is done, for all its people.
+   */
   done: boolean
   /**
    * Where its result is, as whoever marked it done wrote it (markdown; empty: nothing
@@ -308,6 +313,24 @@ export type ProjectTask = {
    * template, and it is not done, not theirs, and has nobody yet, or several people can claim it.
    */
   claims: boolean
+  // Of a task for everyone (until 2026-12-10 a quest's step's; Spec 14.2):
+  minutes: number | null
+  /** The link of its button: of a task of Get started, and an event's, which is its RSVP. */
+  actionUrl: string | null
+  actionLabel: string
+  /** Its action is "Connect Discord", which marks it done (rule 37): a task of Get started. */
+  connectsDiscord: boolean
+  isEvent: boolean
+  day: string | null
+  /** An event whose day is today or ahead: one can still RSVP. */
+  upcoming: boolean
+  past: boolean
+  /** The task that connects Discord, which Get started counts as done without (Spec 14.2). */
+  optional: boolean
+  recordingUrl: string | null
+  reportQuestion: string
+  /** What the person answered to its report question, once they have (rule 37). */
+  report: string | null
 }
 
 /** How a member manages a project, as its members say it (`ProjectPage['members']`). */
@@ -316,15 +339,12 @@ export type Manages = 'lead' | 'manager' | null
 /** Where those who manage a project stand among its members: its lead, then its managers. */
 const MANAGES_FIRST = { lead: 0, manager: 1, none: 2 } as const
 
-export type ProjectPage = Omit<ProjectCard, 'steps'> &
+export type ProjectPage = Omit<ProjectCard, 'forEveryone'> &
   Pick<PageRow, 'expectations' | 'questions' | 'resources' | 'creator' | 'lead'> & {
-    steps: ProjectStep[]
     tasks: ProjectTask[]
     /**
-     * Its members, by name (rule 31): a collab's, and a quest's who are in the hub for whoever
-     * has messaging (rule 62; the vault's project ",implement messaging in the hub", Spec 2.3);
-     * null for any other quest, whose members go through it alone, for a quest nobody joins,
-     * which has no members, and for a template, which nobody is in (rule 30). `messaging`:
+     * Its members who are in the hub, by name (rule 31); null for a project nobody joins, which
+     * has no members, and for a template, which nobody is in (rule 30). `messaging`:
      * "Message" stands beside them (rule 62). `manages`: they manage it (rule 29), as the lead
      * an admin named for it (`lead`) or else as its creator, its team's lead or a manager
      * (`manager`); an admin, who manages every project, only as one of those. Those who manage
@@ -377,7 +397,7 @@ export async function getProject(person: Person, slug: string): Promise<ProjectP
 }
 
 async function pageOf(person: Person, row: PageRow): Promise<ProjectPage> {
-  const { memberships, requests, steps, tasks, team, managers, ...rest } = row
+  const { memberships, requests, tasks, team, managers, ...rest } = row
   const { leadId, creatorId, teamId: _teamId, template, instructions, ...page } = rest
   // Rule 29: who manages it, besides admins, as its members say it.
   const managing = new Set([creatorId, team?.leadId, ...managers.map(({ userId }) => userId)])
@@ -396,30 +416,71 @@ async function pageOf(person: Person, row: PageRow): Promise<ProjectPage> {
   const isMember = membership === 'member'
   const manages = canManage(person, row)
   const today = hubToday()
-  const shown = steps.map(({ groupId: _group, position: _position, ...row }) => {
-    const step = shownStep(row, person, today)
-    const upcoming = step.isEvent && step.day !== null && step.day >= today
-    return { ...step, upcoming, report: row.progress[0]?.report ?? null }
-  })
-  const isMine = (task: { people: { user: { id: string } }[] }) =>
-    !template && task.people.some(({ user }) => user.id === person.id)
+  const isMine = (task: { everyone: boolean; people: { user: { id: string } }[] }) =>
+    !template && !task.everyone && task.people.some(({ user }) => user.id === person.id)
   const own = tasks.filter((task) => isMine(task) && !task.done)
+  const shown = tasks.map((task) => ({
+    ...shownTask(task, person, today),
+    report: task.progress[0]?.report ?? null,
+  }))
+  type Shown = (typeof shown)[number]
+  // What does not count of a task for everyone, and of a task for people (`ProjectTask`).
+  const NOT_FOR_PEOPLE = {
+    minutes: null,
+    actionUrl: null,
+    actionLabel: '',
+    connectsDiscord: false,
+    isEvent: false,
+    day: null,
+    upcoming: false,
+    past: false,
+    optional: false,
+    recordingUrl: null,
+    reportQuestion: '',
+    report: null,
+  }
+  const forEveryone = ({ people: _people, several: _several, steps: _steps, ...task }: Shown) => ({
+    ...task,
+    upcoming: task.isEvent && task.day !== null && task.day >= today,
+    people: [],
+    several: false,
+    result: null,
+    due: null,
+    steps: [],
+    mine: false,
+    claims: false,
+  })
+  const forPeople = ({ result, due, people, several, ...task }: Shown): ProjectTask => ({
+    ...task,
+    ...NOT_FOR_PEOPLE,
+    people: people.map(({ user }) => ({
+      id: user.id,
+      name: named(user),
+      you: user.id === person.id,
+    })),
+    several,
+    result: isMember || manages ? result : null,
+    due: dayOfDate(due),
+    mine: isMine({ everyone: false, people }),
+    claims:
+      isMember &&
+      !row.ended &&
+      !template &&
+      !task.done &&
+      !isMine({ everyone: false, people }) &&
+      (several || people.length === 0),
+  })
   const joined = row.enrolls === null && isMember
   const inTeam = team !== null && team.memberships.length > 0
   const takes = row.enrolls === null && !row.ended && !template && !isMember
   const stands = !row.listed && team === null && row.enrolls === null && !template && !row.ended
-  // A quest's members who are in the hub, for whoever has messaging (M 2.3, 34): what people
-  // outside the hub show stays as it was.
-  const lists =
-    !template && (row.kind === 'collab' || (row.enrolls === null && hasMessaging(person)))
+  // Its members who are in the hub (since 2026-12-10; before, a collab's, also those outside
+  // the hub, and a quest's who were in it for whoever had messaging: M 2.3, 34).
+  const lists = !template && row.enrolls === null
   const named = await namesFor(person)
   const members = lists
     ? await prisma.membership.findMany({
-        where: {
-          groupId: row.id,
-          status: 'member',
-          ...(row.kind === 'collab' ? {} : { user: IN_HUB }),
-        },
+        where: { groupId: row.id, status: 'member', user: IN_HUB },
         select: {
           user: { select: { id: true, name: true, standing: true, isAdmin: true, email: true } },
         },
@@ -442,27 +503,11 @@ async function pageOf(person: Person, row: PageRow): Promise<ProjectPage> {
     team: team && { name: team.name, slug: team.slug, kind: team.kind as Team['kind'] },
     membership,
     listing: requests.length > 0,
-    nextEvent: nextEventOf(shown, today),
-    steps: shown,
-    tasks: tasks.map(({ result, due, people, several, ...task }) => ({
-      ...task,
-      people: people.map(({ user }) => ({
-        id: user.id,
-        name: named(user),
-        you: user.id === person.id,
-      })),
-      several,
-      result: isMember || manages ? result : null,
-      due: dayOfDate(due),
-      mine: isMine({ people }),
-      claims:
-        isMember &&
-        !row.ended &&
-        !template &&
-        !task.done &&
-        !isMine({ people }) &&
-        (several || people.length === 0),
-    })),
+    nextEvent: nextEventOf(
+      shown.filter((task) => task.everyone),
+      today,
+    ),
+    tasks: shown.map((task) => (task.everyone ? forEveryone(task) : forPeople(task))),
     task: own[0]?.title ?? null,
     mine: membership !== null || leadId === person.id || creatorId === person.id || own.length > 0,
     waiting: manages ? ((await countWaiting([row.id])).get(row.id) ?? 0) : null,
@@ -504,8 +549,7 @@ export type Template = {
   template: true
   description: string
   resources: string
-  /** What it brings along: the titles of its steps, or of its tasks. */
-  steps: string[]
+  /** What it brings along: the titles of its tasks. */
   tasks: string[]
   /** The line on what it is a template for, which a copy does not get. */
   templateLine: string
@@ -535,7 +579,6 @@ export async function listTemplates(person: Person): Promise<Template[]> {
       templateLine: true,
       hidden: true,
       team: { select: { leadId: true, hidden: true } },
-      steps: { orderBy: stepOrder, select: { title: true } },
       tasks: { orderBy: taskOrder, select: { title: true } },
     },
   })
@@ -546,7 +589,6 @@ export async function listTemplates(person: Person): Promise<Template[]> {
     template: true,
     description: row.description,
     resources: row.resources,
-    steps: row.steps.map(({ title }) => title),
     tasks: row.tasks.map(({ title }) => title),
     templateLine: row.templateLine,
     hidden: row.hidden || row.team?.hidden === true,
@@ -555,17 +597,17 @@ export async function listTemplates(person: Person): Promise<Template[]> {
 }
 
 /**
- * Rules 5 and 7: the quests nobody joins, for admins: Get started, which everyone in the hub
+ * Rules 5 and 7: the projects nobody joins, for admins: Get started, which everyone in the hub
  * is in, and which "Advanced" leads to the Manage of. Null for anybody else.
  */
 export async function listEnrolling(person: Person) {
   if (!isAdmin(person)) return null
-  const quests = await prisma.group.findMany({
+  const projects = await prisma.group.findMany({
     where: { ...ONLY_PROJECTS, enrolls: { not: null } },
     orderBy: [{ enrolls: 'asc' }, { name: 'asc' }],
     select: { slug: true, name: true, enrolls: true },
   })
-  return quests.flatMap(({ enrolls, ...quest }) => (enrolls ? [{ ...quest, enrolls }] : []))
+  return projects.flatMap(({ enrolls, ...project }) => (enrolls ? [{ ...project, enrolls }] : []))
 }
 
 /** Rule 67: a template that admins may pick for new local communities, as Advanced lists it. */
@@ -627,10 +669,15 @@ export async function pickCircleTemplates(
 
 export type NewProject = {
   name: string
-  kind: (typeof PROJECTS)[number]
   description: string
   /** Ask to list it for everyone (rule 34): not for a team's project. */
   list: boolean
+  /**
+   * Listed, it is joined by application, else with one click (rule 63; since 2026-12-10, the
+   * vault's item "consider revamping projects so it's not project level quest vs collab but
+   * task level", Spec 5): asked with the listing, and nothing without it.
+   */
+  byApplication: boolean
   /** The address of the template it is created from, of the team it is a project of. */
   template: string | null
   team: string | null
@@ -662,10 +709,10 @@ export async function listOwnTeams(person: Person): Promise<{ slug: string; name
  * Rule 33: the person creates a project, with what its form held (the caller has checked the
  * values: lib/projects.ts): they are its creator and a member, and it is unlisted, and so
  * joined with one click, as a team's project is (rule 63; since 2026-11-30). From a
- * template that shows to them it takes the kind, the time, the resources and the steps or
- * tasks, a task with its steps, none ticked, and no due date (since 2026-11-28); as a team's
- * project it is created by a member of that team. With `list`, the request to list it waits
- * (rule 34). It is never a template, from a template neither: admins alone make one (rule 47:
+ * template that shows to them it takes the time, the resources and the tasks, a task with its
+ * steps, none ticked, and no due date (since 2026-11-28); as a team's project it is created by
+ * a member of that team. With `list`, the request to list it waits (rule 34), with how it is
+ * joined once listed (`byApplication`). It is never a template, from a template neither: admins alone make one (rule 47:
  * `createTemplate`, and Template in Manage). One of the same name by the same person within
  * the last minute is the same form sent twice: that one is returned. Null, creating nothing,
  * for whoever is not in the hub, for a name longer than a name may be (`NAME_MAX` of
@@ -698,12 +745,11 @@ export async function createProject(
   const { name } = project
   const twin = await twinOf(person, name, false)
   if (twin) return twin
-  const kind = template?.kind ?? project.kind
-  return createAtFreeAddress(kind, name, (slug) =>
+  return createAtFreeAddress('project', name, (slug) =>
     prisma.group.create({
       data: {
         ...(template ? copyOf(template) : {}),
-        kind,
+        kind: 'project',
         name,
         slug,
         description: project.description,
@@ -711,7 +757,15 @@ export async function createProject(
         teamId: team?.id,
         memberships: { create: { userId: person.id, status: 'member' } },
         requests:
-          project.list && !team ? { create: { kind: 'listing', senderId: person.id } } : undefined,
+          project.list && !team
+            ? {
+                create: {
+                  kind: 'listing',
+                  senderId: person.id,
+                  byApplication: project.byApplication,
+                },
+              }
+            : undefined,
       },
       select: { ...PLACE, id: true },
     }),
@@ -828,7 +882,6 @@ export async function setProjectEmails(person: Person, on: boolean): Promise<boo
  */
 export type NewTemplate = {
   name: string
-  kind: (typeof PROJECTS)[number]
   description: string
   /** The line on what it is a template for, on its card in Resources. */
   templateLine: string
@@ -848,13 +901,13 @@ export async function createTemplate(
   template: NewTemplate,
 ): Promise<(GroupPlace & { id: string }) | null> {
   if (!isAdmin(person) || nameTooLong(template.name)) return null
-  const { name, kind } = template
+  const { name } = template
   const twin = await twinOf(person, name, true)
   if (twin) return twin
-  return createAtFreeAddress(kind, name, (slug) =>
+  return createAtFreeAddress('project', name, (slug) =>
     prisma.group.create({
       data: {
-        kind,
+        kind: 'project',
         name,
         slug,
         description: template.description,
@@ -913,7 +966,7 @@ export async function requestListing(person: Person, slug: string): Promise<bool
 /**
  * Rule 35: whoever manages a project ends it, as done or cancelled: it is a past project from
  * then on, takes nobody, and keeps all it has; a request to list it that waits goes. Returns
- * the project; null, changing nothing, for anybody else, for a quest nobody joins, a template,
+ * the project; null, changing nothing, for anybody else, for a project nobody joins, a template,
  * and one that has ended.
  */
 export async function endProject(
@@ -986,11 +1039,12 @@ async function placeOfTask(taskId: string): Promise<TaskPlace | null> {
 const TASKS_CHANGE = { ended: null, template: false } satisfies Prisma.GroupWhereInput
 
 /**
- * Rule 36: a member of a collab claims a task that has nobody yet, or any that several people
+ * Rule 36: a member of a project claims a task that has nobody yet, or any that several people
  * can claim: they are one of its people, after those who got it before them, which the hub's
  * line in its thread tells those (messaging's `noteTask`). Returns where the task is; null,
  * changing nothing, for whoever is no member, for a task that is theirs, that is somebody else's
- * alone or that is done, and in a project that has ended or is a template.
+ * alone, that is done or that is for everyone, which nobody claims (rule 8), and in a project
+ * that has ended or is a template.
  */
 export async function takeTask(person: Person, taskId: string): Promise<TaskPlace | null> {
   if (!inHub(person)) return null
@@ -1001,6 +1055,7 @@ export async function takeTask(person: Person, taskId: string): Promise<TaskPlac
       const task = await tx.task.findFirst({
         where: {
           id: taskId,
+          everyone: false,
           done: false,
           people: { none: { userId: person.id } },
           group: {
@@ -1049,8 +1104,9 @@ export async function giveTaskBack(person: Person, taskId: string): Promise<Task
  * for when they mark it done again; both while they are in its project: whoever left keeps
  * what they did (rule 38) and changes it no more, or a task that is not done again would be
  * somebody's outside the project. Returns where the task is; null, changing nothing, for a
- * task that is not the person's, for whoever is no member of its project, in a project that
- * has ended or is a template, and for "done" without a result.
+ * task that is not the person's (a task for everyone is nobody's: data/progress.ts), for
+ * whoever is no member of its project, in a project that has ended or is a template, and for
+ * "done" without a result.
  */
 export async function setTaskDone(
   person: Person,
@@ -1061,6 +1117,7 @@ export async function setTaskDone(
   if (!inHub(person) || (done && !result)) return null
   const where = {
     id: taskId,
+    everyone: false,
     people: { some: { userId: person.id } },
     group: {
       ...TASKS_CHANGE,
@@ -1081,8 +1138,9 @@ export async function setTaskDone(
  * Rules 36 and 45: a step of a task is ticked, or unticked again (`done`), by whoever has the
  * task while they are in its project, and by whoever manages the project (the vault's project
  * ",get protest project template live on the hub", Spec 17). Ticking marks nothing done.
- * Returns where the task is; null, changing nothing, for anybody else, and in a project that
- * has ended or is a template, whose steps nobody ticks (rule 30).
+ * Returns where the task is; null, changing nothing, for anybody else, of a task for
+ * everyone, whose steps show nowhere, and in a project that has ended or is a template, whose
+ * steps nobody ticks (rule 30).
  */
 export async function tickTaskStep(
   person: Person,
@@ -1095,6 +1153,7 @@ export async function tickTaskStep(
   const where = {
     id: stepId,
     task: {
+      everyone: false,
       OR: [
         {
           people: { some: { userId: person.id } },

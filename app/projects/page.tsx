@@ -38,7 +38,7 @@ import { requireInHub } from '@/lib/session'
 // them; "Create a project". The local team near you is on Teams, at its top. An admin has
 // four tools beside the title: every application and request that waits, with their number,
 // what came in through the feedback button, with the number of what is open, every
-// announcement (`/announcements`), and "Advanced": the direct links and the quests nobody joins
+// announcement (`/announcements`), and "Advanced": the direct links and the project nobody joins
 // (since 2026-12-04, the vault's task "make Advanced replace Add to the hub, with Announcements
 // on Projects"; before, "Add to the hub", which had the announcements too); and at the foot
 // "Past projects", every one of them.

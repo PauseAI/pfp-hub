@@ -281,7 +281,7 @@ async function seedAnnouncements(people: Record<PersonKey, string>) {
       type: 'image/jpeg',
     },
   })
-  const talk = PROJECTS.find(({ slug }) => slug === 'talk-to-friends')?.steps?.[0]?.workshop
+  const talk = PROJECTS.find(({ slug }) => slug === 'talk-to-friends')?.tasks?.[0]?.workshop
   if (!talk) throw new Error('Talk to friends has no workshop to announce')
   const done = (...keys: PersonKey[]) => ({
     create: keys.map((key) => ({ userId: people[key] })),
@@ -439,14 +439,14 @@ export async function seed(): Promise<void> {
 
   const projects: Record<string, string> = {}
   for (const project of PROJECTS) {
-    const { steps = [], tasks = [], members = [], applied = [], questions = [] } = project
+    const { tasks = [], members = [], applied = [], questions = [] } = project
     // A listed project of no team carries a Discord role and channel, as each from before
     // 2026-12-01 does (lib/kinds.ts).
     const carries = project.listed && !project.team && !project.enrolls
     const reviewer = people[(project.lead ?? project.creator) as PersonKey] ?? admin
     const created = await prisma.group.create({
       data: {
-        kind: project.kind,
+        kind: 'project',
         name: project.name,
         slug: project.slug,
         byApplication: project.byApplication ?? false,
@@ -470,26 +470,20 @@ export async function seed(): Promise<void> {
         teamEmailed: Boolean(project.team),
         discordChannelId: carries ? discordId(1) : null,
         discordRoleId: carries ? discordId(3) : null,
-        steps: {
-          create: steps.map((step, index) => ({
-            position: index + 1,
-            title: step.title,
-            minutes: step.minutes,
-            body: step.body,
-            actionUrl: step.action?.url ?? step.workshop?.rsvp,
-            actionLabel: step.action?.label,
-            connectsDiscord: step.action?.discord ?? false,
-            isEvent: step.workshop !== undefined,
-            day: step.workshop && day(step.workshop.inDays),
-            recordingUrl: step.workshop?.recording,
-            reportQuestion: step.report,
-          })),
-        },
         tasks: {
           create: tasks.map((task, index) => ({
             position: index + 1,
             title: task.title,
             body: task.body,
+            everyone: task.everyone ?? false,
+            minutes: task.minutes,
+            actionUrl: task.action?.url ?? task.workshop?.rsvp,
+            actionLabel: task.action?.label,
+            connectsDiscord: task.action?.discord ?? false,
+            isEvent: task.workshop !== undefined,
+            day: task.workshop && day(task.workshop.inDays),
+            recordingUrl: task.workshop?.recording,
+            reportQuestion: task.report,
             people: {
               // In the order they got it, a second apart (`taskPeopleOrder`).
               create: [task.who ?? []].flat().map((key, place, all) => ({
@@ -533,7 +527,7 @@ export async function seed(): Promise<void> {
       },
       select: {
         id: true,
-        steps: { orderBy: { position: 'asc' }, select: { id: true, reportQuestion: true } },
+        tasks: { orderBy: { position: 'asc' }, select: { id: true, reportQuestion: true } },
       },
     })
     projects[project.slug] = created.id
@@ -541,12 +535,12 @@ export async function seed(): Promise<void> {
       data: (project.managers ?? []).map((key) => ({ userId: people[key], groupId: created.id })),
     })
     for (const [key, done] of Object.entries(project.done ?? {}) as [PersonKey, number[]][]) {
-      await prisma.stepProgress.createMany({
+      await prisma.taskProgress.createMany({
         data: done.map((index) => {
-          const step = created.steps[index]
-          // A step that asks for a report is done by sending one.
-          const report = step.reportQuestion ? (project.reports?.[key] ?? null) : null
-          return { userId: people[key], stepId: step.id, report }
+          const task = created.tasks[index]
+          // A task that asks for a report is done by sending one.
+          const report = task.reportQuestion ? (project.reports?.[key] ?? null) : null
+          return { userId: people[key], taskId: task.id, report }
         }),
       })
     }
@@ -832,11 +826,12 @@ export async function seed(): Promise<void> {
       // To become a member, after the trial month: one waits, one was accepted.
       { kind: 'member', ...mine('emily'), createdAt: ago(2) },
       { kind: 'member', ...mine('curtis'), ...accepted(44) },
-      // To list a project for everyone.
+      // To list a project for everyone, joined by application once it is (rule 63).
       {
         kind: 'listing',
         groupId: projects['a-talk-for-churches-and-civic-clubs'],
         senderId: people.laura,
+        byApplication: true,
         createdAt: ago(3),
       },
       // A community's application to become a local group, naming who would lead.

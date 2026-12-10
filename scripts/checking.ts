@@ -76,9 +76,9 @@ export async function makeAccounts(typed: string[]) {
   }
   const project = await createProject(people[0], {
     name: `${NAME} project`,
-    kind: 'collab',
     description: 'For a check of the hub. Nobody else is in it.',
     list: false,
+    byApplication: false,
     template: null,
     team: null,
   })

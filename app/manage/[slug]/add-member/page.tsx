@@ -21,7 +21,7 @@ import { addToGroup } from '../actions'
 // (since 2026-11-29), and comes back here with the same name, saying whom it added, or, for
 // whoever is no admin and added 50 people in 24 hours, that it added nobody (`ADDS_PER_DAY`,
 // since 2026-12-04); of a team's project, where it finds nobody, it names the team. Not for a hidden one, which whoever was
-// added could not open (rule 14), nor for what takes nobody: a quest nobody joins, a template,
+// added could not open (rule 14), nor for what takes nobody: a project nobody joins, a template,
 // a project that has ended.
 export default async function AddMemberPage({
   params,

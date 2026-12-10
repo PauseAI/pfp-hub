@@ -35,7 +35,7 @@ import {
 // data/manage.ts makes no template of a project that somebody is in, rule 47, where that
 // morning it ended every membership). After each the actions bring the person's Discord roles up
 // to date (lib/discord.ts). It also ends with the person (data/deletion.ts), whose Discord
-// roles are taken away before. A quest nobody joins has no
+// roles are taken away before. A project nobody joins has no
 // memberships: whom it enrolls is in it (rule 7); an accepted vacancy makes nobody a member of
 // anything and has no channel. With a membership end the person's open tasks, and with a
 // team's the roles they hold in it (rule 53) and what they are in of the team's projects (rule
@@ -115,7 +115,7 @@ export async function listOwnMemberships(person: Person) {
 /**
  * Rule 3: who is a member of a group, by name; null unless the person is one or manages it.
  * A project anybody joins, which everyone joins alone, and a vacancy, whose accepted
- * applicants are no members, show theirs to those who manage them only. A quest nobody joins
+ * applicants are no members, show theirs to those who manage them only. A project nobody joins
  * has no list (rule 7).
  */
 export async function listMembers(person: Person, groupId: string) {
@@ -165,7 +165,7 @@ export async function makeTeamMember(
 /**
  * Rule 51: what people are added to: a team (a local group, a local circle, a national team)
  * or a project (since 2026-12-04) that is not hidden, nor a hidden team's project, and takes
- * people: not a quest nobody joins (`LEAVABLE`), a template or a project that has ended.
+ * people: not a project nobody joins (`LEAVABLE`), a template or a project that has ended.
  */
 const ADDS_TO = {
   ...LEAVABLE,
@@ -450,7 +450,7 @@ export async function listLeadApplications(person: Person) {
  * Rule 7: joins what anybody joins, at once: a project that is not joined by application,
  * until it has ended, and a local group or circle; a team's project only from
  * within the team (rule 32). Returns the group. Anything else is joined by an application
- * that its lead accepts, or not at all (a quest nobody joins, a template): for anything else
+ * that its lead accepts, or not at all (a project nobody joins, a template): for anything else
  * this returns null and changes nothing, as it does for a hidden one (rule 14).
  */
 export async function joinOpen(
@@ -573,7 +573,7 @@ export type Application = {
  * Rule 12: the person applies to what is joined by application (a project, a national team, a
  * vacancy), with the one text or with their answers to its questions (the caller has read
  * them: lib/applications.ts). One who was rejected applies again, in the same row. Null,
- * changing nothing, for what anybody joins (a local group among it), a quest nobody joins, a
+ * changing nothing, for what anybody joins (a local group among it), a project nobody joins, a
  * group the person leads, is in or waits on, a hidden one, a template, a project that has
  * ended, a team's project for whoever is not in the team (rule 32), or one that does not exist.
  */

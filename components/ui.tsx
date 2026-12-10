@@ -311,7 +311,7 @@ export function DoneLine({
   )
 }
 
-/** In a word what a thing is, as a small outlined stamp: Quest or Collab, a team's kind. */
+/** In a word what a thing is, as a small outlined stamp: a team's kind. */
 export function Stamp({ tone = 'red', children }: { tone?: 'red' | 'blue'; children: ReactNode }) {
   return (
     <span
@@ -362,7 +362,7 @@ export function Card({
       className={`panel relative flex flex-col transition-shadow has-[h3_a:hover]:border-line-strong has-[h3_a:hover]:shadow-lg ${small ? 'gap-1.5 px-4 py-3.5' : 'gap-2 p-5'}`}
       data-testid={testId}
     >
-      {(kind || badge) && (
+      {(kind || status || badge) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {status ? (
             <span className="flex flex-wrap items-center gap-2">
@@ -537,7 +537,7 @@ export function HiddenBadge({ hidden }: { hidden: boolean }) {
 }
 
 /**
- * What admins find in no list of Projects, in ink: the quests nobody joins on "Advanced".
+ * What admins find in no list of Projects, in ink: the project nobody joins on "Advanced".
  * Each row is a `ManageRow`.
  */
 export function ManageRows({ children }: { children: ReactNode }) {

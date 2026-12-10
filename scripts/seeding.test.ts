@@ -71,9 +71,9 @@ describe('the seed', () => {
     expect(daysIn(active.acceptedAt)).toBeGreaterThan(14)
     expect(daysIn(active.acceptedAt)).toBeLessThan(30)
     expect(active.createdGroups.map((group) => group.kind).sort()).toEqual([
-      'collab',
-      'collab',
       'local_community',
+      'project',
+      'project',
     ])
     const inTeam = (slug: string) => active.memberships.find((one) => one.group.slug === slug)
     expect(inTeam('comms')).toMatchObject({ status: 'member', trial: true })
@@ -142,12 +142,12 @@ describe('the seed', () => {
     expect(waitingOn(groupLead.ledGroups)).toBe(0)
     // A project of his has ended: it stands below his projects (Spec 21.2).
     expect(groupLead.createdGroups).toContainEqual(
-      expect.objectContaining({ kind: 'collab', ended: 'done' }),
+      expect.objectContaining({ kind: 'project', ended: 'done' }),
     )
     // A project's creator with applications waiting, who also created a community that has
     // applied to become a local group.
     const creator = await person('mei')
-    const project = creator.createdGroups.find((group) => group.kind === 'collab')
+    const project = creator.createdGroups.find((group) => group.kind === 'project')
     expect(project).toMatchObject({ byApplication: true, listed: true })
     expect(project?.memberships).toHaveLength(2)
     const community = creator.createdGroups.find((group) => group.kind === 'local_community')
@@ -222,15 +222,14 @@ describe('the seed', () => {
     expect(open[0].groupId).not.toBeNull()
   })
 
-  it('has every kind of group, the quest nobody joins, and what is not in any list', async () => {
+  it('has every kind of group, the project nobody joins, and what is not in any list', async () => {
     await seed()
     const kinds = await prisma.group.groupBy({ by: ['kind'], _count: true })
     expect(kinds.map((one) => one.kind).sort()).toEqual([
-      'collab',
       'local_community',
       'local_group',
       'national_team',
-      'quest',
+      'project',
       'vacancy',
     ])
     expect(await prisma.group.count({ where: { enrolls: 'everyone' } })).toBe(1)
@@ -246,7 +245,7 @@ describe('the seed', () => {
     // Tasks with their how-tos, the templates' among them (Spec 14.1, 14.4).
     expect(
       await prisma.task.count({ where: { body: { not: '' }, group: { template: true } } }),
-    ).toBe(11)
+    ).toBe(14)
     expect(await prisma.task.count({ where: { body: { not: '' } } })).toBeGreaterThan(15)
     // Every task that is done says where its result is, and no other does (Spec 11 of the
     // vault's project ",get protest project template live on the hub").
@@ -263,15 +262,21 @@ describe('the seed', () => {
       await prisma.task.count({ where: { due: { not: null }, group: { template: true } } }),
     ).toBe(0)
     // A button is Get started's alone, and an event's link its RSVP (Spec 14.2).
-    const buttons = await prisma.step.findMany({
+    const buttons = await prisma.task.findMany({
       where: {
         OR: [{ actionUrl: { not: null } }, { actionLabel: { not: '' } }, { connectsDiscord: true }],
       },
-      select: { isEvent: true, group: { select: { enrolls: true } } },
+      select: { everyone: true, isEvent: true, group: { select: { enrolls: true } } },
     })
-    expect(buttons.filter((step) => step.group.enrolls !== 'everyone' && !step.isEvent)).toEqual([])
-    expect(buttons.filter((step) => step.group.enrolls !== 'everyone')).toHaveLength(1)
-    expect(await prisma.stepProgress.count({ where: { report: { not: null } } })).toBe(2)
+    expect(buttons.filter((task) => task.group.enrolls !== 'everyone' && !task.isEvent)).toEqual([])
+    expect(buttons.filter((task) => task.group.enrolls !== 'everyone')).toHaveLength(1)
+    expect(buttons.filter((task) => !task.everyone)).toEqual([])
+    expect(await prisma.taskProgress.count({ where: { report: { not: null } } })).toBe(2)
+    // A task for everyone among tasks for people: Movie night's, which Laura did (the vault's
+    // item "consider revamping projects so it's not project level quest vs collab but task level").
+    expect(
+      await prisma.taskProgress.count({ where: { task: { group: { slug: 'movie-night' } } } }),
+    ).toBe(1)
     expect(await prisma.resourceSection.count()).toBe(3)
   })
 

@@ -183,12 +183,12 @@ describe('removalLabel', () => {
     )
   })
 
-  it('counts a project’s steps or tasks, its members and the applications that wait', () => {
+  it('counts a project’s tasks, its members and the applications that wait', () => {
     expect(removalLabel('Rally on December 5', { ...none, tasks: 12, members: 8 })).toBe(
       'Rally on December 5, with 12 tasks and 8 members. It can’t be undone.',
     )
-    expect(removalLabel('Town halls', { ...none, steps: 4, members: 23, applications: 1 })).toBe(
-      'Town halls, with 4 steps, 23 members, and 1 application. It can’t be undone.',
+    expect(removalLabel('Town halls', { ...none, tasks: 1, members: 23, applications: 1 })).toBe(
+      'Town halls, with 1 task, 23 members, and 1 application. It can’t be undone.',
     )
     expect(removalLabel('Media outreach', { ...none, applications: 3 })).toBe(
       'Media outreach, with 3 applications. It can’t be undone.',

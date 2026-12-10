@@ -26,6 +26,7 @@ import { addsTo, listApplications, listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
 import {
   dayOf,
+  EVERYONE,
   eventDayLabel,
   firstNameOf,
   minutesLabel,
@@ -33,7 +34,7 @@ import {
   taskFactsLabel,
 } from '@/lib/format'
 import { keptFor, type Kept } from '@/lib/kept'
-import { hasLead, hasSteps, isProject, isTeam, listedByApplication } from '@/lib/kinds'
+import { hasLead, isProject, isTeam } from '@/lib/kinds'
 import { groupPath, profilePath } from '@/lib/links'
 import { editedFieldsOf, projectSettingsOf } from '@/lib/manage'
 import { HOURS } from '@/lib/profile'
@@ -48,11 +49,9 @@ import {
   makeLead,
   makeManager,
   makeMember,
-  moveStepBy,
   moveTaskBy,
   openAddMember,
   openRole,
-  openStep,
   openTask,
   rejectApplication,
   removeMemberOf,
@@ -77,30 +76,28 @@ import {
 // what the group's pages show, first what everyone reads, of a project last who it is shared
 // with and below that, while that is
 // everyone, how it is joined (rule 63; since 2026-11-30), then what is kept for members; a
-// quest's steps as a list, and the reports its members sent; a collab's tasks as a list,
-// each with whose it is, whether it is done or else its due date, and its way up and down
-// (since 2026-11-28); a project's resources, below its steps or tasks as on its page (since
-// 2026-11-28; the vault's project ",get protest project template live on the hub", Spec 21);
-// "End project", or the way back for one that has ended; and for
-// admins alone the page's address, of a project whether it is listed, its place among the
-// recommended ones and Template, and the way out of the hub. A quest nobody joins has no
-// members to list, and stays in the hub. A template, which nobody is in (rule 30), has no
+// project's tasks as a list, each with who does it, whether it is done or else its due date,
+// and its way up and down (since 2026-11-28), and the reports its members sent; a project's
+// resources, below its tasks as on its page (since 2026-11-28; the vault's project ",get
+// protest project template live on the hub", Spec 21); "End project", or the way back for one
+// that has ended; and for admins alone the page's address, of a project whether it is listed,
+// its place among the recommended ones and Template, and the way out of the hub. A project
+// nobody joins has no members to list, and stays in the hub. A template, which nobody is in (rule 30), has no
 // applications, members or reports, keeps nothing for members and asks nothing of applicants
 // (since 2026-11-29). Anybody else finds nothing here.
 //
-// The whole page is one form with one Save at its foot. Every other button in it (a step's or
-// a task's arrows, its line, a role's line, "Add a step", "Add a task", "Add a role", "Make
-// team member", "Make manager", "Make lead", "End project"), and a step or a task that a mouse
-// drags to another place, saves too before doing its part (./actions.ts), so that no button
-// takes typed text away. A step's, a task's and a role's own
-// fields are in a form of their own, behind its line. Save leads back to the page it manages,
+// The whole page is one form with one Save at its foot. Every other button in it (a task's
+// arrows, its line, a role's line, "Add a task", "Add a role", "Make team member", "Make
+// manager", "Make lead", "End project"), and a task that a mouse drags to another place, saves
+// too before doing its part (./actions.ts), so that no button takes typed text away. A task's
+// and a role's own fields are in a form of their own, behind its line. Save leads back to the page it manages,
 // which shows what was saved.
 //
 // First come the applications that wait, with Accept and Reject, and the decided ones with
 // Undo: buttons of this form like the arrows. Each shows what its applicant wrote: their
 // answers under the questions as they were asked, or the one text; a decided one behind
 // "Application". What anybody joins takes none, but keeps showing those it had, without Undo
-// (since 2026-11-30, when the quests that took applications stopped); a quest nobody joins has
+// (since 2026-11-30, when the quests that took applications stopped); a project nobody joins has
 // none.
 //
 // Why a form came back stands where its fields are: at the top for a form that was not saved,
@@ -128,7 +125,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   // A form that was not saved comes back whole; after a value of Admin was not taken, the
   // content stands as it was saved, and Admin as it was typed.
   const keptContent = kept && kept.said.length > 0 ? kept : null
-  // A vacancy has applicants and no members; whom a quest nobody joins enrolls is in it (rule 7);
+  // A vacancy has applicants and no members; whom a project nobody joins enrolls is in it (rule 7);
   // nobody is in a template, nor applies to it or reports back in it (rule 30; since
   // 2026-11-29). A community's member, who edits its texts alone, has none of the rest (rule 39).
   const members =
@@ -142,9 +139,9 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
       : (await listApplications(person, group.id))?.filter(({ user }) => user.id !== group.leadId)
   const applied = applications?.filter((one) => one.status === 'pending' || wrote(one)) ?? []
   const reports =
-    hasSteps(group.kind) && !group.template ? await listReports(person, group.id) : null
+    isProject(group.kind) && !group.template ? await listReports(person, group.id) : null
   const fields = editedFieldsOf(group)
-  // A project's resources stand below its steps or tasks, as on its page (Spec 21 there).
+  // A project's resources stand below its tasks, as on its page (Spec 21 there).
   const resourcesBelow = isProject(group.kind) && fields.includes('resources')
   // What admins set of a project: Template with its line, and of one that is no team's and no
   // template its listing ("Share with", in its content) and its place too.
@@ -157,30 +154,30 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
       }
     : undefined
   // Who a project is shared with: not a template's, which everyone finds on Resources, nor a
-  // quest's that nobody joins (since 2026-11-29).
+  // project's that nobody joins (since 2026-11-29).
   const shared = isProject(group.kind) && group.enrolls === null && !group.template
   // How it is joined, below that, of a project that is no team's (rule 63; since 2026-11-30):
   // for an admin, who lists it and unlists it there, while "Share with" says "Everyone", picked
-  // as a listed one of its kind is joined where it is not listed yet; for whoever else manages
-  // it, once it is listed. Its questions stand below "By application", and "Anyone can join"
+  // as its creator asked where it is not listed yet (with one click where nobody asked); for
+  // whoever else manages it, once it is listed. Its questions stand below "By application", and "Anyone can join"
   // says how many applications wait, which it accepts.
   const joins = shared && !group.team && (person.isAdmin || group.listed)
   const waiting = group.byApplication
     ? (applications?.filter(({ status }) => status === 'pending').length ?? 0)
     : 0
   // What stands elsewhere than among the content's fields: a project's questions, below
-  // "Joining", and its resources, below its steps or tasks.
+  // "Joining", and its resources, below its tasks.
   const elsewhere: string[] = isProject(group.kind) ? ['questions'] : []
   if (resourcesBelow) elsewhere.push('resources')
   const settings: Record<string, string | number | boolean | null> = person.isAdmin
     ? { slug: group.slug, hidden: group.hidden, ...project }
     : {}
-  // A collab's tasks change while it runs (rule 45).
-  const tasks = group.kind === 'collab' && !group.ended ? group.tasks : null
+  // A project's tasks change while it runs (rule 45).
+  const tasks = isProject(group.kind) && !group.ended ? group.tasks : null
   // A team's roles are whoever manages it's to change: not a local circle's members'
   // (rule 53).
   const roles = group.manages && isTeam(group.kind) ? group.roles : null
-  // A project of its own is ended, and reopened (rule 35): not a quest nobody joins, nor a template.
+  // A project of its own is ended, and reopened (rule 35): not one nobody joins, nor a template.
   const ends = isProject(group.kind) && group.enrolls === null && !group.template
   // A project's member is made a manager (rule 29), but not who manages it already as its lead,
   // its creator or its team's lead.
@@ -202,7 +199,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
       <PageHead title="Manage" badge={<HiddenBadge hidden={group.hidden} />} />
       <form action={saveManage} data-testid="manage-form">
         <input type="hidden" name="group" value={group.id} />
-        {/* The first button of a form is what Enter in a field presses: Save, not a step's line. */}
+        {/* The first button of a form is what Enter in a field presses: Save, not a task's line. */}
         <button className="sr-only" tabIndex={-1} aria-hidden="true" />
         <Marks
           kept={keptContent}
@@ -263,9 +260,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
                 {joins && (
                   <JoiningChoice
                     group={group}
-                    byApplication={
-                      group.listed ? group.byApplication : listedByApplication(group.kind)
-                    }
+                    byApplication={group.listed ? group.byApplication : group.listingByApplication}
                     waiting={waiting}
                     toggled={person.isAdmin}
                     kept={keptContent}
@@ -276,9 +271,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           }
         />
 
-        {hasSteps(group.kind) && <Steps group={group} />}
-        {reports && reports.length > 0 && <Reports reports={reports} />}
         {tasks && <Tasks tasks={tasks} template={group.template} />}
+        {reports && reports.length > 0 && <Reports reports={reports} />}
         {resourcesBelow && <ResourcesBlock group={group} kept={keptContent} />}
 
         {ends && (
@@ -407,94 +401,15 @@ function Sharing({
 }
 
 /**
- * The steps as a list (Spec 14.1), an event with its calendar mark: each line opens the step's
- * form; the arrows move it, and so does a mouse that drags it (`Sortable`); below, a new one.
- * All of them buttons of Manage's form, which save it first.
+ * A task's way one place up (`by` -1) or down (1); at the end of the list it is there and does
+ * nothing.
  */
-function Steps({ group }: { group: ManagedGroup }) {
-  const last = group.steps.length - 1
-  return (
-    <Block title="Steps" id="steps" testId="manage-steps">
-      {group.steps.length > 0 && (
-        <Sortable ids={group.steps.map(({ id }) => id)} move={moveStepBy}>
-          <ol className="mb-4 panel">
-            {group.steps.map((step, index) => (
-              <li
-                key={step.id}
-                className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
-                data-testid="manage-step"
-              >
-                <span className="grid size-7 flex-none place-items-center rounded-full border-2 border-line-strong bg-paper text-sm font-extrabold text-muted">
-                  {index + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <button
-                    formAction={openStep.bind(null, step.id)}
-                    className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
-                    data-testid="open-step"
-                  >
-                    {step.isEvent && <EventMark />}
-                    {step.title}
-                  </button>
-                  <StepFacts step={step} />
-                </div>
-                <div className="relative flex flex-none gap-1.5" data-arrows>
-                  <Move move={moveStepBy} id={step.id} by={-1} off={index === 0} />
-                  <Move move={moveStepBy} id={step.id} by={1} off={index === last} />
-                </div>
-              </li>
-            ))}
-          </ol>
-        </Sortable>
-      )}
-      <button formAction={openStep.bind(null, '')} className={button.tool} data-testid="add-step">
-        Add a step
-      </button>
-    </Block>
-  )
-}
-
-/**
- * Below a step's title in Manage: an event's day, or "Past event" once it has passed, which
- * its lead then changes or removes (the revamp's Spec 5); the minutes it takes.
- */
-function StepFacts({ step }: { step: ManagedGroup['steps'][number] }) {
-  const day = step.isEvent && step.day ? (step.past ? 'Past event' : eventDayLabel(step.day)) : null
-  const minutes = step.minutes !== null ? minutesLabel(step.minutes) : null
-  if (!day && !minutes) return null
-  return (
-    <span className="block text-sm text-muted" data-testid="step-facts">
-      {day && (
-        <span className={step.past ? 'font-bold text-ink' : undefined}>
-          {day}
-          {minutes && ' · '}
-        </span>
-      )}
-      {minutes}
-    </span>
-  )
-}
-
-/**
- * A step's or a task's way one place up (`by` -1) or down (1); at the end of the list it is
- * there and does nothing.
- */
-function Move({
-  move,
-  id,
-  by,
-  off,
-}: {
-  move: typeof moveStepBy
-  id: string
-  by: -1 | 1
-  off: boolean
-}) {
+function Move({ id, by, off }: { id: string; by: -1 | 1; off: boolean }) {
   const up = by < 0
   return (
     <button
       // Bound: React takes a button's own name for the action it names.
-      formAction={move.bind(null, id, by)}
+      formAction={moveTaskBy.bind(null, id, by)}
       disabled={off}
       className={`${button.tool} disabled:cursor-default disabled:opacity-25 disabled:hover:bg-paper`}
       aria-label={up ? 'Move up' : 'Move down'}
@@ -508,12 +423,16 @@ function Move({
 type Member = NonNullable<Awaited<ReturnType<typeof listMembers>>>[number]
 
 /**
- * A collab's tasks as a list (Spec 14.1; rule 45), each with whose it is, whether several people
- * can claim it, and whether it is done or else the day it is due; a template's with its number
- * alone, as a quest's steps,
- * whom nobody is on (since 2026-11-28): each line opens the task's form; the arrows move it
- * (since 2026-11-28, the vault's project ",get protest project template live on the hub",
- * Spec 22), and so does a mouse that drags it, as a step; below, a new one. Buttons of Manage's form, which save it first.
+ * A project's tasks as a list (Spec 14.1; rule 45), each with its number in its mark: a task for
+ * people with whose it is, whether several people can claim it, and whether it is done or else
+ * the day it is due, a template's with its number alone, whom nobody is on (since 2026-11-28); a
+ * task for everyone with "Everyone", an event with its calendar mark and its day, or "Past
+ * event" once it has passed, which whoever manages it then changes or removes, and the minutes
+ * it takes (until 2026-12-10 a quest's steps, a list of their own: the vault's item "consider
+ * revamping projects so it's not project level quest vs collab but task level"). Each line
+ * opens the task's form; the arrows move it (since 2026-11-28, the vault's project ",get
+ * protest project template live on the hub", Spec 22), and so does a mouse that drags it
+ * (`Sortable`); below, a new one. All of them buttons of Manage's form, which save it first.
  */
 function Tasks({ tasks, template }: { tasks: ManagedGroup['tasks']; template: boolean }) {
   const last = tasks.length - 1
@@ -521,51 +440,74 @@ function Tasks({ tasks, template }: { tasks: ManagedGroup['tasks']; template: bo
     <Block title="Tasks" id="tasks" testId="manage-tasks">
       {tasks.length > 0 && (
         <Sortable ids={tasks.map(({ id }) => id)} move={moveTaskBy}>
-          <ul className="mb-4 panel">
-            {tasks.map((task, index) => (
-              <li
-                key={task.id}
-                className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
-                data-testid="manage-task"
-              >
-                {template ? (
-                  <span className="grid size-7 flex-none place-items-center rounded-full border-2 border-line-strong bg-paper text-sm font-extrabold text-muted">
-                    {index + 1}
-                  </span>
-                ) : (
+          <ol className="mb-4 panel">
+            {tasks.map((task, index) => {
+              const done = task.done && !task.everyone && !template
+              return (
+                <li
+                  key={task.id}
+                  className="relative flex items-center gap-3.5 border-line px-4 py-3 not-first:border-t"
+                  data-testid="manage-task"
+                >
                   <span
-                    className={`grid size-7 flex-none place-items-center rounded-full border-2 bg-paper ${task.done ? 'border-ink text-ink' : 'border-line-strong'}`}
+                    className={`grid size-7 flex-none place-items-center rounded-full border-2 bg-paper text-sm font-extrabold ${done ? 'border-ink text-ink' : 'border-line-strong text-muted'}`}
                   >
-                    {task.done && <Icon name="check" />}
+                    {done ? <Icon name="check" /> : index + 1}
                   </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <button
-                    formAction={openTask.bind(null, task.id)}
-                    className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
-                    data-testid="open-task"
-                  >
-                    {task.title}
-                  </button>
-                  {!template && (
-                    <span className="block text-sm text-muted" data-testid="task-facts">
-                      {taskFactsLabel(task)}
-                    </span>
-                  )}
-                </div>
-                <div className="relative flex flex-none gap-1.5" data-arrows>
-                  <Move move={moveTaskBy} id={task.id} by={-1} off={index === 0} />
-                  <Move move={moveTaskBy} id={task.id} by={1} off={index === last} />
-                </div>
-              </li>
-            ))}
-          </ul>
+                  <div className="min-w-0 flex-1">
+                    <button
+                      formAction={openTask.bind(null, task.id)}
+                      className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
+                      data-testid="open-task"
+                    >
+                      {task.everyone && task.isEvent && <EventMark />}
+                      {task.title}
+                    </button>
+                    {task.everyone ? (
+                      <EveryoneFacts task={task} />
+                    ) : (
+                      !template && (
+                        <span className="block text-sm text-muted" data-testid="task-facts">
+                          {taskFactsLabel(task)}
+                        </span>
+                      )
+                    )}
+                  </div>
+                  <div className="relative flex flex-none gap-1.5" data-arrows>
+                    <Move id={task.id} by={-1} off={index === 0} />
+                    <Move id={task.id} by={1} off={index === last} />
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
         </Sortable>
       )}
       <button formAction={openTask.bind(null, '')} className={button.tool} data-testid="add-task">
         Add a task
       </button>
     </Block>
+  )
+}
+
+/**
+ * Below a task for everyone's title in Manage: "Everyone", an event's day, or "Past event" once
+ * it has passed, which whoever manages it then changes or removes (the revamp's Spec 5), and
+ * the minutes it takes.
+ */
+function EveryoneFacts({ task }: { task: ManagedGroup['tasks'][number] }) {
+  const day = task.isEvent && task.day ? (task.past ? 'Past event' : eventDayLabel(task.day)) : null
+  return (
+    <span className="block text-sm text-muted" data-testid="task-facts">
+      {EVERYONE}
+      {day && (
+        <>
+          {' · '}
+          <span className={task.past ? 'font-bold text-ink' : undefined}>{day}</span>
+        </>
+      )}
+      {task.minutes !== null && ` · ${minutesLabel(task.minutes)}`}
+    </span>
   )
 }
 
@@ -616,29 +558,29 @@ function Roles({ roles, members }: { roles: ManagedGroup['roles']; members: Memb
 type ReportRows = NonNullable<Awaited<ReturnType<typeof listReports>>>
 
 /**
- * What a quest's members reported back (Spec 14.2; rule 46): each step that asks for a
- * report, with its question and how many came in; the reports open behind it, newest first,
- * each with who sent it and when.
+ * What a project's members reported back (Spec 14.2; rule 46): each task for everyone that asks
+ * for a report, with its question and how many came in; the reports open behind it, newest
+ * first, each with who sent it and when.
  */
 function Reports({ reports }: { reports: ReportRows }) {
   return (
     <Block title="Reports" id="reports" testId="manage-reports">
       <ul className="panel">
-        {reports.map((step) => (
+        {reports.map((task) => (
           <li
-            key={step.id}
+            key={task.id}
             className="border-line px-4 py-3 not-first:border-t"
-            data-testid="step-reports"
+            data-testid="task-reports"
           >
-            <details open={step.reports.length > 0 && reports.length === 1}>
+            <details open={task.reports.length > 0 && reports.length === 1}>
               <summary className="cursor-pointer">
-                <span className="text-[17px] font-bold">{step.title}</span>{' '}
+                <span className="text-[17px] font-bold">{task.title}</span>{' '}
                 <span className="text-[15px] text-muted" data-testid="report-count">
-                  · {step.reports.length === 1 ? '1 report' : `${step.reports.length} reports`}
+                  · {task.reports.length === 1 ? '1 report' : `${task.reports.length} reports`}
                 </span>
               </summary>
-              {step.reportQuestion && <p className="mt-2 font-bold">{step.reportQuestion}</p>}
-              {step.reports.map(({ user, doneAt, report }) => (
+              {task.reportQuestion && <p className="mt-2 font-bold">{task.reportQuestion}</p>}
+              {task.reports.map(({ user, doneAt, report }) => (
                 <div
                   key={user.id}
                   className="mt-3 border-l-4 border-line pl-3"

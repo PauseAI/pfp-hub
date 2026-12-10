@@ -1,15 +1,17 @@
 import type { Enrolls, GroupKind } from '@/generated/prisma/client'
 
 // The kinds of what a person joins or applies to (the project ",create hub v2", Spec 12), and
-// what follows from a kind. A project is a quest (steps everyone goes through) or a collab
-// (tasks); a team is a local community, a local group or a national team, of which the pages
-// call the first a local circle (`TEAM_KINDS`; since 2026-12-01, before a forming local
-// group); the vacancy that is left is the application to lead a local group. How one gets into any of
-// them is not its kind: `byApplication` says whether one applies or joins with one click, and
-// `enrolls` marks the quest nobody joins (Get started: everyone; until 2026-12-04 also the quest
-// that came with a local community, a template since: rule 67).
+// what follows from a kind. A project has tasks, each for one person, several or everyone
+// (since 2026-12-10, the vault's item "consider revamping projects so it's not project level
+// quest vs collab but task level"; before, a project was a quest, with steps that everyone went
+// through, or a collab, with tasks); a team is a local community, a local group or a national
+// team, of which the pages call the first a local circle (`TEAM_KINDS`; since 2026-12-01, before
+// a forming local group); the vacancy that is left is the application to lead a local group. How
+// one gets into any of them is not its kind: `byApplication` says whether one applies or joins
+// with one click, and `enrolls` marks the project nobody joins (Get started: everyone; until
+// 2026-12-04 also the quest that came with a local community, a template since: rule 67).
 
-export const PROJECTS = ['quest', 'collab'] as const satisfies readonly GroupKind[]
+export const PROJECTS = ['project'] as const satisfies readonly GroupKind[]
 export const TEAMS = [
   'local_community',
   'local_group',
@@ -67,18 +69,13 @@ export const LEADS = {
 /** A team of one place: it has a ZIP code, and its miles from a person are counted from it. */
 export const isLocal = among(['local_community', 'local_group'])
 
-/** A quest has steps; a collab has tasks, and nothing else has either. */
-export function hasSteps(kind: GroupKind): boolean {
-  return kind === 'quest'
-}
-
 /** What the rules ask of a group besides who the person is: its kind and how one gets in. */
 export type Joining = { kind: GroupKind; byApplication: boolean; enrolls: Enrolls | null }
 
 /**
  * Whether it has a lead, whom admins name: a team but a local community, and a project joined
  * by application. So a local group (joined with one click since 2026-11-28), a national team
- * and a project by application have one; a local community, a project anybody joins, a quest
+ * and a project by application have one; a local community, a project anybody joins, a project
  * nobody joins and the vacancy, whose applications the core team reviews, have none. A quest
  * that took applications kept its lead when it came to be joined with one click (2026-11-30),
  * whom admins still change in Manage (`setLead`).
@@ -86,15 +83,6 @@ export type Joining = { kind: GroupKind; byApplication: boolean; enrolls: Enroll
 export function hasLead({ kind, byApplication }: Pick<Joining, 'kind' | 'byApplication'>): boolean {
   if (isTeam(kind)) return kind !== 'local_community'
   return isProject(kind) && byApplication
-}
-
-/**
- * How a project is joined once it is listed for everyone, until whoever manages it picks the
- * other way in its Manage (data/rules.ts, rule 63; Simon, 2026-11-30): a collab by
- * application, a quest with one click. Shared with fewer, it is joined with one click.
- */
-export function listedByApplication(kind: GroupKind): boolean {
-  return kind === 'collab'
 }
 
 /**

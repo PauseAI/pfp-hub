@@ -41,7 +41,7 @@ describe('the accounts of a check', () => {
     })
     expect(project).toMatchObject({
       name: 'TEST project',
-      kind: 'collab',
+      kind: 'project',
       listed: false,
       hidden: false,
       byApplication: false,

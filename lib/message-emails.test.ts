@@ -105,7 +105,7 @@ beforeEach(async () => {
     leadId: lead.id,
   })
   project = await createGroup({
-    kind: 'collab',
+    kind: 'project',
     byApplication: false,
     listed: false,
     name: 'Movie night',

@@ -14,25 +14,20 @@ import { markdown, NAME_TOO_LONG, nameTooLong, oneLine, refuse } from './text'
 export const SHARE = { private: 'private', listed: 'listed', team: 'team:' } as const
 
 /**
- * What both forms ask first: a name, of `NAME_MAX` characters at most; Quest or Collab; a
- * description. The reasons it refuses them go into `refused`, in this order.
+ * What both forms ask first: a name, of `NAME_MAX` characters at most, and a description. The
+ * reasons it refuses them go into `refused`, in this order.
  */
 function readStart(form: FormData, refused: (string | false)[]) {
   const name = oneLine(form.get('name'))
-  const kind = oneLine(form.get('kind'))
-  refused.push(
-    !name && 'The name is empty.',
-    nameTooLong(name) && NAME_TOO_LONG,
-    kind !== 'quest' && kind !== 'collab' && 'Quest or Collab is not picked.',
-  )
-  const project: NewProject['kind'] | null = kind === 'quest' || kind === 'collab' ? kind : null
-  return { name, kind: project, description: markdown(form.get('description')) }
+  refused.push(!name && 'The name is empty.', nameTooLong(name) && NAME_TOO_LONG)
+  return { name, description: markdown(form.get('description')) }
 }
 
 /**
- * How a project is joined, as "Joining" in its Manage says, below "Share with" while that is
- * "Everyone" (data/rules.ts, rule 63; since 2026-11-30): by application (true) or with one
- * click (false); undefined where neither is picked, or the form has no "Joining".
+ * How a project is joined, as "Joining" says, below "Share with" while that is "Everyone" in
+ * its Manage, and in the form that creates it (data/rules.ts, rule 63; since 2026-11-30, and in
+ * that form since 2026-12-10): by application (true) or with one click (false); undefined where
+ * neither is picked, or the form has no "Joining".
  */
 export function readJoining(form: FormData): boolean | undefined {
   const join = oneLine(form.get('join'))
@@ -40,46 +35,46 @@ export function readJoining(form: FormData): boolean | undefined {
 }
 
 /**
- * The form that creates a project: a name; Quest or Collab; a description; who it is shared
- * with: privately, asking that it be listed for everyone, or as a project of one of the
- * person's teams, by its address; the template it is filled in from, by its address. How it
- * is joined it does not ask: that follows from whom it is shared with (data/rules.ts, rule 63;
- * since 2026-11-30, when its "Joining" went). Null unless all of it is sound; `why` says why
- * not.
+ * The form that creates a project: a name; a description; who it is shared with: privately,
+ * asking that it be listed for everyone, or as a project of one of the person's teams, by its
+ * address; asking that it be listed, how it is joined then, with one click unless "By
+ * application" is picked (rule 63; the vault's item "consider revamping projects so it's not
+ * project level quest vs collab but task level", Spec 5); the template it is filled in from, by
+ * its address. Null unless all of it is sound; `why` says why not.
  */
 export function readProject(form: FormData, why: string[] = []): NewProject | null {
   const refused: (string | false)[] = []
-  const { name, kind, description } = readStart(form, refused)
+  const { name, description } = readStart(form, refused)
   const template = oneLine(form.get('template'))
   const share = oneLine(form.get('share'))
   const team = share.startsWith(SHARE.team) ? share.slice(SHARE.team.length) : ''
   refused.push(
     share !== SHARE.private && share !== SHARE.listed && !team && 'Share with is not picked.',
   )
-  if (refuse(why, refused) || !kind) return null
+  if (refuse(why, refused)) return null
+  const list = share === SHARE.listed
   return {
     name,
-    kind,
     description,
-    list: share === SHARE.listed,
+    list,
+    byApplication: list && readJoining(form) === true,
     template: template || null,
     team: team || null,
   }
 }
 
 /**
- * The form that creates a template, an admin's (since 2026-11-29): a name; Quest or Collab; a
- * description; the line on what it is a template for; its resources. Nothing of who it is
+ * The form that creates a template, an admin's (since 2026-11-29): a name; a description; the
+ * line on what it is a template for; its resources. Nothing of who it is
  * shared with or how it is joined: nobody joins a template. Null unless all of it is sound;
  * `why` says why not.
  */
 export function readTemplate(form: FormData, why: string[] = []): NewTemplate | null {
   const refused: (string | false)[] = []
-  const { name, kind, description } = readStart(form, refused)
-  if (refuse(why, refused) || !kind) return null
+  const { name, description } = readStart(form, refused)
+  if (refuse(why, refused)) return null
   return {
     name,
-    kind,
     description,
     templateLine: oneLine(form.get('templateLine')),
     resources: markdown(form.get('resources')),

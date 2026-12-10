@@ -42,8 +42,10 @@ async function everything(): Promise<Tables> {
     const rows = await db.$queryRawUnsafe<{ row: Row }[]>(
       `SELECT to_jsonb(t) AS row FROM "${tablename}" t`,
     )
-    // step_progress has no id of its own: a done mark is a person's on a step.
-    const key = (row: Row) => String(row.id ?? `${String(row.user_id)}/${String(row.step_id)}`)
+    // step_progress (task_progress since `tasks_for_everyone`) has no id of its own: a done
+    // mark is a person's on a step.
+    const key = (row: Row) =>
+      String(row.id ?? `${String(row.user_id)}/${String(row.step_id ?? row.task_id)}`)
     all[tablename] = new Map(rows.map(({ row }) => [key(row), row]))
   }
   return all
@@ -139,7 +141,8 @@ describe('the switch to v2', () => {
   // What the switch changes of a row that was there: everything else of it stays as it was,
   // to the letter. A later migration that changes more names it here, with its reason.
   const CHANGED: Record<string, string[]> = {
-    // 13.1–13.4: the kinds; Getting started's name; a local group's meeting line and Luma
+    // 13.1–13.4: the kinds (one kind of project since `tasks_for_everyone`, 2026-12-10);
+    // Getting started's name; a local group's meeting line and Luma
     // link, which stand in its resources; the vacancies that are hidden. And a local circle's
     // name, "<town> circle" since `circle_names` (2026-12-01), of which the fixture has none.
     groups: ['kind', 'name', 'resources', 'hidden'],
@@ -158,31 +161,51 @@ describe('the switch to v2', () => {
     groups: ['first_day', 'last_day', 'apply_by', 'meeting_line', 'luma_url'],
     announcements: ['text', 'url', 'last_day'],
   }
+  // The tables whose rows moved to another, with the columns named anew there: since
+  // `tasks_for_everyone` (2026-12-10; the vault's item "consider revamping projects so it's not
+  // project level quest vs collab but task level") a step is a task for everyone of the same
+  // id, and its done marks are the task's.
+  const MOVED: Record<string, { to: string; columns: Record<string, string> }> = {
+    steps: { to: 'tasks', columns: {} },
+    step_progress: { to: 'task_progress', columns: { step_id: 'task_id' } },
+  }
+  const movedTo = (table: string) => MOVED[table]?.to ?? table
 
   it('keeps every row of every table, and of each row all it does not mean to change', () => {
     for (const [table, rows] of Object.entries(before)) {
-      expect(after[table], table).toBeDefined()
+      expect(after[movedTo(table)], table).toBeDefined()
       for (const [key, row] of rows) {
-        const now = after[table].get(key)
+        const now = after[movedTo(table)].get(key)
         expect(now, `${table} ${key}`).toBeDefined()
         for (const [column, value] of Object.entries(row)) {
           if (GONE[table]?.includes(column)) {
             expect(now).not.toHaveProperty(column)
           } else if (!CHANGED[table]?.includes(column)) {
-            expect(now![column], `${table}.${column} of ${key}`).toEqual(value)
+            const named = MOVED[table]?.columns[column] ?? column
+            expect(now![named], `${table}.${column} of ${key}`).toEqual(value)
           }
         }
       }
     }
+    // A step is a task for everyone, which nobody has and nobody marked done for all.
+    for (const key of before.steps.keys()) {
+      expect(after.tasks.get(key), key).toMatchObject({
+        everyone: true,
+        several: false,
+        done: false,
+      })
+    }
   })
 
-  it('adds one thing to what was there: the quest that came with a local community', () => {
+  it('adds one thing to what was there: the project that came with a local community', () => {
     for (const table of Object.keys(before)) {
-      const added = [...after[table].keys()].filter((key) => !before[table].has(key))
+      const added = [...after[movedTo(table)].keys()].filter((key) => !before[table].has(key))
       expect(added, table).toHaveLength(table === 'groups' ? 1 : 0)
     }
+    // Every task is a step that was there; nobody has one.
+    expect(after.tasks.size).toBe(before.steps.size)
     const empty = [
-      'tasks',
+      'task_people',
       'task_steps',
       'requests',
       'direct_links',
@@ -269,33 +292,34 @@ describe('the switch to v2', () => {
     expect(little.hours).toBe('under_1')
   })
 
-  it('makes Getting started the quest everyone is in, with its steps and done marks (13.1)', async () => {
+  it('makes Getting started the project everyone is in, with its tasks for everyone and done marks (13.1)', async () => {
     const start = await db.group.findUniqueOrThrow({
       where: { slug: 'getting-started' },
-      include: { steps: { include: { progress: true } }, memberships: true },
+      include: { tasks: { include: { progress: true } }, memberships: true },
     })
     expect(start).toMatchObject({
-      kind: 'quest',
+      kind: 'project',
       name: 'Get started',
       enrolls: 'everyone',
       byApplication: false,
       listed: true,
       ended: null,
     })
-    expect(start.steps).toHaveLength(4)
-    expect(start.steps.flatMap((step) => step.progress)).toHaveLength(6)
+    expect(start.tasks).toHaveLength(4)
+    expect(start.tasks.every((task) => task.everyone)).toBe(true)
+    expect(start.tasks.flatMap((task) => task.progress)).toHaveLength(6)
     expect(start.memberships).toHaveLength(0)
   })
 
-  it('makes a stream a quest, listed, with its lead, joined with one click since 2026-11-30 (13.2)', async () => {
+  it('makes a stream a project, listed, with its lead, joined with one click since 2026-11-30 (13.2)', async () => {
     // One that was joined by application was joined so until every quest came to be joined
     // with one click (`quests_joined_with_one_click`, 2026-11-30: below).
     const applied = await db.group.findUniqueOrThrow({
       where: { slug: 'op-eds' },
-      include: { lead: true, steps: true, memberships: true },
+      include: { lead: true, tasks: true, memberships: true },
     })
     expect(applied).toMatchObject({
-      kind: 'quest',
+      kind: 'project',
       byApplication: false,
       listed: true,
       enrolls: null,
@@ -304,11 +328,16 @@ describe('the switch to v2', () => {
       creatorId: null,
     })
     expect(applied.lead?.email).toBe('sam.okafor@seed.example')
-    expect(applied.steps).toHaveLength(3)
+    expect(applied.tasks).toHaveLength(3)
     expect(applied.memberships.map((one) => one.status).sort()).toEqual(['member', 'rejected'])
 
     const open = await group('social-media')
-    expect(open).toMatchObject({ kind: 'quest', byApplication: false, listed: true, leadId: null })
+    expect(open).toMatchObject({
+      kind: 'project',
+      byApplication: false,
+      listed: true,
+      leadId: null,
+    })
   })
 
   it('makes a stream that has ended a past project, and lets every other one take people again', async () => {
@@ -321,14 +350,15 @@ describe('the switch to v2', () => {
   })
 
   it('keeps what is hidden hidden', async () => {
-    expect(await group('campus-groups')).toMatchObject({ kind: 'quest', hidden: true })
-    // And the quest that came with a local community, which `circle_templates` hid.
+    expect(await group('campus-groups')).toMatchObject({ kind: 'project', hidden: true })
+    // And the project that came with a local community, which `circle_templates` hid.
     const shown = await db.group.count({ where: { hidden: false, kind: { not: 'vacancy' } } })
     expect(shown).toBe(11)
   })
 
   it('keeps what a step linked to on its page: in its how-to, but Get started’s button and an event’s RSVP (14.2)', async () => {
-    const steps = await db.step.findMany({ include: { group: { select: { enrolls: true } } } })
+    // Each a task for everyone since `tasks_for_everyone` (2026-12-10).
+    const steps = await db.task.findMany({ include: { group: { select: { enrolls: true } } } })
     expect(steps).toHaveLength(before.steps.size)
     const moved = steps.filter((step) => {
       const was = before.steps.get(step.id)!
@@ -394,17 +424,17 @@ describe('the switch to v2', () => {
     expect(other.memberships).toMatchObject([{ status: 'pending' }])
   })
 
-  it('creates the quest that came with a local community, without steps, at a free address (13.5), a hidden template since 2026-12-04', async () => {
+  it('creates the project that came with a local community, without tasks, at a free address (13.5), a hidden template since 2026-12-04', async () => {
     // `circle_templates` (2026-12-04, rule 67) made it a hidden template, for admins to write
     // and to pick for new local circles, its texts a note to them, and it enrolls nobody.
     // The fixture has no template: hub v2 brought them.
     const quests = await db.group.findMany({
       where: { template: true },
-      include: { steps: true, memberships: true },
+      include: { tasks: true, memberships: true },
     })
     expect(quests).toHaveLength(1)
     expect(quests[0]).toMatchObject({
-      kind: 'quest',
+      kind: 'project',
       name: 'Getting started with local organizing',
       // An admin had given a stream the address local-organizing.
       slug: 'local-organizing-2',
@@ -414,13 +444,13 @@ describe('the switch to v2', () => {
       forNewCircles: false,
       byApplication: false,
       listed: false,
-      steps: [],
+      tasks: [],
       memberships: [],
     })
     expect(quests[0].description).toMatch(/^TODO: write this quest, the starter project/)
     expect(quests[0].templateLine).toBe('TODO: the starter project of every new local circle.')
     expect(await group('local-organizing')).toMatchObject({
-      kind: 'quest',
+      kind: 'project',
       enrolls: null,
       template: false,
       hidden: false,
@@ -480,7 +510,7 @@ describe('the switch to v2', () => {
   it('makes every quest one that is joined with one click, whoever waited on one a member (2026-11-30)', async () => {
     // The vault's item "let people join quest projects with one click instead of applying".
     const quests = await db.group.findMany({
-      where: { kind: 'quest' },
+      where: { kind: 'project' },
       include: { lead: true, memberships: { include: { user: true } } },
     })
     for (const one of quests) expect(one.byApplication, one.slug).toBe(false)
