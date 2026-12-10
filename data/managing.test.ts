@@ -281,9 +281,7 @@ describe('rule 45: whoever manages a project changes its tasks while it runs', (
     expect((await getProject(creator, 'merch'))?.tasks[0]).toMatchObject({ done: false })
     // Made a task for people again, it is one person's, unclaimed, not done; a member's mark
     // stays stored, and counts for nothing.
-    expect(await updateTask(creator, quotes.id, { everyone: false, several: false })).toEqual(
-      place,
-    )
+    expect(await updateTask(creator, quotes.id, { everyone: false, several: false })).toEqual(place)
     expect((await tasksOf(merch))[0]).toMatchObject({ everyone: false, people: [], done: false })
     expect(await setOwnDone(helper, quotes.id, false)).toBeNull()
     expect(await prisma.taskProgress.count({ where: { taskId: quotes.id } })).toBe(1)
