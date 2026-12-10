@@ -6,20 +6,12 @@ import {
   leaveGroup,
   markListedTaskDone,
 } from '@/app/projects/actions'
-import { progressOf } from '@/data/groups'
 import type { GroupMessaging, TaskTalk } from '@/data/messages'
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectTask } from '@/data/projects'
 import { discordOn } from '@/lib/discord'
 import { env } from '@/lib/env'
-import {
-  eventDayLabel,
-  firstNameOf,
-  membersLabel,
-  minutesLabel,
-  progressLabel,
-  taskFactsLabel,
-} from '@/lib/format'
+import { firstNameOf, membersLabel, taskFactsLabel } from '@/lib/format'
 import {
   allTasksPath,
   applyPath,
@@ -34,7 +26,7 @@ import {
   TEMPLATES_PATH,
 } from '@/lib/links'
 import { DiscordNotice } from './discord'
-import { EventMark } from './group-cards'
+import { Events } from './events'
 import { HubFrame, type Tab } from './hub-frame'
 import { Icon } from './icon'
 import { Act, DiscordBar, Foot, Leave, Pending } from './joining'
@@ -56,9 +48,9 @@ import {
 } from './ui'
 
 // A project's page (P 15; rules 30 and 31; Spec 21.3), the same for everyone who may open it:
-// the description and what its creator expects, then the instructions (its members'), its
-// tasks, each opening its own page, its resources, and its members, who manages it among them
-// (since 2026-12-04). What differs is what one can do, and all of it follows from the data
+// the description and what its creator expects, then its events (rule 71; since 2026-12-10),
+// the instructions (its members'), its tasks, each opening its own page, its resources, and its
+// members, who manages it among them (since 2026-12-04). What differs is what one can do, and all of it follows from the data
 // (`ProjectPage`): a member does tasks for everyone, takes tasks and has the Discord channel; whoever
 // is not in it has the one way in (`way`); its creator invites people while it is unlisted
 // (and asks to list it in its Manage, "Share with": since 2026-11-29, in place of "List it for
@@ -97,8 +89,6 @@ export function ProjectView({
   /** Of each task's discussion, by the task's id, how many messages (`listTaskTalks`). */
   talks?: Record<string, TaskTalk> | null
 }) {
-  const isMember = project.membership === 'member'
-  const progress = progressOf(project.tasks)
   const reviewer = project.lead ?? project.creator
   return (
     <HubFrame person={person} tab={tabOf(project)}>
@@ -131,19 +121,6 @@ export function ProjectView({
         action={<Actions project={project} messaging={messaging} />}
       >
         <MetaList>
-          {/* A member reads how far they are here: their next task is named in the list alone. */}
-          {isMember && progress.of > 0 && (
-            <MetaItem>
-              <span data-testid="progress">{progressLabel(progress)}</span>
-            </MetaItem>
-          )}
-          {project.nextEvent && !project.ended && (
-            <MetaItem icon="calendar">
-              <span data-testid="next-event">
-                Next event: <strong>{eventDayLabel(project.nextEvent)}</strong>
-              </span>
-            </MetaItem>
-          )}
           {project.commitment && <MetaItem icon="clock">{project.commitment}</MetaItem>}
           {project.team && (
             <MetaItem icon="users">
@@ -182,6 +159,7 @@ export function ProjectView({
         )}
       </div>
 
+      <Events events={project.events} />
       {project.instructions && (
         <Block title="Instructions" testId="instructions">
           <Markdown>{project.instructions}</Markdown>
@@ -405,30 +383,23 @@ function MainAction({ project }: { project: ProjectPage }) {
 
 /**
  * A project's tasks, one list, each with its number in its mark and opening its own page
- * (components/task-page.tsx); since 2026-12-10 a quest's steps are tasks for everyone among
- * them (the vault's item "consider revamping projects so it's not project level quest vs collab
- * but task level").
- * A task for everyone (Spec 3 there; until then a quest's step, P 15.1) says "Everyone", its
- * time on the right; for a member who did it "You did this", with a check in its mark. A member
- * sees their progress in the bar above, of the tasks for everyone, and the next one they have
- * not done stands out, "Up next", with Start. An event has its calendar mark and its day below
- * its title, and RSVP in place of Start; a workshop says that there is a recording too. An event
- * whose day has passed says "Past event", and is nobody's next task; nor is the optional one
- * (Get started's that connects Discord: Spec 14.2), which says so and counts for nothing in the
- * bar (`progressOf`).
- * A task for people (P 15.2) says who has it, or "Unclaimed", and whether it is done or else
- * the day it is due (`TaskFacts`); on its page a member claims it and whoever has it marks it
- * done. One the person may claim has Claim, which opens that page too (Matilda, 2026-12-04:
- * that a task can be claimed shows at a glance; the vault's item "let several people claim one
- * hub task and replace Open with a Claim button"); a row's action, of which the list may have
- * many, so ink (components/ui.tsx). A member's own that is not done stands out, as their next
- * task for everyone does. Whoever manages it has Mark done, in ink, below each that is not
- * done, while it runs (since 2026-12-09, Matilda's ask in the vault's item "add a Mark as done
- * button to the task list of a hub project"): as Done in its form, without opening it. A
- * template's, which are nobody's, have none of that (since 2026-11-28), but "Everyone".
- * Below them "Add a task" for whoever manages it (`Add`), and the way to all of them in full on
- * one page (since 2026-11-28, the vault's project ",get protest project template live on the
- * hub", Spec 19: `allTasksPath`).
+ * (components/task-view.tsx), each in one form (since 2026-12-10, round 2 of the vault's item
+ * "consider revamping projects so it's not project level quest vs collab but task level", Spec
+ * 7; P 15.2): who has it, "Everyone" of a task for everyone, or "Unclaimed", and whether it is
+ * done (of a task for everyone, whether the reader did it) or else the day it is due
+ * (`TaskFacts`); on its page a member claims it and whoever has it marks it done, and each
+ * member marks one for everyone done for themselves. One the person may claim has Claim, which
+ * opens that page too (Matilda, 2026-12-04: that a task can be claimed shows at a glance; the
+ * vault's item "let several people claim one hub task and replace Open with a Claim button");
+ * a row's action, of which the list may have many, so ink (components/ui.tsx). What the
+ * person has to do stands out: their own task that is not done, and of a member each task for
+ * everyone they have not done (`toDo`). Whoever manages it has Mark done, in ink, below each
+ * task for people that is not done, while it runs (since 2026-12-09, Matilda's ask in the
+ * vault's item "add a Mark as done button to the task list of a hub project"): as Done in its
+ * form, without opening it. A template's, which are nobody's, have none of that (since
+ * 2026-11-28), but "Everyone". Below them "Add a task" for whoever manages it (`Add`), and the
+ * way to all of them in full on one page (since 2026-11-28, the vault's project ",get protest
+ * project template live on the hub", Spec 19: `allTasksPath`).
  */
 function Tasks({
   project,
@@ -449,45 +420,21 @@ function Tasks({
       </Block>
     ) : null
   }
-  const isMember = project.membership === 'member'
-  const progress = progressOf(project.tasks)
-  const next = isMember && !project.ended ? progress.next : undefined
-  const percent = progress.of > 0 ? Math.round((100 * progress.done) / progress.of) : 100
   // Nobody marks a template's tasks done (rule 30).
   const marks = addsTo(project) && !project.template
   return (
     <Block title="Tasks" id="tasks" testId="tasks">
-      {isMember && progress.of > 0 && (
-        <div
-          className="mb-3 h-2 overflow-hidden rounded-full bg-line"
-          role="img"
-          aria-label={progressLabel(progress)}
-        >
-          <span className="block h-full bg-ink" style={{ width: `${percent}%` }} />
-        </div>
-      )}
       <ol className="mb-4 panel overflow-hidden">
-        {project.tasks.map((task, index) =>
-          task.everyone ? (
-            <EveryoneRow
-              key={task.id}
-              project={project}
-              task={task}
-              number={index + 1}
-              next={task.id === next?.id}
-              talk={talks?.[task.id]}
-            />
-          ) : (
-            <PeopleRow
-              key={task.id}
-              project={project}
-              task={task}
-              number={index + 1}
-              marks={marks}
-              talk={talks?.[task.id]}
-            />
-          ),
-        )}
+        {project.tasks.map((task, index) => (
+          <TaskRow
+            key={task.id}
+            project={project}
+            task={task}
+            number={index + 1}
+            marks={marks}
+            talk={talks?.[task.id]}
+          />
+        ))}
       </ol>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         {add}
@@ -504,84 +451,8 @@ const STANDS_OUT = 'bg-blue-tint shadow-[inset_6px_0_0_var(--color-blue)]'
 const MARK =
   'grid size-7 flex-none place-items-center rounded-full border-2 bg-paper text-sm font-extrabold'
 
-/** A task for everyone in the list (`Tasks`); `next`: the member's next one. */
-function EveryoneRow({
-  project,
-  task,
-  number,
-  next,
-  talk,
-}: {
-  project: ProjectPage
-  task: ProjectTask
-  number: number
-  next: boolean
-  talk?: TaskTalk
-}) {
-  const isDone = project.membership === 'member' && task.done
-  const isWorkshop = task.isEvent && task.recordingUrl !== null
-  const rsvp = task.isEvent && !isWorkshop
-  const mark = next
-    ? 'border-blue text-blue'
-    : isDone
-      ? 'border-ink text-ink'
-      : 'border-line-strong text-muted'
-  const day = !task.isEvent
-    ? null
-    : isWorkshop
-      ? task.day && task.upcoming
-        ? `${eventDayLabel(task.day)}, or the recording`
-        : 'Recording'
-      : task.past
-        ? 'Past event'
-        : task.day && eventDayLabel(task.day)
-  return (
-    <li
-      className={`${ROW} ${next ? STANDS_OUT : ''}`}
-      data-testid={next ? 'task-next' : isDone ? 'task-did' : 'task-everyone'}
-    >
-      <span className={`${MARK} ${mark}`}>{isDone ? <Icon name="check" /> : number}</span>
-      <div className="min-w-0 flex-1">
-        {next && (
-          <span className="block text-xs font-extrabold tracking-[0.07em] text-blue uppercase">
-            Up next
-          </span>
-        )}
-        <Link
-          href={taskPath(project, number)}
-          className={`font-bold after:absolute after:inset-0 hover:underline ${next ? 'text-[19px]' : 'text-[17px]'} ${isDone ? 'text-muted' : ''}`}
-        >
-          {task.isEvent && <EventMark />}
-          {task.title}
-        </Link>
-        <TaskFacts task={{ ...task, done: isDone }} />
-        {day && !isDone && (
-          <span
-            className={`block text-[15px] ${task.past ? 'text-muted' : 'font-semibold'}`}
-            data-testid="event-day"
-          >
-            {day}
-          </span>
-        )}
-        {next && (
-          <span
-            className="mt-2.5 flex w-fit items-center gap-1.5 rounded-control bg-red px-3.5 py-1.5 text-[15px] font-bold text-paper"
-            aria-hidden="true"
-          >
-            {rsvp ? 'RSVP' : 'Start'} <Icon name="right" />
-          </span>
-        )}
-      </div>
-      {!isDone && task.minutes !== null && (
-        <span className="flex-none pt-[3px] text-sm text-muted">{minutesLabel(task.minutes)}</span>
-      )}
-      {talk && <TaskCount talk={talk} />}
-    </li>
-  )
-}
-
-/** A task for one or several people in the list (`Tasks`); `marks`: Mark done below it. */
-function PeopleRow({
+/** A task in the list (`Tasks`); `marks`: Mark done below one for people. */
+function TaskRow({
   project,
   task,
   number,
@@ -594,14 +465,19 @@ function PeopleRow({
   marks: boolean
   talk?: TaskTalk
 }) {
-  const toDo = task.mine && !task.done && !project.ended
   // A template's task is nobody's and not done: no status.
   const done = task.done && !project.template
   return (
     <li
-      className={`${ROW} ${toDo ? STANDS_OUT : ''}`}
+      className={`${ROW} ${task.toDo ? STANDS_OUT : ''}`}
       data-testid={
-        done ? 'task-done' : task.people.length > 0 || project.template ? 'task' : 'task-unclaimed'
+        done
+          ? 'task-done'
+          : task.everyone
+            ? 'task-everyone'
+            : task.people.length > 0 || project.template
+              ? 'task'
+              : 'task-unclaimed'
       }
     >
       <span className={`${MARK} ${done ? 'border-ink text-ink' : 'border-line-strong text-muted'}`}>
@@ -614,8 +490,8 @@ function PeopleRow({
         >
           {task.title}
         </Link>
-        {!project.template && <TaskFacts task={task} />}
-        {marks && !task.done && (
+        {(!project.template || task.everyone) && <TaskFacts task={task} />}
+        {marks && !task.everyone && !task.done && (
           <form action={markListedTaskDone} className="mt-2">
             <input type="hidden" name="task" value={task.id} />
             {/* Above the line's link, which covers the line. */}

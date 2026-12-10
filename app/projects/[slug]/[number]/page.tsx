@@ -6,7 +6,7 @@ import { requireInHub } from '@/lib/session'
 
 // A project's task's page (components/task-page.tsx): its number among them, from 1, which a
 // quest's step kept as a task (since 2026-12-10). A template's are below /templates/
-// (lib/project-page.ts), where this leads. A report or a result that was not saved comes back
+// (lib/project-page.ts), where this leads. A result that was not saved comes back
 // to it (`?kept=`, lib/kept.ts). A task's discussion stands open at `?discussion`, where its
 // forms lead back to without scripts, with its replies from the one `replies` names where "Show
 // earlier replies" led, and with `edit` a message of it open to edit (the vault's project
@@ -21,13 +21,12 @@ export default async function ProjectTaskPage({
   const person = await requireInHub()
   const { slug, number } = await params
   const project = await projectAt(person, slug, 'projects', `/${encodeURIComponent(number)}`)
-  const { discord, kept, discussion, replies, edit, back, taken } = await searchParams
+  const { kept, discussion, replies, edit, back, taken } = await searchParams
   return (
     <TaskPage
       person={person}
       project={project}
       number={number}
-      discord={discord}
       kept={keptFor(person, kept)}
       now={now}
       discussion={discussion !== undefined}

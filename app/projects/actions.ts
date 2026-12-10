@@ -149,21 +149,12 @@ export async function withdrawApplication(formData: FormData): Promise<void> {
 
 async function mark(formData: FormData, done: boolean): Promise<never> {
   const person = await requireInHub()
-  // A task that asks for a report is done by sending one (Spec 14.2): one that marks nothing
-  // done comes back to the task's page, to copy.
-  const report = lines(formData.get('report')) || null
-  const task = await setOwnDone(person, oneLine(formData.get('task')), done, report)
-  if (!task && report) {
-    return sendBack(person, formData, ['You can no longer mark this task done.'])
-  }
+  const task = await setOwnDone(person, oneLine(formData.get('task')), done)
   revalidatePath('/', 'layout')
   redirect(task ? taskPath(task, task.number) : '/')
 }
 
-/**
- * Mark done (an event's "I’ve RSVPed", a report's "Send report"), on a task for everyone's
- * page: done for the person alone.
- */
+/** Mark done, on a task for everyone's page: done for the person alone (rule 8). */
 export async function markDone(formData: FormData): Promise<void> {
   await mark(formData, true)
 }

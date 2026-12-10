@@ -96,7 +96,7 @@ function cardOf(person: Person, row: CardRow, waiting: Map<string, number>): Tea
     access,
     way: takes ? way : null,
     waiting: canManage(person, row) ? (waiting.get(id) ?? 0) : null,
-    nextEvent: nextEventOf(row.events.filter(({ day }) => day !== null)),
+    nextEvent: nextEventOf(row.events),
   }
 }
 

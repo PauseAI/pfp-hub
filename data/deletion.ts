@@ -21,6 +21,7 @@ async function toDelete(where: { email: string } | { id: string }) {
         select: {
           memberships: true,
           progress: true,
+          stepTicks: true,
           tasks: true,
           announcementsDone: true,
           sessions: true,
@@ -48,8 +49,9 @@ async function toDelete(where: { email: string } | { id: string }) {
     leads: user.ledGroups.map(({ name }) => name),
     rows: {
       memberships: user._count.memberships,
-      // The tasks for everyone they did, with their reports (rules 8, 37).
+      // The tasks for everyone they did, and the steps of them they ticked (rule 8).
       tasksDone: user._count.progress,
+      stepsTicked: user._count.stepTicks,
       // Their places on tasks (rule 36): a task of theirs that is not done is free to claim again.
       taskPlaces: user._count.tasks,
       // The announcements they marked done (rule 16).
@@ -96,7 +98,8 @@ export function ownAccount(person: Person) {
 
 /**
  * For the command: deletes the person's row, and with it (the schema's cascades) their
- * applications and memberships, step progress, their places on tasks, the announcements they
+ * applications and memberships, the tasks for everyone they did and the steps of them they
+ * ticked, their places on tasks, the announcements they
  * marked done, feedback with what an admin replied to it by email, sessions, sign-in links,
  * linked accounts, the pages they opened, how far they read in Messages, their reactions, the
  * mentions of them, what they set of its emails and the hub's lines that name them. What they

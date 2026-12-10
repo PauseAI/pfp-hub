@@ -312,10 +312,10 @@ export function roleFormPath(group: { slug: string }, roleId?: string, fromPage 
 
 /**
  * The form of a project's or a team's event in Manage (rule 71): of the event with this id, or
- * of a new one. `fromPage`: opened from the group's page, which it leads back to.
+ * of a new one.
  */
-export function eventFormPath(group: { slug: string }, eventId?: string, fromPage = false): string {
-  return formPath(group, 'event', eventId, fromPage)
+export function eventFormPath(group: { slug: string }, eventId?: string): string {
+  return formPath(group, 'event', eventId)
 }
 
 /**

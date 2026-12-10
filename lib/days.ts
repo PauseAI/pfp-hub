@@ -25,16 +25,6 @@ export const dayOfDate = (date: Date | null): string | null =>
   date && date.toISOString().slice(0, 10)
 export const dateOfDay = (day: string | null): Date | null => (day ? new Date(day) : null)
 
-/**
- * A group's next event (the vault's item "consider revamping projects so it's not project level
- * quest vs collab but task level", Spec 10): the nearest day of its events that has not passed,
- * the day itself included; none where none has a day ahead.
- */
-export function nextEventOf(events: { day: string | null }[], today = hubToday()): string | null {
-  const ahead = events.flatMap(({ day }) => (day && day >= today ? [day] : []))
-  return ahead.sort()[0] ?? null
-}
-
 // A person's own clock (the vault's project ",implement messaging in the hub", Spec 11, 15 and
 // 17.2): the morning's email and the hub's line of a task past its day come at 8 in the morning
 // of their time zone.

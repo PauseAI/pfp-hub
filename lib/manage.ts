@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Enrolls, GroupKind } from '@/generated/prisma/client'
-import { isDay } from './days'
+import { hubToday, isDay } from './days'
 import { normalizeEmail } from './email-address'
 import { EVERYONE, webLink } from './format'
 import { isLocal, isProject, type Joining } from './kinds'
@@ -334,8 +334,8 @@ export function readResult(value: unknown): string {
  * A task's form in Manage: its title and its how-to; who does it (`who`: `WHO`), but in a
  * project nobody joins, whose tasks are all for everyone (`fixed`: Get started, which admins
  * alone manage); its steps and its due date (a template's form has its title, how-to, who does
- * it and steps alone: its task is nobody's and not done, and a copy gets no due date; Get
- * started's has no due date either); of a task for people, whose it is ("Claimed by", a box for
+ * it and steps alone: its task is nobody's and not done, and a copy gets no due date); of a
+ * task for people, whose it is ("Claimed by", a box for
  * each of the project's members, of which those ticked are sent), whether it is done and where
  * its result is (a new task's form has neither: it is not done). The form shows whose it is,
  * Done and its result while who does it is not "Everyone": of those nothing is read then, and
@@ -389,16 +389,22 @@ export function readTask(
 export type EventContent = { title: string; day: string | null; time: string; link: string | null }
 
 /**
- * An event's form in Manage: null unless there is a title, the day, if any, is a day and the
- * link, if any, an address of the web; `why` says why not.
+ * An event's form in Manage (rule 71): null unless there is a title, the day, if any, is a day
+ * that has not passed (`today`: one that has shows nowhere) and the link, if any, an address
+ * of the web; `why` says why not.
  */
-export function readEvent(form: FormData, why: string[] = []): EventContent | null {
+export function readEvent(
+  form: FormData,
+  why: string[] = [],
+  today = hubToday(),
+): EventContent | null {
   const title = oneLine(form.get('title'))
   const day = oneLine(form.get('day'))
   const link = readLink(form.get('link'))
   const refused = refuse(why, [
     !title && 'The title is empty.',
     day !== '' && !isDay(day) && 'The day is no day.',
+    isDay(day) && day < today && 'The day has passed.',
     link === undefined && 'The link starts with https://.',
   ])
   if (refused) return null

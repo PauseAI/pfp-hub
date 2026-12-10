@@ -505,7 +505,15 @@ export type Team = {
   applied?: readonly (readonly [PersonKey, string])[]
   /** Its roles (rule 53); most teams have none. */
   roles?: readonly Role[]
+  events?: readonly Event[]
 }
+
+/**
+ * An event of a project or a team (rule 71; since 2026-12-10): its title, its day by the days
+ * from today (none: an event without a day, such as a weekly call; before today: one that has
+ * passed, which no page shows), the time it starts as one line says it, and its link.
+ */
+export type Event = { title: string; inDays?: number; time?: string; link?: string }
 
 export const TEAMS: readonly Team[] = [
   {
@@ -533,6 +541,16 @@ export const TEAMS: readonly Team[] = [
     // groups were joined with one click (2026-11-28), which made him a team member, a day before
     // he was let in.
     members: ['walt', 'tasha', 'peter'],
+    // One ahead, one without a day, and one that has passed, which no page shows.
+    events: [
+      { title: 'Monthly meeting at Walt’s', inDays: 9, time: '7 pm ET' },
+      {
+        title: 'Saturday market table',
+        time: 'Saturdays, 8 to 11 am',
+        link: 'https://example.com/greenville-market',
+      },
+      { title: 'District office visit', inDays: -4, time: '2 pm ET' },
+    ],
   },
   {
     slug: 'madison',
@@ -659,7 +677,9 @@ export const TEAMS: readonly Team[] = [
  * its result is (the vault's project ",get protest project template live on the hub", Spec
  * 11); `who` has it, one person or several, in the order they got it, and several people can
  * claim it where it says `several` (rule 45). A task for everyone (`everyone`; until 2026-12-10
- * a quest's step, Spec 14.2), with the minutes it takes, and what a step had.
+ * a quest's step, Spec 14.2), which each member does for themselves, its steps too (`tickedBy`;
+ * since round 2 of the vault's item "consider revamping projects so it's not project level
+ * quest vs collab but task level").
  */
 export type Task = {
   title: string
@@ -674,13 +694,8 @@ export type Task = {
   /** The day it is due, so many days from today. */
   due?: number
   everyone?: true
-  minutes?: number
-  /** Get started's alone: the link of its button, and what it says. `discord`: "Connect Discord". */
-  action?: { label: string; url?: string; discord?: true }
-  /** A workshop: an event, by the days until it, with its link to RSVP, and its recording. */
-  workshop?: { inDays: number; rsvp: string; recording: string }
-  /** What a task for everyone that asks for a report asks. */
-  report?: string
+  /** Of a task for everyone, how many of its first steps each of its members ticked. */
+  tickedBy?: Partial<Record<PersonKey, number>>
 }
 
 export type Project = {
@@ -713,12 +728,9 @@ export type Project = {
   /** Of its members, those whom whoever manages it made its managers (rule 29). */
   managers?: readonly PersonKey[]
   applied?: readonly (readonly [PersonKey, readonly string[]])[]
-  /**
-   * Who has done which of its tasks for everyone, by their places among its tasks, counted from
-   * 0; a task's report, where one was sent.
-   */
+  /** Who has done which of its tasks for everyone, by their places among its tasks, from 0. */
   done?: Partial<Record<PersonKey, readonly number[]>>
-  reports?: Partial<Record<PersonKey, string>>
+  events?: readonly Event[]
 }
 
 const LUMA = 'https://lu.ma/peopleforapause'
@@ -732,65 +744,50 @@ export const PROJECTS: readonly Project[] = [
     listed: true,
     enrolls: 'everyone',
     tasks: [
+      // Each button's link stands at the end of its how-to, unless the how-to had it already,
+      // as the migration tasks_one_format left those of production.
       {
         title: 'RSVP to an event',
         everyone: true,
-        minutes: 5,
-        body: 'Every week we meet new volunteers on a video call. You introduce yourself and say why you care, we tell you what People for a Pause does, and we take one action together. Workshops and local meetups are on the same calendar.\n\nPick a date on Luma and RSVP. If you’ve been to one of our events already, mark this done.',
-        action: { label: 'See our events', url: LUMA },
+        body: `Every week we meet new volunteers on a video call. You introduce yourself and say why you care, we tell you what People for a Pause does, and we take one action together. Workshops and local meetups are on the same calendar.\n\nPick a date on Luma and RSVP. If you’ve been to one of our events already, mark this done.\n\n[See our events](${LUMA})`,
       },
       {
         title: 'Get started with local organizing',
         everyone: true,
-        minutes: 10,
         body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local groups and circles within 30 miles of you.\n2. Join one of them. If there is none, start a local circle: it takes a minute, and people who sign up near you will find it.',
-        action: { label: 'Open Teams', url: '/teams' },
       },
       {
         title: 'Find a project or a team',
         everyone: true,
-        minutes: 15,
         body: 'Look through [the national projects](/projects/browse) you can join. Some of a project’s tasks everyone does; others one of you, or a few, take on. The national teams are in [Teams](/teams): Comms and Community engagement.\n\nJoin a project or apply to a team, then mark this done.',
-        action: { label: 'Browse national projects', url: '/projects/browse' },
       },
       {
         title: 'Write to your members of Congress',
         everyone: true,
-        minutes: 2,
-        body: '1. Open ControlAI’s tool and enter your address. It finds your representative and your two senators.\n2. It drafts the message for you. Add a sentence in your own words: personal messages count more.\n3. Sign and send. Their staff log your position and brief the lawmaker.',
-        action: { label: 'Open act.controlai.org', url: 'https://act.controlai.org/' },
-      },
-      // Optional (Spec 14.2): Get started is done without it.
-      {
-        title: 'Join our Discord',
-        everyone: true,
-        minutes: 5,
-        body: 'If you use Discord, connect your account and you’re on our server, in its open channels. A national team’s channel opens to you when you join the team, and so does the channel of a project that is listed for everyone.',
-        action: { label: 'Connect Discord', discord: true },
+        body: '1. Open ControlAI’s tool and enter your address. It finds your representative and your two senators.\n2. It drafts the message for you. Add a sentence in your own words: personal messages count more.\n3. Sign and send. Their staff log your position and brief the lawmaker.\n\n[Open act.controlai.org](https://act.controlai.org/)',
       },
     ],
     // Everyone is in it. The members are through; of the trial members each as far as they are.
-    // The last task, Discord's, is done for whoever has connected.
     done: {
-      laura: [1, 2, 4],
-      hannah: [0, 1, 4],
-      emily: [0, 4],
-      nadia: [0, 2, 4],
+      laura: [1, 2],
+      hannah: [0, 1],
+      emily: [0],
+      nadia: [0, 2],
       isaac: [0],
-      curtis: [0, 1, 2, 3, 4],
-      priya: [0, 1, 2, 3, 4],
-      walt: [0, 1, 2, 3, 4],
-      tasha: [0, 1, 2, 3, 4],
-      diane: [0, 1, 2, 3, 4],
-      rob: [0, 2, 3, 4],
-      alicia: [0, 1, 2, 3, 4],
-      caleb: [0, 2, 3, 4],
-      mei: [0, 1, 2, 3, 4],
-      greg: [0, 1, 2, 3, 4],
-      ruth: [0, 1, 3, 4],
-      darnell: [0, 2, 3, 4],
-      joy: [0, 1, 2, 3, 4],
-      renee: [0, 1, 2, 3, 4],
+      curtis: [0, 1, 2, 3],
+      priya: [0, 1, 2, 3],
+      walt: [0, 1, 2, 3],
+      tasha: [0, 1, 2, 3],
+      diane: [0, 1, 2, 3],
+      rob: [0, 2, 3],
+      alicia: [0, 1, 2, 3],
+      caleb: [0, 2, 3],
+      mei: [0, 1, 2, 3],
+      greg: [0, 1, 2, 3],
+      ruth: [0, 1, 3],
+      darnell: [0, 2, 3],
+      joy: [0, 1, 2, 3],
+      renee: [0, 1, 2, 3],
     },
   },
   // The template that every local circle started from now on gets a project of (rule 67): the
@@ -807,19 +804,16 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Read the guide',
         everyone: true,
-        minutes: 10,
         body: `${doc('local_organizing', 'The guide')} says what a new local circle does in its first weeks, and in what order.`,
       },
       {
         title: 'Start your group chat',
         everyone: true,
-        minutes: 20,
         body: '1. Start a group chat where your people already are: WhatsApp, Signal, or email.\n2. Invite your friends, and the people near you on the [Map](/map).\n3. Put the chat’s link into your community’s resources, so that whoever joins finds it.',
       },
       {
         title: 'Create your first team project',
         everyone: true,
-        minutes: 10,
         body: '1. Open your community’s page in [Teams](/teams) and choose “Create team project”.\n2. Pick a template, like Flyering or Movie night. It brings the tasks and their how-tos.\n3. Split the tasks among you.',
       },
     ],
@@ -834,42 +828,32 @@ export const PROJECTS: readonly Project[] = [
     recommended: 1,
     tasks: [
       {
-        title: 'Join the workshop or watch its recording',
-        everyone: true,
-        minutes: 60,
-        workshop: {
-          inDays: 15,
-          rsvp: `${LUMA}/talk-to-friends`,
-          recording: 'https://example.com/recordings/talk-to-friends',
-        },
-        body: 'We go through the AI news of the last few weeks and practice bringing it up: with someone who has never thought about AI, and with someone who thinks it’s all hype.\n\nThe workshop is at 8 pm ET. The recording of the last one runs 45 minutes.',
-      },
-      {
         title: 'Pick a news story',
         everyone: true,
-        minutes: 15,
         body: `1. Open ${doc('news_stories', 'this month’s list of stories')}.\n2. Pick one you could bring up at dinner, such as a new model or something a lab’s own researchers said.\n3. Read it, and write down in one sentence why it worries you.`,
       },
       {
         title: 'Talk to three friends',
         everyone: true,
-        minutes: 60,
         body: `Think of three people you’ll see or call this week. Bring up your story with each, and ask what they make of it before you say what you think. ${doc('conversation_guide', 'The conversation guide')} has questions that help.\n\nIf one of them wants to do something, send them our signup link.`,
       },
       {
         title: 'Report back',
         everyone: true,
-        minutes: 5,
-        body: 'Tell us how the three conversations went. What people answered goes into the next workshop.',
-        report: 'Who did you talk to, and how did they react?',
+        body: 'Tell us in the discussion below who you talked to and how they reacted. What people answered goes into the next workshop.',
       },
     ],
     members: ['curtis', 'tasha', 'ruth'],
-    done: { curtis: [0, 1, 2, 3], tasha: [0, 1], ruth: [0] },
-    reports: {
-      curtis:
-        'My brother-in-law, a customer and my pastor. The customer had never heard any of it and asked for the link. My brother-in-law thinks it’s hype, but he listened.',
-    },
+    done: { curtis: [0, 1, 2], tasha: [0] },
+    // The workshop that was its first task until the migration tasks_one_format.
+    events: [
+      {
+        title: 'Workshop: bringing up AI risk news',
+        inDays: 15,
+        time: '8 pm ET',
+        link: `${LUMA}/talk-to-friends`,
+      },
+    ],
   },
   {
     slug: 'meet-your-representative',
@@ -882,36 +866,27 @@ export const PROJECTS: readonly Project[] = [
       {
         title: 'Read the resources',
         everyone: true,
-        minutes: 30,
         body: `1. Read ${doc('meeting_guide', 'the meeting guide')}. It covers who you’ll meet in a district office and what to ask for.\n2. Read ${doc('handout', 'the one-page handout')}, which you’ll leave behind.`,
       },
       {
         title: 'Ask for a meeting',
         everyone: true,
-        minutes: 20,
         body: `1. Find your representative on [house.gov](https://www.house.gov/representatives/find-your-representative), and their district office on their website.\n2. Send ${doc('meeting_request', 'the meeting request')}, as a constituent, with two or three dates.\n3. If nobody has answered after a week, call the office and ask for the scheduler.`,
       },
       {
         title: 'Go to the meeting',
         everyone: true,
-        minutes: 60,
         body: '1. Go with one or two other constituents if you can. The [Map](/map) shows who lives near you.\n2. Say who you are and why you care, then make the ask from the meeting guide.\n3. Leave the handout, and ask who in the office handles AI policy.',
       },
       {
         title: 'Report back',
         everyone: true,
-        minutes: 10,
-        body: 'We log every meeting and follow up with the office.',
-        report: 'Who did you meet, what did they say, and what did they ask you for?',
+        body: 'Tell us in the discussion below who you met, what they said, and what they asked you for. We log every meeting and follow up with the office.',
       },
     ],
     // Isaac came in by the direct link that leads here, and is in it with that (rule 49).
     members: ['laura', 'darnell', 'rob', 'greg', 'isaac'],
     done: { laura: [0, 1], darnell: [0, 1, 2, 3], rob: [0, 1, 2], greg: [0] },
-    reports: {
-      darnell:
-        'The district director and a staffer who handles tech. They had heard of the statement and not read it. They asked for the handout by email and for a list of who else in the district had signed.',
-    },
   },
   // The Comms team's areas are its projects.
   {
@@ -1076,18 +1051,29 @@ export const PROJECTS: readonly Project[] = [
       },
       { title: 'Bring a projector and snacks' },
       // A task for everyone among tasks for people (the vault's item "consider revamping
-      // projects so it's not project level quest vs collab but task level").
+      // projects so it's not project level quest vs collab but task level"), due like any.
       {
         title: 'Invite two friends',
         everyone: true,
-        minutes: 10,
+        due: 8,
         body: 'Ask two people who haven’t heard of us yet to come along. Send them a photo of the poster: it says the rest.',
+        steps: ['Pick two friends', 'Send each a photo of the poster', 'Tell them the day and the room'],
+        tickedBy: { laura: 3, hannah: 1 },
       },
     ],
     members: ['hannah', 'laura', 'priya'],
     managers: ['priya'],
     done: { laura: [5] },
     resources: docs('movie_night'),
+    // The evening itself, and the call that plans it, which has no day.
+    events: [
+      { title: 'Movie night', inDays: 12, time: '7 pm ET' },
+      {
+        title: 'Planning call',
+        time: 'Tuesdays, 8 pm ET',
+        link: 'https://example.com/calls/movie-night',
+      },
+    ],
   },
   // A volunteer's own: listed, joined by application, with questions; two applications wait.
   {

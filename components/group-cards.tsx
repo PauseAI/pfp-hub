@@ -18,16 +18,16 @@ export const KIND: Record<GroupKind, string> = {
 }
 
 /**
- * What marks a task that is an event (Spec 11): a calendar before its title, in red like what
- * leads somewhere, done or not.
+ * What marks an event (Spec 11): a calendar before its title or its day, in red like what leads
+ * somewhere.
  */
 export function EventMark() {
   return <Icon name="calendar" className="mr-1.5 text-red" />
 }
 
 /**
- * A project's next event, on its card and in its page's head: when one can start. Nothing once
- * every event day has passed.
+ * A project's or a team's next event, on its card (rule 71): the day of the nearest that has
+ * one, today's or ahead. Nothing where none has.
  */
 export function NextEvent({ group }: { group: { nextEvent: string | null } }) {
   if (!group.nextEvent) return null

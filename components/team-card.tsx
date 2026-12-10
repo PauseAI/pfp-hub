@@ -4,6 +4,7 @@ import type { TeamCard as Team } from '@/data/teams'
 import { lineOf, membersLabel, milesLabel } from '@/lib/format'
 import { isLocal, TEAM_KINDS, TEAM_ACCESS, type TeamAccess } from '@/lib/kinds'
 import { applyPath, groupPath } from '@/lib/links'
+import { NextEvent } from './group-cards'
 import { Act } from './joining'
 import { Badge, button, Callout, Card, CardMeta, HiddenBadge, WaitingCount } from './ui'
 
@@ -99,7 +100,8 @@ export function NearbyTeam({ team, main }: { team: Team; main: boolean }) {
 
 /**
  * A team's card (P 18): its name, its kind as a stamp (`toneOf`), a local one's town and
- * miles, a national team's description, how many are in it and who leads it. `standing` adds
+ * miles, a national team's description, its next event (rule 71; since 2026-12-10), how many
+ * are in it and who leads it. `standing` adds
  * what the person is there. Whoever manages it sees that it is hidden, and how many
  * applications wait.
  */
@@ -131,6 +133,7 @@ export function TeamCard({ team, standing = false }: { team: Team; standing?: bo
         icon="users"
         parts={[membersLabel(team.size), team.lead && `Led by ${team.lead.name}`]}
       />
+      <NextEvent group={team} />
     </Card>
   )
 }

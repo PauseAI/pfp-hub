@@ -1,10 +1,9 @@
 import Link from 'next/link'
-import { progressOf } from '@/data/groups'
 import type { ProjectCard as Project, Template } from '@/data/projects'
 import type { Ending } from '@/generated/prisma/client'
-import { lineOf, progressLabel } from '@/lib/format'
+import { lineOf } from '@/lib/format'
 import { groupPath, managePath, NEW_TEMPLATE_PATH } from '@/lib/links'
-import { EventMark, NextEvent } from './group-cards'
+import { NextEvent } from './group-cards'
 import { Icon } from './icon'
 import {
   Badge,
@@ -59,9 +58,10 @@ export function ProjectBadge({
  * A project's card (P 14.5): its name, the line of its description, the time it takes and its
  * team, which opens the team's page; no stamp of its kind (since 2026-12-10, when Quest and
  * Collab went: the vault's item "consider revamping projects so it's not project level quest
- * vs collab but task level", Spec 1). On one the person is in: their next task for everyone,
- * with how many of them they did, and their own task. Get started says "Start here" until its
- * tasks are done, but for the optional one (`progressOf`). `standing` adds "Joined" where they
+ * vs collab but task level", Spec 1), and its next event (rule 71). On one the person is in:
+ * their first task that is not done (`task`), of a task for everyone one they have not done
+ * (since 2026-12-10, Spec 7 there). Get started says "Start here" until its tasks are done.
+ * `standing` adds "Joined" where they
  * joined it: in a list of projects that are not all theirs. `ofTeam` leaves the team out: on
  * the team's own page. Whoever manages it sees that it is hidden, and how many applications
  * wait.
@@ -75,10 +75,7 @@ export function ProjectCard({
   standing?: boolean
   ofTeam?: boolean
 }) {
-  const isMember = project.membership === 'member' && !project.ended
-  const progress = progressOf(project.forEveryone)
-  const next = isMember ? progress.next : undefined
-  const starts = project.enrolls === 'everyone' && next !== undefined
+  const starts = project.enrolls === 'everyone' && project.task !== null
   return (
     <Card
       href={groupPath(project)}
@@ -107,23 +104,10 @@ export function ProjectCard({
           </Link>
         </p>
       )}
-      {!project.ended && ((isMember && progress.of > 0) || project.task) && (
-        <div className="mt-auto pt-2">
-          {next && (
-            <p>
-              <strong>Up next:</strong> {next.isEvent && <EventMark />}
-              {next.title}
-            </p>
-          )}
-          {isMember && progress.of > 0 && (
-            <p className="text-sm text-muted">{progressLabel(progress)}</p>
-          )}
-          {project.task && (
-            <p>
-              <strong>Your task:</strong> {project.task}
-            </p>
-          )}
-        </div>
+      {!project.ended && project.task && (
+        <p className="mt-auto pt-2" data-testid="card-task">
+          <strong>Your task:</strong> {project.task}
+        </p>
       )}
     </Card>
   )

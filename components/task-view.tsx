@@ -2,17 +2,19 @@ import Link from 'next/link'
 import { Fragment } from 'react'
 import {
   giveTaskBack,
+  markDone,
   markTaskDone,
   takeTask,
   tickTaskStep,
   tickTaskStepOf,
+  undoDone,
   undoTaskDone,
 } from '@/app/projects/actions'
 import type { Discussion } from '@/data/messages'
 import type { Person } from '@/data/people'
 import type { ProjectPage, ProjectTask } from '@/data/projects'
 import { env } from '@/lib/env'
-import { dueLabel, whoHasLabel } from '@/lib/format'
+import { DID_THIS, dueLabel, EVERYONE, whoHasLabel } from '@/lib/format'
 import type { Kept } from '@/lib/kept'
 import { groupPath, profilePath, taskPath, taskFormPath } from '@/lib/links'
 import { KeptTexts, Refused, TextArea } from './form'
@@ -25,10 +27,8 @@ import { tabOf, TaskFacts } from './project-view'
 import { Crumb } from './crumb'
 import { button, DoneLine, Empty, MetaItem, MetaList, PageHead, quietAction, textLink } from './ui'
 
-// A task for people's page (the project ",create hub v2", Spec 14.1; P 15.2), as a task for
-// everyone has one (components/task-page.tsx), for whoever may open its project: its title,
-// whose it is, the day it is due, its
-// how-to, and its steps (since 2026-11-28, the vault's project ",get protest project template
+// A task's page (the project ",create hub v2", Spec 14.1; P 15.2), for whoever may open its
+// project: its title, whose it is, the day it is due, its how-to, and its steps (since 2026-11-28, the vault's project ",get protest project template
 // live on the hub", Spec 17 and 18), which whoever has it ticks while the project runs, and so
 // does whoever manages it (`TaskSteps`). Whose it is names each of its people (rule 36). A
 // member of the project claims it while it has nobody, or any time where several people can
@@ -53,6 +53,11 @@ import { button, DoneLine, Empty, MetaItem, MetaList, PageHead, quietAction, tex
 // the hub", Spec 8 and 31: components/messages/view.tsx, `TaskDiscussion`), whose thread the
 // tab's count then leaves out, as the page shows it. Its way back leads to its project's page,
 // or to the conversation it was opened from (`back`, lib/links.ts: "Messages").
+// A task for everyone has the same page (since 2026-12-10, round 2 of the vault's item
+// "consider revamping projects so it's not project level quest vs collab but task level", Spec
+// 7 and 9): "Everyone" as whose it is, and nobody claims it; each member of the project marks it
+// done for themselves alone, without a result, which then says "You did this", with Undo, and
+// ticks its steps for themselves alone (rule 8). Whoever manages it ticks none of them.
 
 /** The label of the field where whoever marks a task done says where its result is. */
 const WHERE = 'Where is the result?'
@@ -87,17 +92,20 @@ export function TaskView({
   taken?: boolean
 }) {
   const runs = !project.ended
+  const { everyone } = task
   const isMember = project.membership === 'member'
-  const acts = runs && isMember && task.mine
-  // Nobody ticks a template's steps (rule 30), whoever manages it neither.
-  const ticks = acts || (runs && project.canManage && !project.template)
-  const others = project.tasks.filter((other) => other.id !== task.id && !other.done)
-  const next = others.find((other) => other.mine) ?? others.find((other) => other.claims)
+  // Of a task for everyone each member, for themselves (rule 8); of one for people its people.
+  const acts = runs && isMember && (everyone || task.mine)
+  // Nobody ticks a template's steps (rule 30), whoever manages it neither; nor anybody else's
+  // of a task for everyone.
+  const ticks = acts || (runs && !everyone && project.canManage && !project.template)
+  const others = project.tasks.filter((other) => other.id !== task.id)
+  const next = others.find((other) => other.toDo) ?? others.find((other) => other.claims)
   const pathOf = (one: ProjectTask) => taskPath(project, project.tasks.indexOf(one) + 1)
   const taskId = <input type="hidden" name="task" value={task.id} />
-  // Whoever has it writes where its result is, in the form whose buttons are Mark done and
-  // "Give this task back", and, above the field, its steps.
-  const writes = acts && !task.done
+  // Whoever has a task for people writes where its result is, in the form whose buttons are
+  // Mark done and "Give this task back", and, above the field, its steps.
+  const writes = acts && !task.done && !everyone
   const steps = task.steps.length > 0 && (
     <TaskSteps steps={task.steps} ticks={ticks} inForm={writes} marks={!project.template} />
   )
@@ -106,8 +114,9 @@ export function TaskView({
   if (acts && task.done) {
     actions = (
       <DoneLine
+        label={everyone ? DID_THIS : undefined}
         undo={
-          <form action={undoTaskDone}>
+          <form action={everyone ? undoDone : undoTaskDone}>
             {taskId}
             <button className={`${quietAction} min-h-11 px-1.5`} data-testid="undo">
               Undo
@@ -122,6 +131,15 @@ export function TaskView({
           )
         }
       />
+    )
+  } else if (acts && everyone) {
+    actions = (
+      <form action={markDone}>
+        {taskId}
+        <button className={button.primary} data-testid="mark-done">
+          <Icon name="check" /> Mark done
+        </button>
+      </form>
     )
   } else if (acts) {
     // The buttons of the form around the result's field, below; giving it back needs no result.
@@ -181,8 +199,14 @@ export function TaskView({
           <MetaItem>
             Task {project.tasks.indexOf(task) + 1} of {project.tasks.length}
           </MetaItem>
+          {everyone && (
+            <MetaItem icon="users">
+              <span data-testid="task-people">{EVERYONE}</span>
+            </MetaItem>
+          )}
           {!project.template && (
             <>
+              {!everyone && (
               <MetaItem icon="user">
                 <span data-testid="task-people">
                   {task.people.length === 0
@@ -197,6 +221,7 @@ export function TaskView({
                       ))}
                 </span>
               </MetaItem>
+              )}
               {task.several && !task.done && (
                 // As its facts in a list say it (lib/format.ts, `taskFactsLabel`).
                 <MetaItem icon="users">
@@ -208,7 +233,9 @@ export function TaskView({
                   <span data-testid="due">{dueLabel(task.due)}</span>
                 </MetaItem>
               )}
-              {task.done && !acts && <MetaItem icon="check">Done</MetaItem>}
+              {task.done && !acts && (
+                <MetaItem icon="check">{everyone ? DID_THIS : 'Done'}</MetaItem>
+              )}
             </>
           )}
         </MetaList>
@@ -391,7 +418,6 @@ export function TaskSteps({
  */
 export function AllTasksView({ person, project }: { person: Person; project: ProjectPage }) {
   const { tasks, template } = project
-  const isMember = project.membership === 'member'
 
   return (
     <HubFrame person={person} tab={tabOf(project)}>
@@ -412,7 +438,7 @@ export function AllTasksView({ person, project }: { person: Person; project: Pro
             </h2>
             {(!template || task.everyone) && (
               <div className="mt-1.5">
-                <TaskFacts task={task.everyone ? { ...task, done: isMember && task.done } : task} />
+                <TaskFacts task={task} />
               </div>
             )}
             {task.body && (

@@ -95,7 +95,7 @@ export async function addEvent(
     dayOfDate(last.day) === event.day &&
     last.createdAt.getTime() > Date.now() - 60_000
   if (!again) {
-    await prisma.event.create({ data: { groupId, ...rowOf(event) } })
+    await prisma.event.create({ data: { groupId, ...event, day: dateOfDay(event.day) } })
   }
   return { kind: group.kind, slug: group.slug }
 }
@@ -124,7 +124,7 @@ export async function removeEvent(person: Person, eventId: string): Promise<Even
   return count > 0 ? found.group : null
 }
 
-/** An event's columns, of the fields it is given: its day as its column takes it. */
+/** An event's columns, of the fields that changed: its day as its column takes it. */
 function rowOf({ day, ...event }: Partial<EventContent>) {
   return { ...event, ...(day !== undefined && { day: dateOfDay(day) }) }
 }

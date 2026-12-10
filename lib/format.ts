@@ -134,6 +134,14 @@ export function eventDayLabel(day: string, today?: string): string {
 }
 
 /**
+ * When a project's or a team's event is (rule 71), as far as it says it: its day as
+ * `eventDayLabel` says one, and the time it starts as its line says it: "Thu, Dec 17 · 8 pm ET".
+ */
+export function eventWhenLabel(event: { day: string | null; time: string }): string {
+  return [event.day && eventDayLabel(event.day), event.time].filter(Boolean).join(' · ')
+}
+
+/**
  * When one of our events starts, by the clock where it is: its day as `eventDayLabel` says one,
  * "Sat, Dec 5", and its hour with the zone, "12:00 PM EST".
  */

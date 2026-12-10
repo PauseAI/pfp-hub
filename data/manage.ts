@@ -123,10 +123,10 @@ export type ManagedGroup = Omit<ManagedRow, 'tasks' | 'roles' | 'managers' | 're
     people: { id: string; name: string }[]
   })[]
   /**
-   * Its events that pages show (rule 71: of a project that runs and is no template, and of a
-   * team), as they list them; none of anything else.
+   * Its events that pages show, as they list them, where they are added (rule 71: of a project
+   * that runs and is no template, and of a team); null for anything else.
    */
-  events: GroupEvent[]
+  events: GroupEvent[] | null
   /**
    * A team's roles, by name, each with who holds it, as its form has them (`holdersOf`); none
    * for a local community's member, who does not manage it (rule 53).
@@ -199,7 +199,7 @@ export async function getManaged(
       steps: task.steps.map(({ title }) => title).join('\n'),
       people: people.map(({ user }) => ({ id: user.id, name: named(user) })),
     })),
-    events: hasEvents ? events.map(eventOf) : [],
+    events: hasEvents ? events.map(eventOf) : null,
     roles: manages
       ? roles.map(({ holders, ...role }) => ({
           ...role,

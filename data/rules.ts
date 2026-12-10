@@ -262,11 +262,11 @@ import type { Person } from './people'
  * Teams (data/teams.ts; Spec 12, 14 and 15, P 17 to 19), tested in teams.test.ts:
  *
  * 39. A team is managed by its lead, besides admins. A local community has no lead, and its
- *     creator no more say than its other members: each of them edits its description and its
- *     resources while it is not hidden, and nothing else of it; admins alone manage it (they
+ *     creator no more say than its other members: each of them edits its description, its
+ *     resources and its events (71) while it is not hidden, and nothing else of it; admins alone manage it (they
  *     remove a member and set all the rest). Once it is a local group, its lead manages it.
- * 40. Anyone in the hub reads a team's page: its description, its lead and size, its projects
- *     (30), its roles (53), and who is in it, each by what they are there, of those who are in
+ * 40. Anyone in the hub reads a team's page: its description, its lead and size, its events
+ *     (71), its projects (30), its roles (53), and who is in it, each by what they are there, of those who are in
  *     the hub; whoever is in the team or manages it also reads those who are not (6). Its
  *     resources and its Discord channel are its members' (3). A hidden team is as in 14.
  * 41. Whoever is accepted into a team from an application is a trial team member, until its
