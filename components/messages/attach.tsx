@@ -9,9 +9,10 @@ import { Icon } from '../icon'
 // the box and a paste into it each add some, up to `FILES_PER_MESSAGE`. Each uploads as soon as
 // it is added (app/api/files/route.ts) and waits in the box as a card with its name, its size or
 // how far it is uploaded, and an ×, until the message is sent with it (`file`, each by its id).
-// A photo, a JPEG or a HEIC the browser reads, is written anew before, at most `LONGEST` px on
-// its long side: that strips what its file says besides its pixels, where it was taken among it,
-// as "Add a picture" does (components/picture-button.tsx). Of any other picture the box sends
+// A photo, a JPEG or a HEIC, is written anew before, at most `LONGEST` px on its long side: that
+// strips what its file says besides its pixels, where it was taken among it, as "Add a picture"
+// does (components/picture-button.tsx); one the browser cannot read (a HEIC in most browsers but
+// Safari) is not added, so that none goes with where it was taken. Of any other picture the box sends
 // its size in pixels, which only lays it out in the message. A file larger than `FILE_MAX`, a
 // program or a script is not added, and the box says so.
 
@@ -19,13 +20,14 @@ import { Icon } from '../icon'
 export type Attached = { key: string; name: string; size: number; id: string | null; done: number }
 
 /** Why a file was not added: what the hub answered (app/api/files/route.ts), or the box found. */
-type Refused = 'large' | 'kind' | 'day' | 'many' | 'failed'
+type Refused = 'large' | 'kind' | 'day' | 'many' | 'unread' | 'failed'
 
 const NOTICE: Record<Refused, (name: string) => string> = {
   large: (name) => `Not attached: ${name} is larger than ${sizeLabel(FILE_MAX)}.`,
   kind: (name) => `Not attached: ${name} is a program or a script.`,
   day: () => 'Not attached: too much uploaded today. Try again tomorrow.',
   many: () => `Not attached: ${FILES_PER_MESSAGE} files to a message at most.`,
+  unread: (name) => `Not attached: this browser can’t open ${name}. Save it as a JPEG first.`,
   failed: (name) => `Not attached: ${name} couldn’t be uploaded. Try again.`,
 }
 
@@ -144,6 +146,7 @@ export function useAttachments() {
     if (dropped.current.has(key)) return
     const photo = isPhoto(file)
     const picture = file.type.startsWith('image/') || photo ? await readPicture(file, photo) : null
+    if (photo && !picture) return refuse(key, NOTICE.unread(file.name))
     const body = picture?.blob ?? file
     const name = picture?.blob ? file.name.replace(/\.(heic|heif)$/i, '.jpg') : file.name
     if (dropped.current.has(key)) return
