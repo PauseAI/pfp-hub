@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { getChannel, getDm, getThread, listConversations, listEmailSettings } from '@/data/messages'
 import { prisma } from '@/data/prisma'
 import { IN_HUB } from '@/data/rules'
+import { setFileStore } from '@/lib/file-store'
+import { memoryStore } from '@/test/file-store'
 import { CAST, emailOf, roleId, seed } from './seeding'
 import {
   DELETED,
@@ -438,6 +440,26 @@ describe('the seed', () => {
     expect(film?.reactions).toEqual([
       { emoji: '🙏', count: 2, mine: true, who: [PEOPLE.laura.name, PEOPLE.priya.name] },
     ])
+  })
+
+  it('sends the world’s files with their messages, and keeps none of a seeding before', async () => {
+    const store = memoryStore()
+    setFileStore(store)
+    await seed()
+    await seed()
+    const files = await prisma.messageFile.findMany({
+      select: { id: true, name: true, type: true, width: true, height: true, messageId: true },
+    })
+    expect(files.map(({ name }) => name).sort()).toEqual(
+      MESSAGES.flatMap(({ files }) => files ?? []).sort(),
+    )
+    expect([...store.held.keys()].sort()).toEqual(files.map(({ id }) => id).sort())
+    expect(files.find(({ name }) => name === 'The sign.jpg')).toMatchObject({
+      type: 'image/jpeg',
+      width: 900,
+      height: 720,
+    })
+    expect(files.find(({ name }) => name.endsWith('.pdf'))).toMatchObject({ type: null })
   })
 
   it('has the prototype’s direct messages, and something unread of each kind for Hannah, its Dana', async () => {

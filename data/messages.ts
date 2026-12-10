@@ -3,6 +3,7 @@ import { Prisma, type FeedbackKind, type GroupKind, type HubLine } from '@/gener
 import { dayAfter, dayOfDate, lastMorning, MORNING, momentIn } from '@/lib/days'
 import { EMOJI } from '@/lib/emoji'
 import { env } from '@/lib/env'
+import { filesLine } from '@/lib/files'
 import { emailName, firstNameOf, shortened } from '@/lib/format'
 import { isProject, isTeam, PROJECTS, TEAMS } from '@/lib/kinds'
 import { channelPath, dmPath, threadPath } from '@/lib/links'
@@ -171,6 +172,14 @@ const dmsOf = (person: Person) =>
   }) satisfies Prisma.ConversationWhereInput
 
 /**
+ * Rules 56 and 57: the messages the person reads, as a filter on messages: of the channels they
+ * read (`reads`) and of their DMs. What a file's address opens (rule 70; data/files.ts).
+ */
+export function messagesReadBy(person: Person): Prisma.MessageWhereInput {
+  return { conversation: { OR: [{ group: reads(person) }, ...dmsOf(person).OR] } }
+}
+
+/**
  * Rule 57: the DMs of the person whose other person is still there, as a filter on
  * conversations: what is emailed of a DM is set while something more can come (M 6).
  */
@@ -332,6 +341,20 @@ export type ShownMessage = {
   reactions: ShownReaction[]
   /** Of a DM's message, its card (M 10). */
   card: Card | null
+  /** The files sent with it (rule 70), in the order they were picked. */
+  files: ShownFile[]
+}
+
+/**
+ * A file sent with a message (rule 70), as the message shows it: by its address
+ * (lib/files.ts, `filePath`), its name and its size; of a picture also its size in pixels,
+ * where the message shows it.
+ */
+export type ShownFile = {
+  id: string
+  name: string
+  size: number
+  image: { width: number; height: number } | null
 }
 
 /**
@@ -455,6 +478,12 @@ const WHO = {
   select: { id: true, name: true, standing: true, isAdmin: true, email: true },
 } as const
 
+/** A message's files in the order they were picked (rule 70): as they were uploaded. */
+const FILE_ORDER = [
+  { createdAt: 'asc' },
+  { id: 'asc' },
+] satisfies Prisma.MessageFileOrderByWithRelationInput[]
+
 /** What a message is read with. */
 const SHOWN = {
   id: true,
@@ -481,7 +510,14 @@ const SHOWN = {
     },
   },
   task: { select: { title: true } },
-  thread: { select: { id: true, text: true, task: { select: { title: true } } } },
+  thread: {
+    select: {
+      id: true,
+      text: true,
+      task: { select: { title: true } },
+      files: { orderBy: FILE_ORDER, select: { name: true } },
+    },
+  },
   mentions: { select: { user: { select: { id: true, name: true } } } },
   reactions: {
     orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
@@ -489,6 +525,10 @@ const SHOWN = {
   },
   aboutGroup: { select: { id: true, name: true, kind: true, slug: true, template: true } },
   aboutFeedback: { select: { id: true, kind: true, createdAt: true, text: true } },
+  files: {
+    orderBy: FILE_ORDER,
+    select: { id: true, name: true, size: true, type: true, width: true, height: true },
+  },
 } satisfies Prisma.MessageSelect
 
 type Selected = Prisma.MessageGetPayload<{ select: typeof SHOWN }>
@@ -641,7 +681,8 @@ function shownMessage(
     text: message.text,
     at: message.createdAt,
     author: author && whoOf(author, named),
-    byDeletedAccount: !author && !line && message.text !== '',
+    // A message of files alone has no text (rule 70): what it sent is its files.
+    byDeletedAccount: !author && !line && (message.text !== '' || message.files.length > 0),
     line:
       line === 'overdue' || line === 'due_soon'
         ? { kind: line, people, day: dayOfDate(message.day) ?? '', forMe }
@@ -658,7 +699,12 @@ function shownMessage(
           : null,
     repliedTo:
       thread && message.alsoInChannel
-        ? { id: thread.id, title: thread.task?.title ?? (thread.text || 'Message deleted') }
+        ? {
+            id: thread.id,
+            title:
+              thread.task?.title ??
+              (thread.text || filesLine(thread.files.map(({ name }) => name)) || 'Message deleted'),
+          }
         : null,
     alsoInChannel: message.alsoInChannel,
     replies: null,
@@ -678,6 +724,12 @@ function shownMessage(
             opens: opens.has(aboutFeedback.id),
           }
         : null,
+    files: message.files.map(({ id, name, size, type, width, height }) => ({
+      id,
+      name,
+      size,
+      image: type && width && height ? { width, height } : null,
+    })),
   }
 }
 
@@ -1007,10 +1059,13 @@ function previewOf(
     line: string | null
     person: { id: string; name: string } | null
     text: string
+    /** Its files' names, of a message of files alone (rule 70): what a list says of it. */
+    files?: string | null
     createdAt: Date
   },
 ): Preview {
-  const { author, line, text, createdAt: at } = message
+  const { author, line, createdAt: at } = message
+  const text = message.text || (message.files ? `📎 ${message.files}` : '')
   if (line) {
     const name = message.person ? named(message.person) : ''
     const said: Record<HubLine, string> = {
@@ -1058,10 +1113,10 @@ async function threadsOf(person: Person, named: Names): Promise<ThreadCard[]> {
   const shown = threads.flatMap(({ thread }) => [thread.id, thread.replies[0].id])
   const said = new Map(
     (
-      await prisma.$queryRaw<{ id: string; text: string }[]>`
-        SELECT id, left(text, ${Prisma.raw(String(PREVIEWED * 2))}) AS text FROM messages
-        WHERE id = ANY(${shown}::text[])`
-    ).map(({ id, text }) => [id, text]),
+      await prisma.$queryRaw<{ id: string; text: string; files: string | null }[]>`
+        SELECT x.id, left(x.text, ${Prisma.raw(String(PREVIEWED * 2))}) AS text, ${FILES_OF}
+        FROM messages x WHERE x.id = ANY(${shown}::text[])`
+    ).map(({ id, text, files }) => [id, { text, files }]),
   )
   return threads
     .map(({ thread, groupId, unread }) => {
@@ -1072,8 +1127,8 @@ async function threadsOf(person: Person, named: Names): Promise<ThreadCard[]> {
         channel: thread.conversation.group?.name ?? '',
         title:
           thread.task?.title ??
-          lineOf(previewOf(person, named, { ...thread, text: said.get(thread.id) ?? '' })),
-        last: previewOf(person, named, { ...newest, text: said.get(newest.id) ?? '' }),
+          lineOf(previewOf(person, named, { ...thread, text: '', ...said.get(thread.id) })),
+        last: previewOf(person, named, { ...newest, text: '', ...said.get(newest.id) }),
         replies: thread.replies.length,
         unread,
       }
@@ -1170,6 +1225,7 @@ type Standing = {
   readUpTo: Date | null
   unread: number
   text: string | null
+  files: string | null
   at: Date | null
   authorId: string | null
   authorName: string | null
@@ -1194,11 +1250,11 @@ function standingsOf(person: Person, which: Prisma.Sql): Promise<Standing[]> {
       END AS "otherId",
       ${readIn(person)} AS "readUpTo",
       (SELECT count(*)::int FROM messages x WHERE ${unreadIn(person)}) AS unread,
-      newest.text, newest.created_at AS at, newest.author_id AS "authorId", newest.name AS "authorName",
+      newest.text, newest.files, newest.created_at AS at, newest.author_id AS "authorId", newest.name AS "authorName",
       newest.line::text, newest.person_id AS "personId", newest.person_name AS "personName"
     ${standingOf(person)}
     LEFT JOIN LATERAL (
-      SELECT left(x.text, ${Prisma.raw(String(PREVIEWED * 2))}) AS text,
+      SELECT left(x.text, ${Prisma.raw(String(PREVIEWED * 2))}) AS text, ${FILES_OF},
         x.created_at, x.author_id, u.name, x.line, x.person_id, p.name AS person_name FROM messages x
       LEFT JOIN users u ON u.id = x.author_id
       LEFT JOIN users p ON p.id = x.person_id
@@ -1207,6 +1263,13 @@ function standingsOf(person: Person, which: Prisma.Sql): Promise<Standing[]> {
     ) newest ON true
     WHERE ${which}`
 }
+
+/**
+ * Of a message `x`, the names of its files (rule 70), as far as a list shows them
+ * (`PREVIEWED`), with commas between them: `files`; none where it has none.
+ */
+const FILES_OF = Prisma.sql`left((SELECT string_agg(f.name, ', ' ORDER BY f.created_at, f.id)
+    FROM message_files f WHERE f.message_id = x.id), ${Prisma.raw(String(PREVIEWED))}) AS files`
 
 /** Of a message `x` of a conversation `c`: it stands in it (`IN_CHANNEL`): no reply but one also sent there. */
 const STANDS = Prisma.sql`(x.thread_id IS NULL OR x.also_in_channel)`
@@ -1246,6 +1309,7 @@ function lastOf(person: Person, named: Names, standing: Standing | undefined): R
         ? null
         : { id: standing.personId, name: standing.personName },
     text: standing.text,
+    files: standing.files,
     createdAt: standing.at,
   })
 }
@@ -1875,10 +1939,10 @@ async function cardOf(
  * What came of a message that was sent: `sent` (also one that had come before, and is stored
  * once: M 14), `ended` in a project that has ended (M 4.5), `minute`, `day` and `dms` where one of
  * the limits of M 14 refuses it (`LIMITS`), `long` where it has more than `LONGEST` characters
- * (M 14), and null where the person may not write there (rules 55 to 57). Nothing but `sent`
- * stores anything.
+ * (M 14), `files` where a file it sends is not there to send any more (rule 70), and null where
+ * the person may not write there (rules 55 to 57). Nothing but `sent` stores anything.
  */
-export type Sent = 'sent' | 'ended' | 'minute' | 'day' | 'dms' | 'long' | null
+export type Sent = 'sent' | 'ended' | 'minute' | 'day' | 'dms' | 'long' | 'files' | null
 
 /**
  * M 14: what one person does at most, which nobody meets in normal use, all of it counted in the
@@ -1919,6 +1983,9 @@ type Carried = {
 
 /** A thread's first message that is gone while a reply to it was being written. */
 class Gone extends Error {}
+
+/** A message whose files are not all there to send any more (rule 70). */
+class NoFiles extends Error {}
 
 /**
  * Holds a thread (its first message's id) for the rest of the transaction: a reply and the
@@ -2018,7 +2085,9 @@ async function counted<T>(
  * its thread, and the conversation where it stands there, where the limits of a minute and of a
  * day leave room for it (M 14). `place` says where it goes in a channel, from within the
  * transaction that writes it; `carried`, what it carries besides; `dm`, that it is a DM's, which
- * its first message begins, against the limit of DMs begun in a day (M 14).
+ * its first message begins, against the limit of DMs begun in a day (M 14). `files`: the ids of
+ * the files it sends (rule 70), each one the person uploaded and has not sent yet: where one is
+ * not, or no longer, there, nothing is sent (`files`).
  */
 async function write(
   person: Person,
@@ -2028,7 +2097,8 @@ async function write(
   place: (tx: Prisma.TransactionClient) => Promise<Placed> = async () => ({}),
   carried: Carried = {},
   dm = false,
-): Promise<'sent' | 'minute' | 'day' | 'dms' | null> {
+  files: string[] = [],
+): Promise<'sent' | 'minute' | 'day' | 'dms' | 'files' | null> {
   const sent = await prisma.message.findUnique({
     where: { id: key },
     select: { authorId: true },
@@ -2067,6 +2137,14 @@ async function write(
         select: { createdAt: true },
       })
       await noteAct(tx, person, charactersOf(text))
+      if (files.length > 0) {
+        // Each of them the person's and unsent: one was not sent within its day (`sweepFiles`).
+        const { count } = await tx.messageFile.updateMany({
+          where: { id: { in: files }, uploaderId: person.id, messageId: null },
+          data: { messageId: key },
+        })
+        if (count < new Set(files).size) throw new NoFiles()
+      }
       if (mentions.length > 0) {
         await tx.mention.createMany({
           data: mentions.map((userId) => ({ messageId: key, userId })),
@@ -2080,6 +2158,7 @@ async function write(
   } catch (error) {
     // The thread it answers was deleted meanwhile: there is nowhere to write it.
     if (error instanceof Gone) return null
+    if (error instanceof NoFiles) return 'files'
     if (error instanceof Limited) return error.limit
     // Waited too long behind the person's other messages, which a script sent at once.
     if (isLocked(error)) return 'minute'
@@ -2119,6 +2198,8 @@ export type To = {
   also?: boolean
   task?: string | null
   mentions?: string[]
+  /** The files it sends (rule 70), by their ids, as `write` takes them. */
+  files?: string[]
 }
 
 /**
@@ -2142,7 +2223,8 @@ export async function sendMessage(
   key: string = crypto.randomUUID(),
   to: To = {},
 ): Promise<Sent> {
-  if (!hasMessaging(person) || !text) return null
+  const files = to.files ?? []
+  if (!hasMessaging(person) || (!text && files.length === 0)) return null
   if (tooLong(text)) return 'long'
   const group = await prisma.group.findFirst({
     where: { id, ...opens(person) },
@@ -2201,6 +2283,8 @@ export async function sendMessage(
     key,
     place,
     carried,
+    false,
+    files,
   )
   if (sent !== 'sent') return sent
   await tell({ groupId: group.id, firstId: null, secondId: null }, thread)
@@ -2380,8 +2464,9 @@ export async function sendDm(
   text: string,
   key: string = crypto.randomUUID(),
   about: About = {},
+  files: string[] = [],
 ): Promise<Sent> {
-  if (!hasMessaging(person) || !text) return null
+  if (!hasMessaging(person) || (!text && files.length === 0)) return null
   if (tooLong(text)) return 'long'
   const other = await prisma.user.findUnique({
     where: { id: otherId },
@@ -2406,6 +2491,7 @@ export async function sendDm(
     undefined,
     card?.stored,
     true,
+    files,
   )
   if (sent === 'sent') await tell({ groupId: null, ...pair }, null)
   return sent
@@ -2447,6 +2533,13 @@ async function conversationOf(
   }
 }
 
+/**
+ * A message that stands as "Message deleted" (M 2.5), as a filter on messages, besides the
+ * hub's lines (`line`): no author, no text and no file (rule 70); a message of files alone
+ * whose author deleted their account has its files.
+ */
+const DELETED = { authorId: null, text: '', files: { none: {} } } satisfies Prisma.MessageWhereInput
+
 /** What a message is read with to act on it. */
 const ACTED_ON = {
   id: true,
@@ -2470,7 +2563,7 @@ async function actedOn(person: Person, messageId: string) {
     where: {
       id: messageId,
       line: null,
-      NOT: { authorId: null, text: '' },
+      NOT: DELETED,
       conversation: { OR: [{ group: reads(person) }, ...dmsOf(person).OR] },
     },
     select: ACTED_ON,
@@ -2564,7 +2657,7 @@ export type TakenOut = {
  */
 export async function takeOutMessage(messageId: string, dryRun = false): Promise<TakenOut | null> {
   const message = await prisma.message.findFirst({
-    where: { id: messageId, line: null, NOT: { authorId: null, text: '' } },
+    where: { id: messageId, line: null, NOT: DELETED },
     select: {
       threadId: true,
       createdAt: true,
@@ -2586,9 +2679,10 @@ export async function takeOutMessage(messageId: string, dryRun = false): Promise
 /**
  * Deletes the message with this id, of the thread `threadId` where it is a reply (M 2.5): a
  * thread's first message that has replies leaves "Message deleted" in its place, with its
- * replies: its text, its author, whom it mentioned and its reactions go, its task stays. A
- * message without replies goes whole, and so does such a "Message deleted" with its last reply.
- * What it said stays in history until its author's account is deleted (M 27).
+ * replies: its text, its author, whom it mentioned, its reactions and its files go, its task
+ * stays. A message without replies goes whole, and so does such a "Message deleted" with its last
+ * reply. What it said stays in history until its author's account is deleted (M 27); its files
+ * are deleted in the store after it (data/files.ts, `dropStored`), and history has none of them.
  */
 async function removeMessage(messageId: string, threadId: string | null): Promise<void> {
   await prisma.$transaction(async (tx) => {
@@ -2598,6 +2692,7 @@ async function removeMessage(messageId: string, threadId: string | null): Promis
     if (answered) {
       await tx.mention.deleteMany({ where: { messageId } })
       await tx.reaction.deleteMany({ where: { messageId } })
+      await tx.messageFile.deleteMany({ where: { messageId } })
       await tx.message.update({
         where: { id: messageId },
         data: { authorId: null, text: '', atChannel: false, editedAt: null },
@@ -2607,7 +2702,7 @@ async function removeMessage(messageId: string, threadId: string | null): Promis
     await tx.message.deleteMany({ where: { id: messageId } })
     if (threadId) {
       await tx.message.deleteMany({
-        where: { id: threadId, authorId: null, line: null, text: '', replies: { none: {} } },
+        where: { id: threadId, ...DELETED, line: null, replies: { none: {} } },
       })
     }
   })
@@ -2619,7 +2714,7 @@ async function removeMessage(messageId: string, threadId: string | null): Promis
  * the accounts of a check), as every deletion did until 2026-12-01. Their DMs go whole, the
  * other person's half too, also from history. In channels, as `deleteMessage` takes one message
  * away: a thread's first message of theirs that somebody else answered leaves "Message
- * deleted", with its replies and its task, without whom it mentioned or its reactions; every
+ * deleted", with its replies and its task, without whom it mentioned, its reactions or its files; every
  * other message of theirs goes whole, and a "Message deleted" goes with its last reply; history
  * forgets what each of them said with the deletion of their row. No signed-in person runs it.
  */
@@ -2650,6 +2745,7 @@ export async function deleteWritten(tx: Db, personId: string): Promise<void> {
   ).map(({ id }) => id)
   await tx.mention.deleteMany({ where: { messageId: { in: kept } } })
   await tx.reaction.deleteMany({ where: { messageId: { in: kept } } })
+  await tx.messageFile.deleteMany({ where: { messageId: { in: kept } } })
   const answered = await tx.message.findMany({
     where: { authorId: personId, threadId: { not: null } },
     distinct: ['threadId'],
@@ -2659,9 +2755,8 @@ export async function deleteWritten(tx: Db, personId: string): Promise<void> {
   await tx.message.deleteMany({
     where: {
       id: { in: answered.map(({ threadId }) => threadId!) },
-      authorId: null,
+      ...DELETED,
       line: null,
-      text: '',
       replies: { none: {} },
     },
   })
@@ -3526,6 +3621,8 @@ export type EmailedMessage = {
   /** It mentions the reader (M 9); it says `@channel` (M 4.3). */
   mentionsMe: boolean
   atChannel: boolean
+  /** The names of the files sent with it (rule 70), which the email names and never attaches. */
+  files: string[]
   /** Of a DM's message, its card (M 10): the team or project asked about, or feedback answered. */
   card: { group: string } | { feedback: true } | null
   /**
@@ -3619,6 +3716,7 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
         mentions: { select: { user: { select: { id: true, name: true } } } },
         aboutGroup: { select: { name: true } },
         aboutFeedbackId: true,
+        files: { orderBy: FILE_ORDER, select: { name: true } },
       },
     }),
     prisma.conversation.findMany({
@@ -3677,6 +3775,7 @@ export async function readEmail(person: Person, emailId: string): Promise<EmailC
       task: !row.line && !row.threadId ? titleOf(row.task) : null,
       mentionsMe: row.mentions.some(({ user }) => user.id === person.id),
       atChannel: row.atChannel,
+      files: row.files.map(({ name }) => emailName(name)),
       card: row.aboutGroup
         ? { group: emailName(row.aboutGroup.name) }
         : row.aboutFeedbackId

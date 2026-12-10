@@ -1,6 +1,7 @@
 import { Text } from '@react-email/components'
 import { Fragment } from 'react'
 import type { Did, EmailContent, EmailedConversation, EmailedMessage } from '@/data/messages'
+import { filesLine } from '@/lib/files'
 import { clockLabel, dayIn, eventDayLabel, firstNameOf, namesLabel } from '@/lib/format'
 import { SOON_A_DAY } from '@/lib/messages'
 import { ActionButton, EmailLayout, Foot, Paragraph } from './layout'
@@ -138,11 +139,18 @@ function happened(message: EmailedMessage): string {
   return `${name} ${did} in ${conversation.name}${where ? `, ${where}` : ''}`
 }
 
-/** A message's words as an email quotes them, its line breaks kept, in its text version too. */
-function Quote({ text }: { text: string }) {
+/**
+ * A message's words as an email quotes them, its line breaks kept, in its text version too, and
+ * below them the names of its files (rule 70), which the email never attaches.
+ */
+function Quote({ message }: { message: EmailedMessage }) {
+  const lines = [
+    ...(message.text ? message.text.split('\n') : []),
+    ...message.files.map((name) => filesLine([name])),
+  ]
   return (
     <Text style={quote}>
-      {text.split('\n').map((part, index) => (
+      {lines.map((part, index) => (
         <Fragment key={index}>
           {index > 0 && <br />}
           {part}
@@ -151,6 +159,9 @@ function Quote({ text }: { text: string }) {
     </Text>
   )
 }
+
+/** What a message says as an email's preview: its words, or of a message of files alone its files. */
+const saidIn = (message: EmailedMessage) => message.text || filesLine(message.files)
 
 /** The button below a message of the email after 10 minutes: its thread, its channel, its DM. */
 function buttonOf({ by, conversation, thread }: EmailedMessage): string {
@@ -172,14 +183,14 @@ export function SoonEmail({ content, now, zone, link, settings }: MessageEmailPr
   const [first] = content.messages
   const more = moreIn(content.conversations)
   return (
-    <EmailLayout preview={first.line ? lineOf(first) : first.text}>
+    <EmailLayout preview={first.line ? lineOf(first) : saidIn(first)}>
       {content.messages.map((message) => (
         <div key={message.id}>
           <Paragraph>
             <strong>{happened(message)}</strong>, {whenOf(message.at, now, zone)}
             {message.line ? '.' : ':'}
           </Paragraph>
-          {!message.line && <Quote text={message.text} />}
+          {!message.line && <Quote message={message} />}
           <ActionButton href={link(message.page)}>{buttonOf(message)}</ActionButton>
         </div>
       ))}
@@ -230,7 +241,7 @@ function MorningPart({
               {where && `, ${where}`}
               {message.task && `, about ${message.task}`}:
             </Paragraph>
-            <Quote text={message.text} />
+            <Quote message={message} />
           </div>
         )
       })}
@@ -247,7 +258,7 @@ export function MorningEmail({ content, now, zone, link, settings }: MessageEmai
   const { conversations, messages } = content
   const [first] = messages
   return (
-    <EmailLayout preview={first.line ? lineOf(first) : `${first.by}: ${first.text}`}>
+    <EmailLayout preview={first.line ? lineOf(first) : `${first.by}: ${saidIn(first)}`}>
       {conversations.map((conversation) => (
         <MorningPart
           key={conversation.id}

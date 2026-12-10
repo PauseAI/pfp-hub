@@ -17,7 +17,9 @@ import { dueLabel, membersLabel, whoHasLabel } from '@/lib/format'
 import { draftKey, LONGEST, mentionsTyped, tooLong, type Mentionable } from '@/lib/messages'
 import { Icon } from '../icon'
 import { button, feedbackRoom } from '../ui'
+import { Attachments, useAttachments } from './attach'
 import { useConversation } from './conversation'
+import { useScripts } from './menu'
 import { Avatar } from './parts'
 
 // The box to write in, at the foot of a conversation (the vault's project ",implement
@@ -36,9 +38,12 @@ import { Avatar } from './parts'
 //
 // A thread's box has "Also send to" and its channel's name below it (the prototype's Spec 7); a
 // project's channel's box has "+", "Link to a task", with its tasks (its Spec 8, its Uncertain
-// choice 30; no "Attach a file": M 2.1): a `<details>` whose choices are the form's own, so that
-// both work without scripts too. With scripts the task picked stands in the box, and goes with
-// the message, as the tick does.
+// choice 30): a `<details>` whose choices are the form's own, so that both work without scripts
+// too. With scripts the task picked stands in the box, and goes with the message, as the tick
+// does. With scripts, and where files are on (`attach`), every box's "+" has "Attach a file"
+// first (rule 70; the vault's item "let people send files in the hub's messages", Files 1), and
+// a file dropped on the box or pasted into it is attached too (attach.tsx): a message may then
+// be its files alone.
 //
 // In a channel, an @ offers its people (M 9; the prototype's screen 10), and `@channel` first to
 // whoever manages its group (M 4.3): picked, the name stands in the text, the first one where
@@ -63,6 +68,7 @@ const NOTICE: Record<Refusal, string> = {
   day: 'Not sent: too much written today. Try again tomorrow.',
   dms: 'Not sent: too many new conversations today.',
   long: `Not sent: longer than ${LONGEST.toLocaleString('en-US')} characters.`,
+  files: 'Not sent: its files are gone. Attach them again.',
   failed: 'Not sent: the hub couldn’t be reached. Try again.',
 }
 
@@ -91,7 +97,7 @@ function keep(path: string, text: string) {
  * DM, the card its next message carries. `focus`: the box takes the focus as it opens, where
  * there is a keyboard (a conversation or a thread opened on a laptop), so that one writes at once
  * and finds the newest messages right above it. `corner`: the box of Messages' rightmost pane,
- * beside the feedback button (`feedbackRoom`).
+ * beside the feedback button (`feedbackRoom`). `attach`: files are on (lib/file-store.ts).
  */
 export function Composer({
   to,
@@ -106,6 +112,7 @@ export function Composer({
   about = null,
   focus = false,
   corner = false,
+  attach = false,
 }: {
   to: { channel: string; thread?: string; task?: string } | { dm: string }
   path: string
@@ -119,6 +126,7 @@ export function Composer({
   about?: About | null
   focus?: boolean
   corner?: boolean
+  attach?: boolean
 }) {
   // The page's answer to a form that was sent without scripts (`useActionState`).
   const [state, action] = useActionState(send, null)
@@ -142,6 +150,10 @@ export function Composer({
   const marks = text.includes('@')
     ? mentionsTyped(text, mentionable, mentions, everyone !== null)
     : []
+  // Its files (rule 70), which need scripts, and the field that picks them.
+  const attachments = useAttachments()
+  const attaching = useScripts() && attach
+  const picking = useRef<HTMLInputElement>(null)
 
   // As tall as what it holds, up to a few lines; and what it holds, for its marks.
   const fit = () => {
@@ -172,7 +184,9 @@ export function Composer({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const field = box.current
-    if (!field || !field.value.trim()) return
+    // Its files go with it once each is uploaded; a message may be its files alone.
+    const files = attachments.files.filter(({ id }) => id !== null)
+    if (!field || attachments.busy || (!field.value.trim() && files.length === 0)) return
     if (tooLong(field.value.trim())) {
       setNotice('long')
       return
@@ -186,6 +200,7 @@ export function Composer({
     field.value = ''
     fit()
     keep(path, '')
+    attachments.clear()
     setTask(null)
     setAlso(false)
     setMentions([])
@@ -193,7 +208,7 @@ export function Composer({
     setNotice(null)
     toEnd()
     startTransition(async () => {
-      add({ key, text })
+      add({ key, text, files: files.map(({ name }) => name) })
       let answer: SendState | 'failed'
       try {
         answer = await send(null, form)
@@ -211,6 +226,7 @@ export function Composer({
       setTask(linked.task)
       setAlso(linked.also)
       setMentions(linked.mentions)
+      if (answer === 'failed' || answer.refused !== 'files') attachments.restore(files)
       setNotice(answer === 'failed' ? 'failed' : answer.refused)
     })
   }
@@ -246,6 +262,15 @@ export function Composer({
     <form
       action={action}
       onSubmit={submit}
+      // A file dropped on the box is attached (rule 70).
+      onDragOver={(event) => {
+        if (attaching && event.dataTransfer.types.includes('Files')) event.preventDefault()
+      }}
+      onDrop={(event) => {
+        if (!attaching || event.dataTransfer.files.length === 0) return
+        event.preventDefault()
+        attachments.add(event.dataTransfer.files)
+      }}
       className={`relative flex-none border-t border-line bg-paper px-3 pt-3 pb-3 sm:px-4 ${corner ? feedbackRoom : ''}`}
       data-testid="composer"
     >
@@ -273,7 +298,17 @@ export function Composer({
           {NOTICE[notice]}
         </p>
       )}
+      {attachments.notice && (
+        <p
+          role="status"
+          className="mb-2 border-l-4 border-red pl-3 font-bold"
+          data-testid="attach-notice"
+        >
+          {attachments.notice}
+        </p>
+      )}
       <div className="rounded-control border border-line-strong bg-paper p-1.5 focus-within:border-blue focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-blue)_25%,transparent)]">
+        <Attachments files={attachments.files} drop={attachments.drop} />
         {picked && (
           <div className="flex flex-wrap gap-1.5 px-1 pt-0.5 pb-1.5">
             <span
@@ -295,8 +330,16 @@ export function Composer({
           </div>
         )}
         <div className="flex items-end gap-1.5">
-          {tasks.length > 0 && (
-            <TaskPicker
+          {(tasks.length > 0 || attaching) && (
+            <PlusMenu
+              attach={
+                attaching
+                  ? () => {
+                      if (picker.current) picker.current.open = false
+                      picking.current?.click()
+                    }
+                  : null
+              }
               tasks={tasks}
               task={task}
               mark={setTask}
@@ -308,13 +351,28 @@ export function Composer({
               picker={picker}
             />
           )}
+          {attaching && (
+            <input
+              ref={picking}
+              type="file"
+              multiple
+              hidden
+              onChange={(event) => {
+                const picked = event.target.files
+                if (picked) attachments.add(picked)
+                // Empty again, so that the same file can be picked once more.
+                event.target.value = ''
+              }}
+              data-testid="attach-input"
+            />
+          )}
           <div className="relative min-w-0 flex-1">
             {marks.length > 0 && <Marks text={text} marks={marks} box={box} />}
             <textarea
               ref={box}
               name="text"
               rows={1}
-              required
+              required={attachments.files.length === 0}
               defaultValue={state?.text}
               onInput={(event) => {
                 fit()
@@ -322,6 +380,13 @@ export function Composer({
                 look()
               }}
               onClick={look}
+              // A file pasted, with no text beside it (a screenshot), is attached (rule 70).
+              onPaste={(event) => {
+                const { files, types } = event.clipboardData
+                if (!attaching || files.length === 0 || types.includes('text/plain')) return
+                event.preventDefault()
+                attachments.add(files)
+              }}
               // What is offered stays while the focus goes to one of it (a phone's tap may move it).
               onBlur={(event) => {
                 if (!event.currentTarget.form?.contains(event.relatedTarget)) setTyped(null)
@@ -350,8 +415,10 @@ export function Composer({
                 // A phone's Enter is a new line: its button sends.
                 if (!matchMedia('(pointer: fine)').matches) return
                 event.preventDefault()
-                // An empty box sends nothing, and says nothing either.
-                if (event.currentTarget.value.trim()) event.currentTarget.form?.requestSubmit()
+                // An empty box sends nothing, and says nothing either; its files alone it sends.
+                if (event.currentTarget.value.trim() || attachments.files.length > 0) {
+                  event.currentTarget.form?.requestSubmit()
+                }
               }}
               placeholder={placeholder}
               aria-label={placeholder}
@@ -360,7 +427,9 @@ export function Composer({
             />
           </div>
           <button
-            className={`${button.primary} min-h-9 px-3 py-1.5`}
+            // Not while a file is uploading, which it would leave behind.
+            disabled={attachments.busy}
+            className={`${button.primary} min-h-9 px-3 py-1.5 disabled:cursor-wait disabled:opacity-60`}
             aria-label="Send"
             data-testid="send"
           >
@@ -447,26 +516,36 @@ function Marks({
 }
 
 /**
- * The box's "+" of a project's channel: "Link to a task", with every task of the project, done
- * ones grey, each with whose it is and its day or that it is done (the prototype's Uncertain
- * choice 30; screen 7). A `<details>`, which opens without scripts, whose choices are the
- * form's: the task picked goes with the message; with scripts, picking one closes it, and a
- * click elsewhere does too. On a keyboard the arrows move through the tasks (`mark`), as through
- * any radio buttons, Enter or Space picks the one marked (`pick`), and Escape closes it.
+ * The box's "+": "Attach a file" (rule 70), where files are on and scripts run (`attach`, which
+ * opens the field that picks them), and of a project's channel "Link to a task", with every task
+ * of the project, done ones grey, each with whose it is and its day or that it is done (the
+ * prototype's Uncertain choice 30; screen 7). A `<details>`, which opens without scripts, whose
+ * choices are the form's: the task picked goes with the message; with scripts, picking one
+ * closes it, and a click elsewhere does too. On a keyboard the arrows move through the tasks
+ * (`mark`), as through any radio buttons, Enter or Space picks the one marked (`pick`), and
+ * Escape closes it.
  */
-function TaskPicker({
+function PlusMenu({
+  attach,
   tasks,
   task,
   mark,
   pick,
   picker,
 }: {
+  attach: (() => void) | null
   tasks: ChannelTask[]
   task: string | null
   mark: (id: string) => void
   pick: (id: string) => void
   picker: RefObject<HTMLDetailsElement | null>
 }) {
+  const label =
+    attach && tasks.length > 0
+      ? 'Attach a file or link to a task'
+      : attach
+        ? 'Attach a file'
+        : 'Link to a task'
   useEffect(() => {
     const close = (event: MouseEvent) => {
       const open = picker.current
@@ -489,8 +568,8 @@ function TaskPicker({
     <details ref={picker} className="flex-none" data-testid="composer-plus">
       <summary
         className="grid size-9 cursor-pointer list-none place-items-center rounded-full text-xl text-muted hover:bg-paper-2 hover:text-ink [&::-webkit-details-marker]:hidden"
-        aria-label="Link to a task"
-        title="Link to a task"
+        aria-label={label}
+        title={label}
       >
         <Icon name="plus" />
       </summary>
@@ -498,9 +577,24 @@ function TaskPicker({
         className="absolute right-3 bottom-full left-3 z-10 mb-1 panel py-2 shadow-lg sm:right-auto sm:w-[300px]"
         data-testid="task-picker"
       >
-        <p className="px-4 pt-1 pb-2 text-[13px] font-extrabold tracking-[0.07em] text-muted uppercase">
-          Link to a task
-        </p>
+        {attach && (
+          <button
+            type="button"
+            onClick={attach}
+            className="flex w-full cursor-pointer items-center gap-2.5 px-4 py-2 text-left font-semibold hover:bg-paper-2"
+            data-testid="attach-file"
+          >
+            <Icon name="file" className="text-blue" />
+            Attach a file
+          </button>
+        )}
+        {tasks.length > 0 && (
+          <p
+            className={`px-4 pt-1 pb-2 text-[13px] font-extrabold tracking-[0.07em] text-muted uppercase ${attach ? 'mt-1 border-t border-line pt-3' : ''}`}
+          >
+            Link to a task
+          </p>
+        )}
         <ul className="max-h-[min(360px,50dvh)] overflow-y-auto">
           {tasks.map((each) => (
             <li key={each.id}>

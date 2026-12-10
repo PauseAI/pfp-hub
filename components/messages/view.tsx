@@ -11,12 +11,15 @@ import type {
   DmPage,
   Preview,
   Row,
+  ShownFile,
   ShownMessage,
   ThreadCard,
   ThreadPage,
 } from '@/data/messages'
 import type { Person } from '@/data/people'
 import { FEEDBACK_KINDS } from '@/lib/feedback'
+import { filesOn } from '@/lib/file-store'
+import { filePath, shownSize, sizeLabel } from '@/lib/files'
 import {
   clockLabel,
   dayIn,
@@ -592,6 +595,7 @@ function ChannelPane({
           everyone={channel.manages ? channel.people : null}
           focus={thread === null}
           corner={thread === null}
+          attach={filesOn()}
         />
       )}
     </Conversation>
@@ -715,6 +719,7 @@ function ThreadPane({
           everyone={channel.manages ? channel.people : null}
           focus
           corner
+          attach={filesOn()}
         />
       )}
     </Conversation>
@@ -832,6 +837,7 @@ export function TaskDiscussion({
                 alsoTo={thread ? channel.name : undefined}
                 mentionable={channel.mentionable}
                 everyone={channel.manages ? channel.people : null}
+                attach={filesOn()}
               />
             )}
             {thread && (
@@ -1015,6 +1021,7 @@ function DmPane({
           about={offered?.about ?? null}
           focus
           corner
+          attach={filesOn()}
         />
       ) : (
         <ClosedLine testId="dm-closed">You can no longer write here.</ClosedLine>
@@ -1713,8 +1720,9 @@ function MessageItem({
         ) : editing ? (
           <EditForm message={message.id} text={message.text} back={acts.here} />
         ) : (
-          <MessageText message={message} />
+          (message.text || message.edited) && <MessageText message={message} />
         )}
+        {message.files.length > 0 && <MessageFiles files={message.files} />}
         {inThread && message.alsoInChannel && (
           <p className="mt-0.5 text-[13px] text-muted" data-testid="also-sent">
             Also sent to the channel
@@ -1788,6 +1796,56 @@ function MessageText({ message }: { message: ShownMessage }) {
         </span>
       )}
     </p>
+  )
+}
+
+/**
+ * The files sent with a message (rule 70; the vault's item "let people send files in the hub's
+ * messages", Files 4): a picture as itself, at most `shownSize` of it, which opens it whole in a
+ * tab of its own; any other file as a card with its name and its size, which downloads it. Each
+ * keeps its room before it loads, so that the conversation stays where it was scrolled to.
+ */
+function MessageFiles({ files }: { files: ShownFile[] }) {
+  return (
+    <div className="mt-1.5 flex flex-wrap items-start gap-2" data-testid="message-files">
+      {files.map((file) =>
+        file.image ? (
+          <a
+            key={file.id}
+            href={filePath(file.id)}
+            target="_blank"
+            rel="noopener"
+            className="block max-w-full overflow-hidden rounded-control border border-line"
+            data-testid="message-picture"
+          >
+            {/* Not Next's <Image>: its optimizer fetches without the reader's session, which the
+                file needs (app/api/files/[id]/route.ts). */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={filePath(file.id)}
+              alt={file.name}
+              {...shownSize(file.image.width, file.image.height)}
+              loading="lazy"
+              className="block h-auto max-w-full"
+            />
+          </a>
+        ) : (
+          <a
+            key={file.id}
+            href={filePath(file.id)}
+            download={file.name}
+            className="flex max-w-full min-w-0 items-center gap-2.5 panel px-3 py-2 hover:border-blue sm:max-w-[320px]"
+            data-testid="message-file"
+          >
+            <Icon name="file" className="flex-none text-xl text-blue" />
+            <span className="min-w-0">
+              <span className="block truncate font-semibold">{file.name}</span>
+              <span className="block text-[13px] text-muted">{sizeLabel(file.size)}</span>
+            </span>
+          </a>
+        ),
+      )}
+    </div>
   )
 }
 

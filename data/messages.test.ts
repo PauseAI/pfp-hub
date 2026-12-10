@@ -50,6 +50,7 @@ import {
   listTaskTalks,
   listWatched,
   markRead,
+  messagesReadBy,
   NEWEST,
   noteDone,
   noteDueSoon,
@@ -732,6 +733,8 @@ describe('rule 57: a DM is between two people, and theirs alone', () => {
       // That an admin answered a piece of feedback in a DM, who and when (rule 18), is all that
       // anybody else has of a DM: data/rules.test.ts holds that it says nothing of what was written.
       feedbackAnswers: (person, id) => feedbackAnswers(person, [id]),
+      // Who reads a message, as a filter that data/files.ts asks of a file's (rule 70): no message.
+      messagesReadBy: async (person) => messagesReadBy(person),
     }
     // The test knows every function of data/messages.ts.
     const exported = Object.entries(messaging)

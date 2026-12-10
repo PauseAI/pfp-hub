@@ -1,9 +1,10 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { timingSafeEqual } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { b2Authorize, b2BucketId, b2Call, b2Upload, type B2Auth, type B2Config } from './b2'
 
 /**
  * The hourly backup (Spec 1), after Catalyse's `jobs/backup.ts`: `pg_dump` of the database,
@@ -60,77 +61,11 @@ export async function runBackup(): Promise<BackupResult> {
   }
 }
 
-// ── B2's native API ──────────────────────────────────────────────────────────────────────
-
-type B2Config = { keyId: string; appKey: string; bucket: string }
-export type B2Auth = { authorizationToken: string; apiUrl: string; accountId: string }
+// ── B2's native API (lib/b2.ts) ───────────────────────────────────────────────────────────
 
 function b2Config(): B2Config | null {
   const { B2_KEY_ID: keyId, B2_APP_KEY: appKey, B2_BUCKET: bucket } = process.env
   return keyId && appKey && bucket ? { keyId, appKey, bucket } : null
-}
-
-async function b2Call<T>(auth: B2Auth, call: string, body: object): Promise<T> {
-  const res = await fetch(`${auth.apiUrl}/b2api/v2/${call}`, {
-    method: 'POST',
-    headers: { Authorization: auth.authorizationToken, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) throw new Error(`B2 ${call}: ${res.status} ${await res.text()}`)
-  return res.json() as Promise<T>
-}
-
-async function b2Authorize({ keyId, appKey }: B2Config): Promise<B2Auth> {
-  const res = await fetch('https://api.backblazeb2.com/b2api/v2/b2_authorize_account', {
-    headers: { Authorization: `Basic ${Buffer.from(`${keyId}:${appKey}`).toString('base64')}` },
-  })
-  if (!res.ok) throw new Error(`B2 b2_authorize_account: ${res.status} ${await res.text()}`)
-  return res.json() as Promise<B2Auth>
-}
-
-async function b2BucketId(auth: B2Auth, bucketName: string): Promise<string> {
-  const { buckets } = await b2Call<{ buckets: { bucketId: string }[] }>(auth, 'b2_list_buckets', {
-    accountId: auth.accountId,
-    bucketName,
-  })
-  if (!buckets.length) throw new Error(`B2 bucket ${bucketName} not found`)
-  return buckets[0].bucketId
-}
-
-export const UPLOAD_ATTEMPTS = 5
-
-/**
- * B2 now and then answers an upload with 503 ("no tomes available": the storage behind that
- * upload URL is full or busy; it failed the backup of 2026-11-18, 07:00 UTC) and wants a new
- * upload URL and another try. Every failure is tried again so, up to UPLOAD_ATTEMPTS times,
- * a second longer apart each time.
- */
-export async function b2Upload(auth: B2Auth, bucketId: string, fileName: string, data: Buffer) {
-  const sha1 = createHash('sha1').update(data).digest('hex')
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const { uploadUrl, authorizationToken } = await b2Call<{
-        uploadUrl: string
-        authorizationToken: string
-      }>(auth, 'b2_get_upload_url', { bucketId })
-      const res = await fetch(uploadUrl, {
-        method: 'POST',
-        headers: {
-          Authorization: authorizationToken,
-          'X-Bz-File-Name': fileName,
-          'Content-Type': 'application/octet-stream',
-          'X-Bz-Content-Sha1': sha1,
-        },
-        body: new Uint8Array(data),
-      })
-      if (res.ok) return
-      throw new Error(`B2 b2_upload_file: ${res.status} ${await res.text()}`)
-    } catch (error) {
-      if (attempt >= UPLOAD_ATTEMPTS) throw error
-      console.warn(`[backup] upload, attempt ${attempt} of ${UPLOAD_ATTEMPTS}, failed:`, error)
-      await new Promise((resolve) => setTimeout(resolve, attempt * 1000))
-    }
-  }
 }
 
 /** Deletes every version under PREFIX older than RETENTION_DAYS; returns how many. */

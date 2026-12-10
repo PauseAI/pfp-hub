@@ -34,6 +34,7 @@ async function toDelete(where: { email: string } | { id: string }) {
           mentions: true,
           emailSettings: true,
           messageEmails: true,
+          uploads: true,
         },
       },
     },
@@ -71,6 +72,10 @@ async function toDelete(where: { email: string } | { id: string }) {
       // hub claimed for them, with what each held and the loop's mark of them.
       emailSettings: user._count.emailSettings,
       emails: user._count.messageEmails,
+      // The files they uploaded (rule 70): those they sent stay with their messages, without
+      // their name, or go with them; those they did not send go (the trigger
+      // `files_of_deleted_account`), and the hub deletes their bytes in the store within the hour.
+      files: user._count.uploads,
     },
   }
 }

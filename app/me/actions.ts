@@ -2,7 +2,9 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
 import { deleteOwnAccount, ownAccount } from '@/data/deletion'
+import { dropStored } from '@/data/files'
 import { setEmailSetting } from '@/data/messages'
 import { updateOwnProfile } from '@/data/profiles'
 import { setProjectEmails } from '@/data/projects'
@@ -51,6 +53,8 @@ export async function deleteAccount(): Promise<void> {
   }
   if (!(await deleteOwnAccount(person))) redirect('/me/delete')
   console.log(deletionRecord('delete-account', person.id, traces))
+  // The files they uploaded and never sent went with them (rule 70): their bytes too.
+  after(() => dropStored().catch((error: unknown) => console.error('[files] dropping', error)))
   // The session went with the row; this takes the cookie away too.
   await auth().api.signOut({ headers: await sessionHeaders() })
   revalidatePath('/', 'layout')
