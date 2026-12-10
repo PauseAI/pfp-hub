@@ -3140,13 +3140,13 @@ def threads(browser, width, options, shots, errors, emails):
     expect(asked.get_by_test_id("replies")).to_contain_text("Last: Hannah")
 
     # A message linked to a task (the prototype's Spec 8, its screen 7): "+" in a project's channel, "Link to a task",
-    # every task of the project, done ones grey; the first one linked to a task begins its thread, headed by the task;
+    # every task of the project, its task for everyone too, done ones grey; the first one linked to a task begins its thread, headed by the task;
     # one linked to a task that has a thread answers it there, and stands in the channel too, also where the hub's
     # line that the task is past its day began it (M 11).
     hydrated(hannah.page)
     hannah.tid("composer-plus").locator("summary").click()
     expect(hannah.tid("task-picker")).to_be_visible()
-    expect(hannah.tid("task-option")).to_have_count(5)
+    expect(hannah.tid("task-option")).to_have_count(6)
     expect(hannah.tid("task-option").first).to_contain_text("Pick the film and get the license to show it")
     expect(hannah.tid("task-option").first).to_contain_text("Hannah Brandt · Done")
     hannah.shot("month-end-messages-link-task")
