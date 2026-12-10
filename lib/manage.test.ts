@@ -662,7 +662,7 @@ describe('readRole (rule 53; since 2026-11-29)', () => {
 })
 
 describe('why a form of Manage is refused', () => {
-  it('names each field of a group’s content, and of a task for everyone, in plain words', () => {
+  it('names each field of a group’s content, of a task for everyone and of an event, in plain words', () => {
     const content: string[] = []
     const sent = form({ name: '', zip: '4806', description: 'd'.repeat(100_000) })
     expect(readContent(LOCAL_GROUP, sent, fieldsOf(LOCAL_GROUP), content)).toBeNull()
@@ -672,22 +672,13 @@ describe('why a form of Manage is refused', () => {
     expect(readContent(LOCAL_GROUP, long, fieldsOf(LOCAL_GROUP), named)).toBeNull()
     expect(named).toEqual(['The name is longer than 100 characters.'])
     const task: string[] = []
-    const fields = form({
-      title: 'Town hall',
-      who: 'everyone',
-      isEvent: 'on',
-      day: '2026-13-01',
-      actionUrl: '/resources#templates',
-      recordingUrl: 'ftp://example.com',
-      minutes: '0',
-    })
+    const fields = form({ title: ' ', who: 'everyone', due: '2026-13-01' })
     expect(readTask(fields, false, task)).toBeNull()
-    expect(task).toEqual([
-      'The day of the event is no day.',
-      'The link to RSVP starts with https:// for a page of the web, or with / for a page of the hub, such as /teams, without # or a dot.',
-      'The link to its recording starts with https://.',
-      'The minutes are a whole number from 1 to 10,000.',
-    ])
+    expect(task).toEqual(['The title is empty.', 'The due date is no day.'])
+    const event: string[] = []
+    const call = form({ title: 'Call', day: '2026-13-01', link: '/resources#templates' })
+    expect(readEvent(call, event)).toBeNull()
+    expect(event).toEqual(['The day is no day.', 'The link starts with https://.'])
   })
 })
 

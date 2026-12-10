@@ -134,7 +134,7 @@ export function TaskView({
     )
   } else if (acts && everyone) {
     actions = (
-      <form action={markDone}>
+      <form action={markDone} data-testid="mark-form">
         {taskId}
         <button className={button.primary} data-testid="mark-done">
           <Icon name="check" /> Mark done

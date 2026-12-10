@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getChannel, getDm, getThread, listConversations, listEmailSettings } from '@/data/messages'
 import { prisma } from '@/data/prisma'
 import { IN_HUB } from '@/data/rules'
+import { hubToday } from '@/lib/days'
 import { setFileStore } from '@/lib/file-store'
 import { memoryStore } from '@/test/file-store'
 import { CAST, emailOf, roleId, seed } from './seeding'
@@ -251,27 +252,26 @@ describe('the seed', () => {
     // vault's project ",get protest project template live on the hub").
     expect(await prisma.task.count({ where: { done: true, result: '' } })).toBe(0)
     expect(await prisma.task.count({ where: { done: false, result: { not: '' } } })).toBe(0)
-    // A task with steps, one of them ticked, and a template's, none ticked; three due dates, one
-    // of them past (messaging's Spec 11), none in a template (Spec 17 and 18 there).
+    // A task with steps, one of them ticked, and a template's, none ticked; four due dates, one
+    // of them past (messaging's Spec 11), one a task for everyone's, none in a template (Spec 17
+    // and 18 there).
     expect(await prisma.taskStep.count({ where: { done: true } })).toBe(1)
     expect(
       await prisma.taskStep.count({ where: { done: false, task: { group: { template: true } } } }),
     ).toBe(2)
-    expect(await prisma.task.count({ where: { due: { not: null } } })).toBe(3)
+    expect(await prisma.task.count({ where: { due: { not: null } } })).toBe(4)
     expect(
       await prisma.task.count({ where: { due: { not: null }, group: { template: true } } }),
     ).toBe(0)
-    // A button is Get started's alone, and an event's link its RSVP (Spec 14.2).
-    const buttons = await prisma.task.findMany({
-      where: {
-        OR: [{ actionUrl: { not: null } }, { actionLabel: { not: '' } }, { connectsDiscord: true }],
-      },
-      select: { everyone: true, isEvent: true, group: { select: { enrolls: true } } },
-    })
-    expect(buttons.filter((task) => task.group.enrolls !== 'everyone' && !task.isEvent)).toEqual([])
-    expect(buttons.filter((task) => task.group.enrolls !== 'everyone')).toHaveLength(1)
-    expect(buttons.filter((task) => !task.everyone)).toEqual([])
-    expect(await prisma.taskProgress.count({ where: { report: { not: null } } })).toBe(2)
+    // Events (rule 71): of a project and of a local group, one ahead and one without a day
+    // each, and one that has passed, which no page shows.
+    expect(await prisma.event.count({ where: { day: null } })).toBe(2)
+    expect(await prisma.event.count({ where: { day: { lt: new Date(hubToday()) } } })).toBe(1)
+    expect(
+      await prisma.event.count({ where: { group: { kind: 'local_group' }, day: { not: null } } }),
+    ).toBe(2)
+    // Each member's own ticks on a task for everyone's steps (rule 8).
+    expect(await prisma.taskStepTick.count()).toBe(4)
     // A task for everyone among tasks for people: Movie night's, which Laura did (the vault's
     // item "consider revamping projects so it's not project level quest vs collab but task level").
     expect(

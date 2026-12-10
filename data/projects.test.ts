@@ -1180,9 +1180,8 @@ describe('rule 8: each member does a task for everyone, its steps too, for thems
     expect((await getProject(creator, 'meet'))?.tasks).toMatchObject([
       { due, done: false, toDo: true, steps: [{ done: false }, { done: false }] },
     ])
-    expect((await listProjects(creator)).yours).toMatchObject([
-      { slug: 'meet', task: 'Report back' },
-    ])
+    const card = (await listProjects(creator)).yours.find(({ slug }) => slug === 'meet')
+    expect(card).toMatchObject({ task: 'Report back' })
     expect((await task(forEveryone.id)).done).toBe(false)
     expect(await ticks(forEveryone.id)).toEqual([false, false])
     await setOwnDone(stranger, forEveryone.id, false)

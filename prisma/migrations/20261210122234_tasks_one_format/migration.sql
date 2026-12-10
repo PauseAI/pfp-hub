@@ -35,7 +35,10 @@ DELETE FROM "tasks" WHERE "everyone" AND "is_event";
 -- A button's link stands at the end of its task's how-to, as its button said it, unless the
 -- how-to has that link already (Spec 8 there).
 UPDATE "tasks" t
-SET "body" = CASE WHEN btrim(t."body") = '' THEN l."line" ELSE rtrim(t."body") || E'\n\n' || l."line" END
+SET "body" = CASE
+  WHEN btrim(t."body", E' \t\r\n') = '' THEN l."line"
+  ELSE regexp_replace(t."body", '\s+$', '') || E'\n\n' || l."line"
+END
 FROM (
   SELECT "id",
     '[' || CASE
