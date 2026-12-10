@@ -1518,7 +1518,9 @@ describe('rule 49: a direct link that leads to a project enrolls in it', () => {
     const mine = (await membershipOf(applicant, project))!
     expect(await decide(lead, mine.id, 'rejected')).not.toBeNull()
     // The link still leads to the project's page, where they apply again.
-    expect(await bothWays(applicant, workshop)).toEqual({ to: { kind: 'project', slug: 'lobbying' } })
+    expect(await bothWays(applicant, workshop)).toEqual({
+      to: { kind: 'project', slug: 'lobbying' },
+    })
     expect(await membershipOf(applicant, project)).toMatchObject({
       status: 'rejected',
       decidedById: lead.id,
@@ -1587,7 +1589,9 @@ describe('rule 49: a direct link that leads to a project enrolls in it', () => {
     // Whoever is not in the team is led to the project's page, which says how to get in (rule 32).
     const newcomer = await createPerson({ standing: 'signed_up' })
     for (const person of [newcomer, member]) {
-      expect(await bothWays(person, ofTeam)).toEqual({ to: { kind: 'project', slug: 'newsletter' } })
+      expect(await bothWays(person, ofTeam)).toEqual({
+        to: { kind: 'project', slug: 'newsletter' },
+      })
       expect(await membershipOf(person, project)).toBeNull()
     }
     expect(await bothWays(inTeam, ofTeam)).toEqual({ to: { kind: 'project', slug: 'newsletter' } })

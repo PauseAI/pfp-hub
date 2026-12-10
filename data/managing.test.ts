@@ -1400,7 +1400,11 @@ describe('rule 63: how a project is joined follows from whom it is shared with (
       template: true,
       creatorId: creator.id,
     })
-    const everyone = await createGroup({ kind: 'project', byApplication: false, enrolls: 'everyone' })
+    const everyone = await createGroup({
+      kind: 'project',
+      byApplication: false,
+      enrolls: 'everyone',
+    })
     for (const group of [template, everyone]) {
       expect(await setJoining(admin, group.id, true)).toBeNull()
     }

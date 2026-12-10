@@ -1783,7 +1783,11 @@ describe('a task’s discussion (the prototype’s Spec 8; M 8)', () => {
     ])
     expect(await thread(member, project.id, channel.messages[0].id)).toEqual(['St. Mark’s'])
     // A task of another project, or none that is there: a plain message.
-    const elsewhere = await createGroup({ kind: 'project', byApplication: false, slug: 'elsewhere' })
+    const elsewhere = await createGroup({
+      kind: 'project',
+      byApplication: false,
+      slug: 'elsewhere',
+    })
     const theirs = await prisma.task.create({
       data: { groupId: elsewhere.id, position: 1, title: 'Theirs' },
     })
@@ -2841,7 +2845,11 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
     const template = await createGroup({ kind: 'project', template: true, creatorId: creator.id })
     expect(await groupMessaging(stranger, template.id)).toBeNull()
     expect(await groupMessaging(admin, calls.id)).toEqual({ opens: true, writes: true, asks: null })
-    const everyone = await createGroup({ kind: 'project', byApplication: false, enrolls: 'everyone' })
+    const everyone = await createGroup({
+      kind: 'project',
+      byApplication: false,
+      enrolls: 'everyone',
+    })
     expect(await groupMessaging(member, everyone.id)).toBeNull()
     await prisma.group.update({ where: { id: team.id }, data: { hidden: true } })
     expect(await groupMessaging(stranger, team.id)).toBeNull()

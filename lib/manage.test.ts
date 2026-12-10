@@ -90,7 +90,11 @@ describe('readContent', () => {
     // applications came to be joined with one click), and keeps its questions, which its
     // Manage shows below "By application", there to pick (rule 63; since 2026-11-30); a project
     // nobody joins has none, as nobody applies to it.
-    for (const group of [COMMUNITY, LOCAL_GROUP, { ...OPEN_PROJECT, enrolls: 'everyone' as const }]) {
+    for (const group of [
+      COMMUNITY,
+      LOCAL_GROUP,
+      { ...OPEN_PROJECT, enrolls: 'everyone' as const },
+    ]) {
       expect(fieldsOf(group)).not.toContain('questions')
     }
     expect(fieldsOf(OPEN_PROJECT)).toContain('questions')
@@ -270,7 +274,9 @@ describe('readTask of a task for everyone (until 2026-12-10 a quest’s step)', 
       actionLabel: 'Open the tool',
       connectsDiscord: 'on',
     }
-    expect(forEveryone(form({ title: 'Message them', body: 'Send it.', ...button }), OTHER)).toEqual({
+    expect(
+      forEveryone(form({ title: 'Message them', body: 'Send it.', ...button }), OTHER),
+    ).toEqual({
       ...plain,
       title: 'Message them',
       body: 'Send it.',
@@ -586,9 +592,9 @@ describe('readTask of a task for people', () => {
       several: false,
       done: false,
     })
-    expect(
-      readTask(form({ title: 'Book a room', who: 'one', result: ' ' }), false),
-    ).toMatchObject({ result: '' })
+    expect(readTask(form({ title: 'Book a room', who: 'one', result: ' ' }), false)).toMatchObject({
+      result: '',
+    })
   })
 
   // Since 2026-12-10 (the vault's item "consider revamping projects so it's not project level

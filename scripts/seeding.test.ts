@@ -245,7 +245,7 @@ describe('the seed', () => {
     // Tasks with their how-tos, the templates' among them (Spec 14.1, 14.4).
     expect(
       await prisma.task.count({ where: { body: { not: '' }, group: { template: true } } }),
-    ).toBe(11)
+    ).toBe(14)
     expect(await prisma.task.count({ where: { body: { not: '' } } })).toBeGreaterThan(15)
     // Every task that is done says where its result is, and no other does (Spec 11 of the
     // vault's project ",get protest project template live on the hub").

@@ -1076,7 +1076,10 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
       resources: 'Meeting notes',
     })
 
-    expect(await joinOpen(stranger, 'movie-night')).toEqual({ kind: 'project', slug: 'movie-night' })
+    expect(await joinOpen(stranger, 'movie-night')).toEqual({
+      kind: 'project',
+      slug: 'movie-night',
+    })
     expect(await joinOpen(stranger, 'asheville')).toEqual({
       kind: 'local_community',
       slug: 'asheville',

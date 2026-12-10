@@ -277,7 +277,11 @@ describe('the forms of Manage', () => {
   })
 
   it('a task for everyone’s: gives back one whose minutes are none', async () => {
-    const project = await createGroup({ kind: 'project', slug: 'town-halls', creatorId: creator.id })
+    const project = await createGroup({
+      kind: 'project',
+      slug: 'town-halls',
+      creatorId: creator.id,
+    })
     const sent = form({
       group: project.id,
       title: 'Call your representative',
