@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { Prisma, type FeedbackKind, type GroupKind, type HubLine } from '@/generated/prisma/client'
-import { dayAfter, dayOfDate, lastMorning, MORNING, momentIn } from '@/lib/days'
+import { dayAfter, dayOfDate, hubToday, lastMorning, MORNING, momentIn } from '@/lib/days'
 import { EMOJI } from '@/lib/emoji'
 import { env } from '@/lib/env'
 import { filesLine } from '@/lib/files'
@@ -427,6 +427,8 @@ export type ChannelTask = {
   done: boolean
   /** The day it is due (lib/days.ts), if any. */
   due: string | null
+  /** Whether that is the hub's day (lib/format.ts, `dueLabel`: "Due today"). */
+  dueToday: boolean
 }
 
 /**
@@ -1210,12 +1212,14 @@ async function tasksOf(groupId: string, kind: GroupKind, named: Names) {
         },
       })
     : []
+  const today = hubToday()
   const listed: ChannelTask[] = tasks.map(({ id, title, everyone, done, due, people }) => ({
     id,
     title,
     who: everyone ? EVERYONE : people.map(({ user }) => named(user)).join(', ') || null,
     done,
     due: dayOfDate(due),
+    dueToday: dayOfDate(due) === today,
   }))
   return { tasks: listed, numbers: new Map(tasks.map(({ id }, index) => [id, index + 1])) }
 }
@@ -3846,6 +3850,9 @@ export async function noteOverdue(now = new Date()): Promise<number> {
   if (env.messaging === 'off') return 0
   const tasks = await prisma.task.findMany({
     where: {
+      // Of a task for everyone, nothing (the vault's item "consider revamping projects so it's
+      // not project level quest vs collab but task level", Spec 9).
+      everyone: false,
       done: false,
       // A task due as long ago as two days, by any clock of the US, can be due yesterday by one.
       due: { gte: new Date(dayAfter(now.toISOString().slice(0, 10), -3)), lt: now },
@@ -3902,6 +3909,8 @@ export async function noteDueSoon(now = new Date()): Promise<number> {
   const today = now.toISOString().slice(0, 10)
   const tasks = await prisma.task.findMany({
     where: {
+      // Of a task for everyone, nothing (as `noteOverdue`).
+      everyone: false,
       done: false,
       // Tomorrow by any clock of the US is one of these days by the hub's.
       due: { gte: new Date(dayAfter(today, -1)), lte: new Date(dayAfter(today, 2)) },

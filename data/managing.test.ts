@@ -11,7 +11,6 @@ import { START_A_GROUP_SLUG } from '@/lib/links'
 import {
   addTask,
   getManaged,
-  listReports,
   moveTask,
   removeTask,
   setJoining,
@@ -56,7 +55,7 @@ import { getTeam, requestLocalGroup } from './teams'
 // what 13 and 35 got with them; the project ",create hub v2", Spec 14.1, 14.3, 15, 18, 19), on a small
 // world: an admin; a national team with its lead, a team member and a trial team member, and a
 // project of the team; a collab of its creator's with one member; a project anybody joins whose lead an
-// admin named, with a task for everyone that asks for a report; a local community of its creator's with two
+// admin named, with two tasks for everyone; a local community of its creator's with two
 // members; and somebody who is in the hub and in nothing.
 
 let admin: Person, lead: Person, teamMember: Person, trial: Person
@@ -65,7 +64,6 @@ let founder: Person, neighbor: Person, third: Person, stranger: Person
 let comms: { id: string; slug: string }, teamProject: { id: string; slug: string }
 let merch: { id: string; slug: string }, meet: { id: string; slug: string }
 let community: { id: string; slug: string }
-let reportTask: string
 
 const row = (group: { id: string }) => prisma.group.findUniqueOrThrow({ where: { id: group.id } })
 const membership = (person: Person, group: { id: string }) =>
@@ -136,19 +134,12 @@ beforeEach(async () => {
     leadId: meetLead.id,
   })
   await createMembership(reporter.id, meet.id, 'member')
-  const forEveryone = await prisma.task.createManyAndReturn({
+  await prisma.task.createMany({
     data: [
       { groupId: meet.id, position: 1, title: 'Read', everyone: true },
-      {
-        groupId: meet.id,
-        position: 2,
-        title: 'Report back',
-        everyone: true,
-        reportQuestion: 'Who did you meet?',
-      },
+      { groupId: meet.id, position: 2, title: 'Report back', everyone: true },
     ],
   })
-  reportTask = forEveryone[1].id
 
   community = await createGroup({
     kind: 'local_community',
@@ -258,20 +249,19 @@ describe('rule 45: whoever manages a project changes its tasks while it runs', (
   })
 
   // Since 2026-12-10 (the vault's item "consider revamping projects so it's not project level
-  // quest vs collab but task level", Spec 2 to 4).
-  it('makes a task one for everyone: nobody has it or did it for all, and each member marks it for themselves', async () => {
+  // quest vs collab but task level", Spec 2 to 4; its due date stays since round 2, Spec 9).
+  it('makes a task one for everyone: nobody has it or did it for all, each member marks it for themselves, and it stays due', async () => {
     await addTask(creator, merch.id, { ...quotesTask, people: [helper.id], due: '2026-12-20' })
     const [quotes] = await tasksOf(merch)
     await updateTask(creator, quotes.id, { done: true, several: true })
     const place = { kind: 'project', slug: 'merch', template: false, number: 1 }
-    expect(await updateTask(creator, quotes.id, { everyone: true, minutes: 10 })).toEqual(place)
+    expect(await updateTask(creator, quotes.id, { everyone: true })).toEqual(place)
     expect((await tasksOf(merch))[0]).toMatchObject({
       everyone: true,
       people: [],
       several: false,
       done: false,
-      due: null,
-      minutes: 10,
+      due: new Date('2026-12-20'),
     })
     // Whoever had it hears that it was taken off them (messaging's `noteTask`); it can't be
     // claimed, and each member marks it done for themselves alone.
@@ -446,50 +436,6 @@ describe('rule 45: whoever manages a project changes its tasks while it runs', (
     expect(await updateTask(creator, task.id, { title: 'Later' })).toBeNull()
     expect(await addTask(creator, merch.id, { ...quotesTask, title: 'Later' })).toBe(false)
     expect(await removeTask(admin, task.id)).toBeNull()
-  })
-})
-
-describe('rule 46: whoever manages a project reads the reports its tasks for everyone got', () => {
-  beforeEach(async () => {
-    await setOwnDone(
-      reporter,
-      reportTask,
-      true,
-      'The district director. She asked for the handout.',
-    )
-  })
-
-  it('shows its lead and an admin each task for everyone that asks for a report, with what was sent and by whom', async () => {
-    for (const person of [meetLead, admin]) {
-      expect(await listReports(person, meet.id)).toMatchObject([
-        {
-          title: 'Report back',
-          reportQuestion: 'Who did you meet?',
-          reports: [
-            {
-              report: 'The district director. She asked for the handout.',
-              user: { id: reporter.id, name: 'Reporter' },
-            },
-          ],
-        },
-      ])
-    }
-    // A task that asks for one and has none yet is there, empty; one that asks for none is not.
-    await setOwnDone(reporter, reportTask, false)
-    expect(await listReports(meetLead, meet.id)).toMatchObject([{ reports: [] }])
-  })
-
-  it('keeps a report that was sent when its task asks no more', async () => {
-    await updateTask(meetLead, reportTask, { reportQuestion: '' })
-    expect(await listReports(meetLead, meet.id)).toMatchObject([
-      { title: 'Report back', reportQuestion: '', reports: [{ user: { id: reporter.id } }] },
-    ])
-  })
-
-  it('shows them to nobody else: not to a member, not to who leads something else', async () => {
-    for (const person of [reporter, lead, creator, stranger]) {
-      expect(await listReports(person, meet.id)).toBeNull()
-    }
   })
 })
 

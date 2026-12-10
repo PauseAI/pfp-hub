@@ -731,19 +731,33 @@ async function main() {
   const task1 = formOf(taskForm.html, 'task-form')
   task1.set('title', 'Message your representatives')
   task1.set('who', 'everyone')
-  task1.set('minutes', '2')
+  task1.set('due', '2099-12-03')
   task1.set('body', 'Open [the tool](https://example.org/tool).')
-  // A button is Get started's alone: what a request sends of one for any other task is not taken.
+  task1.set('steps', 'Open the tool\nSend it')
+  // A task has no minutes and no button since 2026-12-10: what a request sends of them is not taken.
+  task1.set('minutes', '2')
   task1.set('actionUrl', 'https://example.org/button')
-  task1.set('actionLabel', 'Open it')
   const tasked = await post('/manage/social-media/task', task1, { cookie })
   check(
-    'a task for everyone is added to its list, its link in its how-to, and no button',
+    'a task for everyone is added to its list, with its due date and steps, its link in its how-to',
     tasked.status === 303 &&
       tasked.headers.get('location') === '/manage/social-media#tasks' &&
-      sql(
-        "select position, title, everyone, minutes, body, coalesce(action_url, '-'), action_label from tasks",
-      ) === '1|Message your representatives|t|2|Open [the tool](https://example.org/tool).|-|',
+      sql('select position, title, everyone, due, body from tasks') ===
+        '1|Message your representatives|t|2099-12-03|Open [the tool](https://example.org/tool).' &&
+      sql('select count(*) from task_steps') === '2',
+  )
+  const eventForm = formOf((await page('/manage/social-media/event')).html, 'event-form')
+  eventForm.set('title', 'Weekly call')
+  eventForm.set('time', 'Tuesdays, 8 pm ET')
+  eventForm.set('link', 'https://example.org/call')
+  const evented = await post('/manage/social-media/event', eventForm, { cookie })
+  check(
+    'an event is added to the project, and its page shows it',
+    evented.status === 303 &&
+      evented.headers.get('location') === '/manage/social-media#events' &&
+      sql('select title, day is null, time, link from events') ===
+        'Weekly call|t|Tuesdays, 8 pm ET|https://example.org/call' &&
+      (await page('/projects/social-media')).html.includes('Weekly call'),
   )
   const manage = await page('/manage/social-media')
   check(
@@ -796,18 +810,21 @@ async function main() {
   )
   const inside = await page('/projects/social-media')
   check(
-    'a member gets the member parts and their progress',
-    inside.html.includes('Kept for members') && inside.html.includes('You did 0 of 1'),
+    'a member gets the member parts and the events',
+    inside.html.includes('Kept for members') && inside.html.includes('Weekly call'),
   )
   const taskPage = await page('/projects/social-media/1')
   check(
-    'a task for everyone’s page has its how-to with its link, and Mark done',
+    'a task for everyone’s page has its how-to with its link, its due date, its steps and Mark done',
     taskPage.status === 200 &&
       taskPage.html.includes('href="https://example.org/tool"') &&
-      !taskPage.html.includes('data-testid="task-action"') &&
+      taskPage.html.includes('Due Thu, Dec 3') &&
+      taskPage.html.includes('Open the tool') &&
       taskPage.html.includes('Mark done'),
   )
-  const marked = await post('/projects/social-media/1', formOf(taskPage.html), { cookie })
+  const marked = await post('/projects/social-media/1', formOf(taskPage.html, 'mark-form'), {
+    cookie,
+  })
   check(
     'Mark done is recorded, for the person alone',
     marked.status === 303 &&
@@ -815,34 +832,42 @@ async function main() {
       sql('select count(*) from task_progress') === '1' &&
       sql('select count(*) from tasks where done') === '0',
   )
-  check('Projects shows it', (await page('/projects')).html.includes('You did 1 of 1'))
-  // Get started, the project everyone is in, without a membership; its first task is an event.
+  check('its page says so', (await page('/projects/social-media/1')).html.includes('You did this'))
+  // Get started, the project everyone is in, without a membership, with an event.
   sql(
     "insert into groups (id, kind, enrolls, listed, name, slug, updated_at) values ('gs', 'project', 'everyone', true, 'Get started', 'getting-started', now())",
   )
   sql(
-    "insert into tasks (id, group_id, position, title, everyone, is_event, action_url) values ('gs-1', 'gs', 1, 'RSVP for the call', true, true, 'https://example.org/luma')",
+    "insert into tasks (id, group_id, position, title, everyone) values ('gs-1', 'gs', 1, 'RSVP for the call', true)",
+  )
+  sql(
+    "insert into events (id, group_id, title, link) values ('gs-e', 'gs', 'Onboarding call', 'https://example.org/luma')",
   )
   const withStart = (await page('/projects')).html
   check(
-    'everyone is in Get started, without a click, its event up next',
+    'everyone is in Get started, without a click, its task to do on its card',
     withStart.includes('Your projects') &&
       withStart.includes('card-social-media') &&
       withStart.indexOf('card-getting-started') < withStart.indexOf('card-social-media') &&
       withStart.includes('RSVP for the call'),
   )
-  const event = await page('/projects/getting-started/1')
   check(
-    'an event’s page has RSVP and “I’ve RSVPed”',
-    event.status === 200 &&
-      event.html.includes('href="https://example.org/luma"') &&
-      event.html.includes('I’ve RSVPed') &&
-      !event.html.includes('data-testid="join"'),
+    'its page has its event, with its link',
+    (await page('/projects/getting-started')).html.includes('href="https://example.org/luma"'),
   )
-  const rsvped = await post('/projects/getting-started/1', formOf(event.html), { cookie })
+  const startTask = await page('/projects/getting-started/1')
+  check(
+    'its task’s page has Mark done, and no Join',
+    startTask.status === 200 &&
+      startTask.html.includes('Mark done') &&
+      !startTask.html.includes('data-testid="join"'),
+  )
+  const started = await post('/projects/getting-started/1', formOf(startTask.html, 'mark-form'), {
+    cookie,
+  })
   check(
     'marking it is recorded, and nobody became a member',
-    rsvped.status === 303 &&
+    started.status === 303 &&
       sql("select count(*) from task_progress where task_id = 'gs-1'") === '1' &&
       sql("select count(*) from memberships where group_id = 'gs'") === '0',
   )

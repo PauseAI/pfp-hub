@@ -311,6 +311,14 @@ export function roleFormPath(group: { slug: string }, roleId?: string, fromPage 
 }
 
 /**
+ * The form of a project's or a team's event in Manage (rule 71): of the event with this id, or
+ * of a new one.
+ */
+export function eventFormPath(group: { slug: string }, eventId?: string): string {
+  return formPath(group, 'event', eventId)
+}
+
+/**
  * "Add a member", from the Manage of a team, for admins, or of a project, for whoever manages
  * it (rule 51): with `name`, whom it finds by that name; with `added`, whom it has just added;
  * with `limited`, that the day's limit refused an Add.

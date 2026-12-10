@@ -50,18 +50,19 @@ import type { Person } from './people'
  *    those who are in it too; but a project's page lists its members who are in the hub (31),
  *    also where anybody joins it.
  * 8. A member of a project marks each of its tasks for everyone done for themselves alone, and
- *    not done again, and everyone those of Get started: nobody anybody else's, nobody one of a
- *    project they are not a member of, and nobody one of a project that has ended (since
- *    2026-12-10, when a quest's steps became tasks for everyone: the vault's item "consider revamping projects so it's not project level quest vs collab but task level").
+ *    not done again, and ticks its steps for themselves alone, and everyone those of Get
+ *    started: nobody anybody else's, nobody one of a project they are not a member of, and
+ *    nobody one of a project that has ended (since 2026-12-10, when a quest's steps became
+ *    tasks for everyone: the vault's item "consider revamping projects so it's not project
+ *    level quest vs collab but task level"; their steps since its round 2).
  * 9. A person changes their own profile, and of it only their name, ZIP code and the
  *    application's answers (lib/profile.ts): in the hub, and before it until the application
  *    is sent. What was sent they cannot change while it waits (23).
  * 10. The lead of a group and admins change what its pages show: its name, lines and texts,
- *     the questions its apply page asks, and a project's tasks (45), with all a task for
- *     everyone has (its how-to, an event's day, RSVP and recording, the question of its report;
- *     a task of Get started's button, which admins alone set, as they alone manage Get
- *     started). Nobody else changes any of it, but a local community's members its description
- *     and resources (39), and a lead nothing of a group that is not theirs.
+ *     the questions its apply page asks, a project's tasks (45), with all a task has, and its
+ *     events (71); admins alone those of Get started, as they alone manage it. Nobody else
+ *     changes any of it, but a local community's members its description, resources and events
+ *     (39, 71), and a lead nothing of a group that is not theirs.
  * 11. Admins alone add a group to the hub, name or change its lead, change its page's address,
  *     hide it and show it again, and take it out of the hub. What has a lead (a national team,
  *     a project joined by application: lib/kinds.ts, `hasLead`) is added with its lead, who is
@@ -211,7 +212,8 @@ import type { Person } from './people'
  *     showed to whoever was in one once it had steps: it is a template since (67).
  * 31. Whoever opens a project reads all of it: its tasks, each with its how-to and who does it,
  *     everyone (8) or whose it is (since 2026-12-04, any number of people), its steps, ticked
- *     or not, and the day it is due (since 2026-11-28); its members who are in the hub (not
+ *     or not (of a task for everyone their own ticks), and the day it is due (since
+ *     2026-11-28); its events (71); its members who are in the hub (not
  *     of a project nobody joins: 7), with which of them manage it (29; since 2026-12-04; until
  *     2026-12-10 a collab's members, those outside the hub too, and a quest's to whoever had
  *     messaging: 62), and its resources. Its
@@ -247,11 +249,11 @@ import type { Person } from './people'
  *     does whoever manages it (45); ticking marks nothing done (since 2026-11-28). Nobody claims
  *     a task that is theirs, or somebody else's that is for one person, and no task changes in
  *     a project that has ended.
- * 37. A task for everyone that asks for a report is marked done with one, which is saved with
- *     the done mark and is the person's own to read. A task whose action is "Connect Discord" is done
- *     for whoever has connected. An event is done no more once its day has passed
- *     (lib/days.ts, `hasPassed`), but a workshop, an event with its recording, which is done
- *     after its day too.
+ * 37. Gone since 2026-12-10 (round 2 of the vault's item "consider revamping projects so it's
+ *     not project level quest vs collab but task level"): a task for everyone that asked for a
+ *     report was marked done with one, an event was done no more once its day had passed, and
+ *     the task whose button connected Discord was done by connecting. Tasks have none of that
+ *     since, and an event is no task (71).
  * 38. When a membership ends (19, 21), whoever left gives back their place on each of their
  *     tasks there that is not done, and the tasks they had done stay theirs, as they are (36);
  *     with a team's, also their memberships and applications in the team's projects (32), and
@@ -260,11 +262,11 @@ import type { Person } from './people'
  * Teams (data/teams.ts; Spec 12, 14 and 15, P 17 to 19), tested in teams.test.ts:
  *
  * 39. A team is managed by its lead, besides admins. A local community has no lead, and its
- *     creator no more say than its other members: each of them edits its description and its
- *     resources while it is not hidden, and nothing else of it; admins alone manage it (they
+ *     creator no more say than its other members: each of them edits its description, its
+ *     resources and its events (71) while it is not hidden, and nothing else of it; admins alone manage it (they
  *     remove a member and set all the rest). Once it is a local group, its lead manages it.
- * 40. Anyone in the hub reads a team's page: its description, its lead and size, its projects
- *     (30), its roles (53), and who is in it, each by what they are there, of those who are in
+ * 40. Anyone in the hub reads a team's page: its description, its lead and size, its events
+ *     (71), its projects (30), its roles (53), and who is in it, each by what they are there, of those who are in
  *     the hub; whoever is in the team or manages it also reads those who are not (6). Its
  *     resources and its Discord channel are its members' (3). A hidden team is as in 14.
  * 41. Whoever is accepted into a team from an application is a trial team member, until its
@@ -287,13 +289,14 @@ import type { Person } from './people'
  *     and its how-to and who does it: one person, several people (since 2026-12-04) or
  *     everyone (since 2026-12-10). Of a task for people they give it to members of the
  *     project, any number, or to nobody, which more than one makes one for several people,
- *     mark it done or not done, change where its result is (done needs none from them), write
- *     its steps and tick them and set the day it is due; of a task for everyone they set what a
- *     quest's step had (10); one made a task for everyone is nobody's, not done and due on no
- *     day. They move it up and down among the tasks (since 2026-11-28), and remove it, with
- *     who has done it. A member still claims a task and marks their own (36, 8).
- * 46. Whoever manages a project reads the reports its tasks got, each with who sent it. Nobody
- *     else reads another's report (37).
+ *     mark it done or not done and change where its result is (done needs none from them); of
+ *     every task they write its steps and set the day it is due (of a task for everyone too
+ *     since 2026-12-10), and tick the steps of a task for people; one made a task for everyone
+ *     is nobody's and not done. They move it up and down among the tasks (since 2026-11-28),
+ *     and remove it, with who has done it. A member still claims a task and marks their own
+ *     (36, 8).
+ * 46. Gone since 2026-12-10, with the reports of tasks for everyone (37): whoever managed a
+ *     project read the reports its tasks got.
  * 47. Admins alone list a project for everyone and unlist it, give it its place among the
  *     recommended ones, and make it a template: never a team's project listed, none of these
  *     for a project nobody joins, and no template of a project that somebody has a part in: a
@@ -559,6 +562,18 @@ import type { Person } from './people'
  *     where they write (56, 57), and only a file of their own that is not sent yet. Then whoever
  *     reads its message opens it, as they read it at that moment (56, 57), and nobody else; it
  *     goes with its message, and one not sent goes a day after its upload.
+ *
+ * The events of a project or a team (data/events.ts; since 2026-12-10, round 2 of the vault's
+ * item "consider revamping projects so it's not project level quest vs collab but task level",
+ * Spec 10, in place of a task for everyone that was an event), tested in events.test.ts:
+ *
+ * 71. Whoever edits a project's or a team's texts (10, 39: whoever manages it, and a local
+ *     circle's members) adds events to it, changes them and removes them: each with its title,
+ *     and a day, the time it starts as one line says it and a link where it has them. Not of a
+ *     template, whose copies get none (30), nor of a project that has ended. Whoever opens its
+ *     page reads its events whose day is today or ahead, the nearest first, and those without
+ *     a day, which stand until they are removed (31, 40); one whose day has passed shows
+ *     nowhere. A card of it says the day of its next event.
  *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before

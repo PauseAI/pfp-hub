@@ -1,4 +1,4 @@
-// The hub's day, and the days of a project's events (the project ",revamp streams on the hub",
+// The hub's day, and the days of a group's events (the project ",revamp streams on the hub",
 // Spec 5). A day is YYYY-MM-DD; the database keeps it as a DATE, which Prisma reads as
 // midnight UTC.
 
@@ -24,28 +24,6 @@ export function isDay(value: string): boolean {
 export const dayOfDate = (date: Date | null): string | null =>
   date && date.toISOString().slice(0, 10)
 export const dateOfDay = (day: string | null): Date | null => (day ? new Date(day) : null)
-
-/**
- * A task for everyone that is an event may carry its day: ahead through the day itself, passed
- * after it. A workshop is an event with its recording's link (Spec 14.2).
- */
-export type EventDay = { isEvent: boolean; day: string | null; recordingUrl?: string | null }
-
-/**
- * Whether a task is an event whose day has passed: it can be done no more. A workshop never
- * has: after its day it is done by watching its recording.
- */
-export function hasPassed(task: EventDay, today = hubToday()): boolean {
-  return task.isEvent && task.day !== null && task.day < today && !task.recordingUrl
-}
-
-/** A project's next event: the nearest day of its events that has not passed; or none. */
-export function nextEventOf(tasks: EventDay[], today = hubToday()): string | null {
-  const ahead = tasks.flatMap((task) =>
-    task.isEvent && task.day && task.day >= today ? [task.day] : [],
-  )
-  return ahead.sort()[0] ?? null
-}
 
 // A person's own clock (the vault's project ",implement messaging in the hub", Spec 11, 15 and
 // 17.2): the morning's email and the hub's line of a task past its day come at 8 in the morning

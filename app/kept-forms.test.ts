@@ -276,7 +276,7 @@ describe('the forms of Manage', () => {
     })
   })
 
-  it('a task for everyone’s: gives back one whose minutes are none', async () => {
+  it('a task for everyone’s: gives back one whose due date is no day', async () => {
     const project = await createGroup({
       kind: 'project',
       slug: 'town-halls',
@@ -286,17 +286,37 @@ describe('the forms of Manage', () => {
       group: project.id,
       title: 'Call your representative',
       who: 'everyone',
-      minutes: '0',
+      due: '2026-13-05',
       body: 'What to say.',
-      isEvent: 'on',
-      day: '2026-12-05',
+      steps: 'Find the number\nCall',
     })
     const page = '/manage/town-halls/task?from=page'
     const { to, kept } = await refused(manage.saveTask, sent, creator, page)
     expect(to).toMatch(/^\/manage\/town-halls\/task\?from=page&kept=/)
     expectGivenBack(kept, sent)
-    expect(kept.said).toEqual(['The minutes are a whole number from 1 to 10,000.'])
+    expect(kept.said).toEqual(['The due date is no day.'])
     expect(await prisma.task.count({ where: { groupId: project.id } })).toBe(0)
+  })
+
+  // Rule 71; since 2026-12-10.
+  it('an event’s: gives back one whose day has passed', async () => {
+    const project = await createGroup({
+      kind: 'project',
+      slug: 'town-halls',
+      creatorId: creator.id,
+    })
+    const sent = form({
+      group: project.id,
+      title: 'Town hall',
+      day: '2026-01-05',
+      time: '7 pm ET',
+      link: 'https://lu.ma/town-hall',
+    })
+    const { to, kept } = await refused(manage.saveEvent, sent, creator, '/manage/town-halls/event')
+    expect(to).toMatch(/^\/manage\/town-halls\/event\?kept=/)
+    expectGivenBack(kept, sent)
+    expect(kept.said).toEqual(['The day has passed.'])
+    expect(await prisma.event.count()).toBe(0)
   })
 
   describe('a role’s (rule 53; since 2026-11-29)', () => {
@@ -739,24 +759,6 @@ describe('the forms of one’s own', () => {
     expect(await prisma.user.findUniqueOrThrow({ where: { id: volunteer.id } })).toMatchObject({
       name: 'Volunteer',
     })
-  })
-
-  it('a task for everyone’s report: gives back one that marks nothing done', async () => {
-    const project = await createGroup({ kind: 'project', slug: 'reports' })
-    const forEveryone = await prisma.task.create({
-      data: {
-        groupId: project.id,
-        position: 1,
-        title: 'Tell us',
-        everyone: true,
-        reportQuestion: 'How was it?',
-      },
-    })
-    // Not a member of the project: the task is not theirs to mark.
-    const sent = form({ task: forEveryone.id, report: 'It went well, and here is how.' })
-    const { kept } = await refused(projects.markDone, sent, volunteer, '/projects/reports/1')
-    expectGivenBack(kept, sent)
-    expect(kept.said).toEqual(['You can no longer mark this task done.'])
   })
 
   it('a task’s result: gives back one where the task is no longer theirs', async () => {

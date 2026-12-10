@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGroup, createMembership, createPerson, given, peopleOf } from '@/test/factories'
-import { hubToday } from '@/lib/days'
+import { dayOfDate, hubToday } from '@/lib/days'
 import { added } from '@/lib/manage'
 import { listGroups } from './groups'
 import { takeOut } from './hub'
@@ -668,7 +668,6 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
           everyone: true,
           body: 'How to: [a doc](https://example.org)',
           done: false,
-          report: null,
           people: [],
         },
       ],
@@ -787,7 +786,7 @@ describe('rule 33: anyone in the hub creates a project', () => {
         title: 'Ask',
         body: 'How',
         everyone: true,
-        reportQuestion: 'Well?',
+        steps: { create: { position: 1, title: 'Look' } },
       },
     })
     // A copy is no template: admins alone make one (rule 47).
@@ -797,7 +796,15 @@ describe('rule 33: anyone in the hub creates a project', () => {
       kind: 'project',
       commitment: 'A morning',
       resources: 'The guide',
-      tasks: [{ title: 'Ask', body: 'How', everyone: true, reportQuestion: 'Well?', done: false }],
+      tasks: [
+        {
+          title: 'Ask',
+          body: 'How',
+          everyone: true,
+          done: false,
+          steps: [{ title: 'Look', done: false }],
+        },
+      ],
     })
     expect(await createProject(creator, { ...NEW, template: 'a-talk' })).toBeNull()
     // Tasks for people come with their how-tos, and are nobody's, not done and without a result;
@@ -1132,112 +1139,87 @@ describe('rule 36: whoever has a task ticks its steps, and whoever manages the p
   })
 })
 
-describe('rule 37: a report, Connect Discord, and a workshop', () => {
-  it('marks a task that asks for a report done with one, which is the person’s own to read', async () => {
+// Since 2026-12-10 (round 2 of the vault's item "consider revamping projects so it's not
+// project level quest vs collab but task level", Spec 7 to 9): a task for everyone as a task for
+// people is, but that each member does it for themselves.
+describe('rule 8: each member does a task for everyone, its steps too, for themselves', () => {
+  it('has its due date, and each member’s own done mark and ticks', async () => {
     const forEveryone = await prisma.task.create({
       data: {
         groupId: quest.id,
         position: 1,
         title: 'Report back',
         everyone: true,
-        reportQuestion: 'How was it?',
+        due: dayFrom(3),
+        steps: {
+          create: [
+            { position: 1, title: 'Write' },
+            { position: 2, title: 'Send' },
+          ],
+        },
       },
+      select: { id: true, steps: { orderBy: { position: 'asc' }, select: { id: true } } },
     })
+    const [write] = forEveryone.steps
+    expect(await setOwnDone(stranger, forEveryone.id, true)).toBeNull()
+    expect(await tickTaskStep(stranger, write.id, true)).toBeNull()
     await joinOpen(stranger, 'meet')
     await joinOpen(creator, 'meet')
-    expect(await setOwnDone(stranger, forEveryone.id, true)).toBeNull()
-    expect(await setOwnDone(stranger, forEveryone.id, true, 'It went well.')).toMatchObject({
-      number: 1,
-    })
+    expect(await tickTaskStep(stranger, write.id, true)).toMatchObject({ number: 1 })
+    expect(await setOwnDone(stranger, forEveryone.id, true)).toMatchObject({ number: 1 })
+    const due = dayOfDate(dayFrom(3))
     expect((await getProject(stranger, 'meet'))?.tasks).toMatchObject([
-      { done: true, report: 'It went well.' },
+      {
+        due,
+        done: true,
+        toDo: false,
+        steps: [{ done: true }, { done: false }],
+      },
     ])
-    // Done for them alone (Spec 3 of the vault's item "consider revamping projects so it's not
-    // project level quest vs collab but task level").
+    // Theirs alone: another member's is still to do.
     expect((await getProject(creator, 'meet'))?.tasks).toMatchObject([
-      { done: false, report: null },
+      { due, done: false, toDo: true, steps: [{ done: false }, { done: false }] },
     ])
+    const card = (await listProjects(creator)).yours.find(({ slug }) => slug === 'meet')
+    expect(card).toMatchObject({ task: 'Report back' })
     expect((await task(forEveryone.id)).done).toBe(false)
-    // A task that asks for none keeps none.
-    const plain = await prisma.task.create({
-      data: { groupId: quest.id, position: 2, title: 'Go', everyone: true },
-    })
-    await setOwnDone(stranger, plain.id, true, 'Not asked for')
-    expect(await prisma.taskProgress.count({ where: { report: { not: null } } })).toBe(1)
+    expect(await ticks(forEveryone.id)).toEqual([false, false])
     await setOwnDone(stranger, forEveryone.id, false)
-    expect((await getProject(stranger, 'meet'))?.tasks[0]).toMatchObject({
-      done: false,
-      report: null,
-    })
+    expect((await getProject(stranger, 'meet'))?.tasks[0]).toMatchObject({ done: false })
     // A task for people is no task for everyone: nobody marks it so.
     const forPeople = await prisma.task.create({
       data: { groupId: quest.id, position: 3, title: 'Book a room' },
     })
     expect(await setOwnDone(stranger, forPeople.id, true)).toBeNull()
   })
+})
 
-  it('has the task whose action is “Connect Discord” done for whoever has connected', async () => {
-    await prisma.task.create({
-      data: {
-        groupId: quest.id,
-        position: 1,
-        title: 'Join our Discord',
-        everyone: true,
-        connectsDiscord: true,
-      },
-    })
-    const connected = await createPerson({ discordUserId: '123', discordName: 'me' })
-    for (const person of [connected, stranger]) await joinOpen(person, 'meet')
-    expect((await getProject(connected, 'meet'))?.tasks[0].done).toBe(true)
-    expect((await listProjects(connected)).yours[0].forEveryone[0].done).toBe(true)
-    expect((await getProject(stranger, 'meet'))?.tasks[0].done).toBe(false)
-  })
-
-  it('keeps a workshop open after its day, and no other event', async () => {
+// Simon, 2026-12-10 (the vault's item "consider revamping projects so it's not project level
+// quest vs collab but task level"): on its day a task is due today, by the hub's day, which the
+// data layer tells the pages (`CLAUDE.md`, Layout, 5; lib/format.ts, `dueLabel`).
+describe('a task due on the hub’s day', () => {
+  it('is due today, for a task for people and for everyone alike', async () => {
     await prisma.task.createMany({
       data: [
-        {
-          groupId: quest.id,
-          position: 1,
-          title: 'Call',
-          everyone: true,
-          isEvent: true,
-          day: dayFrom(-3),
-        },
-        {
-          groupId: quest.id,
-          position: 2,
-          title: 'Workshop',
-          everyone: true,
-          isEvent: true,
-          day: dayFrom(-3),
-          recordingUrl: 'https://example.org/recording',
-        },
+        { groupId: quest.id, position: 1, title: 'Today', due: dayFrom(0) },
+        { groupId: quest.id, position: 2, title: 'Tomorrow', due: dayFrom(1) },
         {
           groupId: quest.id,
           position: 3,
-          title: 'Next call',
+          title: 'Everyone, today',
           everyone: true,
-          isEvent: true,
-          day: dayFrom(4),
+          due: dayFrom(0),
         },
+        { groupId: quest.id, position: 4, title: 'No day' },
       ],
     })
-    expect((await getProject(stranger, 'meet'))?.tasks).toMatchObject([
-      { title: 'Call', past: true, upcoming: false },
-      { title: 'Workshop', past: false, upcoming: false },
-      { title: 'Next call', past: false, upcoming: true },
-    ])
-    // A past event is done no more, also by a request that no page sends; a workshop is.
     await joinOpen(stranger, 'meet')
-    const [call, workshop, next] = await prisma.task.findMany({
-      where: { groupId: quest.id },
-      orderBy: { position: 'asc' },
-    })
-    expect(await setOwnDone(stranger, call.id, true)).toBeNull()
-    expect(await setOwnDone(stranger, workshop.id, true)).toMatchObject({ number: 2 })
-    expect(await setOwnDone(stranger, next.id, true)).toMatchObject({ number: 3 })
-    expect(await prisma.taskProgress.count({ where: { taskId: call.id } })).toBe(0)
+    expect((await getProject(stranger, 'meet'))?.tasks).toMatchObject([
+      { title: 'Today', due: hubToday(), dueToday: true },
+      { title: 'Tomorrow', dueToday: false },
+      { title: 'Everyone, today', dueToday: true },
+      { title: 'No day', due: null, dueToday: false },
+    ])
   })
 })
 

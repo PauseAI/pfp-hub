@@ -31,6 +31,7 @@ import {
 import { getPerson, type Person } from '@/data/people'
 import { endProject, reopenProject, requestListing } from '@/data/projects'
 import { discordOfGroup } from '@/data/discord'
+import { addEvent, removeEvent, updateEvent } from '@/data/events'
 import { notifyApplicant } from '@/lib/applications'
 import { dropGroupRoleLogged, syncGroupLogged, syncRolesLogged } from '@/lib/discord'
 import type { Part } from '@/emails/hub'
@@ -40,6 +41,7 @@ import { isTeam } from '@/lib/kinds'
 import {
   addMemberPath,
   adminErrorsPath,
+  eventFormPath,
   groupPath,
   managePath,
   roleFormPath,
@@ -51,6 +53,7 @@ import {
   changed,
   editedFieldsOf,
   readContent,
+  readEvent,
   readRole,
   readSettings,
   readTask,
@@ -285,6 +288,44 @@ export async function deleteRole(formData: FormData): Promise<void> {
   const group = await removeRole(person, oneLine(formData.get('role')))
   revalidatePath('/', 'layout')
   redirect(group ? `${managePath(group)}#roles` : '/')
+}
+
+/** An event's line in the list, or "Add an event" (rule 71): on to its form, or a new one's. */
+export async function openEvent(eventId: string, formData: FormData): Promise<void> {
+  const group = await save(formData)
+  redirect(eventFormPath(group, oneLine(eventId) || undefined))
+}
+
+/**
+ * Save, of an event's form (rule 71): back to Manage's events, where the next one is added. A
+ * form that saved nothing comes back, saying why: its group's events are not the person's to
+ * change any more (the project has ended, or they left the circle), or the event is gone.
+ */
+export async function saveEvent(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const group = await getManaged(person, { id: oneLine(formData.get('group')) })
+  if (!group?.events) return sendBack(person, formData, [NO_LONGER])
+  const eventId = oneLine(formData.get('event'))
+  const why: string[] = []
+  const event = readEvent(formData, why)
+  if (!event) return sendBack(person, formData, why)
+  const saved = eventId
+    ? await updateEvent(person, eventId, changed(event, formData))
+    : await addEvent(person, group.id, event)
+  if (!saved) {
+    const gone = eventId && !group.events.some(({ id }) => id === eventId)
+    return sendBack(person, formData, [gone ? 'This event has been removed.' : NO_LONGER])
+  }
+  revalidatePath('/', 'layout')
+  redirect(`${managePath(saved)}#events`)
+}
+
+/** Remove, in an event's form: back to Manage's events. */
+export async function deleteEvent(formData: FormData): Promise<void> {
+  const person = await requireInHub()
+  const group = await removeEvent(person, oneLine(formData.get('event')))
+  revalidatePath('/', 'layout')
+  redirect(group ? `${managePath(group)}#events` : '/')
 }
 
 /**

@@ -213,6 +213,8 @@ model User {
   tasks             TaskPerson[]
   /// The tasks for everyone they have done (`TaskProgress`).
   progress          TaskProgress[]
+  /// Their own ticks on the steps of tasks for everyone (`TaskStepTick`).
+  stepTicks         TaskStepTick[]
   announcementsDone AnnouncementDone[]
   feedback          Feedback[]
   resolvedFeedback  Feedback[]         @relation("FeedbackResolver")
@@ -402,6 +404,8 @@ model Group {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   tasks        Task[]
+  /// Of a project or a team: its events (`Event`). Since 2026-12-10.
+  events       Event[]
   memberships  Membership[]
   /// Of a project: the members whom whoever manages it made its managers. Since 2026-11-28.
   managers     Manager[]
@@ -437,46 +441,51 @@ model Task {
   /// before which a task was one person's (for some hours that day, a number of people needed).
   several  Boolean      @default(false)
   /// Everyone does it: nobody claims it, and each member marks it done for themselves
-  /// (`progress`). Never with `several` (the database's check `tasks_one_way`). It has nobody,
-  /// is done for nobody but by `progress`, and has no due day: making a task one for everyone
-  /// takes its people off it, makes it not done and clears its due day.
+  /// (`progress`) and ticks its steps for themselves (`TaskStepTick`). Never with `several`
+  /// (the database's check `tasks_one_way`). It has nobody and is done for nobody but by
+  /// `progress`: making a task one for everyone takes its people off it and makes it not done.
   everyone Boolean      @default(false)
   done     Boolean      @default(false)
   /// Where its result is: what whoever marked it done wrote (a link, a short note), markdown;
   /// empty: nothing written. Since 2026-11-28.
   result   String       @default("")
   /// The day it is due (lib/days.ts), which whoever manages the project sets; none: no day.
-  /// Nothing is sent for it. Since 2026-11-28.
+  /// Since 2026-11-28; of a task for everyone too since 2026-12-10, which the hub's lines of a
+  /// day near or past (data/messages.ts) say nothing of.
   due      DateTime?    @db.Date
   steps    TaskStep[]
   /// Its discussion, a thread in its project's channel, and the hub's lines that it was done.
   messages Message[]
 
-  // What a task for everyone has besides (until 2026-12-10 a quest's step's); a task for one or
-  // several people keeps what it has of it stored, and shows none of it.
-  minutes         Int?
-  /// The link of its button, an address of the web or a page of the hub: a task of Get started
-  /// has one, and an event, whose button is RSVP. No other task has a button (Spec 14.2).
-  actionUrl       String?        @map("action_url")
-  /// What a task of Get started's button says; empty: the page words it from the link.
-  actionLabel     String         @default("") @map("action_label")
-  /// A task of Get started whose action is "Connect Discord": connecting marks it done.
-  connectsDiscord Boolean        @default(false) @map("connects_discord")
-  /// An event on Luma: its link is "RSVP", and done means RSVPed.
-  isEvent         Boolean        @default(false) @map("is_event")
-  /// An event's day, of the hub's day (lib/days.ts); none for a task that is no event.
-  day             DateTime?      @db.Date
-  /// A workshop is an event with its recording's link: it can be done after its day too.
-  recordingUrl    String?        @map("recording_url")
-  /// The question of a task that asks for a report; empty: it asks for none.
-  reportQuestion  String         @default("") @map("report_question")
   /// Who has done it, of a task for everyone.
-  progress        TaskProgress[]
+  progress TaskProgress[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([groupId, position])
   @@map("tasks")
+}
+
+/// An event of a project or a team (since 2026-12-10, the vault's item "consider revamping
+/// projects so it's not project level quest vs collab but task level", Spec 10, in place of a
+/// task for everyone that was an event): its title, its day, the time it starts as one line
+/// says it ("8 pm ET", "Tuesdays, 8 pm ET"), and its link (an address of the web: its page at
+/// Luma, a call's). Only the title is needed. One with a day shows through that day, one
+/// without until it is removed (a weekly call). It names nobody.
+model Event {
+  id        String    @id @default(uuid())
+  groupId   String    @map("group_id")
+  group     Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  title     String
+  /// Its day (lib/days.ts); none: it stands until it is removed.
+  day       DateTime? @db.Date
+  /// When it starts, one line; empty: not said.
+  time      String    @default("")
+  link      String?
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([groupId, day])
+  @@map("events")
 }
 
 /// One of a task's people (the vault's item "let several people claim one hub task and replace
@@ -497,17 +506,34 @@ model TaskPerson {
 }
 
 /// A task's step: a short line to tick on the task's page, with no page of its own. Ticking it
-/// marks nothing done. Since 2026-11-28.
+/// marks nothing done. Since 2026-11-28. `done`: ticked, of a task for people; of a task for
+/// everyone each member's own tick is a `TaskStepTick`.
 model TaskStep {
-  id       String  @id @default(uuid())
-  taskId   String  @map("task_id")
-  task     Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  id       String         @id @default(uuid())
+  taskId   String         @map("task_id")
+  task     Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
   position Int
   title    String
-  done     Boolean @default(false)
+  done     Boolean        @default(false)
+  ticks    TaskStepTick[]
 
   @@index([taskId, position])
   @@map("task_steps")
+}
+
+/// A member's own tick on a step of a task for everyone (since 2026-12-10, the vault's item
+/// "consider revamping projects so it's not project level quest vs collab but task level", Spec
+/// 9): only they see it. It goes with the person, and with the step.
+model TaskStepTick {
+  stepId    String   @map("step_id")
+  step      TaskStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([stepId, userId])
+  @@index([userId])
+  @@map("task_step_ticks")
 }
 
 /// Applications and memberships alike: one row per person and group, re-used when someone
@@ -607,8 +633,6 @@ model TaskProgress {
   taskId String   @map("task_id")
   task   Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   doneAt DateTime @default(now()) @map("done_at") @db.Timestamptz(3)
-  /// What they answered to the task's report question (Spec 14.2).
-  report String?
 
   @@id([userId, taskId])
   @@map("task_progress")

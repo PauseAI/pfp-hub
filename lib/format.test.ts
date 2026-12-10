@@ -4,14 +4,15 @@ import {
   clockLabel,
   dayIn,
   dayLine,
+  dueLabel,
   emailName,
   eventDayLabel,
+  eventWhenLabel,
   firstNameOf,
   greetingNameOf,
   initialsOf,
   lineOf,
   milesLabel,
-  minutesLabel,
   namesLabel,
   notTemplateLabel,
   openLabel,
@@ -133,16 +134,6 @@ describe('lineOf', () => {
   })
 })
 
-describe('minutesLabel', () => {
-  it('says minutes under an hour, and hours to the half above', () => {
-    expect(minutesLabel(2)).toBe('2 min')
-    expect(minutesLabel(45)).toBe('45 min')
-    expect(minutesLabel(60)).toBe('1 hour')
-    expect(minutesLabel(90)).toBe('1.5 hours')
-    expect(minutesLabel(120)).toBe('2 hours')
-  })
-})
-
 describe('activeLabel', () => {
   it('says how long ago someone was last in the hub, in days, weeks or months', () => {
     const today = '2026-11-19'
@@ -257,6 +248,45 @@ describe('taskFactsLabel (since 2026-12-04)', () => {
     )
     expect(facts([], false, null, true)).toBe('Unclaimed · Several people can claim it')
     expect(facts([jane], true, null, true)).toBe('Jane D. · Done')
+  })
+
+  it('says "Everyone" of a task for everyone, and whether the reader did it or else its due day (since 2026-12-10)', () => {
+    const forEveryone = (done: boolean, due: string | null) =>
+      taskFactsLabel({ everyone: true, people: [], several: false, done, due })
+    expect(forEveryone(false, null)).toBe('Everyone')
+    expect(forEveryone(false, '2026-12-03')).toBe('Everyone · Due Thu, Dec 3')
+    expect(forEveryone(true, '2026-12-03')).toBe('Everyone · You did this')
+  })
+
+  it('says "Due today" on its day, as the data layer tells it (since 2026-12-10)', () => {
+    const due = '2026-12-03'
+    expect(dueLabel(due)).toBe('Due Thu, Dec 3')
+    expect(dueLabel(due, true)).toBe('Due today')
+    expect(
+      taskFactsLabel({ people: [jane], several: false, done: false, due, dueToday: true }),
+    ).toBe('Jane D. · Due today')
+    expect(
+      taskFactsLabel({
+        everyone: true,
+        people: [],
+        several: false,
+        done: false,
+        due,
+        dueToday: true,
+      }),
+    ).toBe('Everyone · Due today')
+    expect(
+      taskFactsLabel({ people: [jane], several: false, done: true, due, dueToday: true }),
+    ).toBe('Jane D. · Done')
+  })
+})
+
+describe('eventWhenLabel (since 2026-12-10)', () => {
+  it('says an event’s day and time as far as it has them', () => {
+    expect(eventWhenLabel({ day: '2026-12-17', time: '8 pm ET' })).toBe('Thu, Dec 17 · 8 pm ET')
+    expect(eventWhenLabel({ day: '2026-12-17', time: '' })).toBe('Thu, Dec 17')
+    expect(eventWhenLabel({ day: null, time: 'Tuesdays, 8 pm ET' })).toBe('Tuesdays, 8 pm ET')
+    expect(eventWhenLabel({ day: null, time: '' })).toBe('')
   })
 })
 

@@ -40,6 +40,7 @@ import {
   RESOURCE_SECTIONS,
   TEAMS,
   WELCOME_FOR_EVERYONE,
+  type Event,
   type Message,
   type Person,
   type PersonKey,
@@ -95,7 +96,7 @@ export const CAST: readonly (readonly [string, PersonKey, string])[] = [
   [
     'member',
     'curtis',
-    'a member: in the Asheville local circle, through Talk to friends with its report, waits on T-shirts and stickers',
+    'a member: in the Asheville local circle, through Talk to friends, waits on T-shirts and stickers',
   ],
   [
     'team-lead',
@@ -260,6 +261,16 @@ async function sendFile(messageId: string, uploaderId: string, name: string, at:
   })
 }
 
+/** An event of the world as its row: its day so many days from today, or none. */
+function eventRow(event: Event) {
+  return {
+    title: event.title,
+    day: event.inDays === undefined ? null : day(event.inDays),
+    time: event.time,
+    link: event.link,
+  }
+}
+
 /** The picture at the top of the newest announcement (rule 68): a photo of the hub's own. */
 const PICTURE_ID = 'dcCrowdAtTheCapitol_01'
 
@@ -281,8 +292,10 @@ async function seedAnnouncements(people: Record<PersonKey, string>) {
       type: 'image/jpeg',
     },
   })
-  const talk = PROJECTS.find(({ slug }) => slug === 'talk-to-friends')?.tasks?.[0]?.workshop
-  if (!talk) throw new Error('Talk to friends has no workshop to announce')
+  const talk = PROJECTS.find(({ slug }) => slug === 'talk-to-friends')?.events?.[0]
+  if (talk?.inDays === undefined || !talk.link) {
+    throw new Error('Talk to friends has no workshop to announce')
+  }
   const done = (...keys: PersonKey[]) => ({
     create: keys.map((key) => ({ userId: people[key] })),
   })
@@ -303,7 +316,7 @@ async function seedAnnouncements(people: Record<PersonKey, string>) {
     },
     {
       title: `Bring a friend to the workshop on ${eventDayLabel(dayOfDate(day(talk.inDays))!)}, 8 pm ET`,
-      body: `How to bring up AI risk news with friends, with the people who do it every week.\n\n1. RSVP on Luma: ${talk.rsvp}\n2. Send the link to one friend who would come.\n3. Mark this done.`,
+      body: `How to bring up AI risk news with friends, with the people who do it every week.\n\n1. RSVP on Luma: ${talk.link}\n2. Send the link to one friend who would come.\n3. Mark this done.`,
       isTask: true,
       createdAt: ago(2),
       done: done('laura'),
@@ -397,6 +410,7 @@ export async function seed(): Promise<void> {
         resources: team.resources,
         creatorId: team.creator && people[team.creator],
         leadId: team.lead && people[team.lead],
+        events: { create: (team.events ?? []).map(eventRow) },
         // A national team and a local group carry a Discord role and channel, as each from
         // before 2026-12-01 does (a local group from before 2026-11-24); a local circle has none,
         // as nothing made since (lib/kinds.ts).
@@ -470,20 +484,13 @@ export async function seed(): Promise<void> {
         teamEmailed: Boolean(project.team),
         discordChannelId: carries ? discordId(1) : null,
         discordRoleId: carries ? discordId(3) : null,
+        events: { create: (project.events ?? []).map(eventRow) },
         tasks: {
           create: tasks.map((task, index) => ({
             position: index + 1,
             title: task.title,
             body: task.body,
             everyone: task.everyone ?? false,
-            minutes: task.minutes,
-            actionUrl: task.action?.url ?? task.workshop?.rsvp,
-            actionLabel: task.action?.label,
-            connectsDiscord: task.action?.discord ?? false,
-            isEvent: task.workshop !== undefined,
-            day: task.workshop && day(task.workshop.inDays),
-            recordingUrl: task.workshop?.recording,
-            reportQuestion: task.report,
             people: {
               // In the order they got it, a second apart (`taskPeopleOrder`).
               create: [task.who ?? []].flat().map((key, place, all) => ({
@@ -500,6 +507,12 @@ export async function seed(): Promise<void> {
                 position: place + 1,
                 title,
                 done: place < (task.ticked ?? 0),
+                // Of a task for everyone, each member's own ticks.
+                ticks: {
+                  create: Object.entries(task.tickedBy ?? {})
+                    .filter(([, ticked]) => place < (ticked ?? 0))
+                    .map(([key]) => ({ userId: people[key as PersonKey] })),
+                },
               })),
             },
           })),
@@ -525,10 +538,7 @@ export async function seed(): Promise<void> {
           ],
         },
       },
-      select: {
-        id: true,
-        tasks: { orderBy: { position: 'asc' }, select: { id: true, reportQuestion: true } },
-      },
+      select: { id: true, tasks: { orderBy: { position: 'asc' }, select: { id: true } } },
     })
     projects[project.slug] = created.id
     await prisma.manager.createMany({
@@ -536,12 +546,7 @@ export async function seed(): Promise<void> {
     })
     for (const [key, done] of Object.entries(project.done ?? {}) as [PersonKey, number[]][]) {
       await prisma.taskProgress.createMany({
-        data: done.map((index) => {
-          const task = created.tasks[index]
-          // A task that asks for a report is done by sending one.
-          const report = task.reportQuestion ? (project.reports?.[key] ?? null) : null
-          return { userId: people[key], taskId: task.id, report }
-        }),
+        data: done.map((index) => ({ userId: people[key], taskId: created.tasks[index].id })),
       })
     }
   }

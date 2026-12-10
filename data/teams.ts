@@ -9,6 +9,7 @@ import { milesBetween, nearestZip, personMiles, placeOf } from '@/lib/zip'
 import { CARRIES } from './discord'
 import { countWaiting, HOLDS, roleOrder } from './groups'
 import { createAtFreeAddress, startCircleProjects } from './manage'
+import { eventOf, nextEvent, nextEventOf, shownEvents, type GroupEvent } from './events'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { byName, namesFor } from './profiles'
@@ -40,6 +41,8 @@ const cardFields = (person: Person) =>
     lead: { select: { id: true, name: true } },
     _count: { select: { memberships: { where: { status: 'member' } } } },
     memberships: { where: { userId: person.id }, select: { status: true, trial: true } },
+    /** Its next event's day (rule 71). */
+    events: nextEvent(),
   }) satisfies Prisma.GroupSelect
 
 type CardRow = Prisma.GroupGetPayload<{ select: ReturnType<typeof cardFields> }>
@@ -64,6 +67,8 @@ export type TeamCard = Pick<
   way: 'join' | 'apply' | 'admin' | null
   /** The applications that wait; null unless the person manages it. */
   waiting: number | null
+  /** The day of its next event, today's or ahead (rule 71); null for none. */
+  nextEvent: string | null
 }
 
 /** Rule 41: what the person is in a team, from its lead and their own membership. */
@@ -91,6 +96,7 @@ function cardOf(person: Person, row: CardRow, waiting: Map<string, number>): Tea
     access,
     way: takes ? way : null,
     waiting: canManage(person, row) ? (waiting.get(id) ?? 0) : null,
+    nextEvent: nextEventOf(row.events),
   }
 }
 
@@ -156,6 +162,8 @@ export type TeamPage = TeamCard & {
   openRoles: (RoleName & { holders: string[] })[]
   /** Its members' (rule 3); null for everybody else but whoever manages it. */
   resources: string | null
+  /** Its events whose day has not passed, the nearest first, then those without a day (rule 71). */
+  events: GroupEvent[]
   /**
    * Its members' Discord channel (Spec 17); null for whoever is not in it, and where it carries
    * none: a team that has no Discord role from before (lib/kinds.ts, `carriesDiscord`).
@@ -188,6 +196,7 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
     where: { slug, ...ONLY_TEAMS, AND: [visibleTo(person)] },
     select: {
       ...cardFields(person),
+      events: shownEvents(),
       expectations: true,
       questions: true,
       resources: true,
@@ -267,6 +276,7 @@ export async function getTeam(person: Person, slug: string): Promise<TeamPage | 
           .map((member) => member.name),
       })),
     resources: inside || manages ? resources : null,
+    events: row.events.map(eventOf),
     discord: inside && carries ? { channelId: discordChannelId } : null,
     canManage: manages,
     canEdit: manages || editsAsMember(person, row, row.memberships[0]?.status ?? null),

@@ -4,7 +4,6 @@ import { Marks, NotSaved, Refused } from '@/components/form'
 import { SHARED, ShareWith } from '@/components/project-form'
 import { SizeCheck } from '@/components/size-check'
 import { Sortable } from '@/components/sortable'
-import { EventMark } from '@/components/group-cards'
 import { MoreAnswers } from '@/components/profile'
 import { HubFrame } from '@/components/hub-frame'
 import { Icon } from '@/components/icon'
@@ -21,18 +20,11 @@ import {
 } from '@/components/manage-form'
 import { Crumb } from '@/components/crumb'
 import { Block, button, Empty, HiddenBadge, PageHead, quietAction, textLink } from '@/components/ui'
-import { getManaged, listReports, type ManagedGroup } from '@/data/manage'
+import type { GroupEvent } from '@/data/events'
+import { getManaged, type ManagedGroup } from '@/data/manage'
 import { addsTo, listApplications, listMembers } from '@/data/memberships'
 import type { Person } from '@/data/people'
-import {
-  dayOf,
-  EVERYONE,
-  eventDayLabel,
-  firstNameOf,
-  minutesLabel,
-  removalLabel,
-  taskFactsLabel,
-} from '@/lib/format'
+import { dayOf, eventWhenLabel, firstNameOf, removalLabel, taskFactsLabel } from '@/lib/format'
 import { keptFor, type Kept } from '@/lib/kept'
 import { hasLead, isProject, isTeam } from '@/lib/kinds'
 import { groupPath, profilePath } from '@/lib/links'
@@ -51,6 +43,7 @@ import {
   makeMember,
   moveTaskBy,
   openAddMember,
+  openEvent,
   openRole,
   openTask,
   rejectApplication,
@@ -63,8 +56,8 @@ import {
 
 // Manage (the project ",create hub v2", Spec 14.1): the one page of whoever manages a project,
 // a team or a vacancy (its lead; a project's creator, its team's lead and its managers;
-// admins), and of a local community's members, who edit its description and resources there
-// and nothing else (rule 39). Top to bottom: for admins "Hide from volunteers" (`HideBox`; since
+// admins), and of a local community's members, who edit its description, resources and events
+// there and nothing else (rules 39, 71). Top to bottom: for admins "Hide from volunteers" (`HideBox`; since
 // 2026-12-07, before at the foot of Admin, where it was missed); the applications; the members,
 // each but the lead
 // with Remove, beside a team's trial team member "Make team member", and beside a project's
@@ -75,22 +68,23 @@ import {
 // holds it (rule 53; since 2026-11-29);
 // what the group's pages show, first what everyone reads, of a project last who it is shared
 // with and below that, while that is
-// everyone, how it is joined (rule 63; since 2026-11-30), then what is kept for members; a
-// project's tasks as a list, each with who does it, whether it is done or else its due date,
-// and its way up and down (since 2026-11-28), and the reports its members sent; a project's
+// everyone, how it is joined (rule 63; since 2026-11-30), then what is kept for members; its
+// events as a list, of a project that runs and is no template, and of a team (rule 71; since
+// 2026-12-10); a project's tasks as a list, each with who does it, whether it is done or else
+// its due date, and its way up and down (since 2026-11-28); a project's
 // resources, below its tasks as on its page (since 2026-11-28; the vault's project ",get
 // protest project template live on the hub", Spec 21); "End project", or the way back for one
 // that has ended; and for admins alone the page's address, of a project whether it is listed,
 // its place among the recommended ones and Template, and the way out of the hub. A project
 // nobody joins has no members to list, and stays in the hub. A template, which nobody is in (rule 30), has no
-// applications, members or reports, keeps nothing for members and asks nothing of applicants
+// applications, members or events, keeps nothing for members and asks nothing of applicants
 // (since 2026-11-29). Anybody else finds nothing here.
 //
 // The whole page is one form with one Save at its foot. Every other button in it (a task's
-// arrows, its line, a role's line, "Add a task", "Add a role", "Make team member", "Make
+// arrows, its line, a role's line, an event's line, "Add a task", "Add a role", "Add an event", "Make team member", "Make
 // manager", "Make lead", "End project"), and a task that a mouse drags to another place, saves
-// too before doing its part (./actions.ts), so that no button takes typed text away. A task's
-// and a role's own fields are in a form of their own, behind its line. Save leads back to the page it manages,
+// too before doing its part (./actions.ts), so that no button takes typed text away. A task's,
+// a role's and an event's own fields are in a form of their own, behind its line. Save leads back to the page it manages,
 // which shows what was saved.
 //
 // First come the applications that wait, with Accept and Reject, and the decided ones with
@@ -126,7 +120,7 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
   // content stands as it was saved, and Admin as it was typed.
   const keptContent = kept && kept.said.length > 0 ? kept : null
   // A vacancy has applicants and no members; whom a project nobody joins enrolls is in it (rule 7);
-  // nobody is in a template, nor applies to it or reports back in it (rule 30; since
+  // nobody is in a template, nor applies to it (rule 30; since
   // 2026-11-29). A community's member, who edits its texts alone, has none of the rest (rule 39).
   const members =
     !group.manages || group.kind === 'vacancy' || group.enrolls !== null || group.template
@@ -138,8 +132,6 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
       ? null
       : (await listApplications(person, group.id))?.filter(({ user }) => user.id !== group.leadId)
   const applied = applications?.filter((one) => one.status === 'pending' || wrote(one)) ?? []
-  const reports =
-    isProject(group.kind) && !group.template ? await listReports(person, group.id) : null
   const fields = editedFieldsOf(group)
   // A project's resources stand below its tasks, as on its page (Spec 21 there).
   const resourcesBelow = isProject(group.kind) && fields.includes('resources')
@@ -271,8 +263,8 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
           }
         />
 
+        {group.events && <Events events={group.events} />}
         {tasks && <Tasks tasks={tasks} template={group.template} />}
-        {reports && reports.length > 0 && <Reports reports={reports} />}
         {resourcesBelow && <ResourcesBlock group={group} kept={keptContent} />}
 
         {ends && (
@@ -426,10 +418,9 @@ type Member = NonNullable<Awaited<ReturnType<typeof listMembers>>>[number]
  * A project's tasks as a list (Spec 14.1; rule 45), each with its number in its mark: a task for
  * people with whose it is, whether several people can claim it, and whether it is done or else
  * the day it is due, a template's with its number alone, whom nobody is on (since 2026-11-28); a
- * task for everyone with "Everyone", an event with its calendar mark and its day, or "Past
- * event" once it has passed, which whoever manages it then changes or removes, and the minutes
- * it takes (until 2026-12-10 a quest's steps, a list of their own: the vault's item "consider
- * revamping projects so it's not project level quest vs collab but task level"). Each line
+ * task for everyone with "Everyone" and the day it is due (until 2026-12-10 a quest's steps, a
+ * list of their own: the vault's item "consider revamping projects so it's not project level
+ * quest vs collab but task level"). Each line
  * opens the task's form; the arrows move it (since 2026-11-28, the vault's project ",get
  * protest project template live on the hub", Spec 22), and so does a mouse that drags it
  * (`Sortable`); below, a new one. All of them buttons of Manage's form, which save it first.
@@ -460,17 +451,12 @@ function Tasks({ tasks, template }: { tasks: ManagedGroup['tasks']; template: bo
                       className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
                       data-testid="open-task"
                     >
-                      {task.everyone && task.isEvent && <EventMark />}
                       {task.title}
                     </button>
-                    {task.everyone ? (
-                      <EveryoneFacts task={task} />
-                    ) : (
-                      !template && (
-                        <span className="block text-sm text-muted" data-testid="task-facts">
-                          {taskFactsLabel(task)}
-                        </span>
-                      )
+                    {(task.everyone || !template) && (
+                      <span className="block text-sm text-muted" data-testid="task-facts">
+                        {taskFactsLabel(task)}
+                      </span>
                     )}
                   </div>
                   <div className="relative flex flex-none gap-1.5" data-arrows>
@@ -491,23 +477,45 @@ function Tasks({ tasks, template }: { tasks: ManagedGroup['tasks']; template: bo
 }
 
 /**
- * Below a task for everyone's title in Manage: "Everyone", an event's day, or "Past event" once
- * it has passed, which whoever manages it then changes or removes (the revamp's Spec 5), and
- * the minutes it takes.
+ * A project's or a team's events as a list (rule 71; since 2026-12-10, round 2 of the vault's
+ * item "consider revamping projects so it's not project level quest vs collab but task level",
+ * Spec 10): those its page shows, in its order, each with its day and time, which opens its
+ * form; below, a new one. Buttons of Manage's form, which save it first.
  */
-function EveryoneFacts({ task }: { task: ManagedGroup['tasks'][number] }) {
-  const day = task.isEvent && task.day ? (task.past ? 'Past event' : eventDayLabel(task.day)) : null
+function Events({ events }: { events: GroupEvent[] }) {
   return (
-    <span className="block text-sm text-muted" data-testid="task-facts">
-      {EVERYONE}
-      {day && (
-        <>
-          {' · '}
-          <span className={task.past ? 'font-bold text-ink' : undefined}>{day}</span>
-        </>
+    <Block title="Events" id="events" testId="manage-events">
+      {events.length > 0 && (
+        <ul className="mb-4 panel">
+          {events.map((event) => {
+            const when = eventWhenLabel(event)
+            return (
+              <li
+                key={event.id}
+                className="relative border-line px-4 py-3 not-first:border-t"
+                data-testid="manage-event"
+              >
+                <button
+                  formAction={openEvent.bind(null, event.id)}
+                  className="cursor-pointer text-left text-[17px] font-bold after:absolute after:inset-0 hover:underline"
+                  data-testid="open-event"
+                >
+                  {event.title}
+                </button>
+                {when && (
+                  <span className="block text-sm text-muted" data-testid="event-facts">
+                    {when}
+                  </span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
       )}
-      {task.minutes !== null && ` · ${minutesLabel(task.minutes)}`}
-    </span>
+      <button formAction={openEvent.bind(null, '')} className={button.tool} data-testid="add-event">
+        Add an event
+      </button>
+    </Block>
   )
 }
 
@@ -551,54 +559,6 @@ function Roles({ roles, members }: { roles: ManagedGroup['roles']; members: Memb
       <button formAction={openRole.bind(null, '')} className={button.tool} data-testid="add-role">
         Add a role
       </button>
-    </Block>
-  )
-}
-
-type ReportRows = NonNullable<Awaited<ReturnType<typeof listReports>>>
-
-/**
- * What a project's members reported back (Spec 14.2; rule 46): each task for everyone that asks
- * for a report, with its question and how many came in; the reports open behind it, newest
- * first, each with who sent it and when.
- */
-function Reports({ reports }: { reports: ReportRows }) {
-  return (
-    <Block title="Reports" id="reports" testId="manage-reports">
-      <ul className="panel">
-        {reports.map((task) => (
-          <li
-            key={task.id}
-            className="border-line px-4 py-3 not-first:border-t"
-            data-testid="task-reports"
-          >
-            <details open={task.reports.length > 0 && reports.length === 1}>
-              <summary className="cursor-pointer">
-                <span className="text-[17px] font-bold">{task.title}</span>{' '}
-                <span className="text-[15px] text-muted" data-testid="report-count">
-                  · {task.reports.length === 1 ? '1 report' : `${task.reports.length} reports`}
-                </span>
-              </summary>
-              {task.reportQuestion && <p className="mt-2 font-bold">{task.reportQuestion}</p>}
-              {task.reports.map(({ user, doneAt, report }) => (
-                <div
-                  key={user.id}
-                  className="mt-3 border-l-4 border-line pl-3"
-                  data-testid="report"
-                >
-                  <p className="text-[15px] text-muted">
-                    <Link href={profilePath(user.id)} className={`${textLink} text-ink`}>
-                      {user.name}
-                    </Link>
-                    {`, ${dayOf(doneAt)}`}
-                  </p>
-                  <p className="whitespace-pre-line">{report}</p>
-                </div>
-              ))}
-            </details>
-          </li>
-        ))}
-      </ul>
     </Block>
   )
 }

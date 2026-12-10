@@ -146,8 +146,9 @@ describe('the switch to v2', () => {
     // link, which stand in its resources; the vacancies that are hidden. And a local circle's
     // name, "<town> circle" since `circle_names` (2026-12-01), of which the fixture has none.
     groups: ['kind', 'name', 'resources', 'hidden'],
-    // 14.2: a step's link, which stands in its how-to, but of Get started and of an event.
-    steps: ['body', 'action_url'],
+    // 14.2: a step's link, which stands in its how-to; Get started's too since
+    // `tasks_one_format` (round 2 of the vault's item named below, Spec 8).
+    steps: ['body'],
     // An application to a local group that waits, which is a team member's since anyone joins
     // one with one click (`local_groups_joined_with_one_click`, 2026-11-28), and one to a
     // quest, a member's since quests are joined so too (`quests_joined_with_one_click`,
@@ -157,9 +158,13 @@ describe('the switch to v2', () => {
   // The columns the switch takes away: a stream's days (13.2), and what moved (13.3). And the
   // announcement's, which is the first of the announcements since `announcement_history`
   // (2026-12-04): its text the title, its link the instructions, its last day the bar's.
+  // And since `tasks_one_format` (round 2 of the vault's item named below, Spec 8 and 10) what a
+  // step had that a task has not: its minutes, its button's link, and being an event, with its
+  // day.
   const GONE: Record<string, string[]> = {
     groups: ['first_day', 'last_day', 'apply_by', 'meeting_line', 'luma_url'],
     announcements: ['text', 'url', 'last_day'],
+    steps: ['minutes', 'action_url', 'is_event', 'day'],
   }
   // The tables whose rows moved to another, with the columns named anew there: since
   // `tasks_for_everyone` (2026-12-10; the vault's item "consider revamping projects so it's not
@@ -170,11 +175,21 @@ describe('the switch to v2', () => {
     step_progress: { to: 'task_progress', columns: { step_id: 'task_id' } },
   }
   const movedTo = (table: string) => MOVED[table]?.to ?? table
+  // A step that was an event is its project's event since `tasks_one_format`, of the same id;
+  // its done marks, that one had RSVPed, went with it (Spec 11 there).
+  const events = () => [...before.steps.values()].filter((row) => row.is_event === true)
+  const ofEvent = (table: string, key: string, row: Row) =>
+    (table === 'steps' && row.is_event === true) ||
+    (table === 'step_progress' && before.steps.get(String(row.step_id))?.is_event === true)
 
   it('keeps every row of every table, and of each row all it does not mean to change', () => {
     for (const [table, rows] of Object.entries(before)) {
       expect(after[movedTo(table)], table).toBeDefined()
       for (const [key, row] of rows) {
+        if (ofEvent(table, key, row)) {
+          expect(after[movedTo(table)].has(key), `${table} ${key}`).toBe(false)
+          continue
+        }
         const now = after[movedTo(table)].get(key)
         expect(now, `${table} ${key}`).toBeDefined()
         for (const [column, value] of Object.entries(row)) {
@@ -187,8 +202,21 @@ describe('the switch to v2', () => {
         }
       }
     }
-    // A step is a task for everyone, which nobody has and nobody marked done for all.
-    for (const key of before.steps.keys()) {
+    // An event, as it was; a link of the web alone.
+    expect(events()).toHaveLength(3)
+    for (const row of events()) {
+      const link = String(row.action_url).startsWith('https://') ? row.action_url : null
+      expect(after.events.get(String(row.id))).toMatchObject({
+        group_id: row.group_id,
+        title: row.title,
+        day: row.day,
+        time: '',
+        link,
+      })
+    }
+    // Any other step is a task for everyone, which nobody has and nobody marked done for all.
+    for (const [key, row] of before.steps) {
+      if (row.is_event === true) continue
       expect(after.tasks.get(key), key).toMatchObject({
         everyone: true,
         several: false,
@@ -202,11 +230,12 @@ describe('the switch to v2', () => {
       const added = [...after[movedTo(table)].keys()].filter((key) => !before[table].has(key))
       expect(added, table).toHaveLength(table === 'groups' ? 1 : 0)
     }
-    // Every task is a step that was there; nobody has one.
-    expect(after.tasks.size).toBe(before.steps.size)
+    // Every task is a step that was there, and every event; nobody has one.
+    expect(after.tasks.size + after.events.size).toBe(before.steps.size)
     const empty = [
       'task_people',
       'task_steps',
+      'task_step_ticks',
       'requests',
       'direct_links',
       'resource_sections',
@@ -305,10 +334,19 @@ describe('the switch to v2', () => {
       listed: true,
       ended: null,
     })
-    expect(start.tasks).toHaveLength(4)
+    // Its first step was an event, which is Get started's event since `tasks_one_format`, and
+    // its 2 done marks went with it.
+    expect(start.tasks).toHaveLength(3)
     expect(start.tasks.every((task) => task.everyone)).toBe(true)
-    expect(start.tasks.flatMap((task) => task.progress)).toHaveLength(6)
+    expect(start.tasks.flatMap((task) => task.progress)).toHaveLength(4)
     expect(start.memberships).toHaveLength(0)
+    expect(await db.event.findMany({ where: { groupId: start.id } })).toMatchObject([
+      {
+        title: 'RSVP for the next onboarding call (8 pm ET)',
+        day: new Date('2026-11-22'),
+        link: 'https://luma.com/pfp',
+      },
+    ])
   })
 
   it('makes a stream a project, listed, with its lead, joined with one click since 2026-11-30 (13.2)', async () => {
@@ -328,7 +366,8 @@ describe('the switch to v2', () => {
       creatorId: null,
     })
     expect(applied.lead?.email).toBe('sam.okafor@seed.example')
-    expect(applied.tasks).toHaveLength(3)
+    // Its first step, the writing workshop, is its event since `tasks_one_format`.
+    expect(applied.tasks).toHaveLength(2)
     expect(applied.memberships.map((one) => one.status).sort()).toEqual(['member', 'rejected'])
 
     const open = await group('social-media')
@@ -356,32 +395,29 @@ describe('the switch to v2', () => {
     expect(shown).toBe(11)
   })
 
-  it('keeps what a step linked to on its page: in its how-to, but Get started’s button and an event’s RSVP (14.2)', async () => {
-    // Each a task for everyone since `tasks_for_everyone` (2026-12-10).
-    const steps = await db.task.findMany({ include: { group: { select: { enrolls: true } } } })
-    expect(steps).toHaveLength(before.steps.size)
-    const moved = steps.filter((step) => {
-      const was = before.steps.get(step.id)!
-      return step.group.enrolls !== 'everyone' && !step.isEvent && was.action_url !== null
-    })
-    // The town halls' first step: its button to house.gov is the last line of its how-to now,
-    // worded as the button was.
-    expect(moved).toHaveLength(1)
-    const [town] = moved
-    const was = before.steps.get(town.id)!
-    expect(town.actionUrl).toBeNull()
-    expect(town.body).toBe(
-      `${String(was.body)}\n\n[Open house.gov](https://www.house.gov/representatives/find-your-representative)`,
-    )
-    // Every other step is as it was: Get started's step to ControlAI's tool keeps its button,
-    // an event its link to RSVP.
-    for (const step of steps.filter((one) => one !== town)) {
-      const was = before.steps.get(step.id)!
-      expect(step.body).toBe(was.body)
-      expect(step.actionUrl).toBe(was.action_url)
+  it('keeps what a step linked to on its page: in its how-to, worded as its button was, but an event’s link, which is the event’s (14.2)', async () => {
+    const tasks = new Map((await db.task.findMany()).map((task) => [task.id, task]))
+    const linked = [...before.steps.values()].filter((row) => !row.is_event && row.action_url)
+    // The town halls' first step to house.gov, at the switch; Get started's to ControlAI's tool,
+    // which kept its button until `tasks_one_format`.
+    expect(linked.map(({ title }) => title)).toEqual([
+      'Message your representatives',
+      'Find a town hall near you',
+    ])
+    const link = {
+      'Message your representatives': '[Open act.controlai.org](https://act.controlai.org/)',
+      'Find a town hall near you':
+        '[Open house.gov](https://www.house.gov/representatives/find-your-representative)',
     }
-    expect(steps.filter((step) => step.actionUrl !== null)).toHaveLength(3)
-    expect(steps.filter((step) => step.actionLabel !== '' || step.connectsDiscord)).toEqual([])
+    for (const row of linked) {
+      expect(tasks.get(String(row.id))?.body).toBe(
+        `${String(row.body).trimEnd()}\n\n${link[row.title as keyof typeof link]}`,
+      )
+    }
+    // Every other step's how-to is as it was.
+    for (const row of before.steps.values()) {
+      if (!row.is_event && !row.action_url) expect(tasks.get(String(row.id))?.body).toBe(row.body)
+    }
   })
 
   it('keeps a local group, its meeting line and Luma link in what its members read (13.3)', async () => {

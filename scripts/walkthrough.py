@@ -24,7 +24,7 @@ trial month, the past applications, taking a person out. `people`
 goes the map's people, profiles and Resources (Spec 14.5, 16; the map's Spec, People): the three filters, a profile from
 the map's list and an admin's, Edit, with a name too long kept as typed, also without scripts, an admin's view of a profile, and an admin's Edit of Resources: a section, a
 resource, moved. And `projects` goes through Projects (P 14 to 16): joining a project with one click, a task for everyone
-marked done, a report, a task taken, which asks once to book the time for it, its steps ticked, which keeps what was typed
+marked done, the steps of one ticked by a member for herself, a task taken, which asks once to book the time for it, its steps ticked, which keeps what was typed
 of its result, and done on its page with where its result is, and given back, with that to copy, an application with its creator's questions and its Withdraw,
 Leave, a template's old addresses below /projects/, which lead below /templates/, a project created from a template by
 "Use this template" on its page, its request to be listed, from "Share with" in its Manage, and "End
@@ -33,7 +33,7 @@ it (rule 65). And `teams`
 goes through Teams (P 17 to 19): the local circle nearby, joined with one click from Teams, and left; an
 local circle created, a project of it from a template, and its application to become a local group; an
 application to a national team, withdrawn and sent again; the application to lead a local group; a local group joined
-with one click too; and a local group's old address; a local circle's member editing its texts in its Manage. Last, `manage` goes through Manage and the admins'
+with one click too; and a local group's old address; a local circle's member editing its texts in its Manage, and adding an event there. Last, `manage` goes through Manage and the admins'
 screens (Spec 14.1, 15, 18, 19) as a project's creator, a team's lead and an admin: a project's tasks in their form, with
 steps and a due date, a step ticked by whoever manages it, tasks moved up and down, an application accepted, a member made a
 manager and taken back, "End project" and its way back; "Make team member" and Remove; a team's role added in its form and
@@ -41,8 +41,8 @@ given to two members, found beside them on the team's page and on its own, taken
 and removed; the admins' one list with a
 request to list a project, a local circle's application to become a local group and an application to lead
 one, each decided there, none undone; a project recommended in its Manage, whose Save leads to its page; a local
-circle's lead named; a national team and a local group added, and someone added to the national team by name; a task for everyone in its form, opened from the project's page, a button only Get started's,
-and the reports; and a project, whose first task is added from its page, made no template while its creator is in it,
+circle's lead named; a national team and a local group added, and someone added to the national team by name; a task for everyone in its form, opened from the project's page, with a due date and steps;
+an event added in Manage, shown on the project's page, refused with a day that has passed, and removed; and a project, whose first task is added from its page, made no template while its creator is in it,
 which Admin says, then made one once she has left, hidden, whose Manage then has no members and nothing for members,
 which Projects then lists no more, Resources lists as a card marked so, whose page has nobody in it, which the admin's
 form offers marked so and a volunteer has nowhere, and given its line and shown again from there, which the volunteer
@@ -137,7 +137,6 @@ PAGES = {
         "/projects/browse",
         "/projects/get-started",
         "/projects/get-started/2",
-        "/projects/get-started/5",
         "/projects/talk-to-friends",
         "/teams",
         "/teams/new",
@@ -227,7 +226,7 @@ PAGES = {
         "/apply",
         "/projects/browse",
         "/projects/talk-to-friends",
-        "/projects/talk-to-friends/4",
+        "/projects/talk-to-friends/3",
         "/projects/t-shirts-and-stickers",
         "/teams/greenville",
     ],
@@ -719,7 +718,7 @@ def around_checks(w, state, path):
                 "Priya R.",
                 "Laura W. · Several people can claim it",
                 "Unclaimed",
-                "Everyone",
+                re.compile("^Everyone · Due "),
             ]
         )
     if state == "month-end" and path == "/projects/movie-night/4":
@@ -1123,11 +1122,16 @@ def projects_checks(w, state, path):
     if path == "/" and state in ("accepted", "accepted-nearby"):
         expect(yours.locator("article")).to_have_count(1)
         expect(yours.get_by_test_id("card-get-started")).to_contain_text("Start here")
-        expect(yours.get_by_test_id("card-get-started")).to_contain_text("Up next: RSVP to an event")
+        expect(yours.get_by_test_id("card-get-started").get_by_test_id("card-task")).to_have_text(
+            "Your task: RSVP to an event"
+        )
         # P 14.2: the two recommended ones, in their order.
         expect(w.tid("join").locator("h3")).to_have_text(
             ["Talk to friends about AI risk news", "Meet your representative"]
         )
+        # A card says the day of its project's next event (rule 71).
+        expect(w.tid("join").get_by_test_id("next-event")).to_have_count(1)
+        expect(w.tid("card-talk-to-friends").get_by_test_id("next-event")).to_have_text(re.compile("^Next event: "))
     if path == "/" and state == "active":
         # A team's project of hers; her own, which waits.
         expect(yours.get_by_test_id("card-newsletter")).to_contain_text("Your task: Write the volunteer story")
@@ -1149,21 +1153,17 @@ def projects_checks(w, state, path):
         expect(w.tid("card-a-flyer-for-county-fairs")).to_contain_text("Done")
         expect(w.tid("card-senate-hearing-phone-bank")).to_contain_text("Cancelled")
         expect(w.tid("page-head")).to_have_text("Past projects")
-    if state == "accepted" and path == "/projects/get-started/5":
-        # Spec 14.2: its action is "Connect Discord", and it is optional; without Discord (the local stack) it is
-        # marked like any task for everyone.
-        expect(w.tid("page-head")).to_contain_text("Task 5 of 5")
-        expect(w.tid("task-people")).to_have_text("Everyone · Optional")
-        expect(w.tid("mark-done").or_(w.tid("connect-discord"))).to_be_visible()
     if state == "accepted" and path == "/projects/talk-to-friends":
         expect(w.tid("join")).to_be_visible()
-        expect(w.tid("tasks").locator("li")).to_have_count(4)
+        expect(w.tid("tasks").locator("li")).to_have_count(3)
         expect(w.tid("add-task")).to_have_count(0)
-        expect(w.tid("event-day")).to_contain_text("or the recording")
+        # Its workshop, an event (rule 71; since 2026-12-10 no task): its day and time, and its link to RSVP.
+        expect(w.tid("event")).to_have_count(1)
+        expect(w.tid("event-when")).to_have_text(re.compile(" · 8 pm ET$"))
+        expect(w.tid("event-link")).to_have_attribute("href", "https://lu.ma/peopleforapause/talk-to-friends")
     if state == "accepted-nearby" and path == "/projects/talk-to-friends/1":
-        # Anyone reads a task for everyone before joining: the workshop's RSVP and its recording, and no Mark done.
-        expect(w.tid("task-action")).to_have_text(re.compile("RSVP"))
-        expect(w.tid("recording")).to_be_visible()
+        # Anyone reads a task for everyone before joining: its how-to, and no Mark done.
+        expect(w.tid("how-to")).to_contain_text("this month’s list of stories")
         expect(w.tid("mark-done")).to_have_count(0)
     if state == "accepted-nearby" and path == "/projects/movie-night":
         # P 15.3: a team's project is joined from within the team; all of it can be read before. Its link back leads
@@ -1172,12 +1172,16 @@ def projects_checks(w, state, path):
         expect(w.tid("join")).to_have_count(0)
         expect(w.tid("tasks").locator("li")).to_have_count(6)
         # A task for everyone among the tasks for people (the vault's item "consider revamping projects so it's not
-        # project level quest vs collab but task level"): "Everyone", and nothing to claim.
+        # project level quest vs collab but task level"): "Everyone", due like any, and nothing to claim.
         expect(w.tid("task-everyone")).to_contain_text("Invite two friends")
-        expect(w.tid("task-everyone").get_by_test_id("task-facts")).to_have_text("Everyone")
+        expect(w.tid("task-everyone").get_by_test_id("task-facts")).to_have_text(re.compile("^Everyone · Due "))
         expect(w.tid("task-everyone").get_by_test_id("claim")).to_have_count(0)
         expect(w.tid("back")).to_have_attribute("href", "/teams/asheville")
         expect(w.tid("back")).to_have_text("Asheville circle")
+        # Its events, which whoever reads its page sees (rule 71): the one with a day, then the call that has none.
+        expect(w.tid("event")).to_have_count(2)
+        expect(w.tid("event-when")).to_have_text([re.compile(" · 7 pm ET$"), "Tuesdays, 8 pm ET"])
+        expect(w.tid("event-link")).to_have_attribute("href", "https://example.com/calls/movie-night")
     if state == "accepted-nearby" and path == "/projects/movie-night/1":
         # A task that is done: where its result is is for the project's members and whoever manages it alone.
         expect(w.tid("page-head")).to_contain_text("Done")
@@ -1189,31 +1193,30 @@ def projects_checks(w, state, path):
         expect(w.tid("how-to")).to_contain_text("Ask before you put one up")
         expect(w.tid("claim-task")).to_have_count(0)
     if state == "active" and path == "/projects/get-started":
-        # Spec 14.2: the last task, Discord's, is optional, and counts for nothing.
-        expect(w.tid("progress")).to_have_text("You did 2 of 4")
-        expect(w.tid("task-next")).to_contain_text("RSVP to an event")
-        expect(w.tid("tasks").get_by_test_id("task-facts").filter(has_text="Optional")).to_have_count(1)
+        # Spec 14.2: the two tasks she did, for her alone, and the two she has not, which stand out (since 2026-12-10).
+        expect(w.tid("task-done")).to_have_count(2)
+        expect(w.tid("task-everyone").locator("a")).to_have_text(["RSVP to an event", "Write to your members of Congress"])
         expect(w.tid("join")).to_have_count(0)
         expect(w.tid("leave")).to_have_count(0)
     if state == "accepted" and path == "/projects/get-started/2":
-        # A task's link to a page of the hub, with what its button says.
-        expect(w.tid("task-action")).to_have_attribute("href", "/teams")
-        expect(w.tid("task-action")).to_contain_text("Open Teams")
+        # A task's link to a page of the hub, in its how-to (since 2026-12-10, when its button went).
+        expect(w.tid("how-to").get_by_role("link", name="Teams")).to_have_attribute("href", "/teams")
+        expect(w.tid("mark-done")).to_be_visible()
     if state == "active" and path == "/projects/get-started/3":
         # Spec 21.3: done, for her alone, on its line with Undo, and the next task below.
         expect(w.tid("done")).to_have_text("You did this")
         expect(w.tid("undo")).to_be_visible()
         expect(w.tid("next-task")).to_contain_text("RSVP to an event")
     if state == "active" and path == "/projects/meet-your-representative/2":
-        # Spec 14.2: a task has no button of its own but Get started's: its links stand in its how-to.
-        expect(w.tid("task-action")).to_have_count(0)
+        # Spec 14.2: a task's links stand in its how-to.
         expect(w.tid("how-to").get_by_role("link", name="house.gov")).to_have_attribute(
             "href", "https://www.house.gov/representatives/find-your-representative"
         )
         expect(w.tid("resources")).to_have_count(0)
     if state == "active" and path == "/projects/meet-your-representative/4":
-        expect(w.tid("report")).to_be_visible()
-        expect(w.tid("mark-done")).to_contain_text("Send report")
+        # What a member has to tell, she tells in the task's discussion (since 2026-12-10, when reports went).
+        expect(w.tid("how-to")).to_contain_text("Tell us in the discussion below")
+        expect(w.tid("mark-done")).to_have_text("Mark done")
     if state == "active" and path == "/projects/newsletter":
         expect(w.tid("team")).to_have_text("Comms team")
         expect(w.tid("back")).to_have_attribute("href", "/teams/comms")
@@ -1245,6 +1248,9 @@ def projects_checks(w, state, path):
         expect(w.tid("done")).to_have_text("You did this")
         expect(w.tid("undo")).to_be_visible()
         expect(w.tid("claim-task")).to_have_count(0)
+        # The day it is due, as any task's, and its steps, all three of which she ticked (since 2026-12-10).
+        expect(w.tid("due")).to_contain_text("Due ")
+        expect(w.tid("task-step-done")).to_have_count(3)
     if state == "active" and path == "/projects/newsletter/2":
         # Her own task's page: its how-to, the day it is due, and Mark done with where its result is.
         expect(w.tid("page-head")).to_contain_text("Task 2 of 4")
@@ -1362,9 +1368,10 @@ def projects_checks(w, state, path):
         expect(w.tid("apply")).to_have_attribute("href", "/projects/t-shirts-and-stickers/apply")
     if state == "month-end" and path == "/projects/t-shirts-and-stickers/apply":
         expect(w.tid("answer")).to_have_count(2)
-    if state == "member" and path == "/projects/talk-to-friends/4":
-        # Spec 14.2: the report is saved with the done mark, and its sender reads it.
-        expect(w.tid("own-report")).to_contain_text("My brother-in-law")
+    if state == "member" and path == "/projects/talk-to-friends/3":
+        # A task for everyone that he did, for him alone, with Undo (since 2026-12-10 without a report).
+        expect(w.tid("done")).to_have_text("You did this")
+        expect(w.tid("undo")).to_be_visible()
     if state == "member" and path == "/projects/t-shirts-and-stickers":
         expect(w.tid("pending")).to_contain_text("Mei usually reviews")
         expect(w.tid("withdraw")).to_be_visible()
@@ -1397,12 +1404,13 @@ def projects_checks(w, state, path):
         # vault's project ",get protest project template live on the hub").
         expect(w.tid("manage")).to_have_attribute("href", "/manage/movie-night")
         expect(w.tid("add-task")).to_be_visible()
-        # Its task for everyone, which she has not done: her next, "Up next" with Start, counted in the bar above,
-        # without Mark done in the list (since 2026-12-10).
-        expect(w.tid("task-next")).to_contain_text("Invite two friends")
-        expect(w.tid("task-next")).to_contain_text("Start")
-        expect(w.tid("task-next").get_by_test_id("list-mark-done")).to_have_count(0)
-        expect(w.tid("progress")).to_have_text("You did 0 of 1")
+        # Its task for everyone, which she has not done, stands out, without Mark done in the list (since 2026-12-10).
+        expect(w.tid("task-everyone")).to_contain_text("Invite two friends")
+        expect(w.tid("task-everyone").get_by_test_id("list-mark-done")).to_have_count(0)
+        # Its events, between what it is and its tasks (rule 71; since 2026-12-10).
+        parts = "[data-testid=about], [data-testid=events], [data-testid=tasks], [data-testid=resources], [data-testid=members]"
+        order = w.page.locator(parts).evaluate_all("parts => parts.map((part) => part.dataset.testid)")
+        assert order == ["about", "events", "tasks", "resources", "members"], order
         # Who manages it comes first among its members, named so: its creator and its manager (since 2026-12-04, when
         # "Started by" below the title went).
         members = w.tid("members").locator("li")
@@ -1647,6 +1655,9 @@ def teams_checks(w, state, path):
         if state == "active":
             expect(w.page.locator("article").first).to_contain_text("Asheville circle")
             expect(w.page.locator("article").first).to_contain_text("Team member")
+        # A team's card says the day of its next event (rule 71): Greenville's alone has one.
+        expect(w.page.locator("article").get_by_test_id("next-event")).to_have_count(1)
+        expect(w.tid("card-greenville").get_by_test_id("next-event")).to_have_text(re.compile("^Next event: "))
     if state == "accepted" and path == "/teams/new":
         # Spec 14.8, P 18: the town is the person's own, behind it the rest of the name that follows from it:
         # "Albuquerque for a Pause" (since 2026-11-28; P has "People for a Pause Albuquerque").
@@ -1809,6 +1820,13 @@ def teams_checks(w, state, path):
         expect(w.tid("lead")).to_have_text("Walt Hensley")
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("apply")).to_have_count(0)
+        # Its events, to whoever reads its page (rule 71): the one with a day first, then the one without; the visit
+        # whose day has passed nowhere.
+        expect(w.tid("event")).to_have_count(2)
+        expect(w.tid("event").first).to_contain_text("Monthly meeting at Walt’s")
+        expect(w.tid("event-when")).to_have_text([re.compile(" · 7 pm ET$"), "Saturdays, 8 to 11 am"])
+        expect(w.tid("event-link")).to_have_attribute("href", "https://example.com/greenville-market")
+        expect(w.tid("events")).not_to_contain_text("District office visit")
     if state == "team-lead" and path == "/teams/community-engagement":
         expect(w.tid("page-head")).to_contain_text("Lead")
         expect(w.tid("manage").get_by_test_id("waiting")).to_have_text("2")
@@ -2022,10 +2040,10 @@ def manage_checks(w, state, path):
         expect(w.page.locator("input[name=zip]")).to_have_count(0)
         expect(w.page.locator("textarea[name=questions]")).to_be_visible()
     if state == "admin" and path == "/manage/talk-to-friends":
-        # Spec 14.1: its tasks for everyone and the reports; what admins set of a project.
-        expect(w.tid("manage-task")).to_have_count(4)
-        expect(w.tid("manage-reports")).to_contain_text("Who did you talk to, and how did they react?")
-        expect(w.tid("report")).to_contain_text("My brother-in-law")
+        # Spec 14.1: its tasks, and its events (rule 71; since 2026-12-10); what admins set of a project.
+        expect(w.tid("manage-task")).to_have_count(3)
+        expect(w.tid("manage-event")).to_have_text([re.compile("^Workshop: bringing up AI risk news")])
+        expect(w.tid("add-event")).to_be_visible()
         # Who it is shared with, last in its content, as "Create a project" says it; an admin's choice holds at once
         # (since 2026-11-29, in place of the box "Listed for everyone" in Admin).
         expect(w.tid("content").get_by_test_id("share")).to_have_value("listed")
@@ -2070,12 +2088,12 @@ def manage_checks(w, state, path):
         expect(w.tid("manage-task")).to_have_count(4)
         expect(w.tid("manage-end")).to_have_count(0)
         # Nobody is in it, and it keeps nothing for members: no members, no "For members" (since 2026-11-29).
-        for absent in ("manage-members", "for-members", "applications", "manage-reports"):
+        for absent in ("manage-members", "for-members", "applications", "manage-events"):
             expect(w.tid(absent)).to_have_count(0)
         expect(w.page.locator("textarea[name=instructions]")).to_have_count(0)
     if state == "admin" and path == "/manage/get-started":
         # A project nobody joins: its content and tasks; never listed anew, a template, hidden, ended or removed.
-        expect(w.tid("manage-task")).to_have_count(5)
+        expect(w.tid("manage-task")).to_have_count(4)
         for absent in ("share", "listed", "template", "hide", "manage-end", "remove", "manage-members"):
             expect(w.tid(absent)).to_have_count(0)
     if state == "admin" and path == "/manage/comms/add-member":
@@ -4310,7 +4328,7 @@ def story(browser, width, options, shots, errors, emails):
     peter.goto("/join/seed-lobbying-workshop")
     expect(peter.page).to_have_url(URL + "/projects/meet-your-representative")
     expect(peter.tid("tabs")).to_be_visible()
-    expect(peter.tid("progress")).to_have_text("You did 0 of 4")
+    expect(peter.tid("task-everyone")).to_have_count(4)
     expect(peter.tid("join")).to_have_count(0)
     peter.shot("story-direct-link-enrolled")
     peter.close()
@@ -4667,14 +4685,16 @@ def projects(browser, width, options, shots, errors, emails):
         w.sign_in(emails[state])
         return w
 
-    # Joining a project with one click; a task for everyone marked done for her alone, and undone; a report sent.
+    # Joining a project with one click; a task for everyone marked done for her alone, and undone; another one done,
+    # which her card then passes over for the first she has not done.
     new = walk("accepted")
     new.goto("/projects/meet-your-representative")
     new.tid("join").click()
-    expect(new.tid("progress")).to_have_text("You did 0 of 4")
-    expect(new.tid("task-next")).to_contain_text("Read the resources")
-    new.tid("task-next").get_by_role("link").click()
+    # Each task for everyone stands out while she has not done it (since 2026-12-10).
+    expect(new.tid("task-everyone")).to_have_count(4)
+    new.tid("task-everyone").first.get_by_role("link").click()
     expect(new.tid("how-to").get_by_role("link", name="the meeting guide")).to_be_visible()
+    new.shot("projects-task-for-everyone")
     new.tid("mark-done").click()
     # Spec 21.3: "You did this" and Undo on the line Mark done stood on, the way to the next task below.
     expect(new.tid("done")).to_have_text("You did this")
@@ -4683,18 +4703,30 @@ def projects(browser, width, options, shots, errors, emails):
     new.tid("undo").click()
     expect(new.tid("mark-done")).to_be_visible()
     new.goto("/projects/meet-your-representative/4")
-    new.tid("report").fill("The district director. She asked for the handout.")
     new.tid("mark-done").click()
-    expect(new.tid("own-report")).to_contain_text("She asked for the handout.")
-    new.shot("projects-report-sent")
+    expect(new.tid("done")).to_have_text("You did this")
     new.goto("/")
-    expect(new.tid("yours").get_by_test_id("card-meet-your-representative")).to_contain_text("You did 1 of 4")
+    expect(new.tid("yours").get_by_test_id("card-meet-your-representative").get_by_test_id("card-task")).to_have_text(
+        "Your task: Read the resources"
+    )
     expect(new.tid("join").get_by_test_id("card-meet-your-representative")).to_have_count(0)
     # Leave: out, with Join back on the page.
     new.goto("/projects/meet-your-representative")
     new.tid("leave").locator("summary").click()
     new.tid("leave-confirm").click()
     expect(new.tid("join")).to_be_visible()
+
+    # A task for everyone's steps: each member ticks them for herself alone, which marks nothing done (rule 8; since
+    # 2026-12-10). Of "Invite two friends" Laura ticked all three, Hannah the first.
+    hannah = walk("month-end")
+    hannah.goto("/projects/movie-night/6")
+    expect(hannah.tid("task-step-done")).to_have_text(["Pick two friends"])
+    hannah.tid("tick").nth(1).click()
+    expect(hannah.page).to_have_url(URL + "/projects/movie-night/6#steps")
+    expect(hannah.tid("task-step-done")).to_have_text(["Pick two friends", "Send each a photo of the poster"])
+    expect(hannah.tid("mark-done")).to_be_visible()
+    hannah.shot("projects-everyone-steps")
+    hannah.close()
 
     # An application with the creator's questions; Withdraw takes it back.
     new.goto("/projects/t-shirts-and-stickers")
@@ -4998,6 +5030,18 @@ def teams(browser, width, options, shots, errors, emails):
     member.tid("save").click()
     expect(member.page).to_have_url(URL + "/teams/asheville")
     expect(member.tid("about")).to_contain_text("first Monday of the month")
+    # Its events too (rule 71; since 2026-12-10): one without a day, which its page shows from then on.
+    member.tid("manage").click()
+    member.tid("add-event").click()
+    expect(member.page).to_have_url(URL + "/manage/asheville/event")
+    member.page.locator("input[name=title]").fill("Library meeting")
+    member.page.locator("input[name=time]").fill("First Mondays, 6 pm ET")
+    member.tid("save-event").click()
+    expect(member.page).to_have_url(URL + "/manage/asheville#events")
+    expect(member.tid("manage-event")).to_have_text([re.compile("^Library meeting")])
+    member.goto("/teams/asheville")
+    expect(member.tid("event-when")).to_have_text(["First Mondays, 6 pm ET"])
+    member.shot("teams-community-event")
     member.close()
 
     # Creating a local circle: named after its town, at its town's address, its creator a member like any
@@ -5173,8 +5217,8 @@ def manage(browser, width, options, shots, errors, emails):
     creator.tid("task-steps-field").fill("Pick the design\n\nOrder them from the cheaper shop")
     # Above them, how they are read and what a step is to whoever has the task (since 2026-11-29).
     expect(creator.tid("steps-note")).to_have_text(
-        "One to a line. Whoever has the task checks them off on its page as they go, and anyone who opens the project"
-        " sees them. Checking them off doesn’t mark the task done."
+        "One to a line. Ticking them doesn’t mark the task done, and on a task for everyone each person ticks their"
+        " own."
     )
     creator.shot("manage-task-form")
     creator.tid("save-task").click()
@@ -5609,52 +5653,74 @@ def manage(browser, width, options, shots, errors, emails):
     admin.goto("/projects/media-outreach")
     expect(admin.tid("members")).to_contain_text("Laura Whitfield")
 
-    # Tasks for everyone (Spec 14.2; until 2026-12-10 a quest's steps): a new one that asks for a report, its links in
-    # its how-to, as a task has no button of its own, added from the project's page, which its form leads back to
-    # (Spec 14.1); "Who does it" shows what such a task has, and hides what a task for people has; an event's form
-    # with its day, its link to RSVP and its recording; and the reports, read in Manage. Get started's tasks alone
-    # have a button, which admins set.
+    # Tasks for everyone (Spec 14.2), since 2026-12-10 in the form of every task (round 2 of the vault's item "consider
+    # revamping projects so it's not project level quest vs collab but task level"): a new one, its links in its
+    # how-to, with a due date and steps, added from the project's page, which its form leads back to (Spec 14.1);
+    # "Who does it" hides what a task for people alone has. Get started's tasks have no "Who does it"; the links
+    # that were their buttons stand at the end of their how-tos.
     admin.goto("/projects/talk-to-friends")
     admin.tid("add-task").click()
     expect(admin.page).to_have_url(URL + "/manage/talk-to-friends/task?from=page")
     expect(admin.tid("back")).to_have_attribute("href", "/projects/talk-to-friends#tasks")
-    expect(admin.tid("task-button")).to_have_count(0)
     expect(admin.page.locator("textarea[name=resources]")).to_have_count(0)
     expect(admin.page.locator("input[name=who][value=one]")).to_be_checked()
-    expect(admin.tid("for-everyone")).to_be_hidden()
     admin.tid("task-who").get_by_text("Everyone").click()
-    expect(admin.tid("for-everyone")).to_be_visible()
     expect(admin.tid("for-people")).to_be_hidden()
-    expect(admin.tid("task-steps-field")).to_be_hidden()
+    expect(admin.tid("task-steps-field")).to_be_visible()
+    due = date.today() + timedelta(days=10)
     admin.page.locator("input[name=title]").fill("Tell us what you would do differently")
+    admin.page.locator("input[name=due]").fill(due.isoformat())
     admin.tid("task-body").fill("Look up who near you went through it on [the map](/map), and compare notes.")
-    admin.page.locator("input[name=reportQuestion]").fill("What would you do differently next time?")
+    admin.tid("task-steps-field").fill("Find two people on the map\nWrite to them")
     admin.shot("manage-admin-task-for-everyone-form")
     admin.tid("save-task").click()
     expect(admin.page).to_have_url(URL + "/projects/talk-to-friends#tasks")
-    expect(admin.tid("tasks").locator("li").last).to_contain_text("Tell us what you would do differently")
-    admin.goto("/manage/talk-to-friends")
-    expect(admin.tid("manage-task")).to_have_count(5)
-    expect(admin.tid("task-reports")).to_have_count(2)
-    expect(admin.tid("task-reports").last.get_by_test_id("report-count")).to_have_text("· 0 reports")
-    admin.tid("open-task").first.click()
-    expect(admin.tid("is-event")).to_be_checked()
-    expect(admin.page.locator("input[name=recordingUrl]")).to_have_value(re.compile("recordings/talk-to-friends"))
-    expect(admin.page.locator("input[name=actionUrl]")).to_have_value(re.compile("lu.ma/peopleforapause"))
-    expect(admin.page.locator("input[name=actionLabel]")).to_have_count(0)
-    admin.goto("/projects/talk-to-friends/5")
-    expect(admin.tid("task-action")).to_have_count(0)
+    last = admin.tid("tasks").locator("li").last
+    expect(last).to_contain_text("Tell us what you would do differently")
+    expect(last.get_by_test_id("task-facts")).to_have_text("Everyone · Due " + due.strftime("%a, %b ") + str(due.day))
+    # Its page: the steps, which whoever manages it ticks none of.
+    admin.goto("/projects/talk-to-friends/4")
     expect(admin.tid("how-to").get_by_role("link", name="the map")).to_have_attribute("href", "/map")
+    expect(admin.tid("task-step")).to_have_text(["Find two people on the map", "Write to them"])
+    expect(admin.tid("tick")).to_have_count(0)
     admin.goto("/manage/get-started")
-    admin.tid("open-task").last.click()
+    admin.tid("open-task").first.click()
     expect(admin.tid("task-who")).to_have_count(0)
-    expect(admin.tid("task-button")).to_be_visible()
-    expect(admin.tid("connects-discord")).to_be_checked()
-    admin.goto("/manage/get-started")
-    admin.tid("open-task").nth(1).click()
-    expect(admin.page.locator("input[name=actionUrl]")).to_have_value("/teams")
-    expect(admin.page.locator("input[name=actionLabel]")).to_have_value("Open Teams")
+    expect(admin.tid("task-body")).to_have_value(re.compile(r"\[See our events\]\(https://lu\.ma/peopleforapause\)$"))
     admin.shot("manage-admin-get-started-task")
+
+    # Events (rule 71; since 2026-12-10, when they left tasks): one added in Manage, above its tasks, which the
+    # project's page shows from then on, the nearest first; a day that has passed refused, the form given back as
+    # typed; removed.
+    admin.goto("/manage/talk-to-friends")
+    admin.tid("add-event").click()
+    expect(admin.page).to_have_url(URL + "/manage/talk-to-friends/event")
+    expect(admin.tid("back")).to_have_attribute("href", "/manage/talk-to-friends#events")
+    soon = date.today() + timedelta(days=3)
+    admin.page.locator("input[name=title]").fill("Practice call")
+    admin.page.locator("input[name=day]").fill(soon.isoformat())
+    admin.page.locator("input[name=time]").fill("7 pm ET")
+    admin.page.locator("input[name=link]").fill("https://example.com/calls/practice")
+    admin.shot("manage-admin-event-form")
+    admin.tid("save-event").click()
+    expect(admin.page).to_have_url(URL + "/manage/talk-to-friends#events")
+    expect(admin.tid("manage-event")).to_have_text(
+        [re.compile("^Practice call"), re.compile("^Workshop: bringing up AI risk news")]
+    )
+    admin.shot("manage-admin-events")
+    admin.goto("/projects/talk-to-friends")
+    expect(admin.tid("event-when").first).to_have_text(soon.strftime("%a, %b ") + str(soon.day) + " · 7 pm ET")
+    expect(admin.tid("event-link").first).to_have_attribute("href", "https://example.com/calls/practice")
+    admin.goto("/manage/talk-to-friends")
+    admin.tid("open-event").first.click()
+    admin.page.locator("input[name=day]").fill((date.today() - timedelta(days=2)).isoformat())
+    admin.tid("save-event").click()
+    expect(admin.tid("refused")).to_have_text("The day has passed.")
+    expect(admin.page.locator("input[name=title]")).to_have_value("Practice call")
+    admin.tid("remove").locator("summary").click()
+    admin.tid("remove-confirm").click()
+    expect(admin.page).to_have_url(URL + "/manage/talk-to-friends#events")
+    expect(admin.tid("manage-event")).to_have_count(1)
 
     # Spec 14.4: a project an admin marks Template is what "Create from template" copies; Resources lists it.
     admin.goto("/projects/new")
@@ -5886,17 +5952,16 @@ def journey(browser, width, options, shots, errors, emails):
         return w
 
     olivia = walk("new")
-    # Spec 14.2: she goes through Get started's four tasks, and it is done without its last, Discord's, which is
-    # optional: no task is next, and its card says "Start here" no more.
+    # Spec 14.2: she goes through Get started's four tasks, each time the first she has not done, and its card says
+    # "Start here" no more.
     for _ in range(4):
         olivia.goto("/projects/get-started")
-        olivia.tid("task-next").get_by_role("link").click()
+        olivia.tid("task-everyone").first.get_by_role("link").click()
         olivia.tid("mark-done").click()
         expect(olivia.tid("done")).to_be_visible()
     olivia.goto("/projects/get-started")
-    expect(olivia.tid("progress")).to_have_text("You did 4 of 4")
-    expect(olivia.tid("task-next")).to_have_count(0)
-    expect(olivia.tid("task-everyone").get_by_test_id("task-facts")).to_have_text("Everyone · Optional")
+    expect(olivia.tid("task-done")).to_have_count(4)
+    expect(olivia.tid("task-everyone")).to_have_count(0)
     olivia.shot("journey-get-started-done")
     # No local group or circle within 30 miles of Tulsa: she creates a local circle, and with it comes its project
     # of the template that the admins picked for new local circles (rule 67).
@@ -5920,7 +5985,7 @@ def journey(browser, width, options, shots, errors, emails):
     olivia.tid("back").click()
     expect(olivia.tid("task-done")).to_have_count(1)
     olivia.goto("/")
-    expect(olivia.tid("yours").get_by_test_id("card-get-started")).to_contain_text("You did 4 of 4")
+    expect(olivia.tid("yours").get_by_test_id("card-get-started").get_by_test_id("card-task")).to_have_count(0)
     expect(olivia.tid("yours").get_by_test_id("card-get-started")).not_to_contain_text("Start here")
     expect(olivia.tid("yours").locator("article").filter(has_text="Getting started with local organizing")).to_be_visible()
     olivia.shot("journey-projects")

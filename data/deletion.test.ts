@@ -16,10 +16,20 @@ describe('deleting a person', () => {
     const decider = await createPerson()
     const group = await createGroup()
     const forEveryone = await prisma.task.create({
-      data: { groupId: group.id, position: 2, title: 'S', everyone: true },
+      data: {
+        groupId: group.id,
+        position: 2,
+        title: 'S',
+        everyone: true,
+        steps: { create: { position: 1, title: 'Step' } },
+      },
+      select: { id: true, steps: { select: { id: true } } },
     })
     await createMembership(person.id, group.id, 'member')
     await prisma.taskProgress.create({ data: { userId: person.id, taskId: forEveryone.id } })
+    await prisma.taskStepTick.create({
+      data: { userId: person.id, stepId: forEveryone.steps[0].id },
+    })
     await prisma.feedback.create({ data: { userId: person.id, text: 'Hi', page: '/' } })
     const task = await prisma.task.create({
       data: { groupId: group.id, position: 1, title: 'T', people: given(person.id) },
@@ -30,6 +40,7 @@ describe('deleting a person', () => {
     expect((await personToDelete(person.email))?.rows).toMatchObject({
       memberships: 1,
       tasksDone: 1,
+      stepsTicked: 1,
       taskPlaces: 1,
       feedback: 1,
     })
@@ -37,6 +48,7 @@ describe('deleting a person', () => {
     expect(await prisma.user.count({ where: { id: person.id } })).toBe(0)
     expect(await prisma.membership.count({ where: { userId: person.id } })).toBe(0)
     expect(await prisma.taskProgress.count({ where: { userId: person.id } })).toBe(0)
+    expect(await prisma.taskStepTick.count({ where: { userId: person.id } })).toBe(0)
     expect(await prisma.feedback.count({ where: { userId: person.id } })).toBe(0)
     expect(await prisma.taskPerson.count({ where: { taskId: task.id } })).toBe(0)
     expect(
