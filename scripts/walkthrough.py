@@ -5160,8 +5160,8 @@ def manage(browser, width, options, shots, errors, emails):
     creator.page.locator("input[name=title]").fill("Order 50 stickers")
     # Several people can claim it, of whom she gives it to one (the vault's item "let several people claim one hub task
     # and replace Open with a Claim button").
-    expect(creator.tid("task-several")).not_to_be_checked()
-    creator.tid("task-several").check()
+    expect(creator.tid("task-who").get_by_label("One person")).to_be_checked()
+    creator.tid("task-who").get_by_text("Several people").click()
     expect(creator.tid("task-people-field").locator("label")).to_have_text(["Mei Zhao", "Priya Raman"])
     creator.tid("task-people-field").get_by_label("Priya Raman").check()
     # Its due date and its steps, one to a line (Spec 17, 18 of the vault's project ",get protest project template
@@ -5795,7 +5795,7 @@ def manage(browser, width, options, shots, errors, emails):
     # can claim it, which a copy keeps (since 2026-12-04).
     admin.tid("edit").click()
     expect(admin.page.locator("input[name=due]")).to_have_count(0)
-    expect(admin.tid("task-several")).not_to_be_checked()
+    expect(admin.tid("task-who").get_by_label("One person")).to_be_checked()
     for absent in ("task-people-field", "task-done", "task-result-field"):
         expect(admin.tid(absent)).to_have_count(0)
     admin.tid("task-steps-field").fill("Book the room\nAsk two friends to come")
