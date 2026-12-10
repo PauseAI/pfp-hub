@@ -1057,7 +1057,11 @@ export const PROJECTS: readonly Project[] = [
         everyone: true,
         due: 8,
         body: 'Ask two people who haven’t heard of us yet to come along. Send them a photo of the poster: it says the rest.',
-        steps: ['Pick two friends', 'Send each a photo of the poster', 'Tell them the day and the room'],
+        steps: [
+          'Pick two friends',
+          'Send each a photo of the poster',
+          'Tell them the day and the room',
+        ],
         tickedBy: { laura: 3, hannah: 1 },
       },
     ],

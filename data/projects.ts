@@ -413,7 +413,11 @@ async function pageOf(person: Person, row: PageRow): Promise<ProjectPage> {
       ...task,
       people: task.everyone
         ? []
-        : people.map(({ user }) => ({ id: user.id, name: named(user), you: user.id === person.id })),
+        : people.map(({ user }) => ({
+            id: user.id,
+            name: named(user),
+            you: user.id === person.id,
+          })),
       several: !task.everyone && several,
       result: !task.everyone && (isMember || manages) ? result : null,
       due: dayOfDate(due),

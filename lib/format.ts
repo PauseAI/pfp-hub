@@ -257,7 +257,8 @@ export function taskFactsLabel(task: {
   due: string | null
 }): string {
   const { people, several, done, due } = task
-  if (task.everyone) return [EVERYONE, done ? DID_THIS : due && dueLabel(due)].filter(Boolean).join(' · ')
+  if (task.everyone)
+    return [EVERYONE, done ? DID_THIS : due && dueLabel(due)].filter(Boolean).join(' · ')
   return [
     done && people.length === 0 ? null : whoHasLabel(people),
     several && !done && 'Several people can claim it',

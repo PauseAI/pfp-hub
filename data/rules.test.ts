@@ -931,9 +931,7 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
       const forEveryone = (await listGroups(person)).filter((one) => one.enrolls === 'everyone')
       expect(forEveryone).toMatchObject([{ slug: 'getting-started', membership: 'member' }])
     }
-    expect(await ownOf(stranger)).toMatchObject([
-      { slug: 'getting-started', task: 'RSVP' },
-    ])
+    expect(await ownOf(stranger)).toMatchObject([{ slug: 'getting-started', task: 'RSVP' }])
     // Nobody joins it, and nobody applies to it.
     expect(await joinOpen(stranger, 'getting-started')).toBeNull()
     expect(await applyTo(stranger, group.id, 'Let me in')).toBeNull()
@@ -1307,9 +1305,12 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
     expect(await addTask(lead, stream.id, aStep)).toBe(true)
     expect(await taskTitles('town-halls')).toEqual(['First step', 'Second step', 'A new step'])
 
-    expect(
-      await updateTask(admin, second.id, { title: 'The second step', body: '' }),
-    ).toEqual({ kind: 'project', slug: 'town-halls', template: false, number: 2 })
+    expect(await updateTask(admin, second.id, { title: 'The second step', body: '' })).toEqual({
+      kind: 'project',
+      slug: 'town-halls',
+      template: false,
+      number: 2,
+    })
     expect((await getProject(member, 'town-halls'))!.tasks[1]).toMatchObject({
       title: 'The second step',
       body: '',

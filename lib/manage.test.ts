@@ -188,7 +188,10 @@ describe('readContent', () => {
     const once = readContent(LOCAL_GROUP, form(typed))!
     expect(readContent(LOCAL_GROUP, form(once as Record<string, string>))).toEqual(once)
 
-    const task = readTask(form({ title: ' Tweet  it', steps: 'One\n\nTwo', due: '2026-12-03' }), true)!
+    const task = readTask(
+      form({ title: ' Tweet  it', steps: 'One\n\nTwo', due: '2026-12-03' }),
+      true,
+    )!
     const again = { title: task.title, steps: task.steps!, due: task.due! }
     expect(readTask(form(again), true)).toEqual(task)
   })

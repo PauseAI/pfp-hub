@@ -207,20 +207,20 @@ export function TaskView({
           {!project.template && (
             <>
               {!everyone && (
-              <MetaItem icon="user">
-                <span data-testid="task-people">
-                  {task.people.length === 0
-                    ? whoHasLabel([])
-                    : task.people.map((one, index) => (
-                        <Fragment key={one.id}>
-                          {index > 0 && ', '}
-                          <Link href={profilePath(one.id)} className={textLink}>
-                            {whoHasLabel([one])}
-                          </Link>
-                        </Fragment>
-                      ))}
-                </span>
-              </MetaItem>
+                <MetaItem icon="user">
+                  <span data-testid="task-people">
+                    {task.people.length === 0
+                      ? whoHasLabel([])
+                      : task.people.map((one, index) => (
+                          <Fragment key={one.id}>
+                            {index > 0 && ', '}
+                            <Link href={profilePath(one.id)} className={textLink}>
+                              {whoHasLabel([one])}
+                            </Link>
+                          </Fragment>
+                        ))}
+                  </span>
+                </MetaItem>
               )}
               {task.several && !task.done && (
                 // As its facts in a list say it (lib/format.ts, `taskFactsLabel`).
