@@ -2456,8 +2456,10 @@ def files(browser, width, options, shots, errors, emails):
     walt.close()
 
     plain = Walk(browser, width, {**options, "java_script_enabled": False}, shots, errors)
-    plain.sign_in(emails["active"])
-    plain.goto(CHANNELS["movie-night"])
+    link = npm("sign-in-link", "--", emails["active"])
+    plain.page.goto(URL + link[link.index("/sign-in/link") :])
+    plain.tid("sign-in").click()
+    plain.page.goto(URL + CHANNELS["movie-night"])
     expect(plain.tid("message").filter(has_text="Photos from DC").get_by_test_id("message-picture")).to_have_count(1)
     expect(plain.tid("attach-file")).to_have_count(0)
     plain.close()
