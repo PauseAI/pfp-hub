@@ -61,7 +61,7 @@ export function invitationOf(userId: string): Promise<{ id: string; token: strin
 /**
  * What a link may lead on to (rule 25): a page that whoever came in through it opens, a team
  * or a project that takes people. No template, nothing hidden, no project that has ended, and
- * neither of the quests nobody joins: the newcomer would meet a page they may not open, or
+ * no project nobody joins: the newcomer would meet a page they may not open, or
  * nothing to do there.
  */
 const LINK_PAGE = {

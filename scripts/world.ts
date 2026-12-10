@@ -654,24 +654,12 @@ export const TEAMS: readonly Team[] = [
   },
 ]
 
-export type Step = {
-  title: string
-  minutes: number
-  /** The how-to, where its links and what to read for it stand (Spec 14.2). */
-  body: string
-  /** Get started's alone: the link of its button, and what it says. `discord`: "Connect Discord". */
-  action?: { label: string; url?: string; discord?: true }
-  /** A workshop: an event, by the days until it, with its link to RSVP, and its recording. */
-  workshop?: { inDays: number; rsvp: string; recording: string }
-  /** What a step that asks for a report asks. */
-  report?: string
-}
-
 /**
- * A collab's task, with its how-to (Spec 14.1); one that is done with where its result is (the
- * vault's project ",get protest project template live on the hub", Spec 11). `who` has it, one
- * person or several, in the order they got it, and several people can claim it where it says
- * `several` (rule 45).
+ * A project's task, with its how-to (Spec 14.1). A task for people: one that is done with where
+ * its result is (the vault's project ",get protest project template live on the hub", Spec
+ * 11); `who` has it, one person or several, in the order they got it, and several people can
+ * claim it where it says `several` (rule 45). A task for everyone (`everyone`; until 2026-12-10
+ * a quest's step, Spec 14.2), with the minutes it takes, and what a step had.
  */
 export type Task = {
   title: string
@@ -685,12 +673,19 @@ export type Task = {
   ticked?: number
   /** The day it is due, so many days from today. */
   due?: number
+  everyone?: true
+  minutes?: number
+  /** Get started's alone: the link of its button, and what it says. `discord`: "Connect Discord". */
+  action?: { label: string; url?: string; discord?: true }
+  /** A workshop: an event, by the days until it, with its link to RSVP, and its recording. */
+  workshop?: { inDays: number; rsvp: string; recording: string }
+  /** What a task for everyone that asks for a report asks. */
+  report?: string
 }
 
 export type Project = {
   slug: string
   name: string
-  kind: Extract<GroupKind, 'quest' | 'collab'>
   /** Its first paragraph is the line on its card. */
   description: string
   /** The time it takes. */
@@ -713,13 +708,15 @@ export type Project = {
   enrolls?: 'everyone'
   hidden?: true
   resources?: string
-  steps?: readonly Step[]
   tasks?: readonly Task[]
   members?: readonly PersonKey[]
   /** Of its members, those whom whoever manages it made its managers (rule 29). */
   managers?: readonly PersonKey[]
   applied?: readonly (readonly [PersonKey, readonly string[]])[]
-  /** Who has done which of a quest's steps, counted from 0; a step's report, where one was sent. */
+  /**
+   * Who has done which of its tasks for everyone, by their places among its tasks, counted from
+   * 0; a task's report, where one was sent.
+   */
   done?: Partial<Record<PersonKey, readonly number[]>>
   reports?: Partial<Record<PersonKey, string>>
 }
@@ -730,32 +727,35 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'get-started',
     name: 'Get started',
-    kind: 'quest',
     description: 'The first things to do in the hub.',
     time: 'About 1 hour',
     listed: true,
     enrolls: 'everyone',
-    steps: [
+    tasks: [
       {
         title: 'RSVP to an event',
+        everyone: true,
         minutes: 5,
         body: 'Every week we meet new volunteers on a video call. You introduce yourself and say why you care, we tell you what People for a Pause does, and we take one action together. Workshops and local meetups are on the same calendar.\n\nPick a date on Luma and RSVP. If you’ve been to one of our events already, mark this done.',
         action: { label: 'See our events', url: LUMA },
       },
       {
         title: 'Get started with local organizing',
+        everyone: true,
         minutes: 10,
         body: '1. Open [Teams](/teams). “Get started with local organizing” stands on top, with the local groups and circles within 30 miles of you.\n2. Join one of them. If there is none, start a local circle: it takes a minute, and people who sign up near you will find it.',
         action: { label: 'Open Teams', url: '/teams' },
       },
       {
         title: 'Find a project or a team',
+        everyone: true,
         minutes: 15,
-        body: 'Look through [the national projects](/projects/browse) you can join. A quest is a set of steps you go through yourself; in a collab you take tasks and work on one goal with others. The national teams are in [Teams](/teams): Comms and Community engagement.\n\nJoin a project or apply to a team, then mark this done.',
+        body: 'Look through [the national projects](/projects/browse) you can join. Some of a project’s tasks everyone does; others one of you, or a few, take on. The national teams are in [Teams](/teams): Comms and Community engagement.\n\nJoin a project or apply to a team, then mark this done.',
         action: { label: 'Browse national projects', url: '/projects/browse' },
       },
       {
         title: 'Write to your members of Congress',
+        everyone: true,
         minutes: 2,
         body: '1. Open ControlAI’s tool and enter your address. It finds your representative and your two senators.\n2. It drafts the message for you. Add a sentence in your own words: personal messages count more.\n3. Sign and send. Their staff log your position and brief the lawmaker.',
         action: { label: 'Open act.controlai.org', url: 'https://act.controlai.org/' },
@@ -763,13 +763,14 @@ export const PROJECTS: readonly Project[] = [
       // Optional (Spec 14.2): Get started is done without it.
       {
         title: 'Join our Discord',
+        everyone: true,
         minutes: 5,
         body: 'If you use Discord, connect your account and you’re on our server, in its open channels. A national team’s channel opens to you when you join the team, and so does the channel of a project that is listed for everyone.',
         action: { label: 'Connect Discord', discord: true },
       },
     ],
     // Everyone is in it. The members are through; of the trial members each as far as they are.
-    // The last step, Discord's, is done for whoever has connected.
+    // The last task, Discord's, is done for whoever has connected.
     done: {
       laura: [1, 2, 4],
       hannah: [0, 1, 4],
@@ -797,25 +798,27 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'template-local-organizing',
     name: 'Getting started with local organizing',
-    kind: 'quest',
     description: 'What to do first in your local circle.',
     time: 'About 1 hour',
     template: true,
     templateLine: 'Template for a new local circle’s first weeks.',
     forNewCircles: true,
-    steps: [
+    tasks: [
       {
         title: 'Read the guide',
+        everyone: true,
         minutes: 10,
         body: `${doc('local_organizing', 'The guide')} says what a new local circle does in its first weeks, and in what order.`,
       },
       {
         title: 'Start your group chat',
+        everyone: true,
         minutes: 20,
         body: '1. Start a group chat where your people already are: WhatsApp, Signal, or email.\n2. Invite your friends, and the people near you on the [Map](/map).\n3. Put the chat’s link into your community’s resources, so that whoever joins finds it.',
       },
       {
         title: 'Create your first team project',
+        everyone: true,
         minutes: 10,
         body: '1. Open your community’s page in [Teams](/teams) and choose “Create team project”.\n2. Pick a template, like Flyering or Movie night. It brings the tasks and their how-tos.\n3. Split the tasks among you.',
       },
@@ -824,15 +827,15 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'talk-to-friends',
     name: 'Talk to friends about AI risk news',
-    kind: 'quest',
     description:
       'A workshop on bringing up AI risk with people you know, then three conversations.',
     time: '3 hours',
     listed: true,
     recommended: 1,
-    steps: [
+    tasks: [
       {
         title: 'Join the workshop or watch its recording',
+        everyone: true,
         minutes: 60,
         workshop: {
           inDays: 15,
@@ -843,16 +846,19 @@ export const PROJECTS: readonly Project[] = [
       },
       {
         title: 'Pick a news story',
+        everyone: true,
         minutes: 15,
         body: `1. Open ${doc('news_stories', 'this month’s list of stories')}.\n2. Pick one you could bring up at dinner, such as a new model or something a lab’s own researchers said.\n3. Read it, and write down in one sentence why it worries you.`,
       },
       {
         title: 'Talk to three friends',
+        everyone: true,
         minutes: 60,
         body: `Think of three people you’ll see or call this week. Bring up your story with each, and ask what they make of it before you say what you think. ${doc('conversation_guide', 'The conversation guide')} has questions that help.\n\nIf one of them wants to do something, send them our signup link.`,
       },
       {
         title: 'Report back',
+        everyone: true,
         minutes: 5,
         body: 'Tell us how the three conversations went. What people answered goes into the next workshop.',
         report: 'Who did you talk to, and how did they react?',
@@ -868,29 +874,32 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'meet-your-representative',
     name: 'Meet your representative',
-    kind: 'quest',
     description: 'Ask for a meeting with your member of Congress or their staff, and go.',
     time: '4–6 hours over a few weeks',
     listed: true,
     recommended: 2,
-    steps: [
+    tasks: [
       {
         title: 'Read the resources',
+        everyone: true,
         minutes: 30,
         body: `1. Read ${doc('meeting_guide', 'the meeting guide')}. It covers who you’ll meet in a district office and what to ask for.\n2. Read ${doc('handout', 'the one-page handout')}, which you’ll leave behind.`,
       },
       {
         title: 'Ask for a meeting',
+        everyone: true,
         minutes: 20,
         body: `1. Find your representative on [house.gov](https://www.house.gov/representatives/find-your-representative), and their district office on their website.\n2. Send ${doc('meeting_request', 'the meeting request')}, as a constituent, with two or three dates.\n3. If nobody has answered after a week, call the office and ask for the scheduler.`,
       },
       {
         title: 'Go to the meeting',
+        everyone: true,
         minutes: 60,
         body: '1. Go with one or two other constituents if you can. The [Map](/map) shows who lives near you.\n2. Say who you are and why you care, then make the ask from the meeting guide.\n3. Leave the handout, and ask who in the office handles AI policy.',
       },
       {
         title: 'Report back',
+        everyone: true,
         minutes: 10,
         body: 'We log every meeting and follow up with the office.',
         report: 'Who did you meet, what did they say, and what did they ask you for?',
@@ -908,7 +917,6 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'social-media',
     name: 'Social media',
-    kind: 'collab',
     description: 'Posts for our accounts, every week.',
     time: '2–3 hours a week',
     team: 'comms',
@@ -933,7 +941,6 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'media-outreach',
     name: 'Media outreach',
-    kind: 'collab',
     description: 'Pitching reporters and answering their requests.',
     time: '2–3 hours a week',
     team: 'comms',
@@ -949,7 +956,6 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'newsletter',
     name: 'Newsletter',
-    kind: 'collab',
     description: 'The monthly email to everyone who signed up.',
     time: '3–4 hours a month',
     team: 'comms',
@@ -986,7 +992,6 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'blog-posts',
     name: 'Blog posts',
-    kind: 'collab',
     description: 'Longer pieces for the website.',
     time: '4–5 hours a post',
     team: 'comms',
@@ -1003,7 +1008,6 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'welcome-calls',
     name: 'Welcome calls',
-    kind: 'collab',
     description:
       'The weekly video call where new volunteers introduce themselves and take one action together.',
     time: '1–2 hours a week',
@@ -1022,7 +1026,6 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'saturday-market-table',
     name: 'Saturday market table',
-    kind: 'collab',
     description: 'Our table at the downtown market, every Saturday morning.',
     time: '3 hours on a Saturday',
     team: 'greenville',
@@ -1046,7 +1049,6 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'movie-night',
     name: 'Movie night',
-    kind: 'collab',
     description: 'A film and a talk afterwards, for people who haven’t heard of us yet.',
     time: 'One evening, and some planning',
     team: 'asheville',
@@ -1073,16 +1075,24 @@ export const PROJECTS: readonly Project[] = [
         several: true,
       },
       { title: 'Bring a projector and snacks' },
+      // A task for everyone among tasks for people (the vault's item "consider revamping
+      // projects so it's not project level quest vs collab but task level").
+      {
+        title: 'Invite two friends',
+        everyone: true,
+        minutes: 10,
+        body: 'Ask two people who haven’t heard of us yet to come along. Send them a photo of the poster: it says the rest.',
+      },
     ],
     members: ['hannah', 'laura', 'priya'],
     managers: ['priya'],
+    done: { laura: [5] },
     resources: docs('movie_night'),
   },
   // A volunteer's own: listed, joined by application, with questions; two applications wait.
   {
     slug: 't-shirts-and-stickers',
     name: 'T-shirts and stickers',
-    kind: 'collab',
     description:
       'Design and order our first run of merch.\n\nLocal groups keep asking for shirts to wear at tables. We want three designs, a vote, and one order that every team can add to.',
     time: 'A few hours in all',
@@ -1123,7 +1133,6 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'a-talk-for-churches-and-civic-clubs',
     name: 'A talk for churches and civic clubs',
-    kind: 'collab',
     description: 'Twenty minutes on AI risk that any of us can give at a church or a club lunch.',
     time: 'A few evenings',
     creator: 'laura',
@@ -1142,7 +1151,6 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'a-flyer-for-county-fairs',
     name: 'A flyer for county fairs',
-    kind: 'collab',
     description: 'One page for fair booths, with room for a local group’s name and meeting time.',
     time: 'A few hours in all',
     creator: 'walt',
@@ -1173,7 +1181,6 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'senate-hearing-phone-bank',
     name: 'Senate hearing phone bank',
-    kind: 'collab',
     description: 'Calls to the committee members’ offices in the week before the hearing.',
     time: 'An hour a week',
     creator: 'rob',
@@ -1197,7 +1204,6 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'template-flyering',
     name: 'Flyering',
-    kind: 'collab',
     description: 'An hour or two with flyers where people walk slowly.',
     time: 'An hour or two',
     template: true,
@@ -1226,7 +1232,6 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'template-tabling',
     name: 'Tabling',
-    kind: 'collab',
     description: 'A table at a market, a library or a campus, with flyers and a sign-up sheet.',
     time: 'A morning',
     template: true,
@@ -1255,7 +1260,6 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: 'template-movie-night',
     name: 'Movie night',
-    kind: 'collab',
     description: 'A film and a talk afterwards, for people who haven’t heard of us yet.',
     time: 'One evening, and some planning',
     template: true,
@@ -1278,11 +1282,10 @@ export const PROJECTS: readonly Project[] = [
     ],
     resources: docs('movie_night'),
   },
-  // What is hidden stays hidden (Spec 13): a quest that is not ready, for its lead and admins.
+  // What is hidden stays hidden (Spec 13): a project that is not ready, for its lead and admins.
   {
     slug: 'campus-groups',
     name: 'Campus groups',
-    kind: 'quest',
     description:
       'Start a People for a Pause group at your college: a table at the fair, a talk, a petition.',
     time: '2–3 hours a week, for a semester',

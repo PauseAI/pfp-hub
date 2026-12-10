@@ -11,7 +11,7 @@ import { requireInHub } from '@/lib/session'
 import { moveResourceDown, moveResourceUp, moveSectionDown, moveSectionUp } from './actions'
 
 // Where admins change the Resources page (rule 16), from Edit on it: its sections in their
-// order, each with its resources as a list, as Manage lists a quest's steps. A section's and a
+// order, each with its resources as a list, as Manage lists a project's tasks. A section's and a
 // resource's way up and down; a resource's line, and a section's Edit, open its form; "Add
 // resource" and "Add section" a new one's. Anybody else finds nothing here.
 export default async function EditResourcesPage() {

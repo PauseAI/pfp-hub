@@ -320,7 +320,7 @@ export function AdminFields({
 
 /**
  * "Hide from volunteers", for admins alone (rules 11 and 14): whether the group is hidden, which
- * a quest nobody joins never is (rule 11). Manage has it at the top of its form, right below the
+ * a project nobody joins never is (rule 11). Manage has it at the top of its form, right below the
  * head, where an admin finds it without scrolling (since 2026-12-07; at the foot of its Admin
  * card it was missed); a new team's form has it in its Admin card (`AdminFields`). Of a form that
  * came back (`kept`), as it was typed.

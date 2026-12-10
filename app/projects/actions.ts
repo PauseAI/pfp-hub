@@ -7,7 +7,7 @@ import { getGroup } from '@/data/groups'
 import { updateTask } from '@/data/manage'
 import { admitAdmin, applyTo, joinOpen, leave } from '@/data/memberships'
 import type { Person } from '@/data/people'
-import { setStepDone } from '@/data/progress'
+import { setOwnDone } from '@/data/progress'
 import {
   createProject as create,
   createTemplate as makeTemplate,
@@ -29,7 +29,7 @@ import {
   managePath,
   pageAfterSignIn,
   START_A_GROUP_SLUG,
-  stepPath,
+  taskPath,
 } from '@/lib/links'
 import { readResult } from '@/lib/manage'
 import { readProject, readTemplate } from '@/lib/projects'
@@ -37,8 +37,9 @@ import { requireInHub } from '@/lib/session'
 import { lines, oneLine } from '@/lib/text'
 
 // What a volunteer does in a project or a team from its page (the project ",create hub v2",
-// Spec 12, 14; P 15, 17): join, apply, leave and withdraw; a step's done mark; a collab's
-// tasks; and, for a project, creating it (with the request to list it) and ending it; a later
+// Spec 12, 14; P 15, 17): join, apply, leave and withdraw; a project's tasks, a task for
+// everyone's own done mark among them; and, for a project, creating it (with the request to
+// list it) and ending it; a later
 // request to list it is sent from its Manage (since 2026-11-29); and an admin's creating a
 // template, which the same form's pieces ask (since 2026-11-29). What only a team has
 // (creating a community, its application to become a local group) is app/teams/actions.ts.
@@ -46,8 +47,8 @@ import { lines, oneLine } from '@/lib/text'
 // browser fetch every page afresh, also on the way back. A form with text that is not saved
 // comes back as it was sent, saying why (`sendBack` in lib/kept.ts), and so does what was
 // typed beside a button that is no Save: a task's result, below its steps and above "Give this
-// task back" (since 2026-11-29). Whoever manages a collab marks its tasks done from its page's
-// list too (since 2026-12-09).
+// task back" (since 2026-11-29). Whoever manages a project marks its tasks for people done from
+// its page's list too (since 2026-12-09).
 
 /**
  * The Join button of what anybody joins (rule 7): in at once. An invitation to it, below the
@@ -148,36 +149,39 @@ export async function withdrawApplication(formData: FormData): Promise<void> {
 
 async function mark(formData: FormData, done: boolean): Promise<never> {
   const person = await requireInHub()
-  // A step that asks for a report is done by sending one (Spec 14.2): one that marks nothing
-  // done comes back to the step's page, to copy.
+  // A task that asks for a report is done by sending one (Spec 14.2): one that marks nothing
+  // done comes back to the task's page, to copy.
   const report = lines(formData.get('report')) || null
-  const step = await setStepDone(person, oneLine(formData.get('step')), done, report)
-  if (!step && report) {
-    return sendBack(person, formData, ['You can no longer mark this step done.'])
+  const task = await setOwnDone(person, oneLine(formData.get('task')), done, report)
+  if (!task && report) {
+    return sendBack(person, formData, ['You can no longer mark this task done.'])
   }
   revalidatePath('/', 'layout')
-  redirect(step ? stepPath(step, step.number) : '/')
+  redirect(task ? taskPath(task, task.number) : '/')
 }
 
-/** Mark done (an event's "I’ve RSVPed", a report's "Send report"), on a step's page. */
+/**
+ * Mark done (an event's "I’ve RSVPed", a report's "Send report"), on a task for everyone's
+ * page: done for the person alone.
+ */
 export async function markDone(formData: FormData): Promise<void> {
   await mark(formData, true)
 }
 
-/** Undo, on the page of a step marked done. */
+/** Undo, on the page of a task for everyone that the person marked done. */
 export async function undoDone(formData: FormData): Promise<void> {
   await mark(formData, false)
 }
 
 /**
- * "Claim this task", on the page of a task of a collab the person is in that needs more people
+ * "Claim this task", on the page of a task of a project the person is in that needs more people
  * (rule 36): back to its page, which once asks them to book the time for it (`?taken=1`).
  */
 export async function takeTask(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const task = await take(person, oneLine(formData.get('task')))
   revalidatePath('/', 'layout')
-  redirect(task ? `${stepPath(task, task.number)}?taken=1` : '/')
+  redirect(task ? `${taskPath(task, task.number)}?taken=1` : '/')
 }
 
 /**
@@ -185,7 +189,7 @@ export async function takeTask(formData: FormData): Promise<void> {
  * not Mark done: it comes back to the task's page with it (`to`), in its field, or, where the
  * person no longer has the task, to copy (since 2026-11-29: no button beside a text takes it
  * away). Where the button did nothing (`done` false), the page says so. Nothing comes back of a
- * form without a result, as of a step's form of its own.
+ * form without a result, as of a step's form of its own (a task's step's, ticked).
  */
 async function keepResult(
   person: Person,
@@ -207,7 +211,7 @@ export async function giveTaskBack(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const task = await giveBack(person, oneLine(formData.get('task')))
   revalidatePath('/', 'layout')
-  const page = task ? stepPath(task, task.number) : '/'
+  const page = task ? taskPath(task, task.number) : '/'
   await keepResult(person, formData, task !== null, page)
   redirect(page)
 }
@@ -223,7 +227,7 @@ async function markTask(formData: FormData, done: boolean): Promise<never> {
     return sendBack(person, formData, ['You can no longer mark this task done.'])
   }
   revalidatePath('/', 'layout')
-  redirect(task ? stepPath(task, task.number) : '/')
+  redirect(task ? taskPath(task, task.number) : '/')
 }
 
 /** Mark done, with where the result is, on the page of the person's own task. */
@@ -258,7 +262,7 @@ async function tickStep(formData: FormData, stepId: string, done: boolean): Prom
   const person = await requireInHub()
   const task = await tick(person, oneLine(stepId), done)
   revalidatePath('/', 'layout')
-  const steps = task ? `${stepPath(task, task.number)}#steps` : '/'
+  const steps = task ? `${taskPath(task, task.number)}#steps` : '/'
   await keepResult(person, formData, task !== null, steps)
   redirect(steps)
 }
@@ -303,7 +307,7 @@ export async function createProject(formData: FormData): Promise<void> {
 
 /**
  * "Create template", on "Create a template" from Resources (rule 47; since 2026-11-29): the
- * template exists, hidden, and its Manage opens, where its steps or tasks are added. Whoever is
+ * template exists, hidden, and its Manage opens, where its tasks are added. Whoever is
  * no admin (any more) finds what they typed to copy.
  */
 export async function createTemplate(formData: FormData): Promise<void> {

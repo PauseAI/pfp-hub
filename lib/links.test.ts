@@ -13,7 +13,7 @@ import {
   roleFormPath,
   rolePath,
   stepFormPath,
-  stepPath,
+  taskPath,
   taskFormPath,
   thenAfterLink,
   threadPath,
@@ -150,7 +150,7 @@ describe('the address of a group’s page', () => {
   it('is below Templates for a template, its tasks and their page below it', () => {
     const template = { kind: 'collab', slug: 'rally-or-protest', template: true } as const
     expect(groupPath(template)).toBe('/templates/rally-or-protest')
-    expect(stepPath(template, 3)).toBe('/templates/rally-or-protest/3')
+    expect(taskPath(template, 3)).toBe('/templates/rally-or-protest/3')
     expect(allTasksPath(template)).toBe('/templates/rally-or-protest/tasks')
     expect(groupPath({ kind: 'quest', slug: 'town-halls', template: true })).toBe(
       '/templates/town-halls',

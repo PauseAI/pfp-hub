@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
 import { Fragment } from 'react'
 import {
   giveTaskBack,
@@ -15,7 +14,7 @@ import type { ProjectPage, ProjectTask } from '@/data/projects'
 import { env } from '@/lib/env'
 import { dueLabel, whoHasLabel } from '@/lib/format'
 import type { Kept } from '@/lib/kept'
-import { groupPath, profilePath, stepPath, taskFormPath } from '@/lib/links'
+import { groupPath, profilePath, taskPath, taskFormPath } from '@/lib/links'
 import { KeptTexts, Refused, TextArea } from './form'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
@@ -26,8 +25,9 @@ import { tabOf, TaskFacts } from './project-view'
 import { Crumb } from './crumb'
 import { button, DoneLine, Empty, MetaItem, MetaList, PageHead, quietAction, textLink } from './ui'
 
-// A collab's task's page (the project ",create hub v2", Spec 14.1; P 15.2), as a quest's step
-// has one, for whoever may open its project: its title, whose it is, the day it is due, its
+// A task for people's page (the project ",create hub v2", Spec 14.1; P 15.2), as a task for
+// everyone has one (components/task-page.tsx), for whoever may open its project: its title,
+// whose it is, the day it is due, its
 // how-to, and its steps (since 2026-11-28, the vault's project ",get protest project template
 // live on the hub", Spec 17 and 18), which whoever has it ticks while the project runs, and so
 // does whoever manages it (`TaskSteps`). Whose it is names each of its people (rule 36). A
@@ -45,7 +45,7 @@ import { button, DoneLine, Empty, MetaItem, MetaList, PageHead, quietAction, tex
 // 30), and say nothing of whose a task is, whether it is done, or of its steps' ticks (since
 // 2026-11-28).
 // Whoever manages it gets Edit, the task's form in Manage, while it runs. The address is the
-// task's number among its project's tasks, from 1 (components/step-view.tsx). Where the result
+// task's number among its project's tasks, from 1 (components/task-page.tsx). Where the result
 // is, if it was not saved, comes back in its field, or, where the task can no longer be marked
 // done, to copy (`kept`, lib/kept.ts); so does what was typed there when a step above it is
 // ticked, or the task given back (since 2026-11-29). At its foot, for whoever opens its
@@ -58,7 +58,7 @@ import { button, DoneLine, Empty, MetaItem, MetaList, PageHead, quietAction, tex
 const WHERE = 'Where is the result?'
 
 /** A task's discussion, with what its page knows of it (components/messages/view.tsx). */
-type DiscussionOnPage = {
+export type DiscussionOnPage = {
   talk: Discussion
   now: Date
   zone: string
@@ -93,7 +93,7 @@ export function TaskView({
   const ticks = acts || (runs && project.canManage && !project.template)
   const others = project.tasks.filter((other) => other.id !== task.id && !other.done)
   const next = others.find((other) => other.mine) ?? others.find((other) => other.claims)
-  const pathOf = (one: ProjectTask) => stepPath(project, project.tasks.indexOf(one) + 1)
+  const pathOf = (one: ProjectTask) => taskPath(project, project.tasks.indexOf(one) + 1)
   const taskId = <input type="hidden" name="task" value={task.id} />
   // Whoever has it writes where its result is, in the form whose buttons are Mark done and
   // "Give this task back", and, above the field, its steps.
@@ -380,17 +380,18 @@ export function TaskSteps({
 }
 
 /**
- * A collab's tasks all in full, one below the other, to read (the vault's project ",get protest
- * project template live on the hub", Spec 19; since 2026-11-28), for whoever may open the
- * project, a template's too (`allTasksPath`): each task's title, which opens its page, whose it
- * is, whether it is done or else the day it is due, its how-to, its steps, ticked or not, and
- * where its result is, to whoever reads results (rule 31); of a template's, as on their pages,
- * none of whose they are, done or ticked. Nothing is done here: a task is claimed, ticked and
- * marked done on its own page. The project's page leads here from below its tasks.
+ * A project's tasks all in full, one below the other, to read (the vault's project ",get
+ * protest project template live on the hub", Spec 19; since 2026-11-28), for whoever may open
+ * the project, a template's too (`allTasksPath`): each task's title, which opens its page, whose
+ * it is ("Everyone" of a task for everyone, and whether the reader did it), whether it is done
+ * or else the day it is due, its how-to, its steps, ticked or not, and where its result is, to
+ * whoever reads results (rule 31); of a template's, as on their pages, none of whose they are,
+ * done or ticked. Nothing is done here: a task is claimed, ticked and marked done on its own
+ * page. The project's page leads here from below its tasks.
  */
 export function AllTasksView({ person, project }: { person: Person; project: ProjectPage }) {
-  if (project.kind !== 'collab') notFound()
   const { tasks, template } = project
+  const isMember = project.membership === 'member'
 
   return (
     <HubFrame person={person} tab={tabOf(project)}>
@@ -405,13 +406,13 @@ export function AllTasksView({ person, project }: { person: Person; project: Pro
             data-testid="all-tasks-task"
           >
             <h2 className="text-2xl leading-[1.2] font-extrabold tracking-[-0.02em]">
-              <Link href={stepPath(project, index + 1)} className="hover:underline">
+              <Link href={taskPath(project, index + 1)} className="hover:underline">
                 {index + 1}. {task.title}
               </Link>
             </h2>
-            {!template && (
+            {(!template || task.everyone) && (
               <div className="mt-1.5">
-                <TaskFacts task={task} />
+                <TaskFacts task={task.everyone ? { ...task, done: isMember && task.done } : task} />
               </div>
             )}
             {task.body && (

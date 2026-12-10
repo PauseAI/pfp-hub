@@ -1,7 +1,7 @@
 // The hub's whole schema: Better Auth's four tables, the profile on the user row, one table
 // for everything joinable (projects, teams, a vacancy), one for applications and memberships
 // alike (the project `,create hub v2`, Spec 12), one for what waits for the core team, the
-// direct links, a collab's tasks, the Resources page, and messaging's conversations and
+// direct links, a project's tasks, the Resources page, and messaging's conversations and
 // messages. What each of the hub's kinds before v2 became: README, The switch.
 // Tables and columns are snake_case in Postgres; text fields shown on pages are markdown.
 // What this file cannot express (the ZIP format, lower-cased emails) is checked in server code.
@@ -43,11 +43,12 @@ enum Standing {
   @@map("standing")
 }
 
-/// A project is a quest (steps that everyone goes through) or a collab (tasks); a team is a
-/// local community, a local group or a national team; and the vacancy that is left (Spec 12).
+/// A project, whose tasks are its members' (until 2026-12-10 a quest, with steps that everyone
+/// went through, or a collab, with tasks: the vault's item "consider revamping projects so it's
+/// not project level quest vs collab but task level"); a team is a local community, a local
+/// group or a national team; and the vacancy that is left (Spec 12).
 enum GroupKind {
-  quest
-  collab
+  project
   local_community
   local_group
   national_team
@@ -56,7 +57,7 @@ enum GroupKind {
   @@map("group_kind")
 }
 
-/// A quest nobody joins: who is in it, without a membership (Spec 12). Until 2026-12-04 also
+/// A project nobody joins: who is in it, without a membership (Spec 12). Until 2026-12-04 also
 /// `communities`, the quest that came with a local community, which the migration
 /// `circle_templates` made a hidden template (rule 67).
 enum Enrolls {
@@ -210,7 +211,8 @@ model User {
   createdGroups     Group[]            @relation("GroupCreator")
   /// The tasks they have, a row each (`TaskPerson`).
   tasks             TaskPerson[]
-  progress          StepProgress[]
+  /// The tasks for everyone they have done (`TaskProgress`).
+  progress          TaskProgress[]
   announcementsDone AnnouncementDone[]
   feedback          Feedback[]
   resolvedFeedback  Feedback[]         @relation("FeedbackResolver")
@@ -326,11 +328,12 @@ model Group {
   slug String    @unique
 
   /// Joined by an application that somebody accepts; otherwise with one click. Of a project
-  /// only one listed for everyone has it, as its listing gives it (a collab) and whoever
-  /// manages it then picks (since 2026-11-30); a national team and a vacancy always have it, a
-  /// local community and (since 2026-11-28) a local group never.
+  /// only one listed for everyone has it, as its listing gives it (what its creator picked as
+  /// they asked for it: `Request`) and whoever manages it then picks (since 2026-11-30); a
+  /// national team and a vacancy always have it, a local community and (since 2026-11-28) a
+  /// local group never.
   byApplication Boolean  @default(false) @map("by_application")
-  /// A quest nobody joins (Spec 12): none for everything else.
+  /// A project nobody joins (Spec 12): none for everything else.
   enrolls       Enrolls?
 
   /// The team whose project it is; none for a project of nobody's team, and for a team.
@@ -393,12 +396,11 @@ model Group {
   /// Of a team's project: whether its team's members were emailed that it is new (rule 65;
   /// since 2026-12-01), which happens once, ever. The migration `team_project_emails` set it on
   /// every team's project there was.
-  teamEmailed   Boolean @default(false) @map("team_emailed")
+  teamEmailed Boolean @default(false) @map("team_emailed")
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  steps        Step[]
   tasks        Task[]
   memberships  Membership[]
   /// Of a project: the members whom whoever manages it made its managers. Since 2026-11-28.
@@ -416,47 +418,17 @@ model Group {
   @@map("groups")
 }
 
-/// A quest's step.
-model Step {
-  id              String    @id @default(uuid())
-  groupId         String    @map("group_id")
-  group           Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  position        Int
-  title           String
-  minutes         Int?
-  /// The how-to, where its links and what to read for it stand (Spec 14.2).
-  body            String    @default("")
-  /// The link of its button, an address of the web or a page of the hub: a step of Get started
-  /// has one, and an event, whose button is RSVP. No other step has a button (Spec 14.2).
-  actionUrl       String?   @map("action_url")
-  /// What a step of Get started's button says; empty: the page words it from the link.
-  actionLabel     String    @default("") @map("action_label")
-  /// A step of Get started whose action is "Connect Discord": connecting marks it done.
-  connectsDiscord Boolean   @default(false) @map("connects_discord")
-  /// An event on Luma: its link is "RSVP", and done means RSVPed.
-  isEvent         Boolean   @default(false) @map("is_event")
-  /// An event's day, of the hub's day (lib/days.ts); none for a step that is no event.
-  day             DateTime? @db.Date
-  /// A workshop is an event with its recording's link: it can be done after its day too.
-  recordingUrl    String?   @map("recording_url")
-  /// The question of a step that asks for a report; empty: it asks for none.
-  reportQuestion  String    @default("") @map("report_question")
-
-  progress StepProgress[]
-
-  @@index([groupId, position])
-  @@map("steps")
-}
-
-/// A collab's task: a title, its how-to, whose it is, done or not (Spec 12, 14.1); since
-/// 2026-11-28 also its due date and its steps; since 2026-12-04 any number of people.
+/// A project's task: a title, its how-to, whose it is, done or not (Spec 12, 14.1); since
+/// 2026-11-28 also its due date and its steps; since 2026-12-04 any number of people; since
+/// 2026-12-10 one for everyone (`everyone`), which took in what a quest's step had (the vault's
+/// item "consider revamping projects so it's not project level quest vs collab but task level").
 model Task {
   id       String       @id @default(uuid())
   groupId  String       @map("group_id")
   group    Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
   position Int
   title    String
-  /// The how-to, on the task's own page: markdown, like a step's.
+  /// The how-to, on the task's own page: markdown.
   body     String       @default("")
   /// Whose it is: its people (`TaskPerson`); none: unclaimed, for a member to claim.
   people   TaskPerson[]
@@ -464,6 +436,11 @@ model Task {
   /// while it has nobody, or, ticked, while they are not among its people. Since 2026-12-04,
   /// before which a task was one person's (for some hours that day, a number of people needed).
   several  Boolean      @default(false)
+  /// Everyone does it: nobody claims it, and each member marks it done for themselves
+  /// (`progress`). Never with `several` (the database's check `tasks_one_way`). It has nobody,
+  /// is done for nobody but by `progress`, and has no due day: making a task one for everyone
+  /// takes its people off it, makes it not done and clears its due day.
+  everyone Boolean      @default(false)
   done     Boolean      @default(false)
   /// Where its result is: what whoever marked it done wrote (a link, a short note), markdown;
   /// empty: nothing written. Since 2026-11-28.
@@ -474,6 +451,27 @@ model Task {
   steps    TaskStep[]
   /// Its discussion, a thread in its project's channel, and the hub's lines that it was done.
   messages Message[]
+
+  // What a task for everyone has besides (until 2026-12-10 a quest's step's); a task for one or
+  // several people keeps what it has of it stored, and shows none of it.
+  minutes         Int?
+  /// The link of its button, an address of the web or a page of the hub: a task of Get started
+  /// has one, and an event, whose button is RSVP. No other task has a button (Spec 14.2).
+  actionUrl       String?        @map("action_url")
+  /// What a task of Get started's button says; empty: the page words it from the link.
+  actionLabel     String         @default("") @map("action_label")
+  /// A task of Get started whose action is "Connect Discord": connecting marks it done.
+  connectsDiscord Boolean        @default(false) @map("connects_discord")
+  /// An event on Luma: its link is "RSVP", and done means RSVPed.
+  isEvent         Boolean        @default(false) @map("is_event")
+  /// An event's day, of the hub's day (lib/days.ts); none for a task that is no event.
+  day             DateTime?      @db.Date
+  /// A workshop is an event with its recording's link: it can be done after its day too.
+  recordingUrl    String?        @map("recording_url")
+  /// The question of a task that asks for a report; empty: it asks for none.
+  reportQuestion  String         @default("") @map("report_question")
+  /// Who has done it, of a task for everyone.
+  progress        TaskProgress[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -601,17 +599,19 @@ model RoleHolder {
   @@map("role_holders")
 }
 
-model StepProgress {
+/// A member's done mark on a task for everyone (until 2026-12-10 on a quest's step, whose id
+/// its task kept).
+model TaskProgress {
   userId String   @map("user_id")
   user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  stepId String   @map("step_id")
-  step   Step     @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  taskId String   @map("task_id")
+  task   Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   doneAt DateTime @default(now()) @map("done_at") @db.Timestamptz(3)
-  /// What they answered to the step's report question (Spec 14.2).
+  /// What they answered to the task's report question (Spec 14.2).
   report String?
 
-  @@id([userId, stepId])
-  @@map("step_progress")
+  @@id([userId, taskId])
+  @@map("task_progress")
 }
 
 /// What waits for the core team (Spec 19): one row per kind and person (`hub`, `member`), or
@@ -623,20 +623,24 @@ model Request {
   kind RequestKind
 
   /// Whose it is: the applicant to the hub, the trial member. None for a group's request.
-  userId   String? @map("user_id")
-  user     User?   @relation("RequestUser", fields: [userId], references: [id], onDelete: Cascade)
+  userId        String? @map("user_id")
+  user          User?   @relation("RequestUser", fields: [userId], references: [id], onDelete: Cascade)
   /// What it is about: the project to list, the community. None for a person's request.
-  groupId  String? @map("group_id")
-  group    Group?  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  groupId       String? @map("group_id")
+  group         Group?  @relation(fields: [groupId], references: [id], onDelete: Cascade)
   /// Who sent it and hears what was decided: for a person's request the person.
-  senderId String? @map("sender_id")
-  sender   User?   @relation("RequestSender", fields: [senderId], references: [id], onDelete: SetNull)
+  senderId      String? @map("sender_id")
+  sender        User?   @relation("RequestSender", fields: [senderId], references: [id], onDelete: SetNull)
   /// `local_group`: whom the community names as its lead, one of its members (P 19).
-  leadId   String? @map("lead_id")
-  lead     User?   @relation("RequestLead", fields: [leadId], references: [id], onDelete: SetNull)
+  leadId        String? @map("lead_id")
+  lead          User?   @relation("RequestLead", fields: [leadId], references: [id], onDelete: SetNull)
   /// `local_group`: what the community has done so far. An application to the hub has none:
   /// its answers are on the person's row.
-  text     String?
+  text          String?
+  /// `listing`: the project is joined by application once it is listed, as its creator picked
+  /// it as they created it; else with one click (since 2026-12-10, the vault's item "consider
+  /// revamping projects so it's not project level quest vs collab but task level", Spec 5).
+  byApplication Boolean @default(false) @map("by_application")
 
   status      RequestStatus @default(pending)
   decidedAt   DateTime?     @map("decided_at") @db.Timestamptz(3)
@@ -685,7 +689,7 @@ model DirectLink {
 model Announcement {
   id          Int                @id @default(autoincrement())
   title       String
-  /// Its instructions, on its own page: markdown, like a step's how-to; empty: none.
+  /// Its instructions, on its own page: markdown, like a task's how-to; empty: none.
   body        String             @default("")
   /// Whoever is in the hub marks it done on its page.
   isTask      Boolean            @default(false) @map("is_task")

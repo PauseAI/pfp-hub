@@ -2,7 +2,6 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Crumb } from '@/components/crumb'
 import { Marks } from '@/components/form'
-import { KIND } from '@/components/group-cards'
 import { HubFrame } from '@/components/hub-frame'
 import { Block, button, Empty, ManageRow, ManageRows, PageHead } from '@/components/ui'
 import { listCircleTemplates, listEnrolling } from '@/data/projects'
@@ -17,7 +16,7 @@ import { saveCircleTemplates } from './actions'
 // not added here: "New national team" and "New local group" beside the title of Teams open its
 // form (app/teams/new/page.tsx). Nor is a project: an admin creates one like anyone, with
 // "Create a project", and lists it, recommends it or makes it a template in its Manage. Below
-// stands the quest nobody joins (Spec 12), Get started, which no list of Projects has for an
+// stands the project nobody joins (Spec 12), Get started, which no list of Projects has for an
 // admin, with the way to its Manage (until 2026-12-04 also the quest that came with a local
 // community, a template since). The templates stand on Resources since 2026-11-28 (the project
 // ",get protest project template live on the hub", Spec 14), and "Create a template" below
@@ -49,13 +48,13 @@ export default async function AdvancedPage({ searchParams }: PageProps<'/advance
         </p>
       </div>
       {enrolling && enrolling.length > 0 && (
-        <Block title="Quests everyone is in" testId="enrolling">
+        <Block title="Projects everyone is in" testId="enrolling">
           <ManageRows>
-            {enrolling.map((quest) => (
+            {enrolling.map((project) => (
               <ManageRow
-                key={quest.slug}
-                of={quest}
-                fact={ENROLLS[quest.enrolls]}
+                key={project.slug}
+                of={project}
+                fact={ENROLLS[project.enrolls]}
                 testId="enrolls"
               />
             ))}
@@ -86,10 +85,7 @@ export default async function AdvancedPage({ searchParams }: PageProps<'/advance
                       className="size-5 flex-none accent-ink"
                       data-testid="circle-template-box"
                     />
-                    <span>
-                      <span className="font-bold">{template.name}</span>{' '}
-                      <span className="text-[15px] text-muted">· {KIND[template.kind]}</span>
-                    </span>
+                    <span className="font-bold">{template.name}</span>
                   </label>
                 </li>
               ))}

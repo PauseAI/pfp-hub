@@ -17,7 +17,7 @@ import { markAnnouncementDone, takeDownFrom, undoAnnouncementDone } from '../act
 // line on Projects, its bar and the admins' list of announcements, and whose address can be
 // shared, also once it is past: the way back to that list for admins, to Projects for anybody
 // else; its title; whether it is the current one or a past one, and the day it was posted; its
-// instructions; and of a task Mark done, as a quest's step has it, which says "Done" once
+// instructions; and of a task Mark done, as a project's task for everyone has it, which says "Done" once
 // marked, with Undo, also of a past one. Admins have Edit beside the way back, and of a task
 // how many marked it done, and of a current one Take down beside Edit (Simon, 2026-12-07). A
 // draft's page is the admins' alone, a look at it before it is posted: "Draft" and the day it was

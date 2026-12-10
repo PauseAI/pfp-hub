@@ -20,7 +20,7 @@ export function createPerson(data: Partial<Prisma.UserCreateInput> = {}) {
 }
 
 /**
- * A group: what a stream was before v2, unless told otherwise: a quest that is joined by
+ * A group: what a stream was before v2, unless told otherwise: a project that is joined by
  * application and listed for everyone.
  */
 export function createGroup(
@@ -29,7 +29,7 @@ export function createGroup(
   count += 1
   return prisma.group.create({
     data: {
-      kind: 'quest',
+      kind: 'project',
       byApplication: true,
       listed: true,
       name: `Group ${count}`,

@@ -1,5 +1,5 @@
 import type { GroupKind, Prisma } from '@/generated/prisma/client'
-import { listedByApplication, PROJECTS } from '@/lib/kinds'
+import { PROJECTS } from '@/lib/kinds'
 import { localGroupName } from '@/lib/teams'
 import { makeLocalGroup } from './manage'
 import type { Person } from './people'
@@ -105,8 +105,9 @@ export type GroupDecision = {
 
 /**
  * Rules 47 and 48: an admin accepts or declines a request that waits. A request to list a
- * project, accepted, lists it for everyone, a collab joined by application and a quest with
- * one click (rule 63; since 2026-11-30), and the action then has the bot make its Discord role
+ * project, accepted, lists it for everyone, joined by application or with one click as its
+ * creator asked (rule 63; since 2026-12-10, before which a collab was joined by application and
+ * a quest with one click), and the action then has the bot make its Discord role
  * and channel (Spec 17); a community's application, accepted, makes it a local group with the
  * lead it names (`makeLocalGroup`), who has to be in the community and in the hub still.
  * Declined, nothing changes, and it may be sent again. Returns what its email needs; null,
@@ -131,6 +132,7 @@ export async function decideGroupRequest(
         kind: true,
         groupId: true,
         leadId: true,
+        byApplication: true,
         sender: { select: { id: true, email: true } },
         lead: { select: { id: true, name: true, email: true } },
         group: { select: { id: true, kind: true, name: true, slug: true } },
@@ -154,11 +156,11 @@ export async function decideGroupRequest(
     })
     if (count === 0) return null
     if (status === 'accepted' && kind === 'listing') {
-      // Listed, a collab is joined by application and a quest with one click, until whoever
-      // manages it picks the other way in its Manage (rule 63; since 2026-11-30).
+      // Listed, it is joined as its creator asked, until whoever manages it picks the other way
+      // in its Manage (rule 63).
       await tx.group.updateMany({
         where: { id: group.id, kind: { in: [...PROJECTS] }, teamId: null, enrolls: null },
-        data: { listed: true, byApplication: listedByApplication(group.kind) },
+        data: { listed: true, byApplication: request.byApplication },
       })
     }
     if (status === 'accepted' && kind === 'local_group' && leadId) {

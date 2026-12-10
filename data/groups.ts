@@ -1,4 +1,4 @@
-import type { GroupKind, MembershipStatus, Prisma, Step } from '@/generated/prisma/client'
+import type { GroupKind, MembershipStatus, Prisma } from '@/generated/prisma/client'
 import type { Person } from './people'
 import { prisma } from './prisma'
 import { canManage, MANAGED, seesMemberContent, statusIn, visibleTo } from './rules'
@@ -50,13 +50,7 @@ export type GroupSummary = Prisma.GroupGetPayload<{ select: typeof publicFields 
   membership: MembershipStatus | null
 }
 
-/** A group's steps in the order of its page; a step's number is its place in it, from 1. */
-export const stepOrder = [
-  { position: 'asc' },
-  { id: 'asc' },
-] satisfies Prisma.StepOrderByWithRelationInput[]
-
-/** A collab's tasks in the order of its page. */
+/** A project's tasks in the order of its page; a task's number is its place in it, from 1. */
 export const taskOrder = [
   { position: 'asc' },
   { id: 'asc' },
@@ -108,25 +102,29 @@ export function moved(
     .sort((a, b) => a.id.localeCompare(b.id))
 }
 
-// Rule 2: whether the person has marked a step done.
+// Rule 2: whether the person has marked a task for everyone done.
 export const ownProgress = (person: Person) =>
-  ({ where: { userId: person.id }, select: { doneAt: true } }) satisfies Prisma.Step$progressArgs
+  ({ where: { userId: person.id }, select: { doneAt: true } }) satisfies Prisma.Task$progressArgs
 
 /**
- * A step as the pages show it: an event's day as a day, whether it has passed (an event that
- * has is no one's next step; a workshop never has), whether it is done for the person: they
- * have marked it, or its action is "Connect Discord" and they have connected (rule 37), and
- * whether it is optional: the step that connects Discord (Spec 14.2, 17), which is no one's
- * next step and counts for nothing in how far they are (`progressOf`).
+ * A task as the pages show it (until 2026-12-10 a quest's step; the vault's item "consider
+ * revamping projects so it's not project level quest vs collab but task level"): an event's day
+ * as a day, whether it has passed (an event that has is no one's next task; a workshop never
+ * has), whether it is done: of a task for everyone, for the person, who has marked it, or whose
+ * action is "Connect Discord" and they have connected (rule 37); of any other, for all its
+ * people. And whether it is optional: the task that connects Discord (Spec 14.2, 17), which is
+ * no one's next task and counts for nothing in how far they are (`progressOf`).
  */
-export type ShownStep<Row> = Omit<Row, 'day' | 'progress'> & {
+export type ShownTask<Row> = Omit<Row, 'day' | 'progress'> & {
   day: string | null
   past: boolean
   done: boolean
   optional: boolean
 }
 
-type StepRow = {
+type TaskRow = {
+  everyone: boolean
+  done: boolean
   isEvent: boolean
   day: Date | null
   recordingUrl: string | null
@@ -134,49 +132,50 @@ type StepRow = {
   progress: unknown[]
 }
 
-export function shownStep<Row extends StepRow>(
-  { progress, day, ...step }: Row,
+export function shownTask<Row extends TaskRow>(
+  { progress, day, ...task }: Row,
   person: Person,
   today: string,
-): ShownStep<Row> {
-  const shown = { ...step, day: dayOfDate(day) }
-  const connected = step.connectsDiscord && person.discordUserId !== null
+): ShownTask<Row> {
+  const shown = { ...task, day: dayOfDate(day) }
+  const connected = task.connectsDiscord && person.discordUserId !== null
   return {
     ...shown,
     past: hasPassed(shown, today),
-    done: progress.length > 0 || connected,
-    optional: step.connectsDiscord,
+    done: task.everyone ? progress.length > 0 || connected : task.done,
+    optional: task.everyone && task.connectsDiscord,
   }
 }
 
 /**
- * How far a person is in a quest (Spec 14.2): of its steps that are not optional, how many
- * they have done, and the first one they have not, whose day has not passed: their next step.
- * So Get started is done without its step that connects Discord: on its card ("Start here",
- * "Up next"), in its page's facts and list, and on a step's page ("Next").
+ * How far a person is in a project's tasks for everyone (Spec 14.2): of those that are not
+ * optional, how many they have done, and the first one they have not, whose day has not
+ * passed: their next task. So Get started is done without its task that connects Discord: on
+ * its card ("Start here", "Up next"), in its page's facts and list, and on a task's page
+ * ("Next"). The tasks for one or several people count for nothing here.
  */
-export function progressOf<Step extends { done: boolean; past: boolean; optional: boolean }>(
-  steps: Step[],
-): { done: number; of: number; next: Step | undefined } {
-  const counted = steps.filter((step) => !step.optional)
+export function progressOf<
+  Task extends { everyone: boolean; done: boolean; past: boolean; optional: boolean },
+>(tasks: Task[]): { done: number; of: number; next: Task | undefined } {
+  const counted = tasks.filter((task) => task.everyone && !task.optional)
   return {
-    done: counted.filter((step) => step.done).length,
+    done: counted.filter((task) => task.done).length,
     of: counted.length,
-    next: counted.find((step) => !step.done && !step.past),
+    next: counted.find((task) => !task.done && !task.past),
   }
 }
 
-/** What `shownStep` asks of a step, besides the person's own progress. */
-export const stepState = {
+/** What `shownTask` asks of a task, besides the person's own progress. */
+export const taskState = {
+  everyone: true,
+  done: true,
   isEvent: true,
   day: true,
   recordingUrl: true,
   connectsDiscord: true,
-} satisfies Prisma.StepSelect
+} satisfies Prisma.TaskSelect
 
 export type GroupPage = GroupSummary & {
-  /** Each with whether the person has marked it done. */
-  steps: ShownStep<Step & { progress: unknown[] }>[]
   canManage: boolean
   /** Rule 17: an admin who is no member of what is joined by application joins it at once. */
   canJoin: boolean
@@ -197,6 +196,12 @@ export async function countWaiting(groupIds: string[]): Promise<Map<string, numb
   return new Map(counts.map(({ groupId, _count }) => [groupId, _count]))
 }
 
+/** A project's events: its tasks for everyone that are one, for its next event's day. */
+const EVENTS = {
+  where: { everyone: true, isEvent: true },
+  select: { isEvent: true, day: true },
+} satisfies Prisma.Group$tasksArgs
+
 /** Every group the person may see, or those of one kind, by name: the public content. */
 export async function listGroups(person: Person, kind?: GroupKind): Promise<GroupSummary[]> {
   const groups = await prisma.group.findMany({
@@ -205,14 +210,14 @@ export async function listGroups(person: Person, kind?: GroupKind): Promise<Grou
     select: {
       ...publicFields,
       ...sizeAndOwnStatus(person),
-      steps: { where: { isEvent: true }, select: { isEvent: true, day: true } },
+      tasks: EVENTS,
     },
   })
   const today = hubToday()
-  return groups.map(({ _count, memberships, steps, ...group }) => ({
+  return groups.map(({ _count, memberships, tasks, ...group }) => ({
     ...group,
     nextEvent: nextEventOf(
-      steps.map((step) => ({ ...step, day: dayOfDate(step.day) })),
+      tasks.map((task) => ({ ...task, day: dayOfDate(task.day) })),
       today,
     ),
     memberCount: _count.memberships,
@@ -234,21 +239,22 @@ export async function getGroup(person: Person, slug: string): Promise<GroupPage 
       ...memberFields,
       ...sizeAndOwnStatus(person),
       ...MANAGED,
-      steps: { orderBy: stepOrder, include: { progress: ownProgress(person) } },
+      tasks: EVENTS,
     },
   })
   if (!group) return null
-  const { instructions, resources, discordChannelId, _count, memberships, steps, ...rest } = group
+  const { instructions, resources, discordChannelId, _count, memberships, tasks, ...rest } = group
   const { leadId, creatorId, team, managers, ...page } = rest
   const managed = { kind: page.kind, leadId, creatorId, team, managers }
   const membership = statusIn(page, memberships)
   const manages = canManage(person, managed)
   const today = hubToday()
-  const shown = steps.map((step) => shownStep(step, person, today))
   return {
     ...page,
-    nextEvent: nextEventOf(shown, today),
-    steps: shown,
+    nextEvent: nextEventOf(
+      tasks.map((task) => ({ ...task, day: dayOfDate(task.day) })),
+      today,
+    ),
     memberCount: _count.memberships,
     membership,
     canManage: manages,

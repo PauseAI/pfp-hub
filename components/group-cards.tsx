@@ -12,14 +12,13 @@ import { Icon } from './icon'
  * before, both a local group with its status beside it, "Forming" or "Established").
  */
 export const KIND: Record<GroupKind, string> = {
-  quest: 'Quest',
-  collab: 'Collab',
+  project: 'Project',
   ...TEAM_KINDS,
   vacancy: 'Vacancy',
 }
 
 /**
- * What marks a step that is an event (Spec 11): a calendar before its title, in red like what
+ * What marks a task that is an event (Spec 11): a calendar before its title, in red like what
  * leads somewhere, done or not.
  */
 export function EventMark() {
@@ -27,7 +26,7 @@ export function EventMark() {
 }
 
 /**
- * A quest's next event, on its card and in its page's head: when one can start. Nothing once
+ * A project's next event, on its card and in its page's head: when one can start. Nothing once
  * every event day has passed.
  */
 export function NextEvent({ group }: { group: { nextEvent: string | null } }) {

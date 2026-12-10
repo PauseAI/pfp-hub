@@ -23,7 +23,7 @@ import { requireInHub } from '@/lib/session'
 import { deleteRole, saveRole } from '../actions'
 
 // A team's role's form in Manage (rule 53; since 2026-11-29; the vault's item "create a role
-// feature within Teams in the hub", Spec 11), built as a collab's task's is, for whoever manages
+// feature within Teams in the hub", Spec 11), built as a project's task's is, for whoever manages
 // the team (a local community's members do not): its name; its text, where all else of it
 // stands, which a new role's starts with four headings to write below (`NEW_ROLE_TEXT`);
 // whether it shows as an open role even while somebody holds it, among the team's open roles (a

@@ -5,21 +5,17 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import {
   addRole,
-  addStep,
   addTask,
   getManaged,
-  moveStep,
   moveTask,
   removeGroup,
   removeRole,
-  removeStep,
   removeTask,
   setJoining,
   setLead,
   updateContent,
   updateRole,
   updateSettings,
-  updateStep,
   updateTask,
   type GroupPlace,
   type ManagedGroup,
@@ -48,9 +44,8 @@ import {
   managePath,
   roleFormPath,
   rolePath,
-  stepFormPath,
-  stepPath,
   taskFormPath,
+  taskPath,
 } from '@/lib/links'
 import {
   changed,
@@ -58,7 +53,6 @@ import {
   readContent,
   readRole,
   readSettings,
-  readStep,
   readTask,
 } from '@/lib/manage'
 import { readSought } from '@/lib/profile'
@@ -74,8 +68,8 @@ import { oneLine } from '@/lib/text'
 // changed is written (`changed`).
 //
 // Manage is one form, and every button in it saves what was typed before it does its own
-// part (moving a step or a task, opening a step's, a task's or a role's form, deciding an
-// application, ending the project): no button takes typed text away.
+// part (moving a task, opening a task's or a role's form, deciding an application, ending the
+// project): no button takes typed text away.
 
 /**
  * Saves Manage's form: the content (of a local community, for its member who does not manage
@@ -146,77 +140,26 @@ export async function saveManage(formData: FormData): Promise<void> {
   redirect(groupPath(group))
 }
 
-/** A step's line in the list, or "Add a step": on to that step's form, or a new one's. */
-export async function openStep(stepId: string, formData: FormData): Promise<void> {
-  const group = await save(formData)
-  redirect(stepFormPath(group, oneLine(stepId) || undefined))
-}
-
-async function move(
-  of: 'steps' | 'tasks',
-  id: string,
-  by: number,
-  formData: FormData,
-): Promise<never> {
+/**
+ * A task's arrow in the list of Manage (`by` -1 up, 1 down), or a drag that moved it (the
+ * vault's project ",get protest project template live on the hub", Spec 22).
+ */
+export async function moveTaskBy(taskId: string, by: number, formData: FormData): Promise<void> {
   const saved = await save(formData)
   const person = await requireInHub()
   // Sent by the browser, where a drag dropped it: whatever is no whole number moves nothing.
   const places = Number.isSafeInteger(by) ? by : 0
-  const group = await (of === 'steps' ? moveStep : moveTask)(person, oneLine(id), places)
+  const group = await moveTask(person, oneLine(taskId), places)
   revalidatePath('/', 'layout')
-  redirect(group ? `${managePath(saved)}#${of}` : '/')
-}
-
-/** A step's arrow in the list of Manage (`by` -1 up, 1 down), or a drag that moved it. */
-export async function moveStepBy(stepId: string, by: number, formData: FormData): Promise<void> {
-  await move('steps', stepId, by, formData)
+  redirect(group ? `${managePath(saved)}#tasks` : '/')
 }
 
 /**
- * And a task's (the vault's project ",get protest project template live on the hub", Spec 22).
+ * The list a new task goes to the end of, where the next one is added: the project's page where
+ * "Add a task" there opened its form (`from`), else Manage.
  */
-export async function moveTaskBy(taskId: string, by: number, formData: FormData): Promise<void> {
-  await move('tasks', taskId, by, formData)
-}
-
-/**
- * The list a new step or task goes to the end of, where the next one is added: the project's
- * page where "Add a step" or "Add a task" there opened its form (`from`), else Manage.
- */
-function listOf(group: ManagedGroup, fromPage: boolean, of: 'steps' | 'tasks'): string {
-  return `${fromPage ? groupPath(group) : managePath(group)}#${of}`
-}
-
-/**
- * Save, of a step's form. A new step goes to the end of the list, and back to it, where the
- * next one is added; a step that was changed is shown on its page. A step of Get started has
- * a button, and no other (Spec 14.2).
- */
-export async function saveStep(formData: FormData): Promise<void> {
-  const person = await requireInHub()
-  const group = await getManaged(person, { id: oneLine(formData.get('group')) })
-  if (!group) return sendBack(person, formData, [NO_LONGER])
-  const stepId = oneLine(formData.get('step'))
-  const fromPage = oneLine(formData.get('from')) === 'page'
-  const why: string[] = []
-  const step = readStep(formData, group.enrolls === 'everyone', why)
-  if (!step) return sendBack(person, formData, why)
-  const saved = stepId ? await updateStep(person, stepId, changed(step, formData)) : null
-  const added = !stepId && (await addStep(person, group.id, step))
-  if (!saved && !added) {
-    const gone = stepId && !group.steps.some(({ id }) => id === stepId)
-    return sendBack(person, formData, [gone ? 'This step has been removed.' : NO_LONGER])
-  }
-  revalidatePath('/', 'layout')
-  redirect(saved ? stepPath(saved, saved.number) : listOf(group, fromPage, 'steps'))
-}
-
-/** Remove, in a step's form. */
-export async function deleteStep(formData: FormData): Promise<void> {
-  const person = await requireInHub()
-  const group = await removeStep(person, oneLine(formData.get('step')))
-  revalidatePath('/', 'layout')
-  redirect(group ? `${managePath(group)}#steps` : '/')
+function listOf(group: ManagedGroup, fromPage: boolean): string {
+  return `${fromPage ? groupPath(group) : managePath(group)}#tasks`
 }
 
 /** A task's line in the list, or "Add a task": on to that task's form, or a new one's. */
@@ -227,7 +170,8 @@ export async function openTask(taskId: string, formData: FormData): Promise<void
 
 /**
  * Save, of a task's form (rule 45). A new task goes to the end of the list, and back to it,
- * where the next one is added; a task that was changed is shown on its page.
+ * where the next one is added; a task that was changed is shown on its page. Get started's
+ * tasks are for everyone and have a button, and no other (Spec 14.2).
  */
 export async function saveTask(formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -236,13 +180,13 @@ export async function saveTask(formData: FormData): Promise<void> {
   const taskId = oneLine(formData.get('task'))
   const fromPage = oneLine(formData.get('from')) === 'page'
   const why: string[] = []
-  const task = readTask(formData, why)
+  const task = readTask(formData, group.enrolls === 'everyone', why)
   if (!task) return sendBack(person, formData, why)
   const saved = taskId ? await updateTask(person, taskId, changed(task, formData)) : null
   const added = !taskId && (await addTask(person, group.id, task))
   if (!saved && !added) return sendBack(person, formData, [taskNotSaved(group, taskId)])
   revalidatePath('/', 'layout')
-  redirect(saved ? stepPath(saved, saved.number) : listOf(group, fromPage, 'tasks'))
+  redirect(saved ? taskPath(saved, saved.number) : listOf(group, fromPage))
 }
 
 /**

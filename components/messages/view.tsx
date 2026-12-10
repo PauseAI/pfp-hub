@@ -40,7 +40,7 @@ import {
   groupPath,
   MESSAGES_PATH,
   profilePath,
-  stepPath,
+  taskPath,
   threadPath,
   THREADS_PATH,
   withBack,
@@ -501,7 +501,7 @@ function placesOf(
   return {
     thread: (firstId) => threadPath(channel.id, firstId, from),
     task: (number) =>
-      back ? withBack(stepPath(channel, number), back) : stepPath(channel, number),
+      back ? withBack(taskPath(channel, number), back) : taskPath(channel, number),
   }
 }
 

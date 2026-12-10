@@ -19,7 +19,7 @@ type Held = {
 }
 
 /**
- * A list of Manage (a quest's steps, a collab's tasks): the `<li>`s of the one list in
+ * A list of Manage (a project's tasks): the `<li>`s of the one list in
  * `children`, in the order of `ids`, which a mouse drags to another place (the vault's item
  * "let managers reorder a hub project's steps by drag and drop"). The row it holds follows it,
  * the others make room, and where it is let go the form sends `move` with the row's id and the
