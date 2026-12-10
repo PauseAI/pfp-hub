@@ -741,24 +741,6 @@ describe('the forms of one’s own', () => {
     })
   })
 
-  it('a task for everyone’s report: gives back one that marks nothing done', async () => {
-    const project = await createGroup({ kind: 'project', slug: 'reports' })
-    const forEveryone = await prisma.task.create({
-      data: {
-        groupId: project.id,
-        position: 1,
-        title: 'Tell us',
-        everyone: true,
-        reportQuestion: 'How was it?',
-      },
-    })
-    // Not a member of the project: the task is not theirs to mark.
-    const sent = form({ task: forEveryone.id, report: 'It went well, and here is how.' })
-    const { kept } = await refused(projects.markDone, sent, volunteer, '/projects/reports/1')
-    expectGivenBack(kept, sent)
-    expect(kept.said).toEqual(['You can no longer mark this task done.'])
-  })
-
   it('a task’s result: gives back one where the task is no longer theirs', async () => {
     const sent = form({ task: task.id, result: 'https://example.com/the-design' })
     const { kept } = await refused(projects.markTaskDone, sent, member, '/projects/merch/1')

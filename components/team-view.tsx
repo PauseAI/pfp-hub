@@ -22,6 +22,7 @@ import { mapPath } from '@/lib/map'
 import { DiscordNotice } from './discord'
 import { HubFrame } from './hub-frame'
 import { Icon } from './icon'
+import { Events } from './events'
 import { DiscordBar, Leave, Pending } from './joining'
 import { Markdown } from './markdown'
 import { ProjectCard } from './project-card'
@@ -54,7 +55,9 @@ import {
 // and folded away for whoever is in it; for those the Discord channel, where its projects are
 // talked about too (where it has one from before: lib/kinds.ts, `carriesDiscord`), below it
 // in a local team, to whoever has connected Discord, the channel of everyone who organizes
-// locally (`LOCAL_ORGANIZING`), and the team's resources; its projects, all of them (a local
+// locally (`LOCAL_ORGANIZING`); its events, where it has any (rule 71; since 2026-12-10, as
+// Matilda asked: the vault's item "consider revamping projects so it's not project level quest
+// vs collab but task level", Spec 10), and the team's resources; its projects, all of them (a local
 // circle's own made from the templates admins picked when it was created among them: rule 67),
 // and for whoever is in the team "Create team project" below them (Spec 21.4); its open roles,
 // those nobody holds and those shown as open while somebody holds them, which name who does
@@ -70,7 +73,7 @@ import {
 // "Message" (Simon, 2026-12-09). At the foot, for a local circle's member its
 // application to become a local group (Spec 15), and Leave (rule 21). Whoever manages it gets
 // Manage beside the link back, with the number of applications that wait, and so does an
-// local circle's member, who edits its description and resources there (rule 39). What
+// local circle's member, who edits its description, resources and events there (rule 39). What
 // differs follows from the data (`TeamPage`): nothing here asks who the person is. No page
 // shows its invite link (rule 52; since 2026-11-29). With messaging (the vault's project
 // ",implement messaging in the hub", Spec 31.1; its prototype's screens 18 and 19): "Open
@@ -280,6 +283,7 @@ export function TeamView({
           back={groupPath(team)}
         />
       )}
+      <Events events={team.events} />
       {team.resources && (
         <Block title="Resources" testId="resources">
           <Markdown>{team.resources}</Markdown>

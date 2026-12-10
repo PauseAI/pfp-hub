@@ -57,7 +57,7 @@ import {
 } from './feedback'
 import { getProfile, listPeople, updateOwnProfile } from './profiles'
 import { setOwnDone } from './progress'
-import { getProject, listProjects } from './projects'
+import { getProject, listProjects, tickTaskStep } from './projects'
 import {
   addResource,
   addSection,
@@ -398,7 +398,7 @@ beforeEach(async () => {
   await forEveryone.createMany({
     data: [
       { groupId: stream.id, position: 2, title: 'Second step' },
-      { groupId: stream.id, position: 1, title: 'First step', minutes: 30, body: 'How to' },
+      { groupId: stream.id, position: 1, title: 'First step', body: 'How to' },
     ],
   })
   localGroup = await createGroup({
@@ -493,14 +493,8 @@ describe('rule 2: a person reads their own rows', () => {
 
     expect(await ownOf(member)).toMatchObject([
       { slug: 'iowa-city', access: 'member' },
-      {
-        slug: 'town-halls',
-        membership: 'member',
-        forEveryone: [
-          { title: 'First step', done: true },
-          { title: 'Second step', done: false },
-        ],
-      },
+      // Their first task for everyone that they have not done.
+      { slug: 'town-halls', membership: 'member', task: 'Second step' },
     ])
     expect((await getProject(member, 'town-halls'))?.tasks.map((step) => step.done)).toEqual([
       true,
@@ -524,51 +518,6 @@ describe('rule 2: a person reads their own rows', () => {
     expect(yours).toEqual([])
     // A local group is never over.
     expect(await ownOf(member)).toMatchObject([{ slug: 'iowa-city' }])
-  })
-
-  it('has a stream’s next event, to everyone, and which of its events have passed', async () => {
-    await forEveryone.createMany({
-      data: [
-        { groupId: stream.id, position: 3, title: 'Last week', isEvent: true, day: dayFrom(-7) },
-        { groupId: stream.id, position: 4, title: 'Next month', isEvent: true, day: dayFrom(30) },
-        { groupId: stream.id, position: 5, title: 'Next week', isEvent: true, day: dayFrom(7) },
-        // A day left on a task that is no event counts for nothing.
-        { groupId: stream.id, position: 6, title: 'No event', day: dayFrom(1) },
-      ],
-    })
-    for (const person of [stranger, applicant, member]) {
-      const town = (await listGroups(person)).find(({ slug }) => slug === 'town-halls')
-      expect(town?.nextEvent).toBe(dayOf(7))
-      expect((await getGroup(person, 'town-halls'))?.nextEvent).toBe(dayOf(7))
-      const page = await getProject(person, 'town-halls')
-      expect(page?.tasks.map(({ day, past }) => [day, past])).toEqual([
-        [null, false],
-        [null, false],
-        [dayOf(-7), true],
-        [dayOf(30), false],
-        [dayOf(7), false],
-        [dayOf(1), false],
-      ])
-    }
-    expect((await listProjects(member)).yours).toMatchObject([
-      {
-        slug: 'town-halls',
-        nextEvent: dayOf(7),
-        forEveryone: expect.arrayContaining([
-          expect.objectContaining({
-            id: expect.any(String),
-            title: 'Last week',
-            isEvent: true,
-            past: true,
-            done: false,
-          }),
-        ]),
-      },
-    ])
-    // Once every day has passed there is none; a local group has none.
-    await prisma.task.deleteMany({ where: { title: { in: ['Next month', 'Next week'] } } })
-    expect((await getGroup(stranger, 'town-halls'))?.nextEvent).toBeNull()
-    expect((await getGroup(member, 'iowa-city'))?.nextEvent).toBeNull()
   })
 
   it('keeps what a group keeps for its members from an applicant’s list', async () => {
@@ -972,9 +921,7 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
       slug: 'getting-started',
       resources: 'Resources for everyone',
     })
-    await forEveryone.create({
-      data: { groupId: group.id, position: 1, title: 'RSVP', isEvent: true },
-    })
+    await forEveryone.create({ data: { groupId: group.id, position: 1, title: 'RSVP' } })
 
     for (const person of [stranger, applicant, member, lead, admin]) {
       const page = await getGroup(person, 'getting-started')
@@ -985,10 +932,7 @@ describe('rule 7: everyone is in Getting started; anyone joins a stream without 
       expect(forEveryone).toMatchObject([{ slug: 'getting-started', membership: 'member' }])
     }
     expect(await ownOf(stranger)).toMatchObject([
-      {
-        slug: 'getting-started',
-        forEveryone: [{ title: 'RSVP', isEvent: true, done: false }],
-      },
+      { slug: 'getting-started', task: 'RSVP' },
     ])
     // Nobody joins it, and nobody applies to it.
     expect(await joinOpen(stranger, 'getting-started')).toBeNull()
@@ -1189,6 +1133,35 @@ describe('rule 8: a member marks their own progress on the tasks for everyone of
   it('has nothing for a task that does not exist, or one for people', async () => {
     expect(await setOwnDone(member, 'no-such-step', true)).toBeNull()
   })
+
+  // Since 2026-12-10 (round 2 of the vault's item "consider revamping projects so it's not
+  // project level quest vs collab but task level", Spec 9).
+  it('ticks the steps of a task for everyone for the member alone, and marks nothing done', async () => {
+    const [first] = (await getProject(member, 'town-halls'))!.tasks
+    await updateTask(lead, first.id, { steps: 'Read\nCall' })
+    const [read] = (await getProject(member, 'town-halls'))!.tasks[0].steps
+    expect(await tickTaskStep(member, read.id, true)).toMatchObject({
+      slug: 'town-halls',
+      number: 1,
+    })
+    await tickTaskStep(member, read.id, true)
+    expect(await prisma.taskStepTick.findMany()).toMatchObject([
+      { userId: member.id, stepId: read.id },
+    ])
+    const ticked = async (person: Person) =>
+      (await getProject(person, 'town-halls'))!.tasks[0].steps.map(({ done }) => done)
+    expect(await ticked(member)).toEqual([true, false])
+    expect(await ticked(lead)).toEqual([false, false])
+    // Nobody else ticks it: not who leads it, not an admin, nobody outside it.
+    for (const person of [applicant, rejected, stranger, lead, otherLead, admin]) {
+      expect(await tickTaskStep(person, read.id, true)).toBeNull()
+    }
+    expect(await prisma.taskStepTick.count()).toBe(1)
+    expect(await prisma.taskProgress.count()).toBe(0)
+    expect(await prisma.taskStep.count({ where: { done: true } })).toBe(0)
+    expect(await tickTaskStep(member, read.id, false)).not.toBeNull()
+    expect(await prisma.taskStepTick.count()).toBe(0)
+  })
 })
 
 describe('rule 9: a person changes their own profile, and of it only what is theirs to change', () => {
@@ -1252,14 +1225,7 @@ describe('rule 9: a person changes their own profile, and of it only what is the
   })
 })
 
-const aStep = {
-  title: 'A new step',
-  everyone: true,
-  minutes: 5,
-  body: 'How to',
-  actionUrl: null,
-  isEvent: false,
-}
+const aStep = { title: 'A new step', everyone: true, body: 'How to' }
 const taskTitles = async (slug: string) =>
   (await getProject(admin, slug))!.tasks.map((step) => step.title)
 
@@ -1270,7 +1236,7 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
       kind: 'project',
       name: 'Town halls',
       instructions: 'Instructions for members',
-      tasks: [{ title: 'First step', minutes: 30, body: 'How to' }, { title: 'Second step' }],
+      tasks: [{ title: 'First step', body: 'How to' }, { title: 'Second step' }],
     })
     expect(await getManaged(admin, { id: stream.id })).toMatchObject({
       slug: 'town-halls',
@@ -1311,36 +1277,27 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
     })
   })
 
-  it('lets them give an event its day, and keeps who has RSVPed when the day changes', async () => {
+  it('lets them give a task for everyone its due date and steps, and keeps who did it', async () => {
     const [first] = (await getProject(member, 'town-halls'))!.tasks
     await setOwnDone(member, first.id, true)
-    for (const day of [dayOf(7), dayOf(14)]) {
-      await updateTask(lead, first.id, { isEvent: true, day })
-      expect((await getProject(member, 'town-halls'))!.tasks[0]).toMatchObject({
-        title: 'First step',
-        isEvent: true,
-        day,
-        done: true,
-      })
-    }
-    // A form opened before tasks for everyone had days sends none, and the day stays.
+    await updateTask(lead, first.id, { due: dayOf(7), steps: 'Read\nCall' })
+    expect((await getProject(member, 'town-halls'))!.tasks[0]).toMatchObject({
+      title: 'First step',
+      due: dayOf(7),
+      done: true,
+      steps: [
+        { title: 'Read', done: false },
+        { title: 'Call', done: false },
+      ],
+    })
+    // A form that sends neither leaves both.
     await updateTask(lead, first.id, { title: 'The first step' })
     expect((await getManaged(lead, { id: stream.id }))!.tasks[0]).toMatchObject({
       title: 'The first step',
-      day: dayOf(14),
-      past: false,
+      due: dayOf(7),
+      steps: 'Read\nCall',
     })
-    await updateTask(stranger, first.id, { day: null })
-    expect((await getGroup(member, 'town-halls'))!.nextEvent).toBe(dayOf(14))
-
-    // A new task with its day; the same Save sent twice adds it once.
-    const call = { ...aStep, title: 'RSVP for the call', isEvent: true, day: dayOf(3) }
-    await addTask(lead, stream.id, call)
-    await addTask(lead, stream.id, call)
-    expect((await getProject(member, 'town-halls'))!.tasks.slice(2)).toMatchObject([
-      { title: 'RSVP for the call', day: dayOf(3) },
-    ])
-    expect((await getGroup(member, 'town-halls'))!.nextEvent).toBe(dayOf(3))
+    expect(await updateTask(stranger, first.id, { due: null })).toBeNull()
   })
 
   it('lets them add, change, move and remove the tasks for everyone, and keeps the members’ progress', async () => {
@@ -1351,19 +1308,11 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
     expect(await taskTitles('town-halls')).toEqual(['First step', 'Second step', 'A new step'])
 
     expect(
-      await updateTask(admin, second.id, {
-        title: 'The second step',
-        minutes: null,
-        body: '',
-        actionUrl: 'https://example.org/',
-        isEvent: true,
-      }),
+      await updateTask(admin, second.id, { title: 'The second step', body: '' }),
     ).toEqual({ kind: 'project', slug: 'town-halls', template: false, number: 2 })
     expect((await getProject(member, 'town-halls'))!.tasks[1]).toMatchObject({
       title: 'The second step',
-      minutes: null,
-      actionUrl: 'https://example.org/',
-      isEvent: true,
+      body: '',
       done: true,
     })
 
@@ -1458,10 +1407,10 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
       updatedAt: expect.any(Date),
     })
     const [first] = (await getProject(lead, 'town-halls'))!.tasks
-    await updateTask(lead, first.id, { minutes: 45 })
+    await updateTask(lead, first.id, { due: dayOf(5) })
     expect((await getProject(lead, 'town-halls'))!.tasks[0]).toMatchObject({
       title: 'First step',
-      minutes: 45,
+      due: dayOf(5),
       body: 'How to',
     })
   })
@@ -1501,9 +1450,9 @@ describe('rule 10: the lead of a group and admins change what its pages show', (
     const vacancy = await addGroup(admin, VACANCY, { name: 'Media outreach' })
 
     expect(await addTask(admin, open!.id, aStep)).toBe(true)
-    expect(await addTask(admin, start.id, { ...aStep, isEvent: true })).toBe(true)
+    expect(await addTask(admin, start.id, aStep)).toBe(true)
     expect((await getProject(stranger, 'getting-started'))!.tasks).toMatchObject([
-      { title: 'A new step', isEvent: true },
+      { title: 'A new step', everyone: true },
     ])
     expect(await addTask(admin, localGroup.id, aStep)).toBe(false)
     expect(await addTask(admin, vacancy!.id, aStep)).toBe(false)

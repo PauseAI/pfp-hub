@@ -30,6 +30,7 @@ import {
   listLinks,
 } from './direct-links'
 import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
+import { addEvent, removeEvent, updateEvent } from './events'
 import {
   countOpenFeedback,
   feedbackToReply,
@@ -62,7 +63,6 @@ import {
   addRole,
   addTask,
   getManaged,
-  listReports,
   moveTask,
   removeGroup,
   removeRole,
@@ -281,8 +281,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     getMap: (person) => getMap(person, { kind: 'us' }),
     // Our next online event, the line below the title of Projects: the fixture's workshop.
     nextOnlineEvent: (person) => nextOnlineEvent(person),
-    // The task for everyone asks for a report: with one, as a member would send it.
-    setOwnDone: (person) => setOwnDone(person, forEveryoneId, true, 'My report'),
+    setOwnDone: (person) => setOwnDone(person, forEveryoneId, true),
     listFeedback: (person) => listFeedback(person),
     countOpenFeedback: (person) => countOpenFeedback(person),
     // The applicant's feedback, which has no messaging: answered by email.
@@ -494,7 +493,19 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     updateTask: (person) => updateTask(person, taskId, { title: 'Mine', people: [person.id] }),
     removeTask: (person) => removeTask(person, taskId),
     moveTask: (person) => moveTask(person, ownTaskId, -1),
-    listReports: (person) => listReports(person, open.id),
+    // An event of their own project (rule 71).
+    addEvent: async (person) => {
+      const theirs = await prisma.group.findUniqueOrThrow({ where: { slug: 'theirs' } })
+      return addEvent(person, theirs.id, { title: 'Mine', day: null, time: '', link: null })
+    },
+    updateEvent: async (person) => {
+      const event = await prisma.event.findFirstOrThrow()
+      return updateEvent(person, event.id, { title: 'Mine' })
+    },
+    removeEvent: async (person) => {
+      const event = await prisma.event.findFirstOrThrow()
+      return removeEvent(person, event.id)
+    },
     reopenProject: (person) => reopenProject(person, 'theirs-ended'),
     listEnrolling: (person) => listEnrolling(person),
     // The template, which shows to everyone: as an admin they would pick it for new local circles.
@@ -734,14 +745,11 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
         creatorId: outsider.id,
       })
       await createMembership(outsider.id, community.id, 'member')
-      // What Manage and the admins' list act on: a trial team member of the group they lead, a
-      // task for everyone that asks for a report, a project of theirs that has ended, a request to list
-      // their project that waits, and their community's application, declined.
+      // What Manage and the admins' list act on: a trial team member of the group they lead, an
+      // event of their project, a project of theirs that has ended, a request to list their
+      // project that waits, and their community's application, declined.
       await prisma.membership.updateMany({ where: { userId: member.id }, data: { trial: true } })
-      await prisma.task.update({
-        where: { id: forEveryoneId },
-        data: { reportQuestion: 'How was it?' },
-      })
+      await prisma.event.create({ data: { groupId: theirs.id, title: 'Weekly call' } })
       await createGroup({
         kind: 'project',
         listed: false,

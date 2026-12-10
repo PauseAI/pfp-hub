@@ -132,9 +132,8 @@ describe('history', () => {
         applicationAnswers: answers,
       },
     })
-    await prisma.taskProgress.create({
-      data: { userId: person.id, taskId: forEveryone.id, report: WORDS },
-    })
+    await prisma.taskProgress.create({ data: { userId: person.id, taskId: forEveryone.id } })
+    await prisma.event.create({ data: { groupId: group.id, title: WORDS, time: WORDS } })
     await prisma.request.create({ data: { kind: 'local_group', groupId: group.id, text: WORDS } })
     await prisma.feedback.create({ data: { userId: person.id, text: WORDS, page: '/projects' } })
     await prisma.directLink.create({
@@ -162,7 +161,8 @@ describe('history', () => {
       application_text: WORDS,
       application_answers: answers,
     })
-    expect((await historyOf('task_progress'))[0].after).toMatchObject({ report: WORDS })
+    expect((await historyOf('task_progress'))[0].after).toMatchObject({ user_id: person.id })
+    expect((await historyOf('events'))[0].after).toMatchObject({ title: WORDS, time: WORDS })
     expect((await historyOf('requests'))[0].after).toMatchObject({ text: WORDS })
     expect((await historyOf('feedback'))[0].after).toMatchObject({ text: WORDS })
     const [link] = await historyOf('direct_links')

@@ -11,6 +11,7 @@ import {
   NEW_ROLE_TEXT,
   projectSettingsOf,
   readContent,
+  readEvent,
   readKind,
   readNewSettings,
   readResult,
@@ -187,11 +188,8 @@ describe('readContent', () => {
     const once = readContent(LOCAL_GROUP, form(typed))!
     expect(readContent(LOCAL_GROUP, form(once as Record<string, string>))).toEqual(once)
 
-    // A link is kept as typed: written out for a browser it would be longer than a link may be.
-    const actionUrl = `https://lu.ma/pfp?text=${'a b é '.repeat(70)}`
-    const task = readTask(form({ title: 'Tweet it', minutes: '05', actionUrl }), true)!
-    expect(task.actionUrl).toBe(actionUrl.trim())
-    const again = { title: task.title, minutes: String(task.minutes), actionUrl: task.actionUrl! }
+    const task = readTask(form({ title: ' Tweet  it', steps: 'One\n\nTwo', due: '2026-12-03' }), true)!
+    const again = { title: task.title, steps: task.steps!, due: task.due! }
     expect(readTask(form(again), true)).toEqual(task)
   })
 
@@ -213,181 +211,102 @@ describe('readContent', () => {
 })
 
 describe('readTask of a task for everyone (until 2026-12-10 a quest’s step)', () => {
-  // What a task for everyone holds when its form says nothing else.
-  const plain = {
-    everyone: true,
-    several: false,
-    minutes: null,
-    body: '',
-    actionUrl: null,
-    actionLabel: '',
-    connectsDiscord: false,
-    isEvent: false,
-    day: null,
-    recordingUrl: null,
-    reportQuestion: '',
-  }
-  // Of Get started, whose tasks are all for everyone and have a button (Spec 14.2), and of any
-  // other project, whose form says so under "Who does it".
+  // Of Get started, whose tasks are all for everyone (Spec 14.2), and of any other project,
+  // whose form says so under "Who does it".
   const GET_STARTED = true
   const OTHER = false
-  const forEveryone = (sent: FormData, buttons: boolean) => {
-    if (!buttons) sent.set('who', 'everyone')
-    return readTask(sent, buttons)
+  const forEveryone = (sent: FormData, fixed: boolean) => {
+    if (!fixed) sent.set('who', 'everyone')
+    return readTask(sent, fixed)
   }
+  const plain = { body: '', everyone: true, several: false }
 
-  it('reads a task of Get started: its title, minutes, how-to, its button and whether it is an event', () => {
+  // Since 2026-12-10 (round 2 of the vault's item "consider revamping projects so it's not
+  // project level quest vs collab but task level", Spec 7 to 9): the form of any task.
+  it('reads its title, how-to, steps and due date, and no longer minutes or a button', () => {
     expect(
       forEveryone(
         form({
           title: ' Message your  representatives ',
-          minutes: '2',
           body: '1. Open the tool.\r\n2. Send.',
-          actionUrl: 'https://act.controlai.org',
-          actionLabel: ' Open the  tool ',
-          // What a task's form does not hold.
+          steps: 'Open\n\nSend',
+          due: '2026-12-03',
+          // What a task's form does not hold, or no longer.
           resources: '- [The handout](https://example.org/handout)',
+          minutes: '2',
+          actionUrl: 'https://act.controlai.org',
+          reportQuestion: 'How was it?',
         }),
         GET_STARTED,
       ),
     ).toEqual({
       ...plain,
       title: 'Message your representatives',
-      minutes: 2,
       body: '1. Open the tool.\n2. Send.',
-      actionUrl: 'https://act.controlai.org',
-      actionLabel: 'Open the tool',
+      steps: 'Open\nSend',
+      due: '2026-12-03',
     })
-    expect(forEveryone(form({ title: 'Report back' }), GET_STARTED)).toEqual({
+    expect(forEveryone(form({ title: 'Report back' }), OTHER)).toEqual({
       ...plain,
       title: 'Report back',
     })
-    // The box, ticked.
-    expect(forEveryone(form({ title: 'RSVP for the call', isEvent: 'on' }), OTHER)).toMatchObject({
-      isEvent: true,
+    expect(forEveryone(form({ title: 'Report back', due: '' }), OTHER)).toMatchObject({
+      due: null,
     })
   })
 
-  it('reads of any other task no button but an event’s link, its RSVP (Spec 14.2)', () => {
-    const button = {
-      actionUrl: 'https://act.controlai.org',
-      actionLabel: 'Open the tool',
-      connectsDiscord: 'on',
-    }
-    expect(
-      forEveryone(form({ title: 'Message them', body: 'Send it.', ...button }), OTHER),
-    ).toEqual({
-      ...plain,
-      title: 'Message them',
-      body: 'Send it.',
-    })
-    const call = { title: 'Join the call', isEvent: 'on', day: '2026-11-23' }
-    expect(
-      forEveryone(form({ ...call, ...button, actionUrl: 'https://lu.ma/pfp-call' }), OTHER),
-    ).toMatchObject({
-      actionUrl: 'https://lu.ma/pfp-call',
-      actionLabel: '',
-      connectsDiscord: false,
-    })
-    // An event's link, too, is a link that is one.
-    expect(forEveryone(form({ ...call, actionUrl: 'lu.ma/pfp-call' }), OTHER)).toBeNull()
-  })
-
-  it('reads an event’s day and its recording, and keeps neither for a task that is no event', () => {
-    const call = { title: 'RSVP for the call', isEvent: 'on' }
-    const recordingUrl = 'https://example.org/recording'
-    expect(forEveryone(form({ ...call, day: '2026-11-23' }), OTHER)).toMatchObject({
-      day: '2026-11-23',
-    })
-    expect(forEveryone(form({ ...call, day: '' }), OTHER)).toMatchObject({
-      day: null,
-      recordingUrl: null,
-    })
-    expect(forEveryone(form(call), OTHER)).toMatchObject({ day: null })
-    // A workshop: an event with its recording's link (Spec 14.2).
-    expect(forEveryone(form({ ...call, day: '2026-11-23', recordingUrl }), OTHER)).toMatchObject({
-      day: '2026-11-23',
-      recordingUrl,
-    })
-    expect(
-      forEveryone(form({ title: 'Report back', day: '2026-11-23', recordingUrl }), OTHER),
-    ).toMatchObject({ isEvent: false, day: null, recordingUrl: null })
-    for (const day of ['2026-02-30', 'Nov 23', '2026-11-23T20:00']) {
-      expect(forEveryone(form({ ...call, day }), OTHER)).toBeNull()
-    }
-    expect(forEveryone(form({ ...call, recordingUrl: 'example.org/recording' }), OTHER)).toBeNull()
-  })
-
-  it('reads a button that leads to a page of the hub, and one that connects Discord in a link’s place', () => {
-    expect(
-      forEveryone(form({ title: 'Find a team', actionUrl: '/teams' }), GET_STARTED),
-    ).toMatchObject({ actionUrl: '/teams' })
-    for (const actionUrl of ['//example.org', '/teams/../x', '/a b']) {
-      expect(forEveryone(form({ title: 'Find a team', actionUrl }), GET_STARTED)).toBeNull()
-    }
-    expect(
-      forEveryone(
-        form({
-          title: 'Join our Discord',
-          connectsDiscord: 'on',
-          actionUrl: 'https://example.org',
-          actionLabel: 'Open',
-        }),
-        GET_STARTED,
-      ),
-    ).toMatchObject({ connectsDiscord: true, actionUrl: null, actionLabel: '' })
-  })
-
-  it('reads the question of a task that asks for a report', () => {
-    expect(
-      forEveryone(form({ title: 'Report back', reportQuestion: ' Who did you  meet? ' }), OTHER),
-    ).toMatchObject({ reportQuestion: 'Who did you meet?' })
-    const long = 'q'.repeat(1_000)
-    expect(forEveryone(form({ title: 'Report back', reportQuestion: long }), OTHER)).toMatchObject({
-      reportQuestion: long,
-    })
-  })
-
-  it('wants a title, whole minutes and a link that is one', () => {
+  it('wants a title and a due date that is a day, and takes every text as long as it is', () => {
     expect(forEveryone(form({ title: ' ' }), OTHER)).toBeNull()
-    for (const minutes of ['0', '-5', '1.5', 'ten', '5 min', '100000', '10001', 'Infinity']) {
-      expect(forEveryone(form({ title: 'Report back', minutes }), OTHER)).toBeNull()
+    for (const due of ['2026-02-30', 'Nov 23', '2026-11-23T20:00']) {
+      expect(forEveryone(form({ title: 'Report back', due }), OTHER)).toBeNull()
     }
-    // What a number field may send for a whole number.
-    for (const [minutes, read] of [
-      ['10000', 10000],
-      ['05', 5],
-      ['5.0', 5],
-      ['1e3', 1000],
-    ] as const) {
-      expect(forEveryone(form({ title: 'Report back', minutes }), OTHER)).toMatchObject({
-        minutes: read,
-      })
-    }
-    for (const actionUrl of ['act.controlai.org', 'javascript:alert(1)', 'mailto:a@example.org']) {
-      expect(forEveryone(form({ title: 'Report back', actionUrl }), GET_STARTED)).toBeNull()
-    }
-    // Its texts as long as they are (since 2026-11-29).
+    // Since 2026-11-29.
     const title = 't'.repeat(1_000)
     const body = 'b'.repeat(100_000)
-    const actionLabel = 'l'.repeat(300)
-    expect(forEveryone(form({ title, body, actionLabel }), GET_STARTED)).toMatchObject({
-      title,
-      body,
-      actionLabel,
-    })
+    expect(forEveryone(form({ title, body }), GET_STARTED)).toMatchObject({ title, body })
   })
 
-  it('reads nothing of whose it is, its steps, its due date, whether it is done or its result', () => {
-    const sent = form({
-      title: 'Report back',
-      person: 'laura',
-      steps: 'One\nTwo',
-      due: '2026-12-03',
-      done: 'on',
-      result: 'Here',
-    })
+  it('reads nothing of whose it is, whether it is done or its result', () => {
+    const sent = form({ title: 'Report back', person: 'laura', done: 'on', result: 'Here' })
     expect(forEveryone(sent, OTHER)).toEqual({ ...plain, title: 'Report back' })
+  })
+})
+
+describe('readEvent (rule 71; since 2026-12-10)', () => {
+  const today = '2026-12-10'
+
+  it('reads an event: its title, and its day, time and link where it has them', () => {
+    const weekly = form({ title: ' Weekly  call ', day: '', time: ' Tuesdays, 8 pm ET ', link: '' })
+    expect(readEvent(weekly, [], today)).toEqual({
+      title: 'Weekly call',
+      day: null,
+      time: 'Tuesdays, 8 pm ET',
+      link: null,
+    })
+    const evening = form({ title: 'Movie night', day: today, link: 'https://lu.ma/pfp' })
+    expect(readEvent(evening, [], today)).toEqual({
+      title: 'Movie night',
+      day: today,
+      time: '',
+      link: 'https://lu.ma/pfp',
+    })
+    // A link is kept as typed: written out for a browser it would be longer than a link may be.
+    const link = `https://lu.ma/pfp?text=${'a b é '.repeat(70)}`
+    expect(readEvent(form({ title: 'Call', link }), [], today)?.link).toBe(link.trim())
+  })
+
+  it('wants a title, a day that has not passed and a link of the web, and says why not', () => {
+    const why: string[] = []
+    const sent = form({ title: ' ', day: '2026-12-09', link: 'javascript:alert(1)' })
+    expect(readEvent(sent, why, today)).toBeNull()
+    expect(why).toEqual([
+      'The title is empty.',
+      'The day has passed.',
+      'The link starts with https://.',
+    ])
+    for (const day of ['2026-02-30', 'Dec 17']) {
+      expect(readEvent(form({ title: 'Call', day }), [], today)).toBeNull()
+    }
   })
 })
 
@@ -565,9 +484,6 @@ describe('readTask of a task for people', () => {
       body: 'A library.\r\n\r\n- [Rooms](https://example.org/rooms)',
       done: 'on',
       result: '\r\nIn the plan:\r\nhttps://example.org/plan\r\n\r\n',
-      // What only a task for everyone has.
-      minutes: '5',
-      reportQuestion: 'How was it?',
     })
     // "Claimed by": a box for each member, of which those ticked are sent, read sorted.
     for (const id of ['priya', 'laura', 'priya']) sent.append('person', id)

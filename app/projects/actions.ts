@@ -34,7 +34,7 @@ import {
 import { readResult } from '@/lib/manage'
 import { readProject, readTemplate } from '@/lib/projects'
 import { requireInHub } from '@/lib/session'
-import { lines, oneLine } from '@/lib/text'
+import { oneLine } from '@/lib/text'
 
 // What a volunteer does in a project or a team from its page (the project ",create hub v2",
 // Spec 12, 14; P 15, 17): join, apply, leave and withdraw; a project's tasks, a task for
