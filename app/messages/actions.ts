@@ -3,6 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
+import { dropStored } from '@/data/files'
 import {
   deleteMessage,
   editMessage,
@@ -12,6 +14,7 @@ import {
   sendMessage,
   setEmailSetting,
 } from '@/data/messages'
+import { FILE_ID, FILES_PER_MESSAGE } from '@/lib/files'
 import { channelPath, dmPath, pageAfterSignIn, threadPath } from '@/lib/links'
 import { readFrequency, readKey, readMessage, readOf } from '@/lib/messages'
 import { requireInHub } from '@/lib/session'
@@ -40,10 +43,11 @@ async function goBack(formData: FormData): Promise<void> {
 /**
  * What the box says after Send: nothing, or why its message was not sent, with the text, which
  * stays in the box: `ended`, its project has ended meanwhile; `gone`, the person may no longer
- * write there; `minute`, `day`, `dms` and `long`, a limit of M 14.
+ * write there; `minute`, `day`, `dms` and `long`, a limit of M 14; `files`, a file it sends
+ * is not there any more (rule 70).
  */
 export type SendState = {
-  refused: 'ended' | 'gone' | 'minute' | 'day' | 'dms' | 'long'
+  refused: 'ended' | 'gone' | 'minute' | 'day' | 'dms' | 'long' | 'files'
   text: string
 } | null
 
@@ -55,8 +59,10 @@ export type SendState = {
  * box's suggestions put in (`mention`, each by id: M 9); or by rule 57 into a DM (`dm`, the
  * other person's id), with the card its address named (`about`, a team's or project's id, or
  * `feedback`: M 10). Under the id its box made (`key`; M 14); data/messages.ts tells whoever
- * has it on a page. An empty box sends nothing. Without scripts the page comes back: the
- * conversation's, or the one the form names (`back`).
+ * has it on a page. With it go the files the box uploaded (`file`, each by its id, up to
+ * `FILES_PER_MESSAGE`: rule 70), which a message may hold without a text. An empty box sends
+ * nothing. Without scripts the page comes back: the conversation's, or the one the form names
+ * (`back`).
  */
 export async function send(_: SendState, formData: FormData): Promise<SendState> {
   const person = await requireInHub()
@@ -64,18 +70,31 @@ export async function send(_: SendState, formData: FormData): Promise<SendState>
   const channel = oneLine(formData.get('channel'))
   const thread = oneLine(formData.get('thread')) || null
   const text = readMessage(formData.get('text'))
-  if (text) {
+  const files = formData
+    .getAll('file')
+    .map(oneLine)
+    .filter((id) => FILE_ID.test(id))
+    .slice(0, FILES_PER_MESSAGE)
+  if (text || files.length > 0) {
     const key = readKey(formData.get('key'))
     const sent = dm
-      ? await sendDm(person, dm, text, key, {
-          group: oneLine(formData.get('about')) || null,
-          feedback: oneLine(formData.get('feedback')) || null,
-        })
+      ? await sendDm(
+          person,
+          dm,
+          text,
+          key,
+          {
+            group: oneLine(formData.get('about')) || null,
+            feedback: oneLine(formData.get('feedback')) || null,
+          },
+          files,
+        )
       : await sendMessage(person, channel, text, key, {
           thread,
           also: formData.get('also') === 'on',
           task: oneLine(formData.get('task')) || null,
           mentions: formData.getAll('mention').map(oneLine).filter(Boolean),
+          files,
         })
     if (sent !== 'sent') return { refused: sent ?? 'gone', text }
     revalidatePath('/', 'layout')
@@ -125,11 +144,14 @@ export async function edit(_: EditState, formData: FormData): Promise<EditState>
 
 /**
  * Delete, of a message's menu: the message `message` goes, the person's own (rule 58; M 2.5,
- * 4.3).
+ * 4.3), and its files with it, whose bytes the store deletes after the response (rule 70).
  */
 export async function remove(formData: FormData): Promise<void> {
   const person = await requireInHub()
-  if (await deleteMessage(person, oneLine(formData.get('message')))) revalidatePath('/', 'layout')
+  if (await deleteMessage(person, oneLine(formData.get('message')))) {
+    after(() => dropStored().catch((error: unknown) => console.error('[files] dropping', error)))
+    revalidatePath('/', 'layout')
+  }
   await goBack(formData)
 }
 

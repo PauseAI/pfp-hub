@@ -544,6 +544,16 @@ import type { Person } from './people'
  *     rule 64). Never the reader themself; nobody else reads it there, whom the map shows who
  *     lives near a place (54); nobody of a national team, nor of a team without a place.
  *
+ * Files in messages (data/files.ts; since 2026-12-10, Simon's go in the vault's item "let people
+ * send files in the hub's messages"), tested in files.test.ts:
+ *
+ * 70. Whoever has messaging (55) uploads a file to send with a message where files are on: 25 MB
+ *     at most, no program or script, up to 250 MB and 100 files in 24 hours, admins without a
+ *     limit. Until it is sent, only they open it; they send it, with a message or alone as one,
+ *     where they write (56, 57), and only a file of their own that is not sent yet. Then whoever
+ *     reads its message opens it, as they read it at that moment (56, 57), and nobody else; it
+ *     goes with its message, and one not sent goes a day after its upload.
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).

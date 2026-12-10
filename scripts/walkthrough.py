@@ -71,7 +71,8 @@ Threads, a thread beside its channel or as a screen of its own, read, a reply al
 Threads shows by itself, Reply on a message, a message linked to a task, which begins its thread or answers it, and the
 same without scripts (`projects` checks the hub's own lines of the project it creates); and `announcements`: one
 posted as a bar until a day, marked done from its page, its typo fixed, which keeps the mark, and taken down, and a
-draft, posted, then taken down from the list. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
+draft, posted, then taken down from the list; and, last, `files`: a photo and a flyer sent in a channel, a flyer alone in
+a DM, who opens them and who does not. Fails (exit 1) on any of these. Needs Python Playwright with Chromium.
 Then scripts/color_balance.py [out_dir] measures red and blue per screenful; look at the screenshots too. The hub follows
 the device's light or dark mode until someone presses its switch: run it once with --dark as well.
 """
@@ -2368,6 +2369,102 @@ def at_its_end(walk):
     expect(last).to_be_in_viewport()
 
 
+FLYER = {
+    "name": "Flyer.pdf",
+    "mimeType": "application/pdf",
+    "buffer": b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n",
+}
+
+
+def files(browser, width, options, shots, errors, emails):
+    """Files in messages (rule 70; the vault's item "let people send files in the hub's messages"), on the seed as the
+    parts before left it: in Movie night Laura attaches a photo, a flyer and a program, which the box refuses, and sends
+    the two with a line: the photo shows, drawn anew, and the flyer is a card. Then the flyer alone in her DM with
+    Hannah, which her list says by its name. Hannah sees the photo and downloads the flyer; Walt, in neither, opens
+    neither, and has the seed's photo of his sign in his group's channel. Without scripts nothing is attached."""
+    photo = Path("public/photos/dc-crowd-narrow.jpg").read_bytes()
+    laura = Walk(browser, width, options, shots, errors)
+    laura.sign_in(emails["active"])
+    laura.goto(CHANNELS["movie-night"])
+    laura.tid("composer-plus").locator("summary").click()
+    expect(laura.tid("attach-file")).to_have_text("Attach a file")
+    laura.shot("active-messages-attach-menu")
+    with laura.page.expect_file_chooser() as chooser:
+        laura.tid("attach-file").click()
+    chooser.value.set_files(
+        [
+            {"name": "Crowd at the Capitol.jpg", "mimeType": "image/jpeg", "buffer": photo},
+            FLYER,
+            {"name": "setup.exe", "mimeType": "application/x-msdownload", "buffer": b"MZ"},
+        ]
+    )
+    expect(laura.tid("attach-notice")).to_have_text("Not attached: setup.exe is a program or a script.")
+    uploaded = laura.page.locator("[data-testid=attachment][data-uploaded=true]")
+    expect(uploaded).to_have_count(2)
+    expect(uploaded.nth(0)).to_contain_text("Crowd at the Capitol.jpg")
+    expect(uploaded.nth(1)).to_contain_text("Flyer.pdf")
+    laura.shot("active-messages-attached")
+    laura.tid("composer-text").fill("Photos from DC for the poster, and the flyer")
+    laura.tid("send").click()
+    sent = laura.tid("message").filter(has_text="Photos from DC for the poster")
+    picture = sent.get_by_test_id("message-picture")
+    expect(picture.locator("img")).to_have_attribute("alt", "Crowd at the Capitol.jpg")
+    expect(sent.get_by_test_id("message-file")).to_contain_text("Flyer.pdf")
+    expect(laura.tid("attachment")).to_have_count(0)
+    expect(picture.locator("img")).to_have_js_property("complete", True)
+    assert picture.locator("img").evaluate("img => img.naturalWidth") == 900, "the photo is not shown whole"
+    links = [picture.get_attribute("href"), sent.get_by_test_id("message-file").get_attribute("href")]
+    served = laura.context.request.get(URL + links[0])
+    assert served.status == 200 and served.headers["content-type"] == "image/jpeg", "the photo is not served"
+    assert served.headers["content-security-policy"] == "default-src 'none'; sandbox", "a file runs in the hub"
+    assert served.body()[:2] == b"\xff\xd8" and served.body() != photo, "the photo was not drawn anew"
+    laura.shot("active-messages-files")
+
+    # A message of a file alone, which a list says by its name.
+    laura.goto(DMS["hannah"])
+    laura.tid("attach-input").set_input_files([FLYER])
+    expect(laura.page.locator("[data-testid=attachment][data-uploaded=true]")).to_have_count(1)
+    laura.tid("send").click()
+    alone = laura.tid("message").last.get_by_test_id("message-file")
+    expect(alone).to_contain_text("Flyer.pdf")
+    links.append(alone.get_attribute("href"))
+    laura.goto("/messages")
+    expect(laura.tid("row").filter(has_text="Hannah Brandt").get_by_test_id("row-line")).to_have_text(
+        "You: 📎 Flyer.pdf"
+    )
+    laura.close()
+
+    hannah = Walk(browser, width, options, shots, errors)
+    hannah.sign_in(emails["month-end"])
+    hannah.goto(CHANNELS["movie-night"])
+    sent = hannah.tid("message").filter(has_text="Photos from DC for the poster")
+    expect(sent.get_by_test_id("message-picture").locator("img")).to_have_js_property("complete", True)
+    with hannah.page.expect_download() as download:
+        sent.get_by_test_id("message-file").click()
+    assert download.value.suggested_filename == "Flyer.pdf", "the flyer downloads under another name"
+    hannah.close()
+
+    walt = Walk(browser, width, options, shots, errors)
+    walt.sign_in(emails["group-lead"])
+    for link in links:
+        assert walt.context.request.get(URL + link).status == 404, f"{link} opens for somebody who does not read it"
+    walt.goto(CHANNELS["greenville"])
+    sign = walt.tid("message").filter(has_text="Table is on for Saturday").get_by_test_id("message-picture")
+    expect(sign.locator("img")).to_have_attribute("alt", "The sign.jpg")
+    expect(sign.locator("img")).to_have_js_property("complete", True)
+    walt.shot("group-lead-messages-picture")
+    walt.close()
+
+    plain = Walk(browser, width, {**options, "java_script_enabled": False}, shots, errors)
+    link = npm("sign-in-link", "--", emails["active"])
+    plain.page.goto(URL + link[link.index("/sign-in/link") :])
+    plain.tid("sign-in").click()
+    plain.page.goto(URL + CHANNELS["movie-night"])
+    expect(plain.tid("message").filter(has_text="Photos from DC").get_by_test_id("message-picture")).to_have_count(1)
+    expect(plain.tid("attach-file")).to_have_count(0)
+    plain.close()
+
+
 def deleted_account(browser, width, options, shots, errors, emails):
     """What somebody wrote who deleted their account since (the vault's project ",implement messaging in the hub",
     Spec 6, as Simon answered on 2026-12-01: "messages stay. account says "deleted account""; `DELETED` of the seed):
@@ -2961,7 +3058,9 @@ def threads(browser, width, options, shots, errors, emails):
     expect(thread.get_by_test_id("also-sent")).to_have_text(["Also sent to the channel"])
     expect(thread.get_by_test_id("reply")).to_have_count(0)
     expect(pane.get_by_test_id("composer-text")).to_have_attribute("placeholder", "Reply")
-    expect(pane.get_by_test_id("composer-plus")).to_have_count(0)
+    # Its "+" attaches a file, and links no task (rule 70).
+    expect(pane.get_by_test_id("composer-plus")).to_have_count(1)
+    expect(pane.get_by_test_id("task-option")).to_have_count(0)
     if desktop:
         expect(hannah.tid("messages")).to_be_visible()
         expect(hannah.tid("close-thread")).to_have_attribute("href", movie)
@@ -3343,6 +3442,7 @@ def doings(browser, width, options, shots, errors, emails):
     handout = renee.tid("message").filter(has_text="The handout has a new version")
     expect(handout.get_by_test_id("mention")).to_have_text(["@channel"])
     expect(handout.get_by_test_id("reaction")).to_have_text(["👍 3"])
+    expect(handout.get_by_test_id("message-file")).to_contain_text("Handout, December.pdf")
     darnell = renee.tid("message").filter(has_text="I called on day eight")
     menu = in_menu(renee, darnell)
     expect(menu.get_by_test_id("quick-reaction")).to_have_count(6)
@@ -3830,9 +3930,12 @@ def keys(browser, width, options, shots, errors, emails):
     expect(laura.tid("notify-rest-never")).to_have_attribute("aria-pressed", "true")
     focus_on(laura, "notify")
     expect(laura.tid("notify-menu")).to_be_hidden()
-    # "+": the arrows move through its tasks without picking one; Enter picks, and the focus is in the box.
+    # "+": "Attach a file" first, then the arrows move through its tasks without picking one; Enter picks, and the
+    # focus is in the box.
     tab_to(laura, "composer-plus")
     page.keyboard.press("Enter")
+    page.keyboard.press("Tab")
+    expect(laura.tid("attach-file")).to_be_focused()
     page.keyboard.press("Tab")
     page.keyboard.press("ArrowDown")
     expect(laura.tid("task-picker")).to_be_visible()
@@ -6085,6 +6188,8 @@ def run(browser, width, options):
     manage(browser, width, options, shots, errors, emails)
     journey(browser, width, options, shots, errors, emails)
     the_map(browser, width, options, shots, errors, emails)
+    # Files last: what it sends would stand in the lists that the parts above check.
+    files(browser, width, options, shots, errors, emails)
 
     if errors:
         raise AssertionError(f"{width}: " + "; ".join(errors))

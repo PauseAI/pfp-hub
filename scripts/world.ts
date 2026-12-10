@@ -1303,7 +1303,8 @@ export const PROJECTS: readonly Project[] = [
  * `thread` is that key, and `also` says that it was sent to the channel too. Whom it mentions is
  * its text's, as the hub reads it (M 9: @ and a name only one of the channel's people has), and
  * so is its `@channel`, which only whoever manages its group writes here (M 4.3); `reactions`,
- * who put which emoji on it, in that order.
+ * who put which emoji on it, in that order; `files`, the files sent with it, by name, whose bytes
+ * scripts/seeding.ts has (`FILES`; rule 70).
  */
 export type Message = {
   in: string
@@ -1315,6 +1316,7 @@ export type Message = {
   thread?: string
   also?: true
   reactions?: Readonly<Record<string, readonly PersonKey[]>>
+  files?: readonly string[]
 }
 
 // The conversations (Spec 29): the messaging prototype's, written onto the seed's own people
@@ -1327,8 +1329,9 @@ export type Message = {
 // builds it, here and in scripts/seeding.ts. Movie night has two tasks' discussions, one of whose
 // replies went to the channel too, as the prototype's rally has, and Laura's `@channel`, as its
 // lead's; the Asheville group's newest asks Hannah by name, and a link stands in its oldest;
-// Renee, the admin, writes `@channel` where she manages without being in it; some messages have
-// reactions. The hub's lines are LINES, below.
+// Renee, the admin, writes `@channel` where she manages without being in it, with the handout as a
+// file, and Walt sends a photo of his sign; some messages have reactions. The hub's lines are
+// LINES, below.
 export const MESSAGES: readonly Message[] = [
   // Movie night, the Asheville group's first event.
   {
@@ -1495,6 +1498,7 @@ export const MESSAGES: readonly Message[] = [
     at: [10, '12:00'],
     text: '@channel The handout has a new version, with a line on the US–China talks. If you printed the old one it still works, the ask is the same.',
     reactions: { '👍': ['darnell', 'rob', 'laura'] },
+    files: ['Handout, December.pdf'],
   },
   {
     in: 'meet-your-representative',
@@ -1583,6 +1587,7 @@ export const MESSAGES: readonly Message[] = [
     by: 'walt',
     at: [6, '07:50'],
     text: 'Table is on for Saturday, 8 to 11. I have the sign and the flyers. Who’s with me?',
+    files: ['The sign.jpg'],
   },
   { in: 'greenville', by: 'tasha', at: [6, '08:15'], text: 'Me until 10, then it’s soccer' },
   {

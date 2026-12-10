@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 import { read } from '@/app/messages/actions'
+import { Icon } from '../icon'
 import { Avatar } from './parts'
 
 // What a pane of messages does in the browser, a conversation's or a thread's (the vault's
@@ -25,7 +26,7 @@ import { Avatar } from './parts'
 // moment (`data-id`, `data-at`), a message or the hub's line.
 
 /** A message that its box sent and the hub has not answered yet (M 25). */
-export type Pending = { key: string; text: string }
+export type Pending = { key: string; text: string; files?: string[] }
 
 type Shared = {
   /** Up to when the conversation counted as read as it opened: the New line's place (M 12). */
@@ -261,7 +262,13 @@ export function PendingMessages({ name }: { name: string }) {
       </div>
       <div className="min-w-0 flex-1">
         <p className="font-extrabold">{name}</p>
-        <p className="whitespace-pre-wrap">{message.text}</p>
+        {message.text && <p className="whitespace-pre-wrap">{message.text}</p>}
+        {message.files?.map((file) => (
+          <p key={file} className="flex items-center gap-1.5 text-muted">
+            <Icon name="file" className="flex-none" />
+            <span className="truncate">{file}</span>
+          </p>
+        ))}
       </div>
     </div>
   ))

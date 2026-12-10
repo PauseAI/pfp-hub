@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGroup, createMembership, createPerson, peopleOf, secondsAgo } from '@/test/factories'
 import { historyNaming } from '@/test/history'
+import { fileStore } from '@/lib/file-store'
 import { added } from '@/lib/manage'
 import { hasAnswers, type Answers } from '@/lib/profile'
 import {
@@ -36,6 +37,7 @@ import {
   noteReply,
   setFeedbackResolved,
 } from './feedback'
+import { addFile, getFile } from './files'
 import { getGroup, listGroups } from './groups'
 import { addPicture, getPicture } from './pictures'
 import {
@@ -573,6 +575,9 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // A picture as "Add a picture" sends it, and the one that is there (rule 68).
     addPicture: (person) => addPicture(person, new Uint8Array([0xff, 0xd8, 0xff, 0xe0])),
     getPicture: (person) => getPicture(person, PICTURE_ID),
+    // A file as a message's box uploads it, and their own that is not sent yet (rule 70).
+    addFile: (person) => addFile(person, { name: 'Plan.pdf', bytes: new Uint8Array([1, 2, 3]) }),
+    getFile: (person) => getFile(person, FILE_ID),
   }
   // What whoever is not in the hub has all the same: their own account (rule 20), their own
   // answers until they are sent (9), the feedback button (18), the way in (23 to 25), and the
@@ -592,6 +597,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
   ]
   const STEP = { title: '', minutes: null, body: '', actionUrl: null, isEvent: false, day: null }
   const PICTURE_ID = 'aPictureOfTheHub_12345'
+  const FILE_ID = 'aFileOfTheOutsider_123'
   const CONTENT = { name: '', description: '' }
   const NOTHING = [null, false, undefined, 'taken']
 
@@ -650,6 +656,10 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       await prisma.sharedWelcome.create({ data: { text: 'Welcome, from all of us.' } })
       await prisma.picture.create({
         data: { id: PICTURE_ID, bytes: new Uint8Array([0xff, 0xd8, 0xff]), type: 'image/jpeg' },
+      })
+      const ref = await fileStore()!.put(FILE_ID, new Uint8Array([1, 2, 3]), 'application/pdf')
+      await prisma.messageFile.create({
+        data: { id: FILE_ID, uploaderId: outsider.id, name: 'Plan.pdf', size: 3, ref },
       })
       // What messaging acts on: a message in the channel of the group they lead, and their DM
       // with a member of the hub, with a message of each of the two.
@@ -790,6 +800,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       'visibleTo',
       'joinableBy',
       'seesMemberContent',
+      // Rules 56 and 57 as a filter on messages, which data/files.ts asks of a file's message.
+      'messagesReadBy',
     ]
     expect(found.length).toBeGreaterThan(40)
     expect(found.filter((name) => !pure.includes(name)).sort()).toEqual(

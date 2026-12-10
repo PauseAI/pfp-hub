@@ -128,6 +128,9 @@ export function validateEnv(): void {
     console.warn('[env] MESSAGING is not off, some or everyone: messaging is off')
   if (env.messaging !== 'off' && !env.MESSAGE_EMAILS_FROM)
     console.warn('[env] MESSAGE_EMAILS_FROM is not set: messaging sends no email')
+  const filesBucket = ['B2_FILES_KEY_ID', 'B2_FILES_APP_KEY', 'B2_FILES_BUCKET']
+  if (env.messaging !== 'off' && !filesBucket.every((name) => process.env[name]))
+    console.warn('[env] a B2_FILES_* variable is not set: messages send files only at localhost')
   if (!process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) {
     console.warn(
       '[env] NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is not set: each deploy breaks the forms open at that moment',

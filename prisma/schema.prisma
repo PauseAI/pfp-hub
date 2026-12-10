@@ -240,6 +240,8 @@ model User {
   emailState        EmailState?
   /// What they did in messaging in the last minute, for its limit (M 14).
   messageActs       MessageAct[]
+  /// The files they uploaded to send with a message (rule 70).
+  uploads           MessageFile[]
 
   @@map("users")
 }
@@ -903,52 +905,54 @@ model MessagingSwitch {
 /// deleted", whose replies stay (M 2.5). History keeps nothing of either (the migration
 /// `deleted_accounts_keep_messages`).
 model Message {
-  id              String       @id @default(uuid())
-  conversationId  String       @map("conversation_id")
-  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  authorId        String?      @map("author_id")
-  author          User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  id              String        @id @default(uuid())
+  conversationId  String        @map("conversation_id")
+  conversation    Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  authorId        String?       @map("author_id")
+  author          User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
   /// What it says; of the hub's line that a task was done, the task's title as it was then.
   text            String
-  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   /// Of a reply in a channel: the thread's first message, which it answers. A DM has no threads.
-  threadId        String?      @map("thread_id")
-  thread          Message?     @relation("Thread", fields: [threadId], references: [id], onDelete: Cascade)
-  replies         Message[]    @relation("Thread")
+  threadId        String?       @map("thread_id")
+  thread          Message?      @relation("Thread", fields: [threadId], references: [id], onDelete: Cascade)
+  replies         Message[]     @relation("Thread")
   /// A reply that was also sent to the channel ("Also send to"), where it stands as well.
-  alsoInChannel   Boolean      @default(false) @map("also_in_channel")
+  alsoInChannel   Boolean       @default(false) @map("also_in_channel")
   /// Of a thread's first message: the task whose discussion the thread is, one at most (M 8); of
   /// the hub's line that a task was done, that task. None once the task is removed: its thread
   /// stays, as a plain one.
-  taskId          String?      @map("task_id")
-  task            Task?        @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  taskId          String?       @map("task_id")
+  task            Task?         @relation(fields: [taskId], references: [id], onDelete: SetNull)
   /// The hub's own line (M 11), which nobody wrote.
   line            HubLine?
   /// Of the hub's line that a task's due day passed (`overdue`), that day: one line per task and
   /// due day (M 11); so too of the line that it is due the next day (`due_soon`).
-  day             DateTime?    @db.Date
+  day             DateTime?     @db.Date
   /// Whom the hub's line names: who joined, who marked the task done, who did what a line of a
   /// task says (`noteTask`). It goes with them (M 6). The line that a task's due day passed names
   /// the task's people as mentions (`mentions`; since 2026-12-04, before which it named its one
   /// person here, and the migration `task_several` made that a mention too); the other lines of
   /// a task mention whom they tell.
-  personId        String?      @map("person_id")
-  person          User?        @relation("LineAbout", fields: [personId], references: [id], onDelete: Cascade)
+  personId        String?       @map("person_id")
+  person          User?         @relation("LineAbout", fields: [personId], references: [id], onDelete: Cascade)
   /// When its author last changed its text (the prototype's Spec 10): "(edited)".
-  editedAt        DateTime?    @map("edited_at") @db.Timestamptz(3)
+  editedAt        DateTime?     @map("edited_at") @db.Timestamptz(3)
   /// It says `@channel`, from whoever manages the channel's group, which reaches everyone in it
   /// (M 4.3); from anybody else it is plain text, and this is false. Fixed when it is sent (M 9).
-  atChannel       Boolean      @default(false) @map("at_channel")
+  atChannel       Boolean       @default(false) @map("at_channel")
   /// Of a DM's message, its card (M 10): the team or project it asks about ("Ask a question"),
   /// or the feedback an admin answers in a DM ("Reply in a DM"). None once that is gone.
-  aboutGroupId    String?      @map("about_group_id")
-  aboutGroup      Group?       @relation("AboutGroup", fields: [aboutGroupId], references: [id], onDelete: SetNull)
-  aboutFeedbackId String?      @map("about_feedback_id")
-  aboutFeedback   Feedback?    @relation("AboutFeedback", fields: [aboutFeedbackId], references: [id], onDelete: SetNull)
+  aboutGroupId    String?       @map("about_group_id")
+  aboutGroup      Group?        @relation("AboutGroup", fields: [aboutGroupId], references: [id], onDelete: SetNull)
+  aboutFeedbackId String?       @map("about_feedback_id")
+  aboutFeedback   Feedback?     @relation("AboutFeedback", fields: [aboutFeedbackId], references: [id], onDelete: SetNull)
   threadReads     ThreadRead[]
   mentions        Mention[]
   reactions       Reaction[]
   emailed         Emailed[]
+  /// The files sent with it (rule 70), in the order they were picked.
+  files           MessageFile[]
 
   /// One line per task and due day (M 11): a row without a day (every other message) is unique.
   @@unique([taskId, line, day])
@@ -1210,4 +1214,53 @@ model EmailLinkKey {
   secret String
 
   @@map("email_link_key")
+}
+
+/// A file sent with a message (rule 70; data/files.ts; the vault's item "let people send files
+/// in the hub's messages", whose Spec is "Files N"). Its bytes are in the file store
+/// (lib/file-store.ts: B2's bucket `B2_FILES_BUCKET`), its row says what it is. It is uploaded
+/// as soon as it is picked, and belongs to no message until that is sent (`messageId`): until
+/// then only its uploader opens it, and one not sent within a day goes (`sweepFiles`). It goes
+/// with its message, and its bytes with it (`file_deletions`). No history
+/// (prisma/history.test.ts): history keeps a deleted message's text, but no file (Files 7).
+model MessageFile {
+  /// 16 random bytes in base64url: its address (`/api/files/<id>`) and its name in the store.
+  id         String   @id
+  messageId  String?  @map("message_id")
+  message    Message? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  /// Who uploaded it; none once they deleted their account: a file they sent stays with its
+  /// message (Files 7), and one they did not send goes with them (the trigger
+  /// `files_of_deleted_account` of the migration `message_files`).
+  uploaderId String?  @map("uploader_id")
+  uploader   User?    @relation(fields: [uploaderId], references: [id], onDelete: SetNull)
+  /// Its name as it was picked, for its card and its download.
+  name       String
+  /// How many bytes it has.
+  size       Int
+  /// Of a picture that the message shows: image/jpeg, image/png, image/webp or image/gif, by
+  /// its first bytes (lib/files.ts). None: any other file, which downloads.
+  type       String?
+  /// Of a picture, its size in pixels as the browser read it, so that the message keeps its
+  /// room before it loads.
+  width      Int?
+  height     Int?
+  /// What the store calls its bytes besides its id: B2's file id, which deleting them names.
+  ref        String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([messageId])
+  @@index([uploaderId, createdAt])
+  @@map("message_files")
+}
+
+/// The bytes of a file whose row went (`message_files`), which the store holds until the hub
+/// deletes them there (data/files.ts, `dropStored`): the trigger `file_deleted` writes each,
+/// whatever deleted the row (its message, its conversation, its channel, the sweep). It names
+/// nobody. No history (prisma/history.test.ts).
+model FileDeletion {
+  id  String   @id
+  ref String
+  at  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("file_deletions")
 }

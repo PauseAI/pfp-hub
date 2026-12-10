@@ -31,6 +31,9 @@ const UNRECORDED: Record<string, string> = {
     'what one person did in messaging in the last day, for its limits, which bound how fast history grows',
   pictures:
     'a picture’s bytes, which history would hold a second time; it never changes, and the text that shows it is recorded',
+  message_files:
+    'the files sent in messages, which go for good with their message: history keeps no file (rule 70)',
+  file_deletions: 'the files whose bytes the store still has to delete, each for an hour at most',
 }
 
 /**

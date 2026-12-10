@@ -8,14 +8,18 @@
 // what was written in them, every request and direct link, the announcements and the pictures,
 // the welcome's text for everyone and the Resources page; the seed's people go with what hangs
 // on them, their feedback among it.
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { dropStored } from '@/data/files'
 import { noteSwitch } from '@/data/messages'
 import { prisma } from '@/data/prisma'
 import { AGREEMENT_VERSION } from '@/lib/agreement'
 import { COMMUNITY_QUESTION } from '@/lib/applications'
 import { dayOfDate, hubToday } from '@/lib/days'
+import { fileStore } from '@/lib/file-store'
+import { imageType } from '@/lib/files'
 import { eventDayLabel } from '@/lib/format'
 import { slugOf } from '@/lib/manage'
 import { picturePath } from '@/lib/pictures'
@@ -201,6 +205,61 @@ function personRow(key: PersonKey, person: Person) {
   }
 }
 
+/**
+ * The files that the world's messages send (`files` in MESSAGES; rule 70), by name: a photo of
+ * the hub's own, which its message shows, at its size in pixels, and a handout, which downloads.
+ */
+const FILES: Record<string, () => Promise<{ bytes: Uint8Array; width?: number; height?: number }>> =
+  {
+    'The sign.jpg': async () => ({
+      bytes: readFileSync(join(process.cwd(), 'public/photos/dc-banner-painting-narrow.jpg')),
+      width: 900,
+      height: 720,
+    }),
+    'Handout, December.pdf': async () => {
+      const pdf = await PDFDocument.create()
+      const page = pdf.addPage([612, 792])
+      const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
+      const regular = await pdf.embedFont(StandardFonts.Helvetica)
+      page.drawText('People for a Pause', { x: 72, y: 690, size: 28, font: bold })
+      page.drawText('For your meeting with your representative, December', {
+        x: 72,
+        y: 656,
+        size: 14,
+        font: regular,
+      })
+      return { bytes: await pdf.save() }
+    },
+  }
+
+/**
+ * A file of `FILES` sent with the message `messageId` by its writer, uploaded at `at`: its bytes
+ * in the store, which at localhost is a folder of this machine (lib/file-store.ts), as the hub
+ * keeps them (data/files.ts).
+ */
+async function sendFile(messageId: string, uploaderId: string, name: string, at: Date) {
+  const store = fileStore()
+  if (!store) throw new Error('No file store: BETTER_AUTH_URL is not at localhost.')
+  const { bytes, width = null, height = null } = await FILES[name]()
+  const type = imageType(bytes)
+  const id = randomBytes(16).toString('base64url')
+  const ref = await store.put(id, bytes, type ?? 'application/octet-stream')
+  await prisma.messageFile.create({
+    data: {
+      id,
+      messageId,
+      uploaderId,
+      name,
+      size: bytes.length,
+      type: width && height ? type : null,
+      width,
+      height,
+      ref,
+      createdAt: at,
+    },
+  })
+}
+
 /** The picture at the top of the newest announcement (rule 68): a photo of the hub's own. */
 const PICTURE_ID = 'dcCrowdAtTheCapitol_01'
 
@@ -282,6 +341,8 @@ export async function seed(): Promise<void> {
   await prisma.directLink.deleteMany()
   await prisma.group.deleteMany()
   await prisma.user.deleteMany({ where: { email: { endsWith: `@${DOMAIN}` } } })
+  // The bytes of the files that went with them, from the folder they are in (lib/file-store.ts).
+  await dropStored()
   // The hub's line that somebody joined is the database's, which writes it as messaging's switch
   // stood at the hub's last start (the trigger `joined` of the migration `threads_and_lines`):
   // while the world's memberships are written, it stands nowhere, and its channels have the
@@ -556,6 +617,10 @@ export async function seed(): Promise<void> {
       },
     })
     if (key) firsts[key] = id
+    const files = message.files ?? []
+    for (const [place, name] of files.entries()) {
+      await sendFile(id, people[by], name, new Date(written(at).getTime() - (files.length - place)))
+    }
   }
   for (const line of LINES) {
     const task =

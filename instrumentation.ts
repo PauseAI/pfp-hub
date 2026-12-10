@@ -27,6 +27,19 @@ export async function register() {
         .catch((error: unknown) => console.error('[hub] deleting what the rejected wrote', error))
     void forget()
     setInterval(forget, HOUR)
+    // Deletes, once an hour, the files not sent within a day of their upload, and in the store
+    // the bytes of every file whose row went (rule 70; data/files.ts).
+    const { sweepFiles } = await import('./data/files')
+    const sweep = () =>
+      sweepFiles()
+        .then(
+          ({ unsent, dropped }) =>
+            (unsent || dropped) &&
+            console.log(`[files] ${unsent} not sent deleted, ${dropped} deleted in the store`),
+        )
+        .catch((error: unknown) => console.error('[files] the sweep failed', error))
+    void sweep()
+    setInterval(sweep, HOUR)
     // Told to stop (a deploy, some seconds after the new process took over), the hub lets go of
     // the connections of Messages' signal at once: their pages open the next on the new process
     // (lib/live.ts, `endAll`). Next's own handler stops the server after it.
