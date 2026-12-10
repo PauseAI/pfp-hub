@@ -60,22 +60,18 @@ import {
 import {
   addGroup,
   addRole,
-  addStep,
   addTask,
   getManaged,
   listReports,
-  moveStep,
   moveTask,
   removeGroup,
   removeRole,
-  removeStep,
   removeTask,
   setJoining,
   setLead,
   updateContent,
   updateRole,
   updateSettings,
-  updateStep,
   updateTask,
 } from './manage'
 import {
@@ -126,7 +122,7 @@ import {
 import { getPerson, markActive, noteOpened, type Person } from './people'
 import { prisma } from './prisma'
 import { getProfile, listPeople, updateOwnProfile } from './profiles'
-import { setStepDone } from './progress'
+import { setOwnDone } from './progress'
 import {
   addResource,
   addSection,
@@ -208,7 +204,7 @@ const request = (kind: 'hub' | 'member', person: Person) =>
 
 let admin: Person, lead: Person, member: Person
 let group: { id: string; slug: string }, open: { id: string; slug: string }
-let stepId: string, taskId: string, ownTaskId: string
+let forEveryoneId: string, taskId: string, ownTaskId: string
 let announcementId: number
 let draftId: number
 
@@ -224,8 +220,10 @@ beforeEach(async () => {
     resources: 'For members',
   })
   open = await createGroup({ kind: 'project', byApplication: false, slug: 'calls', name: 'Calls' })
-  const step = await prisma.step.create({ data: { groupId: open.id, position: 1, title: 'Call' } })
-  stepId = step.id
+  const forEveryone = await prisma.task.create({
+    data: { groupId: open.id, position: 1, title: 'Call', everyone: true },
+  })
+  forEveryoneId = forEveryone.id
   await createMembership(member.id, group.id, 'member', 'Let me in')
   await createMembership(lead.id, group.id, 'member')
 })
@@ -249,7 +247,7 @@ async function snapshot(): Promise<string> {
 describe('rule 22: only whoever is in the hub reads or changes anything of it', () => {
   // Every function of the data-access module that takes the signed-in person, each called as
   // someone who would be allowed everything if they were in the hub: an admin who leads the
-  // group, is a member of it and of the open quest. What each gives to nobody: null, false,
+  // group, is a member of it and of the open project. What each gives to nobody: null, false,
   // or an empty list.
   const calls: Record<string, (outsider: Person, other: Person) => unknown> = {
     listGroups: (person) => listGroups(person),
@@ -283,8 +281,8 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     getMap: (person) => getMap(person, { kind: 'us' }),
     // Our next online event, the line below the title of Projects: the fixture's workshop.
     nextOnlineEvent: (person) => nextOnlineEvent(person),
-    // The step asks for a report: with one, as a member would send it.
-    setStepDone: (person) => setStepDone(person, stepId, true, 'My report'),
+    // The task for everyone asks for a report: with one, as a member would send it.
+    setOwnDone: (person) => setOwnDone(person, forEveryoneId, true, 'My report'),
     listFeedback: (person) => listFeedback(person),
     countOpenFeedback: (person) => countOpenFeedback(person),
     // The applicant's feedback, which has no messaging: answered by email.
@@ -371,11 +369,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       const theirs = await prisma.group.findUniqueOrThrow({ where: { slug: 'theirs' } })
       return setJoining(person, theirs.id, true)
     },
-    addStep: (person) => addStep(person, open.id, { ...STEP, title: 'Mine' }),
-    updateStep: (person) => updateStep(person, stepId, { title: 'Mine' }),
-    moveStep: (person) => moveStep(person, stepId, 1),
-    removeStep: (person) => removeStep(person, stepId),
-    addGroup: (person) => addGroup(person, added('quest', true), { ...CONTENT, name: 'Mine' }),
+    addGroup: (person) => addGroup(person, added('project', true), { ...CONTENT, name: 'Mine' }),
     updateSettings: (person) => updateSettings(person, group.id, { hidden: true }),
     removeGroup: (person) => removeGroup(person, group.id),
     listRequests: (person) => listRequests(person),
@@ -416,16 +410,15 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     createProject: (person) =>
       createProject(person, {
         name: 'Mine',
-        kind: 'project',
         description: '',
         list: true,
+        byApplication: false,
         template: null,
         team: null,
       }),
     createTemplate: (person) =>
       createTemplate(person, {
         name: 'Mine',
-        kind: 'project',
         description: '',
         templateLine: '',
         resources: '',
@@ -491,7 +484,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     },
     // A member of the group they lead: as an admin they would make them its lead.
     setLead: (person) => setLead(person, group.id, member.id),
-    // A member of the quest they are in, themselves: as an admin they would manage it.
+    // A member of the project they are in, themselves: as an admin they would manage it.
     setManager: (person) => setManager(person, open.id, person.id, true),
     listLeadApplications: (person) => listLeadApplications(person),
     addTask: async (person) => {
@@ -595,7 +588,6 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // Whoever has signed up signs the volunteer agreement with the application (rule 66).
     'signAgreement',
   ]
-  const STEP = { title: '', minutes: null, body: '', actionUrl: null, isEvent: false, day: null }
   const PICTURE_ID = 'aPictureOfTheHub_12345'
   const FILE_ID = 'aFileOfTheOutsider_123'
   const CONTENT = { name: '', description: '' }
@@ -706,7 +698,7 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
         },
       })
       await prisma.resourceSection.create({ data: { name: 'Another', position: 2 } })
-      // A collab the outsider created and is in, with an open task and one of their own, which
+      // A project the outsider created and is in, with an open task and one of their own, which
       // has a step; a template; and a local community they are in.
       const theirs = await createGroup({
         kind: 'project',
@@ -743,10 +735,13 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       })
       await createMembership(outsider.id, community.id, 'member')
       // What Manage and the admins' list act on: a trial team member of the group they lead, a
-      // step that asks for a report, a project of theirs that has ended, a request to list
+      // task for everyone that asks for a report, a project of theirs that has ended, a request to list
       // their project that waits, and their community's application, declined.
       await prisma.membership.updateMany({ where: { userId: member.id }, data: { trial: true } })
-      await prisma.step.update({ where: { id: stepId }, data: { reportQuestion: 'How was it?' } })
+      await prisma.task.update({
+        where: { id: forEveryoneId },
+        data: { reportQuestion: 'How was it?' },
+      })
       await createGroup({
         kind: 'project',
         listed: false,
@@ -1658,19 +1653,19 @@ describe('rule 26: a trial member whose month is over asks to become a member', 
 describe('rule 27: admins alone take a person out of the hub', () => {
   it('ends their memberships, applications and request, and frees their places on tasks not done', async () => {
     const person = await createPerson({ standing: 'trial', acceptedAt: ago(31), about: 'Me' })
-    const collab = await createGroup({ kind: 'project', byApplication: false, slug: 'merch' })
+    const project = await createGroup({ kind: 'project', byApplication: false, slug: 'merch' })
     await createMembership(person.id, group.id, 'pending', 'Please')
-    await createMembership(person.id, collab.id, 'member')
+    await createMembership(person.id, project.id, 'member')
     const tasks = await prisma.task.createManyAndReturn({
       data: [
-        { groupId: collab.id, position: 1, title: 'Open' },
-        { groupId: collab.id, position: 2, title: 'Done', done: true },
+        { groupId: project.id, position: 1, title: 'Open' },
+        { groupId: project.id, position: 2, title: 'Done', done: true },
       ],
     })
     await prisma.taskPerson.createMany({
       data: tasks.map(({ id }) => ({ taskId: id, userId: person.id })),
     })
-    await setStepDone(await fresh(person), stepId, true)
+    await setOwnDone(await fresh(person), forEveryoneId, true)
     await requestMembership(person)
     for (const other of [lead, member, person]) {
       expect(await canTakeOut(other, person.id)).toBe(false)

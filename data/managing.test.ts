@@ -37,6 +37,7 @@ import { prisma } from './prisma'
 import { setOwnDone } from './progress'
 import {
   createTemplate,
+  createProject,
   endProject,
   getProject,
   listEnrolling,
@@ -1087,7 +1088,7 @@ describe('rule 51: admins add someone in the hub to a team or a project, and who
     // Capitals aside, a part of the name; not whoever is outside the hub, in the team already
     // (a trial team member too) or its lead.
     expect(await names(admin, comms, 'STRANGE')).toEqual(['Stranger'])
-    expect(await names(admin, comms, 'lead')).toEqual(['Quest Lead'])
+    expect(await names(admin, comms, 'lead')).toEqual(['Meet Lead'])
     expect(await names(admin, comms, 'team')).toEqual([])
     expect(await names(admin, comms, 'trial')).toEqual([])
     expect(await names(admin, community, 'neigh')).toEqual([])
@@ -1431,20 +1432,26 @@ describe('rule 63: how a project is joined follows from whom it is shared with (
     expect(await row(merch)).toMatchObject({ listed: true, byApplication: false })
   })
 
-  it('lists, at a request, a collab joined by application and a meet with one click', async () => {
-    const walk = await createGroup({
-      kind: 'project',
-      byApplication: false,
-      listed: false,
-      slug: 'walk',
-      creatorId: creator.id,
-    })
-    for (const group of [merch, walk]) {
-      expect(await requestListing(creator, group.slug)).toBe(true)
-      const request = await requestOf('listing', group)
+  // Since 2026-12-10 (the vault's item "consider revamping projects so it's not project level
+  // quest vs collab but task level", Spec 5): before, a collab by application, a quest with one
+  // click.
+  it('lists, at a request, a project joined as its creator picked, and with one click where nobody did', async () => {
+    const shared = { description: '', list: true, template: null, team: null }
+    for (const [name, byApplication] of [
+      ['Walk', false],
+      ['Talk', true],
+    ] as const) {
+      const made = (await createProject(creator, { ...shared, name, byApplication }))!
+      expect(await requestOf('listing', made)).toMatchObject({ byApplication })
+      const request = await requestOf('listing', made)
       expect(await decideGroupRequest(admin, request.id, 'accepted')).not.toBeNull()
+      expect(await row(made)).toMatchObject({ listed: true, byApplication })
     }
-    expect(await row(merch)).toMatchObject({ listed: true, byApplication: true })
-    expect(await row(walk)).toMatchObject({ listed: true, byApplication: false })
+    // Asked for from its Manage: nobody picked.
+    expect(await requestListing(creator, merch.slug)).toBe(true)
+    const request = await requestOf('listing', merch)
+    expect(request.byApplication).toBe(false)
+    expect(await decideGroupRequest(admin, request.id, 'accepted')).not.toBeNull()
+    expect(await row(merch)).toMatchObject({ listed: true, byApplication: false })
   })
 })

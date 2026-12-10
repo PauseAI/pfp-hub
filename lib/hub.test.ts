@@ -254,9 +254,6 @@ describe('what whoever is added to a team or a project hears (since 2026-11-29; 
       expect(outbox.at(-1)!.subject).toContain(`added you to the ${what} “Asheville circle”`)
       expect(outbox.at(-1)!.text).toContain(`who else is in the ${what}:`)
     }
-    // A quest has steps, not tasks.
-    await tellOfAdding(added('Felix', { ...project, kind: 'project' }), admin)
-    expect(outbox.at(-1)!.text).toContain('to see the steps and who else is in the project:')
   })
 
   it('says "Hi," and "We" where a name is no plain first name', async () => {

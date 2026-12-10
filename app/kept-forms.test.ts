@@ -588,7 +588,6 @@ describe('the forms that create', () => {
     const sent = form({
       template: '',
       name: '',
-      kind: 'project',
       description: 'Stickers for everyone.',
       share: 'private',
     })
@@ -602,7 +601,6 @@ describe('the forms that create', () => {
     const sent = form({
       template: '',
       name: 'Newsletter',
-      kind: 'project',
       description: '',
       share: `team:${team.slug}`,
     })
@@ -612,9 +610,9 @@ describe('the forms that create', () => {
     expect(kept.said).toEqual(['The template or the team you picked is not yours to use.'])
   })
 
-  it('a template: gives back one without its kind, and stores nothing', async () => {
+  it('a template: gives back one without a name, and stores nothing', async () => {
     const sent = form({
-      name: 'Phone bank',
+      name: '',
       description: 'Call your senators.',
       templateLine: 'Template for an evening of calls',
       resources: 'The script',
@@ -622,14 +620,13 @@ describe('the forms that create', () => {
     const { to, kept } = await refused(projects.createTemplate, sent, admin, '/templates/new')
     expect(to).toMatch(/^\/templates\/new\?kept=/)
     expectGivenBack(kept, sent)
-    expect(kept.said).toEqual(['Quest or Collab is not picked.'])
+    expect(kept.said).toEqual(['The name is empty.'])
     expect(await prisma.group.count({ where: { template: true } })).toBe(0)
   })
 
   it('a template, of whoever is no admin: says so, and keeps the text', async () => {
     const sent = form({
       name: 'Phone bank',
-      kind: 'project',
       description: 'Call your senators.',
       templateLine: '',
       resources: '',
