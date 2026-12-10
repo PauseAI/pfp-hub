@@ -191,7 +191,7 @@ describe('rule 44: whoever manages a team makes a trial team member a team membe
   })
 })
 
-describe('rule 45: whoever manages a collab changes its tasks while it runs', () => {
+describe('rule 45: whoever manages a project changes its tasks while it runs', () => {
   const quotesTask = { title: 'Get quotes', body: 'From two shops.' }
 
   it('lets its creator add a task with its how-to, give it to a member, change it, mark it done and reopen it', async () => {
@@ -255,6 +255,38 @@ describe('rule 45: whoever manages a collab changes its tasks while it runs', ()
       template: false,
     })
     expect(await tasksOf(merch)).toHaveLength(1)
+  })
+
+  // Since 2026-12-10 (the vault's item "consider revamping projects so it's not project level
+  // quest vs collab but task level", Spec 2 to 4).
+  it('makes a task one for everyone: nobody has it or did it for all, and each member marks it for themselves', async () => {
+    await addTask(creator, merch.id, { ...quotesTask, people: [helper.id], due: '2026-12-20' })
+    const [quotes] = await tasksOf(merch)
+    await updateTask(creator, quotes.id, { done: true, several: true })
+    const place = { kind: 'project', slug: 'merch', template: false, number: 1 }
+    expect(await updateTask(creator, quotes.id, { everyone: true, minutes: 10 })).toEqual(place)
+    expect((await tasksOf(merch))[0]).toMatchObject({
+      everyone: true,
+      people: [],
+      several: false,
+      done: false,
+      due: null,
+      minutes: 10,
+    })
+    // Whoever had it hears that it was taken off them (messaging's `noteTask`); it can't be
+    // claimed, and each member marks it done for themselves alone.
+    expect(await takeTask(helper, quotes.id)).toBeNull()
+    expect(await setOwnDone(helper, quotes.id, true)).toMatchObject({ number: 1 })
+    expect((await getProject(helper, 'merch'))?.tasks[0]).toMatchObject({ done: true })
+    expect((await getProject(creator, 'merch'))?.tasks[0]).toMatchObject({ done: false })
+    // Made a task for people again, it is one person's, unclaimed, not done; a member's mark
+    // stays stored, and counts for nothing.
+    expect(await updateTask(creator, quotes.id, { everyone: false, several: false })).toEqual(
+      place,
+    )
+    expect((await tasksOf(merch))[0]).toMatchObject({ everyone: false, people: [], done: false })
+    expect(await setOwnDone(helper, quotes.id, false)).toBeNull()
+    expect(await prisma.taskProgress.count({ where: { taskId: quotes.id } })).toBe(1)
   })
 
   it('lets it give a task steps and a due date, and keeps a tick where a step’s line stays (since 2026-11-28)', async () => {
