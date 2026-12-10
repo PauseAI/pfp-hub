@@ -275,7 +275,7 @@ describe('the switch to v2', () => {
       include: { steps: { include: { progress: true } }, memberships: true },
     })
     expect(start).toMatchObject({
-      kind: 'quest',
+      kind: 'project',
       name: 'Get started',
       enrolls: 'everyone',
       byApplication: false,
@@ -295,7 +295,7 @@ describe('the switch to v2', () => {
       include: { lead: true, steps: true, memberships: true },
     })
     expect(applied).toMatchObject({
-      kind: 'quest',
+      kind: 'project',
       byApplication: false,
       listed: true,
       enrolls: null,
@@ -308,7 +308,7 @@ describe('the switch to v2', () => {
     expect(applied.memberships.map((one) => one.status).sort()).toEqual(['member', 'rejected'])
 
     const open = await group('social-media')
-    expect(open).toMatchObject({ kind: 'quest', byApplication: false, listed: true, leadId: null })
+    expect(open).toMatchObject({ kind: 'project', byApplication: false, listed: true, leadId: null })
   })
 
   it('makes a stream that has ended a past project, and lets every other one take people again', async () => {
@@ -321,7 +321,7 @@ describe('the switch to v2', () => {
   })
 
   it('keeps what is hidden hidden', async () => {
-    expect(await group('campus-groups')).toMatchObject({ kind: 'quest', hidden: true })
+    expect(await group('campus-groups')).toMatchObject({ kind: 'project', hidden: true })
     // And the quest that came with a local community, which `circle_templates` hid.
     const shown = await db.group.count({ where: { hidden: false, kind: { not: 'vacancy' } } })
     expect(shown).toBe(11)
@@ -404,7 +404,7 @@ describe('the switch to v2', () => {
     })
     expect(quests).toHaveLength(1)
     expect(quests[0]).toMatchObject({
-      kind: 'quest',
+      kind: 'project',
       name: 'Getting started with local organizing',
       // An admin had given a stream the address local-organizing.
       slug: 'local-organizing-2',
@@ -420,7 +420,7 @@ describe('the switch to v2', () => {
     expect(quests[0].description).toMatch(/^TODO: write this quest, the starter project/)
     expect(quests[0].templateLine).toBe('TODO: the starter project of every new local circle.')
     expect(await group('local-organizing')).toMatchObject({
-      kind: 'quest',
+      kind: 'project',
       enrolls: null,
       template: false,
       hidden: false,
@@ -480,7 +480,7 @@ describe('the switch to v2', () => {
   it('makes every quest one that is joined with one click, whoever waited on one a member (2026-11-30)', async () => {
     // The vault's item "let people join quest projects with one click instead of applying".
     const quests = await db.group.findMany({
-      where: { kind: 'quest' },
+      where: { kind: 'project' },
       include: { lead: true, memberships: { include: { user: true } } },
     })
     for (const one of quests) expect(one.byApplication, one.slug).toBe(false)

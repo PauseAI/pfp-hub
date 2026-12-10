@@ -120,7 +120,9 @@ describe('history', () => {
       discordName: WORDS,
     })
     const group = await createGroup()
-    const step = await prisma.step.create({ data: { groupId: group.id, position: 1, title: 'S' } })
+    const forEveryone = await prisma.task.create({
+      data: { groupId: group.id, position: 1, title: 'S', everyone: true },
+    })
     const answers = [{ question: 'Why?', answer: WORDS }]
     await prisma.membership.create({
       data: {
@@ -130,8 +132,8 @@ describe('history', () => {
         applicationAnswers: answers,
       },
     })
-    await prisma.stepProgress.create({
-      data: { userId: person.id, stepId: step.id, report: WORDS },
+    await prisma.taskProgress.create({
+      data: { userId: person.id, taskId: forEveryone.id, report: WORDS },
     })
     await prisma.request.create({ data: { kind: 'local_group', groupId: group.id, text: WORDS } })
     await prisma.feedback.create({ data: { userId: person.id, text: WORDS, page: '/projects' } })
@@ -160,7 +162,7 @@ describe('history', () => {
       application_text: WORDS,
       application_answers: answers,
     })
-    expect((await historyOf('step_progress'))[0].after).toMatchObject({ report: WORDS })
+    expect((await historyOf('task_progress'))[0].after).toMatchObject({ report: WORDS })
     expect((await historyOf('requests'))[0].after).toMatchObject({ text: WORDS })
     expect((await historyOf('feedback'))[0].after).toMatchObject({ text: WORDS })
     const [link] = await historyOf('direct_links')
@@ -202,7 +204,7 @@ describe('history', () => {
   it('records what a removal takes with it, as one act', async () => {
     const group = await createGroup()
     const person = await createPerson()
-    await prisma.step.create({ data: { groupId: group.id, position: 1, title: 'S' } })
+    await prisma.task.create({ data: { groupId: group.id, position: 1, title: 'S' } })
     await createMembership(person.id, group.id, 'member')
     await prisma.group.delete({ where: { id: group.id } })
     const removed = (await prisma.history.findMany({
@@ -210,7 +212,7 @@ describe('history', () => {
     })) as unknown as (Change & {
       table: string
     })[]
-    expect(removed.map(({ table }) => table).sort()).toEqual(['groups', 'memberships', 'steps'])
+    expect(removed.map(({ table }) => table).sort()).toEqual(['groups', 'memberships', 'tasks'])
     expect(new Set(removed.map(({ txid }) => txid)).size).toBe(1)
     expect(removed.find(({ table }) => table === 'memberships')!.before).toMatchObject({
       user_id: person.id,
@@ -277,10 +279,12 @@ describe('history', () => {
     const other = await createPerson()
     const group = await createGroup({ creatorId: person.id, leadId: person.id })
     const theirs = await createGroup({ leadId: other.id })
-    const step = await prisma.step.create({ data: { groupId: theirs.id, position: 1, title: 'S' } })
+    const forEveryone = await prisma.task.create({
+      data: { groupId: theirs.id, position: 1, title: 'S', everyone: true },
+    })
     await createMembership(person.id, theirs.id, 'member')
     await prisma.manager.create({ data: { userId: person.id, groupId: theirs.id } })
-    await prisma.stepProgress.create({ data: { userId: person.id, stepId: step.id } })
+    await prisma.taskProgress.create({ data: { userId: person.id, taskId: forEveryone.id } })
     await prisma.feedback.create({ data: { userId: person.id, text: 'Hi', page: '/' } })
     await prisma.request.create({ data: { kind: 'member', userId: person.id } })
     await prisma.task.create({
@@ -304,9 +308,9 @@ describe('history', () => {
     expect(await deletePersonRow(person.id)).toBe(true)
     // The cascades wrote into history as they went: none of it stays.
     expect(await historyNaming(person.id)).toBe(0)
-    // What names nobody who is gone stays: the other's own row, their group, its step.
+    // What names nobody who is gone stays: the other's own row, their group, the tasks.
     expect((await historyOf('users')).map(({ after }) => after?.id)).toEqual([other.id])
-    expect((await historyOf('steps')).length).toBe(1)
+    expect((await historyOf('tasks')).length).toBe(2)
     expect(await historyNaming(other.id)).toBeGreaterThan(0)
     // And what is left of them in the tables, without their name, is history again from here.
     await prisma.group.update({ where: { id: group.id }, data: { name: 'After them' } })

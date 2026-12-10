@@ -33,14 +33,14 @@ describe('a name longer than a name may be', () => {
   it('creates no project, template, local circle or team', async () => {
     const before = await groups()
     const project = {
-      kind: 'quest',
       description: '',
       list: false,
+      byApplication: false,
       template: null,
       team: null,
     } as const
     expect(await createProject(member, { ...project, name: tooLong })).toBeNull()
-    const template = { kind: 'collab', description: '', templateLine: '', resources: '' } as const
+    const template = { description: '', templateLine: '', resources: '' } as const
     expect(await createTemplate(admin, { ...template, name: tooLong })).toBeNull()
     // A local circle's name is its town's: "<town> for a Pause".
     const town = 'a'.repeat(NAME_MAX)

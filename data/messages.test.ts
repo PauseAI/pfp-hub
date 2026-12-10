@@ -188,7 +188,7 @@ beforeEach(async () => {
     leadId: lead.id,
   })
   project = await createGroup({
-    kind: 'collab',
+    kind: 'project',
     byApplication: false,
     listed: false,
     name: 'Movie night',
@@ -196,7 +196,7 @@ beforeEach(async () => {
     teamId: team.id,
     creatorId: creator.id,
   })
-  quest = await createGroup({ kind: 'quest', byApplication: false, name: 'Calls', slug: 'calls' })
+  quest = await createGroup({ kind: 'project', byApplication: false, name: 'Calls', slug: 'calls' })
   const since = secondsAgo(3600)
   for (const person of [lead, member, creator, manager]) {
     await createMembership(person.id, team.id, 'member', null, since)
@@ -301,9 +301,9 @@ describe('rule 56: a team and a project have a channel, for whoever is in it or 
     expect(await texts(creator, project.id)).toEqual([])
     expect(await texts(member, quest.id)).toEqual([])
     const without = [
-      await createGroup({ kind: 'collab', template: true, creatorId: admin.id }),
+      await createGroup({ kind: 'project', template: true, creatorId: admin.id }),
       await createGroup({ kind: 'vacancy' }),
-      await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone' }),
+      await createGroup({ kind: 'project', byApplication: false, enrolls: 'everyone' }),
     ]
     for (const group of without) {
       // Not for an admin, who manages everything, nor for somebody with a row in it.
@@ -1783,7 +1783,7 @@ describe('a task’s discussion (the prototype’s Spec 8; M 8)', () => {
     ])
     expect(await thread(member, project.id, channel.messages[0].id)).toEqual(['St. Mark’s'])
     // A task of another project, or none that is there: a plain message.
-    const elsewhere = await createGroup({ kind: 'collab', byApplication: false, slug: 'elsewhere' })
+    const elsewhere = await createGroup({ kind: 'project', byApplication: false, slug: 'elsewhere' })
     const theirs = await prisma.task.create({
       data: { groupId: elsewhere.id, position: 1, title: 'Theirs' },
     })
@@ -1870,9 +1870,9 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
     // Whoever creates a project or a local group is its first member.
     const made = await createProject(stranger, {
       name: 'Flyers',
-      kind: 'collab',
       description: '',
       list: false,
+      byApplication: false,
       template: null,
       team: null,
     })
@@ -1918,9 +1918,9 @@ describe('the hub’s own lines (M 11; the prototype’s Spec 11)', () => {
     const invited = await createPerson({ name: 'Invited', standing: 'invited' })
     await createMembership(invited.id, team.id, 'member')
     const vacancy = await createGroup({ kind: 'vacancy', slug: 'a-vacancy' })
-    const template = await createGroup({ kind: 'collab', template: true, slug: 'a-template' })
+    const template = await createGroup({ kind: 'project', template: true, slug: 'a-template' })
     const ended = await createGroup({
-      kind: 'collab',
+      kind: 'project',
       byApplication: false,
       slug: 'ended',
       ended: 'done',
@@ -2576,7 +2576,7 @@ describe('rule 60: a DM’s card says what it was begun from, as the server deci
         group: {
           id: project.id,
           name: 'Movie night',
-          kind: 'collab',
+          kind: 'project',
           slug: 'movie-night',
           template: false,
         },
@@ -2815,9 +2815,9 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
       asks: { id: creator.id, name: 'Creator' },
     })
     // A project with a lead asks its lead; one nobody started, its team's lead.
-    const led = await createGroup({ kind: 'collab', leadId: manager.id, creatorId: creator.id })
+    const led = await createGroup({ kind: 'project', leadId: manager.id, creatorId: creator.id })
     expect((await groupMessaging(stranger, led.id))?.asks?.id).toBe(manager.id)
-    const teams = await createGroup({ kind: 'collab', byApplication: false, teamId: team.id })
+    const teams = await createGroup({ kind: 'project', byApplication: false, teamId: team.id })
     expect((await groupMessaging(stranger, teams.id))?.asks?.id).toBe(lead.id)
     // A local circle, whose channel everyone in the hub reads (56), and a project of nobody's,
     // with nobody to ask.
@@ -2831,17 +2831,17 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
       writes: false,
       asks: null,
     })
-    const nobodys = await createGroup({ kind: 'collab', byApplication: false })
+    const nobodys = await createGroup({ kind: 'project', byApplication: false })
     expect(await groupMessaging(stranger, nobodys.id)).toEqual({
       opens: false,
       writes: false,
       asks: null,
     })
     // Nothing of what has no channel, nor of what the person may not see.
-    const template = await createGroup({ kind: 'collab', template: true, creatorId: creator.id })
+    const template = await createGroup({ kind: 'project', template: true, creatorId: creator.id })
     expect(await groupMessaging(stranger, template.id)).toBeNull()
     expect(await groupMessaging(admin, quest.id)).toEqual({ opens: true, writes: true, asks: null })
-    const everyone = await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone' })
+    const everyone = await createGroup({ kind: 'project', byApplication: false, enrolls: 'everyone' })
     expect(await groupMessaging(member, everyone.id)).toBeNull()
     await prisma.group.update({ where: { id: team.id }, data: { hidden: true } })
     expect(await groupMessaging(stranger, team.id)).toBeNull()
@@ -3032,7 +3032,7 @@ describe('rule 62: what messaging adds to the hub’s other pages (M 31, 2.3, 34
       'Outside',
     ])
     // Get started, which everyone is in without a membership, lists nobody.
-    await createGroup({ kind: 'quest', byApplication: false, enrolls: 'everyone', slug: 'start' })
+    await createGroup({ kind: 'project', byApplication: false, enrolls: 'everyone', slug: 'start' })
     expect(await listed(member, 'start')).toBeNull()
     // Without messaging, a quest lists nobody, as before.
     vi.stubEnv('MESSAGING', 'off')

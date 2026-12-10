@@ -15,12 +15,12 @@ const form = (fields: Record<string, string>) => {
   return data
 }
 
-const group = { id: 'g', kind: 'quest', name: 'Town halls', slug: 'town-halls' } as const
+const group = { id: 'g', kind: 'project', name: 'Town halls', slug: 'town-halls' } as const
 const decider = { email: 'dana@example.org', name: 'Dana Whitfield' }
 const applicant = { id: 'jo', email: 'jo@example.com' }
 
 describe('readApplication', () => {
-  const asking = (kind: 'quest' | 'local_group' | 'vacancy', questions = '') => ({
+  const asking = (kind: 'project' | 'local_group' | 'vacancy', questions = '') => ({
     kind,
     questions,
   })
@@ -28,11 +28,11 @@ describe('readApplication', () => {
   it('reads the text as plain lines, and for a project wants the commitment ticked', () => {
     expect(
       readApplication(
-        asking('quest'),
+        asking('project'),
         form({ text: ' I can help \r\n\r\n\r\na lot ', commit: 'on' }),
       ),
     ).toEqual({ text: 'I can help\n\na lot', answers: [] })
-    expect(readApplication(asking('quest'), form({ text: 'I can help' }))).toBeNull()
+    expect(readApplication(asking('project'), form({ text: 'I can help' }))).toBeNull()
     expect(readApplication(asking('local_group'), form({ text: 'I live nearby' }))).toEqual({
       text: 'I live nearby',
       answers: [],
@@ -88,7 +88,7 @@ describe('readApplication', () => {
     expect(readApplication(vacancy, form({ [answerField(profile)]: 'x' }), why)).toBeNull()
     expect(why).toEqual([`“${where}” has no answer.`])
     // A stream's commitment is ticked whatever it asks.
-    const stream = asking('quest', where)
+    const stream = asking('project', where)
     expect(readApplication(stream, form({ [answerField(where)]: 'Detroit' }))).toBeNull()
     expect(
       readApplication(stream, form({ [answerField(where)]: 'Detroit', commit: 'on' })),

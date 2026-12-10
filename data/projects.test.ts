@@ -64,7 +64,7 @@ const ticks = (taskId: string) =>
     .then((steps) => steps.map(({ done }) => done))
 const NEW: NewProject = {
   name: 'Flyers at the fair',
-  kind: 'collab',
+  kind: 'project',
   description: 'One page.',
   list: false,
   template: null,
@@ -78,7 +78,7 @@ beforeEach(async () => {
   inTeam = await createPerson({ name: 'In Team' })
   stranger = await createPerson({ name: 'Stranger' })
   talk = await createGroup({
-    kind: 'collab',
+    kind: 'project',
     byApplication: false,
     listed: false,
     name: 'A talk',
@@ -115,7 +115,7 @@ beforeEach(async () => {
   await createMembership(teamLead.id, team.id, 'member')
   await createMembership(inTeam.id, team.id, 'member')
   newsletter = await createGroup({
-    kind: 'collab',
+    kind: 'project',
     byApplication: false,
     listed: false,
     name: 'Newsletter',
@@ -123,7 +123,7 @@ beforeEach(async () => {
     teamId: team.id,
   })
   quest = await createGroup({
-    kind: 'quest',
+    kind: 'project',
     byApplication: false,
     name: 'Meet your representative',
     slug: 'meet',
@@ -291,8 +291,8 @@ describe('rule 29: whoever manages a project makes a member of it a manager (sin
 
 describe('rule 30: what stands in a list, and what opens by its address', () => {
   it('lists a person’s own, the recommended ones they are not in, and every listed one', async () => {
-    const other = await createGroup({ kind: 'collab', byApplication: false, slug: 'merch' })
-    await createGroup({ kind: 'quest', enrolls: 'everyone', slug: 'get-started', name: 'Start' })
+    const other = await createGroup({ kind: 'project', byApplication: false, slug: 'merch' })
+    await createGroup({ kind: 'project', enrolls: 'everyone', slug: 'get-started', name: 'Start' })
     const theirs = await listProjects(creator)
     expect(slugs(theirs.yours)).toEqual(['get-started', 'a-talk'])
     expect(slugs(theirs.recommended)).toEqual(['meet'])
@@ -326,7 +326,7 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
 
   it('lists a team’s projects on its page, to anyone in the hub: also those they have no part in', async () => {
     await createGroup({
-      kind: 'collab',
+      kind: 'project',
       listed: false,
       teamId: team.id,
       name: 'Blog',
@@ -334,7 +334,7 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
       ended: 'done',
     })
     await createGroup({
-      kind: 'collab',
+      kind: 'project',
       listed: false,
       teamId: team.id,
       name: 'Secret',
@@ -396,7 +396,7 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
 
   it('shows a template to everyone in the hub, and gives whoever it shows to what it copies (since 2026-11-28)', async () => {
     const template = await createGroup({
-      kind: 'collab',
+      kind: 'project',
       byApplication: false,
       listed: false,
       template: true,
@@ -425,7 +425,7 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
       {
         slug: 'template-flyering',
         name: 'Flyering',
-        kind: 'collab',
+        kind: 'project',
         template: true,
         description: 'An hour with flyers.',
         resources: 'The guide',
@@ -455,7 +455,7 @@ describe('rule 30: what stands in a list, and what opens by its address', () => 
       { slug: 'template-flyering', hidden: true, manages: true },
     ])
     const made = await createProject(admin, { ...NEW, template: 'template-flyering' })
-    expect(made).toMatchObject({ kind: 'collab' })
+    expect(made).toMatchObject({ kind: 'project' })
     expect(await getProject(admin, made!.slug)).toMatchObject({
       template: false,
       tasks: [{ title: 'Print 50' }],
@@ -685,7 +685,7 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
     // An unlisted project of no team has none, nor one listed since 2026-12-01, which has no
     // Discord role from before.
     expect((await getProject(creator, 'a-talk'))?.discord).toBeNull()
-    const listed = await createGroup({ kind: 'quest', byApplication: false, slug: 'tabling' })
+    const listed = await createGroup({ kind: 'project', byApplication: false, slug: 'tabling' })
     expect(await joinOpen(stranger, listed.slug)).not.toBeNull()
     expect((await getProject(stranger, listed.slug))?.discord).toBeNull()
     // Nor has a local group's project where the group has none (Spec 17.3).
@@ -697,7 +697,7 @@ describe('rule 31: whoever opens a project reads all of it but what is its membe
     })
     await createMembership(inTeam.id, local.id, 'member')
     await createGroup({
-      kind: 'collab',
+      kind: 'project',
       byApplication: false,
       listed: false,
       slug: 'flyers',
@@ -726,7 +726,7 @@ describe('rule 33: anyone in the hub creates a project', () => {
     const made = await createProject(stranger, NEW)
     expect(made).toEqual({
       id: expect.any(String),
-      kind: 'collab',
+      kind: 'project',
       slug: 'flyers-at-the-fair',
       template: false,
     })
@@ -752,7 +752,7 @@ describe('rule 33: anyone in the hub creates a project', () => {
 
   it('takes from a template its kind, time, resources and steps or tasks, with their how-tos', async () => {
     const template = await createGroup({
-      kind: 'quest',
+      kind: 'project',
       byApplication: false,
       listed: false,
       template: true,
@@ -771,9 +771,9 @@ describe('rule 33: anyone in the hub creates a project', () => {
     })
     // A copy is no template: admins alone make one (rule 47).
     const made = await createProject(stranger, { ...NEW, template: 'template-quest' })
-    expect(made).toMatchObject({ kind: 'quest', template: false })
+    expect(made).toMatchObject({ kind: 'project', template: false })
     expect(await getProject(stranger, made!.slug)).toMatchObject({
-      kind: 'quest',
+      kind: 'project',
       commitment: 'A morning',
       resources: 'The guide',
       steps: [{ title: 'Ask', body: 'How', reportQuestion: 'Well?', done: false }],
@@ -902,7 +902,7 @@ describe('rule 35: whoever manages a project ends it', () => {
     await requestListing(creator, 'a-talk')
     expect(await endProject(stranger, 'a-talk', 'done')).toBeNull()
     expect(await endProject(creator, 'a-talk', 'cancelled')).toEqual({
-      kind: 'collab',
+      kind: 'project',
       slug: 'a-talk',
       template: false,
     })
@@ -926,8 +926,8 @@ describe('rule 35: whoever manages a project ends it', () => {
   })
 
   it('ends no quest nobody joins, no template and no team', async () => {
-    await createGroup({ kind: 'quest', enrolls: 'everyone', slug: 'get-started' })
-    await createGroup({ kind: 'collab', template: true, slug: 'template' })
+    await createGroup({ kind: 'project', enrolls: 'everyone', slug: 'get-started' })
+    await createGroup({ kind: 'project', template: true, slug: 'template' })
     for (const slug of ['get-started', 'template', 'comms']) {
       expect(await endProject(admin, slug, 'done')).toBeNull()
     }
@@ -941,7 +941,7 @@ describe('rule 36: a member claims a task, and whoever has one marks it done', (
     await joinOpen(stranger, 'a-talk')
     // Where its page is: the project, and the task's number there.
     expect(await takeTask(stranger, open.id)).toEqual({
-      kind: 'collab',
+      kind: 'project',
       slug: 'a-talk',
       template: false,
       number: 2,
@@ -959,7 +959,7 @@ describe('rule 36: a member claims a task, and whoever has one marks it done', (
       expect(await setTaskDone(person, mine.id, true, 'Here')).toBeNull()
     }
     expect(await setTaskDone(creator, mine.id, true, 'In the plan')).toEqual({
-      kind: 'collab',
+      kind: 'project',
       slug: 'a-talk',
       template: false,
       number: 1,
@@ -977,7 +977,7 @@ describe('rule 36: a member claims a task, and whoever has one marks it done', (
       expect(await giveTaskBack(person, mine.id)).toBeNull()
     }
     expect(await giveTaskBack(creator, mine.id)).toEqual({
-      kind: 'collab',
+      kind: 'project',
       slug: 'a-talk',
       template: false,
       number: 1,
@@ -1065,7 +1065,7 @@ describe('rule 36: whoever has a task ticks its steps, and whoever manages the p
     expect(await tickTaskStep(stranger, first.id, true)).toBeNull()
     await takeTask(stranger, open.id)
     // Where its page is: the project, and the task's number there.
-    const place = { kind: 'collab', slug: 'a-talk', template: false, number: 2 }
+    const place = { kind: 'project', slug: 'a-talk', template: false, number: 2 }
     expect(await tickTaskStep(stranger, first.id, true)).toEqual(place)
     expect(await tickTaskStep(stranger, second.id, true)).toEqual(place)
     expect(await ticks(open.id)).toEqual([true, true])
@@ -1268,7 +1268,7 @@ describe('rule 65: a project created as a team’s is emailed once to the team�
     expect(await claimTeamEmails(admin, made.id)).toBeNull()
     const claimed = await claimTeamEmails(inTeam, made.id)
     expect(claimed).toMatchObject({
-      project: { id: made.id, name: 'Flyers at the fair', kind: 'collab', slug: made.slug },
+      project: { id: made.id, name: 'Flyers at the fair', kind: 'project', slug: made.slug },
       team: 'Comms',
     })
     // Its lead and the trial member: not its creator, nor whoever turned it off, waits, is
@@ -1341,7 +1341,7 @@ describe('rule 67: every new local circle gets a project of each template that a
   beforeEach(async () => {
     // A quest with its steps and a collab with a task that has steps: what the copies take.
     starter = await createGroup({
-      kind: 'quest',
+      kind: 'project',
       byApplication: false,
       listed: false,
       template: true,
@@ -1359,7 +1359,7 @@ describe('rule 67: every new local circle gets a project of each template that a
       },
     })
     table = await createGroup({
-      kind: 'collab',
+      kind: 'project',
       byApplication: false,
       listed: false,
       template: true,
@@ -1377,13 +1377,13 @@ describe('rule 67: every new local circle gets a project of each template that a
   })
 
   it('lets admins alone pick of the templates that show to everyone, and unpicks one hidden or made none', async () => {
-    await createGroup({ kind: 'collab', template: true, hidden: true, slug: 'hidden-template' })
+    await createGroup({ kind: 'project', template: true, hidden: true, slug: 'hidden-template' })
     expect(await listCircleTemplates(admin)).toEqual([
-      { slug: 'table', name: 'A table', kind: 'collab', picked: false },
+      { slug: 'table', name: 'A table', kind: 'project', picked: false },
       {
         slug: 'starter',
         name: 'Getting started with local organizing',
-        kind: 'quest',
+        kind: 'project',
         picked: false,
       },
     ])
@@ -1420,7 +1420,7 @@ describe('rule 67: every new local circle gets a project of each template that a
     await pickCircleTemplates(admin, { starter: true, table: true })
     // A template that is hidden after it was picked is no longer picked; one picked before it
     // was hidden, as no page lets anybody pick it, is copied by nobody either.
-    const hidden = await createGroup({ kind: 'collab', template: true, slug: 'hidden-picked' })
+    const hidden = await createGroup({ kind: 'project', template: true, slug: 'hidden-picked' })
     await prisma.group.update({
       where: { id: hidden.id },
       data: { forNewCircles: true, hidden: true },
@@ -1435,7 +1435,7 @@ describe('rule 67: every new local circle gets a project of each template that a
       ['Getting started with local organizing', 'quest', 'member'],
     ])
     const copy = await prisma.group.findFirstOrThrow({
-      where: { teamId: circle.id, kind: 'quest' },
+      where: { teamId: circle.id, kind: 'project' },
       include: { steps: { orderBy: { position: 'asc' } }, memberships: true },
     })
     expect(copy).toMatchObject({
@@ -1460,7 +1460,7 @@ describe('rule 67: every new local circle gets a project of each template that a
       [inTeam.id, 'member'],
     ])
     const tasks = await prisma.task.findMany({
-      where: { group: { teamId: circle.id, kind: 'collab' } },
+      where: { group: { teamId: circle.id, kind: 'project' } },
       include: { steps: true, people: true },
     })
     expect(tasks).toMatchObject([
@@ -1532,7 +1532,7 @@ describe('rule 67: every new local circle gets a project of each template that a
       expect(await copies(team.id)).toMatchObject([
         {
           name,
-          kind: 'quest',
+          kind: 'project',
           description: 'What a new circle does first.',
           creatorId: null,
           memberships: [],

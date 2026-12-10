@@ -7,7 +7,7 @@ const form = (fields: Record<string, string>) => {
   return data
 }
 
-const FILLED = { name: 'Flyers', kind: 'collab', description: 'One page.' }
+const FILLED = { name: 'Flyers', kind: 'project', description: 'One page.' }
 
 describe('the form that creates a project', () => {
   it('shares it privately, lists it for everyone, or makes it a team’s, by one field', () => {
@@ -64,7 +64,7 @@ describe('the form that creates a template (since 2026-11-29)', () => {
   it('takes its name, kind, description, line and resources, and nothing of joining or sharing', () => {
     const sent = form({
       name: 'Phone bank',
-      kind: 'quest',
+      kind: 'project',
       description: 'Call your senators.',
       templateLine: '  Template for an evening   of calls. ',
       resources: '- [Script](https://example.org/script)',
@@ -73,7 +73,7 @@ describe('the form that creates a template (since 2026-11-29)', () => {
     })
     expect(readTemplate(sent)).toEqual({
       name: 'Phone bank',
-      kind: 'quest',
+      kind: 'project',
       description: 'Call your senators.',
       templateLine: 'Template for an evening of calls.',
       resources: '- [Script](https://example.org/script)',
