@@ -48,7 +48,8 @@ async function toDelete(where: { email: string } | { id: string }) {
     leads: user.ledGroups.map(({ name }) => name),
     rows: {
       memberships: user._count.memberships,
-      stepProgress: user._count.progress,
+      // The tasks for everyone they did, with their reports (rules 8, 37).
+      tasksDone: user._count.progress,
       // Their places on tasks (rule 36): a task of theirs that is not done is free to claim again.
       taskPlaces: user._count.tasks,
       // The announcements they marked done (rule 16).

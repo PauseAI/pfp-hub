@@ -2,8 +2,8 @@
 // Postgres in Docker. The container has to migrate and start; then the health check, a signup,
 // a whole sign-in, the way into the hub (the application, an admin's Accept with its welcome, a
 // reply to the applicant's feedback by email, a direct link),
-// an admin filling the hub through Manage and a visit to it (a quest that anybody joins, a
-// step marked done, Get started), and Messages with its switch at some (a message sent, and
+// an admin filling the hub through Manage and a visit to it (a project that anybody joins, a
+// task for everyone marked done, Get started), and Messages with its switch at some (a message sent, and
 // the signal that tells another page of it, "Open channel" and the tab's count on a project's
 // page, a DM, a reply in a thread, a reaction, an edit and a deletion) are run against it over
 // HTTP, as a browser without JavaScript would. Needs Docker and Node, nothing installed.
@@ -132,10 +132,10 @@ async function main() {
     Number(sql('select count(*) from _prisma_migrations where finished_at is not null')) >= 1,
   )
   check(
-    'and left one group in an empty hub: the hidden template that new local circles may get, without steps',
+    'and left one group in an empty hub: the hidden template that new local circles may get, without tasks',
     sql(
-      'select kind, enrolls, template, hidden, for_new_circles, listed, (select count(*) from steps) from groups',
-    ) === 'quest||t|t|f|f|0',
+      'select kind, enrolls, template, hidden, for_new_circles, listed, (select count(*) from tasks) from groups',
+    ) === 'project||t|t|f|f|0',
   )
 
   console.log('The backup job dumps the database')
@@ -599,22 +599,21 @@ async function main() {
       (await page('/teams/new?kind=national_team')).status === 404 &&
       !(await page('/teams')).html.includes('/teams/new?kind='),
   )
-  // An admin creates a project as anyone does, with "Create a project": a quest, shared with
-  // only the people they invite (the list "Share with", whose first option a browser sends),
-  // and so joined with one click. It is unlisted until an admin lists it in its Manage.
+  // An admin creates a project as anyone does, with "Create a project": shared with only the
+  // people they invite (the list "Share with", whose first option a browser sends), and so
+  // joined with one click. It is unlisted until an admin lists it in its Manage.
   const projectForm = formOf((await pageAs('/projects/new', admin)).html, 'create-project-form')
   projectForm.set('name', 'Social media')
-  projectForm.set('kind', 'quest')
   projectForm.set('description', 'Do it **now**')
   projectForm.set('share', 'private')
   const createdProject = await post('/projects/new', projectForm, { cookie: admin })
-  // The one project of the checks below; the quest that came with the migrations is the other.
+  // The one project of the checks below; the template that came with the migrations is the other.
   const group = (columns) => sql(`select ${columns} from groups where slug = 'social-media'`)
   check(
-    'Create project makes a quest that anybody joins, unlisted, with what the form held, and opens its page',
+    'Create project makes a project that anybody joins, unlisted, with what the form held, and opens its page',
     createdProject.status === 303 &&
       createdProject.headers.get('location') === '/projects/social-media' &&
-      group('kind, by_application, listed, description') === 'quest|f|f|Do it **now**',
+      group('kind, by_application, listed, description') === 'project|f|f|Do it **now**',
     createdProject.headers.get('location'),
   )
   const asAdmin = (is) =>
@@ -715,7 +714,7 @@ async function main() {
   content.set('instructions', 'Kept for members')
   // "Share with", a list (since 2026-11-29, in place of the box "Listed for everyone"), which
   // `formOf` does not read: an admin's "Everyone" lists it at once, with "Joining" below it
-  // as a listed quest is joined, with one click (since 2026-11-30).
+  // as nobody asked otherwise, with one click (since 2026-11-30).
   content.set('share', 'listed')
   content.set('recommended', '1')
   const filled = await post('/manage/social-media', content, { cookie })
@@ -724,26 +723,27 @@ async function main() {
     filled.status === 303 &&
       filled.headers.get('location') === '/projects/social-media' &&
       group('kind, instructions, listed, recommended, by_application') ===
-        'quest|Kept for members|t|1|f' &&
+        'project|Kept for members|t|1|f' &&
       content.get('join') === 'open',
     group('kind, instructions, listed, recommended, by_application'),
   )
-  const stepForm = await page('/manage/social-media/step')
-  const step1 = formOf(stepForm.html, 'step-form')
-  step1.set('title', 'Message your representatives')
-  step1.set('minutes', '2')
-  step1.set('body', 'Open [the tool](https://example.org/tool).')
-  // A button is Get started's alone: what a request sends of one for any other step is not taken.
-  step1.set('actionUrl', 'https://example.org/button')
-  step1.set('actionLabel', 'Open it')
-  const stepped = await post('/manage/social-media/step', step1, { cookie })
+  const taskForm = await page('/manage/social-media/task')
+  const task1 = formOf(taskForm.html, 'task-form')
+  task1.set('title', 'Message your representatives')
+  task1.set('who', 'everyone')
+  task1.set('minutes', '2')
+  task1.set('body', 'Open [the tool](https://example.org/tool).')
+  // A button is Get started's alone: what a request sends of one for any other task is not taken.
+  task1.set('actionUrl', 'https://example.org/button')
+  task1.set('actionLabel', 'Open it')
+  const tasked = await post('/manage/social-media/task', task1, { cookie })
   check(
-    'a step is added to its list, its link in its how-to, and no button',
-    stepped.status === 303 &&
-      stepped.headers.get('location') === '/manage/social-media#steps' &&
+    'a task for everyone is added to its list, its link in its how-to, and no button',
+    tasked.status === 303 &&
+      tasked.headers.get('location') === '/manage/social-media#tasks' &&
       sql(
-        "select position, title, minutes, body, coalesce(action_url, '-'), action_label from steps",
-      ) === '1|Message your representatives|2|Open [the tool](https://example.org/tool).|-|',
+        "select position, title, everyone, minutes, body, coalesce(action_url, '-'), action_label from tasks",
+      ) === '1|Message your representatives|t|2|Open [the tool](https://example.org/tool).|-|',
   )
   const manage = await page('/manage/social-media')
   check(
@@ -797,30 +797,31 @@ async function main() {
   const inside = await page('/projects/social-media')
   check(
     'a member gets the member parts and their progress',
-    inside.html.includes('Kept for members') && inside.html.includes('0 of 1 done'),
+    inside.html.includes('Kept for members') && inside.html.includes('You did 0 of 1'),
   )
-  const step = await page('/projects/social-media/1')
+  const taskPage = await page('/projects/social-media/1')
   check(
-    'a step’s page has its how-to with its link, and Mark done',
-    step.status === 200 &&
-      step.html.includes('href="https://example.org/tool"') &&
-      !step.html.includes('data-testid="step-action"') &&
-      step.html.includes('Mark done'),
+    'a task for everyone’s page has its how-to with its link, and Mark done',
+    taskPage.status === 200 &&
+      taskPage.html.includes('href="https://example.org/tool"') &&
+      !taskPage.html.includes('data-testid="task-action"') &&
+      taskPage.html.includes('Mark done'),
   )
-  const marked = await post('/projects/social-media/1', formOf(step.html), { cookie })
+  const marked = await post('/projects/social-media/1', formOf(taskPage.html), { cookie })
   check(
-    'Mark done is recorded',
+    'Mark done is recorded, for the person alone',
     marked.status === 303 &&
       marked.headers.get('location') === '/projects/social-media/1' &&
-      sql('select count(*) from step_progress') === '1',
+      sql('select count(*) from task_progress') === '1' &&
+      sql('select count(*) from tasks where done') === '0',
   )
-  check('Projects shows it', (await page('/projects')).html.includes('1 of 1 steps done'))
-  // Get started, the quest everyone is in, without a membership; its first step is an event.
+  check('Projects shows it', (await page('/projects')).html.includes('You did 1 of 1'))
+  // Get started, the project everyone is in, without a membership; its first task is an event.
   sql(
-    "insert into groups (id, kind, enrolls, listed, name, slug, updated_at) values ('gs', 'quest', 'everyone', true, 'Get started', 'getting-started', now())",
+    "insert into groups (id, kind, enrolls, listed, name, slug, updated_at) values ('gs', 'project', 'everyone', true, 'Get started', 'getting-started', now())",
   )
   sql(
-    "insert into steps (id, group_id, position, title, is_event, action_url) values ('gs-1', 'gs', 1, 'RSVP for the call', true, 'https://example.org/luma')",
+    "insert into tasks (id, group_id, position, title, everyone, is_event, action_url) values ('gs-1', 'gs', 1, 'RSVP for the call', true, true, 'https://example.org/luma')",
   )
   const withStart = (await page('/projects')).html
   check(
@@ -842,7 +843,7 @@ async function main() {
   check(
     'marking it is recorded, and nobody became a member',
     rsvped.status === 303 &&
-      sql("select count(*) from step_progress where step_id = 'gs-1'") === '1' &&
+      sql("select count(*) from task_progress where task_id = 'gs-1'") === '1' &&
       sql("select count(*) from memberships where group_id = 'gs'") === '0',
   )
   for (const [path, text] of [
@@ -954,10 +955,10 @@ async function main() {
     const token = new URL(printed).searchParams.get('token')
     return `/sign-in/link?token=${token}&next=${encodeURIComponent(next)}`
   }
-  const stepLink = linkFor('second@example.com', '/projects/social-media/1')
+  const taskLink = linkFor('second@example.com', '/projects/social-media/1')
   check(
     'a link that was sent for from a page behind acceptance opens the application to whoever has only signed up',
-    (await (await get(stepLink)).text()).includes('data-testid="application"'),
+    (await (await get(taskLink)).text()).includes('data-testid="application"'),
   )
   // Their account's deletion is no such page: its link has the button that signs in.
   const deleteLink = linkFor('second@example.com', '/me/delete')
@@ -1377,7 +1378,7 @@ async function main() {
     'sec-fetch-dest': 'empty',
   })
   const silent = [
-    await post('/projects/social-media/1', formOf(step.html), { cookie }),
+    await post('/projects/social-media/1', formOf(taskPage.html), { cookie }),
     await get('/api/health', { cookie }),
     await get(`/join/${token}`, { cookie }),
     await get('/resources/comms-strategy/file', { cookie }),
@@ -1396,7 +1397,7 @@ async function main() {
   )
 
   console.log('Feedback')
-  const feedback = formOf(step.html, 'feedback-form')
+  const feedback = formOf(taskPage.html, 'feedback-form')
   feedback.set('kind', 'problem')
   feedback.set('text', 'Smoke feedback')
   // An admin to be told: the person themselves, for once.

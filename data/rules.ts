@@ -12,14 +12,14 @@ import type { Person } from './people'
  * function in this folder that takes a `Person` answers for that signed-in person and gives
  * them no more than these allow:
  *
- * 1. Anyone signed in reads the public content: a group's page texts, steps, lead and size,
- *    and the questions its apply page asks.
+ * 1. Anyone signed in reads the public content: a group's page texts, lead and size, and the
+ *    questions its apply page asks; a project's tasks as 31 says.
  * 2. A person reads their own rows: their profile, their memberships with what they wrote
  *    when applying, their progress.
  * 3. A member reads what their group keeps for members: instructions, resources, the Discord
- *    channel, and who else is a member (not of a project anybody joins or a quest nobody
- *    joins: 7; and whoever is accepted for a vacancy is a member of nothing). Who is in a
- *    team, everyone in the hub reads (40).
+ *    channel, and who else is a member (not of a project nobody joins: 7; and whoever is
+ *    accepted for a vacancy is a member of nothing). Who is in a team, everyone in the hub
+ *    reads (40), and who is in a project, whoever opens it (31).
  * 4. A lead also reads every membership of their groups: the applications, whatever came of
  *    them, with what a lead reviews of each applicant.
  * 5. Admins read and manage everything; they alone have the one list of every application
@@ -47,19 +47,21 @@ import type { Person } from './people'
  *    community, a local group (since 2026-11-28). Everything else is joined by an application
  *    that its lead accepts, or by a direct link that leads to it (49). Being in Get started
  *    shows nobody to anybody, and being in a project anybody joins opens nobody's profile to
- *    those who are in it too; but a project's page lists its members (31), also where anybody
- *    joins it (since 2026-11-30, for whoever has messaging: 62).
- * 8. A member marks their own progress on the steps of their quest, and everyone on those of
- *    Get started: nobody else's, and not on the steps of a quest they are not a member of.
+ *    those who are in it too; but a project's page lists its members who are in the hub (31),
+ *    also where anybody joins it.
+ * 8. A member of a project marks each of its tasks for everyone done for themselves alone, and
+ *    not done again, and everyone those of Get started: nobody anybody else's, nobody one of a
+ *    project they are not a member of, and nobody one of a project that has ended (since
+ *    2026-12-10, when a quest's steps became tasks for everyone: the vault's item "consider revamping projects so it's not project level quest vs collab but task level").
  * 9. A person changes their own profile, and of it only their name, ZIP code and the
  *    application's answers (lib/profile.ts): in the hub, and before it until the application
  *    is sent. What was sent they cannot change while it waits (23).
  * 10. The lead of a group and admins change what its pages show: its name, lines and texts,
- *     the questions its apply page asks, and a quest's steps, with all a step has (its how-to,
- *     an event's day, RSVP and recording, the question of its report; a step of Get started's
- *     button, which admins alone set, as they alone manage Get started). Nobody else changes any
- *     of it, but a local community's members its description and resources (39), and a lead
- *     nothing of a group that is not theirs.
+ *     the questions its apply page asks, and a project's tasks (45), with all a task for
+ *     everyone has (its how-to, an event's day, RSVP and recording, the question of its report;
+ *     a task of Get started's button, which admins alone set, as they alone manage Get
+ *     started). Nobody else changes any of it, but a local community's members its description
+ *     and resources (39), and a lead nothing of a group that is not theirs.
  * 11. Admins alone add a group to the hub, name or change its lead, change its page's address,
  *     hide it and show it again, and take it out of the hub. What has a lead (a national team,
  *     a project joined by application: lib/kinds.ts, `hasLead`) is added with its lead, who is
@@ -69,7 +71,7 @@ import type { Person } from './people'
  *     Later they make one of its members its lead, and the one before stays a member (since
  *     2026-11-29; before, they named whoever had signed up, by their email); not in a template,
  *     which nobody is in (30). The new lead is emailed that they lead it, unless they made
- *     themselves its lead (since 2026-12-08). A quest nobody joins (7) is there for everyone it enrolls:
+ *     themselves its lead (since 2026-12-08). A project nobody joins (7) is there for everyone it enrolls:
  *     nobody adds it, hides it or takes it out.
  * 12. Anyone signed in applies to what is joined by application (a project, a national team, a
  *     vacancy), with a text or with their answers to its questions: not to one they lead, are
@@ -126,8 +128,8 @@ import type { Person } from './people'
  *     they are a member of: not one they lead, which someone else leads first (11). The
  *     membership ends as if there had been none (19), with what they wrote, and nobody is
  *     emailed: that a member left is the hub's line in the channel, for its lead (61; since
- *     2026-12-08), which a removal is not. They may apply, or join, again. Nobody leaves a quest
- *     nobody joins (7), and nobody but the person ends their application this way.
+ *     2026-12-08), which a removal is not. They may apply, or join, again. Nobody leaves a
+ *     project nobody joins (7), and nobody but the person ends their application this way.
  *
  * Who is in the hub (data/hub.ts, data/direct-links.ts):
  *
@@ -204,15 +206,15 @@ import type { Person } from './people'
  *     that somebody has a part in is made no template (47; since 2026-11-29; that morning,
  *     making one ended every membership of it, its creator's too, and its applications; from
  *     2026-11-28 on, whoever was in it kept a membership without part in it), and nobody
- *     takes, gives back or marks one of its tasks or steps (since 2026-11-28). Its creator
+ *     takes, gives back or marks one of its tasks (since 2026-11-28). Its creator
  *     manages it still (29). Until 2026-12-04 a quest came with every local community, which
  *     showed to whoever was in one once it had steps: it is a template since (67).
- * 31. Whoever opens a project reads all of it: its steps and its tasks, each with its how-to,
- *     whose each task is (since 2026-12-04, any number of people), its steps, ticked or
- *     not, and the day it is due (since 2026-11-28),
- *     a collab's members (whatever 7 says of a project anybody joins), with which of them
- *     manage it (29; since 2026-12-04), and those of a quest's
- *     who are in the hub, to whoever has messaging (62), its resources. Its
+ * 31. Whoever opens a project reads all of it: its tasks, each with its how-to and who does it,
+ *     everyone (8) or whose it is (since 2026-12-04, any number of people), its steps, ticked
+ *     or not, and the day it is due (since 2026-11-28); its members who are in the hub (not
+ *     of a project nobody joins: 7), with which of them manage it (29; since 2026-12-04; until
+ *     2026-12-10 a collab's members, those outside the hub too, and a quest's to whoever had
+ *     messaging: 62), and its resources. Its
  *     instructions, where each task's result is (36), its Discord channel and, of a team's
  *     project, its team's channel are its members'; the instructions and the results also
  *     whoever manages it. A template keeps nothing for members, which nobody reads there (30;
@@ -222,21 +224,22 @@ import type { Person } from './people'
  * 32. A team's project is joined by the members of its team alone (7), with one click: its
  *     team is the way in, and nobody applies to it (63; since 2026-11-30, before which a
  *     team's project could be applied to as well, by its team's members alone).
- * 33. Anyone in the hub creates a project: a quest or a collab, joined with one click (63;
- *     since 2026-11-30, before which its creator picked one click or application), on its
- *     own or as a project of a team they are a member of and may see, from nothing or from a
- *     template that shows to them (30), whose kind, time, resources and steps or tasks, with
- *     their how-tos, it copies, a task with its steps, none ticked, whether several people can
- *     claim it (since 2026-12-04) and no due date (since 2026-11-28). They are its creator and a
- *     member, and it is unlisted. It is no template, from a template neither (47).
+ * 33. Anyone in the hub creates a project (until 2026-12-10 a quest or a collab), on its own
+ *     or as a project of a team they are a member of and may see, from nothing or from a
+ *     template that shows to them (30), whose time, resources and tasks, with their how-tos
+ *     and who does them, it copies, a task with its steps, none ticked, and no due date (since
+ *     2026-11-28). They are its creator and a member, and it is unlisted, joined with one
+ *     click, and of one they ask to list (34) they pick how it is joined once listed (63). It
+ *     is no template, from a template neither (47).
  * 34. The creator of a project outside a team asks to list it for everyone, when creating it
  *     or later (in its Manage, since 2026-11-29), and again after a refusal: the request waits
  *     for the admins.
  * 35. Whoever manages a project ends it, as done or cancelled: it is a past project, takes
- *     nobody, and nothing of it is deleted. Not a quest nobody joins, and not a template.
+ *     nobody, and nothing of it is deleted. Not a project nobody joins, and not a template.
  *     They reopen one that has ended: it runs again, with all it had.
- * 36. A member of a collab claims a task that is not done while it has nobody, or any time
- *     where several people can claim it: they are among its people, who are equals (since
+ * 36. A member of a project claims a task for people (none for everyone: 8) that is not done
+ *     while it has nobody, or any time where several people can claim it: they are among its
+ *     people, who are equals (since
  *     2026-12-04; before, a task was one person's). Whoever has a task marks it done, for all its people, saying where its result
  *     is (since 2026-11-28), or not done again, while they are in the project, and gives their
  *     own place on it back while it is not done, which is free again (since 2026-11-28).
@@ -244,8 +247,8 @@ import type { Person } from './people'
  *     does whoever manages it (45); ticking marks nothing done (since 2026-11-28). Nobody claims
  *     a task that is theirs, or somebody else's that is for one person, and no task changes in
  *     a project that has ended.
- * 37. A step that asks for a report is marked done with one, which is saved with the done
- *     mark and is the person's own to read. A step whose action is "Connect Discord" is done
+ * 37. A task for everyone that asks for a report is marked done with one, which is saved with
+ *     the done mark and is the person's own to read. A task whose action is "Connect Discord" is done
  *     for whoever has connected. An event is done no more once its day has passed
  *     (lib/days.ts, `hasPassed`), but a workshop, an event with its recording, which is done
  *     after its day too.
@@ -280,17 +283,20 @@ import type { Person } from './people'
  * 19), tested in managing.test.ts:
  *
  * 44. Whoever manages a team makes a trial team member a team member (41). Nobody else does.
- * 45. Whoever manages a collab changes its tasks while it runs: adds one, changes its title
- *     and its how-to, gives it to members of the project, any number, or to nobody, ticks
- *     whether several people can claim it, which more than one ticks (since 2026-12-04), marks
- *     it done or not done, changes where its result is (done needs none from them), writes its
- *     steps and ticks them, sets the day it is due, moves it up and down among the tasks (since
- *     2026-11-28), and removes it. A member still claims a task and marks their own (36).
- * 46. Whoever manages a quest reads the reports its steps got, each with who sent it. Nobody
+ * 45. Whoever manages a project changes its tasks while it runs: adds one, changes its title
+ *     and its how-to and who does it: one person, several people (since 2026-12-04) or
+ *     everyone (since 2026-12-10). Of a task for people they give it to members of the
+ *     project, any number, or to nobody, which more than one makes one for several people,
+ *     mark it done or not done, change where its result is (done needs none from them), write
+ *     its steps and tick them and set the day it is due; of a task for everyone they set what a
+ *     quest's step had (10); one made a task for everyone is nobody's, not done and due on no
+ *     day. They move it up and down among the tasks (since 2026-11-28), and remove it, with
+ *     who has done it. A member still claims a task and marks their own (36, 8).
+ * 46. Whoever manages a project reads the reports its tasks got, each with who sent it. Nobody
  *     else reads another's report (37).
  * 47. Admins alone list a project for everyone and unlist it, give it its place among the
  *     recommended ones, and make it a template: never a team's project listed, none of these
- *     for a quest nobody joins, and no template of a project that somebody has a part in: a
+ *     for a project nobody joins, and no template of a project that somebody has a part in: a
  *     member, an application that waits, a task that somebody has, done or not (30; since
  *     2026-11-29, when, that morning, making one ended its memberships and applications). Its
  *     Manage then says so, with how many, and nothing of what an admin set there is taken.
@@ -299,7 +305,7 @@ import type { Person } from './people'
  *     (since 2026-11-29), and so do the applications it rejected. Admins alone also create a
  *     template, on Resources (since 2026-11-29): hidden, until they show it, and with nobody
  *     in it, its creator no member. They decide a request to list one (34): Accept lists it,
- *     a collab joined by application and a quest with one click (63), Decline leaves it as it
+ *     joined as its creator picked (63), Decline leaves it as it
  *     is, to be asked again, and whoever asked is told. No decision of their one list is
  *     undone: a project that was listed is unlisted in its Manage, which makes it one that is
  *     joined with one click (63).
@@ -331,7 +337,7 @@ import type { Person } from './people'
  * 51. Admins add someone who is in the hub to a team (a local group, a local circle or a
  *     national team) or a project, and whoever manages a project (29) to that project (since
  *     2026-12-04; before, admins alone), where it is not hidden (14) and takes people: not a
- *     quest nobody joins (7), a template (30) or a project that has ended (35). They find them
+ *     project nobody joins (7), a template (30) or a project that has ended (35). They find them
  *     by name among whoever is in the hub and not in it, nor its lead, and of a team's project
  *     in its team (32): a member at once, of a team a team member, as a lead who is named is
  *     (41), also where others apply, where an application of theirs, waiting or rejected, is
@@ -400,7 +406,7 @@ import type { Person } from './people'
  *     the group, its lead, an admin who is not in the hub. It is asked with every read and
  *     every write, and nobody counts as being in a conversation who has none.
  * 56. A team and a project that people are members of has a channel (M 4): no template, not the
- *     vacancy, not a quest nobody joins. It is read and written in by whoever reads what its
+ *     vacancy, not a project nobody joins. It is read and written in by whoever reads what its
  *     group keeps for members (3): its members, its lead, and whoever manages it (5, 29, 39),
  *     and by nobody else; a hidden group's (14) by whoever manages it alone. But a local
  *     circle's, which everyone in the hub reads too, from its page (62; since 2026-12-06,
@@ -460,8 +466,7 @@ import type { Person } from './people'
  *     how many messages it has in a list of tasks, show to whoever opens its channel. Wherever
  *     a page names a person, it offers a DM with them where they have messaging and are not the
  *     reader, and an admin answers a piece of feedback in one where its writer has messaging
- *     (18): nobody is offered somebody to write to who has none (57). A project's page lists
- *     the members of a quest too, who are in the hub (31). The tab's count stands on every page,
+ *     (18): nobody is offered somebody to write to who has none (57). The tab's count stands on every page,
  *     as Messages counts it.
  *
  * How a project is joined (data/manage.ts; since 2026-11-30), tested in managing.test.ts:
@@ -471,10 +476,11 @@ import type { Person } from './people'
  *     instead of applying"; before, its creator picked it as they created it, and from that
  *     afternoon on whoever managed it changed it): a team's project through its team, with
  *     one click (32); one shared with only the people its creator invites with one click, by
- *     whoever they send it to (30); one listed for everyone, a collab by application and a
- *     quest with one click, as it is listed (47), until whoever manages it picks the other way,
- *     which nobody else does. Nobody picks it as they create a project, which is unlisted
- *     then (33). Not a template, which nobody joins (30), nor a quest that nobody joins (7).
+ *     whoever they send it to (30); one listed for everyone as its creator picked when they
+ *     asked to list it (33, 34; since 2026-12-10, before which a collab by application and a
+ *     quest with one click), with one click where nobody picked, as it is listed (47), until
+ *     whoever manages it picks the other way, which nobody else does. Not a template, which
+ *     nobody joins (30), nor a project that nobody joins (7).
  *     Made joined with one click, a project listed for everyone has nothing waiting: the
  *     applications that wait are accepted by whoever picked it, as by hand (13), and each
  *     applicant is emailed; unlisted, it keeps them waiting, for whoever manages it to decide.
@@ -512,7 +518,7 @@ import type { Person } from './people'
  *     those that show to everyone (30): a hidden one they do not pick, and hiding one, or
  *     making it no template, takes it out. A local community created after that gets a
  *     project of its own made from each, as "Create team project" makes one from it (33): its
- *     name and description, kind, time, resources and steps or tasks, the community's project,
+ *     name and description, time, resources and tasks, the community's project,
  *     unlisted, which its members join with one click (32). Whoever created the community is
  *     its creator and a member; one that an admin added, which nobody is in (11), gets them
  *     without a creator and with nobody in them. Nobody is emailed of them (65). The
@@ -686,7 +692,7 @@ export const SHARED = {
 
 /**
  * Rules 19 and 21: the groups whose members leave, or are removed: a project and a team.
- * Nobody leaves a quest nobody joins (7), and whoever is accepted for a vacancy is a member of
+ * Nobody leaves a project nobody joins (7), and whoever is accepted for a vacancy is a member of
  * nothing.
  */
 export const LEAVABLE = {
@@ -694,7 +700,7 @@ export const LEAVABLE = {
   enrolls: null,
 } satisfies Prisma.GroupWhereInput
 
-/** Rule 7: the quest everyone signed in is a member of, without a membership: Get started. */
+/** Rule 7: the project everyone signed in is a member of, without a membership: Get started. */
 export const FOR_EVERYONE = { enrolls: 'everyone' } satisfies Prisma.GroupWhereInput
 
 /**
