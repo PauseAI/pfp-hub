@@ -230,7 +230,7 @@ export function TaskView({
               )}
               {task.due && (
                 <MetaItem icon="calendar">
-                  <span data-testid="due">{dueLabel(task.due)}</span>
+                  <span data-testid="due">{dueLabel(task.due, task.dueToday)}</span>
                 </MetaItem>
               )}
               {task.done && !acts && (

@@ -207,10 +207,12 @@ export function whenLabel(at: Date, now: Date, timeZone: string): string {
 
 /**
  * When a task is due (the vault's project ",get protest project template live on the hub",
- * Spec 18), as an event's day is said: "Due Thu, Dec 3".
+ * Spec 18), as an event's day is said: "Due Thu, Dec 3"; on its day, the hub's, which the data
+ * layer tells (`dueToday`), "Due today" (Simon, 2026-12-10, the vault's item "consider revamping
+ * projects so it's not project level quest vs collab but task level").
  */
-export function dueLabel(day: string): string {
-  return `Due ${eventDayLabel(day)}`
+export function dueLabel(day: string, isToday = false): string {
+  return isToday ? 'Due today' : `Due ${eventDayLabel(day)}`
 }
 
 /**
@@ -255,15 +257,17 @@ export function taskFactsLabel(task: {
   several: boolean
   done: boolean
   due: string | null
+  /** Whether it is due on the hub's day (`dueLabel`). */
+  dueToday?: boolean
 }): string {
-  const { people, several, done, due } = task
+  const { people, several, done, due, dueToday } = task
   if (task.everyone)
-    return [EVERYONE, done ? DID_THIS : due && dueLabel(due)].filter(Boolean).join(' · ')
+    return [EVERYONE, done ? DID_THIS : due && dueLabel(due, dueToday)].filter(Boolean).join(' · ')
   return [
     done && people.length === 0 ? null : whoHasLabel(people),
     several && !done && 'Several people can claim it',
     done && 'Done',
-    !done && due && dueLabel(due),
+    !done && due && dueLabel(due, dueToday),
   ]
     .filter(Boolean)
     .join(' · ')

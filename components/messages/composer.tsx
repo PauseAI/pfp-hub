@@ -625,7 +625,11 @@ function PlusMenu({
                 </span>
                 <span className="text-[13px] text-muted">
                   {each.who ?? whoHasLabel([])}
-                  {each.done ? ' · Done' : each.due ? ` · ${dueLabel(each.due)}` : ''}
+                  {each.done
+                    ? ' · Done'
+                    : each.due
+                      ? ` · ${dueLabel(each.due, each.dueToday)}`
+                      : ''}
                 </span>
               </label>
             </li>

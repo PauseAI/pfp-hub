@@ -1194,6 +1194,35 @@ describe('rule 8: each member does a task for everyone, its steps too, for thems
   })
 })
 
+// Simon, 2026-12-10 (the vault's item "consider revamping projects so it's not project level
+// quest vs collab but task level"): on its day a task is due today, by the hub's day, which the
+// data layer tells the pages (`CLAUDE.md`, Layout, 5; lib/format.ts, `dueLabel`).
+describe('a task due on the hub’s day', () => {
+  it('is due today, for a task for people and for everyone alike', async () => {
+    await prisma.task.createMany({
+      data: [
+        { groupId: quest.id, position: 1, title: 'Today', due: dayFrom(0) },
+        { groupId: quest.id, position: 2, title: 'Tomorrow', due: dayFrom(1) },
+        {
+          groupId: quest.id,
+          position: 3,
+          title: 'Everyone, today',
+          everyone: true,
+          due: dayFrom(0),
+        },
+        { groupId: quest.id, position: 4, title: 'No day' },
+      ],
+    })
+    await joinOpen(stranger, 'meet')
+    expect((await getProject(stranger, 'meet'))?.tasks).toMatchObject([
+      { title: 'Today', due: hubToday(), dueToday: true },
+      { title: 'Tomorrow', dueToday: false },
+      { title: 'Everyone, today', dueToday: true },
+      { title: 'No day', due: null, dueToday: false },
+    ])
+  })
+})
+
 describe('rule 38: with a membership end the places of whoever left on tasks not done', () => {
   it('frees the places of whoever leaves a project, and keeps what they did', async () => {
     await joinOpen(stranger, 'a-talk')

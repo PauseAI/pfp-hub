@@ -119,6 +119,8 @@ export type ManagedGroup = Omit<ManagedRow, 'tasks' | 'roles' | 'managers' | 're
    */
   tasks: (Omit<ManagedTask, 'due' | 'steps' | 'people'> & {
     due: string | null
+    /** Whether that is the hub's day (lib/format.ts, `dueLabel`: "Due today"). */
+    dueToday: boolean
     steps: string
     people: { id: string; name: string }[]
   })[]
@@ -175,9 +177,10 @@ export async function getManaged(
   person: Person,
   where: { id: string } | { slug: string },
 ): Promise<ManagedGroup | null> {
+  const today = hubToday()
   const group = await prisma.group.findFirst({
     where: { ...where, ...editedBy(person) },
-    select: { ...managedFields, events: shownEvents(hubToday()) },
+    select: { ...managedFields, events: shownEvents(today) },
   })
   if (!group) return null
   const { tasks, roles, events, managers: _managers, requests, ...managed } = group
@@ -196,6 +199,7 @@ export async function getManaged(
     tasks: tasks.map(({ people, ...task }) => ({
       ...task,
       due: dayOfDate(task.due),
+      dueToday: dayOfDate(task.due) === today,
       steps: task.steps.map(({ title }) => title).join('\n'),
       people: people.map(({ user }) => ({ id: user.id, name: named(user) })),
     })),

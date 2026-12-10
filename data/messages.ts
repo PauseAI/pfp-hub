@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { Prisma, type FeedbackKind, type GroupKind, type HubLine } from '@/generated/prisma/client'
-import { dayAfter, dayOfDate, lastMorning, MORNING, momentIn } from '@/lib/days'
+import { dayAfter, dayOfDate, hubToday, lastMorning, MORNING, momentIn } from '@/lib/days'
 import { EMOJI } from '@/lib/emoji'
 import { env } from '@/lib/env'
 import { filesLine } from '@/lib/files'
@@ -427,6 +427,8 @@ export type ChannelTask = {
   done: boolean
   /** The day it is due (lib/days.ts), if any. */
   due: string | null
+  /** Whether that is the hub's day (lib/format.ts, `dueLabel`: "Due today"). */
+  dueToday: boolean
 }
 
 /**
@@ -1210,12 +1212,14 @@ async function tasksOf(groupId: string, kind: GroupKind, named: Names) {
         },
       })
     : []
+  const today = hubToday()
   const listed: ChannelTask[] = tasks.map(({ id, title, everyone, done, due, people }) => ({
     id,
     title,
     who: everyone ? EVERYONE : people.map(({ user }) => named(user)).join(', ') || null,
     done,
     due: dayOfDate(due),
+    dueToday: dayOfDate(due) === today,
   }))
   return { tasks: listed, numbers: new Map(tasks.map(({ id }, index) => [id, index + 1])) }
 }

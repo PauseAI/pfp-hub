@@ -5217,9 +5217,8 @@ def manage(browser, width, options, shots, errors, emails):
     creator.tid("task-steps-field").fill("Pick the design\n\nOrder them from the cheaper shop")
     # Above them, how they are read and what a step is to whoever has the task (since 2026-11-29).
     expect(creator.tid("steps-note")).to_have_text(
-        "One to a line. Whoever does the task checks them off on its page as they go, on a task for everyone each"
-        " person for themselves, and anyone who opens the project sees them. Checking them off doesn’t mark the task"
-        " done."
+        "One to a line. Ticking them doesn’t mark the task done, and on a task for everyone each person ticks their"
+        " own."
     )
     creator.shot("manage-task-form")
     creator.tid("save-task").click()

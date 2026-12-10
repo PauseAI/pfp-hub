@@ -285,6 +285,8 @@ export type ProjectTask = {
   result: string | null
   /** The day it is due (lib/days.ts), which whoever manages the project sets; null: none. */
   due: string | null
+  /** Whether that is the hub's day (lib/format.ts, `dueLabel`: "Due today"). */
+  dueToday: boolean
   /**
    * Its steps, short lines to tick, in their order (the vault's project ",get protest project
    * template live on the hub", Spec 17): whoever has it ticks them, and whoever manages the
@@ -380,10 +382,10 @@ export async function getProject(person: Person, slug: string): Promise<ProjectP
     where: { slug, ...ONLY_PROJECTS, AND: [visibleTo(person)] },
     select: pageFields(person, today),
   })
-  return row ? pageOf(person, row) : null
+  return row ? pageOf(person, row, today) : null
 }
 
-async function pageOf(person: Person, row: PageRow): Promise<ProjectPage> {
+async function pageOf(person: Person, row: PageRow, today: string): Promise<ProjectPage> {
   const { memberships, requests, tasks, events, team, managers, ...rest } = row
   const { leadId, creatorId, teamId: _teamId, template, instructions, ...page } = rest
   // Rule 29: who manages it, besides admins, as its members say it.
@@ -421,6 +423,7 @@ async function pageOf(person: Person, row: PageRow): Promise<ProjectPage> {
       several: !task.everyone && several,
       result: !task.everyone && (isMember || manages) ? result : null,
       due: dayOfDate(due),
+      dueToday: dayOfDate(due) === today,
       steps: steps.map(({ ticks, ...step }) => ({
         ...step,
         done: task.everyone ? ticks.length > 0 : step.done,

@@ -4,6 +4,7 @@ import {
   clockLabel,
   dayIn,
   dayLine,
+  dueLabel,
   emailName,
   eventDayLabel,
   eventWhenLabel,
@@ -255,6 +256,28 @@ describe('taskFactsLabel (since 2026-12-04)', () => {
     expect(forEveryone(false, null)).toBe('Everyone')
     expect(forEveryone(false, '2026-12-03')).toBe('Everyone · Due Thu, Dec 3')
     expect(forEveryone(true, '2026-12-03')).toBe('Everyone · You did this')
+  })
+
+  it('says "Due today" on its day, as the data layer tells it (since 2026-12-10)', () => {
+    const due = '2026-12-03'
+    expect(dueLabel(due)).toBe('Due Thu, Dec 3')
+    expect(dueLabel(due, true)).toBe('Due today')
+    expect(
+      taskFactsLabel({ people: [jane], several: false, done: false, due, dueToday: true }),
+    ).toBe('Jane D. · Due today')
+    expect(
+      taskFactsLabel({
+        everyone: true,
+        people: [],
+        several: false,
+        done: false,
+        due,
+        dueToday: true,
+      }),
+    ).toBe('Everyone · Due today')
+    expect(
+      taskFactsLabel({ people: [jane], several: false, done: true, due, dueToday: true }),
+    ).toBe('Jane D. · Done')
   })
 })
 

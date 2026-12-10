@@ -54,11 +54,11 @@ const TEXTS = {
   steps: 'Steps',
 }
 
-// The note above "Steps": how its lines are read, and what a step is to whoever does the task
-// (rule 5; since 2026-11-29, Simon: "not entirely sure whether steps is well enough documented
-// on how it works").
+// The note above "Steps": how its lines are read, and what ticking one does (rule 5; since
+// 2026-11-29, Simon: "not entirely sure whether steps is well enough documented on how it
+// works"; shortened on 2026-12-10 at his word).
 const STEPS_NOTE =
-  'One to a line. Whoever does the task checks them off on its page as they go, on a task for everyone each person for themselves, and anyone who opens the project sees them. Checking them off doesn’t mark the task done.'
+  'One to a line. Ticking them doesn’t mark the task done, and on a task for everyone each person ticks their own.'
 
 // What shows while "Who does it" is not "Everyone".
 const FOR_PEOPLE = 'flex flex-col gap-5 group-has-[[value=everyone]:checked]/who:hidden'
