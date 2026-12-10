@@ -4,8 +4,8 @@ import type { Counts, Dot, MapData, MapEvent, MapGroup, MapPerson, PointPanel } 
 import { membersLabel, milesLabel } from '@/lib/format'
 import { TEAM_KINDS } from '@/lib/kinds'
 import { dmPath, groupPath, NEARBY_MILES, profilePath } from '@/lib/links'
-import { AT_LEAST, filters, passes, SHOWN, type PeopleFilter } from '@/lib/people-filter'
-import { INTERESTS } from '@/lib/profile'
+import { AT_LEAST, filters, matched, sift, SHOWN, type PeopleFilter } from '@/lib/people-filter'
+import { INTERESTS, type Interest } from '@/lib/profile'
 import { FilterForm, FilterMenu, TypedFilter } from './filter-form'
 import { Icon } from './icon'
 import { PanelFrame, PanelTitle, PeopleRows } from './map-arrival'
@@ -270,9 +270,19 @@ function Events({ events, fromYou, to }: { events: MapEvent[]; fromYou: boolean;
  * link to their profile; and with messaging "Message", the DM with them, where they have it
  * too (the vault's project ",implement messaging in the hub", Spec 31; its prototype's Spec 16,
  * screen 22: the list that stood on People), its icon alone, as in a list of members: the
- * panel's row is narrow (its Uncertain choice 18 has the word on People).
+ * panel's row is narrow (its Uncertain choice 18 has the word on People). `picks`: which of the
+ * interests picked they have, in a line below the town ("Writing · Video"), where two or more
+ * are picked (the vault's item "show close matches in the map's people filter").
  */
-function PersonRow({ person, fromYou }: { person: MapPerson; fromYou: boolean }) {
+function PersonRow({
+  person,
+  fromYou,
+  picks,
+}: {
+  person: MapPerson
+  fromYou: boolean
+  picks: Interest[] | null
+}) {
   // Their own miles from themself say nothing.
   const far = person.you && fromYou ? null : miles(person.miles, fromYou)
   return (
@@ -306,6 +316,16 @@ function PersonRow({ person, fromYou }: { person: MapPerson; fromYou: boolean })
             {facts([person.town, far])}
           </span>
         )}
+        {picks && (
+          <span className="text-sm text-muted" data-testid="picks">
+            {picks.map((key, at) => (
+              <Fragment key={key}>
+                {at > 0 && ' · '}
+                <span className="whitespace-nowrap">{INTERESTS[key]}</span>
+              </Fragment>
+            ))}
+          </span>
+        )}
       </div>
       {person.messaging && (
         <Link
@@ -331,10 +351,10 @@ const FILTERS = 'people-filters'
 
 /**
  * The two filters of the people (Spec, People, 3), as two drop-downs in one row: the interests,
- * of which whoever shows has every one picked, and the hours a week, at least so many. A form
- * that sends itself on every change to the view's own address (`FilterForm`), so the filters
- * stay in the address, and with them the switch (`shading`); without a script, its button. Its
- * third filter, the name, is the field below the row (`People`).
+ * of which whoever shows has at least one picked (`sift`), and the hours a week, at least so
+ * many. A form that sends itself on every change to the view's own address (`FilterForm`), so
+ * the filters stay in the address, and with them the switch (`shading`); without a script, its
+ * button. Its third filter, the name, is the field below the row (`People`).
  */
 function Filters({
   here,
@@ -409,7 +429,9 @@ function Filters({
 
 /**
  * The people of a panel (Spec, People): the members of the area or the ring, the viewer among
- * them, of those the filters leave; the first 8, then 50 more with each "Show 50 more"
+ * them, of those the filters leave, whoever has more of the interests picked first (`sift`),
+ * each with those of them they have where two or more are picked; the first 8, then 50 more
+ * with each "Show 50 more"
  * (`showMore`: the page's address with so many, `people=58`), never more than `SHOWN.most`.
  * Above them the field of the name, as wide as the list (the vault's item "add a name search
  * to the map's people list"), which finds a name as the viewer reads it (`passes`).
@@ -430,7 +452,7 @@ function People({
   showMore: (people: number) => string
 }) {
   if (people.length === 0) return <Quiet testId="map-people">No members here yet.</Quiet>
-  const passing = people.filter((person) => passes(person, filter))
+  const passing = sift(people, filter)
   const rest = passing.length - shown
   return (
     <Part title="People" aside={filterForm} testId="map-people">
@@ -448,7 +470,12 @@ function People({
       )}
       <PeopleRows shown={shown} className="flex flex-col">
         {passing.slice(0, shown).map((person) => (
-          <PersonRow key={person.id} person={person} fromYou={fromYou} />
+          <PersonRow
+            key={person.id}
+            person={person}
+            fromYou={fromYou}
+            picks={filter.interests.length > 1 ? matched(person, filter) : null}
+          />
         ))}
       </PeopleRows>
       {rest > 0 &&

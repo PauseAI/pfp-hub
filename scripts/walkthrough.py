@@ -174,6 +174,7 @@ PAGES = {
         "/map?shade=1",
         "/map/nc?shade=1",
         "/map/nc?interests=local_group&hours=from_2_to_5",
+        "/map/nc?interests=events&interests=lawmakers",
         "/map/places/asheville-nc",
         "/resources",
         "/resources/comms-strategy",
@@ -785,6 +786,16 @@ def around_checks(w, state, path):
         expect(w.tid("ask-team")).to_have_text("Ask the PFP team")
 
 
+# North Carolina's people as Laura reads them with Organizing events and Meeting lawmakers picked, and those of the
+# two each has (map_checks).
+CLOSE_MATCHES = ["Laura Whitfield", "Darnell W.", "Hannah Brandt", "Curtis O."]
+CLOSE_MATCH_PICKS = [
+    "Organizing events · Meeting lawmakers",
+    "Organizing events · Meeting lawmakers",
+    "Organizing events",
+    "Meeting lawmakers",
+]
+
 # So many miles, as the map's panel says them: "1,650 mi".
 MILES = re.compile(r"([\d,]+) mi\b")
 
@@ -982,10 +993,20 @@ def map_checks(w, state, path):
             expect(chart.get_by_test_id("state-SC").locator("path")).to_have_attribute("style", re.compile("color-mix"))
             expect(chart.get_by_test_id("state-SC").locator("path")).to_have_css("fill-opacity", "1")
             expect(w.tid("crumbs").locator("a")).to_have_attribute("href", "/map?shade=1")
+        elif "interests=events" in path:
+            # People, 3, close matches (the vault's item "show close matches in the map's people filter"): of two
+            # interests picked, whoever has either, those with both first, nearest first among as many, Laura first
+            # among those with both as her own list has her; each row with a line of those of the two they have.
+            # Marcus and Priya have neither.
+            expect(rows.get_by_test_id("map-person-name")).to_have_text(CLOSE_MATCHES)
+            expect(rows.get_by_test_id("picks")).to_have_text(CLOSE_MATCH_PICKS)
+            expect(w.tid("filter-interests").locator("input:checked")).to_have_count(2)
+            expect(w.tid("crumbs").locator("a")).to_have_attribute("href", "/map?interests=events&interests=lawmakers")
         else:
-            # People, 3: whoever has every interest picked, and at least the hours; both stay in the address, in
-            # the form and on every link of the page.
+            # People, 3: whoever has the interest picked, and at least the hours; both stay in the address, in the
+            # form and on every link of the page. With one interest picked no row says it again.
             expect(rows.get_by_test_id("map-person-name")).to_have_text(["Laura Whitfield", "Marcus E.", "Priya Raman"])
+            expect(rows.get_by_test_id("picks")).to_have_count(0)
             expect(w.tid("filter-hours")).to_have_value("from_2_to_5")
             expect(w.tid("filter-interests").locator("input:checked")).to_have_value("local_group")
             expect(w.tid("crumbs").locator("a")).to_have_attribute("href", "/map?interests=local_group&hours=from_2_to_5")
@@ -4329,8 +4350,9 @@ def people(browser, width, options, shots, errors, emails):
         return w
 
     # The two filters of the map's people (the map's Spec, People, 3), drop-downs in the row of the list's title: a form
-    # that sends itself on every change (no Filter button), and they stay in the address: whoever has every one of the
-    # interests picked, with at least the hours (Simon, 2026-11-29).
+    # that sends itself on every change (no Filter button), and they stay in the address: whoever has any of the
+    # interests picked, those with more of them first (the vault's item "show close matches in the map's people
+    # filter"), with at least the hours (Simon, 2026-11-29).
     active = walk("active")
     active.goto("/map")
     expect(active.tid("filter")).to_have_count(0)
@@ -4349,9 +4371,12 @@ def people(browser, width, options, shots, errors, emails):
     expect(interests).to_have_attribute("open", "")
     interests.get_by_text("Social media").click()
     expect(active.page).to_have_url(URL + "/map?interests=social_media&interests=design&hours=any&name=")
-    expect(listed("Mei Z.")).to_have_count(0)
-    expect(listed("Priya Raman")).to_have_count(1)
-    expect(listed("Diane Kowalski")).to_have_count(0)
+    # Priya has both, first, and Mei Z. and Diane one each; each row says which.
+    expect(rows.first.get_by_test_id("map-person-name")).to_have_text("Priya Raman")
+    expect(rows.first.get_by_test_id("picks")).to_have_text("Social media · Graphic design")
+    expect(listed("Mei Z.").get_by_test_id("picks")).to_have_text("Graphic design")
+    expect(listed("Diane Kowalski").get_by_test_id("picks")).to_have_text("Social media")
+    expect(listed("Laura Whitfield")).to_have_count(0)
     interests.get_by_text("Social media").click()
     expect(active.page).to_have_url(URL + "/map?interests=design&hours=any&name=")
     if width == "desktop":
