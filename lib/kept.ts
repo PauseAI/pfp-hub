@@ -41,7 +41,7 @@ const global = globalThis as unknown as {
 const store = (global.keptForms ??= { entries: new Map<string, Entry>(), size: 0 })
 
 /** The status lines of a page, which a form that comes back no longer has. */
-const STATUS = ['kept', 'error', 'saved', 'sent', '_rsc']
+const STATUS = ['kept', 'error', 'saved', 'sent', 'told', '_rsc']
 
 /** What a page says of a form whose kept text is gone: past its hour, or the hub restarted. */
 export const GONE = 'What was typed is no longer kept: please type it again.'

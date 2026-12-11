@@ -18,6 +18,7 @@ import {
   tellOfAdding,
   tellOfDecision,
   tellOfPart,
+  tellOfEvent,
   tellOfGroupDecision,
   tellTeam,
 } from './hub'
@@ -671,5 +672,80 @@ describe('the email of a team’s new project to its members (rule 65; since 202
     expect(email.subject).toBe(`New project in ${cut('Comms ')}: ${cut('Press kit ')}`)
     expect(email.text).toContain(`${cut('Press kit ')} is a new project in ${cut('Comms ')}.`)
     expect(email.text).not.toContain('x'.repeat(100))
+  })
+})
+
+describe('the email of a new event to its group’s members (rule 72; since 2026-12-11)', () => {
+  const event = {
+    id: 'the-event',
+    title: 'Monthly meetup',
+    day: '2099-12-17',
+    time: '7 pm ET',
+    link: 'https://example.com/rsvp',
+  }
+  const group = { kind: 'local_community', slug: 'asheville', name: 'Asheville circle' } as const
+  const toOf = (person: Person) => ({ id: person.id, email: person.email })
+
+  beforeEach(() => forgetEmailLinkKey())
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    setEmailTransport({
+      async send(email) {
+        outbox.push(email)
+      },
+    })
+  })
+
+  it('goes to each one alone: the event, when it is, its group’s events, and the way to stop them', async () => {
+    const one = await createPerson({ email: 'one@example.com' })
+    const two = await createPerson({ email: 'two@example.com' })
+    await tellOfEvent({ event, group, to: [toOf(one), toOf(two)] }, 0)
+    expect(outbox.map(({ to }) => to)).toEqual(['one@example.com', 'two@example.com'])
+    const [first] = outbox
+    expect(first.kind).toBe('new-event')
+    expect(first.subject).toBe('New event in Asheville circle: Monthly meetup')
+    expect(first.text).toContain('Monthly meetup is a new event in Asheville circle.')
+    expect(first.text).toContain('When: Thu, Dec 17 · 7 pm ET')
+    expect(first.text).toContain('https://hub.test/teams/asheville#events')
+    expect(first.text).toContain('We email you when a team or project you’re in has a new event.')
+    // The link somebody typed stays on the group's page.
+    expect(first.text + first.html).not.toContain('example.com/rsvp')
+    expect(first.idempotencyKey).toBe(`new-event/the-event/${one.id}`)
+    // Its foot opens the page of this one setting, for its reader alone, without signing in.
+    const settings = new URL(/https:\/\/hub\.test\/emails\?[^\s\]]+/.exec(first.text)![0])
+    expect(await readStops(Object.fromEntries(settings.searchParams))).toEqual({
+      person: one.id,
+      lines: [],
+      events: true,
+    })
+    // Its one click turns them off for its reader, whether or not they have messaging, and
+    // leaves the emails of a team's new project as they were.
+    vi.stubEnv('MESSAGING', 'off')
+    expect(first.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
+    const unsubscribe = new URL(first.headers!['List-Unsubscribe'].slice(1, -1))
+    const clicked = await POST(
+      new Request(unsubscribe, { method: 'POST', body: 'List-Unsubscribe=One-Click' }),
+    )
+    expect(clicked.status).toBe(200)
+    expect(await getPerson(one.id)).toMatchObject({ eventEmails: false, projectEmails: true })
+    expect((await getPerson(two.id))!.eventEmails).toBe(true)
+  })
+
+  it('says no when of an event that says none, and goes to the others where one fails', async () => {
+    const people = [
+      await createPerson({ email: 'one@example.com' }),
+      await createPerson({ email: 'two@example.com' }),
+      await createPerson({ email: 'three@example.com' }),
+    ]
+    setEmailTransport({
+      async send(email) {
+        if (email.to === 'two@example.com') throw new EmailError('refused', 'validation_error')
+        outbox.push(email)
+      },
+    })
+    const unsaid = { ...event, day: null, time: '', link: null }
+    await tellOfEvent({ event: unsaid, group, to: people.map(toOf) }, 0)
+    expect(outbox.map(({ to }) => to)).toEqual(['one@example.com', 'three@example.com'])
+    expect(outbox[0].text).not.toContain('When:')
   })
 })

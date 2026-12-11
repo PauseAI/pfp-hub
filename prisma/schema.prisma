@@ -195,6 +195,9 @@ model User {
   /// Whether they are emailed when a team they are in gets a new project (rule 65 of
   /// data/rules.ts; since 2026-12-01): off by the link at the foot of such an email.
   projectEmails            Boolean     @default(true) @map("project_emails")
+  /// Whether they are emailed when an event is added to a team or a project they are in (rule
+  /// 72 of data/rules.ts; since 2026-12-11): off by the link at the foot of such an email.
+  eventEmails              Boolean     @default(true) @map("event_emails")
   /// The volunteer agreement (rule 66 of data/rules.ts; since 2026-12-04): the version they
   /// signed last (`AGREEMENT_VERSION`, lib/agreement.ts), the full name they typed as their
   /// signature, and when. Signing confirms too that they are 18 or older. None: not signed yet.

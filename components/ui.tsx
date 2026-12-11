@@ -273,6 +273,25 @@ export function EmailedTeam({
   )
 }
 
+/**
+ * After Save added an event (rule 72; since 2026-12-11): to how many of its group's other
+ * members its email goes, from the query's `told`, which the action sets where that is any.
+ * Nothing for anything else.
+ */
+export function EmailedEvent({ count }: { count: string | string[] | undefined }) {
+  const emailed = emailedOf(count)
+  if (emailed === 0) return null
+  return (
+    <p
+      role="status"
+      className="mb-4 border-l-4 border-ink pl-3 font-bold"
+      data-testid="emailed-event"
+    >
+      Emailed {emailed} {emailed === 1 ? 'member' : 'members'} about the new event.
+    </p>
+  )
+}
+
 /** What stands where a list has nothing: one status line. */
 export function Empty({ testId, children }: { testId?: string; children: ReactNode }) {
   return (

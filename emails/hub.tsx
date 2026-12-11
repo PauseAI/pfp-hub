@@ -358,3 +358,33 @@ export function TeamProjectEmail({
     </EmailLayout>
   )
 }
+
+export const newEventSubject = (group: string, event: string) => `New event in ${group}: ${event}`
+
+/**
+ * To each other member of a team or a project when somebody adds an event to it (rule 72; since
+ * 2026-12-11, Simon's ask): the event's title and, as far as it says it, when it is, the way to
+ * the group's events (`url`), and at the foot the page that turns these emails off (`settings`,
+ * lib/email-links.ts). It names nobody, and holds no link of the event's own, which somebody
+ * typed: the group's page has it.
+ */
+export function NewEventEmail({
+  group,
+  event,
+  when,
+  url,
+  settings,
+}: Of & { event: string; when: string; settings: string }) {
+  const added = `${event} is a new event in ${group}.`
+  return (
+    <EmailLayout preview={added}>
+      <Paragraph>{added}</Paragraph>
+      {when && <Paragraph>When: {when}</Paragraph>}
+      <ActionButton href={url}>Open {group}</ActionButton>
+      <Paragraph>The People for a Pause team</Paragraph>
+      <Foot settings={settings}>
+        We email you when a team or project you’re in has a new event.
+      </Foot>
+    </EmailLayout>
+  )
+}

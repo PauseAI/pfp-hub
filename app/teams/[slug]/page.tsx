@@ -21,13 +21,14 @@ export default async function TeamPage({ params, searchParams }: PageProps<'/tea
     groupMessaging(person, team.id),
     listNearby(person, slug),
   ])
-  const { discord, hello } = await searchParams
+  const { discord, hello, told } = await searchParams
   return (
     <TeamView
       person={person}
       team={team}
       projects={projects}
       discord={discord}
+      told={told}
       messaging={messaging}
       nearby={nearby}
       hello={readHello(hello)}

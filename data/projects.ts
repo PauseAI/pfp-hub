@@ -352,6 +352,8 @@ export type ProjectPage = ProjectCard &
      */
     discord: { name: string; channelId: string | null } | null
     canManage: boolean
+    /** Whether the person adds its events (rule 71): they manage it, and it runs and is no template. */
+    addsEvents: boolean
     /**
      * How the person gets in, where they are not in and it takes people: with one click
      * (`join`), by application (`apply`), through its team first (`team`: rule 32), or as an
@@ -500,6 +502,7 @@ async function pageOf(person: Person, row: PageRow, today: string): Promise<Proj
           ? { name: team.name, channelId: team.discordChannelId }
           : null,
     canManage: manages,
+    addsEvents: manages && runs,
     way,
     leave: !joined ? null : leadId === person.id ? 'lead' : 'member',
     invites: stands && creatorId === person.id,
