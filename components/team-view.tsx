@@ -169,6 +169,7 @@ export function TeamView({
   team,
   projects,
   discord,
+  told,
   messaging = null,
   nearby = [],
   hello = false,
@@ -178,6 +179,8 @@ export function TeamView({
   projects: Project[]
   /** How "Connect Discord" ended, from the query. */
   discord?: string | string[]
+  /** To how many of its members an event added from here was emailed (rule 72), from the query. */
+  told?: string | string[]
   /** What the page offers of its channel (data/messages.ts, `groupMessaging`). */
   messaging?: GroupMessaging | null
   /** Of a local circle or a local group, for its own people: who else in the hub lives near it (rule 69). */
@@ -283,7 +286,8 @@ export function TeamView({
           back={groupPath(team)}
         />
       )}
-      <Events events={team.events} />
+      {/* Whoever edits its texts adds its events (rule 71). */}
+      <Events events={team.events} adds={team.canEdit ? team : null} told={told} />
       {team.resources && (
         <Block title="Resources" testId="resources">
           <Markdown>{team.resources}</Markdown>

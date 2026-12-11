@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { deleteOwnAccount, ownAccount } from '@/data/deletion'
 import { dropStored } from '@/data/files'
+import { setEventEmails } from '@/data/events'
 import { setEmailSetting } from '@/data/messages'
 import { updateOwnProfile } from '@/data/profiles'
 import { setProjectEmails } from '@/data/projects'
@@ -66,7 +67,8 @@ export async function deleteAccount(): Promise<void> {
  * 16; the prototype's screen 24): each line whose select you changed is emailed as you set it,
  * for what is written from now on; what you left as it showed stays as it was, and is stored
  * nowhere where it was the default. Likewise whether a new project of a team of yours is
- * emailed (rule 65), where you changed it: "Never", and "Email me" to have them again.
+ * emailed (rule 65), and whether a new event of a team or a project of yours is (rule 72), where
+ * you changed it: "No", and "Yes" to have them again.
  */
 export async function saveEmails(formData: FormData): Promise<void> {
   const person = await requireInHub()
@@ -76,6 +78,10 @@ export async function saveEmails(formData: FormData): Promise<void> {
   const projects = oneLine(formData.get('projects'))
   if (projects && projects !== oneLine(formData.get('was:projects'))) {
     await setProjectEmails(person, projects === 'on')
+  }
+  const events = oneLine(formData.get('events'))
+  if (events && events !== oneLine(formData.get('was:events'))) {
+    await setEventEmails(person, events === 'on')
   }
   revalidatePath('/', 'layout')
   redirect('/me?emails=saved#email')

@@ -31,11 +31,11 @@ import {
 import { getPerson, type Person } from '@/data/people'
 import { endProject, reopenProject, requestListing } from '@/data/projects'
 import { discordOfGroup } from '@/data/discord'
-import { addEvent, removeEvent, updateEvent } from '@/data/events'
+import { addEvent, removeEvent, updateEvent, type EventPlace } from '@/data/events'
 import { notifyApplicant } from '@/lib/applications'
 import { dropGroupRoleLogged, syncGroupLogged, syncRolesLogged } from '@/lib/discord'
 import type { Part } from '@/emails/hub'
-import { tellAdminsOfRequest, tellOfAdding, tellOfPart } from '@/lib/hub'
+import { emailEvent, tellAdminsOfRequest, tellOfAdding, tellOfPart } from '@/lib/hub'
 import { NO_LONGER, sendBack } from '@/lib/kept'
 import { isTeam } from '@/lib/kinds'
 import {
@@ -297,27 +297,40 @@ export async function openEvent(eventId: string, formData: FormData): Promise<vo
 }
 
 /**
- * Save, of an event's form (rule 71): back to Manage's events, where the next one is added. A
- * form that saved nothing comes back, saying why: its group's events are not the person's to
- * change any more (the project has ended, or they left the circle), or the event is gone.
+ * Where an event's form leads back to, where the next one is added: the group's page where "Add
+ * an event" there opened it (`from`), else Manage's events; with how many a new one was emailed
+ * to (rule 72), for the status line there.
+ */
+function eventsOf(group: EventPlace, fromPage: boolean, told: number): string {
+  const page = fromPage ? groupPath(group) : managePath(group)
+  return `${page}${told > 0 ? `?told=${told}` : ''}#events`
+}
+
+/**
+ * Save, of an event's form (rule 71): back to the events it was opened from (`eventsOf`). A new
+ * one is emailed to its group's other members after the response (rule 72; since 2026-12-11),
+ * and the events say to how many. A form that saved nothing comes back, saying why: its group's
+ * events are not the person's to change any more (the project has ended, or they left the
+ * circle), or the event is gone.
  */
 export async function saveEvent(formData: FormData): Promise<void> {
   const person = await requireInHub()
   const group = await getManaged(person, { id: oneLine(formData.get('group')) })
   if (!group?.events) return sendBack(person, formData, [NO_LONGER])
   const eventId = oneLine(formData.get('event'))
+  const fromPage = oneLine(formData.get('from')) === 'page'
   const why: string[] = []
   const event = readEvent(formData, why)
   if (!event) return sendBack(person, formData, why)
-  const saved = eventId
-    ? await updateEvent(person, eventId, changed(event, formData))
-    : await addEvent(person, group.id, event)
+  const added = eventId ? null : await addEvent(person, group.id, event)
+  const saved = eventId ? await updateEvent(person, eventId, changed(event, formData)) : added
   if (!saved) {
     const gone = eventId && !group.events.some(({ id }) => id === eventId)
     return sendBack(person, formData, [gone ? 'This event has been removed.' : NO_LONGER])
   }
+  const told = added?.added ? await emailEvent(person, added.added) : 0
   revalidatePath('/', 'layout')
-  redirect(`${managePath(saved)}#events`)
+  redirect(eventsOf(saved, fromPage, told))
 }
 
 /** Remove, in an event's form: back to Manage's events. */

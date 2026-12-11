@@ -75,6 +75,7 @@ export function ProjectView({
   project,
   discord,
   emailed,
+  told,
   messaging = null,
   talks = null,
 }: {
@@ -84,6 +85,8 @@ export function ProjectView({
   discord?: string | string[]
   /** To how many of its team's members creating it emailed it (rule 65), from the query. */
   emailed?: string | string[]
+  /** To how many of its members an event added from here was emailed (rule 72), from the query. */
+  told?: string | string[]
   /** What the page offers of its channel (`groupMessaging`); none without messaging. */
   messaging?: GroupMessaging | null
   /** Of each task's discussion, by the task's id, how many messages (`listTaskTalks`). */
@@ -159,7 +162,7 @@ export function ProjectView({
         )}
       </div>
 
-      <Events events={project.events} />
+      <Events events={project.events} adds={project.addsEvents ? project : null} told={told} />
       {project.instructions && (
         <Block title="Instructions" testId="instructions">
           <Markdown>{project.instructions}</Markdown>

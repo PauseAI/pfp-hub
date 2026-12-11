@@ -1,4 +1,5 @@
 import { after } from 'next/server'
+import { newEventEmails, type EventEmails } from '@/data/events'
 import type { RequestDecision } from '@/data/hub'
 import type { Adding } from '@/data/memberships'
 import { listReviewerEmails } from '@/data/people'
@@ -24,6 +25,8 @@ import {
   MemberDeclinedEmail,
   memberDeclinedSubject,
   NEW_REQUEST,
+  NewEventEmail,
+  newEventSubject,
   NewLocalGroupEmail,
   newLocalGroupSubject,
   NewRequestEmail,
@@ -40,7 +43,7 @@ import { handOver, type Outcome, senderOf } from './admin-email'
 import { sendEmail } from './email'
 import { stopLinks } from './email-links'
 import { env } from './env'
-import { emailName, greetingNameOf } from './format'
+import { emailName, eventWhenLabel, greetingNameOf } from './format'
 import { isTeam } from './kinds'
 import { groupPath } from './links'
 import { createSignInUrl, LINK_LIFETIME } from './sign-in'
@@ -50,8 +53,9 @@ import { createSignInUrl, LINK_LIFETIME } from './sign-in'
 // request to list a project and a community's application to become a local group, and a
 // decision on any of them, an acceptance into the hub as its admin's own welcome (since
 // 2026-11-30); to every admin, a new local group; and to whoever an admin adds to a team, that
-// they are in it (since 2026-11-29); and to a team's members, of a project created as the
-// team's (rule 65; since 2026-12-01). The actions send them after the response
+// they are in it (since 2026-11-29); to a team's members, of a project created as the team's
+// (rule 65; since 2026-12-01); and to a team's or a project's members, of an event added to it
+// (rule 72; since 2026-12-11). The actions send them after the response
 // (`after()`): an email that fails is logged and changes nothing that was saved. All but the
 // welcome, which an admin wrote and is told of (`tellOfAcceptance`; lib/admin-email.ts).
 
@@ -242,8 +246,8 @@ export async function tellOfGroupDecision(decision: GroupDecision): Promise<void
 }
 
 /**
- * Between two emails that one click sends to many (a team's new project, rule 65): Resend takes
- * 10 a second of the team's.
+ * Between two emails that one click sends to many (a team's new project, rule 65; a new event,
+ * rule 72): Resend takes 10 a second of the team's.
  */
 const PAUSE_MS = 300
 
@@ -294,6 +298,57 @@ export async function tellTeam(
       })
     } catch (error) {
       console.error('[hub] the email of a team’s new project to a member could not be sent', error)
+    }
+  }
+}
+
+/**
+ * Rule 72: right after Save added an event, whom it is emailed to (`newEventEmails`), sent after
+ * the response (`tellOfEvent`). Returns to how many it goes, for the status line: 0 where it
+ * goes to nobody, and where reading whom failed, which is logged and fails nothing.
+ */
+export async function emailEvent(person: Person, eventId: string): Promise<number> {
+  try {
+    const emails = await newEventEmails(person, eventId)
+    if (!emails || emails.to.length === 0) return 0
+    after(() => tellOfEvent(emails))
+    return emails.to.length
+  } catch (error) {
+    console.error('[hub] the email of a new event to its group’s members was not read', error)
+    return 0
+  }
+}
+
+/**
+ * Rule 72: emails each member of a team or a project that it has a new event, one by one: their
+ * own email, with the link that stops these emails (lib/email-links.ts, `events`) and its one
+ * click; a failure is logged, and the others go all the same. A restart meanwhile loses the
+ * rest: nothing tries them again. When it is says the event's own line, and is cut as a name is.
+ */
+export async function tellOfEvent(
+  { event, group, to }: EventEmails,
+  pauseMs = PAUSE_MS,
+): Promise<void> {
+  const url = `${env.BETTER_AUTH_URL}${groupPath(group)}#events`
+  const [title, of] = [emailName(event.title), emailName(group.name)]
+  const when = emailName(eventWhenLabel(event))
+  for (const [index, { id, email }] of to.entries()) {
+    if (index > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs))
+    try {
+      const { settings, unsubscribe } = await stopLinks({ person: id, lines: [], events: true })
+      await sendEmail({
+        kind: 'new-event',
+        to: email,
+        subject: newEventSubject(of, title),
+        body: NewEventEmail({ group: of, event: title, when, url, settings }),
+        idempotencyKey: `new-event/${event.id}/${id}`,
+        headers: {
+          'List-Unsubscribe': `<${unsubscribe}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        },
+      })
+    } catch (error) {
+      console.error('[hub] the email of a new event to a member could not be sent', error)
     }
   }
 }

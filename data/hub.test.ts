@@ -30,7 +30,15 @@ import {
   listLinks,
 } from './direct-links'
 import { canConnectDiscord, discordRolesOf, linkDiscord } from './discord'
-import { addEvent, removeEvent, updateEvent } from './events'
+import {
+  addEvent,
+  eventEmailsOf,
+  newEventEmails,
+  ownEventEmails,
+  removeEvent,
+  setEventEmails,
+  updateEvent,
+} from './events'
 import {
   countOpenFeedback,
   feedbackToReply,
@@ -506,6 +514,15 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
       const event = await prisma.event.findFirstOrThrow()
       return removeEvent(person, event.id)
     },
+    // Whom an event of their own project is emailed to, and their own setting of such emails
+    // (rule 72).
+    newEventEmails: async (person) => {
+      const event = await prisma.event.findFirstOrThrow()
+      return newEventEmails(person, event.id)
+    },
+    eventEmailsOf: (person) => eventEmailsOf(person),
+    ownEventEmails: (person) => ownEventEmails(person),
+    setEventEmails: (person) => setEventEmails(person, false),
     reopenProject: (person) => reopenProject(person, 'theirs-ended'),
     listEnrolling: (person) => listEnrolling(person),
     // The template, which shows to everyone: as an admin they would pick it for new local circles.

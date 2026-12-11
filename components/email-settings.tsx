@@ -19,14 +19,15 @@ import { Avatar, GroupMark } from './messages/parts'
 // profile, and on the page an email's link opens without signing in, every conversation is a row
 // of selects, saved with one Save (`EmailList`), which sends only what was changed. Both have,
 // for the email of a new project of a team of their reader's (rule 65), one more row: whether
-// such emails come; the profile where its reader is in a team.
+// such emails come; the profile where its reader is in a team. And so for the email of a new
+// event of a team or a project of their reader's (rule 72; since 2026-12-11).
 
 const ORDER = Object.keys(FREQUENCIES) as Frequency[]
 
 /**
- * The choices of the row of the emails that one click sends to many (rule 65), whose name asks
- * and which has no line beside its select: "New projects in teams I’m in", yes or no (Simon,
- * 2026-12-09).
+ * The choices of a row of the emails that one click sends to many (rules 65, 72), whose name
+ * asks and which has no line beside its select: "New projects in teams I’m in", yes or no
+ * (Simon, 2026-12-09), and "New events in teams and projects I’m in" (Simon, 2026-12-11).
  */
 const YES_NO: [value: string, words: string][] = [
   ['on', 'Yes (default)'],
@@ -191,19 +192,25 @@ function Line({
 /**
  * The profile's list of what comes by email (the prototype's `NotifyList`), and the page an
  * email's link opens: each conversation with its mark, its name and a select of each line, and
- * one Save; where `projects` is given, also whether a team's new project is emailed. Each select
- * carries what it showed (`was:…`), so that its action stores only what was changed (M 16: a
- * setting is stored only where somebody chose it).
+ * one Save; where `projects` is given, also whether a team's new project is emailed, and where
+ * `events` is, whether a new event is. Each select carries what it showed (`was:…`), so that its
+ * action stores only what was changed (M 16: a setting is stored only where somebody chose it).
  */
 export function EmailList({
   rows,
   projects = null,
+  events = null,
   action,
   hidden,
 }: {
   rows: EmailRow[]
   /** Whether a new project of a team of the reader's is emailed (rule 65); null: no such row. */
   projects?: boolean | null
+  /**
+   * Whether a new event of a team or a project of the reader's is emailed (rule 72); null: no
+   * such row.
+   */
+  events?: boolean | null
   action: (formData: FormData) => Promise<void>
   /** What the form sends besides (the page of an email's link: what that names). */
   hidden?: Record<string, string>
@@ -254,6 +261,21 @@ export function EmailList({
               value={projects ? 'on' : 'never'}
               options={YES_NO}
               testId="notify-select-projects"
+            />
+          </Row>
+        )}
+        {events !== null && (
+          <Row
+            id="events"
+            mark={<GroupMark team icon="calendar" size={32} />}
+            name="New events in teams and projects I’m in"
+          >
+            <Line
+              row="events"
+              name="events"
+              value={events ? 'on' : 'never'}
+              options={YES_NO}
+              testId="notify-select-events"
             />
           </Row>
         )}

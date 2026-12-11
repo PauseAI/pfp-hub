@@ -752,12 +752,18 @@ async function main() {
   eventForm.set('link', 'https://example.org/call')
   const evented = await post('/manage/social-media/event', eventForm, { cookie })
   check(
-    'an event is added to the project, and its page shows it',
+    'an event is added to the project, and its page shows it; Manage says that its other member, who created it, is emailed of it (rule 72)',
     evented.status === 303 &&
-      evented.headers.get('location') === '/manage/social-media#events' &&
+      evented.headers.get('location') === '/manage/social-media?told=1#events' &&
       sql('select title, day is null, time, link from events') ===
         'Weekly call|t|Tuesdays, 8 pm ET|https://example.org/call' &&
       (await page('/projects/social-media')).html.includes('Weekly call'),
+    evented.headers.get('location'),
+  )
+  await until(
+    'and the email leaves after the response',
+    () => appLog().includes('Subject: New event in Social media: Weekly call'),
+    10,
   )
   const manage = await page('/manage/social-media')
   check(

@@ -92,18 +92,22 @@ export function blank(joining: Joining): Shown {
  * A group's content (`fieldsOf`, or of them `fields`: what a community's member edits), first
  * what everyone reads, with a project's "Share with" last (`share`; since 2026-11-29), and
  * below it how one listed for everyone is joined (`JoiningChoice`; since 2026-11-30), then
- * what is kept for members; as it was typed, of a form that came back unsaved (`kept`).
+ * what is kept for members; as it was typed, of a form that came back unsaved (`kept`). What
+ * stands between the two (`between`) is what the group's page has between them: its events
+ * (since 2026-12-11, Simon: Manage in the order of the page).
  */
 export function ContentBlocks({
   group,
   fields = fieldsOf(group),
   kept,
   share,
+  between,
 }: {
   group: Shown
   fields?: readonly ContentField[]
   kept?: Kept | null
   share?: ReactNode
+  between?: ReactNode
 }) {
   const isForMembers = (field: ContentField) => forMembers(group.kind).includes(field)
   return (
@@ -113,6 +117,7 @@ export function ContentBlocks({
           {share}
         </Fields>
       </Block>
+      {between}
       {fields.some(isForMembers) && (
         <Block title="For members" testId="for-members">
           <Fields group={group} fields={fields.filter(isForMembers)} kept={kept} />

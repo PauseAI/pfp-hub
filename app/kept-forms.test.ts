@@ -1572,6 +1572,79 @@ describe('the email of a project created as a team’s (rule 65; since 2026-12-0
   })
 })
 
+describe('the email of a new event (rule 72; since 2026-12-11)', () => {
+  const run = async (action: () => Promise<void>) => {
+    later.length = 0
+    outbox.length = 0
+    const led = await action().catch((error: Error) => error.message)
+    for (const task of later) await task()
+    return { led, sent: outbox.map(({ to, subject }) => [to, subject]) }
+  }
+
+  it('Save of a new one: to the group’s other members after the response, and the events it leads back to say to how many', async () => {
+    current.person = creator
+    const { name } = await prisma.group.findUniqueOrThrow({ where: { id: merch.id } })
+    const sent = form({ group: merch.id, title: 'Sticker swap', time: 'Tuesdays, 7 pm ET' })
+    expect(await run(() => manage.saveEvent(sent))).toEqual({
+      led: 'redirect /manage/merch?told=1#events',
+      sent: [[member.email, `New event in ${name}: Sticker swap`]],
+    })
+    // The same form sent twice is the same event: nobody is emailed again.
+    expect(await run(() => manage.saveEvent(sent))).toEqual({
+      led: 'redirect /manage/merch#events',
+      sent: [],
+    })
+    // A change emails nobody.
+    const event = await prisma.event.findFirstOrThrow()
+    const changed = form({
+      group: merch.id,
+      event: event.id,
+      title: 'Sticker swap at the library',
+      time: 'Tuesdays, 7 pm ET',
+    })
+    expect(await run(() => manage.saveEvent(changed))).toEqual({
+      led: 'redirect /manage/merch#events',
+      sent: [],
+    })
+    expect(await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).toMatchObject({
+      title: 'Sticker swap at the library',
+    })
+  })
+
+  it('Save of one that "Add an event" on the page opened: back to the page; to nobody where nobody else is in it', async () => {
+    current.person = creator
+    const sent = form({ group: merch.id, title: 'Design call', day: '2099-01-05', from: 'page' })
+    expect(await run(() => manage.saveEvent(sent))).toMatchObject({
+      led: 'redirect /projects/merch?told=1#events',
+    })
+    await prisma.user.update({ where: { id: member.id }, data: { eventEmails: false } })
+    const again = form({ group: merch.id, title: 'Second call', from: 'page' })
+    expect(await run(() => manage.saveEvent(again))).toEqual({
+      led: 'redirect /projects/merch#events',
+      sent: [],
+    })
+  })
+
+  it('"Email me about" on the profile: turned off and on again, where it was changed', async () => {
+    current.person = member
+    const save = (on: string, was: string) =>
+      run(() => me.saveEmails(form({ events: on, 'was:events': was })))
+    expect((await save('never', 'on')).led).toBe('redirect /me?emails=saved#email')
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).eventEmails).toBe(
+      false,
+    )
+    // A form that stood open since does not take it back where it was not changed there.
+    await save('on', 'on')
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).eventEmails).toBe(
+      false,
+    )
+    await save('on', 'never')
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).eventEmails).toBe(
+      true,
+    )
+  })
+})
+
 describe('"Make manager" (rule 29) tells whom it made one (Decided changes, 2 of the vault\'s item "map the hub\'s triggers and notifications as a flowchart")', () => {
   it('emails them once, and nobody of "Remove as manager"', async () => {
     current.person = creator

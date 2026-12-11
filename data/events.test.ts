@@ -1,7 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createGroup, createMembership, createPerson, secondsAgo } from '@/test/factories'
 import { dateOfDay, hubToday } from '@/lib/days'
-import { addEvent, removeEvent, updateEvent } from './events'
+import type { EventContent } from '@/lib/manage'
+import {
+  addEvent,
+  eventEmailsOf,
+  newEventEmails,
+  ownEventEmails,
+  removeEvent,
+  setEventEmails,
+  updateEvent,
+} from './events'
 import { getManaged } from './manage'
 import type { Person } from './people'
 import { prisma } from './prisma'
@@ -138,5 +147,83 @@ describe('rule 71: whoever edits a project’s or a team’s texts adds, changes
     // A project that has ended shows none.
     await prisma.group.update({ where: { id: project.id }, data: { ended: 'done' } })
     expect((await getProject(inProject, project.slug))?.events).toEqual([])
+  })
+})
+
+describe('rule 72: a new event is emailed to its group’s other members (since 2026-12-11)', () => {
+  const to = (emails: Awaited<ReturnType<typeof newEventEmails>>) =>
+    emails!.to.map(({ email }) => email).sort()
+  const add = async (person: Person, where: { id: string }, event: EventContent = EVENT) =>
+    (await addEvent(person, where.id, event))!.added!
+
+  it('goes to whoever else is a member and in the hub, but those who turned it off', async () => {
+    const trial = await createPerson({ standing: 'trial' })
+    await createMembership(trial.id, group.id, 'member')
+    const off = await createPerson({ eventEmails: false })
+    await createMembership(off.id, group.id, 'member')
+    const applicant = await createPerson()
+    await createMembership(applicant.id, group.id, 'pending')
+    const outside = await createPerson({ standing: 'signed_up', emailVerified: true })
+    await createMembership(outside.id, group.id, 'member')
+    const added = await add(lead, group, { ...EVENT, day: dayOf(3) })
+    const emails = await newEventEmails(lead, added)
+    expect(emails).toMatchObject({
+      event: { id: added, title: 'Weekly call', day: dayOf(3), time: 'Tuesdays, 8 pm ET' },
+      group: { kind: 'local_group', slug: group.slug },
+    })
+    // Not whoever added it, nor whoever turned it off, waits, is outside the hub or in no
+    // group of its (the stranger, the admin).
+    expect(to(emails)).toEqual([inGroup.email, trial.email].sort())
+    // Of a project its members, and of a local circle the others in it.
+    expect(to(await newEventEmails(creator, await add(creator, project)))).toEqual([
+      inProject.email,
+    ])
+    const another = await createPerson()
+    await createMembership(another.id, circle.id, 'member')
+    expect(to(await newEventEmails(inCircle, await add(inCircle, circle)))).toEqual([another.email])
+  })
+
+  it('adds nothing to email for the same Save sent twice', async () => {
+    expect(await addEvent(lead, group.id, EVENT)).toMatchObject({ added: expect.any(String) })
+    expect(await addEvent(lead, group.id, EVENT)).toEqual({
+      kind: 'local_group',
+      slug: group.slug,
+      added: null,
+    })
+  })
+
+  it('is nobody’s to read who does not change the group’s events, and goes for no group that does not show', async () => {
+    const added = await add(lead, group)
+    for (const person of [inGroup, stranger, creator]) {
+      expect(await newEventEmails(person, added)).toBeNull()
+    }
+    const outside = await createPerson({ standing: 'signed_up', isAdmin: true })
+    expect(await newEventEmails(outside, added)).toBeNull()
+    await prisma.group.update({ where: { id: group.id }, data: { hidden: true } })
+    expect(await newEventEmails(lead, added)).toBeNull()
+    // A project of a hidden team, which its members do not see.
+    await prisma.group.update({ where: { id: project.id }, data: { teamId: group.id } })
+    expect(await newEventEmails(creator, await add(creator, project))).toBeNull()
+  })
+
+  it('is each one’s to turn off and on, in the hub alone, and on the profile of whoever is in a group that shows', async () => {
+    expect(eventEmailsOf(inGroup)).toBe(true)
+    expect(await ownEventEmails(inGroup)).toBe(true)
+    expect(await setEventEmails(inGroup, false)).toBe(true)
+    const off = await prisma.user.findUniqueOrThrow({ where: { id: inGroup.id } })
+    expect(eventEmailsOf(off)).toBe(false)
+    expect(await ownEventEmails(off)).toBe(false)
+    expect(await setEventEmails(off, true)).toBe(true)
+    // Whoever is in no team and no project has no such row, nor whoever is only in one hidden.
+    expect(await ownEventEmails(stranger)).toBeNull()
+    await prisma.group.update({ where: { id: group.id }, data: { hidden: true } })
+    expect(await ownEventEmails(inGroup)).toBeNull()
+    const outside = await createPerson({ standing: 'signed_up', eventEmails: true })
+    expect(eventEmailsOf(outside)).toBeNull()
+    expect(await ownEventEmails(outside)).toBeNull()
+    expect(await setEventEmails(outside, false)).toBe(false)
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: outside.id } })).eventEmails).toBe(
+      true,
+    )
   })
 })

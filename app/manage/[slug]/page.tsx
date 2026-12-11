@@ -19,7 +19,16 @@ import {
   SaveBar,
 } from '@/components/manage-form'
 import { Crumb } from '@/components/crumb'
-import { Block, button, Empty, HiddenBadge, PageHead, quietAction, textLink } from '@/components/ui'
+import {
+  Block,
+  button,
+  EmailedEvent,
+  Empty,
+  HiddenBadge,
+  PageHead,
+  quietAction,
+  textLink,
+} from '@/components/ui'
 import type { GroupEvent } from '@/data/events'
 import { getManaged, type ManagedGroup } from '@/data/manage'
 import { addsTo, listApplications, listMembers } from '@/data/memberships'
@@ -57,25 +66,26 @@ import {
 // Manage (the project ",create hub v2", Spec 14.1): the one page of whoever manages a project,
 // a team or a vacancy (its lead; a project's creator, its team's lead and its managers;
 // admins), and of a local community's members, who edit its description, resources and events
-// there and nothing else (rules 39, 71). Top to bottom: for admins "Hide from volunteers" (`HideBox`; since
-// 2026-12-07, before at the foot of Admin, where it was missed); the applications; the members,
-// each but the lead
-// with Remove, beside a team's trial team member "Make team member", and beside a project's
-// member "Make manager", or "Remove as manager" beside a manager (rule 29; since 2026-11-28),
-// and below them "Add a member", of a team for admins and of a project for whoever manages it
-// (rule 51; since 2026-11-29, of a project since 2026-12-04), and beside each but the lead, for
-// admins, "Make lead" (rules 11, 48; since 2026-11-29); a team's roles as a list, each with who
-// holds it (rule 53; since 2026-11-29);
-// what the group's pages show, first what everyone reads, of a project last who it is shared
-// with and below that, while that is
-// everyone, how it is joined (rule 63; since 2026-11-30), then what is kept for members; its
-// events as a list, of a project that runs and is no template, and of a team (rule 71; since
-// 2026-12-10); a project's tasks as a list, each with who does it, whether it is done or else
-// its due date, and its way up and down (since 2026-11-28); a project's
-// resources, below its tasks as on its page (since 2026-11-28; the vault's project ",get
-// protest project template live on the hub", Spec 21); "End project", or the way back for one
-// that has ended; and for admins alone the page's address, of a project whether it is listed,
-// its place among the recommended ones and Template, and the way out of the hub. A project
+// there and nothing else (rules 39, 71). Top to bottom: for admins "Hide from volunteers"
+// (`HideBox`; since 2026-12-07, before at the foot of Admin, where it was missed); the
+// applications; then what the group's page shows, in the page's order (since 2026-12-11,
+// Simon: "generally the sorting should be sensible and intuitively matching there"; before,
+// the members and roles came first, and the events after what is kept for members): what
+// everyone reads, of a project last who it is shared with and below that, while that is
+// everyone, how it is joined (rule 63; since 2026-11-30); its events as a list, of a project
+// that runs and is no template, and of a team (rule 71; since 2026-12-10); what is kept for
+// members; a project's tasks as a list, each with who does it, whether it is done or else its
+// due date, and its way up and down (since 2026-11-28); a project's resources, below its tasks
+// as on its page (since 2026-11-28; the vault's project ",get protest project template live on
+// the hub", Spec 21); a team's roles as a list, each with who holds it (rule 53; since
+// 2026-11-29); the members, each but the lead with Remove, beside a team's trial team member
+// "Make team member", and beside a project's member "Make manager", or "Remove as manager"
+// beside a manager (rule 29; since 2026-11-28), and below them "Add a member", of a team for
+// admins and of a project for whoever manages it (rule 51; since 2026-11-29, of a project since
+// 2026-12-04), and beside each but the lead, for admins, "Make lead" (rules 11, 48; since
+// 2026-11-29); "End project", or the way back for one that has ended; and for admins alone the
+// page's address, of a project whether it is listed, its place among the recommended ones and
+// Template, and the way out of the hub. A project
 // nobody joins has no members to list, and stays in the hub. A template, which nobody is in (rule 30), has no
 // applications, members or events, keeps nothing for members and asks nothing of applicants
 // (since 2026-11-29). Anybody else finds nothing here.
@@ -105,7 +115,7 @@ import {
 export default async function ManagePage({ params, searchParams }: PageProps<'/manage/[slug]'>) {
   const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
-  const { error, kept: keptId } = await searchParams
+  const { error, kept: keptId, told } = await searchParams
   const kept = keptFor(person, keptId)
   if (!group) {
     if (kept) return <NotSaved person={person} kept={kept} fields={LABELS} />
@@ -214,6 +224,33 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
             applied.length > 0 && <Applications applications={applied} open />
           ))}
 
+        <ContentBlocks
+          group={group}
+          fields={fields.filter((field) => !elsewhere.includes(field))}
+          kept={keptContent}
+          between={group.events && <Events events={group.events} told={told} />}
+          share={
+            shared && (
+              <div className="group/share flex flex-col gap-5">
+                <Sharing group={group} person={person} kept={kept} />
+                {joins && (
+                  <JoiningChoice
+                    group={group}
+                    byApplication={group.listed ? group.byApplication : group.listingByApplication}
+                    waiting={waiting}
+                    toggled={person.isAdmin}
+                    kept={keptContent}
+                  />
+                )}
+              </div>
+            )
+          }
+        />
+
+        {tasks && <Tasks tasks={tasks} template={group.template} />}
+        {resourcesBelow && <ResourcesBlock group={group} kept={keptContent} />}
+
+        {roles && <Roles roles={roles} members={members ?? []} />}
         {members && (
           <Block title="Members" id="members" testId="manage-members">
             {members.length > 0 ? (
@@ -238,34 +275,6 @@ export default async function ManagePage({ params, searchParams }: PageProps<'/m
             )}
           </Block>
         )}
-
-        {roles && <Roles roles={roles} members={members ?? []} />}
-
-        <ContentBlocks
-          group={group}
-          fields={fields.filter((field) => !elsewhere.includes(field))}
-          kept={keptContent}
-          share={
-            shared && (
-              <div className="group/share flex flex-col gap-5">
-                <Sharing group={group} person={person} kept={kept} />
-                {joins && (
-                  <JoiningChoice
-                    group={group}
-                    byApplication={group.listed ? group.byApplication : group.listingByApplication}
-                    waiting={waiting}
-                    toggled={person.isAdmin}
-                    kept={keptContent}
-                  />
-                )}
-              </div>
-            )
-          }
-        />
-
-        {group.events && <Events events={group.events} />}
-        {tasks && <Tasks tasks={tasks} template={group.template} />}
-        {resourcesBelow && <ResourcesBlock group={group} kept={keptContent} />}
 
         {ends && (
           <section id="end" className="mt-9 scroll-mt-24" data-testid="manage-end">
@@ -480,11 +489,13 @@ function Tasks({ tasks, template }: { tasks: ManagedGroup['tasks']; template: bo
  * A project's or a team's events as a list (rule 71; since 2026-12-10, round 2 of the vault's
  * item "consider revamping projects so it's not project level quest vs collab but task level",
  * Spec 10): those its page shows, in its order, each with its day and time, which opens its
- * form; below, a new one. Buttons of Manage's form, which save it first.
+ * form; below, a new one. Buttons of Manage's form, which save it first. After Save added one,
+ * to how many it was emailed (rule 72; `told`).
  */
-function Events({ events }: { events: GroupEvent[] }) {
+function Events({ events, told }: { events: GroupEvent[]; told?: string | string[] }) {
   return (
     <Block title="Events" id="events" testId="manage-events">
+      <EmailedEvent count={told} />
       {events.length > 0 && (
         <ul className="mb-4 panel">
           {events.map((event) => {

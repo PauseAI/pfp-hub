@@ -595,6 +595,11 @@ describe('the switch to v2', () => {
     expect(await db.user.count({ where: { projectEmails: false } })).toBe(0)
   })
 
+  it('emails everyone of a new event of their teams and projects, until they turn it off (2026-12-11)', async () => {
+    // Rule 72 (`event_emails`).
+    expect(await db.user.count({ where: { eventEmails: false } })).toBe(0)
+  })
+
   it('writes the welcome’s text for everyone: Matilda’s, which names no admin (2026-12-01)', () => {
     // The vault's item `make the hub's acceptance email a personal welcome from the admin who
     // accepted` (`shared_welcome`): Spec 12's text, word for word, her straight and curly quotes

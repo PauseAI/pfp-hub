@@ -765,8 +765,10 @@ def around_checks(w, state, path):
         expect(w.tid("join")).to_be_visible()
         expect(w.tid("ask")).to_have_count(0)
         expect(w.tid("open-channel")).to_have_attribute("href", CHANNELS["asheville"])
-        # He is not in it: no "Hub members nearby", which its own people alone see (rule 69).
+        # He is not in it: no "Hub members nearby", which its own people alone see (rule 69); and no "Events" while it
+        # has none, which its members add.
         expect(w.tid("nearby")).to_have_count(0)
+        expect(w.tid("events")).to_have_count(0)
     if state == "group-lead" and path == "/teams/greenville":
         # Rule 69 (since 2026-12-09): a local group's own people see, below its "Group members", whoever else in the hub
         # lives within 30 miles, with "Message": Isaac.
@@ -1396,9 +1398,12 @@ def projects_checks(w, state, path):
         expect(w.tid("manage")).to_be_visible()
         expect(w.tid("add-task")).to_be_visible()
     if state == "admin" and path == "/projects/campus-groups":
-        # A project without tasks: whoever manages it has "Add a task" where they would stand.
+        # A project without tasks: whoever manages it has "Add a task" where they would stand. Nor events: "Events"
+        # stands all the same, with its line and "Add an event" (since 2026-12-11, Simon).
         expect(w.tid("tasks").locator("li")).to_have_count(0)
         expect(w.tid("add-task")).to_have_attribute("href", "/manage/campus-groups/task?from=page")
+        expect(w.tid("no-events")).to_have_text("No events yet. Add your calls, meetups and Luma events.")
+        expect(w.tid("add-event")).to_have_attribute("href", "/manage/campus-groups/event?from=page")
     if state == "manager" and path == "/projects/movie-night":
         # A manager manages the project as its creator does: Manage, and "Add a task" below its tasks (Spec 20 of the
         # vault's project ",get protest project template live on the hub").
@@ -1853,6 +1858,9 @@ def teams_checks(w, state, path):
     if state == "month-end" and path == "/teams/asheville":
         expect(w.tid("manage")).to_be_visible()
         expect(w.tid("manage").get_by_test_id("waiting")).to_have_count(0)
+        # Each member adds its events (rule 71): "Events" stands without one, with "Add an event" (since 2026-12-11).
+        expect(w.tid("no-events")).to_be_visible()
+        expect(w.tid("add-event")).to_have_attribute("href", "/manage/asheville/event?from=page")
     if state == "group-lead" and path == "/teams/greenville" and w.tid("discord").count():
         # Spec 17.3, where Discord is on: a local group keeps the channel it has from before, and below it
         # the channel of everyone who organizes locally.
@@ -2040,7 +2048,12 @@ def manage_checks(w, state, path):
         expect(w.page.locator("input[name=zip]")).to_have_count(0)
         expect(w.page.locator("textarea[name=questions]")).to_be_visible()
     if state == "admin" and path == "/manage/talk-to-friends":
-        # Spec 14.1: its tasks, and its events (rule 71; since 2026-12-10); what admins set of a project.
+        # Spec 14.1: its tasks, and its events (rule 71; since 2026-12-10); what admins set of a project. In the order
+        # of its page (since 2026-12-11, Simon): what it is, its events, what members get, its tasks, its resources,
+        # its members.
+        order = w.page.locator("form > section").evaluate_all("parts => parts.map((part) => part.dataset.testid)")
+        shown = ["content", "manage-events", "for-members", "manage-tasks", "manage-resources", "manage-members"]
+        assert [part for part in order if part in shown] == shown, order
         expect(w.tid("manage-task")).to_have_count(3)
         expect(w.tid("manage-event")).to_have_text([re.compile("^Workshop: bringing up AI risk news")])
         expect(w.tid("add-event")).to_be_visible()
@@ -2148,10 +2161,18 @@ def manage_checks(w, state, path):
             "Comms team, with 3 members, 1 application, 5 roles, and 4 projects: “Blog posts”, “Media outreach”,"
             " “Newsletter”, “Social media”. It can’t be undone."
         )
-        # Rule 53: its roles below its members, by name, each with who holds it, and "Open" where it shows as an open
-        # role all the same, or "Open" alone; each line opens the role's form, and "Add a role" a new one's.
+        # Manage in the order of its page (since 2026-12-11, Simon): what everyone reads, its events, what members get,
+        # its roles, its members. Rule 53: its roles by name, each with who holds it, and "Open" where it shows as an
+        # open role all the same, or "Open" alone; each line opens the role's form, and "Add a role" a new one's.
         order = w.page.locator("form > section").evaluate_all("parts => parts.map((part) => part.dataset.testid)")
-        assert order[:4] == ["applications", "manage-members", "manage-roles", "content"], order
+        assert order[:6] == [
+            "applications",
+            "content",
+            "manage-events",
+            "for-members",
+            "manage-roles",
+            "manage-members",
+        ], order
         roles = w.tid("manage-roles").get_by_test_id("manage-role")
         expect(roles.get_by_test_id("open-role")).to_have_text(
             ["Designer", "Newsletter editor", "Press officer", "Social media manager", "Video editor"]
@@ -3580,20 +3601,27 @@ def emailing(browser, width, options, shots, errors, emails):
     dm = rows.filter(has=hannah.page.get_by_text("Priya R.", exact=True))
     expect(dm.get_by_test_id("notify-select-rest")).to_have_count(0)
     # Last, since she is in a team: whether its new projects are emailed (rule 65; on the profile since 2026-12-09),
-    # which she turns off and, with her group's line, on again.
-    expect(rows.get_by_test_id("notify-name").last).to_have_text("New projects in teams I’m in")
-    own = hannah.tid("notify-select-projects")
+    # and whether the new events of her teams and projects are (rule 72; since 2026-12-11), which she turns off and,
+    # with her group's line, on again.
+    expect(rows.get_by_test_id("notify-name").nth(-2)).to_have_text("New projects in teams I’m in")
+    expect(rows.get_by_test_id("notify-name").last).to_have_text("New events in teams and projects I’m in")
+    own, events = hannah.tid("notify-select-projects"), hannah.tid("notify-select-events")
     expect(own).to_have_value("on")
+    expect(events).to_have_value("on")
     own.select_option("never")
+    events.select_option("never")
     hannah.tid("notify-save").click()
     expect(hannah.tid("emails-saved")).to_have_text("Saved.")
     expect(own).to_have_value("never")
+    expect(events).to_have_value("never")
     own.select_option("on")
+    events.select_option("on")
     group.get_by_test_id("notify-select-rest").select_option("daily")
     hannah.tid("notify-save").click()
     expect(hannah.tid("emails-saved")).to_have_text("Saved.")
     expect(group.get_by_test_id("notify-select-rest")).to_have_value("daily")
     expect(own).to_have_value("on")
+    expect(events).to_have_value("on")
     hannah.shot("month-end-email-settings")
     hannah.close()
 
@@ -3623,6 +3651,16 @@ def emailing(browser, width, options, shots, errors, emails):
     expect(out.tid("emails-saved")).to_have_text("Saved.")
     expect(projects).to_have_value("never")
     out.shot("signed-out-project-emails")
+    # And of the email of a new event of a team or a project of hers (rule 72; since 2026-12-11).
+    out.goto(EMAIL_LINK["events"])
+    expect(out.tid("notify-name")).to_have_text(["New events in teams and projects I’m in"])
+    events = out.tid("notify-select-events")
+    expect(events).to_have_value("on")
+    events.select_option("never")
+    out.tid("notify-save").click()
+    expect(out.tid("emails-saved")).to_have_text("Saved.")
+    expect(events).to_have_value("never")
+    out.shot("signed-out-event-emails")
     out.close()
 
     # Laura: the hub's line that her task is past its day begins its thread, under the task's name, in Movie night.
@@ -5030,18 +5068,20 @@ def teams(browser, width, options, shots, errors, emails):
     member.tid("save").click()
     expect(member.page).to_have_url(URL + "/teams/asheville")
     expect(member.tid("about")).to_contain_text("first Monday of the month")
-    # Its events too (rule 71; since 2026-12-10): one without a day, which its page shows from then on.
-    member.tid("manage").click()
+    # Its events too (rule 71; since 2026-12-10): one without a day, added from its page by "Add an event", which
+    # stands there while it has none (since 2026-12-11), and whose form leads back there; the page shows it from then
+    # on, and says to how many of the circle's other members it was emailed (rule 72; since 2026-12-11).
     member.tid("add-event").click()
-    expect(member.page).to_have_url(URL + "/manage/asheville/event")
+    expect(member.page).to_have_url(URL + "/manage/asheville/event?from=page")
     member.page.locator("input[name=title]").fill("Library meeting")
     member.page.locator("input[name=time]").fill("First Mondays, 6 pm ET")
     member.tid("save-event").click()
-    expect(member.page).to_have_url(URL + "/manage/asheville#events")
-    expect(member.tid("manage-event")).to_have_text([re.compile("^Library meeting")])
-    member.goto("/teams/asheville")
+    expect(member.page).to_have_url(re.compile(re.escape(URL + "/teams/asheville?told=") + r"[1-9]\d*#events$"))
+    expect(member.tid("emailed-event")).to_have_text(re.compile(r"^Emailed [1-9]\d* members? about the new event\.$"))
     expect(member.tid("event-when")).to_have_text(["First Mondays, 6 pm ET"])
     member.shot("teams-community-event")
+    member.tid("manage").click()
+    expect(member.tid("manage-event")).to_have_text([re.compile("^Library meeting")])
     member.close()
 
     # Creating a local circle: named after its town, at its town's address, its creator a member like any
@@ -5689,9 +5729,9 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("task-body")).to_have_value(re.compile(r"\[See our events\]\(https://lu\.ma/peopleforapause\)$"))
     admin.shot("manage-admin-get-started-task")
 
-    # Events (rule 71; since 2026-12-10, when they left tasks): one added in Manage, above its tasks, which the
-    # project's page shows from then on, the nearest first; a day that has passed refused, the form given back as
-    # typed; removed.
+    # Events (rule 71; since 2026-12-10, when they left tasks): one added in Manage, below its content, which the
+    # project's page shows from then on, the nearest first, and which is emailed to its members (rule 72; since
+    # 2026-12-11), as Manage then says; a day that has passed refused, the form given back as typed; removed.
     admin.goto("/manage/talk-to-friends")
     admin.tid("add-event").click()
     expect(admin.page).to_have_url(URL + "/manage/talk-to-friends/event")
@@ -5703,7 +5743,8 @@ def manage(browser, width, options, shots, errors, emails):
     admin.page.locator("input[name=link]").fill("https://example.com/calls/practice")
     admin.shot("manage-admin-event-form")
     admin.tid("save-event").click()
-    expect(admin.page).to_have_url(URL + "/manage/talk-to-friends#events")
+    expect(admin.page).to_have_url(re.compile(re.escape(URL + "/manage/talk-to-friends?told=") + r"[1-9]\d*#events$"))
+    expect(admin.tid("emailed-event")).to_have_text(re.compile(r"^Emailed [1-9]\d* members? about the new event\.$"))
     expect(admin.tid("manage-event")).to_have_text(
         [re.compile("^Practice call"), re.compile("^Workshop: bringing up AI risk news")]
     )
@@ -6205,6 +6246,7 @@ def run(browser, width, options):
     DMS.update(seeded["dms"])
     EMAIL_LINK["hannah"] = seeded["emailLink"]
     EMAIL_LINK["projects"] = seeded["projectsLink"]
+    EMAIL_LINK["events"] = seeded["eventsLink"]
     NAMED[:] = seeded["people"]
     unknown = set(PAGES) - {"*"} - {person["state"] for person in cast}
     assert not unknown, f"PAGES names states the seed has not: {unknown}"

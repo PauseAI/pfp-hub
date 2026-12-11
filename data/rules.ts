@@ -575,6 +575,18 @@ import type { Person } from './people'
  *     a day, which stand until they are removed (31, 40); one whose day has passed shows
  *     nowhere. A card of it says the day of its next event.
  *
+ * The email of a new event (data/events.ts; since 2026-12-11, Simon's ask), tested in
+ * events.test.ts:
+ *
+ * 72. When somebody adds an event to a project or a team (71), whoever else is a member of it
+ *     and in the hub is emailed of it, once, where the group shows (14: not hidden, nor a
+ *     project of a hidden team): not of an event that was changed, nor of one added before
+ *     2026-12-11; not for an applicant who waits, and not in Get started, whose members have no
+ *     membership (7). Each sets for themselves whether such emails come, while they are in the
+ *     hub: by the link at their foot, without signing in, and on their own profile while they
+ *     are a member of a team or a project that shows. Nobody learns who else was emailed: each
+ *     email is one's own.
+ *
  * A read that is not allowed returns null, exactly like a row that does not exist; a write
  * that is not allowed changes nothing. Functions without a `Person` serve what happens before
  * sign-in (the signup form, sign-in links).

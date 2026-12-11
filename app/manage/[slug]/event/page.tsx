@@ -6,7 +6,7 @@ import { Crumb } from '@/components/crumb'
 import { button, PageHead, quietAction } from '@/components/ui'
 import { getManaged } from '@/data/manage'
 import { keptFor } from '@/lib/kept'
-import { managePath } from '@/lib/links'
+import { groupPath, managePath } from '@/lib/links'
 import { requireInHub } from '@/lib/session'
 import { deleteEvent, saveEvent } from '../actions'
 
@@ -15,7 +15,9 @@ import { deleteEvent, saveEvent } from '../actions'
 // level", Spec 10), built as a role's is, for whoever edits the group's texts (a local circle's
 // members too): its title, and its day, the time it starts as one line says it ("8 pm ET") and
 // its link where it has them. With `?id=` the event of that id, to change or to remove;
-// without, a new one. Save and Cancel lead back to Manage's events. A form that was not saved
+// without, a new one. Save and Cancel lead back to Manage's events; with `?from=page` it was
+// opened by "Add an event" on the group's page (since 2026-12-11), and leads back there. Save
+// of a new one emails the group's other members of it (rule 72). A form that was not saved
 // comes back as it was sent (`?kept=`, lib/kept.ts), saying why; where it can no longer be
 // shown (the event is gone, its user edits the group no more), what was typed stands to copy
 // (`NotSaved`).
@@ -27,22 +29,24 @@ export default async function EventFormPage({
 }: PageProps<'/manage/[slug]/event'>) {
   const person = await requireInHub()
   const group = await getManaged(person, { slug: (await params).slug })
-  const { id, kept: keptId } = await searchParams
+  const { id, from, kept: keptId } = await searchParams
   const kept = keptFor(person, keptId)
   const event = group?.events?.find((one) => one.id === id) ?? null
   if (!group?.events || (id !== undefined && !event)) {
     if (kept) return <NotSaved person={person} kept={kept} fields={TEXTS} />
     notFound()
   }
-  const back = `${managePath(group)}#events`
+  const fromPage = event === null && from === 'page'
+  const back = `${fromPage ? groupPath(group) : managePath(group)}#events`
 
   return (
     <HubFrame person={person}>
-      <Crumb href={back}>Manage</Crumb>
+      <Crumb href={back}>{fromPage ? group.name : 'Manage'}</Crumb>
       <PageHead title={event ? event.title : 'New event'} />
       <FormCard action={saveEvent} kept={kept} testId="event-form">
         <input type="hidden" name="group" value={group.id} />
         {event && <input type="hidden" name="event" value={event.id} />}
+        {fromPage && <input type="hidden" name="from" value="page" />}
         {event && (
           <Marks
             kept={kept}
