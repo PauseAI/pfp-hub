@@ -315,10 +315,15 @@ export const WHO = { one: 'One person', several: 'Several people', everyone: EVE
  * A task's steps as its form has them, one to a line, which whoever has the task ticks on its
  * page (the vault's project ",get protest project template live on the hub", Spec 17): no
  * line is empty. As many as there are lines, each as long as it is (since 2026-11-29; before,
- * 20 of 200 characters at most).
+ * 20 of 200 characters at most). Typed as a list, "- Book a room", a line loses its bullet: a
+ * step is plain text, with its mark to tick before it.
  */
 export function readTaskSteps(value: unknown): string {
-  return lines(value).replace(/\n+/g, '\n')
+  return lines(value)
+    .split('\n')
+    .map((line) => line.replace(/^[-*•](?: |$)/, ''))
+    .filter(Boolean)
+    .join('\n')
 }
 
 /**

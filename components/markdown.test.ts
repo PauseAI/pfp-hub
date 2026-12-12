@@ -18,6 +18,15 @@ describe('Markdown', () => {
     expect(out).toContain('<ul><li>A</li><li>B</li></ul>')
   })
 
+  it('reads a heading typed without the space after its hashes (Matilda, 2026-12-12)', () => {
+    expect(html('##Press\n- Op-eds\n\n#Team\n\n###Roles\nMany.')).toBe(
+      '<div class="prose"><h3>Press</h3><ul><li>Op-eds</li></ul><h3>Team</h3><h4>Roles</h4><p>Many.</p></div>',
+    )
+    // A number and a hashtag within a line are none, nor is a hashtag typed with a backslash.
+    expect(html('We are #1, says #PauseAI.')).toContain('<p>We are #1, says #PauseAI.</p>')
+    expect(html('\\#PauseAI #StopAI')).toContain('<p>#PauseAI #StopAI</p>')
+  })
+
   it('wraps a single line too', () => {
     expect(html('One line.')).toBe('<div class="prose"><p>One line.</p></div>')
   })

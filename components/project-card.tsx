@@ -1,8 +1,8 @@
 import Link from 'next/link'
 import type { ProjectCard as Project, Template } from '@/data/projects'
 import type { Ending } from '@/generated/prisma/client'
-import { lineOf } from '@/lib/format'
 import { groupPath, managePath, NEW_TEMPLATE_PATH } from '@/lib/links'
+import { lineOf } from '@/lib/markdown'
 import { NextEvent } from './group-cards'
 import { Icon } from './icon'
 import {

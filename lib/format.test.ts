@@ -11,7 +11,6 @@ import {
   firstNameOf,
   greetingNameOf,
   initialsOf,
-  lineOf,
   milesLabel,
   namesLabel,
   notTemplateLabel,
@@ -93,44 +92,6 @@ describe('names', () => {
     const started = Date.now()
     expect(emailName('a '.repeat(500_000))).toHaveLength(100)
     expect(Date.now() - started).toBeLessThan(100)
-  })
-})
-
-describe('lineOf', () => {
-  it('is the first paragraph of a description', () => {
-    expect(lineOf('\n One line.\nStill the first.\n \nThe second paragraph.')).toBe(
-      'One line.\nStill the first.',
-    )
-    expect(lineOf('')).toBe('')
-  })
-
-  it('shows a markdown link as its words alone', () => {
-    expect(
-      lineOf('Our other local project, [Set Up a Table in Your Town](/s/set-up-a-table), is one.'),
-    ).toBe('Our other local project, Set Up a Table in Your Town, is one.')
-    expect(
-      lineOf('[One](https://a.example/x_(y)) and [two](/teams "Teams"), ![a map](/m.png).'),
-    ).toBe('One and two, a map.')
-    // What is no link stays as it was typed.
-    expect(lineOf('See [1] (above), [the list] and a(b).')).toBe(
-      'See [1] (above), [the list] and a(b).',
-    )
-  })
-
-  it('passes a paragraph that leaves nothing, a picture without a description (rule 68)', () => {
-    const picture = '![](/api/pictures/aPictureOfTheHub_12345)'
-    expect(lineOf(`${picture}\n\n${picture}\n\nCome to the rally.\n\nMore.`)).toBe(
-      'Come to the rally.',
-    )
-    expect(lineOf(picture)).toBe('')
-  })
-
-  it('reads a long text once', () => {
-    const started = Date.now()
-    expect(lineOf('[a]('.repeat(200_000))).toHaveLength(800_000)
-    expect(lineOf(`${'['.repeat(400_000)}a](b)`)).toBe(`${'['.repeat(399_999)}a`)
-    expect(lineOf(`[a](${'(b)'.repeat(200_000)}`)).toHaveLength(600_004)
-    expect(Date.now() - started).toBeLessThan(2000)
   })
 })
 

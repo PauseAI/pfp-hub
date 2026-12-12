@@ -1,5 +1,5 @@
 import { hubToday } from '@/lib/days'
-import { eventStartLabels, lineOf } from '@/lib/format'
+import { eventStartLabels } from '@/lib/format'
 import { NEARBY_MILES } from '@/lib/links'
 import { listEvents, type LumaEvent } from '@/lib/luma'
 import {
@@ -30,6 +30,7 @@ import {
   type Spot,
   type ViewBox,
 } from '@/lib/map'
+import { lineOf } from '@/lib/markdown'
 import { milesApart, personMiles, placeOf, stateOfZip } from '@/lib/zip'
 import type { Person } from './people'
 import { prisma } from './prisma'
