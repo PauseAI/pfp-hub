@@ -10,7 +10,7 @@ import { listRequests } from '@/data/hub'
 import { listLeadApplications, listWaiting } from '@/data/memberships'
 import { listGroupRequests } from '@/data/requests'
 import { SIGNED_PATH } from '@/lib/agreement'
-import { dayOf, lineOf, membersLabel } from '@/lib/format'
+import { dayOf, membersLabel } from '@/lib/format'
 import {
   acceptPath,
   groupPath,
@@ -20,6 +20,7 @@ import {
   START_A_GROUP_SLUG,
   WELCOME_PATH,
 } from '@/lib/links'
+import { lineOf } from '@/lib/markdown'
 import { requireInHub } from '@/lib/session'
 import { stateName } from '@/lib/zip'
 import { acceptLead, acceptRequest, rejectLead, rejectRequest } from './actions'

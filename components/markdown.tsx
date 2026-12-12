@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { createElement, Fragment, type ReactNode } from 'react'
 import { webLink } from '@/lib/format'
 import { isHubPage } from '@/lib/links'
+import { READ_AS } from '@/lib/markdown'
 import { isPicturePath } from '@/lib/pictures'
 import { ExternalMark } from './ui'
 
@@ -72,11 +73,8 @@ function element(
 }
 
 const options: MarkdownToJSX.Options = {
-  forceBlock: true,
+  ...READ_AS,
   wrapper: Fragment,
-  disableParsingRawHTML: true,
-  // Lines between two --- at the top of a text are text, not settings to drop.
-  preserveFrontmatter: true,
   createElement: element as MarkdownToJSX.Options['createElement'],
   overrides: {
     a: MarkdownLink,

@@ -92,24 +92,6 @@ export function initialsOf(name: string, email = ''): string {
   return (initials || Array.from(email)[0] || '?').toUpperCase()
 }
 
-// A link of a markdown text as it is typed, "[words](address)", an image's too: the words in
-// brackets, then the address, which may hold one pair of parentheses. No part of it can match
-// where the next begins, so a long text is read once.
-const TYPED_LINK = /!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g
-
-/**
- * The line on a card: the first paragraph of a description, as plain text. A card is one link
- * and shows no markdown, so a link of the text stands there as its words alone, and an image as
- * its description; a paragraph that leaves nothing, a picture without one (rule 68), is passed.
- */
-export function lineOf(description: string): string {
-  for (const paragraph of description.trim().split(/\n\s*\n/)) {
-    const line = paragraph.replace(TYPED_LINK, '$1')
-    if (line.trim()) return line
-  }
-  return ''
-}
-
 /** The day something happened, as the hub's reviewers read it: "Nov 11", in Eastern time. */
 export function dayOf(date: Date): string {
   return date.toLocaleDateString('en-US', {

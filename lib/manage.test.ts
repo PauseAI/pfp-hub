@@ -581,6 +581,16 @@ describe('readTask of a task for people', () => {
     expect(readTask(form({ ...room, due: 'tomorrow' }), false)).toBeNull()
   })
 
+  it('reads steps typed as a list without their bullets', () => {
+    expect(readTaskSteps('- Book a room\n* Order pizza\n•  Invite people\n-\n- ')).toBe(
+      'Book a room\nOrder pizza\nInvite people',
+    )
+    // Only a bullet with a space after it is one.
+    expect(readTaskSteps('-5 chairs\nPick a day - soon\n*now*')).toBe(
+      '-5 chairs\nPick a day - soon\n*now*',
+    )
+  })
+
   it('wants a title, and takes every text, a step and the steps as long and as many as they are', () => {
     expect(readTask(form({ title: ' ', who: 'one' }), false)).toBeNull()
     // Since 2026-11-29, Simon's word in the vault's item "keep what was typed when a hub form
