@@ -5,9 +5,9 @@ import type { GroupMessaging } from '@/data/messages'
 import type { Person } from '@/data/people'
 import type { ProjectCard as Project } from '@/data/projects'
 import type { NearbyPerson, RoleName, TeamPage } from '@/data/teams'
-import { discordOn, LOCAL_ORGANIZING } from '@/lib/discord'
+import { discordOn } from '@/lib/discord'
 import { firstNameOf, membersLabel, milesLabel } from '@/lib/format'
-import { isLocal, TEAM_KINDS } from '@/lib/kinds'
+import { TEAM_KINDS } from '@/lib/kinds'
 import {
   becomeGroupPath,
   channelPath,
@@ -53,11 +53,10 @@ import {
 // local circle, a local group or a national team: Spec 12); the description, what the
 // team does and who should apply, with Join or "Apply to join" for whoever has no part in it,
 // and folded away for whoever is in it; for those the Discord channel, where its projects are
-// talked about too (where it has one from before: lib/kinds.ts, `carriesDiscord`), below it
-// in a local team, to whoever has connected Discord, the channel of everyone who organizes
-// locally (`LOCAL_ORGANIZING`); its events, where it has any (rule 71; since 2026-12-10, as
-// Matilda asked: the vault's item "consider revamping projects so it's not project level quest
-// vs collab but task level", Spec 10), and the team's resources; its projects, all of them (a local
+// talked about too (where it has one from before: lib/kinds.ts, `carriesDiscord`); its events,
+// where it has any (rule 71; since 2026-12-10, as Matilda asked: the vault's item "consider
+// revamping projects so it's not project level quest vs collab but task level", Spec 10), and
+// the team's resources; its projects, all of them (a local
 // circle's own made from the templates admins picked when it was created among them: rule 67),
 // and for whoever is in the team "Create team project" below them (Spec 21.4); its open roles,
 // those nobody holds and those shown as open while somebody holds them, which name who does
@@ -278,11 +277,10 @@ export function TeamView({
         <div data-testid="about">{about}</div>
       )}
 
-      {inside && discordOn() && (
+      {team.discord && discordOn() && (
         <DiscordBar
           person={person}
-          channel={team.discord && { name: team.name, ...team.discord }}
-          also={isLocal(team.kind) ? LOCAL_ORGANIZING : undefined}
+          channel={{ name: team.name, ...team.discord }}
           back={groupPath(team)}
         />
       )}

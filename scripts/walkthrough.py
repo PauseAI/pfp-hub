@@ -1786,12 +1786,9 @@ def teams_checks(w, state, path):
         expect(w.tid("become-group")).to_have_attribute("href", "/teams/asheville/become-a-group")
         expect(w.tid("become-group")).to_have_text("Apply to become a local group")
         expect(w.tid("leave")).to_be_visible()
-        # Spec 17.3, where Discord is on (the four DISCORD_* set): a local circle has no channel of its own, and
-        # to whoever has connected its page shows the channel of everyone who organizes locally.
-        if w.tid("discord").count():
-            expect(w.tid("discord").locator("p")).to_have_text(["Local organizing on Discord"])
-            expect(w.tid("open-discord")).to_have_count(0)
-            expect(w.tid("open-discord-also")).to_have_attribute("href", re.compile(r"/1573469481710256279$"))
+        # Spec 17.3: a local circle has no Discord channel, and its page shows nothing of Discord, where Discord is on
+        # (the four DISCORD_* set) also to whoever has connected it, as she has.
+        expect(w.tid("discord")).to_have_count(0)
     if state == "active" and path == "/teams/asheville/new-project":
         # The form of "Create a project", with its templates; a team's project is never listed: the team is picked
         # and fixed (the project ",get protest project template live on the hub", Spec 14.7), and sent with the form.
@@ -1811,8 +1808,6 @@ def teams_checks(w, state, path):
         expect(w.tid("create-project")).to_be_visible()
         expect(w.tid("card-newsletter")).to_contain_text("Your task")
         expect(w.tid("manage")).to_have_count(0)
-        # A national team has its own channel alone.
-        expect(w.tid("open-discord-also")).to_have_count(0)
     if state == "active" and path == "/teams/community-engagement":
         expect(w.tid("page-head")).to_contain_text("Application sent")
         expect(w.tid("pending")).to_contain_text("Alicia usually reviews")
@@ -1865,11 +1860,8 @@ def teams_checks(w, state, path):
         expect(w.tid("no-events")).to_be_visible()
         expect(w.tid("add-event")).to_have_attribute("href", "/manage/asheville/event?from=page")
     if state == "group-lead" and path == "/teams/greenville" and w.tid("discord").count():
-        # Spec 17.3, where Discord is on: a local group keeps the channel it has from before, and below it
-        # the channel of everyone who organizes locally.
-        expect(w.tid("discord").locator("p")).to_have_text(
-            ["Greenville for a Pause on Discord", "Local organizing on Discord"]
-        )
+        # Spec 17.3, where Discord is on: a local group keeps the channel it has from before, and has no other.
+        expect(w.tid("discord").locator("p")).to_have_text(["Greenville for a Pause on Discord"])
     if state == "admin" and path == "/teams/greenville":
         # An admin joins a local group as anyone does, with one click. No page shows its invite link (rule 52; since
         # 2026-11-29).
