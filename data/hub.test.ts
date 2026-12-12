@@ -504,7 +504,13 @@ describe('rule 22: only whoever is in the hub reads or changes anything of it', 
     // An event of their own project (rule 71).
     addEvent: async (person) => {
       const theirs = await prisma.group.findUniqueOrThrow({ where: { slug: 'theirs' } })
-      return addEvent(person, theirs.id, { title: 'Mine', day: null, time: '', link: null })
+      return addEvent(person, theirs.id, {
+        title: 'Mine',
+        day: null,
+        time: '',
+        location: '',
+        link: null,
+      })
     },
     updateEvent: async (person) => {
       const event = await prisma.event.findFirstOrThrow()

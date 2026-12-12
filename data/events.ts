@@ -19,6 +19,8 @@ export type GroupEvent = {
   title: string
   day: string | null
   time: string
+  /** Where it is, one line (since 2026-12-12); empty: not said. */
+  location: string
   link: string | null
 }
 
@@ -28,6 +30,7 @@ const EVENT = {
   title: true,
   day: true,
   time: true,
+  location: true,
   link: true,
 } satisfies Prisma.EventSelect
 

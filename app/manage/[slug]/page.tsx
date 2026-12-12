@@ -488,9 +488,9 @@ function Tasks({ tasks, template }: { tasks: ManagedGroup['tasks']; template: bo
 /**
  * A project's or a team's events as a list (rule 71; since 2026-12-10, round 2 of the vault's
  * item "consider revamping projects so it's not project level quest vs collab but task level",
- * Spec 10): those its page shows, in its order, each with its day and time, which opens its
- * form; below, a new one. Buttons of Manage's form, which save it first. After Save added one,
- * to how many it was emailed (rule 72; `told`).
+ * Spec 10): those its page shows, in its order, each with its day and time and where it is,
+ * which opens its form; below, a new one. Buttons of Manage's form, which save it first. After
+ * Save added one, to how many it was emailed (rule 72; `told`).
  */
 function Events({ events, told }: { events: GroupEvent[]; told?: string | string[] }) {
   return (
@@ -499,7 +499,7 @@ function Events({ events, told }: { events: GroupEvent[]; told?: string | string
       {events.length > 0 && (
         <ul className="mb-4 panel">
           {events.map((event) => {
-            const when = eventWhenLabel(event)
+            const facts = [eventWhenLabel(event), event.location].filter(Boolean).join(' · ')
             return (
               <li
                 key={event.id}
@@ -513,9 +513,9 @@ function Events({ events, told }: { events: GroupEvent[]; told?: string | string
                 >
                   {event.title}
                 </button>
-                {when && (
+                {facts && (
                   <span className="block text-sm text-muted" data-testid="event-facts">
-                    {when}
+                    {facts}
                   </span>
                 )}
               </li>

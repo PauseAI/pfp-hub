@@ -472,9 +472,10 @@ model Task {
 /// An event of a project or a team (since 2026-12-10, the vault's item "consider revamping
 /// projects so it's not project level quest vs collab but task level", Spec 10, in place of a
 /// task for everyone that was an event): its title, its day, the time it starts as one line
-/// says it ("8 pm ET", "Tuesdays, 8 pm ET"), and its link (an address of the web: its page at
-/// Luma, a call's). Only the title is needed. One with a day shows through that day, one
-/// without until it is removed (a weekly call). It names nobody.
+/// says it ("8 pm ET", "Tuesdays, 8 pm ET"), where it is as one line says it (since 2026-12-12,
+/// Simon's ask: "Foley Square, NYC", "Online, Zoom link in our Discord"), and its link (an
+/// address of the web: its page at Luma, a call's). Only the title is needed. One with a day
+/// shows through that day, one without until it is removed (a weekly call). It names nobody.
 model Event {
   id        String    @id @default(uuid())
   groupId   String    @map("group_id")
@@ -484,6 +485,8 @@ model Event {
   day       DateTime? @db.Date
   /// When it starts, one line; empty: not said.
   time      String    @default("")
+  /// Where it is, one line ("Where"); empty: not said.
+  location  String    @default("")
   link      String?
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 

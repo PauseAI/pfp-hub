@@ -13,15 +13,15 @@ import { deleteEvent, saveEvent } from '../actions'
 // A project's or a team's event's form in Manage (rule 71; since 2026-12-10, round 2 of the
 // vault's item "consider revamping projects so it's not project level quest vs collab but task
 // level", Spec 10), built as a role's is, for whoever edits the group's texts (a local circle's
-// members too): its title, and its day, the time it starts as one line says it ("8 pm ET") and
-// its link where it has them. With `?id=` the event of that id, to change or to remove;
-// without, a new one. Save and Cancel lead back to Manage's events; with `?from=page` it was
-// opened by "Add an event" on the group's page (since 2026-12-11), and leads back there. Save
-// of a new one emails the group's other members of it (rule 72). A form that was not saved
-// comes back as it was sent (`?kept=`, lib/kept.ts), saying why; where it can no longer be
-// shown (the event is gone, its user edits the group no more), what was typed stands to copy
-// (`NotSaved`).
-const TEXTS = { title: 'Title', time: 'Time', link: 'Link' }
+// members too): its title, and its day, the time it starts as one line says it ("8 pm ET"),
+// where it is as one line says it ("Where"; since 2026-12-12) and its link where it has them.
+// With `?id=` the event of that id, to change or to remove; without, a new one. Save and Cancel
+// lead back to Manage's events; with `?from=page` it was opened by "Add an event" on the
+// group's page (since 2026-12-11), and leads back there. Save of a new one emails the group's
+// other members of it (rule 72). A form that was not saved comes back as it was sent (`?kept=`,
+// lib/kept.ts), saying why; where it can no longer be shown (the event is gone, its user edits
+// the group no more), what was typed stands to copy (`NotSaved`).
+const TEXTS = { title: 'Title', time: 'Time', location: 'Where', link: 'Link' }
 
 export default async function EventFormPage({
   params,
@@ -50,7 +50,13 @@ export default async function EventFormPage({
         {event && (
           <Marks
             kept={kept}
-            of={{ title: event.title, day: event.day, time: event.time, link: event.link }}
+            of={{
+              title: event.title,
+              day: event.day,
+              time: event.time,
+              location: event.location,
+              link: event.link,
+            }}
           />
         )}
         <TextField
@@ -74,6 +80,13 @@ export default async function EventFormPage({
           label={TEXTS.time}
           optional
           defaultValue={event?.time ?? ''}
+          kept={kept}
+        />
+        <TextField
+          name="location"
+          label={TEXTS.location}
+          optional
+          defaultValue={event?.location ?? ''}
           kept={kept}
         />
         <TextField

@@ -24,7 +24,13 @@ import { getTeam, listTeams } from './teams'
 
 const dayOf = (offset: number) =>
   new Date(Date.parse(hubToday()) + offset * 86_400_000).toISOString().slice(0, 10)
-const EVENT = { title: 'Weekly call', day: null, time: 'Tuesdays, 8 pm ET', link: null }
+const EVENT = {
+  title: 'Weekly call',
+  day: null,
+  time: 'Tuesdays, 8 pm ET',
+  location: 'Online',
+  link: null,
+}
 
 let admin: Person, lead: Person, inGroup: Person, inCircle: Person, creator: Person
 let inProject: Person, stranger: Person
@@ -112,7 +118,13 @@ describe('rule 71: whoever edits a project’s or a team’s texts adds, changes
         { groupId: group.id, title: 'Next month', day: dateOfDay(dayOf(30)) },
         { groupId: group.id, title: 'Today', day: dateOfDay(dayOf(0)) },
         { groupId: group.id, title: 'Monthly call', createdAt: secondsAgo(1) },
-        { groupId: project.id, title: 'Movie night', day: dateOfDay(dayOf(12)), time: '7 pm ET' },
+        {
+          groupId: project.id,
+          title: 'Movie night',
+          day: dateOfDay(dayOf(12)),
+          time: '7 pm ET',
+          location: 'Pack Library',
+        },
       ],
     })
     const titles = (events: { title: string }[] | null | undefined) =>
@@ -132,6 +144,7 @@ describe('rule 71: whoever edits a project’s or a team’s texts adds, changes
           title: 'Movie night',
           day: dayOf(12),
           time: '7 pm ET',
+          location: 'Pack Library',
           link: null,
         },
       ])
@@ -168,7 +181,13 @@ describe('rule 72: a new event is emailed to its group’s other members (since 
     const added = await add(lead, group, { ...EVENT, day: dayOf(3) })
     const emails = await newEventEmails(lead, added)
     expect(emails).toMatchObject({
-      event: { id: added, title: 'Weekly call', day: dayOf(3), time: 'Tuesdays, 8 pm ET' },
+      event: {
+        id: added,
+        title: 'Weekly call',
+        day: dayOf(3),
+        time: 'Tuesdays, 8 pm ET',
+        location: 'Online',
+      },
       group: { kind: 'local_group', slug: group.slug },
     })
     // Not whoever added it, nor whoever turned it off, waits, is outside the hub or in no

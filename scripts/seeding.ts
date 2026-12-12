@@ -267,6 +267,7 @@ function eventRow(event: Event) {
     title: event.title,
     day: event.inDays === undefined ? null : day(event.inDays),
     time: event.time,
+    location: event.location,
     link: event.link,
   }
 }
