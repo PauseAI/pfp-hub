@@ -94,15 +94,6 @@ export function authorizeUrl(state: string): string {
   return `https://discord.com/oauth2/authorize?${query}`
 }
 
-/**
- * #local-organizing on the volunteer server: the one channel of everyone who organizes where
- * they live, open to everyone on the server. A local group's page shows its members who have
- * connected the way to it, below the group's own channel where it has one
- * (components/team-view.tsx). The channel was made on the server by
- * hand, and the hub does nothing to it: this is its id there.
- */
-export const LOCAL_ORGANIZING = { name: 'Local organizing', channelId: '1573469481710256279' }
-
 /** A channel in Discord's app and on the web; without one, the server. */
 export function discordLink(channelId: string | null): string {
   const guild = env.discord?.guildId ?? ''
