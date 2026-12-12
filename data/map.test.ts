@@ -287,9 +287,11 @@ describe('rule 54: anyone in the hub reads how many members there are, and an ad
       expect(map, selection.kind).not.toBeNull()
       const all = JSON.stringify(map)
       for (const name of ['Olga', 'Una']) expect(all, selection.kind).not.toContain(name)
-      // Nobody's ZIP code, the viewer's own and the group's (its creator's) included.
+      // Nobody's ZIP code, the viewer's own and the group's (its creator's) included. Read
+      // without the ids, which are random: five digits in a row of one read as a ZIP code.
+      const noIds = all.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '')
       for (const zip of ['28801', '28806', '28804', '28803', '10025', '60614']) {
-        expect(all, `${selection.kind} ${zip}`).not.toContain(zip)
+        expect(noIds, `${selection.kind} ${zip}`).not.toContain(zip)
       }
       expect(all).not.toContain(viewer.email)
       expect(all).not.toContain(outside.id)

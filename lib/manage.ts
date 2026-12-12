@@ -384,9 +384,16 @@ export function readTask(
  * An event of a project or a team as Manage changes it (the vault's item "consider revamping
  * projects so it's not project level quest vs collab but task level", Spec 10): its title, its
  * day (null: none, it stands until it is removed), when it starts as one line says it (empty:
- * not said), and its link (an address of the web; null: none).
+ * not said), where it is as one line says it (since 2026-12-12, Simon's ask; empty: not said),
+ * and its link (an address of the web; null: none).
  */
-export type EventContent = { title: string; day: string | null; time: string; link: string | null }
+export type EventContent = {
+  title: string
+  day: string | null
+  time: string
+  location: string
+  link: string | null
+}
 
 /**
  * An event's form in Manage (rule 71): null unless there is a title, the day, if any, is a day
@@ -408,7 +415,13 @@ export function readEvent(
     link === undefined && 'The link starts with https://.',
   ])
   if (refused) return null
-  return { title, day: day || null, time: oneLine(form.get('time')), link: link ?? null }
+  return {
+    title,
+    day: day || null,
+    time: oneLine(form.get('time')),
+    location: oneLine(form.get('location')),
+    link: link ?? null,
+  }
 }
 
 /**

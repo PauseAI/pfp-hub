@@ -323,7 +323,8 @@ export async function emailEvent(person: Person, eventId: string): Promise<numbe
  * Rule 72: emails each member of a team or a project that it has a new event, one by one: their
  * own email, with the link that stops these emails (lib/email-links.ts, `events`) and its one
  * click; a failure is logged, and the others go all the same. A restart meanwhile loses the
- * rest: nothing tries them again. When it is says the event's own line, and is cut as a name is.
+ * rest: nothing tries them again. When and where it is say the event's own lines, each cut as a
+ * name is.
  */
 export async function tellOfEvent(
   { event, group, to }: EventEmails,
@@ -331,7 +332,7 @@ export async function tellOfEvent(
 ): Promise<void> {
   const url = `${env.BETTER_AUTH_URL}${groupPath(group)}#events`
   const [title, of] = [emailName(event.title), emailName(group.name)]
-  const when = emailName(eventWhenLabel(event))
+  const [when, where] = [emailName(eventWhenLabel(event)), emailName(event.location)]
   for (const [index, { id, email }] of to.entries()) {
     if (index > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs))
     try {
@@ -340,7 +341,7 @@ export async function tellOfEvent(
         kind: 'new-event',
         to: email,
         subject: newEventSubject(of, title),
-        body: NewEventEmail({ group: of, event: title, when, url, settings }),
+        body: NewEventEmail({ group: of, event: title, when, where, url, settings }),
         idempotencyKey: `new-event/${event.id}/${id}`,
         headers: {
           'List-Unsubscribe': `<${unsubscribe}>`,

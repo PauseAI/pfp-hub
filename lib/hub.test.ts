@@ -681,6 +681,7 @@ describe('the email of a new event to its group’s members (rule 72; since 2026
     title: 'Monthly meetup',
     day: '2099-12-17',
     time: '7 pm ET',
+    location: 'Pack Library',
     link: 'https://example.com/rsvp',
   }
   const group = { kind: 'local_community', slug: 'asheville', name: 'Asheville circle' } as const
@@ -696,7 +697,7 @@ describe('the email of a new event to its group’s members (rule 72; since 2026
     })
   })
 
-  it('goes to each one alone: the event, when it is, its group’s events, and the way to stop them', async () => {
+  it('goes to each one alone: the event, when and where it is, its group’s events, and the way to stop them', async () => {
     const one = await createPerson({ email: 'one@example.com' })
     const two = await createPerson({ email: 'two@example.com' })
     await tellOfEvent({ event, group, to: [toOf(one), toOf(two)] }, 0)
@@ -706,6 +707,7 @@ describe('the email of a new event to its group’s members (rule 72; since 2026
     expect(first.subject).toBe('New event in Asheville circle: Monthly meetup')
     expect(first.text).toContain('Monthly meetup is a new event in Asheville circle.')
     expect(first.text).toContain('When: Thu, Dec 17 · 7 pm ET')
+    expect(first.text).toContain('Where: Pack Library')
     expect(first.text).toContain('https://hub.test/teams/asheville#events')
     expect(first.text).toContain('We email you when a team or project you’re in has a new event.')
     // The link somebody typed stays on the group's page.
@@ -743,9 +745,10 @@ describe('the email of a new event to its group’s members (rule 72; since 2026
         outbox.push(email)
       },
     })
-    const unsaid = { ...event, day: null, time: '', link: null }
+    const unsaid = { ...event, day: null, time: '', location: '', link: null }
     await tellOfEvent({ event: unsaid, group, to: people.map(toOf) }, 0)
     expect(outbox.map(({ to }) => to)).toEqual(['one@example.com', 'three@example.com'])
     expect(outbox[0].text).not.toContain('When:')
+    expect(outbox[0].text).not.toContain('Where:')
   })
 })

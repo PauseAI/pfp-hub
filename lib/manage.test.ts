@@ -278,12 +278,19 @@ describe('readTask of a task for everyone (until 2026-12-10 a quest’s step)', 
 describe('readEvent (rule 71; since 2026-12-10)', () => {
   const today = '2026-12-10'
 
-  it('reads an event: its title, and its day, time and link where it has them', () => {
-    const weekly = form({ title: ' Weekly  call ', day: '', time: ' Tuesdays, 8 pm ET ', link: '' })
+  it('reads an event: its title, and its day, time, place and link where it has them', () => {
+    const weekly = form({
+      title: ' Weekly  call ',
+      day: '',
+      time: ' Tuesdays, 8 pm ET ',
+      location: ' Online,  Zoom link in our Discord ',
+      link: '',
+    })
     expect(readEvent(weekly, [], today)).toEqual({
       title: 'Weekly call',
       day: null,
       time: 'Tuesdays, 8 pm ET',
+      location: 'Online, Zoom link in our Discord',
       link: null,
     })
     const evening = form({ title: 'Movie night', day: today, link: 'https://lu.ma/pfp' })
@@ -291,6 +298,7 @@ describe('readEvent (rule 71; since 2026-12-10)', () => {
       title: 'Movie night',
       day: today,
       time: '',
+      location: '',
       link: 'https://lu.ma/pfp',
     })
     // A link is kept as typed: written out for a browser it would be longer than a link may be.

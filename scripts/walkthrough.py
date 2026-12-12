@@ -1180,9 +1180,11 @@ def projects_checks(w, state, path):
         expect(w.tid("task-everyone").get_by_test_id("claim")).to_have_count(0)
         expect(w.tid("back")).to_have_attribute("href", "/teams/asheville")
         expect(w.tid("back")).to_have_text("Asheville circle")
-        # Its events, which whoever reads its page sees (rule 71): the one with a day, then the call that has none.
+        # Its events, which whoever reads its page sees (rule 71): the one with a day, then the call that has none;
+        # each says where it is (since 2026-12-12).
         expect(w.tid("event")).to_have_count(2)
         expect(w.tid("event-when")).to_have_text([re.compile(" · 7 pm ET$"), "Tuesdays, 8 pm ET"])
+        expect(w.tid("event-where")).to_have_text(["Pack Memorial Library", "Online"])
         expect(w.tid("event-link")).to_have_attribute("href", "https://example.com/calls/movie-night")
     if state == "accepted-nearby" and path == "/projects/movie-night/1":
         # A task that is done: where its result is is for the project's members and whoever manages it alone.
@@ -1830,6 +1832,7 @@ def teams_checks(w, state, path):
         expect(w.tid("event")).to_have_count(2)
         expect(w.tid("event").first).to_contain_text("Monthly meeting at Walt’s")
         expect(w.tid("event-when")).to_have_text([re.compile(" · 7 pm ET$"), "Saturdays, 8 to 11 am"])
+        expect(w.tid("event-where")).to_have_text(["Saturday Market, Main Street"])
         expect(w.tid("event-link")).to_have_attribute("href", "https://example.com/greenville-market")
         expect(w.tid("events")).not_to_contain_text("District office visit")
     if state == "team-lead" and path == "/teams/community-engagement":
@@ -5075,10 +5078,12 @@ def teams(browser, width, options, shots, errors, emails):
     expect(member.page).to_have_url(URL + "/manage/asheville/event?from=page")
     member.page.locator("input[name=title]").fill("Library meeting")
     member.page.locator("input[name=time]").fill("First Mondays, 6 pm ET")
+    member.page.locator("input[name=location]").fill("Pack Memorial Library")
     member.tid("save-event").click()
     expect(member.page).to_have_url(re.compile(re.escape(URL + "/teams/asheville?told=") + r"[1-9]\d*#events$"))
     expect(member.tid("emailed-event")).to_have_text(re.compile(r"^Emailed [1-9]\d* members? about the new event\.$"))
     expect(member.tid("event-when")).to_have_text(["First Mondays, 6 pm ET"])
+    expect(member.tid("event-where")).to_have_text(["Pack Memorial Library"])
     member.shot("teams-community-event")
     member.tid("manage").click()
     expect(member.tid("manage-event")).to_have_text([re.compile("^Library meeting")])
@@ -5740,6 +5745,7 @@ def manage(browser, width, options, shots, errors, emails):
     admin.page.locator("input[name=title]").fill("Practice call")
     admin.page.locator("input[name=day]").fill(soon.isoformat())
     admin.page.locator("input[name=time]").fill("7 pm ET")
+    admin.page.locator("input[name=location]").fill("Online")
     admin.page.locator("input[name=link]").fill("https://example.com/calls/practice")
     admin.shot("manage-admin-event-form")
     admin.tid("save-event").click()
@@ -5748,9 +5754,11 @@ def manage(browser, width, options, shots, errors, emails):
     expect(admin.tid("manage-event")).to_have_text(
         [re.compile("^Practice call"), re.compile("^Workshop: bringing up AI risk news")]
     )
+    expect(admin.tid("event-facts").first).to_have_text(re.compile(" · 7 pm ET · Online$"))
     admin.shot("manage-admin-events")
     admin.goto("/projects/talk-to-friends")
     expect(admin.tid("event-when").first).to_have_text(soon.strftime("%a, %b ") + str(soon.day) + " · 7 pm ET")
+    expect(admin.tid("event-where")).to_have_text(["Online"])
     expect(admin.tid("event-link").first).to_have_attribute("href", "https://example.com/calls/practice")
     admin.goto("/manage/talk-to-friends")
     admin.tid("open-event").first.click()

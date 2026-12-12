@@ -9,11 +9,12 @@ import { Block, button, EmailedEvent, Empty } from './ui'
 /**
  * A project's or a team's events on its page (rule 71; since 2026-12-10, the vault's item
  * "consider revamping projects so it's not project level quest vs collab but task level", Spec
- * 10): a section of its own. Each says its title, and its day and time where it has them; one
- * with a link opens it, out of the hub. Whoever edits the group's texts adds them (`adds`):
- * since 2026-12-11 (Simon) the section stands for them also where it has none, and has "Add an
- * event", whose form leads back here; for everybody else it stands only where there is an event
- * to show. After Save added one it says to how many it was emailed (rule 72).
+ * 10): a section of its own. Each says its title, its day and time where it has them, and
+ * below, where it is (since 2026-12-12); one with a link opens it, out of the hub. Whoever edits
+ * the group's texts adds them (`adds`): since 2026-12-11 (Simon) the section stands for them
+ * also where it has none, and has "Add an event", whose form leads back here; for everybody else
+ * it stands only where there is an event to show. After Save added one it says to how many it
+ * was emailed (rule 72).
  */
 export function Events({
   events,
@@ -85,6 +86,11 @@ function Event({ event }: { event: GroupEvent }) {
         {when && (
           <p className="text-[15px] font-semibold" data-testid="event-when">
             {when}
+          </p>
+        )}
+        {event.location && (
+          <p className="text-[15px] text-muted" data-testid="event-where">
+            {event.location}
           </p>
         )}
       </div>

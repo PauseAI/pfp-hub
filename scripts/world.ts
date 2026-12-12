@@ -511,9 +511,16 @@ export type Team = {
 /**
  * An event of a project or a team (rule 71; since 2026-12-10): its title, its day by the days
  * from today (none: an event without a day, such as a weekly call; before today: one that has
- * passed, which no page shows), the time it starts as one line says it, and its link.
+ * passed, which no page shows), the time it starts as one line says it, where it is as one line
+ * says it (since 2026-12-12), and its link.
  */
-export type Event = { title: string; inDays?: number; time?: string; link?: string }
+export type Event = {
+  title: string
+  inDays?: number
+  time?: string
+  location?: string
+  link?: string
+}
 
 export const TEAMS: readonly Team[] = [
   {
@@ -547,6 +554,7 @@ export const TEAMS: readonly Team[] = [
       {
         title: 'Saturday market table',
         time: 'Saturdays, 8 to 11 am',
+        location: 'Saturday Market, Main Street',
         link: 'https://example.com/greenville-market',
       },
       { title: 'District office visit', inDays: -4, time: '2 pm ET' },
@@ -1071,10 +1079,11 @@ export const PROJECTS: readonly Project[] = [
     resources: docs('movie_night'),
     // The evening itself, and the call that plans it, which has no day.
     events: [
-      { title: 'Movie night', inDays: 12, time: '7 pm ET' },
+      { title: 'Movie night', inDays: 12, time: '7 pm ET', location: 'Pack Memorial Library' },
       {
         title: 'Planning call',
         time: 'Tuesdays, 8 pm ET',
+        location: 'Online',
         link: 'https://example.com/calls/movie-night',
       },
     ],
